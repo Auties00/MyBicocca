@@ -284,8 +284,10 @@ fun MensaPage(
     // Each visit to the bookings starts on what is still to pick up, or on the history when nothing is.
     val inOrders = MensaSubPage.Reservations in backStack
     val hasUpcoming = upcomingBooking != null
-    LaunchedEffect(inOrders) {
-        if (inOrders) ordersPager.scrollToPage(if (hasUpcoming) MensaOrdersTab.ACTIVE.ordinal else MensaOrdersTab.HISTORY.ordinal)
+    // Waits for the bookings, or opening them before they load would always land on the history.
+    val reservationsLoaded = reservations is Loadable.Loaded
+    LaunchedEffect(inOrders, reservationsLoaded) {
+        if (inOrders && reservationsLoaded) ordersPager.scrollToPage(if (hasUpcoming) MensaOrdersTab.ACTIVE.ordinal else MensaOrdersTab.HISTORY.ordinal)
     }
     val selectedMenuIdentity = remember(menus, selectedMenuId) {
         menus.valueOrNull()?.firstOrNull { it.id == selectedMenuId }?.identity()
