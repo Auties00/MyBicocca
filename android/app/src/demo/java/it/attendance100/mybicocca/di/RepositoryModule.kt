@@ -5,6 +5,7 @@ import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import it.attendance100.mybicocca.demo.repository.DemoAccountRepository
+import it.attendance100.mybicocca.data.local.mensa.BundledMensaEligibilityProvider
 import it.attendance100.mybicocca.data.repository.AppLockRepositoryImpl
 import it.attendance100.mybicocca.data.repository.AppearanceSettingsRepositoryImpl
 import it.attendance100.mybicocca.demo.repository.DemoAppointmentRepository
@@ -29,6 +30,8 @@ import it.attendance100.mybicocca.data.repository.HapticSettingsRepositoryImpl
 import it.attendance100.mybicocca.demo.repository.DemoLastKnownLocationSource
 import it.attendance100.mybicocca.demo.repository.DemoLibraryCrowdingHistoryRepository
 import it.attendance100.mybicocca.demo.repository.DemoLibraryRepository
+import it.attendance100.mybicocca.demo.repository.DemoMensaAllergenPreferencesRepository
+import it.attendance100.mybicocca.demo.repository.DemoMensaRepository
 import it.attendance100.mybicocca.demo.repository.NoOpLibraryCrowdingSyncScheduler
 import it.attendance100.mybicocca.data.repository.MapRepositoryImpl
 import it.attendance100.mybicocca.data.repository.PdfViewerSettingsRepositoryImpl
@@ -68,6 +71,9 @@ import it.attendance100.mybicocca.domain.repository.LibraryCrowdingHistoryReposi
 import it.attendance100.mybicocca.domain.repository.LibraryCrowdingSyncScheduler
 import it.attendance100.mybicocca.domain.repository.LibraryRepository
 import it.attendance100.mybicocca.domain.repository.MapRepository
+import it.attendance100.mybicocca.domain.repository.MensaAllergenPreferencesRepository
+import it.attendance100.mybicocca.domain.repository.MensaEligibilityProvider
+import it.attendance100.mybicocca.domain.repository.MensaRepository
 import it.attendance100.mybicocca.domain.repository.PdfViewerSettingsRepository
 import it.attendance100.mybicocca.domain.repository.PrivacySettingsRepository
 import it.attendance100.mybicocca.domain.repository.QuestionnaireRepository
@@ -206,6 +212,18 @@ abstract class RepositoryModule {
     abstract fun bindLastKnownLocationSource(
         impl: DemoLastKnownLocationSource,
     ): LastKnownLocationSource
+
+    @Binds
+    @Singleton
+    abstract fun bindMensaAllergenPreferencesRepository(impl: DemoMensaAllergenPreferencesRepository): MensaAllergenPreferencesRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindMensaEligibilityProvider(impl: BundledMensaEligibilityProvider): MensaEligibilityProvider
+
+    @Binds
+    @Singleton
+    abstract fun bindMensaRepository(impl: DemoMensaRepository): MensaRepository
 
     @Binds
     @Singleton
