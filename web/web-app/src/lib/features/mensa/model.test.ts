@@ -1,0 +1,299 @@
+import { describe, expect, it } from 'vitest';
+import type { CompassTakeawayReservation, CompassTakeawayService } from '@mybicocca/data-api/compass';
+import {
+	cleanServerMessage,
+	dishAvailabilityAt,
+	isOnePerCourse,
+	mensaDishOnlyAt,
+	MENSA_PLACES,
+	partitionReservations,
+	pickupLocationForPlace,
+	reservationBarcodeValue,
+	resolveOrderAvailability,
+	selectedCartDishes,
+	stripDishPlaceNote,
+	updateCartDish
+} from './model.ts';
+import { dateKey, parseMensaDate } from './queries.ts';
+
+function fakeService(overrides: Partial<CompassTakeawayService> = {}): CompassTakeawayService {
+	return {
+		id: 279,
+		name: 'Prenotazione ristorazione base',
+		mode: 'Ritiro',
+		menu: { id: 400, name: 'Menù Bicocca' },
+		ageRange: { id: 5, name: 'Adulti' },
+		userRequests: { enabled: true, enabledPascal: null },
+		payments: { viewPrices: true, oneShotPayment: false, walletPayment: true },
+		texts: null,
+		maximumDaysAfter: 7,
+		locationDelivery: {
+			enabled: true,
+			groups: [
+				{
+					id: 1,
+					name: 'Ristorazione base',
+					locations: [
+						{ id: 141, name: 'Mensa U12' },
+						{ id: 146, name: 'Mensa U6 -1 (solo pranzo)' }
+					]
+				}
+			]
+		},
+		addressDelivery: null,
+		mealTypes: {
+			'2026-11-30': [
+				{
+					id: 3,
+					name: 'Pranzo',
+					turns: [{ id: 1, data: [{ id: 10, name: '12:00-12:30', bookable: true, color: null, stats: null }] }]
+				},
+				{
+					id: 5,
+					name: 'Cena',
+					turns: [{ id: 2, data: [{ id: 20, name: '19:00-19:30', bookable: true, color: null, stats: null }] }]
+				}
+			]
+		},
+		isFavorite: false,
+		combinations: [],
+		...overrides
+	};
+}
+
+function fakeReservation(overrides: Partial<CompassTakeawayReservation> = {}): CompassTakeawayReservation {
+	return {
+		id: 1201989,
+		code: '2026-MB-01',
+		date: '2026-11-30',
+		createdAt: null,
+		deliveryAddress: null,
+		menu: { id: 400, name: 'Menù Bicocca' },
+		mealType: { id: 3, name: 'Pranzo' },
+		service: {
+			canteen: 'Mensa U12',
+			shift: 'Pranzo',
+			shiftId: null,
+			shiftStart: null,
+			shiftStartHour: null,
+			shiftStartMinute: null,
+			shiftEnd: null,
+			shiftEndHour: null,
+			shiftEndMinute: null
+		},
+		status: {
+			confirmed: true,
+			deletable: true,
+			active: true,
+			statusDescription: 'Confermato',
+			statusColor: '#207552',
+			provided: false,
+			tableLink: null
+		},
+		dishes: [],
+		attachments: [],
+		cfp: null,
+		...overrides
+	};
+}
+
+describe('mensa model', () => {
+	it('deduplicates selectedCartDishes across courses cleanly and restricts to active meal', () => {
+		const meal = {
+			id: 3,
+			name: 'Pranzo',
+			shortName: 'Pr',
+			order: 1,
+			dishTypes: [
+				{
+					id: 14,
+					mealType: null,
+					code: null,
+					name: 'Piatto unico',
+					shortName: null,
+					order: 1,
+					dishes: [
+						{
+							id: 80541,
+							menu: null,
+							mealType: null,
+							dishType: null,
+							name: 'POKE DI RISO INTEGRALE',
+							shortName: null,
+							image: null,
+							userAllergens: false,
+							majorAllergens: [],
+							traceAllergens: [],
+							fixedAlternative: false,
+							color: null,
+							qty: null,
+							caloricIcon: null,
+							customLetters: []
+						}
+					]
+				},
+				{
+					id: 17,
+					mealType: null,
+					code: null,
+					name: 'Insalatone',
+					shortName: null,
+					order: 2,
+					dishes: [
+						{
+							id: 80541,
+							menu: null,
+							mealType: null,
+							dishType: null,
+							name: 'POKE DI RISO INTEGRALE',
+							shortName: null,
+							image: null,
+							userAllergens: false,
+							majorAllergens: [],
+							traceAllergens: [],
+							fixedAlternative: false,
+							color: null,
+							qty: null,
+							caloricIcon: null,
+							customLetters: []
+						}
+					]
+				}
+			]
+		};
+		expect(selectedCartDishes(meal, { 80541: 1 }).map((d) => d.id)).toEqual([80541]);
+	});
+
+	it('enforces onePerCourse swaps on canteen menus while allowing multiples at bars', () => {
+		const meal = {
+			id: 3,
+			name: 'Pranzo',
+			shortName: null,
+			order: 1,
+			dishTypes: [
+				{
+					id: 1,
+					mealType: null,
+					code: null,
+					name: 'Primi Piatti',
+					shortName: null,
+					order: 1,
+					dishes: [
+						{ id: 101, name: 'A' },
+						{ id: 102, name: 'B' }
+					].map((d) => ({
+						...d,
+						menu: null,
+						mealType: null,
+						dishType: null,
+						shortName: null,
+						image: null,
+						userAllergens: null,
+						majorAllergens: [],
+						traceAllergens: [],
+						fixedAlternative: null,
+						color: null,
+						qty: null,
+						caloricIcon: null,
+						customLetters: []
+					}))
+				}
+			]
+		};
+
+		expect(isOnePerCourse(400)).toBe(true);
+		expect(isOnePerCourse(701)).toBe(false);
+
+		const first = updateCartDish({}, 101, 1, { onePerCourse: true, meal });
+		expect(first).toEqual({ 101: 1 });
+		const swapped = updateCartDish(first, 102, 1, { onePerCourse: true, meal });
+		expect(swapped).toEqual({ 102: 1 });
+
+		const barCart = updateCartDish({ 101: 1 }, 101, 1, { onePerCourse: false, meal });
+		expect(barCart).toEqual({ 101: 2 });
+	});
+
+	it('checks OnlyAt and NotForTakeaway dish availability and strips place notes', () => {
+		const u6 = MENSA_PLACES.find((p) => p.id === 'canteen-u6')!;
+		const u12 = MENSA_PLACES.find((p) => p.id === 'canteen-u12')!;
+
+		expect(mensaDishOnlyAt('GRIGLIA MISTA (SOLO IN MENSA U12)')).toBe('U12');
+		expect(stripDishPlaceNote('GRIGLIA MISTA (SOLO IN MENSA U12)')).toBe('GRIGLIA MISTA');
+		expect(dishAvailabilityAt('GRIGLIA (SOLO IN MENSA U12)', 'Secondi Piatti', 400, undefined, u6)).toEqual({
+			kind: 'only_at',
+			building: 'U12'
+		});
+		expect(dishAvailabilityAt('GRIGLIA (SOLO IN MENSA U12)', 'Secondi Piatti', 400, undefined, u12)).toEqual({
+			kind: 'orderable'
+		});
+		expect(dishAvailabilityAt('PIZZA MARGHERITA', 'Pizze', 400, undefined, u12)).toEqual({
+			kind: 'not_for_takeaway'
+		});
+		expect(dishAvailabilityAt('DOLCE', 'Dessert', 598, undefined, u12)).toEqual({
+			kind: 'not_for_takeaway'
+		});
+	});
+
+	it('matches building pickup location and detects AlreadyBooked and lunchOnly services', () => {
+		const u12 = MENSA_PLACES.find((p) => p.id === 'canteen-u12')!;
+		const u6 = MENSA_PLACES.find((p) => p.id === 'canteen-u6')!;
+		const service = fakeService();
+
+		expect(pickupLocationForPlace(service, u12)?.id).toBe(141);
+		expect(pickupLocationForPlace(service, u6)?.id).toBe(146);
+
+		const booked = resolveOrderAvailability({
+			hasAccount: true,
+			servicesLoading: false,
+			servicesError: false,
+			services: [service],
+			reservations: [fakeReservation()],
+			place: u12,
+			menuId: 400,
+			dateKey: '2026-11-30',
+			mealId: 3,
+			mealName: 'Pranzo',
+			parseDate: parseMensaDate,
+			formatDateKey: dateKey
+		});
+		expect(booked.kind).toBe('already_booked');
+
+		const dinnerAtU6 = resolveOrderAvailability({
+			hasAccount: true,
+			servicesLoading: false,
+			servicesError: false,
+			services: [service],
+			reservations: [],
+			place: u6,
+			menuId: 400,
+			dateKey: '2026-11-30',
+			mealId: 5,
+			mealName: 'Cena',
+			parseDate: parseMensaDate,
+			formatDateKey: dateKey
+		});
+		expect(dinnerAtU6.kind).toBe('unavailable');
+	});
+
+	it('partitions reservations into Active vs History and builds P-{id} barcode values', () => {
+		const upcoming = fakeReservation({ id: 42, date: '2026-12-01' });
+		const past = fakeReservation({
+			id: 12,
+			date: '2026-11-20',
+			status: {
+				confirmed: false,
+				deletable: false,
+				active: false,
+				statusDescription: 'Ritirato',
+				statusColor: '#42a5f5',
+				provided: true,
+				tableLink: null
+			}
+		});
+		const split = partitionReservations([past, upcoming], '2026-11-30', parseMensaDate, dateKey);
+		expect(split.active.map((r) => r.id)).toEqual([42]);
+		expect(split.history.map((r) => r.id)).toEqual([12]);
+		expect(reservationBarcodeValue(upcoming)).toBe('P-42');
+		expect(cleanServerMessage('Combinazione non valida\n\nRegola estesa...')).toBe('Combinazione non valida');
+	});
+});

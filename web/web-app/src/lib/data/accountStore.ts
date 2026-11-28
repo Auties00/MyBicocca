@@ -16,6 +16,8 @@ export interface Secrets {
 	/** Food preferences and saved dishes for the Mensa menu, kept in the encrypted account vault. */
 	mensaAllergenIds?: number[];
 	mensaFavoriteDishIds?: number[];
+	mensaFavoriteDishes?: Array<{ id: number; name: string }>;
+	mensaPickupPoints?: Record<number, string>;
 }
 
 /** The cookie jars an account keeps across reloads; Esse3's REST jar stays in memory. */

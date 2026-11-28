@@ -1,17 +1,23 @@
 <script lang="ts">
-	import IconBasket from '~icons/ph/basket';
 	import IconArrowRight from '~icons/ph/arrow-right';
+	import IconBarcode from '~icons/ph/barcode';
+	import IconBasket from '~icons/ph/basket';
 	import IconHeart from '~icons/ph/heart';
 	import IconInfo from '~icons/ph/info';
+	import IconMinus from '~icons/ph/minus';
 	import IconPlus from '~icons/ph/plus';
 	import IconSignOut from '~icons/ph/sign-out';
 	import IconStar from '~icons/ph/star';
+	import IconTrash from '~icons/ph/trash';
 	import IconX from '~icons/ph/x';
 	import {
 		CompassFavoriteAction,
 		CompassError,
+		type CompassAllergen,
 		type CompassDayMenu,
+		type CompassDishDetail,
 		type CompassMenuDish,
+		type CompassTakeawayReservation,
 		type CompassTakeawayService
 	} from '@mybicocca/data-api/compass';
 	import { accountStore } from '#lib/data/accountStore.ts';
@@ -21,19 +27,33 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { shellHref } from '#lib/shell/nav.ts';
+	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
+	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
+	import Dialog from '#lib/ui/Dialog.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
+	import ErrorState from '#lib/ui/ErrorState.svelte';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import SectionHeader from '#lib/ui/SectionHeader.svelte';
-	import type {
-		CompassAllergen,
-		CompassDishDetail,
-		CompassTakeawayReservation
-	} from '@mybicocca/data-api/compass';
 	import { signInMensa, signOutMensa, withMensaAuth } from '../api.ts';
-	import AllergenIcons from './AllergenIcons.svelte';
 	import { allergenIconUrl, dishIllustrationUrl } from '../artwork.ts';
+	import {
+		allPickupLocations,
+		cleanServerMessage,
+		dishAvailabilityAt,
+		isOnePerCourse,
+		mealsForPlace,
+		MENSA_PLACES,
+		partitionReservations,
+		pickupLocationForPlace,
+		reservationBarcodeValue,
+		resolveOrderAvailability,
+		selectedCartDishes,
+		stripDishPlaceNote,
+		updateCartDish,
+		type MensaPlace
+	} from '../model.ts';
 	import {
 		accountOptions,
 		allergensOptions,
@@ -42,35 +62,42 @@
 		parseMensaDate,
 		reservationOptions,
 		scheduleOptions,
-		serviceOptions
+		serviceOptions,
+		walletOptions
 	} from '../queries.ts';
+	import AllergenIcons from './AllergenIcons.svelte';
+	import BarcodeCard from './BarcodeCard.svelte';
+
+	interface FavoriteDish {
+		id: number;
+		name: string;
+	}
 
 	const scope = $derived(session.current);
 	function mensaError(error: unknown, fallback = m.mensa_order_failed()): string {
-		return error instanceof CompassError && error.serverMessage?.trim()
-			? error.serverMessage.trim()
-			: fallback;
+		if (error instanceof CompassError) {
+			const clean = cleanServerMessage(error.serverMessage);
+			if (clean) return clean;
+		}
+		if (error instanceof Error && error.message.trim()) return error.message.trim();
+		return fallback;
 	}
+
 	const menus = query(() => (scope ? menuOptions(scope) : undefined));
 	const allergens = query(() => (scope ? allergensOptions(scope) : undefined));
 	const account = query(() => (scope ? accountOptions(scope) : undefined));
-	let menuId = $state<number | undefined>(400);
-	type PlaceId = 'canteen-u12' | 'canteen-u6' | 'bar-u3' | 'bar-u6' | 'bar-u12';
-	const places: Array<{ id: PlaceId; label: string; menuIds: number[]; lunchOnly: boolean }> = [
-		{ id: 'canteen-u12', label: 'Mensa U12', menuIds: [400, 598], lunchOnly: false },
-		{ id: 'canteen-u6', label: 'Mensa U6', menuIds: [400, 598], lunchOnly: true },
-		{ id: 'bar-u3', label: 'Bar U3', menuIds: [701], lunchOnly: true },
-		{ id: 'bar-u6', label: 'Bar U6', menuIds: [712], lunchOnly: true },
-		{ id: 'bar-u12', label: 'Bar U12', menuIds: [709], lunchOnly: true }
-	];
-	let placeId = $state<PlaceId>('canteen-u12');
-	const schedule = query(() =>
-		scope && menuId !== undefined ? scheduleOptions(scope, menuId) : undefined
-	);
+	const wallet = query(() => (scope && account.data ? walletOptions(scope) : undefined));
 	const services = query(() => (scope && account.data ? serviceOptions(scope) : undefined));
 	const orders = query(() => (scope && account.data ? reservationOptions(scope) : undefined));
 
+	let menuId = $state<number | undefined>(400);
+	let placeId = $state<MensaPlace['id']>('canteen-u12');
+	const schedule = query(() =>
+		scope && menuId !== undefined ? scheduleOptions(scope, menuId) : undefined
+	);
+
 	let view = $state<'menu' | 'orders' | 'preferences'>('menu');
+	let ordersTab = $state<'active' | 'history'>('active');
 	let date = $state('');
 	let mealId = $state<number | undefined>();
 	let courseFilter = $state<number | undefined>();
@@ -81,16 +108,47 @@
 	let selectedSlot = $state<number | undefined>();
 	let selectedPlace = $state<number | undefined>();
 	let total = $state<number | undefined>();
+	let pricingBusy = $state(false);
+	let cartPricingError = $state('');
 	let signingIn = $state(false);
 	let placingOrder = $state(false);
 	let loginError = $state('');
 	let orderError = $state('');
 	let notice = $state('');
+	let placedOrderId = $state<number | null>(null);
 	let email = $state('');
 	let password = $state('');
 	let allergenIds = $state<number[]>([]);
-	let favoriteDishIds = $state<number[]>([]);
+	let favoriteDishes = $state<FavoriteDish[]>([]);
+	let pickupPoints = $state<Record<number, string>>({});
 	let selectedDetail = $state<CompassDishDetail | undefined>();
+	let detailLoading = $state(false);
+	let detailError = $state('');
+	let detailRetryNonce = $state(0);
+	let detailOrderOpen = $state(false);
+	let activeOrderDetailId = $state<number | null>(null);
+	let cancelCandidate = $state<CompassTakeawayReservation | null>(null);
+	let cancelDialogOpen = $state(false);
+	let isNarrow = $state(false);
+
+	$effect(() => {
+		if (typeof window === 'undefined') return;
+		const queryList = window.matchMedia('(max-width: 779px)');
+		const sync = () => {
+			isNarrow = queryList.matches;
+		};
+		sync();
+		queryList.addEventListener('change', sync);
+		return () => queryList.removeEventListener('change', sync);
+	});
+
+	function clearCart() {
+		cart = {};
+		total = undefined;
+		cartPricingError = '';
+		pricingBusy = false;
+	}
+
 	function defaultMenuId(): number | undefined {
 		const available = menus.data ?? [];
 		return (
@@ -103,8 +161,7 @@
 			}) ?? available[0]
 		)?.id;
 	}
-	// Keep Compass's API identifiers in the data layer; present the same names the Android
-	// MensaMenuIdentity uses so implementation details like “U6PT” never leak into the UI.
+
 	function menuDisplayName(menu: { id: number; shortName?: string | null; name: string }): string {
 		switch (menu.id) {
 			case 400:
@@ -121,92 +178,70 @@
 				return menu.shortName || menu.name;
 		}
 	}
-	function menuKindLabel(menuId: number | undefined): string {
-		return menuId === 701 || menuId === 709 || menuId === 712 ? 'Bar' : 'Mensa';
+
+	function menuKindLabel(id: number | undefined): string {
+		return id === 701 || id === 709 || id === 712 ? 'Bar' : 'Mensa';
 	}
-	function firstMealOrder(meals: Array<{ order: number | null }>): number {
-		return Math.min(...meals.map((meal) => meal.order ?? 0));
-	}
-	const selectedPlaceOption = $derived(places.find((place) => place.id === placeId)!);
+
+	const selectedPlaceOption = $derived(
+		MENSA_PLACES.find((place) => place.id === placeId) ?? MENSA_PLACES[0]
+	);
 	const menusForPlace = $derived(
 		(menus.data ?? []).filter((menu) => selectedPlaceOption.menuIds.includes(menu.id))
 	);
-	function choosePlace(place: (typeof places)[number]) {
+
+	function choosePlace(place: MensaPlace) {
+		if (place.id === placeId) return;
 		placeId = place.id;
+		clearCart();
 		if (menuId === undefined || !place.menuIds.includes(menuId)) menuId = place.menuIds[0];
 		date = '';
 		mealId = undefined;
 		courseFilter = undefined;
 	}
+
 	function chooseMenu(id: number) {
+		if (menuId !== id) clearCart();
 		menuId = id;
 		date = '';
 		mealId = undefined;
 		courseFilter = undefined;
 	}
-	function chooseMenuForPlace(id: number) {
-		const place = places.find((candidate) => candidate.menuIds.includes(id));
-		if (place) placeId = place.id;
-		chooseMenu(id);
+
+	function chooseMenuForPlace(service: CompassTakeawayService) {
+		const matchingPlace = MENSA_PLACES.find((candidate) => {
+			if (candidate.menuIds.includes(service.menu?.id ?? -1)) {
+				if (!candidate.isCanteen) return true;
+				return service.name.toUpperCase().includes(candidate.building);
+			}
+			return false;
+		});
+		if (matchingPlace) placeId = matchingPlace.id;
+		if (service.menu?.id !== undefined) chooseMenu(service.menu.id);
 	}
 
-	$effect(() => {
-		if (menus.data?.length && menuId === undefined) menuId = defaultMenuId();
-		if (menus.data && menuId !== undefined && !menus.data.some((menu) => menu.id === menuId))
-			menuId = defaultMenuId();
-	});
-	$effect(() => {
-		const days = schedule.data ?? [];
-		if (days.length && !days.some((day) => dateKey(parseMensaDate(day.date)) === date))
-			date = dateKey(parseMensaDate(days[0].date));
-		const selected = days.find((day) => dateKey(parseMensaDate(day.date)) === date);
-		const meals = selected?.mealTypes.filter(
-			(meal) => !selectedPlaceOption.lunchOnly || meal.order === firstMealOrder(selected.mealTypes)
-		);
-		if (meals?.length && !meals.some((meal) => meal.id === mealId)) mealId = meals[0].id;
-	});
-	$effect(() => {
-		if (courseFilter !== undefined && !courses.some((course) => course.id === courseFilter))
-			courseFilter = undefined;
-	});
-	$effect(() => {
-		const accountId = scope?.account.id;
-		if (!accountId) return;
-		let live = true;
-		void accountStore.secrets(accountId).then((secrets) => {
-			if (!live) return;
-			allergenIds = secrets.mensaAllergenIds ?? [];
-			favoriteDishIds = secrets.mensaFavoriteDishIds ?? [];
-		});
-		return () => (live = false);
-	});
-	$effect(() => {
-		if (detailDishId === undefined || !scope) {
-			selectedDetail = undefined;
-			return;
-		}
-		let live = true;
-		void scope.api.compass.menu
-			.getDishDetails(detailDishId)
-			.then((detail) => {
-				if (live) selectedDetail = detail;
-			})
-			.catch(() => {
-				if (live) selectedDetail = undefined;
-			});
-		return () => (live = false);
-	});
+	function selectDate(nextDate: string) {
+		if (date === nextDate) return;
+		clearCart();
+		date = nextDate;
+		mealId = undefined;
+		courseFilter = undefined;
+	}
+
+	function selectMeal(nextMealId: number) {
+		if (mealId === nextMealId) return;
+		clearCart();
+		mealId = nextMealId;
+		courseFilter = undefined;
+	}
 
 	const currentMenu = $derived(menus.data?.find((item) => item.id === menuId));
 	const currentDay: CompassDayMenu | undefined = $derived(
 		schedule.data?.find((day) => dateKey(parseMensaDate(day.date)) === date)
 	);
-	const visibleMeals = $derived(
-		currentDay?.mealTypes.filter(
-			(meal) =>
-				!selectedPlaceOption.lunchOnly || meal.order === firstMealOrder(currentDay.mealTypes)
-		) ?? []
-	);
+	const rawService = $derived(services.data?.find((service) => service.menu?.id === menuId));
+	const matchedPickup = $derived(pickupLocationForPlace(rawService, selectedPlaceOption));
+	const visibleMeals = $derived(mealsForPlace(currentDay, selectedPlaceOption, matchedPickup));
 	const currentMeal = $derived(visibleMeals.find((meal) => meal.id === mealId));
 	const courses = $derived(currentMeal?.dishTypes ?? []);
 	const visibleCourses = $derived(
@@ -214,47 +249,305 @@
 	);
 	const dishCount = $derived(courses.reduce((count, course) => count + course.dishes.length, 0));
 	const featuredDish = $derived(courses.flatMap((course) => course.dishes)[0]);
+	const onePerCourse = $derived(isOnePerCourse(menuId, currentMenu?.name));
+
+	const selectedItems = $derived(selectedCartDishes(currentMeal, cart));
+	const selectedDishCount = $derived(
+		selectedItems.reduce((sum, dish) => sum + (cart[dish.id] ?? 0), 0)
+	);
+
+	const orderAvailability = $derived(
+		resolveOrderAvailability({
+			hasAccount: Boolean(account.data),
+			servicesLoading: services.status === 'pending' && !services.data,
+			servicesError: Boolean(services.error),
+			services: services.data,
+			reservations: orders.data,
+			place: selectedPlaceOption,
+			menuId,
+			dateKey: date,
+			mealId,
+			mealName: currentMeal?.name,
+			parseDate: parseMensaDate,
+			formatDateKey: dateKey
+		})
+	);
+
+	const currentService: CompassTakeawayService | undefined = $derived(
+		orderAvailability.kind === 'available' ? orderAvailability.service : rawService
+	);
+	const currentOrderMeal = $derived(
+		orderAvailability.kind === 'available' ? orderAvailability.meal : undefined
+	);
+	const canBuildOrder = $derived(orderAvailability.kind === 'available');
+	const turns = $derived(currentOrderMeal?.turns.flatMap((group) => group.data) ?? []);
+	const pickupPlaces = $derived(allPickupLocations(currentService));
+
+	const favoriteDishIds = $derived(favoriteDishes.map((dish) => dish.id));
+	const walletRequired = $derived(currentService?.payments?.walletPayment === true);
+	const currentWalletBalance = $derived(wallet.data ?? null);
+	const walletShort = $derived(
+		Boolean(
+			walletRequired &&
+				currentWalletBalance !== null &&
+				total !== undefined &&
+				total > currentWalletBalance
+		)
+	);
+
+	const todayDateKey = $derived(dateKey(new Date()));
+	const reservationGroups = $derived(
+		partitionReservations(orders.data ?? [], todayDateKey, parseMensaDate, dateKey)
+	);
+	const activeOrderDetail = $derived(
+		activeOrderDetailId !== null
+			? (orders.data ?? []).find((item) => item.id === activeOrderDetailId) ?? null
+			: null
+	);
+	const justPlacedOrder = $derived(
+		placedOrderId !== null ? (orders.data ?? []).find((item) => item.id === placedOrderId) : undefined
+	);
+
+	const savedFavoriteFallbackName = $derived(
+		detailDishId !== undefined
+			? favoriteDishes.find((item) => item.id === detailDishId)?.name
+			: undefined
+	);
+
 	const currentDish:
-		Pick<CompassMenuDish, 'name' | 'majorAllergens' | 'traceAllergens'> | undefined = $derived(
-		currentDay?.mealTypes
-			.flatMap((meal) => meal.dishTypes)
+		| Pick<CompassMenuDish, 'name' | 'majorAllergens' | 'traceAllergens'>
+		| undefined = $derived(
+		currentMeal?.dishTypes
 			.flatMap((course) => course.dishes)
 			.find((dish) => dish.id === detailDishId) ??
+			currentDay?.mealTypes
+				.flatMap((meal) => meal.dishTypes)
+				.flatMap((course) => course.dishes)
+				.find((dish) => dish.id === detailDishId) ??
 			(selectedDetail
 				? {
 						name: selectedDetail.name,
 						majorAllergens: selectedDetail.majorAllergens,
 						traceAllergens: selectedDetail.traceAllergens
 					}
-				: undefined)
+				: savedFavoriteFallbackName
+					? {
+							name: savedFavoriteFallbackName,
+							majorAllergens: [],
+							traceAllergens: []
+						}
+					: detailDishId !== undefined
+						? {
+								name: `${m.mensa_dish_details()} #${detailDishId}`,
+								majorAllergens: [],
+								traceAllergens: []
+							}
+						: undefined)
 	);
-	const currentService: CompassTakeawayService | undefined = $derived(
-		services.data?.find((service) => service.menu?.id === menuId)
-	);
+
+	$effect(() => {
+		if (menus.data?.length && menuId === undefined) menuId = defaultMenuId();
+		if (menus.data && menuId !== undefined && !menus.data.some((menu) => menu.id === menuId))
+			menuId = defaultMenuId();
+	});
+
+	$effect(() => {
+		const days = schedule.data ?? [];
+		if (days.length && !days.some((day) => dateKey(parseMensaDate(day.date)) === date)) {
+			date = dateKey(parseMensaDate(days[0].date));
+		}
+		const selected = days.find((day) => dateKey(parseMensaDate(day.date)) === date);
+		const meals = mealsForPlace(selected, selectedPlaceOption, matchedPickup);
+		if (meals.length && !meals.some((meal) => meal.id === mealId)) mealId = meals[0].id;
+	});
+
+	$effect(() => {
+		if (courseFilter !== undefined && !courses.some((course) => course.id === courseFilter))
+			courseFilter = undefined;
+	});
+
+	$effect(() => {
+		const accountId = scope?.account.id;
+		if (!accountId) return;
+		let live = true;
+		void accountStore.secrets(accountId).then((secrets) => {
+			if (!live) return;
+			allergenIds = secrets.mensaAllergenIds ?? [];
+			pickupPoints = secrets.mensaPickupPoints ?? {};
+			const stored = secrets.mensaFavoriteDishes ?? [];
+			const storedMap = new Map(stored.map((item) => [item.id, item]));
+			for (const id of secrets.mensaFavoriteDishIds ?? []) {
+				if (!storedMap.has(id)) storedMap.set(id, { id, name: '' });
+			}
+			favoriteDishes = [...storedMap.values()];
+		});
+		return () => {
+			live = false;
+		};
+	});
+
+	// Hydrate any legacy ID-only saved dish names when the active schedule loads.
+	$effect(() => {
+		const accountId = scope?.account.id;
+		const days = schedule.data;
+		if (!accountId || !days?.length || !favoriteDishes.some((fav) => !fav.name)) return;
+		const catalog = new Map<number, string>();
+		for (const day of days) {
+			for (const meal of day.mealTypes) {
+				for (const course of meal.dishTypes) {
+					for (const dish of course.dishes) {
+						if (!catalog.has(dish.id)) catalog.set(dish.id, stripDishPlaceNote(dish.name));
+					}
+				}
+			}
+		}
+		let changed = false;
+		const next = favoriteDishes.map((fav) => {
+			if (fav.name) return fav;
+			const resolved = catalog.get(fav.id);
+			if (!resolved) return fav;
+			changed = true;
+			return { id: fav.id, name: resolved };
+		});
+		if (changed) {
+			favoriteDishes = next;
+			void persistFavorites(accountId, next);
+		}
+	});
+
+	// Hydrate any remaining unnamed favorite dish ids on-demand when Preferences is visible.
+	$effect(() => {
+		if (view !== 'preferences' || !scope) return;
+		const unnamed = favoriteDishes.filter((fav) => !fav.name);
+		if (!unnamed.length) return;
+		let live = true;
+		const accountId = scope.account.id;
+		void Promise.all(
+			unnamed.map(async (fav) => {
+				try {
+					const detail = await scope.api.compass.menu.getDishDetails(fav.id);
+					return [fav.id, stripDishPlaceNote(detail.name)] as const;
+				} catch {
+					return null;
+				}
+			})
+		).then((resolvedList) => {
+			if (!live) return;
+			const resolvedMap = new Map(
+				resolvedList.filter((item): item is readonly [number, string] => item !== null)
+			);
+			if (!resolvedMap.size) return;
+			const next = favoriteDishes.map((fav) =>
+				!fav.name && resolvedMap.has(fav.id) ? { id: fav.id, name: resolvedMap.get(fav.id)! } : fav
+			);
+			favoriteDishes = next;
+			void persistFavorites(accountId, next);
+		});
+		return () => {
+			live = false;
+		};
+	});
+
+	$effect(() => {
+		const retry = detailRetryNonce;
+		void retry;
+		if (detailDishId === undefined || !scope) {
+			selectedDetail = undefined;
+			detailLoading = false;
+			detailError = '';
+			return;
+		}
+		const targetId = detailDishId;
+		let live = true;
+		detailLoading = true;
+		detailError = '';
+		selectedDetail = undefined;
+		void scope.api.compass.menu
+			.getDishDetails(targetId)
+			.then((detail) => {
+				if (!live) return;
+				selectedDetail = detail;
+				if (detail.name && favoriteDishes.some((fav) => fav.id === targetId && !fav.name)) {
+					const next = favoriteDishes.map((fav) =>
+						fav.id === targetId ? { id: fav.id, name: stripDishPlaceNote(detail.name) } : fav
+					);
+					favoriteDishes = next;
+					void persistFavorites(scope.account.id, next);
+				}
+			})
+			.catch((error) => {
+				if (!live) return;
+				selectedDetail = undefined;
+				detailError = mensaError(error, m.mensa_dish_load_failed());
+			})
+			.finally(() => {
+				if (live) detailLoading = false;
+			});
+		return () => {
+			live = false;
+		};
+	});
+
+	// Keep pickup slot & pickup building synced with the selected canteen/bar.
+	$effect(() => {
+		if (!turns.some((slot) => slot.id === selectedSlot && slot.bookable)) {
+			selectedSlot = turns.find((slot) => slot.bookable)?.id;
+		}
+		const preferred = pickupLocationForPlace(currentService, selectedPlaceOption);
+		if (preferred && (!selectedPlace || !pickupPlaces.some((p) => p.id === selectedPlace) || preferred.id !== selectedPlace)) {
+			selectedPlace = preferred.id;
+		} else if (!pickupPlaces.some((p) => p.id === selectedPlace)) {
+			selectedPlace = pickupPlaces[0]?.id;
+		}
+	});
+
+	// Live pricing & combination validation via Compass temporaryCost.
+	let pricingSeq = 0;
+	$effect(() => {
+		const currentScope = scope;
+		const signedIn = Boolean(account.data);
+		const service = currentService;
+		const items = selectedItems;
+		if (!currentScope || !signedIn || !canBuildOrder || !service || items.length === 0) {
+			pricingSeq++;
+			pricingBusy = false;
+			total = undefined;
+			cartPricingError = '';
+			return;
+		}
+		const seq = ++pricingSeq;
+		const payload = JSON.stringify(
+			Object.fromEntries(items.map((dish) => [dish.id, cart[dish.id] ?? 1]))
+		);
+		let live = true;
+		pricingBusy = true;
+		cartPricingError = '';
+		const timer = setTimeout(() => {
+			void withMensaAuth(currentScope, (auth) =>
+				currentScope.api.compass.takeaway.calculateTemporaryCost(service.id, payload, auth)
+			)
+				.then((price) => {
+					if (!live || seq !== pricingSeq) return;
+					total = price.total?.value ?? undefined;
+					cartPricingError = '';
+				})
+				.catch((error) => {
+					if (!live || seq !== pricingSeq) return;
+					total = undefined;
+					cartPricingError = mensaError(error, m.mensa_order_failed());
+				})
+				.finally(() => {
+					if (live && seq === pricingSeq) pricingBusy = false;
+				});
+		}, 120);
+		return () => {
+			live = false;
+			clearTimeout(timer);
+		};
+	});
+
 	const dates = $derived(
 		(schedule.data ?? []).map((day) => ({ day, key: dateKey(parseMensaDate(day.date)) }))
-	);
-	const currentOrderMeal = $derived.by(() => {
-		if (!currentService || !date) return undefined;
-		const entry = Object.entries(currentService.mealTypes).find(
-			([key]) => dateKey(parseMensaDate(key)) === date
-		)?.[1];
-		return entry?.find((meal) => meal.id === mealId);
-	});
-	const turns = $derived(currentOrderMeal?.turns.flatMap((group) => group.data) ?? []);
-	const pickupPlaces = $derived(
-		currentService?.locationDelivery?.enabled === false
-			? []
-			: (currentService?.locationDelivery?.groups.flatMap((group) => group.locations) ?? [])
-	);
-	$effect(() => {
-		if (!turns.some((slot) => slot.id === selectedSlot && slot.bookable))
-			selectedSlot = turns.find((slot) => slot.bookable)?.id;
-		if (!pickupPlaces.some((place) => place.id === selectedPlace))
-			selectedPlace = pickupPlaces[0]?.id;
-	});
-	const selectedDishCount = $derived(
-		Object.values(cart).reduce((sum, quantity) => sum + quantity, 0)
 	);
 	const strings = $derived(getLocale() === 'it' ? 'it-IT' : 'en-GB');
 	const formattedDate = (raw: string) => {
@@ -278,13 +571,16 @@
 	const hasAllergen = (dish: CompassMenuDish) =>
 		dish.majorAllergens.some((item) => allergenIds.includes(item.id)) ||
 		dish.traceAllergens.some((item) => allergenIds.includes(item.id));
-	const itemsInCart = () =>
-		currentDay?.mealTypes
-			.flatMap((meal) => meal.dishTypes)
-			.flatMap((course) => course.dishes)
-			.filter((dish) => cart[dish.id]) ?? [];
 	const money = (value: number) =>
 		new Intl.NumberFormat(strings, { style: 'currency', currency: 'EUR' }).format(value);
+
+	async function persistFavorites(accountId: string, list: FavoriteDish[]) {
+		await accountStore.updateSecrets(accountId, (saved) => ({
+			...saved,
+			mensaFavoriteDishIds: list.map((item) => item.id),
+			mensaFavoriteDishes: list
+		}));
+	}
 
 	async function login(event: SubmitEvent) {
 		event.preventDefault();
@@ -293,7 +589,7 @@
 		loginError = '';
 		try {
 			await signInMensa(scope, email, password);
-			await account.refresh();
+			await Promise.all([account.refresh(), wallet.refresh(), services.refresh(), orders.refresh()]);
 			password = '';
 		} catch (error) {
 			loginError = mensaError(error, m.mensa_sign_in_failed());
@@ -306,7 +602,7 @@
 		if (!scope) return;
 		await signOutMensa(scope);
 		invalidate(accountKey(scope.account, 'mensa'));
-		cart = {};
+		clearCart();
 		view = 'menu';
 	}
 
@@ -327,16 +623,14 @@
 		}
 	}
 
-	async function toggleDishFavorite(dishId: number) {
-		const next = favoriteDishIds.includes(dishId)
-			? favoriteDishIds.filter((id) => id !== dishId)
-			: [...favoriteDishIds, dishId];
-		favoriteDishIds = next;
-		if (scope)
-			await accountStore.updateSecrets(scope.account.id, (saved) => ({
-				...saved,
-				mensaFavoriteDishIds: next
-			}));
+	async function toggleDishFavorite(dishId: number, dishName = '') {
+		const clean = stripDishPlaceNote(dishName);
+		const exists = favoriteDishes.some((item) => item.id === dishId);
+		const next = exists
+			? favoriteDishes.filter((item) => item.id !== dishId)
+			: [...favoriteDishes, { id: dishId, name: clean }];
+		favoriteDishes = next;
+		if (scope) await persistFavorites(scope.account.id, next);
 	}
 
 	async function saveAllergens() {
@@ -350,26 +644,20 @@
 	}
 
 	function addDish(id: number, delta: number) {
-		const count = (cart[id] ?? 0) + delta;
-		const next = { ...cart };
-		if (count <= 0) delete next[id];
-		else next[id] = Math.min(count, 99);
-		cart = next;
+		cart = updateCartDish(cart, id, delta, {
+			onePerCourse,
+			meal: currentMeal
+		});
 	}
 
-	async function reviewOrder() {
-		if (!scope || !account.data || !currentService || selectedDishCount === 0) return;
+	function reviewOrder() {
+		if (!scope || !account.data || !canBuildOrder || !currentService || selectedDishCount === 0) {
+			return;
+		}
 		orderError = '';
 		orderOpen = true;
-		selectedPlace ??= pickupPlaces[0]?.id;
-		const menuDishes = JSON.stringify(cart);
-		try {
-			const price = await withMensaAuth(scope, (auth) =>
-				scope.api.compass.takeaway.calculateTemporaryCost(currentService.id, menuDishes, auth)
-			);
-			total = price.total?.value ?? undefined;
-		} catch {
-			total = undefined;
+		if (!selectedPlace || !pickupPlaces.some((p) => p.id === selectedPlace)) {
+			selectedPlace = pickupLocationForPlace(currentService, selectedPlaceOption)?.id;
 		}
 	}
 
@@ -379,18 +667,27 @@
 			!currentService ||
 			!currentOrderMeal ||
 			selectedDishCount === 0 ||
-			selectedSlot === undefined
-		)
+			selectedSlot === undefined ||
+			pricingBusy ||
+			Boolean(cartPricingError) ||
+			walletShort
+		) {
 			return;
+		}
 		placingOrder = true;
 		orderError = '';
+		const activePayload = JSON.stringify(
+			Object.fromEntries(selectedItems.map((dish) => [dish.id, cart[dish.id] ?? 1]))
+		);
+		const pickupLabel =
+			pickupPlaces.find((p) => p.id === selectedPlace)?.name ?? selectedPlaceOption.label;
 		try {
 			const result = await withMensaAuth(scope, (auth) =>
 				scope.api.compass.takeaway.submitTakeawayOrder(
 					selectedSlot!,
 					date,
 					currentService.menu?.id ?? menuId!,
-					JSON.stringify(cart),
+					activePayload,
 					auth,
 					{
 						mealTypeId: currentOrderMeal.id,
@@ -404,14 +701,23 @@
 				result.status &&
 				result.status.toLowerCase() !== 'success' &&
 				result.reservationId == null
-			)
+			) {
 				throw new Error(result.messaggio || m.mensa_order_failed());
-			cart = {};
+			}
+			if (result.reservationId != null) {
+				const nextPoints = { ...pickupPoints, [result.reservationId]: pickupLabel };
+				pickupPoints = nextPoints;
+				void accountStore.updateSecrets(scope.account.id, (saved) => ({
+					...saved,
+					mensaPickupPoints: nextPoints
+				}));
+				placedOrderId = result.reservationId;
+			}
+			clearCart();
 			orderNote = '';
 			orderOpen = false;
 			notice = m.mensa_order_sent();
-			await orders.refresh();
-			setTimeout(() => (notice = ''), 3500);
+			await Promise.all([orders.refresh(), wallet.refresh()]);
 		} catch (error) {
 			orderError = mensaError(error);
 		} finally {
@@ -419,26 +725,151 @@
 		}
 	}
 
-	async function cancelOrder(order: CompassTakeawayReservation) {
-		if (!scope || !account.data || !order.status?.deletable || !confirm(m.mensa_cancel_confirm()))
-			return;
+	function requestCancelOrder(order: CompassTakeawayReservation) {
+		cancelCandidate = order;
+		cancelDialogOpen = true;
+	}
+
+	async function confirmCancelOrder() {
+		const target = cancelCandidate;
+		if (!scope || !account.data || !target?.status?.deletable) return;
 		orderError = '';
-		try {
-			await withMensaAuth(scope, (auth) =>
-				scope.api.compass.takeaway.cancelTakeawayOrder(order.id, auth)
-			);
-			await orders.refresh();
-			notice = m.mensa_cancelled();
-			setTimeout(() => (notice = ''), 2400);
-		} catch (error) {
-			orderError = mensaError(error);
+		await withMensaAuth(scope, (auth) =>
+			scope.api.compass.takeaway.cancelTakeawayOrder(target.id, auth)
+		);
+		await Promise.all([orders.refresh(), wallet.refresh()]);
+		if (activeOrderDetailId === target.id) {
+			detailOrderOpen = false;
+			activeOrderDetailId = null;
 		}
+		cancelCandidate = null;
+		notice = m.mensa_cancelled();
+		setTimeout(() => (notice = ''), 2400);
+	}
+
+	function openReservationDetail(order: CompassTakeawayReservation) {
+		view = 'orders';
+		ordersTab = reservationGroups.active.some((item) => item.id === order.id) ? 'active' : 'history';
+		activeOrderDetailId = order.id;
+		detailOrderOpen = true;
+	}
+
+	function scrollToSignIn() {
+		document.getElementById('mensa-sign-in')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+		const input = document.querySelector<HTMLInputElement>('#mensa-sign-in input');
+		input?.focus();
+	}
+
+	function statusBadgeStyle(statusColor: string | null | undefined): string | undefined {
+		const hex = statusColor?.trim();
+		if (!hex || !/^#[0-9a-fA-F]{3,8}$/.test(hex)) return undefined;
+		return `color:${hex};background:color-mix(in srgb, ${hex} 16%, transparent);border:1px solid color-mix(in srgb, ${hex} 34%, transparent)`;
 	}
 </script>
 
 <svelte:head>
 	<title>{m.mensa_title()} · {m.app_name()}</title>
 </svelte:head>
+
+{#snippet dishDetailBody(showHeading: boolean)}
+	{#if detailDishId !== undefined && currentDish}
+		{#if showHeading}
+			<div class="panel-heading">
+				<h2>{m.mensa_dish_details()}</h2>
+				<button
+					class="icon-action"
+					aria-label={m.ui_close()}
+					onclick={() => (detailDishId = undefined)}><IconX /></button
+				>
+			</div>
+			<h3>{stripDishPlaceNote(currentDish.name)}</h3>
+		{/if}
+		<img
+			class:detail-art={!selectedDetail?.image?.url && !selectedDetail?.image?.thumb}
+			class="detail-photo"
+			src={selectedDetail?.image?.url ||
+				selectedDetail?.image?.thumb ||
+				dishIllustrationUrl(detailDishId, currentDish.name)}
+			alt={stripDishPlaceNote(currentDish.name)}
+			loading="lazy"
+			decoding="async"
+		/>
+		{#if detailLoading}
+			<p class="muted">{m.mensa_dish_loading()}</p>
+		{:else if detailError}
+			<Banner tone="warning" message={detailError}>
+				{#snippet actions()}
+					<Button size="sm" variant="outline" onclick={() => detailRetryNonce++}>
+						{m.mensa_refresh()}
+					</Button>
+				{/snippet}
+			</Banner>
+		{/if}
+		{#if selectedDetail?.description}<p>{selectedDetail.description}</p>{/if}
+		{#if currentDish.majorAllergens.length}
+			<div class="detail-allergens">
+				<strong>{m.mensa_allergens()}</strong>
+				<AllergenIcons items={currentDish.majorAllergens} />
+			</div>
+		{/if}
+		{#if currentDish.traceAllergens.length}
+			<div class="detail-allergens">
+				<strong>{m.mensa_traces()}</strong>
+				<AllergenIcons items={currentDish.traceAllergens} />
+			</div>
+		{/if}
+		{#if selectedDetail?.ingredients.length}
+			<h4>{m.mensa_ingredients()}</h4>
+			<ul>
+				{#each selectedDetail.ingredients as ingredient (`${ingredient.id}-${ingredient.name}`)}
+					<li>
+						{ingredient.cleanName || ingredient.name}{#if ingredient.cleanQuantity || ingredient.quantity}
+							· {ingredient.cleanQuantity || ingredient.quantity}{/if}
+					</li>
+				{/each}
+			</ul>
+		{/if}
+		{#if selectedDetail?.displayNutritionalValues && selectedDetail.nutritionalValues?.data.length}
+			<h4>{m.mensa_nutrition()}</h4>
+			<dl>
+				{#each selectedDetail.nutritionalValues.data as row (row.field || row.name)}
+					<div>
+						<dt>{row.name}</dt>
+						<dd>{row.rawPortionValue ?? row.raw100gValue ?? '—'} {row.unit}</dd>
+					</div>
+				{/each}
+			</dl>
+		{/if}
+	{/if}
+{/snippet}
+
+{#snippet cartRows()}
+	{#each selectedItems as dish (dish.id)}
+		<div class="cart-row">
+			<span>{stripDishPlaceNote(dish.shortName || dish.name)}</span>
+			<div>
+				{#if onePerCourse}
+					<button
+						type="button"
+						class="cart-remove-btn"
+						aria-label={m.mensa_remove_order()}
+						onclick={() => addDish(dish.id, -1)}><IconTrash /></button
+					>
+				{:else}
+					<button
+						type="button"
+						aria-label={m.mensa_remove_order()}
+						onclick={() => addDish(dish.id, -1)}><IconMinus /></button
+					><b>{cart[dish.id]}</b><button
+						type="button"
+						aria-label={m.mensa_add_order()}
+						onclick={() => addDish(dish.id, 1)}><IconPlus /></button
+					>
+				{/if}
+			</div>
+		</div>
+	{/each}
+{/snippet}
 
 <Page width="dashboard">
 	<PageHeader
@@ -447,7 +878,7 @@
 		back={{ href: shellHref('services'), label: m.shell_services() }}
 	>
 		{#snippet actions()}
-			{#if selectedDishCount > 0 && view === 'menu'}
+			{#if selectedDishCount > 0 && view === 'menu' && canBuildOrder}
 				<Button variant="solid" icon={IconBasket} onclick={reviewOrder}
 					>{m.mensa_review_order()} · {selectedDishCount}</Button
 				>
@@ -465,8 +896,40 @@
 		>
 	</nav>
 
-	{#if notice}<p class="notice" role="status">{notice}</p>{/if}
-	{#if orderError}<p class="error" role="alert">{orderError}</p>{/if}
+	{#if notice}
+		<Banner
+			tone="success"
+			message={notice}
+			role="status"
+			ondismiss={() => {
+				notice = '';
+				placedOrderId = null;
+			}}
+		>
+			{#snippet actions()}
+				{#if justPlacedOrder}
+					<Button
+						size="sm"
+						variant="tonal"
+						onclick={() => {
+							notice = '';
+							openReservationDetail(justPlacedOrder);
+						}}>{m.mensa_orders_view_order()}</Button
+					>
+				{:else if placedOrderId !== null}
+					<Button
+						size="sm"
+						variant="tonal"
+						onclick={() => {
+							notice = '';
+							view = 'orders';
+						}}>{m.mensa_orders()}</Button
+					>
+				{/if}
+			{/snippet}
+		</Banner>
+	{/if}
+	{#if orderError}<Banner tone="danger" role="alert" message={orderError} ondismiss={() => (orderError = '')} />{/if}
 
 	{#if menus.error}
 		<EmptyState icon={IconInfo} title={m.mensa_load_failed()} />
@@ -479,12 +942,12 @@
 				<section class="selection-step">
 					<h2>{m.mensa_choose_place()}</h2>
 					<nav class="place-picker" aria-label={m.mensa_choose_place()}>
-						{#each places as place (place.id)}<button
+						{#each MENSA_PLACES as place (place.id)}<button
 								class:active={placeId === place.id}
 								aria-pressed={placeId === place.id}
 								onclick={() => choosePlace(place)}
 								><span class="place-icon" aria-hidden="true"
-									>{place.label.startsWith('Mensa') ? 'M' : 'B'}</span
+									>{place.isCanteen ? 'M' : 'B'}</span
 								><span
 									><strong>{place.label}</strong><small
 										>{place.lunchOnly ? m.mensa_lunch_only() : m.mensa_lunch_and_dinner()}</small
@@ -514,15 +977,10 @@
 							{#each dates as item (item.key)}<button
 									class:active={date === item.key}
 									aria-pressed={date === item.key}
-									onclick={() => (date = item.key)}
+									onclick={() => selectDate(item.key)}
 									><span>{weekday(item.day.date)}</span><strong>{dayNumber(item.day.date)}</strong
 									><small
-										>{item.day.mealTypes
-											.filter(
-												(meal) =>
-													!selectedPlaceOption.lunchOnly ||
-													meal.order === firstMealOrder(item.day.mealTypes)
-											)
+										>{mealsForPlace(item.day, selectedPlaceOption, matchedPickup)
 											.map((meal) => meal.name)
 											.join(' · ')}</small
 									></button
@@ -538,10 +996,39 @@
 									class:active={meal.id === mealId}
 									role="tab"
 									aria-selected={meal.id === mealId}
-									onclick={() => (mealId = meal.id)}>{meal.name}</button
+									onclick={() => selectMeal(meal.id)}>{meal.name}</button
 								>{/each}
 						</div>
 					</section>
+				{/if}
+
+				{#if orderAvailability.kind === 'already_booked'}
+					<Banner tone="info" message={m.mensa_order_already_booked()}>
+						{#snippet actions()}
+							<Button
+								size="sm"
+								variant="tonal"
+								onclick={() => openReservationDetail(orderAvailability.reservation)}
+								>{m.mensa_orders_view_order()}</Button
+							>
+						{/snippet}
+					</Banner>
+				{:else if orderAvailability.kind === 'signed_out'}
+					<Banner tone="neutral" message={m.mensa_sign_in_required()}>
+						{#snippet actions()}
+							<Button size="sm" variant="tonal" onclick={scrollToSignIn}>{m.mensa_sign_in()}</Button>
+						{/snippet}
+					</Banner>
+				{:else if orderAvailability.kind === 'services_error'}
+					<Banner tone="warning" message={m.mensa_order_failed()}>
+						{#snippet actions()}
+							<Button size="sm" variant="outline" onclick={() => services.refresh()}
+								>{m.mensa_refresh()}</Button
+							>
+						{/snippet}
+					</Banner>
+				{:else if orderAvailability.kind === 'unavailable' && currentDay}
+					<Banner tone="neutral" message={m.mensa_order_unavailable()} />
 				{/if}
 
 				{#if schedule.error}
@@ -554,7 +1041,10 @@
 						<div class="intro-copy">
 							<p class="eyebrow">{menuKindLabel(currentMenu?.id)}</p>
 							<h2>{currentMenu ? menuDisplayName(currentMenu) : m.mensa_title()}</h2>
-							<p class="intro-date">{formattedDate(currentDay.date)} · {currentMeal?.name}</p>
+							<p class="intro-date">
+								{formattedDate(currentDay.date)}{#if currentMeal?.name}
+									· {currentMeal.name}{/if}
+							</p>
 							<div class="menu-stats">
 								<span>{m.mensa_course_count({ count: courses.length })}</span>
 								<span>{m.mensa_dish_count({ count: dishCount })}</span>
@@ -569,11 +1059,15 @@
 									decoding="async"
 								/>
 							{:else}
-								<img class="dish-illustration hero-illustration" src={dishIllustrationUrl(featuredDish?.id ?? 0, featuredDish?.name ?? '', courses[0]?.id)} alt="" />
+								<img
+									class="dish-illustration hero-illustration"
+									src={dishIllustrationUrl(featuredDish?.id ?? 0, featuredDish?.name ?? '', courses[0]?.id)}
+									alt=""
+								/>
 							{/if}
 							<div class="photo-label">
 								<span>{m.mensa_today_on_menu()}</span><strong
-									>{featuredDish?.shortName || featuredDish?.name}</strong
+									>{stripDishPlaceNote(featuredDish?.shortName || featuredDish?.name || '')}</strong
 								>
 							</div>
 						</div>
@@ -612,16 +1106,26 @@
 										<span>{course.dishes.length}</span>
 									</header>
 									<ul>
-										{#each course.dishes as dish (dish.id)}
+										{#each course.dishes as dish, dishIndex (`${course.id}-${dish.id}-${dishIndex}`)}
+											{@const availability = dishAvailabilityAt(
+												dish.name,
+												course.name,
+												menuId,
+												currentMenu?.name,
+												selectedPlaceOption
+											)}
+											{@const inCart = (cart[dish.id] ?? 0) > 0}
+											{@const displayTitle = stripDishPlaceNote(dish.shortName || dish.name)}
 											<li
 												class:allergen-warning={hasAllergen(dish)}
 												class:selected={detailDishId === dish.id}
+												class:dish-unavailable={availability.kind !== 'orderable'}
 											>
 												<button
 													class="dish-photo"
-													aria-label={`${m.mensa_dish_details()}: ${dish.name}`}
+													aria-label={`${m.mensa_dish_details()}: ${displayTitle}`}
 													onclick={() =>
-														(detailDishId = detailDishId === dish.id ? undefined : dish.id)}
+														(detailDishId = detailDishId === dish.id && !isNarrow ? undefined : dish.id)}
 												>
 													{#if dish.image?.thumb || dish.image?.url}
 														<img
@@ -631,21 +1135,33 @@
 															decoding="async"
 														/>
 													{:else}
-									<img class="dish-illustration" src={dishIllustrationUrl(dish.id, dish.name, course.id)} alt="" loading="lazy" />
+														<img
+															class="dish-illustration"
+															src={dishIllustrationUrl(dish.id, dish.name, course.id)}
+															alt=""
+															loading="lazy"
+														/>
 													{/if}
 												</button>
 												<button
 													class="dish-name"
 													onclick={() =>
-														(detailDishId = detailDishId === dish.id ? undefined : dish.id)}
+														(detailDishId = detailDishId === dish.id && !isNarrow ? undefined : dish.id)}
 												>
-													<strong>{dish.shortName || dish.name}</strong>
+													<strong>{displayTitle}</strong>
 													{#if dish.caloricIcon?.description}<small class="dish-kcal"
 															>{dish.caloricIcon.description}</small
 														>{/if}
 													{#if dish.customLetters.length}<small
 															>{dish.customLetters.map((letter) => letter.label).join(' · ')}</small
 														>{/if}
+													{#if availability.kind === 'only_at'}
+														<small class="availability-note"
+															>{m.mensa_dish_only_at({ building: availability.building })}</small
+														>
+													{:else if availability.kind === 'not_for_takeaway'}
+														<small class="availability-note">{m.mensa_dish_not_for_takeaway()}</small>
+													{/if}
 													{#if hasAllergen(dish)}<small class="warning"
 															>{allergenNames(
 																dish.majorAllergens.filter((item) => allergenIds.includes(item.id))
@@ -656,28 +1172,37 @@
 																	)
 																)}</small
 														>{/if}
-									{#if dish.majorAllergens.length}<span class="allergen-list"><small>{m.mensa_allergens()}:</small><AllergenIcons items={dish.majorAllergens} compact /></span>{/if}
+													{#if dish.majorAllergens.length}<span class="allergen-list"
+															><small>{m.mensa_allergens()}:</small><AllergenIcons
+																items={dish.majorAllergens}
+																compact
+															/></span
+														>{/if}
 												</button>
 												<div class="dish-actions">
-													{#if currentService && account.data}<button
+													{#if canBuildOrder && availability.kind === 'orderable'}
+														<button
 															class="icon-action"
-															aria-label={m.mensa_add_order()}
-															onclick={() => addDish(dish.id, cart[dish.id] ? -1 : 1)}
-															>{#if cart[dish.id]}<span>{cart[dish.id]}</span><IconX
-																/>{:else}<IconPlus />{/if}</button
-														>{/if}
-													{#if account.data}<button
+															aria-label={inCart ? m.mensa_remove_order() : m.mensa_add_order()}
+															onclick={() => addDish(dish.id, inCart ? -1 : 1)}
+															>{#if inCart}{#if !onePerCourse}<span>{cart[dish.id]}</span
+																	>{/if}<IconX />{:else}<IconPlus />{/if}</button
+														>
+													{/if}
+													{#if scope}
+														<button
 															class="icon-action"
 															aria-label={favoriteDishIds.includes(dish.id)
 																? m.mensa_unsave_dish()
 																: m.mensa_save_dish()}
-															onclick={() => toggleDishFavorite(dish.id)}
+															onclick={() => toggleDishFavorite(dish.id, dish.name)}
 															><IconStar
 																style={favoriteDishIds.includes(dish.id)
 																	? 'color:var(--accent-text);fill:currentColor'
 																	: undefined}
 															/></button
-														>{/if}
+														>
+													{/if}
 												</div>
 											</li>
 										{/each}
@@ -690,52 +1215,14 @@
 			</section>
 
 			<aside class="side-column">
-				{#if detailDishId && currentDish}
+				{#if detailDishId !== undefined && currentDish && !isNarrow}
 					<section class="panel dish-detail">
-						<div class="panel-heading">
-							<h2>{m.mensa_dish_details()}</h2>
-							<button
-								class="icon-action"
-								aria-label={m.ui_close()}
-								onclick={() => (detailDishId = undefined)}><IconX /></button
-							>
-						</div>
-						<h3>{currentDish.name}</h3>
-						<img
-								class:detail-art={!selectedDetail?.image?.url && !selectedDetail?.image?.thumb}
-								class="detail-photo"
-								src={selectedDetail?.image?.url || selectedDetail?.image?.thumb || dishIllustrationUrl(detailDishId, currentDish.name)}
-								alt={currentDish.name}
-								loading="lazy"
-								decoding="async"
-							/>
-						{#if selectedDetail?.description}<p>{selectedDetail.description}</p>{/if}
-						{#if currentDish.majorAllergens.length}<div class="detail-allergens"><strong>{m.mensa_allergens()}</strong><AllergenIcons items={currentDish.majorAllergens} /></div>{/if}
-						{#if currentDish.traceAllergens.length}<div class="detail-allergens"><strong>{m.mensa_traces()}</strong><AllergenIcons items={currentDish.traceAllergens} /></div>{/if}
-						{#if selectedDetail?.ingredients.length}<h4>{m.mensa_ingredients()}</h4>
-							<ul>
-								{#each selectedDetail.ingredients as ingredient (`${ingredient.id}-${ingredient.name}`)}<li
-									>
-										{ingredient.cleanName ||
-											ingredient.name}{#if ingredient.cleanQuantity || ingredient.quantity}
-											· {ingredient.cleanQuantity || ingredient.quantity}{/if}
-									</li>{/each}
-							</ul>{/if}
-						{#if selectedDetail?.displayNutritionalValues && selectedDetail.nutritionalValues?.data.length}<h4
-							>
-								{m.mensa_nutrition()}
-							</h4>
-							<dl>
-								{#each selectedDetail.nutritionalValues.data as row (row.field || row.name)}<div>
-										<dt>{row.name}</dt>
-										<dd>{row.rawPortionValue ?? row.raw100gValue ?? '—'} {row.unit}</dd>
-									</div>{/each}
-							</dl>{/if}
+						{@render dishDetailBody(true)}
 					</section>
 				{/if}
 
 				{#if account.data}
-					<section class="panel account-card">
+					<section class="panel account-card" id="mensa-sign-in">
 						<div class="panel-heading">
 							<div>
 								<p class="eyebrow">{m.mensa_account()}</p>
@@ -746,10 +1233,18 @@
 							>
 						</div>
 						<p>{account.data.email}</p>
-						{#if account.data.barcode}<code>{account.data.barcode}</code>{/if}
+						{#if currentWalletBalance !== null}
+							<div class="wallet-row">
+								<span class="muted">{m.mensa_balance()}</span>
+								<strong>{money(currentWalletBalance)}</strong>
+							</div>
+						{/if}
+						{#if account.data.barcode}
+							<BarcodeCard value={account.data.barcode} compact />
+						{/if}
 					</section>
 				{:else}
-					<section class="panel login-card">
+					<section class="panel login-card" id="mensa-sign-in">
 						<h2>{m.mensa_sign_in()}</h2>
 						{#if loginError}<p class="error" role="alert">{loginError}</p>{/if}
 						<form onsubmit={login}>
@@ -796,7 +1291,7 @@
 							<button
 								class="favorite-row"
 								onclick={() => {
-									if (service.menu?.id !== undefined) chooseMenuForPlace(service.menu.id);
+									chooseMenuForPlace(service);
 									view = 'menu';
 								}}><span>{service.name}</span><span aria-hidden="true">↗</span></button
 							>
@@ -822,24 +1317,34 @@
 					</section>
 				{/if}
 
-				{#if selectedDishCount > 0}
+				{#if selectedDishCount > 0 && canBuildOrder}
 					<section class="panel cart-card">
 						<div class="panel-heading">
 							<h2>{m.mensa_order_heading()}</h2>
 							<IconBasket />
 						</div>
-						{#each itemsInCart() as dish (dish.id)}<div class="cart-row">
-								<span>{dish.name}</span>
-								<div>
-									<button aria-label={m.mensa_remove_order()} onclick={() => addDish(dish.id, -1)}
-										>−</button
-									><b>{cart[dish.id]}</b><button
-										aria-label={m.mensa_add_order()}
-										onclick={() => addDish(dish.id, 1)}>+</button
-									>
-								</div>
-							</div>{/each}
-						<Button variant="solid" onclick={reviewOrder}>{m.mensa_review_order()}</Button>
+						{@render cartRows()}
+						{#if pricingBusy}
+							<p class="muted">{m.mensa_pricing_checking()}</p>
+						{:else if total !== undefined && currentService?.payments?.viewPrices !== false}
+							<p class="total">
+								<span>{m.mensa_price()}</span><strong>{money(total)}</strong>
+							</p>
+						{/if}
+						{#if cartPricingError}
+							<Banner tone="danger" role="alert" message={cartPricingError} />
+						{:else if walletShort && currentWalletBalance !== null}
+							<Banner
+								tone="danger"
+								role="alert"
+								message={m.mensa_takeaway_wallet_short({ balance: money(currentWalletBalance) })}
+							/>
+						{/if}
+						<Button
+							variant="solid"
+							disabled={pricingBusy || Boolean(cartPricingError) || walletShort}
+							onclick={reviewOrder}>{m.mensa_review_order()}</Button
+						>
 					</section>
 				{/if}
 			</aside>
@@ -854,52 +1359,117 @@
 				{#if allergens.data}
 					<div class="allergen-grid">
 						{#each allergens.data as allergen (allergen.id)}<label class="allergen-option"
-								><input type="checkbox" bind:group={allergenIds} value={allergen.id} /><img class="allergen-option-icon" src={allergenIconUrl(allergen.id)} alt="" /><span
-									>{allergen.shortName || allergen.name}</span
-								></label
+								><input type="checkbox" bind:group={allergenIds} value={allergen.id} /><img
+									class="allergen-option-icon"
+									src={allergenIconUrl(allergen.id)}
+									alt=""
+								/><span>{allergen.shortName || allergen.name}</span></label
 							>{/each}
 					</div>
 				{:else}<p class="muted">{m.mensa_loading()}</p>{/if}
 				<Button variant="solid" onclick={saveAllergens}>{m.mensa_save_preferences()}</Button>
 			</section>
-			{#if account.data && favoriteDishIds.length}
+			{#if scope && favoriteDishes.length}
 				<section class="panel preferences-panel">
 					<SectionHeader title={m.mensa_favorite_dishes()} />
-					{#each favoriteDishIds as dishId (dishId)}<button
-							class="favorite-row"
-							onclick={() => {
-								detailDishId = dishId;
-								view = 'menu';
-							}}>{m.mensa_dish_details()} #{dishId}<IconArrowRight /></button
-						>{/each}
+					{#each favoriteDishes as fav (fav.id)}
+						<div class="favorite-dish-item">
+							<button
+								class="favorite-dish-open"
+								onclick={() => {
+									detailDishId = fav.id;
+									view = 'menu';
+								}}
+							>
+								<img
+									class="favorite-dish-art"
+									src={dishIllustrationUrl(fav.id, fav.name)}
+									alt=""
+									loading="lazy"
+								/>
+								<span>{fav.name || `${m.mensa_dish_details()} #${fav.id}`}</span>
+								<IconArrowRight />
+							</button>
+							<button
+								class="icon-action"
+								aria-label={m.mensa_unsave_dish()}
+								onclick={() => toggleDishFavorite(fav.id, fav.name)}
+							>
+								<IconX />
+							</button>
+						</div>
+					{/each}
 				</section>
 			{/if}
 		</div>
 	{:else}
 		{#if !account.data}
-			<EmptyState icon={IconInfo} title={m.mensa_sign_in()} body={m.mensa_sign_in_required()} />
+			<EmptyState icon={IconInfo} title={m.mensa_sign_in()} body={m.mensa_sign_in_required()}>
+				{#snippet action()}
+					<Button variant="solid" onclick={() => (view = 'menu')}>{m.mensa_browse_menu()}</Button>
+				{/snippet}
+			</EmptyState>
+		{:else if orders.error}
+			<ErrorState
+				title={m.mensa_orders_load_failed()}
+				message={mensaError(orders.error)}
+				onretry={() => orders.refresh()}
+				retrying={orders.refreshing}
+			/>
 		{:else if orders.data}
+			{@const shownOrders =
+				ordersTab === 'active' ? reservationGroups.active : reservationGroups.history}
 			<section class="orders-panel">
 				<SectionHeader title={m.mensa_reservations()} />
-				{#if orders.data.length === 0}<EmptyState
+				<div class="meal-tabs" role="tablist" aria-label={m.mensa_reservations()}>
+					<button
+						class:active={ordersTab === 'active'}
+						role="tab"
+						aria-selected={ordersTab === 'active'}
+						onclick={() => (ordersTab = 'active')}
+					>
+						{m.mensa_orders_active()} ({reservationGroups.active.length})
+					</button>
+					<button
+						class:active={ordersTab === 'history'}
+						role="tab"
+						aria-selected={ordersTab === 'history'}
+						onclick={() => (ordersTab = 'history')}
+					>
+						{m.mensa_orders_history()} ({reservationGroups.history.length})
+					</button>
+				</div>
+
+				{#if shownOrders.length === 0}
+					<EmptyState
 						icon={IconBasket}
-						title={m.mensa_no_reservations()}
+						title={ordersTab === 'active' ? m.mensa_orders_active_empty() : m.mensa_no_reservations()}
 						body={m.mensa_order_empty_hint()}
-					/>
-				{:else}<div class="order-list">
-						{#each orders.data as order (order.id)}<article class="panel reservation-card">
+					>
+						{#snippet action()}
+							<Button variant="tonal" onclick={() => (view = 'menu')}>{m.mensa_browse_menu()}</Button>
+						{/snippet}
+					</EmptyState>
+				{:else}
+					<div class="order-list">
+						{#each shownOrders as order (order.id)}
+							{@const serviceLine = [
+								pickupPoints[order.id] ?? order.service?.canteen,
+								order.service?.shift
+							]
+								.filter(Boolean)
+								.join(' · ')}
+							<article class="panel reservation-card">
 								<div class="panel-heading">
 									<div>
-										<p class="eyebrow">
-											{order.service?.canteen || order.service?.shift || m.mensa_title()}
-										</p>
+										<p class="eyebrow">{serviceLine || m.mensa_title()}</p>
 										<h2>
 											{(order.menu && menuDisplayName(order.menu)) ||
 												order.mealType?.name ||
 												m.mensa_order_heading()}
 										</h2>
 									</div>
-									<span class="status"
+									<span class="status" style={statusBadgeStyle(order.status?.statusColor)}
 										>{order.status?.statusDescription ||
 											(order.status?.confirmed ? m.mensa_order_sent() : m.mensa_status())}</span
 									>
@@ -909,53 +1479,92 @@
 										· {order.mealType.name}{/if}
 								</p>
 								<ul class="reservation-dishes">
-									{#each order.dishes as dish (`${order.id}-${dish.id}`)}<li>{dish.name}</li>{/each}
+									{#each order.dishes as dish, dishIndex (`${order.id}-${dish.id}-${dishIndex}`)}
+										<li>
+											{#if dish.qty && dish.qty > 1}<strong>{dish.qty} ×</strong> {/if}{stripDishPlaceNote(
+												dish.name
+											)}
+										</li>
+									{/each}
 								</ul>
-								{#if order.code}<p>
-										<span class="muted">{m.mensa_order_code()}</span> <code>{order.code}</code>
-									</p>{/if}{#if order.status?.deletable}<Button
-										variant="outline"
-										onclick={() => cancelOrder(order)}>{m.mensa_cancel()}</Button
-									>{/if}
-							</article>{/each}
-					</div>{/if}
+								{#if ordersTab === 'active'}
+									<BarcodeCard
+										value={reservationBarcodeValue(order)}
+										label={m.mensa_orders_barcode_label()}
+										compact
+									/>
+								{/if}
+								{#if order.code}
+									<p><span class="muted">{m.mensa_order_code()}</span> <code>{order.code}</code></p>
+								{/if}
+								<div class="reservation-actions">
+									<Button
+										variant="tonal"
+										size="sm"
+										icon={IconBarcode}
+										onclick={() => openReservationDetail(order)}
+									>
+										{m.mensa_orders_show_barcode()}
+									</Button>
+									{#if order.status?.deletable}
+										<Button
+											variant="outline"
+											size="sm"
+											onclick={() => requestCancelOrder(order)}>{m.mensa_cancel()}</Button
+										>
+									{/if}
+								</div>
+							</article>
+						{/each}
+					</div>
+				{/if}
 			</section>
 		{:else}<div class="loading" aria-busy="true"><p>{m.mensa_loading()}</p></div>{/if}
 	{/if}
 </Page>
 
-{#if orderOpen && currentService}
-	<div
-		class="scrim"
-		role="presentation"
-		onclick={(event) => {
-			if (event.target === event.currentTarget) orderOpen = false;
-		}}
-	>
-		<div
-			class="order-sheet"
-			role="dialog"
-			aria-modal="true"
-			aria-labelledby="order-title"
-			tabindex="-1"
+{#if isNarrow && view === 'menu' && selectedDishCount > 0 && canBuildOrder}
+	<div class="mobile-cart-bar">
+		<div class="mobile-cart-meta">
+			<strong>{selectedDishCount} · {m.mensa_order_heading()}</strong>
+			{#if pricingBusy}
+				<small>{m.mensa_pricing_checking()}</small>
+			{:else if cartPricingError}
+				<small class="error">{cartPricingError}</small>
+			{:else if total !== undefined && currentService?.payments?.viewPrices !== false}
+				<small>{money(total)}</small>
+			{/if}
+		</div>
+		<Button
+			variant="solid"
+			size="sm"
+			disabled={pricingBusy || Boolean(cartPricingError) || walletShort}
+			onclick={reviewOrder}>{m.mensa_review_order()}</Button
 		>
-			<div class="panel-heading">
-				<h2 id="order-title">{m.mensa_review_order()}</h2>
-				<button class="icon-action" aria-label={m.ui_close()} onclick={() => (orderOpen = false)}
-					><IconX /></button
-				>
-			</div>
-			{#each itemsInCart() as dish (dish.id)}<div class="cart-row">
-					<span>{dish.name}</span>
-					<div>
-						<button aria-label={m.mensa_remove_order()} onclick={() => addDish(dish.id, -1)}
-							>−</button
-						><b>{cart[dish.id]}</b><button
-							aria-label={m.mensa_add_order()}
-							onclick={() => addDish(dish.id, 1)}>+</button
-						>
-					</div>
-				</div>{/each}
+	</div>
+{/if}
+
+<Dialog
+	open={Boolean(isNarrow && detailDishId !== undefined && currentDish)}
+	title={currentDish ? stripDishPlaceNote(currentDish.name) : m.mensa_dish_details()}
+	size="md"
+	onclose={() => (detailDishId = undefined)}
+>
+	<div class="dish-detail-modal">
+		{@render dishDetailBody(false)}
+	</div>
+</Dialog>
+
+{#if currentService}
+	<Dialog
+		bind:open={orderOpen}
+		title={m.mensa_review_order()}
+		size="md"
+		dismissible={!placingOrder}
+		onclose={() => (orderOpen = false)}
+	>
+		<div class="order-dialog-body">
+			{@render cartRows()}
 			<label class="select-control"
 				><span>{m.mensa_pickup_time()}</span><select bind:value={selectedSlot}
 					>{#each turns as slot (slot.id)}<option value={slot.id} disabled={!slot.bookable}
@@ -970,31 +1579,120 @@
 					></label
 				>{/if}
 			<label class="select-control"
-				><span>{m.mensa_order_note()}</span><textarea
-					bind:value={orderNote}
-					rows="3"
-					maxlength="300"></textarea></label
+				><span>{m.mensa_order_note()}</span><textarea bind:value={orderNote} rows="3" maxlength="300"
+				></textarea></label
 			>
-			{#if total !== undefined}<p class="total">
-					<span>{m.mensa_price()}</span><strong>{money(total)}</strong>
-				</p>{/if}
-			{#if orderError}<p class="error" role="alert">{orderError}</p>{/if}
+			{#if pricingBusy}
+				<p class="muted">{m.mensa_pricing_checking()}</p>
+			{:else if total !== undefined && currentService.payments?.viewPrices !== false}
+				<p class="total"><span>{m.mensa_price()}</span><strong>{money(total)}</strong></p>
+			{/if}
+			{#if currentWalletBalance !== null}
+				<p class="wallet-row">
+					<span class="muted">{m.mensa_balance()}</span>
+					<strong>{money(currentWalletBalance)}</strong>
+				</p>
+			{/if}
+			<p class="muted">
+				{walletRequired ? m.mensa_takeaway_pay_wallet() : m.mensa_takeaway_pay_at_till()}
+			</p>
+			{#if cartPricingError}
+				<Banner tone="danger" role="alert" message={cartPricingError} />
+			{/if}
+			{#if walletShort && currentWalletBalance !== null}
+				<Banner
+					tone="danger"
+					role="alert"
+					message={m.mensa_takeaway_wallet_short({ balance: money(currentWalletBalance) })}
+				/>
+			{/if}
+			{#if orderError}<Banner tone="danger" role="alert" message={orderError} />{/if}
+		</div>
+		{#snippet footer()}
+			<Button variant="outline" disabled={placingOrder} onclick={() => (orderOpen = false)}
+				>{m.ui_close()}</Button
+			>
 			<Button
 				variant="solid"
+				loading={placingOrder}
 				disabled={placingOrder ||
+					pricingBusy ||
+					Boolean(cartPricingError) ||
+					walletShort ||
 					selectedSlot === undefined ||
 					!turns.some((slot) => slot.id === selectedSlot && slot.bookable)}
-				onclick={placeOrder}>{placingOrder ? m.mensa_signing_in() : m.mensa_place_order()}</Button
+				onclick={placeOrder}>{m.mensa_place_order()}</Button
 			>
-		</div>
-	</div>
+		{/snippet}
+	</Dialog>
 {/if}
+
+{#if activeOrderDetail}
+	{@const detailServiceLine = [
+		pickupPoints[activeOrderDetail.id] ?? activeOrderDetail.service?.canteen,
+		activeOrderDetail.service?.shift
+	]
+		.filter(Boolean)
+		.join(' · ')}
+	<Dialog
+		bind:open={detailOrderOpen}
+		title={(activeOrderDetail.menu && menuDisplayName(activeOrderDetail.menu)) ||
+			m.mensa_order_heading()}
+		description={detailServiceLine || formattedDate(activeOrderDetail.date || '')}
+		size="sm"
+		onclosed={() => (activeOrderDetailId = null)}
+	>
+		<div class="order-dialog-body">
+			<BarcodeCard
+				value={reservationBarcodeValue(activeOrderDetail)}
+				label={m.mensa_orders_barcode_label()}
+			/>
+			<p class="muted">
+				{formattedDate(activeOrderDetail.date || '')}{#if activeOrderDetail.mealType?.name}
+					· {activeOrderDetail.mealType.name}{/if}
+			</p>
+			{#if activeOrderDetail.code}
+				<p><span class="muted">{m.mensa_order_code()}</span> <code>{activeOrderDetail.code}</code></p>
+			{/if}
+			<ul class="reservation-dishes">
+				{#each activeOrderDetail.dishes as dish, dishIndex (`${activeOrderDetail.id}-${dish.id}-${dishIndex}`)}
+					<li>
+						{#if dish.qty && dish.qty > 1}<strong>{dish.qty} ×</strong> {/if}{stripDishPlaceNote(
+							dish.name
+						)}
+					</li>
+				{/each}
+			</ul>
+		</div>
+		{#snippet footer()}
+			{#if activeOrderDetail.status?.deletable}
+				<Button
+					variant="danger"
+					onclick={() => {
+						if (activeOrderDetail) requestCancelOrder(activeOrderDetail);
+					}}>{m.mensa_cancel()}</Button
+				>
+			{/if}
+			<Button variant="tonal" onclick={() => (detailOrderOpen = false)}>{m.ui_close()}</Button>
+		{/snippet}
+	</Dialog>
+{/if}
+
+<ConfirmDialog
+	bind:open={cancelDialogOpen}
+	title={m.mensa_cancel()}
+	message={m.mensa_cancel_confirm()}
+	confirmLabel={m.mensa_cancel()}
+	tone="danger"
+	onconfirm={confirmCancelOrder}
+	errorMessage={(err) => mensaError(err)}
+/>
 
 <style>
 	.tabs {
 		display: flex;
 		gap: var(--sp-2);
-		border-bottom: 1px solid var(--line);
+		border-bottom: 1px solid var(--hairline);
 		overflow-x: auto;
 	}
 	.tabs button,
@@ -1011,15 +1709,6 @@
 	.meal-tabs button.active {
 		color: var(--accent-text);
 		box-shadow: inset 0 -2px var(--accent);
-	}
-	.notice {
-		position: sticky;
-		inset-block-start: var(--shell-inset-top);
-		z-index: 2;
-		padding: var(--sp-3) var(--sp-4);
-		border-radius: var(--r-md);
-		background: var(--success-container);
-		color: var(--success);
 	}
 	.workspace {
 		display: grid;
@@ -1047,7 +1736,7 @@
 	}
 	.selection-step > h2 {
 		margin: 0;
-		font: var(--type-heading);
+		font: var(--type-title-s);
 	}
 	.place-picker {
 		display: grid;
@@ -1060,7 +1749,7 @@
 		gap: var(--sp-3);
 		min-width: 0;
 		padding: var(--sp-3);
-		border: 1px solid var(--line);
+		border: 1px solid var(--hairline);
 		border-radius: var(--r-md);
 		background: var(--surface-raised);
 		color: var(--text);
@@ -1070,7 +1759,7 @@
 	.place-picker button.active,
 	.submenu-picker button.active {
 		border-color: var(--accent);
-		background: var(--accent-container);
+		background: var(--container);
 		color: var(--accent-text);
 	}
 	.place-icon {
@@ -1107,7 +1796,7 @@
 	.submenu-picker button {
 		min-height: 42px;
 		padding: var(--sp-2) var(--sp-4);
-		border: 1px solid var(--line);
+		border: 1px solid var(--hairline);
 		border-radius: 999px;
 		background: var(--surface-raised);
 		color: var(--text);
@@ -1123,7 +1812,7 @@
 		min-inline-size: 0;
 		min-block-size: 210px;
 		overflow: hidden;
-		border: 1px solid var(--line);
+		border: 1px solid var(--hairline);
 		border-radius: var(--r-lg);
 		background:
 			radial-gradient(
@@ -1165,7 +1854,7 @@
 	}
 	.menu-stats span {
 		padding: var(--sp-1) var(--sp-3);
-		border: 1px solid var(--line);
+		border: 1px solid var(--hairline);
 		border-radius: 999px;
 		background: var(--surface-raised);
 		color: var(--text-muted);
@@ -1197,7 +1886,10 @@
 		padding: var(--sp-2);
 		background: var(--container);
 	}
-	.hero-illustration { object-fit: contain; padding: var(--sp-4); }
+	.hero-illustration {
+		object-fit: contain;
+		padding: var(--sp-4);
+	}
 	.photo-label {
 		position: absolute;
 		inset-inline: var(--sp-3);
@@ -1236,7 +1928,7 @@
 		gap: 2px;
 		min-width: 0;
 		padding: var(--sp-3) var(--sp-4);
-		border: 1px solid var(--line);
+		border: 1px solid var(--hairline);
 		border-radius: var(--r-md);
 		background: var(--surface-raised);
 		color: var(--text);
@@ -1290,7 +1982,7 @@
 	.select-control textarea,
 	.login-card input {
 		inline-size: 100%;
-		border: 1px solid var(--line);
+		border: 1px solid var(--hairline-strong);
 		border-radius: var(--r-md);
 		padding: var(--sp-3);
 		background: var(--surface);
@@ -1318,30 +2010,30 @@
 	.meal-tabs {
 		display: flex;
 		gap: var(--sp-2);
-		border-bottom: 1px solid var(--line);
+		border-bottom: 1px solid var(--hairline);
 		overflow-x: auto;
 	}
 	.paper {
 		padding: clamp(var(--sp-5), 3vw, var(--sp-9));
-		border: 1px solid var(--line);
+		border: 1px solid var(--hairline);
 		border-radius: var(--r-lg);
 		background:
 			repeating-linear-gradient(
 				0deg,
 				transparent 0 37px,
-				color-mix(in srgb, var(--line) 30%, transparent) 38px
+				color-mix(in srgb, var(--hairline) 45%, transparent) 38px
 			),
 			var(--surface-raised);
 		box-shadow: var(--elev-1);
 	}
 	.paper-heading {
 		padding-block-end: var(--sp-5);
-		border-bottom: 1px solid var(--line);
+		border-bottom: 1px solid var(--hairline);
 		text-align: start;
 	}
 	.paper-heading h2 {
 		margin: var(--sp-2) 0;
-		font: var(--type-display);
+		font: var(--type-display-m);
 		font-family: var(--font-display, inherit);
 	}
 	.paper-heading p {
@@ -1369,7 +2061,7 @@
 		gap: var(--sp-2);
 		flex: 0 0 auto;
 		padding: var(--sp-2) var(--sp-3);
-		border: 1px solid var(--line);
+		border: 1px solid var(--hairline);
 		border-radius: 999px;
 		background: var(--surface);
 		color: var(--text-muted);
@@ -1394,7 +2086,7 @@
 	.course {
 		min-width: 0;
 		padding: var(--sp-4);
-		border: 1px solid var(--line);
+		border: 1px solid var(--hairline);
 		border-radius: var(--r-md);
 		background: color-mix(in srgb, var(--surface-raised) 92%, var(--container));
 	}
@@ -1405,7 +2097,7 @@
 		gap: var(--sp-2);
 		margin-block-end: var(--sp-3);
 		padding-block-end: var(--sp-2);
-		border-block-end: 1px dashed var(--line);
+		border-block-end: 1px dashed var(--hairline);
 	}
 	.course h3 {
 		margin: 0;
@@ -1442,7 +2134,7 @@
 		border-radius: var(--r-sm);
 	}
 	.course li:hover {
-		border-color: var(--line);
+		border-color: var(--hairline);
 		background: var(--surface);
 	}
 	.course li.selected {
@@ -1450,6 +2142,9 @@
 	}
 	.course li.allergen-warning {
 		border-inline-start: 3px solid var(--warning);
+	}
+	.course li.dish-unavailable {
+		opacity: 0.62;
 	}
 	.dish-name {
 		display: grid;
@@ -1490,7 +2185,9 @@
 		object-fit: cover;
 		transition: transform 200ms ease;
 	}
-	.dish-photo .dish-illustration { padding: 4px; }
+	.dish-photo .dish-illustration {
+		padding: 4px;
+	}
 	.dish-photo:hover img {
 		transform: scale(1.08);
 	}
@@ -1501,8 +2198,23 @@
 		color: var(--text-muted);
 		font: var(--type-meta);
 	}
-	.allergen-list { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-1); }
-	.allergen-list > small { color: var(--text-muted); font: var(--type-meta); }
+	.availability-note {
+		inline-size: fit-content;
+		padding: 1px var(--sp-2);
+		border-radius: var(--r-xs);
+		background: var(--surface-sunken);
+		color: var(--text-muted);
+	}
+	.allergen-list {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: var(--sp-1);
+	}
+	.allergen-list > small {
+		color: var(--text-muted);
+		font: var(--type-meta);
+	}
 	.dish-name small.warning {
 		color: var(--warning);
 		font-weight: 700;
@@ -1519,7 +2231,7 @@
 		display: grid;
 		gap: var(--sp-3);
 		padding: var(--sp-5);
-		border: 1px solid var(--line);
+		border: 1px solid var(--hairline);
 		border-radius: var(--r-lg);
 		background: var(--surface-raised);
 	}
@@ -1539,22 +2251,25 @@
 		gap: var(--sp-3);
 	}
 	.panel-heading h2 {
-		font: var(--type-heading);
+		font: var(--type-title-s);
 	}
 	.panel-heading .eyebrow {
 		margin-block-end: var(--sp-1);
 	}
+	.wallet-row,
 	.total {
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
+		gap: var(--sp-3);
+	}
+	.total {
 		padding-block-start: var(--sp-3);
-		border-top: 1px solid var(--line);
+		border-top: 1px solid var(--hairline);
 	}
 	.total span {
 		color: var(--text-muted);
 	}
-	.account-card code,
 	code {
 		inline-size: fit-content;
 		padding: var(--sp-2) var(--sp-3);
@@ -1575,7 +2290,7 @@
 	}
 	.register-link {
 		padding-block-start: var(--sp-3);
-		border-top: 1px solid var(--line);
+		border-top: 1px solid var(--hairline);
 	}
 	.register-link a {
 		color: var(--accent-text);
@@ -1598,14 +2313,50 @@
 		cursor: pointer;
 	}
 	.favorite-row:hover,
-	.favorite-toggle:hover {
+	.favorite-toggle:hover,
+	.favorite-dish-open:hover {
 		background: var(--surface-hover);
+	}
+	.favorite-dish-item {
+		display: flex;
+		align-items: center;
+		gap: var(--sp-2);
+	}
+	.favorite-dish-open {
+		display: flex;
+		align-items: center;
+		flex: 1;
+		min-width: 0;
+		gap: var(--sp-3);
+		padding: var(--sp-2) var(--sp-3);
+		border: 0;
+		border-radius: var(--r-sm);
+		background: transparent;
+		color: var(--text);
+		text-align: start;
+		font: var(--type-body);
+		cursor: pointer;
+	}
+	.favorite-dish-open > span {
+		flex: 1;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.favorite-dish-art {
+		width: 40px;
+		height: 40px;
+		flex: 0 0 40px;
+		border-radius: var(--r-sm);
+		background: var(--container);
+		object-fit: contain;
+		padding: 3px;
 	}
 	.all-services {
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--sp-1);
-		border-top: 1px solid var(--line);
+		border-top: 1px solid var(--hairline);
 		padding-block-start: var(--sp-2);
 	}
 	.favorite-toggle {
@@ -1618,24 +2369,39 @@
 		justify-content: space-between;
 		gap: var(--sp-3);
 		padding-block: var(--sp-2);
-		border-bottom: 1px solid var(--line);
+		border-bottom: 1px solid var(--hairline);
+	}
+	.cart-row > span {
+		min-width: 0;
+		flex: 1;
 	}
 	.cart-row > div {
 		display: flex;
 		align-items: center;
-		gap: var(--sp-3);
+		gap: var(--sp-2);
 	}
 	.cart-row button {
+		display: inline-grid;
+		place-items: center;
 		inline-size: 30px;
 		block-size: 30px;
-		border: 1px solid var(--line);
+		border: 1px solid var(--hairline-strong);
 		border-radius: 50%;
 		background: var(--surface);
 		color: var(--text);
 		cursor: pointer;
 	}
+	.cart-row button.cart-remove-btn {
+		border-radius: var(--r-sm);
+		border-color: transparent;
+		color: var(--text-muted);
+	}
+	.cart-row button.cart-remove-btn:hover {
+		background: var(--surface-hover);
+		color: var(--danger);
+	}
 	.dish-detail h3 {
-		font: var(--type-heading);
+		font: var(--type-title-s);
 	}
 	.dish-detail {
 		position: sticky;
@@ -1645,6 +2411,36 @@
 		overflow: auto;
 		overscroll-behavior: contain;
 	}
+	.dish-detail-modal,
+	.order-dialog-body {
+		display: grid;
+		gap: var(--sp-3);
+	}
+	.dish-detail-modal h4,
+	.dish-detail h4 {
+		margin: var(--sp-2) 0 0;
+	}
+	.dish-detail-modal ul,
+	.dish-detail ul {
+		margin: 0;
+		padding-inline-start: var(--sp-5);
+	}
+	.dish-detail-modal dl,
+	.dish-detail dl {
+		display: grid;
+		gap: var(--sp-2);
+		margin: 0;
+	}
+	.dish-detail-modal dl div,
+	.dish-detail dl div {
+		display: flex;
+		justify-content: space-between;
+		gap: var(--sp-3);
+	}
+	.dish-detail-modal dd,
+	.dish-detail dd {
+		margin: 0;
+	}
 	.detail-photo {
 		width: 100%;
 		max-height: 240px;
@@ -1652,28 +2448,17 @@
 		border-radius: var(--r-md);
 		background: var(--surface-sunken);
 	}
-	.detail-photo.detail-art { max-height: 220px; object-fit: contain; padding: var(--sp-4); }
-	.detail-allergens { display: grid; gap: var(--sp-2); }
-	.detail-allergens > strong { font: var(--type-label); }
-	.dish-detail h4 {
-		margin-block-start: var(--sp-2);
+	.detail-photo.detail-art {
+		max-height: 200px;
+		object-fit: contain;
+		padding: var(--sp-4);
 	}
-	.dish-detail ul {
-		margin: 0;
-		padding-inline-start: var(--sp-5);
-	}
-	.dish-detail dl {
+	.detail-allergens {
 		display: grid;
 		gap: var(--sp-2);
-		margin: 0;
 	}
-	.dish-detail dl div {
-		display: flex;
-		justify-content: space-between;
-		gap: var(--sp-3);
-	}
-	.dish-detail dd {
-		margin: 0;
+	.detail-allergens > strong {
+		font: var(--type-label);
 	}
 	.preference-layout {
 		grid-template-columns: minmax(0, 1.4fr) minmax(260px, 1fr);
@@ -1692,14 +2477,18 @@
 		align-items: center;
 		gap: var(--sp-3);
 		padding: var(--sp-3);
-		border: 1px solid var(--line);
+		border: 1px solid var(--hairline);
 		border-radius: var(--r-md);
 		color: var(--text);
 	}
 	.allergen-option input {
 		accent-color: var(--accent);
 	}
-	.allergen-option-icon { width: 26px; height: 26px; object-fit: contain; }
+	.allergen-option-icon {
+		width: 26px;
+		height: 26px;
+		object-fit: contain;
+	}
 	.orders-panel {
 		display: grid;
 		gap: var(--sp-4);
@@ -1715,10 +2504,16 @@
 		background: var(--container);
 		color: var(--accent-text);
 		font: var(--type-meta);
+		white-space: nowrap;
 	}
 	.reservation-dishes {
 		margin: 0;
 		padding-inline-start: var(--sp-5);
+	}
+	.reservation-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--sp-2);
 	}
 	.muted {
 		color: var(--text-muted);
@@ -1732,29 +2527,41 @@
 		place-items: center;
 		color: var(--text-muted);
 	}
-	.scrim {
+	.mobile-cart-bar {
 		position: fixed;
-		z-index: 30;
-		inset: 0;
-		display: grid;
-		place-items: center;
-		padding: var(--sp-4);
-		background: color-mix(in srgb, black 45%, transparent);
-	}
-	.order-sheet {
-		display: grid;
-		gap: var(--sp-4);
-		width: min(100%, 520px);
-		max-block-size: min(90dvh, 900px);
-		overflow: auto;
-		padding: var(--sp-6);
-		border: 1px solid var(--line);
+		inset-inline: var(--sp-4);
+		inset-block-end: calc(var(--shell-inset-bottom, 0px) + var(--sp-3));
+		z-index: 18;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--sp-3);
+		padding: var(--sp-3) var(--sp-4);
+		border: 1px solid var(--hairline-strong);
 		border-radius: var(--r-lg);
 		background: var(--surface-raised);
 		box-shadow: var(--elev-3);
 	}
+	.mobile-cart-meta {
+		display: grid;
+		min-width: 0;
+	}
+	.mobile-cart-meta strong {
+		font: var(--type-label);
+	}
+	.mobile-cart-meta small {
+		color: var(--text-muted);
+		font: var(--type-meta);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
 	@media (width < 780px) {
-		.dish-detail { position: static; max-block-size: none; overflow: visible; }
+		.dish-detail {
+			position: static;
+			max-block-size: none;
+			overflow: visible;
+		}
 		.workspace,
 		.preference-layout {
 			grid-template-columns: minmax(0, 1fr);

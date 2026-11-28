@@ -65,9 +65,10 @@ for (const schedule of Object.values(schedules)) {
 	}
 }
 
-function serviceMealTypes(): Record<string, unknown> {
+function serviceMealTypes(targetMenuId: number): Record<string, unknown> {
+	const scheduleDates = schedules[String(targetMenuId)]?.Dates ?? schedules[String(menuId)].Dates;
 	return Object.fromEntries(
-		Object.entries(schedules[String(menuId)].Dates).map(([date, day]) => [
+		Object.entries(scheduleDates).map(([date, day]) => [
 			String(epochSeconds(new Date(`${date}T12:00:00+01:00`))),
 			day.MealTypes.map((meal, mealIndex) => ({
 				ID: meal.ID,
@@ -125,23 +126,100 @@ const state = () =>
 		nextId: 1
 	}));
 
+const canteenLocations = [
+	{ ID: 141, Name: 'Mensa U12' },
+	{ ID: 146, Name: 'Mensa U6 -1 (solo pranzo)' }
+];
+
 const services = demoState('compass.mensa.services', () => [
 	{
 		ID: 201,
-		Name: 'Mensa Bicocca · U6',
+		Name: 'Mensa Bicocca',
 		Mode: 'Ritiro',
-		Menu: { ID: menuId, Name: 'Menù Bicocca' },
+		Menu: { ID: 400, Name: 'Menù Bicocca' },
 		ageRange: { id: 1, name: 'Adulti' },
 		UserRequests: { Enabled: true },
 		Payments: { ViewPrices: true, WalletPayment: true },
-		Texts: { InfoBox: 'Ritira il tuo ordine al banco della mensa U6.' },
+		Texts: { InfoBox: 'Ritira il tuo ordine al banco indicato.' },
 		MaximumDaysAfter: 7,
 		LocationDelivery: {
 			Enabled: true,
-			Groups: [{ ID: 1, Name: 'Edificio U6', Locations: [{ ID: 401, Name: 'Banco mensa U6' }] }]
+			Groups: [{ ID: 1, Name: 'Ristorazione base', Locations: canteenLocations }]
 		},
-		MealTypes: serviceMealTypes(),
+		MealTypes: serviceMealTypes(400),
 		isFavorite: true,
+		combinations: []
+	},
+	{
+		ID: 431,
+		Name: 'Mensa Bicocca · Senza glutine',
+		Mode: 'Ritiro',
+		Menu: { ID: 598, Name: 'Menu Bicocca Senza Glutine' },
+		ageRange: { id: 1, name: 'Adulti' },
+		UserRequests: { Enabled: true },
+		Payments: { ViewPrices: true, WalletPayment: true },
+		Texts: { InfoBox: 'Ritira il tuo ordine senza glutine al banco indicato.' },
+		MaximumDaysAfter: 7,
+		LocationDelivery: {
+			Enabled: true,
+			Groups: [{ ID: 1, Name: 'Ristorazione base', Locations: canteenLocations }]
+		},
+		MealTypes: serviceMealTypes(598),
+		isFavorite: false,
+		combinations: []
+	},
+	{
+		ID: 429,
+		Name: 'Bar U3',
+		Mode: 'Ritiro',
+		Menu: { ID: 701, Name: 'Ristorazione complementare U3' },
+		ageRange: { id: 1, name: 'Adulti' },
+		UserRequests: { Enabled: true },
+		Payments: { ViewPrices: true, WalletPayment: true },
+		Texts: null,
+		MaximumDaysAfter: 7,
+		LocationDelivery: {
+			Enabled: true,
+			Groups: [{ ID: 2, Name: 'Edificio U3', Locations: [{ ID: 403, Name: 'Bar U3' }] }]
+		},
+		MealTypes: serviceMealTypes(701),
+		isFavorite: false,
+		combinations: []
+	},
+	{
+		ID: 435,
+		Name: 'Bar U12',
+		Mode: 'Ritiro',
+		Menu: { ID: 709, Name: 'Ristorazione complementare U12' },
+		ageRange: { id: 1, name: 'Adulti' },
+		UserRequests: { Enabled: true },
+		Payments: { ViewPrices: true, WalletPayment: true },
+		Texts: null,
+		MaximumDaysAfter: 7,
+		LocationDelivery: {
+			Enabled: true,
+			Groups: [{ ID: 3, Name: 'Edificio U12', Locations: [{ ID: 409, Name: 'Bar U12' }] }]
+		},
+		MealTypes: serviceMealTypes(709),
+		isFavorite: false,
+		combinations: []
+	},
+	{
+		ID: 436,
+		Name: 'Bar U6',
+		Mode: 'Ritiro',
+		Menu: { ID: 712, Name: 'Ristorazione complementare U6PT' },
+		ageRange: { id: 1, name: 'Adulti' },
+		UserRequests: { Enabled: true },
+		Payments: { ViewPrices: true, WalletPayment: true },
+		Texts: null,
+		MaximumDaysAfter: 7,
+		LocationDelivery: {
+			Enabled: true,
+			Groups: [{ ID: 4, Name: 'Edificio U6', Locations: [{ ID: 412, Name: 'Bar U6' }] }]
+		},
+		MealTypes: serviceMealTypes(712),
+		isFavorite: false,
 		combinations: []
 	}
 ]);
@@ -168,7 +246,7 @@ export const routes = [
 	),
 	route(`GET ${host}/api/auth/v1/common/user`, () => json({ data: profile })),
 	route(`GET ${host}/api/myrcazienda_v3/get_saldo_utente?appVersion=2026.3.10`, () =>
-		json({ saldo: 26.5 })
+		json({ saldo: profile.Canteen.Wallet.Balance })
 	),
 	route(`POST ${host}/api/auth/v1/common/updateUserDetails`, async (request) => {
 		const fields = await request.form();
@@ -222,7 +300,22 @@ export const routes = [
 		async (request) => {
 			const form = await request.form();
 			const id = state().nextId++;
-			const date = form.get('data_servizio') ?? Object.keys(schedules[String(menuId)].Dates)[0];
+			const submittedMenuId = Number(form.get('id_menu') ?? menuId);
+			const submittedMealId = Number(form.get('id_tipo_pasto') ?? 101);
+			const submittedServiceId = Number(form.get('id_servizio') ?? 201);
+			const submittedPlaceId = form.get('luogoConsegnaId')
+				? Number(form.get('luogoConsegnaId'))
+				: undefined;
+			const date =
+				form.get('data_servizio') ??
+				Object.keys((schedules[String(submittedMenuId)] ?? schedules[String(menuId)]).Dates)[0];
+			const matchedMenu = menus.find((item) => item.ID === submittedMenuId);
+			const matchedService = services.find((item) => item.ID === submittedServiceId);
+			const matchedDay = (schedules[String(submittedMenuId)] ?? schedules[String(menuId)]).Dates[date];
+			const matchedMeal = matchedDay?.MealTypes.find((item) => item.ID === submittedMealId);
+			const matchedLocation = matchedService?.LocationDelivery.Groups.flatMap(
+				(g) => g.Locations
+			).find((loc) => loc.ID === submittedPlaceId);
 			const orderDishes = Object.entries(
 				JSON.parse(form.get('elenco_piatti') ?? '{}') as Record<string, number>
 			).map(([dishId, quantity]) => ({
@@ -233,14 +326,25 @@ export const routes = [
 				TraceAllergens: dishesById.get(Number(dishId))?.TraceAllergens ?? [],
 				customLetters: dishesById.get(Number(dishId))?.customLetters ?? []
 			}));
+			const orderCost = orderDishes.reduce((sum, d) => sum + (d.qty || 1) * 5.8, 0);
+			if (matchedService?.Payments?.WalletPayment) {
+				profile.Canteen.Wallet.Balance = Math.max(
+					0,
+					Math.round((profile.Canteen.Wallet.Balance - orderCost) * 100) / 100
+				);
+			}
+			const shiftName = matchedMeal?.Name ?? 'Pranzo';
 			state().reservations.unshift({
 				ID: id,
 				Code: `MB-${String(id).padStart(5, '0')}`,
 				Date: date,
 				CreatedAt: new Date().toISOString(),
-				Menu: { ID: menuId, Name: 'Menù Bicocca' },
-				MealType: { ID: 101, Name: 'Pranzo' },
-				Service: { Canteen: 'Mensa U6', Shift: 'Pranzo' },
+				Menu: { ID: submittedMenuId, Name: matchedMenu?.Name ?? 'Menù Bicocca' },
+				MealType: { ID: submittedMealId, Name: shiftName },
+				Service: {
+					Canteen: matchedLocation?.Name ?? matchedService?.Name ?? 'Mensa U12',
+					Shift: shiftName
+				},
 				Status: {
 					Confirmed: true,
 					Deletable: true,
