@@ -7,7 +7,7 @@
  *
  * Fixtures live in `src/lib/demo/fixtures/<service>/<sdk-module>.ts`, one file per SDK API module:
  * `esse3/careers.ts` answers `esse3.careers.*`, `moodle/course.ts` answers `moodle.course.*`,
- * `easystaff/schedule.ts`, `planning/reservations.ts`, `affluences/sites.ts`, `kaltura/playback.ts`.
+ * `easystaff/schedule.ts`, `planning/reservations.ts`, `affluences/sites.ts`, `compass/mensa.ts`, `kaltura/playback.ts`.
  * When the module's file already exists and belongs to another feature, add
  * `<sdk-module>.<feature>.ts` beside it instead of editing it. Each file exports its routes:
  *
@@ -64,7 +64,7 @@
  * ```
  *
  * Keys are a service (`esse3`, `moodle`, `moodleWeb`, `kaltura`, `easystaff`, `planning`,
- * `affluences`), a route pattern as `route()` takes it, where `*` matches any text and the method
+ * `affluences`, `compass`), a route pattern as `route()` takes it, where `*` matches any text and the method
  * is optional, or `*` for every request. The most specific match wins: a pattern with a method,
  * then one without, then a service, then `*`; between patterns, the longer literal text. Scenarios:
  * - `slow`: the usual answer, 2.5 s late, so skeletons show;

@@ -11,6 +11,11 @@ export interface Secrets {
 	esse3Jwt?: Esse3Jwt;
 	wsToken?: string;
 	privateToken?: string | null;
+	/** Compass canteen token, separate from the university sign-in and encrypted with the account. */
+	compassToken?: string;
+	/** Food preferences and saved dishes for the Mensa menu, kept in the encrypted account vault. */
+	mensaAllergenIds?: number[];
+	mensaFavoriteDishIds?: number[];
 }
 
 /** The cookie jars an account keeps across reloads; Esse3's REST jar stays in memory. */

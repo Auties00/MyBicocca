@@ -20,5 +20,6 @@ export function routeOf(url: URL): Route {
 	if (host === 'reservation.affluences.com') {
 		return url.pathname.startsWith('/api/reserve/') ? 'relay' : 'direct';
 	}
+	if (host === 'unibicocca.compasscloud.it') return 'relay';
 	return host === 'api.affluences.com' ? 'relay' : 'direct';
 }

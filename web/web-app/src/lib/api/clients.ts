@@ -1,4 +1,5 @@
 import { createAffluencesApi, type AffluencesApi } from '@mybicocca/data-api/affluences';
+import { createCompassApi, type CompassApi } from '@mybicocca/data-api/compass';
 import {
 	createEasyStaffApi,
 	createEasyStaffPlanningApi,
@@ -24,6 +25,8 @@ export interface DeviceClients {
 	planning: EasyStaffPlanningApi;
 	/** Library seats; the account's auth objects come from the library feature. */
 	affluences: AffluencesApi;
+	/** Public menus and the signed-in Compass canteen account. */
+	compass: CompassApi;
 	/**
 	 * Moodle's public pages, such as a course's `course/info.php`, read as a visitor: no account's
 	 * session, so no sign-in ever runs for them.
@@ -45,6 +48,7 @@ export function deviceClients(transport: Transport): DeviceClients {
 				{ fetch: transport.fetch({ jar: new CookieJar(), timeoutMs: 30_000 }) }
 			),
 			affluences: createAffluencesApi({ fetch: send }),
+			compass: createCompassApi({ fetch: send }),
 			moodleWebPublic: createMoodleWebApi({
 				fetch: transport.fetch({ jar: new CookieJar(), redirect: 'follow', timeoutMs: 30_000 })
 			})
