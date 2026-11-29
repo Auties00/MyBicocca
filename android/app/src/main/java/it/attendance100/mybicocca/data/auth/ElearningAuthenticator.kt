@@ -37,6 +37,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.FormElement
+import java.time.Duration
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.io.encoding.Base64
@@ -46,17 +47,17 @@ import kotlin.random.Random
  * Logs into Moodle the way the official mobile app does: Moodle's mobile launch page hands off
  * to the UniMiB Shibboleth IdP, the password step is submitted, the SAML response is posted
  * back to Moodle, and Moodle finally redirects to `moodlemobile://token=…` carrying the web
- * service token.
+ * service token and private token.
  *
  * Each login runs on its own short-lived client so the cookie jar starts empty and never
- * carries one account's IdP session into another's login. The `MoodleSession` cookie left in
- * that jar is returned alongside the token, for the [ElearningApi] built afterwards.
+ * carries one account's IdP session into another's login. The login intentionally produces only
+ * API tokens ([ElearningLogin.wsToken] and [ElearningLogin.privateToken]): browser sessions
+ * (`MoodleSession`) are minted and renewed lazily through [renewSession] using Moodle's official
+ * mobile autologin (`tool_mobile_get_autologin_key` → `autologin.php`), with no credentials and
+ * no IdP round-trip.
  *
  * The final redirect is never followed: Ktor refuses to follow the `moodlemobile://` scheme,
  * which is what leaves its `Location` header readable.
- *
- * Once the browser session expires, [renewSession] mints a new one from the tokens alone, the
- * way the Moodle app opens web pages: no credentials and no IdP round-trip.
  */
 @Singleton
 class ElearningAuthenticator @Inject constructor() {
@@ -68,39 +69,47 @@ class ElearningAuthenticator @Inject constructor() {
             ElearningLogin(
                 wsToken = token.wsToken,
                 privateToken = token.privateToken,
-                moodleSessionCookie = cookies.moodleSession(),
             )
         }
     }
 
     /**
-     * Mints a new `MoodleSession` browser cookie through Moodle's mobile autologin: the web
+     * Mints a fresh `MoodleSession` browser cookie through Moodle's mobile autologin: the web
      * service hands out a one-time key for the private token, and `autologin.php` trades the key
      * for a logged-in session.
      *
-     * Moodle issues at most one key per user every six minutes, each valid for one minute and
-     * only from the same IP address; any of these limits failing the renewal leaves the caller
-     * to fall back to [login].
+     * Moodle issues at most one key per user every [AUTOLOGIN_COOLDOWN] (6 minutes), each valid
+     * for one minute and bound to the requesting IP address.
      *
      * @param wsToken The web service token.
      * @param privateToken The private token returned alongside it at login.
      * @param userId The Moodle user id the tokens belong to.
      * @return The new `MoodleSession` cookie value.
-     * @throws ElearningLoginException If Moodle refuses the key or the autologin doesn't end in
-     *   a logged-in page.
+     * @throws ElearningSessionRenewalException If Moodle rate-limits key generation, rejects the
+     *   tokens, or fails to establish a logged-in browser session.
      */
     suspend fun renewSession(wsToken: String, privateToken: String, userId: Int): String {
         val cookies = AcceptAllCookiesStorage()
         return buildClient(cookies).use { client ->
-            val autologin = MoodleApi(httpClientConfig = { install(UserAgent) { agent = MOODLE_MOBILE_USER_AGENT } }).use { moodle ->
+            val autologin = MoodleApi(
+                httpClientConfig = {
+                    install(UserAgent) { agent = MOODLE_MOBILE_USER_AGENT }
+                    install(HttpTimeout) {
+                        connectTimeoutMillis = TIMEOUT_MS
+                        socketTimeoutMillis = TIMEOUT_MS
+                        requestTimeoutMillis = TIMEOUT_MS
+                    }
+                    install(HttpMetrics)
+                },
+            ).use { moodle ->
                 try {
                     moodle.mobile.getAutologinKey(privateToken, auth = MoodleTokenAuth(wsToken))
                 } catch (e: MoodleException) {
-                    throw ElearningLoginException("Cannot renew session: ${e.errorCode ?: e.errorMessage}")
+                    throw classifyAutologinError(e)
                 }
             }
             if (autologin.key.isEmpty() || autologin.autologinUrl.isEmpty()) {
-                throw ElearningLoginException("Cannot renew session: no autologin key")
+                throw ElearningSessionRenewalException.Failed("Cannot renew session: no autologin key")
             }
 
             val landing = client.get(URLBuilder(autologin.autologinUrl).apply {
@@ -108,12 +117,18 @@ class ElearningAuthenticator @Inject constructor() {
                 parameters.append("key", autologin.key)
                 parameters.append("urltogo", AUTOLOGIN_LANDING_URL)
             }.buildString())
-            // A refused key ends on the login page instead, still with a (guest) MoodleSession.
-            if (landing.request.url.encodedPath != Url(AUTOLOGIN_LANDING_URL).encodedPath) {
-                throw ElearningLoginException("Cannot renew session: autologin ended at ${landing.request.url.encodedPath}")
+            // A refused key ends on the login page (or IdP) instead, still with a (guest) MoodleSession.
+            val expectedLanding = Url(AUTOLOGIN_LANDING_URL)
+            val actualLanding = landing.request.url
+            if (!actualLanding.host.equals(expectedLanding.host, ignoreCase = true) ||
+                actualLanding.encodedPath != expectedLanding.encodedPath
+            ) {
+                throw ElearningSessionRenewalException.Failed(
+                    "Cannot renew session: autologin ended at ${actualLanding.host}${actualLanding.encodedPath}",
+                )
             }
-            cookies.moodleSession()
-                ?: throw ElearningLoginException("Cannot renew session: Moodle set no session cookie")
+            cookies.moodleSession()?.takeIf { it.isNotBlank() }
+                ?: throw ElearningSessionRenewalException.Failed("Cannot renew session: Moodle set no session cookie")
         }
     }
 
@@ -261,34 +276,64 @@ class ElearningAuthenticator @Inject constructor() {
         followRedirects = true
     }
 
-    private companion object {
-        const val TIMEOUT_MS = 30_000L
-        const val MOODLE_URL = "https://elearning.unimib.it/"
-        const val AJAX_URL = "https://elearning.unimib.it/lib/ajax/service.php"
-        const val AUTOLOGIN_LANDING_URL = "https://elearning.unimib.it/user/profile.php"
+    companion object {
+        /**
+         * Minimum interval Moodle enforces between `tool_mobile_get_autologin_key` requests for
+         * the same user (`tool_mobile/autologinmintimebetweenreq`, default 6 minutes).
+         */
+        val AUTOLOGIN_COOLDOWN: Duration = Duration.ofMinutes(6)
+
+        private const val TIMEOUT_MS = 30_000L
+        private const val MOODLE_URL = "https://elearning.unimib.it/"
+        private const val AJAX_URL = "https://elearning.unimib.it/lib/ajax/service.php"
+        private const val AUTOLOGIN_LANDING_URL = "https://elearning.unimib.it/user/profile.php"
 
         /** Moodle only hands out autologin keys to clients that identify as its mobile app. */
-        const val MOODLE_MOBILE_USER_AGENT = "MoodleMobile 4.5.0"
-        const val PUBLIC_CONFIG_REQUEST = """[{"index":0,"methodname":"tool_mobile_get_public_config","args":{}}]"""
-        const val IDP_STEP_1_URL = "https://idp-idm.unimib.it/idp/profile/SAML2/Redirect/SSO?execution=e1s1"
-        const val IDP_STEP_2_URL = "https://idp-idm.unimib.it/idp/profile/SAML2/Redirect/SSO?execution=e1s2"
-        const val IDP_STEP_3_URL = "https://idp-idm.unimib.it/idp/profile/SAML2/Redirect/SSO?execution=e1s3"
+        private const val MOODLE_MOBILE_USER_AGENT = "MoodleMobile 4.5.0"
+        private const val PUBLIC_CONFIG_REQUEST = """[{"index":0,"methodname":"tool_mobile_get_public_config","args":{}}]"""
+        private const val IDP_STEP_1_URL = "https://idp-idm.unimib.it/idp/profile/SAML2/Redirect/SSO?execution=e1s1"
+        private const val IDP_STEP_2_URL = "https://idp-idm.unimib.it/idp/profile/SAML2/Redirect/SSO?execution=e1s2"
+        private const val IDP_STEP_3_URL = "https://idp-idm.unimib.it/idp/profile/SAML2/Redirect/SSO?execution=e1s3"
+
+        private const val AUTOLOGIN_LOCKOUT_ERROR_CODE = "autologinkeygenerationlockout"
+        private val INVALID_TOKEN_ERROR_CODES = setOf(
+            MoodleException.INVALID_TOKEN,
+            "invalidprivatetoken",
+            MoodleException.ACCESS_EXCEPTION,
+        )
+
+        internal fun classifyAutologinError(e: MoodleException): ElearningSessionRenewalException {
+            val detail = e.errorCode ?: e.errorMessage
+            return when (e.errorCode) {
+                AUTOLOGIN_LOCKOUT_ERROR_CODE -> ElearningSessionRenewalException.RateLimited(
+                    message = "Cannot renew session: $detail",
+                    retryAfter = AUTOLOGIN_COOLDOWN,
+                    cause = e,
+                )
+                in INVALID_TOKEN_ERROR_CODES -> ElearningSessionRenewalException.InvalidToken(
+                    message = "Cannot renew session: $detail",
+                    cause = e,
+                )
+                else -> ElearningSessionRenewalException.Failed(
+                    message = "Cannot renew session: $detail",
+                    cause = e,
+                )
+            }
+        }
     }
 }
 
 /**
- * The material a Moodle login yields.
+ * The API tokens a Moodle login yields. Browser sessions (`MoodleSession`) are intentionally not
+ * carried here; they are minted lazily via [ElearningAuthenticator.renewSession].
  *
  * @property wsToken Web service token carried by every Moodle web service call.
  * @property privateToken Private token that lets [ElearningAuthenticator.renewSession] mint a
- *   new browser session; null if Moodle didn't issue one.
- * @property moodleSessionCookie The `MoodleSession` browser cookie, needed by the web-page
- *   endpoints such as Kaltura video resolution; null if Moodle didn't set one.
+ *   browser session through mobile autologin; null if Moodle didn't issue one.
  */
 data class ElearningLogin(
     val wsToken: String,
     val privateToken: String?,
-    val moodleSessionCookie: String?,
 )
 
 /**
@@ -301,3 +346,36 @@ class ElearningLoginException(
     message: String,
     val badCredentials: Boolean = false,
 ) : Exception(message)
+
+/**
+ * A failure while minting or renewing a `MoodleSession` browser cookie via mobile autologin.
+ */
+sealed class ElearningSessionRenewalException(
+    message: String,
+    cause: Throwable? = null,
+) : Exception(message, cause) {
+
+    /** No private token is cached for this account, so autologin cannot be called without signing in again. */
+    class MissingPrivateToken(
+        message: String,
+    ) : ElearningSessionRenewalException(message)
+
+    /** Moodle's per-user autologin cooldown (6 minutes) is still active. */
+    class RateLimited(
+        message: String,
+        val retryAfter: Duration,
+        cause: Throwable? = null,
+    ) : ElearningSessionRenewalException(message, cause)
+
+    /** Moodle rejected the web service token or private token; the user must re-authenticate. */
+    class InvalidToken(
+        message: String,
+        cause: Throwable? = null,
+    ) : ElearningSessionRenewalException(message, cause)
+
+    /** Autologin failed for another reason (unexpected redirect, missing cookie, or transient server error). */
+    class Failed(
+        message: String,
+        cause: Throwable? = null,
+    ) : ElearningSessionRenewalException(message, cause)
+}

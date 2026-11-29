@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.data.repository
 
+import it.attendance100.mybicocca.data.auth.ElearningSessionRenewalException
 import it.attendance100.mybicocca.data.auth.SessionManager
 import it.attendance100.mybicocca.data.local.elearning.video.KalturaEntryDao
 import it.attendance100.mybicocca.data.local.elearning.video.KalturaEntryEntity
@@ -70,23 +71,28 @@ class VideoPlaybackRepositoryImpl @Inject constructor(
         }
 
     override suspend fun thumbnailUrl(cmId: Int): String? =
-        resolveEntryId(cmId)?.let { ElearningKaltura.thumbnailUrl(it, widthPx = THUMBNAIL_WIDTH_PX) }
+        try {
+            resolveEntryId(cmId)?.let { ElearningKaltura.thumbnailUrl(it, widthPx = THUMBNAIL_WIDTH_PX) }
+        } catch (_: ElearningSessionRenewalException.RateLimited) {
+            null
+        }
 
     /** Returns the persisted entry id of [cmId], or reads it from `view.php`. */
     private suspend fun resolveEntryId(cmId: Int): String? =
         kalturaEntryDao.getEntryId(cmId) ?: readEntryId(cmId)
 
     /**
-     * Reads the entry id of [cmId] from `view.php` and persists it, renewing the Moodle session
-     * once, through the client that saw it expire, if the page came back without it. Null when
-     * even the retry fails.
+     * Reads the entry id of [cmId] from `view.php` and persists it, ensuring a `MoodleSession`
+     * cookie via autologin and renewing it once, passing the stale session so concurrent readers
+     * share a single autologin call, if the page came back without a player. Null when even the
+     * retry still requires reauth.
      */
     private suspend fun readEntryId(cmId: Int): String? {
-        val session = sessionManager.elearning()
+        val session = sessionManager.elearningWebSession()
         val entryId = when (val response = session.api.kaltura.resolveKalturaEntryIdForModule(cmId)) {
             is ElearningKalturaEntryIdResponse.Success -> response.kalturaEntryId
             ElearningKalturaEntryIdResponse.RequiresReauth -> {
-                val renewed = sessionManager.reauthElearning(stale = session.api)
+                val renewed = sessionManager.reauthElearning(stale = session)
                 when (val retry = renewed.api.kaltura.resolveKalturaEntryIdForModule(cmId)) {
                     is ElearningKalturaEntryIdResponse.Success -> retry.kalturaEntryId
                     ElearningKalturaEntryIdResponse.RequiresReauth -> return null

@@ -114,6 +114,7 @@ class AttendanceRepositoryImplTest {
     @Test
     fun `getOpenSessions describes the page's sessions and leaves out the refused ones`() = runTest {
         coEvery { sessionManager.elearning() } returns ElearningSession(elearningApi, "ws-token")
+        coEvery { sessionManager.elearningWebSession() } returns ElearningSession(elearningApi, "ws-token", webSessionVersion = 1L)
         coEvery { attendanceApi.getAttendanceSummary("ws-token", 20) } returns
             ElearningAttendanceViewResponse.Success(summary = null, submittableSessions = listOf(open, wrongNetwork))
         coEvery { attendanceApi.getMarkableSessions("ws-token", 10, 20, any()) } returns
@@ -130,6 +131,7 @@ class AttendanceRepositoryImplTest {
     @Test
     fun `getOpenSessions reuses a page it just read instead of loading it again`() = runTest {
         coEvery { sessionManager.elearning() } returns ElearningSession(elearningApi, "ws-token")
+        coEvery { sessionManager.elearningWebSession() } returns ElearningSession(elearningApi, "ws-token", webSessionVersion = 1L)
         coEvery { attendanceApi.getAttendanceSummary("ws-token", 20) } returns
             ElearningAttendanceViewResponse.Success(summary = null, submittableSessions = listOf(open))
         coEvery { attendanceApi.getMarkableSessions(any(), any(), any(), any()) } returns listOf(described(open))
@@ -141,26 +143,26 @@ class AttendanceRepositoryImplTest {
     }
 
     @Test
-    fun `an expired browser session is renewed once, through the client that saw it expire`() = runTest {
-        val renewedAttendanceApi: ElearningAttendance = mockk(relaxed = true)
-        val renewedApi: ElearningApi = mockk(relaxed = true) { every { attendance } returns renewedAttendanceApi }
-        coEvery { sessionManager.elearning() } returns ElearningSession(elearningApi, "ws-token")
-        coEvery { sessionManager.reauthElearning(stale = elearningApi) } returns ElearningSession(renewedApi, "new-token")
-        coEvery { attendanceApi.getAttendanceSummary("ws-token", 20) } returns ElearningAttendanceViewResponse.RequiresReauth
-        coEvery { renewedAttendanceApi.getAttendanceSummary("new-token", 20) } returns
-            ElearningAttendanceViewResponse.Success(summary = null, submittableSessions = emptyList())
+    fun `an expired browser session is renewed once, passing the stale session`() = runTest {
+        val initialSession = ElearningSession(elearningApi, "ws-token", webSessionVersion = 1L)
+        val renewedSession = ElearningSession(elearningApi, "ws-token", webSessionVersion = 2L)
+        coEvery { sessionManager.elearningWebSession() } returns initialSession
+        coEvery { sessionManager.reauthElearning(stale = initialSession) } returns renewedSession
+        coEvery { attendanceApi.getAttendanceSummary("ws-token", 20) } returnsMany listOf(
+            ElearningAttendanceViewResponse.RequiresReauth,
+            ElearningAttendanceViewResponse.Success(summary = null, submittableSessions = emptyList()),
+        )
 
         val sessions = repository.getOpenSessions(listOf(module()))
 
         assertThat(sessions).isEmpty()
-        coVerify(exactly = 1) { sessionManager.reauthElearning(stale = elearningApi) }
-        coVerify(exactly = 1) { attendanceApi.getAttendanceSummary(any(), any()) }
-        coVerify(exactly = 1) { renewedAttendanceApi.getAttendanceSummary("new-token", 20) }
+        coVerify(exactly = 1) { sessionManager.reauthElearning(stale = initialSession) }
+        coVerify(exactly = 2) { attendanceApi.getAttendanceSummary("ws-token", 20) }
     }
 
     @Test
     fun `a page Moodle won't show is not treated as an expired session`() = runTest {
-        coEvery { sessionManager.elearning() } returns ElearningSession(elearningApi, "ws-token")
+        coEvery { sessionManager.elearningWebSession() } returns ElearningSession(elearningApi, "ws-token", webSessionVersion = 1L)
         coEvery { attendanceApi.getAttendanceSummary("ws-token", 20) } returns ElearningAttendanceViewResponse.Unavailable
 
         val sessions = repository.getOpenSessions(listOf(module()))

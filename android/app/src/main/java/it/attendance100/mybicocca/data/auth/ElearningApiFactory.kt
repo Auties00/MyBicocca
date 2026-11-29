@@ -9,7 +9,8 @@ import javax.inject.Singleton
 
 /**
  * Builds Moodle clients, optionally seeded with a `MoodleSession` cookie for the browser-session
- * surfaces (file downloads, embedded web views).
+ * surfaces (Kaltura video resolution and attendance `view.php`). The cookie can also be rotated
+ * in place later through [ElearningApi.updateMoodleSessionCookie].
  */
 @Singleton
 class ElearningApiFactory @Inject constructor() {

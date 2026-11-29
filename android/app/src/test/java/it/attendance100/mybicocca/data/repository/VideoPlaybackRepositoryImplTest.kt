@@ -7,6 +7,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import it.attendance100.mybicocca.data.auth.ElearningSession
+import it.attendance100.mybicocca.data.auth.ElearningSessionRenewalException
 import it.attendance100.mybicocca.data.auth.SessionManager
 import it.attendance100.mybicocca.data.local.elearning.video.KalturaEntryDao
 import it.attendance100.mybicocca.data.local.elearning.video.KalturaEntryEntity
@@ -46,9 +47,13 @@ class VideoPlaybackRepositoryImplTest {
         every { kaltura } returns kalturaApi
     }
 
+    private val initialSession = ElearningSession(elearningApi, token, webSessionVersion = 1L)
+    private val renewedSession = ElearningSession(elearningApi, token, webSessionVersion = 2L)
+
     private fun newRepository(cachedEntryId: String? = null): VideoPlaybackRepositoryImpl {
-        coEvery { sessionManager.elearning() } returns ElearningSession(elearningApi, token)
-        coEvery { sessionManager.reauthElearning(any()) } returns ElearningSession(elearningApi, token)
+        coEvery { sessionManager.elearning() } returns initialSession
+        coEvery { sessionManager.elearningWebSession() } returns initialSession
+        coEvery { sessionManager.reauthElearning(any()) } returns renewedSession
         coEvery { kalturaEntryDao.getEntryId(cmId) } returns cachedEntryId
         return VideoPlaybackRepositoryImpl(sessionManager, videoProgressDao, kalturaEntryDao, courseRepository)
     }
@@ -102,7 +107,7 @@ class VideoPlaybackRepositoryImplTest {
         val stream = repository.resolveStream(cmId)
 
         assertThat(stream.cmId).isEqualTo(cmId)
-        coVerify(exactly = 1) { sessionManager.reauthElearning(stale = elearningApi) }
+        coVerify(exactly = 1) { sessionManager.reauthElearning(stale = initialSession) }
         coVerify(exactly = 2) { kalturaApi.resolveKalturaEntryIdForModule(cmId) }
     }
 
@@ -188,6 +193,19 @@ class VideoPlaybackRepositoryImplTest {
 
         assertThat(url).isNull()
         coVerify(exactly = 1) { sessionManager.reauthElearning(any()) }
+    }
+
+    @Test
+    fun `thumbnailUrl returns null when autologin is rate limited`() = runTest {
+        val repository = newRepository()
+        coEvery { kalturaApi.resolveKalturaEntryIdForModule(cmId) } returns
+            ElearningKalturaEntryIdResponse.RequiresReauth
+        coEvery { sessionManager.reauthElearning(any()) } throws
+            ElearningSessionRenewalException.RateLimited("cooldown", java.time.Duration.ofMinutes(5))
+
+        val url = repository.thumbnailUrl(cmId)
+
+        assertThat(url).isNull()
     }
 
     @Test

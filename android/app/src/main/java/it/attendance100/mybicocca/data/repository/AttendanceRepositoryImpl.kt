@@ -38,6 +38,7 @@ import it.attendance100.mybicocca.domain.repository.AttendanceRepository
 import it.attendance100.mybicocca.domain.repository.ElearningCourseRepository
 import it.attendance100.mybicocca.domain.repository.StudyPlanRepository
 import it.attendance100.mybicocca.domain.repository.TranscriptRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -273,29 +274,42 @@ class AttendanceRepositoryImpl @Inject constructor(
         }
         val edition = editions.minByOrNull { it.idNumber?.length ?: Int.MAX_VALUE }
             ?: return EditionAttendance(emptyList(), emptyList())
-        return runCatching {
+        return try {
             val (api, token) = sessionManager.elearning()
             val modules = api.attendance.getAttendanceModules(token, edition.id.value)
             val refs = modules.map { AttendanceModuleRef(edition.id.value, it.id, it.name) }
             val sessions = modules.map { module ->
-                runCatching { readAttendanceView(module.id) }
-                    .getOrNull()
-                    ?.summary
-                    ?.toDomain(module.name)
-                    ?: SessionAttendance.failed(module.name)
+                try {
+                    readAttendanceView(module.id)
+                        ?.summary
+                        ?.toDomain(module.name)
+                        ?: SessionAttendance.failed(module.name)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    SessionAttendance.failed(module.name)
+                }
             }
             EditionAttendance(refs, sessions)
-        }.getOrDefault(EditionAttendance(emptyList(), emptyList()))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            EditionAttendance(emptyList(), emptyList())
+        }
     }
 
     override suspend fun getOpenSessions(
         modules: List<AttendanceModuleRef>,
     ): List<OpenAttendanceSession> = modules.flatMap { module ->
-        runCatching {
+        try {
             describeSessions(module, submittableSessions(module))
                 .filter { it.refusal == null }
                 .map { it.toDomain(module) }
-        }.getOrDefault(emptyList())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            emptyList()
+        }
     }
 
     /**
@@ -323,17 +337,17 @@ class AttendanceRepositoryImpl @Inject constructor(
 
     /**
      * Reads an attendance module's page, which (unlike the plugin's mobile view) never records a
-     * status itself. An expired Moodle browser session is renewed once, through the client that
-     * saw it expire so that concurrent readers share a single login. Null when the page can't be
-     * read: Moodle sends the user elsewhere (e.g. a teacher's page or an access restriction), or
-     * the session still looks expired after the renewal.
+     * status itself. Ensures a `MoodleSession` cookie via autologin on first access and renews it
+     * once, passing the stale session so concurrent readers share a single autologin call. Null
+     * when the page can't be read: Moodle sends the user elsewhere (e.g. a teacher's page or an
+     * access restriction), or the session still looks expired after the renewal.
      */
     private suspend fun readAttendanceView(moduleId: Int): ElearningAttendanceViewResponse.Success? {
-        val session = sessionManager.elearning()
+        val session = sessionManager.elearningWebSession()
         val response = session.api.attendance.getAttendanceSummary(session.wsToken, moduleId)
             .let { response ->
                 if (response != ElearningAttendanceViewResponse.RequiresReauth) return@let response
-                val renewed = sessionManager.reauthElearning(stale = session.api)
+                val renewed = sessionManager.reauthElearning(stale = session)
                 renewed.api.attendance.getAttendanceSummary(renewed.wsToken, moduleId)
             }
         return (response as? ElearningAttendanceViewResponse.Success)?.also {
