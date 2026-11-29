@@ -6,7 +6,13 @@ import type {
 	CompassDishDetail,
 	CompassMenuSummary
 } from '@mybicocca/data-api/compass';
-import { mensaAccount, reservations, takeawayServices, walletBalance } from './api.ts';
+import {
+	fetchAllUniversityDishes,
+	mensaAccount,
+	reservations,
+	takeawayServices,
+	walletBalance
+} from './api.ts';
 
 export function menuOptions(scope: SessionScope): QueryOptions<CompassMenuSummary[]> {
 	return {
@@ -88,6 +94,14 @@ export function walletOptions(scope: SessionScope) {
 		key: accountKey(scope.account, 'mensa', 'wallet'),
 		load: () => walletBalance(scope)
 	} satisfies QueryOptions<Awaited<ReturnType<typeof walletBalance>>>;
+}
+
+export function catalogOptions(scope: SessionScope) {
+	return {
+		key: publicKey('mensa', 'catalog', 'v1'),
+		policy: policies.shared(30),
+		load: () => fetchAllUniversityDishes(scope)
+	} satisfies QueryOptions<Awaited<ReturnType<typeof fetchAllUniversityDishes>>>;
 }
 
 function dateValue(raw: string): number {

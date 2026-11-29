@@ -15,6 +15,7 @@ export interface Secrets {
 	compassToken?: string;
 	/** Food preferences and saved dishes for the Mensa menu, kept in the encrypted account vault. */
 	mensaAllergenIds?: number[];
+	mensaHideAllergenDishes?: boolean;
 	mensaFavoriteDishIds?: number[];
 	mensaFavoriteDishes?: Array<{ id: number; name: string }>;
 	mensaPickupPoints?: Record<number, string>;

@@ -1,4 +1,5 @@
 import type {
+	CompassAllergen,
 	CompassDayMealType,
 	CompassDayMenu,
 	CompassMenuDish,
@@ -335,3 +336,179 @@ export function cleanServerMessage(raw: string | null | undefined): string {
 	if (!text) return '';
 	return text.split(/\r?\n\s*\r?\n/)[0]?.trim() || text;
 }
+
+/** Completes bare Bicocca usernames (`l.lupi3` -> `l.lupi3@campus.unimib.it`), keeping full emails as typed. */
+export function asMensaLoginEmail(raw: string): string {
+	const trimmed = raw.trim();
+	if (!trimmed || trimmed.includes('@')) return trimmed;
+	return `${trimmed}@campus.unimib.it`;
+}
+
+const KNOWN_GLUTEN_ALLERGEN_IDS = new Set([37, 46, 47, 48, 49, 50]);
+
+/** Whether the user selected any gluten/cereal allergen (suggesting menu 598 Senza glutine). */
+export function avoidsGluten(
+	selectedIds: readonly number[],
+	allergens: readonly CompassAllergen[] = []
+): boolean {
+	if (!selectedIds.length) return false;
+	const glutenIds = new Set(KNOWN_GLUTEN_ALLERGEN_IDS);
+	for (const allergen of allergens) {
+		if (allergen.name.toLowerCase().includes('glutine')) glutenIds.add(allergen.id);
+	}
+	return selectedIds.some((id) => glutenIds.has(id));
+}
+
+/** Current hour (0–23) in Europe/Rome wall clock time. */
+export function romeHour(now = new Date()): number {
+	const hourPart = new Intl.DateTimeFormat('en-GB', {
+		timeZone: 'Europe/Rome',
+		hour: '2-digit',
+		hour12: false
+	})
+		.formatToParts(now)
+		.find((part) => part.type === 'hour')?.value;
+	return Number(hourPart ?? now.getHours()) % 24;
+}
+
+/** First scheduled day `>= todayDateKey`, falling back to the last available day if all are in the past. */
+export function pickBestDateKey(
+	days: ReadonlyArray<Pick<CompassDayMenu, 'date'>>,
+	todayDateKey: string,
+	parseDate: (raw: string | null | undefined) => Date | undefined,
+	formatDateKey: (date: Date | undefined) => string
+): string {
+	const keys = days.map((day) => formatDateKey(parseDate(day.date))).filter(Boolean);
+	if (!keys.length) return '';
+	return keys.find((key) => key >= todayDateKey) ?? keys[keys.length - 1];
+}
+
+/** Picks Dinner when `hour >= 15` and multiple meals exist, otherwise the first meal (Lunch). */
+export function pickDefaultMealId(
+	meals: ReadonlyArray<Pick<CompassDayMealType, 'id'>>,
+	hour: number
+): number | undefined {
+	if (!meals.length) return undefined;
+	if (meals.length > 1 && hour >= 15) return meals[meals.length - 1].id;
+	return meals[0].id;
+}
+
+/** Compass publishes "Contiene ingredienti surgelati/congelati" (id 19) inside allergens; exclude it. */
+export function isFrozenNotice(allergen: Pick<CompassAllergen, 'id' | 'name' | 'shortName'>): boolean {
+	if (allergen.id === 19) return true;
+	const combined = `${allergen.name} ${allergen.shortName ?? ''}`.toLowerCase();
+	return combined.includes('surgelat') || combined.includes('congelat');
+}
+
+export function allergenKind(allergen: Pick<CompassAllergen, 'id' | 'type' | 'name'>): 'allergen' | 'content' {
+	if (allergen.id === 18) return 'content';
+	if ((allergen.type ?? '').toLowerCase().includes('contenut')) return 'content';
+	return 'allergen';
+}
+
+const HTML_ENTITIES: Record<string, string> = {
+	amp: '&',
+	lt: '<',
+	gt: '>',
+	quot: '"',
+	apos: "'",
+	nbsp: ' ',
+	agrave: 'à',
+	egrave: 'è',
+	eacute: 'é',
+	igrave: 'ì',
+	ograve: 'ò',
+	ugrave: 'ù',
+	Agrave: 'À',
+	Egrave: 'È',
+	deg: '°',
+	euro: '€'
+};
+
+function decodeHtmlEntities(text: string): string {
+	if (!text.includes('&')) return text;
+	return text.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);/g, (full, body: string) => {
+		if (body.startsWith('#x')) {
+			const code = Number.parseInt(body.slice(2), 16);
+			return Number.isNaN(code) ? full : String.fromCodePoint(code);
+		}
+		if (body.startsWith('#')) {
+			const code = Number.parseInt(body.slice(1), 10);
+			return Number.isNaN(code) ? full : String.fromCodePoint(code);
+		}
+		return HTML_ENTITIES[body] ?? full;
+	});
+}
+
+/**
+ * Strips Compass's simple HTML formatting tags (`<p>`, `<strong>`, `<br>`, `<span>`) while
+ * keeping bare comparison operators like `>10 mg/l` intact.
+ */
+export function plainMensaHtml(raw: string | null | undefined): string {
+	if (!raw) return '';
+	const withoutTags = raw.replace(/<\/?[a-zA-Z][a-zA-Z0-9]*[^>]*\/?>/g, ' ');
+	return decodeHtmlEntities(withoutTags).replace(/\s+/g, ' ').trim();
+}
+
+export function cleanAllergenLabel(raw: string): string {
+	const plain = plainMensaHtml(raw).replace(/^contiene\s+/i, '').trim();
+	if (!plain) return '';
+	return plain.charAt(0).toUpperCase() + plain.slice(1);
+}
+
+const GENERIC_DESCRIPTION_FRAGMENTS = [
+	'inostrichefnellelaborarelericette',
+	'prodottopronto'
+];
+
+/** Returns clean text when a dish has an actual description, hiding Compass's generic HACCP boilerplate. */
+export function cleanDishDescription(raw: string | null | undefined): string | null {
+	const plain = plainMensaHtml(raw);
+	if (!plain) return null;
+	const normalized = plain.toLowerCase().replace(/[^a-z0-9]/g, '');
+	if (!normalized || GENERIC_DESCRIPTION_FRAGMENTS.some((frag) => normalized.includes(frag))) {
+		return null;
+	}
+	return plain;
+}
+
+/** Major-allergen hiding keeps trace-only and frozen-notice dishes visible. */
+export function shouldHideDishForAllergens(
+	dish: Pick<CompassMenuDish, 'majorAllergens'>,
+	selectedAllergenIds: readonly number[],
+	hideMatchingDishes: boolean
+): boolean {
+	if (!hideMatchingDishes || !selectedAllergenIds.length) return false;
+	const selected = new Set(selectedAllergenIds);
+	return dish.majorAllergens.some((item) => !isFrozenNotice(item) && selected.has(item.id));
+}
+
+export function normalizedForSearch(raw: string): string {
+	return raw
+		.toLocaleLowerCase()
+		.normalize('NFD')
+		.replace(/[\u0300-\u036f]/g, '')
+		.trim();
+}
+
+export const COURSE_ORDER = [1, 2, 14, 17, 12, 13, 4, 6, 7, 9];
+
+export function courseRank(courseId: number | null | undefined): number {
+	if (courseId == null) return Number.MAX_SAFE_INTEGER;
+	const idx = COURSE_ORDER.indexOf(courseId);
+	return idx < 0 ? Number.MAX_SAFE_INTEGER : idx;
+}
+
+export interface EligibilityRule {
+	id: 'full' | 'reduced' | 'salad' | 'single' | 'box_sandwich' | 'box_pizza';
+	priceCents: number;
+}
+
+export const MENSA_ELIGIBILITY_RULES: readonly EligibilityRule[] = [
+	{ id: 'full', priceCents: 660 },
+	{ id: 'reduced', priceCents: 550 },
+	{ id: 'salad', priceCents: 660 },
+	{ id: 'single', priceCents: 660 },
+	{ id: 'box_sandwich', priceCents: 750 },
+	{ id: 'box_pizza', priceCents: 800 }
+];

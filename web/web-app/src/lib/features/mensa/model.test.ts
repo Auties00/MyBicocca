@@ -1,16 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import type { CompassTakeawayReservation, CompassTakeawayService } from '@mybicocca/data-api/compass';
 import {
+	allergenKind,
+	asMensaLoginEmail,
+	avoidsGluten,
+	cleanAllergenLabel,
+	cleanDishDescription,
 	cleanServerMessage,
+	courseRank,
 	dishAvailabilityAt,
+	isFrozenNotice,
 	isOnePerCourse,
 	mensaDishOnlyAt,
 	MENSA_PLACES,
+	normalizedForSearch,
 	partitionReservations,
+	pickBestDateKey,
+	pickDefaultMealId,
 	pickupLocationForPlace,
+	plainMensaHtml,
 	reservationBarcodeValue,
 	resolveOrderAvailability,
 	selectedCartDishes,
+	shouldHideDishForAllergens,
 	stripDishPlaceNote,
 	updateCartDish
 } from './model.ts';
@@ -295,5 +307,48 @@ describe('mensa model', () => {
 		expect(split.history.map((r) => r.id)).toEqual([12]);
 		expect(reservationBarcodeValue(upcoming)).toBe('P-42');
 		expect(cleanServerMessage('Combinazione non valida\n\nRegola estesa...')).toBe('Combinazione non valida');
+	});
+
+	it('completes bare login usernames, selects smart defaults, and cleans HTML/allergens', () => {
+		expect(asMensaLoginEmail('l.lupi3')).toBe('l.lupi3@campus.unimib.it');
+		expect(asMensaLoginEmail('other@example.com')).toBe('other@example.com');
+
+		expect(avoidsGluten([37])).toBe(true);
+		expect(avoidsGluten([7])).toBe(false);
+
+		expect(isFrozenNotice({ id: 19, name: 'Contiene ingredienti surgelati/congelati', shortName: 'Gelo' })).toBe(true);
+		expect(isFrozenNotice({ id: 7, name: 'Latte', shortName: 'Latte' })).toBe(false);
+		expect(allergenKind({ id: 18, type: 'contenuto', name: 'Maiale' })).toBe('content');
+		expect(allergenKind({ id: 37, type: 'allergene', name: 'Grano' })).toBe('allergen');
+
+		expect(plainMensaHtml('Cereali contenenti glutine: <strong>Grano</strong>')).toBe(
+			'Cereali contenenti glutine: Grano'
+		);
+		expect(plainMensaHtml('Solfiti >10 mg/l')).toBe('Solfiti >10 mg/l');
+		expect(cleanAllergenLabel('Contiene <strong>Uova</strong>')).toBe('Uova');
+		expect(
+			cleanDishDescription('<p>I nostri Chef, nell\'elaborare le ricette...</p>')
+		).toBeNull();
+		expect(cleanDishDescription('<p>Con basilico fresco.</p>')).toBe('Con basilico fresco.');
+
+		expect(
+			shouldHideDishForAllergens(
+				{
+					majorAllergens: [
+						{ id: 37, name: 'Grano', shortName: null, required: null, image: null, type: null, group: null }
+					]
+				},
+				[37],
+				true
+			)
+		).toBe(true);
+
+		expect(normalizedForSearch('Menù Vegano Àncora')).toBe('menu vegano ancora');
+		expect(courseRank(1)).toBeLessThan(courseRank(6));
+
+		const days = [{ date: '2026-11-28' }, { date: '2026-11-30' }, { date: '2026-12-01' }];
+		expect(pickBestDateKey(days, '2026-11-29', parseMensaDate, dateKey)).toBe('2026-11-30');
+		expect(pickDefaultMealId([{ id: 3 }, { id: 5 }], 16)).toBe(5);
+		expect(pickDefaultMealId([{ id: 3 }, { id: 5 }], 11)).toBe(3);
 	});
 });

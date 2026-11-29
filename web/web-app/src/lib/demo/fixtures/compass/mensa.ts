@@ -248,6 +248,60 @@ export const routes = [
 	route(`GET ${host}/api/myrcazienda_v3/get_saldo_utente?appVersion=2026.3.10`, () =>
 		json({ saldo: profile.Canteen.Wallet.Balance })
 	),
+	route(`GET ${host}/api/apps/v1/mylunch/auth/getToken`, () => text('OK')),
+	route(`GET ${host}/area-riservata/register`, () =>
+		text(`
+			<form class="registration_form" action="/area-riservata/registration">
+				<input type="hidden" name="csrf" value="demo-csrf" />
+				<input type="text" name="nome" />
+				<input type="text" name="cognome" />
+				<input type="email" name="email" />
+				<input type="password" name="password" />
+				<input type="password" name="password_confirm" />
+				<input type="text" name="captcha" />
+			</form>
+			<script>$.post('/area-riservata/check_email', { email : email, v : 'demo-check-key' });</script>
+		`)
+	),
+	route(`GET ${host}/api/utilities/captcha`, () => {
+		const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="48" viewBox="0 0 160 48"><rect width="160" height="48" fill="#f7f4ef"/><line x1="8" y1="34" x2="152" y2="14" stroke="#9c0c35" stroke-width="2" opacity="0.35"/><text x="80" y="32" text-anchor="middle" font-family="monospace" font-size="24" font-weight="700" letter-spacing="4" fill="#1f1f1f">DEMO42</text></svg>`;
+		return new Response(svg, { status: 200, headers: { 'content-type': 'image/svg+xml' } });
+	}),
+	route(`POST ${host}/area-riservata/check_email`, async (request) => {
+		const form = await request.form();
+		const target = (form.get('email') ?? '').trim().toLowerCase();
+		if (target === 'used@campus.unimib.it') {
+			return json({ status: 'error', messaggio: 'Indirizzo già registrato.' });
+		}
+		return json({ status: 'success', messaggio: '' });
+	}),
+	route(`POST ${host}/area-riservata/registration`, async (request) => {
+		const form = await request.form();
+		const captcha = (form.get('captcha') ?? '').trim().toUpperCase();
+		const password = form.get('password') ?? '';
+		const confirm = form.get('password_confirm') ?? '';
+		const targetEmail = (form.get('email') ?? '').trim();
+		const errors: string[] = [];
+		if (captcha !== 'DEMO42') errors.push('Captcha non valido.');
+		if (password.length < 8) errors.push('La password deve avere almeno 8 caratteri.');
+		if (password !== confirm) errors.push('Le password non coincidono.');
+		if (errors.length) {
+			return text(
+				`<form class="registration_form" action="/area-riservata/registration"></form><div class="avvisi">ATTENZIONE:<br> ${errors.map((e) => `- ${e}`).join('<br> ')}</div>`
+			);
+		}
+		return text(
+			`<form action="/area_riservata/convalida_immediata"><input type="hidden" name="username" value="${targetEmail}" /></form>`
+		);
+	}),
+	route(`POST ${host}/area_riservata/convalida_immediata`, async (request) => {
+		const form = await request.form();
+		const code = (form.get('codice_attivazione') ?? '').trim();
+		if (code !== '123456') {
+			return text('<p class="enfasi">Errore</p><p>Codice di attivazione non valido.</p>');
+		}
+		return text('<p class="enfasi">Account attivato</p>');
+	}),
 	route(`POST ${host}/api/auth/v1/common/updateUserDetails`, async (request) => {
 		const fields = await request.form();
 		profile.Name = fields.get('name') || profile.Name;

@@ -56,6 +56,12 @@ describe('refusal', () => {
 		).toBeUndefined();
 		expect(allowed('POST', 'https://reservation.affluences.com/api/reserve/42')).toBeUndefined();
 		expect(allowed('GET', 'https://api.affluences.com/app/v4/sites/x')).toBeUndefined();
+		expect(
+			allowed('GET', 'https://unibicocca.compasscloud.it/area-riservata/register')
+		).toBeUndefined();
+		expect(
+			allowed('POST', 'https://unibicocca.compasscloud.it/area_riservata/convalida_immediata')
+		).toBeUndefined();
 	});
 
 	it('keeps Moodle web services and files off the relay', () => {
