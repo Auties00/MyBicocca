@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { CompassTakeawayReservation, CompassTakeawayService } from '@mybicocca/data-api/compass';
+import type {
+	CompassTakeawayReservation,
+	CompassTakeawayService
+} from '@mybicocca/data-api/compass';
 import {
 	allergenKind,
 	asMensaLoginEmail,
 	avoidsGluten,
 	bookableDateKeys,
+	canShowReservationBarcode,
 	cleanAllergenLabel,
 	cleanDishDescription,
 	cleanServerMessage,
@@ -17,11 +21,11 @@ import {
 	isOnePerCourse,
 	localizeAllergenLabel,
 	localizeReservationStatus,
-	mealsForPlace,
 	mensaDishOnlyAt,
 	MENSA_PLACES,
 	normalizedForSearch,
 	partitionReservations,
+	passwordRuleViolations,
 	pickBestDateKey,
 	pickDefaultMealId,
 	pickupLocationForPlace,
@@ -69,12 +73,22 @@ function fakeService(overrides: Partial<CompassTakeawayService> = {}): CompassTa
 				{
 					id: 3,
 					name: 'Pranzo',
-					turns: [{ id: 1, data: [{ id: 10, name: '12:00-12:30', bookable: true, color: null, stats: null }] }]
+					turns: [
+						{
+							id: 1,
+							data: [{ id: 10, name: '12:00-12:30', bookable: true, color: null, stats: null }]
+						}
+					]
 				},
 				{
 					id: 5,
 					name: 'Cena',
-					turns: [{ id: 2, data: [{ id: 20, name: '19:00-19:30', bookable: true, color: null, stats: null }] }]
+					turns: [
+						{
+							id: 2,
+							data: [{ id: 20, name: '19:00-19:30', bookable: true, color: null, stats: null }]
+						}
+					]
 				}
 			]
 		},
@@ -84,7 +98,9 @@ function fakeService(overrides: Partial<CompassTakeawayService> = {}): CompassTa
 	};
 }
 
-function fakeReservation(overrides: Partial<CompassTakeawayReservation> = {}): CompassTakeawayReservation {
+function fakeReservation(
+	overrides: Partial<CompassTakeawayReservation> = {}
+): CompassTakeawayReservation {
 	return {
 		id: 1201989,
 		code: '2026-MB-01',
@@ -242,11 +258,15 @@ describe('mensa model', () => {
 
 		expect(mensaDishOnlyAt('GRIGLIA MISTA (SOLO IN MENSA U12)')).toBe('U12');
 		expect(stripDishPlaceNote('GRIGLIA MISTA (SOLO IN MENSA U12)')).toBe('GRIGLIA MISTA');
-		expect(dishAvailabilityAt('GRIGLIA (SOLO IN MENSA U12)', 'Secondi Piatti', 400, undefined, u6)).toEqual({
+		expect(
+			dishAvailabilityAt('GRIGLIA (SOLO IN MENSA U12)', 'Secondi Piatti', 400, undefined, u6)
+		).toEqual({
 			kind: 'only_at',
 			building: 'U12'
 		});
-		expect(dishAvailabilityAt('GRIGLIA (SOLO IN MENSA U12)', 'Secondi Piatti', 400, undefined, u12)).toEqual({
+		expect(
+			dishAvailabilityAt('GRIGLIA (SOLO IN MENSA U12)', 'Secondi Piatti', 400, undefined, u12)
+		).toEqual({
 			kind: 'orderable'
 		});
 		expect(dishAvailabilityAt('PIZZA MARGHERITA', 'Pizze', 400, undefined, u12)).toEqual({
@@ -317,7 +337,9 @@ describe('mensa model', () => {
 		expect(split.active.map((r) => r.id)).toEqual([42]);
 		expect(split.history.map((r) => r.id)).toEqual([12]);
 		expect(reservationBarcodeValue(upcoming)).toBe('P-42');
-		expect(cleanServerMessage('Combinazione non valida\n\nRegola estesa...')).toBe('Combinazione non valida');
+		expect(cleanServerMessage('Combinazione non valida\n\nRegola estesa...')).toBe(
+			'Combinazione non valida'
+		);
 	});
 
 	it('completes bare login usernames, selects smart defaults, and cleans HTML/allergens', () => {
@@ -327,7 +349,13 @@ describe('mensa model', () => {
 		expect(avoidsGluten([37])).toBe(true);
 		expect(avoidsGluten([7])).toBe(false);
 
-		expect(isFrozenNotice({ id: 19, name: 'Contiene ingredienti surgelati/congelati', shortName: 'Gelo' })).toBe(true);
+		expect(
+			isFrozenNotice({
+				id: 19,
+				name: 'Contiene ingredienti surgelati/congelati',
+				shortName: 'Gelo'
+			})
+		).toBe(true);
 		expect(isFrozenNotice({ id: 7, name: 'Latte', shortName: 'Latte' })).toBe(false);
 		expect(allergenKind({ id: 18, type: 'contenuto', name: 'Maiale' })).toBe('content');
 		expect(allergenKind({ id: 37, type: 'allergene', name: 'Grano' })).toBe('allergen');
@@ -337,16 +365,22 @@ describe('mensa model', () => {
 		);
 		expect(plainMensaHtml('Solfiti >10 mg/l')).toBe('Solfiti >10 mg/l');
 		expect(cleanAllergenLabel('Contiene <strong>Uova</strong>')).toBe('Uova');
-		expect(
-			cleanDishDescription('<p>I nostri Chef, nell\'elaborare le ricette...</p>')
-		).toBeNull();
+		expect(cleanDishDescription("<p>I nostri Chef, nell'elaborare le ricette...</p>")).toBeNull();
 		expect(cleanDishDescription('<p>Con basilico fresco.</p>')).toBe('Con basilico fresco.');
 
 		expect(
 			shouldHideDishForAllergens(
 				{
 					majorAllergens: [
-						{ id: 37, name: 'Grano', shortName: null, required: null, image: null, type: null, group: null }
+						{
+							id: 37,
+							name: 'Grano',
+							shortName: null,
+							required: null,
+							image: null,
+							type: null,
+							group: null
+						}
 					]
 				},
 				[37],
@@ -381,7 +415,10 @@ describe('mensa model', () => {
 			})
 		).toBeNull();
 		expect(
-			realDishImageUrl({ url: 'https://example.com/a.jpg', thumb: 'https://example.com/t.jpg' }, true)
+			realDishImageUrl(
+				{ url: 'https://example.com/a.jpg', thumb: 'https://example.com/t.jpg' },
+				true
+			)
 		).toBe('https://example.com/t.jpg');
 
 		expect(visibleCaloricInfo({ description: '0 Kcal', color: '#4A85AA' })).toBeNull();
@@ -417,10 +454,26 @@ describe('mensa model', () => {
 			dishAllergenSeverity(
 				{
 					majorAllergens: [
-						{ id: 19, name: 'Contiene ingredienti surgelati', shortName: null, required: null, image: null, type: 'contenuto', group: null }
+						{
+							id: 19,
+							name: 'Contiene ingredienti surgelati',
+							shortName: null,
+							required: null,
+							image: null,
+							type: 'contenuto',
+							group: null
+						}
 					],
 					traceAllergens: [
-						{ id: 7, name: 'Latte', shortName: null, required: null, image: null, type: 'allergene', group: null }
+						{
+							id: 7,
+							name: 'Latte',
+							shortName: null,
+							required: null,
+							image: null,
+							type: 'allergene',
+							group: null
+						}
 					]
 				},
 				[19, 7]
@@ -442,14 +495,24 @@ describe('mensa model', () => {
 							{
 								id: 3,
 								name: 'Pranzo',
-								turns: [{ id: 1, data: [{ id: 11, name: '12:00', bookable: true, color: null, stats: null }] }]
+								turns: [
+									{
+										id: 1,
+										data: [{ id: 11, name: '12:00', bookable: true, color: null, stats: null }]
+									}
+								]
 							}
 						],
 						'2026-12-01': [
 							{
 								id: 3,
 								name: 'Pranzo',
-								turns: [{ id: 1, data: [{ id: 12, name: '12:00', bookable: false, color: null, stats: null }] }]
+								turns: [
+									{
+										id: 1,
+										data: [{ id: 12, name: '12:00', bookable: false, color: null, stats: null }]
+									}
+								]
 							}
 						]
 					}
@@ -464,13 +527,21 @@ describe('mensa model', () => {
 
 		expect(
 			localizeAllergenLabel(
-				{ id: 39, name: 'Frutta a guscio: <strong>Noci di Macadamia</strong>', shortName: 'Macadam.' },
+				{
+					id: 39,
+					name: 'Frutta a guscio: <strong>Noci di Macadamia</strong>',
+					shortName: 'Macadam.'
+				},
 				'en'
 			)
 		).toBe('Macadamia nuts');
 		expect(
 			localizeAllergenLabel(
-				{ id: 39, name: 'Frutta a guscio: <strong>Noci di Macadamia</strong>', shortName: 'Macadam.' },
+				{
+					id: 39,
+					name: 'Frutta a guscio: <strong>Noci di Macadamia</strong>',
+					shortName: 'Macadam.'
+				},
 				'it'
 			)
 		).toBe('Noci di Macadamia');
@@ -487,5 +558,61 @@ describe('mensa model', () => {
 				status: 'Stato'
 			})
 		).toBe('Annullato');
+
+		expect(canShowReservationBarcode(fakeReservation())).toBe(true);
+		expect(
+			canShowReservationBarcode(
+				fakeReservation({
+					status: {
+						confirmed: false,
+						deletable: false,
+						active: false,
+						statusDescription: 'Annullato',
+						statusColor: '#B3261E',
+						provided: false,
+						tableLink: null
+					}
+				})
+			)
+		).toBe(false);
+		expect(
+			canShowReservationBarcode(
+				fakeReservation({
+					status: {
+						confirmed: true,
+						deletable: false,
+						active: true,
+						statusDescription: 'Ritirato',
+						statusColor: '#207552',
+						provided: true,
+						tableLink: null
+					}
+				})
+			)
+		).toBe(false);
+
+		const barService = fakeService({
+			id: 429,
+			menu: { id: 701, name: 'RISTORAZIONE COMPLEMENTARE U3' },
+			locationDelivery: {
+				enabled: true,
+				groups: [
+					{
+						id: 2,
+						name: 'Bar',
+						locations: [
+							{ id: 500, name: 'U6 PT' },
+							{ id: 403, name: 'U3' }
+						]
+					}
+				]
+			}
+		});
+		expect(pickupLocationForPlace(barService, MENSA_PLACES[2])?.name).toBe('U3');
+
+		expect(passwordRuleViolations('Mensa2026!')).toEqual([]);
+		expect(passwordRuleViolations('mensa')).toEqual(['length', 'case', 'digit', 'special']);
+		expect(passwordRuleViolations('Mensà2026!')).toEqual(['allowed']);
+		expect(passwordRuleViolations('Mensa2026#')).toEqual(['special', 'allowed']);
 	});
 });

@@ -3,6 +3,7 @@
 	import type { CompassAllergen, CompassMenuDish } from '@mybicocca/data-api/compass';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
+	import Banner from '#lib/ui/Banner.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
 	import SearchField from '#lib/ui/SearchField.svelte';
@@ -79,31 +80,43 @@
 		}
 	}
 
-	const visibleDishes = $derived.by(() => {
+	const searchMatchedDishes = $derived.by(() => {
 		const list = dishes ?? [];
 		const q = normalizedForSearch(searchQuery);
 		return list
-			.filter((dish) => {
-				if (shouldHideDishForAllergens(dish, allergenIds, hideMatchingDishes)) return false;
-				if (!q) return true;
-				return normalizedForSearch(stripDishPlaceNote(dish.name)).includes(q);
-			})
+			.filter((dish) => !q || normalizedForSearch(stripDishPlaceNote(dish.name)).includes(q))
 			.sort((a, b) => {
 				const rankDiff = courseRank(a.dishType?.id) - courseRank(b.dishType?.id);
 				return rankDiff !== 0 ? rankDiff : a.name.localeCompare(b.name);
 			});
 	});
 
+	const visibleDishes = $derived(
+		searchMatchedDishes.filter(
+			(dish) => !shouldHideDishForAllergens(dish, allergenIds, hideMatchingDishes)
+		)
+	);
+
+	const hiddenAllergenCount = $derived(searchMatchedDishes.length - visibleDishes.length);
+
 	const courseChips = $derived.by(() => {
-		const grouped = new Map<number, { id: number; name: string; count: number }>();
+		const grouped: Record<number, { id: number; name: string; count: number }> = {};
 		for (const dish of visibleDishes) {
 			const c = dish.dishType;
 			if (!c) continue;
-			const existing = grouped.get(c.id);
+			const existing = grouped[c.id];
 			if (existing) existing.count++;
-			else grouped.set(c.id, { id: c.id, name: c.name, count: 1 });
+			else grouped[c.id] = { id: c.id, name: c.name, count: 1 };
 		}
-		return [...grouped.values()].sort((a, b) => courseRank(a.id) - courseRank(b.id));
+		if (selectedCourseId !== null && !(selectedCourseId in grouped)) {
+			const fallbackCourse = (dishes ?? []).find(
+				(d) => d.dishType?.id === selectedCourseId
+			)?.dishType;
+			if (fallbackCourse) {
+				grouped[selectedCourseId] = { id: fallbackCourse.id, name: fallbackCourse.name, count: 0 };
+			}
+		}
+		return Object.values(grouped).sort((a, b) => courseRank(a.id) - courseRank(b.id));
 	});
 
 	const filteredByCourse = $derived(
@@ -147,12 +160,7 @@
 		<SectionHeader title={m.mensa_catalog_tab()} description={m.mensa_catalog_subtitle()} />
 
 		{#if error && !dishes}
-			<ErrorState
-				title={m.mensa_load_failed()}
-				message={formatError(error)}
-				{onretry}
-				{retrying}
-			/>
+			<ErrorState title={m.mensa_load_failed()} message={formatError(error)} {onretry} {retrying} />
 		{:else if loading && !dishes}
 			<p class="muted">{m.mensa_loading()}</p>
 		{:else}
@@ -162,11 +170,18 @@
 				bind:value={searchQuery}
 			/>
 
+			{#if hiddenAllergenCount > 0}
+				<Banner
+					tone="neutral"
+					message={m.mensa_allergens_hidden_count({
+						hidden: hiddenAllergenCount,
+						total: searchMatchedDishes.length
+					})}
+				/>
+			{/if}
+
 			<nav class="course-filter" aria-label={m.mensa_course()}>
-				<button
-					class:active={selectedCourseId === null}
-					onclick={() => (selectedCourseId = null)}
-				>
+				<button class:active={selectedCourseId === null} onclick={() => (selectedCourseId = null)}>
 					{m.mensa_all_courses()} <small>{visibleDishes.length}</small>
 				</button>
 				{#each courseChips as chip (chip.id)}
@@ -199,7 +214,8 @@
 									class:is-photo={Boolean(photoUrl)}
 									src={photoUrl ?? fallbackArt}
 									alt=""
-									loading="lazy"
+									loading={photoUrl ? 'lazy' : undefined}
+									decoding="async"
 									onerror={(event) => {
 										const img = event.currentTarget as HTMLImageElement;
 										if (img.src !== fallbackArt) {
@@ -215,10 +231,14 @@
 										{#if cal}
 											<small class="dish-kcal">
 												{#if cal.color}
-													<span class="kcal-dot" style:background={cal.color} aria-hidden="true"></span>
+													<span class="kcal-dot" style:background={cal.color} aria-hidden="true"
+													></span>
 												{/if}
 												{cal.text}
 											</small>
+										{/if}
+										{#if dish.customLetters.length}
+											<small>{dish.customLetters.map((letter) => letter.label).join(' · ')}</small>
 										{/if}
 									</span>
 									{#if matched.major.length}
@@ -253,7 +273,9 @@
 									aria-label={isFav ? m.mensa_unsave_dish() : m.mensa_save_dish()}
 									onclick={() => ontoggleFavorite(dish)}
 								>
-									<IconStar style={isFav ? 'color:var(--accent-text);fill:currentColor' : undefined} />
+									<IconStar
+										style={isFav ? 'color:var(--accent-text);fill:currentColor' : undefined}
+									/>
 								</button>
 							{/if}
 						</li>

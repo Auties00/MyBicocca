@@ -57,6 +57,10 @@ describe('refusal', () => {
 		expect(allowed('POST', 'https://reservation.affluences.com/api/reserve/42')).toBeUndefined();
 		expect(allowed('GET', 'https://api.affluences.com/app/v4/sites/x')).toBeUndefined();
 		expect(
+			allowed('GET', 'https://unibicocca.compasscloud.it/api/apps/v1/mylunch/auth/getToken')
+		).toBeUndefined();
+		expect(allowed('GET', 'https://unibicocca.compasscloud.it/auth?HideHeader=1')).toBeUndefined();
+		expect(
 			allowed('GET', 'https://unibicocca.compasscloud.it/area-riservata/register')
 		).toBeUndefined();
 		expect(

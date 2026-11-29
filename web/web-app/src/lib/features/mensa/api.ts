@@ -32,21 +32,6 @@ export async function mensaAccount(scope: SessionScope): Promise<MensaAccount | 
 	});
 }
 
-export async function walletBalance(scope: SessionScope): Promise<number | null> {
-	const token = (await accountStore.secrets(scope.account.id)).compassToken;
-	if (!token) return null;
-	return withMensaAuth(scope, async (auth) => {
-		try {
-			const wallet = await scope.api.compass.wallet.getWalletBalance(auth);
-			if (wallet.saldo !== null && wallet.saldo !== undefined) return wallet.saldo;
-		} catch {
-			// Fall back to the embedded canteen wallet field on profile if dedicated endpoint fails.
-		}
-		const profile = await scope.api.compass.account.getUserProfile(auth);
-		return profile.canteen?.wallet?.balance ?? null;
-	});
-}
-
 export async function signInMensa(
 	scope: SessionScope,
 	email: string,
@@ -179,9 +164,7 @@ export async function fetchAllUniversityDishes(scope: SessionScope): Promise<Com
 						if (!seen.has(dish.id)) {
 							seen.set(
 								dish.id,
-								dish.dishType
-									? dish
-									: { ...dish, dishType: { id: course.id, name: course.name } }
+								dish.dishType ? dish : { ...dish, dishType: { id: course.id, name: course.name } }
 							);
 						}
 					}

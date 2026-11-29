@@ -10,7 +10,7 @@
 	{#each items as item (item.id)}
 		{@const label = localizeAllergenLabel(item, getLocale())}
 		<span class="allergen" title={label || cleanAllergenLabel(item.name)}>
-			<img src={allergenIconUrl(item.id)} alt="" loading="lazy" />
+			<img src={allergenIconUrl(item.id)} alt="" decoding="async" />
 			{#if !compact}<span>{label}</span>{/if}
 		</span>
 	{/each}

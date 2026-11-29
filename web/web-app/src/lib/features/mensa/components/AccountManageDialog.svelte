@@ -24,13 +24,7 @@
 		formatError: (err: unknown, fallback?: string) => string;
 	}
 
-	let {
-		open = $bindable(false),
-		scope,
-		account,
-		onupdated,
-		formatError
-	}: Props = $props();
+	let { open = $bindable(false), scope, account, onupdated, formatError }: Props = $props();
 
 	let name = $state('');
 	let phone = $state('');
@@ -67,16 +61,20 @@
 			.then((ok) => {
 				if (live) deletable = ok;
 			})
-			.catch(() => {
-				if (live) deletable = null;
+			.catch((error) => {
+				if (live) {
+					deletable = false;
+					feedbackError = formatError(error);
+				}
 			});
 		return () => {
 			live = false;
 		};
 	});
 
-	const passwordsMismatch = $derived(
-		repeatPassword.length > 0 && newPassword !== repeatPassword
+	const passwordsMismatch = $derived(repeatPassword.length > 0 && newPassword !== repeatPassword);
+	const emailUnchanged = $derived(
+		newEmail.trim().toLowerCase() === account.email.trim().toLowerCase()
 	);
 
 	async function saveProfile(event: SubmitEvent) {
@@ -98,7 +96,7 @@
 
 	async function saveEmail(event: SubmitEvent) {
 		event.preventDefault();
-		if (!newEmail.trim() || busySection) return;
+		if (!newEmail.trim() || emailUnchanged || busySection) return;
 		busySection = 'email';
 		feedbackError = '';
 		feedbackSuccess = '';
@@ -115,7 +113,13 @@
 
 	async function savePassword(event: SubmitEvent) {
 		event.preventDefault();
-		if (!oldPassword || !newPassword || passwordsMismatch || newPassword !== repeatPassword || busySection)
+		if (
+			!oldPassword ||
+			!newPassword ||
+			passwordsMismatch ||
+			newPassword !== repeatPassword ||
+			busySection
+		)
 			return;
 		busySection = 'password';
 		feedbackError = '';
@@ -156,8 +160,26 @@
 	dismissible={busySection === null}
 >
 	<div class="account-sections">
-		{#if feedbackSuccess}<Banner tone="success" role="status" message={feedbackSuccess} />{/if}
-		{#if feedbackError}<Banner tone="danger" role="alert" message={feedbackError} />{/if}
+		{#if feedbackSuccess || feedbackError}
+			<div class="sticky-feedback">
+				{#if feedbackSuccess}
+					<Banner
+						tone="success"
+						role="status"
+						message={feedbackSuccess}
+						ondismiss={() => (feedbackSuccess = '')}
+					/>
+				{/if}
+				{#if feedbackError}
+					<Banner
+						tone="danger"
+						role="alert"
+						message={feedbackError}
+						ondismiss={() => (feedbackError = '')}
+					/>
+				{/if}
+			</div>
+		{/if}
 
 		<form class="account-section" onsubmit={saveProfile}>
 			<h3>{m.mensa_profile_heading()}</h3>
@@ -191,7 +213,7 @@
 				size="sm"
 				type="submit"
 				loading={busySection === 'email'}
-				disabled={busySection !== null || !newEmail.trim()}
+				disabled={busySection !== null || !newEmail.trim() || emailUnchanged}
 			>
 				{m.mensa_save_email()}
 			</Button>
@@ -242,7 +264,7 @@
 				variant="danger"
 				size="sm"
 				loading={busySection === 'delete'}
-				disabled={busySection !== null || deletable === false}
+				disabled={busySection !== null || deletable !== true}
 				onclick={() => (deleteConfirmOpen = true)}
 			>
 				{m.mensa_delete_action()}
@@ -270,6 +292,13 @@
 	.account-sections {
 		display: grid;
 		gap: var(--sp-4);
+	}
+	.sticky-feedback {
+		position: sticky;
+		top: 0;
+		z-index: 2;
+		display: grid;
+		gap: var(--sp-2);
 	}
 	.account-section {
 		display: grid;

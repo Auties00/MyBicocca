@@ -91,6 +91,7 @@ export const ALLOWLIST: Readonly<Record<string, readonly Rule[]>> = {
 	// Compass has no browser CORS policy. Keep the relay limited to its API and sign-up pages.
 	'unibicocca.compasscloud.it': [
 		{ methods: ['GET', 'POST'], path: /^\/api\// },
+		{ methods: ['GET'], path: /^\/auth(?:\/|$)/ },
 		{ methods: ['GET'], path: /^\/area-riservata\/register$/ },
 		{ methods: ['POST'], path: /^\/area-riservata\/check_email$/ },
 		{ methods: ['POST'], path: /^\/area-riservata\/registration/ },

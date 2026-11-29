@@ -7,7 +7,12 @@
 	import Checkbox from '#lib/ui/Checkbox.svelte';
 	import Dialog from '#lib/ui/Dialog.svelte';
 	import PasswordField from '#lib/ui/PasswordField.svelte';
-	import { asMensaLoginEmail } from '../model.ts';
+	import {
+		asMensaLoginEmail,
+		MENSA_PASSWORD_SPECIALS,
+		passwordRuleViolations,
+		type MensaPasswordRule
+	} from '../model.ts';
 	import { CompassSignUpSession, CompassSignUpUnavailableError } from '../signUp.ts';
 
 	interface Props {
@@ -53,11 +58,15 @@
 		errors = [];
 		emailStatus = 'idle';
 		emailMessage = '';
+		firstName = '';
+		lastName = '';
+		email = defaultUsername.trim() ? asMensaLoginEmail(defaultUsername) : '';
+		password = '';
+		passwordConfirm = '';
+		privacy = false;
+		activationEmail = '';
 		activationCode = '';
 		captcha = '';
-		if (!email.trim() && defaultUsername.trim()) {
-			email = asMensaLoginEmail(defaultUsername);
-		}
 		const helper = new CompassSignUpSession();
 		sessionHelper = helper;
 		try {
@@ -102,10 +111,12 @@
 		clearTimeout(emailCheckTimer);
 		emailStatus = 'idle';
 		emailMessage = '';
-		if (!sessionHelper || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target.trim())) return;
+		const checkedTarget = target.trim();
+		const token = flowToken;
+		if (!sessionHelper || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(checkedTarget)) return;
 		emailCheckTimer = setTimeout(() => {
-			void sessionHelper?.checkEmail(target).then((reply) => {
-				if (!reply) return;
+			void sessionHelper?.checkEmail(checkedTarget).then((reply) => {
+				if (token !== flowToken || email.trim() !== checkedTarget || !reply) return;
 				if (reply.ok) {
 					emailStatus = 'ok';
 					emailMessage = m.mensa_signup_email_ok();
@@ -115,6 +126,29 @@
 				}
 			});
 		}, 300);
+	}
+
+	const PASSWORD_RULE_ORDER: readonly MensaPasswordRule[] = [
+		'length',
+		'case',
+		'digit',
+		'special',
+		'allowed'
+	];
+
+	function passwordRuleLabel(rule: MensaPasswordRule): string {
+		switch (rule) {
+			case 'length':
+				return m.mensa_signup_rule_length();
+			case 'case':
+				return m.mensa_signup_rule_case();
+			case 'digit':
+				return m.mensa_signup_rule_digit();
+			case 'special':
+				return m.mensa_signup_rule_special({ specials: MENSA_PASSWORD_SPECIALS });
+			case 'allowed':
+				return m.mensa_signup_rule_allowed({ specials: MENSA_PASSWORD_SPECIALS });
+		}
 	}
 
 	$effect(() => {
@@ -133,13 +167,14 @@
 		};
 	});
 
-	const passwordMismatch = $derived(
-		passwordConfirm.length > 0 && password !== passwordConfirm
-	);
+	const brokenPasswordRules = $derived(passwordRuleViolations(password));
+	const passwordMismatch = $derived(passwordConfirm.length > 0 && password !== passwordConfirm);
 
 	async function submitForm(event: SubmitEvent) {
 		event.preventDefault();
-		if (!sessionHelper || busy || passwordMismatch || !privacy) return;
+		if (!sessionHelper || busy || brokenPasswordRules.length > 0 || passwordMismatch || !privacy) {
+			return;
+		}
 		busy = true;
 		errors = [];
 		try {
@@ -242,6 +277,14 @@
 					required
 					disabled={busy}
 				/>
+				{#if password.length > 0}
+					<ul class="password-rules">
+						{#each PASSWORD_RULE_ORDER as rule (rule)}
+							{@const broken = brokenPasswordRules.includes(rule)}
+							<li class:ok={!broken} class:error={broken}>{passwordRuleLabel(rule)}</li>
+						{/each}
+					</ul>
+				{/if}
 				<PasswordField
 					label={m.mensa_repeat_password()}
 					bind:value={passwordConfirm}
@@ -253,13 +296,7 @@
 				<div class="captcha-row">
 					<label class="captcha-input">
 						<span>{m.mensa_signup_captcha()}</span>
-						<input
-							type="text"
-							bind:value={captcha}
-							autocomplete="off"
-							required
-							disabled={busy}
-						/>
+						<input type="text" bind:value={captcha} autocomplete="off" required disabled={busy} />
 					</label>
 					<div class="captcha-preview">
 						{#if captchaSrc}
@@ -277,7 +314,17 @@
 						</Button>
 					</div>
 				</div>
-				<Checkbox bind:checked={privacy} label={m.mensa_signup_privacy()} />
+				<div class="privacy-block">
+					<Checkbox bind:checked={privacy} label={m.mensa_signup_privacy()} />
+					<a
+						class="fallback-link"
+						href="https://unibicocca.compasscloud.it/privacy"
+						target="_blank"
+						rel="noopener noreferrer"
+					>
+						{m.mensa_signup_privacy_link()}
+					</a>
+				</div>
 				{#if __DEMO__}<p class="muted">{m.mensa_signup_demo_hint()}</p>{/if}
 			</form>
 		{:else if step === 'code'}
@@ -297,14 +344,26 @@
 			</form>
 		{:else}
 			<p class="muted">{m.mensa_signup_fallback()}</p>
-			<a
-				class="fallback-link"
-				href="https://unibicocca.compasscloud.it/api/apps/v1/mylunch/auth/getToken"
-				target="_blank"
-				rel="noopener noreferrer"
-			>
-				{m.mensa_open_registration()}
-			</a>
+			<div class="unavailable-actions">
+				<Button
+					variant="tonal"
+					size="sm"
+					onclick={() => {
+						const token = ++flowToken;
+						void startFlow(token);
+					}}
+				>
+					{m.mensa_retry()}
+				</Button>
+				<a
+					class="fallback-link"
+					href="https://unibicocca.compasscloud.it/api/apps/v1/mylunch/auth/getToken"
+					target="_blank"
+					rel="noopener noreferrer"
+				>
+					{m.mensa_open_registration()}
+				</a>
+			</div>
 		{/if}
 	</div>
 
@@ -336,6 +395,7 @@
 					!lastName.trim() ||
 					!email.trim() ||
 					!password ||
+					brokenPasswordRules.length > 0 ||
 					passwordMismatch ||
 					!captcha.trim() ||
 					!privacy}
@@ -408,6 +468,24 @@
 	.fallback-link {
 		color: var(--accent-text);
 		font-weight: 600;
+	}
+	.password-rules {
+		display: grid;
+		gap: 2px;
+		margin: 0;
+		padding-inline-start: var(--sp-5);
+		font: var(--type-meta);
+	}
+	.privacy-block,
+	.unavailable-actions {
+		display: grid;
+		gap: var(--sp-2);
+	}
+	.unavailable-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--sp-3);
 	}
 	@media (width < 520px) {
 		.name-grid,

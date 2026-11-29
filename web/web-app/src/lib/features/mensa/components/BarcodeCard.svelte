@@ -35,7 +35,7 @@
 		display: grid;
 		gap: var(--sp-2);
 		padding: var(--sp-3);
-		border: 1px solid var(--line);
+		border: 1px solid var(--hairline);
 		border-radius: var(--r-md);
 		background: #ffffff;
 		color: #141414;

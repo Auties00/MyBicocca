@@ -115,7 +115,10 @@ const dishDetailRoutes = [...dishesById].map(([id, dish]) =>
 		const protein = Math.round((kcal * 0.2) / 4);
 		const fat = Math.round((kcal * 0.28) / 9);
 		const gdaEnergyPct = Math.min(100, Math.round((kcal / 2000) * 100));
-		const firstWord = dish.Name.split(/[,(\s]+/).filter(Boolean).slice(0, 3).join(' ');
+		const firstWord = dish.Name.split(/[,(\s]+/)
+			.filter(Boolean)
+			.slice(0, 3)
+			.join(' ');
 		return json({
 			data: {
 				Name: dish.Name,
@@ -187,8 +190,18 @@ const dishDetailRoutes = [...dishesById].map(([id, dish]) =>
 					Source: 'GDA',
 					Data: [
 						{ Name: 'Energia', Value: `${kcal} kcal`, Percentage: gdaEnergyPct, Field: 'energy' },
-						{ Name: 'Grassi', Value: `${fat} g`, Percentage: Math.min(100, Math.round((fat / 70) * 100)), Field: 'fat' },
-						{ Name: 'Carboidrati', Value: `${carbs} g`, Percentage: Math.min(100, Math.round((carbs / 260) * 100)), Field: 'carbs' },
+						{
+							Name: 'Grassi',
+							Value: `${fat} g`,
+							Percentage: Math.min(100, Math.round((fat / 70) * 100)),
+							Field: 'fat'
+						},
+						{
+							Name: 'Carboidrati',
+							Value: `${carbs} g`,
+							Percentage: Math.min(100, Math.round((carbs / 260) * 100)),
+							Field: 'carbs'
+						},
 						{ Name: 'Sale', Value: '0.9 g', Percentage: 15, Field: 'salt' }
 					]
 				},
@@ -217,7 +230,7 @@ const services = demoState('compass.mensa.services', () => [
 		Menu: { ID: 400, Name: 'Menù Bicocca' },
 		ageRange: { id: 1, name: 'Adulti' },
 		UserRequests: { Enabled: true },
-		Payments: { ViewPrices: true, WalletPayment: true },
+		Payments: { ViewPrices: false, WalletPayment: false },
 		Texts: { InfoBox: 'Ritira il tuo ordine al banco indicato.' },
 		MaximumDaysAfter: 7,
 		LocationDelivery: {
@@ -235,7 +248,7 @@ const services = demoState('compass.mensa.services', () => [
 		Menu: { ID: 598, Name: 'Menu Bicocca Senza Glutine' },
 		ageRange: { id: 1, name: 'Adulti' },
 		UserRequests: { Enabled: true },
-		Payments: { ViewPrices: true, WalletPayment: true },
+		Payments: { ViewPrices: false, WalletPayment: false },
 		Texts: { InfoBox: 'Ritira il tuo ordine senza glutine al banco indicato.' },
 		MaximumDaysAfter: 7,
 		LocationDelivery: {
@@ -253,7 +266,7 @@ const services = demoState('compass.mensa.services', () => [
 		Menu: { ID: 701, Name: 'Ristorazione complementare U3' },
 		ageRange: { id: 1, name: 'Adulti' },
 		UserRequests: { Enabled: true },
-		Payments: { ViewPrices: true, WalletPayment: true },
+		Payments: { ViewPrices: true, WalletPayment: false },
 		Texts: null,
 		MaximumDaysAfter: 7,
 		LocationDelivery: {
@@ -271,7 +284,7 @@ const services = demoState('compass.mensa.services', () => [
 		Menu: { ID: 709, Name: 'Ristorazione complementare U12' },
 		ageRange: { id: 1, name: 'Adulti' },
 		UserRequests: { Enabled: true },
-		Payments: { ViewPrices: true, WalletPayment: true },
+		Payments: { ViewPrices: true, WalletPayment: false },
 		Texts: null,
 		MaximumDaysAfter: 7,
 		LocationDelivery: {
@@ -289,7 +302,7 @@ const services = demoState('compass.mensa.services', () => [
 		Menu: { ID: 712, Name: 'Ristorazione complementare U6PT' },
 		ageRange: { id: 1, name: 'Adulti' },
 		UserRequests: { Enabled: true },
-		Payments: { ViewPrices: true, WalletPayment: true },
+		Payments: { ViewPrices: true, WalletPayment: false },
 		Texts: null,
 		MaximumDaysAfter: 7,
 		LocationDelivery: {
@@ -309,7 +322,7 @@ const profile = demoState('compass.mensa.profile', () => ({
 	Email: 'marco.rossi@example.test',
 	PhoneNumber: '02 6448 0000',
 	Barcode: 'U-77001',
-	Canteen: { Wallet: { Balance: 26.5 } }
+	Canteen: {}
 }));
 
 export const routes = [
@@ -323,9 +336,6 @@ export const routes = [
 		json({ data: { NeedsOTP: false, Token: token, RedirectTo: null } })
 	),
 	route(`GET ${host}/api/auth/v1/common/user`, () => json({ data: profile })),
-	route(`GET ${host}/api/myrcazienda_v3/get_saldo_utente?appVersion=2026.3.10`, () =>
-		json({ saldo: profile.Canteen.Wallet.Balance })
-	),
 	route(`GET ${host}/api/apps/v1/mylunch/auth/getToken`, () => text('OK')),
 	route(`GET ${host}/area-riservata/register`, () =>
 		text(`
@@ -460,7 +470,9 @@ export const routes = [
 				Object.keys((schedules[String(submittedMenuId)] ?? schedules[String(menuId)]).Dates)[0];
 			const matchedMenu = menus.find((item) => item.ID === submittedMenuId);
 			const matchedService = services.find((item) => item.ID === submittedServiceId);
-			const matchedDay = (schedules[String(submittedMenuId)] ?? schedules[String(menuId)]).Dates[date];
+			const matchedDay = (schedules[String(submittedMenuId)] ?? schedules[String(menuId)]).Dates[
+				date
+			];
 			const matchedMeal = matchedDay?.MealTypes.find((item) => item.ID === submittedMealId);
 			const matchedLocation = matchedService?.LocationDelivery.Groups.flatMap(
 				(g) => g.Locations
@@ -475,13 +487,6 @@ export const routes = [
 				TraceAllergens: dishesById.get(Number(dishId))?.TraceAllergens ?? [],
 				customLetters: dishesById.get(Number(dishId))?.customLetters ?? []
 			}));
-			const orderCost = orderDishes.reduce((sum, d) => sum + (d.qty || 1) * 5.8, 0);
-			if (matchedService?.Payments?.WalletPayment) {
-				profile.Canteen.Wallet.Balance = Math.max(
-					0,
-					Math.round((profile.Canteen.Wallet.Balance - orderCost) * 100) / 100
-				);
-			}
 			const shiftName = matchedMeal?.Name ?? 'Pranzo';
 			const itemCount = orderDishes.reduce((sum, d) => sum + (d.qty || 1), 0);
 			state().reservations.unshift({
@@ -527,9 +532,11 @@ export const routes = [
 		if (order)
 			order.Status = {
 				...(order.Status as Record<string, unknown>),
+				Confirmed: false,
 				Active: false,
 				Deletable: false,
-				StatusDescription: 'Annullato'
+				StatusDescription: 'Annullato',
+				StatusColor: '#B3261E'
 			};
 		return json({ status: 'success', message: null });
 	})

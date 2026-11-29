@@ -81,9 +81,7 @@ export function isOnePerCourse(menuId: number | undefined, rawName = ''): boolea
 }
 
 export type DishAvailability =
-	| { kind: 'orderable' }
-	| { kind: 'only_at'; building: string }
-	| { kind: 'not_for_takeaway' };
+	{ kind: 'orderable' } | { kind: 'only_at'; building: string } | { kind: 'not_for_takeaway' };
 
 const ONLY_AT_NOTE = /\(\s*solo\s+in\s+mensa\s+([^)]+?)\s*\)/i;
 
@@ -94,7 +92,10 @@ export function mensaDishOnlyAt(name: string): string | null {
 
 /** Dish title without Compass's inline `(solo in mensa ...)` building note. */
 export function stripDishPlaceNote(name: string): string {
-	return name.replace(ONLY_AT_NOTE, '').replace(/\s{2,}/g, ' ').trim();
+	return name
+		.replace(ONLY_AT_NOTE, '')
+		.replace(/\s{2,}/g, ' ')
+		.trim();
 }
 
 function refusesCourseForKind(kind: MensaMenuKind, courseName: string): boolean {
@@ -123,7 +124,11 @@ export function dishAvailabilityAt(
 	if (onlyAt && place && onlyAt.split('-')[0] !== place.building.toUpperCase()) {
 		return { kind: 'only_at', building: onlyAt };
 	}
-	if (menuId !== undefined && courseName && refusesCourseForKind(resolveMenuKind(menuId, menuName), courseName)) {
+	if (
+		menuId !== undefined &&
+		courseName &&
+		refusesCourseForKind(resolveMenuKind(menuId, menuName), courseName)
+	) {
 		return { kind: 'not_for_takeaway' };
 	}
 	return { kind: 'orderable' };
@@ -135,7 +140,9 @@ export interface PickupLocationOption {
 	groupName: string;
 }
 
-export function allPickupLocations(service: CompassTakeawayService | undefined): PickupLocationOption[] {
+export function allPickupLocations(
+	service: CompassTakeawayService | undefined
+): PickupLocationOption[] {
 	if (!service || service.locationDelivery?.enabled === false) return [];
 	return (service.locationDelivery?.groups ?? []).flatMap((group) =>
 		group.locations.map((loc) => ({
@@ -153,7 +160,7 @@ export function pickupLocationForPlace(
 ): PickupLocationOption | undefined {
 	const locations = allPickupLocations(service);
 	if (!locations.length) return undefined;
-	if (!place || !place.isCanteen) return locations[0];
+	if (!place) return locations[0];
 	const buildingPattern = new RegExp(`\\b${place.building}\\b`, 'i');
 	return locations.find((loc) => buildingPattern.test(loc.name)) ?? locations[0];
 }
@@ -213,9 +220,34 @@ export function partitionReservations(
 }
 
 /** Value encoded into the scannable till barcode (matches Android `P-{id}`). */
-export function reservationBarcodeValue(order: Pick<CompassTakeawayReservation, 'id' | 'code'>): string {
+export function reservationBarcodeValue(
+	order: Pick<CompassTakeawayReservation, 'id' | 'code'>
+): string {
 	if (order.id > 0) return `P-${order.id}`;
 	return order.code?.trim() || `P-${order.id}`;
+}
+
+/** Only live uncollected reservations can present a valid till pickup barcode. */
+export function canShowReservationBarcode(
+	order: Pick<CompassTakeawayReservation, 'status'>
+): boolean {
+	return Boolean((order.status?.active || order.status?.deletable) && !order.status?.provided);
+}
+
+export const MENSA_PASSWORD_SPECIALS = '!*(),.?';
+export type MensaPasswordRule = 'length' | 'case' | 'digit' | 'special' | 'allowed';
+
+const ALLOWED_PASSWORD_CHARS = /^[A-Za-z0-9_\s!*(),.?]*$/;
+
+/** Mirrors Android `MensaPasswordRule.broken`: rules `password` still breaks for Compass sign-up. */
+export function passwordRuleViolations(password: string): MensaPasswordRule[] {
+	const broken: MensaPasswordRule[] = [];
+	if (password.length < 8) broken.push('length');
+	if (!(/[a-z]/.test(password) && /[A-Z]/.test(password))) broken.push('case');
+	if (!/\d/.test(password)) broken.push('digit');
+	if (![...password].some((ch) => MENSA_PASSWORD_SPECIALS.includes(ch))) broken.push('special');
+	if (!ALLOWED_PASSWORD_CHARS.test(password)) broken.push('allowed');
+	return broken;
 }
 
 export function resolveOrderAvailability(input: {
@@ -239,7 +271,8 @@ export function resolveOrderAvailability(input: {
 	if (input.dateKey && input.reservations?.length) {
 		const normalizedMeal = normalizeText(input.mealName);
 		const booked = input.reservations.find((order) => {
-			const live = Boolean(order.status?.active || order.status?.deletable) && !order.status?.provided;
+			const live =
+				Boolean(order.status?.active || order.status?.deletable) && !order.status?.provided;
 			if (!live) return false;
 			if (input.formatDateKey(input.parseDate(order.date)) !== input.dateKey) return false;
 			if (order.mealType?.id !== undefined && order.mealType.id === input.mealId) return true;
@@ -394,13 +427,17 @@ export function pickDefaultMealId(
 }
 
 /** Compass publishes "Contiene ingredienti surgelati/congelati" (id 19) inside allergens; exclude it. */
-export function isFrozenNotice(allergen: Pick<CompassAllergen, 'id' | 'name' | 'shortName'>): boolean {
+export function isFrozenNotice(
+	allergen: Pick<CompassAllergen, 'id' | 'name' | 'shortName'>
+): boolean {
 	if (allergen.id === 19) return true;
 	const combined = `${allergen.name} ${allergen.shortName ?? ''}`.toLowerCase();
 	return combined.includes('surgelat') || combined.includes('congelat');
 }
 
-export function allergenKind(allergen: Pick<CompassAllergen, 'id' | 'type' | 'name'>): 'allergen' | 'content' {
+export function allergenKind(
+	allergen: Pick<CompassAllergen, 'id' | 'type' | 'name'>
+): 'allergen' | 'content' {
 	if (allergen.id === 18) return 'content';
 	if ((allergen.type ?? '').toLowerCase().includes('contenut')) return 'content';
 	return 'allergen';
@@ -451,15 +488,14 @@ export function plainMensaHtml(raw: string | null | undefined): string {
 }
 
 export function cleanAllergenLabel(raw: string): string {
-	const plain = plainMensaHtml(raw).replace(/^contiene\s+/i, '').trim();
+	const plain = plainMensaHtml(raw)
+		.replace(/^contiene\s+/i, '')
+		.trim();
 	if (!plain) return '';
 	return plain.charAt(0).toUpperCase() + plain.slice(1);
 }
 
-const GENERIC_DESCRIPTION_FRAGMENTS = [
-	'inostrichefnellelaborarelericette',
-	'prodottopronto'
-];
+const GENERIC_DESCRIPTION_FRAGMENTS = ['inostrichefnellelaborarelericette', 'prodottopronto'];
 
 /** Returns clean text when a dish has an actual description, hiding Compass's generic HACCP boilerplate. */
 export function cleanDishDescription(raw: string | null | undefined): string | null {
@@ -681,7 +717,15 @@ export function localizeAllergenLabel(
 
 /** Maps raw Italian Compass reservation status text to English when `locale` starts with `en`. */
 export function localizeReservationStatus(
-	status: { statusDescription?: string | null; confirmed?: boolean | null; provided?: boolean | null; active?: boolean | null } | null | undefined,
+	status:
+		| {
+				statusDescription?: string | null;
+				confirmed?: boolean | null;
+				provided?: boolean | null;
+				active?: boolean | null;
+		  }
+		| null
+		| undefined,
 	locale: string,
 	fallbacks: { confirmed: string; status: string }
 ): string {
