@@ -4,6 +4,7 @@ import {
 	allergenKind,
 	asMensaLoginEmail,
 	avoidsGluten,
+	bookableDateKeys,
 	cleanAllergenLabel,
 	cleanDishDescription,
 	cleanServerMessage,
@@ -14,6 +15,9 @@ import {
 	formatNutritionAmount,
 	isFrozenNotice,
 	isOnePerCourse,
+	localizeAllergenLabel,
+	localizeReservationStatus,
+	mealsForPlace,
 	mensaDishOnlyAt,
 	MENSA_PLACES,
 	normalizedForSearch,
@@ -23,6 +27,7 @@ import {
 	pickupLocationForPlace,
 	plainMensaHtml,
 	realDishImageUrl,
+	relativeDayKind,
 	reservationBarcodeValue,
 	resolveOrderAvailability,
 	selectedCartDishes,
@@ -421,5 +426,66 @@ describe('mensa model', () => {
 				[19, 7]
 			)
 		).toBe('trace');
+	});
+
+	it('handles P3 relative days, bookable dates, and localized allergen/status labels', () => {
+		expect(relativeDayKind('2026-11-30', '2026-11-30')).toBe('today');
+		expect(relativeDayKind('2026-12-01', '2026-11-30')).toBe('tomorrow');
+		expect(relativeDayKind('2026-12-02', '2026-11-30')).toBeNull();
+
+		const keys = bookableDateKeys(
+			[
+				fakeService({
+					menu: { id: 400, name: 'Menù Bicocca' },
+					mealTypes: {
+						'2026-11-30': [
+							{
+								id: 3,
+								name: 'Pranzo',
+								turns: [{ id: 1, data: [{ id: 11, name: '12:00', bookable: true, color: null, stats: null }] }]
+							}
+						],
+						'2026-12-01': [
+							{
+								id: 3,
+								name: 'Pranzo',
+								turns: [{ id: 1, data: [{ id: 12, name: '12:00', bookable: false, color: null, stats: null }] }]
+							}
+						]
+					}
+				})
+			],
+			MENSA_PLACES[0],
+			400,
+			parseMensaDate,
+			dateKey
+		);
+		expect([...keys]).toEqual(['2026-11-30']);
+
+		expect(
+			localizeAllergenLabel(
+				{ id: 39, name: 'Frutta a guscio: <strong>Noci di Macadamia</strong>', shortName: 'Macadam.' },
+				'en'
+			)
+		).toBe('Macadamia nuts');
+		expect(
+			localizeAllergenLabel(
+				{ id: 39, name: 'Frutta a guscio: <strong>Noci di Macadamia</strong>', shortName: 'Macadam.' },
+				'it'
+			)
+		).toBe('Noci di Macadamia');
+
+		expect(
+			localizeReservationStatus({ statusDescription: 'Confermato', confirmed: true }, 'en', {
+				confirmed: 'Order placed',
+				status: 'Status'
+			})
+		).toBe('Confirmed');
+		expect(
+			localizeReservationStatus({ statusDescription: 'Annullato', confirmed: false }, 'it', {
+				confirmed: 'Ordine inviato',
+				status: 'Stato'
+			})
+		).toBe('Annullato');
 	});
 });

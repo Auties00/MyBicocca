@@ -1,14 +1,15 @@
 <script lang="ts">
 	import type { CompassAllergen } from '@mybicocca/data-api/compass';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { allergenIconUrl } from '../artwork.ts';
-	import { cleanAllergenLabel } from '../model.ts';
+	import { cleanAllergenLabel, localizeAllergenLabel } from '../model.ts';
 	let { items, compact = false }: { items: CompassAllergen[]; compact?: boolean } = $props();
 </script>
 
 <span class:compact class="allergen-icons">
 	{#each items as item (item.id)}
-		{@const label = cleanAllergenLabel(item.shortName || item.name)}
-		<span class="allergen" title={cleanAllergenLabel(item.name)}>
+		{@const label = localizeAllergenLabel(item, getLocale())}
+		<span class="allergen" title={label || cleanAllergenLabel(item.name)}>
 			<img src={allergenIconUrl(item.id)} alt="" loading="lazy" />
 			{#if !compact}<span>{label}</span>{/if}
 		</span>

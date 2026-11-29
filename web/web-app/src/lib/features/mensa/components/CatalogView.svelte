@@ -2,17 +2,18 @@
 	import IconStar from '~icons/ph/star';
 	import type { CompassAllergen, CompassMenuDish } from '@mybicocca/data-api/compass';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
 	import SearchField from '#lib/ui/SearchField.svelte';
 	import SectionHeader from '#lib/ui/SectionHeader.svelte';
 	import { dishIllustrationUrl } from '../artwork.ts';
 	import {
-		cleanAllergenLabel,
 		courseRank,
 		dishAllergenSeverity,
 		formatDishName,
 		isFrozenNotice,
+		localizeAllergenLabel,
 		MENSA_ELIGIBILITY_RULES,
 		normalizedForSearch,
 		realDishImageUrl,
@@ -224,7 +225,7 @@
 										<small class="warning-badge contains">
 											{m.mensa_allergen_contains({
 												list: matched.major
-													.map((a) => cleanAllergenLabel(a.shortName || a.name))
+													.map((a) => localizeAllergenLabel(a, getLocale()))
 													.join(', ')
 											})}
 										</small>
@@ -233,7 +234,7 @@
 										<small class="warning-badge trace">
 											{m.mensa_allergen_traces({
 												list: matched.trace
-													.map((a) => cleanAllergenLabel(a.shortName || a.name))
+													.map((a) => localizeAllergenLabel(a, getLocale()))
 													.join(', ')
 											})}
 										</small>
@@ -318,9 +319,8 @@
 	}
 	.course-filter {
 		display: flex;
+		flex-wrap: wrap;
 		gap: var(--sp-2);
-		overflow-x: auto;
-		scrollbar-width: thin;
 	}
 	.course-filter button {
 		display: inline-flex;

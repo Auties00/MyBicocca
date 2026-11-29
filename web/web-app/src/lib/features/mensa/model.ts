@@ -592,3 +592,107 @@ export function dishAllergenSeverity(
 	}
 	return 'none';
 }
+
+/** Returns `'today'`, `'tomorrow'`, or `null` comparing two `YYYY-MM-DD` keys safely across timezones. */
+export function relativeDayKind(dateKey: string, todayKey: string): 'today' | 'tomorrow' | null {
+	if (!dateKey || !todayKey) return null;
+	if (dateKey === todayKey) return 'today';
+	const a = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
+	const b = /^(\d{4})-(\d{2})-(\d{2})$/.exec(todayKey);
+	if (!a || !b) return null;
+	const diffDays =
+		(Date.UTC(Number(a[1]), Number(a[2]) - 1, Number(a[3])) -
+			Date.UTC(Number(b[1]), Number(b[2]) - 1, Number(b[3]))) /
+		86_400_000;
+	return diffDays === 1 ? 'tomorrow' : null;
+}
+
+/** Scheduled date keys (`YYYY-MM-DD`) that have at least one bookable takeaway slot for the active place/menu. */
+export function bookableDateKeys(
+	services: readonly CompassTakeawayService[] | undefined,
+	place: MensaPlace | undefined,
+	menuId: number | undefined,
+	parseDate: (raw: string | null | undefined) => Date | undefined,
+	formatDateKey: (date: Date | undefined) => string
+): Set<string> {
+	const result = new Set<string>();
+	if (!services?.length || menuId === undefined) return result;
+	const service = services.find((candidate) => candidate.menu?.id === menuId);
+	if (!service) return result;
+	const pickup = pickupLocationForPlace(service, place);
+	const lunchOnly = Boolean(place?.lunchOnly || isPickupLunchOnly(pickup));
+	for (const [rawKey, meals] of Object.entries(service.mealTypes)) {
+		if (!meals.length) continue;
+		const offered = lunchOnly ? [meals[0]] : meals;
+		const hasSlot = offered.some((meal) =>
+			meal.turns.some((group) => group.data.some((slot) => slot.bookable))
+		);
+		if (!hasSlot) continue;
+		const key = formatDateKey(parseDate(rawKey));
+		if (key) result.add(key);
+	}
+	return result;
+}
+
+const ALLERGEN_LABELS_BY_ID: Readonly<Record<number, { en: string; it: string }>> = {
+	2: { en: 'Crustaceans', it: 'Crostacei' },
+	3: { en: 'Eggs', it: 'Uova' },
+	4: { en: 'Fish', it: 'Pesce' },
+	5: { en: 'Peanuts', it: 'Arachidi' },
+	6: { en: 'Soy', it: 'Soia' },
+	7: { en: 'Milk', it: 'Latte' },
+	9: { en: 'Celery', it: 'Sedano' },
+	10: { en: 'Mustard', it: 'Senape' },
+	11: { en: 'Sesame', it: 'Sesamo' },
+	13: { en: 'Lupin', it: 'Lupini' },
+	14: { en: 'Molluscs', it: 'Molluschi' },
+	18: { en: 'Pork', it: 'Maiale' },
+	24: { en: 'Sulphites', it: 'Solfiti' },
+	37: { en: 'Wheat', it: 'Grano' },
+	38: { en: 'Pistachio', it: 'Pistacchio' },
+	39: { en: 'Macadamia nuts', it: 'Noci di Macadamia' },
+	40: { en: 'Pecans', it: 'Noci Pecan' },
+	41: { en: 'Brazil nuts', it: 'Noci del Brasile' },
+	42: { en: 'Cashews', it: 'Noce di Acagiù' },
+	43: { en: 'Walnuts', it: 'Noci' },
+	44: { en: 'Hazelnuts', it: 'Nocciole' },
+	45: { en: 'Almonds', it: 'Mandorle' },
+	46: { en: 'Spelt', it: 'Farro' },
+	47: { en: 'Khorasan wheat', it: 'Grano Khorasan' },
+	48: { en: 'Rye', it: 'Segale' },
+	49: { en: 'Barley', it: 'Orzo' },
+	50: { en: 'Oats', it: 'Avena' }
+};
+
+/** Returns a clean, untruncated, locale-aware label for a Compass allergen or dietary item. */
+export function localizeAllergenLabel(
+	allergen: Pick<CompassAllergen, 'id' | 'name' | 'shortName'>,
+	locale: string
+): string {
+	const mapped = ALLERGEN_LABELS_BY_ID[allergen.id];
+	if (mapped) return locale.toLowerCase().startsWith('en') ? mapped.en : mapped.it;
+	const full = cleanAllergenLabel(allergen.name);
+	if (full.includes(':')) {
+		const specific = full.slice(full.indexOf(':') + 1).trim();
+		if (specific) return specific.charAt(0).toUpperCase() + specific.slice(1);
+	}
+	return cleanAllergenLabel(allergen.shortName || allergen.name);
+}
+
+/** Maps raw Italian Compass reservation status text to English when `locale` starts with `en`. */
+export function localizeReservationStatus(
+	status: { statusDescription?: string | null; confirmed?: boolean | null; provided?: boolean | null; active?: boolean | null } | null | undefined,
+	locale: string,
+	fallbacks: { confirmed: string; status: string }
+): string {
+	const raw = status?.statusDescription?.trim();
+	if (!raw) return status?.confirmed ? fallbacks.confirmed : fallbacks.status;
+	if (!locale.toLowerCase().startsWith('en')) return raw;
+	const lower = raw.toLowerCase();
+	if (lower.includes('confermat')) return 'Confirmed';
+	if (lower.includes('annullat') || lower.includes('cancellat')) return 'Cancelled';
+	if (lower.includes('ritirat') || lower.includes('erogat') || status?.provided) return 'Collected';
+	if (lower.includes('scadut')) return 'Expired';
+	if (lower.includes('attes')) return 'Pending';
+	return raw;
+}

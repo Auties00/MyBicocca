@@ -56,7 +56,7 @@
 		allPickupLocations,
 		allergenKind,
 		avoidsGluten,
-		cleanAllergenLabel,
+		bookableDateKeys,
 		cleanDishDescription,
 		cleanServerMessage,
 		dishAllergenSeverity,
@@ -65,6 +65,8 @@
 		formatNutritionAmount,
 		isFrozenNotice,
 		isOnePerCourse,
+		localizeAllergenLabel,
+		localizeReservationStatus,
 		mealsForPlace,
 		MENSA_PLACES,
 		partitionReservations,
@@ -73,6 +75,7 @@
 		pickupLocationForPlace,
 		plainMensaHtml,
 		realDishImageUrl,
+		relativeDayKind,
 		reservationBarcodeValue,
 		resolveOrderAvailability,
 		romeHour,
@@ -159,6 +162,7 @@
 	let activeOrderDetailId = $state<number | null>(null);
 	let cancelCandidate = $state<CompassTakeawayReservation | null>(null);
 	let cancelDialogOpen = $state(false);
+	let signOutConfirmOpen = $state(false);
 	let isNarrow = $state(false);
 
 	const menus = query(() => (scope ? menuOptions(scope) : undefined));
@@ -702,6 +706,10 @@
 	const dates = $derived(
 		(schedule.data ?? []).map((day) => ({ day, key: dateKey(parseMensaDate(day.date)) }))
 	);
+	const selectedDateIndex = $derived(dates.findIndex((item) => item.key === date));
+	const bookableDates = $derived(
+		bookableDateKeys(services.data, selectedPlaceOption, menuId, parseMensaDate, dateKey)
+	);
 	const strings = $derived(getLocale() === 'it' ? 'it-IT' : 'en-GB');
 	const formattedDate = (raw: string) => {
 		const parsed = parseMensaDate(raw);
@@ -720,7 +728,7 @@
 		return parsed ? new Intl.DateTimeFormat(strings, { day: 'numeric' }).format(parsed) : '';
 	};
 	const allergenNames = (items: CompassAllergen[]) =>
-		items.map((item) => cleanAllergenLabel(item.shortName || item.name)).join(', ');
+		items.map((item) => localizeAllergenLabel(item, getLocale())).join(', ');
 	const visibleAllergens = $derived(
 		(allergens.data ?? []).filter((item) => !isFrozenNotice(item))
 	);
@@ -1329,13 +1337,52 @@
 
 				{#if dates.length}
 					<section class="selection-step">
-						<h2>{m.mensa_pick_day()}</h2>
+						<div class="day-header">
+							<h2>{m.mensa_pick_day()}</h2>
+							{#if dates.length > 1}
+								<div class="day-nav-buttons">
+									<button
+										type="button"
+										class="icon-action"
+										disabled={selectedDateIndex <= 0}
+										aria-label={m.mensa_previous_day()}
+										title={m.mensa_previous_day()}
+										onclick={() => selectedDateIndex > 0 && selectDate(dates[selectedDateIndex - 1].key)}
+									>
+										<IconCaretLeft />
+									</button>
+									<button
+										type="button"
+										class="icon-action"
+										disabled={selectedDateIndex < 0 || selectedDateIndex >= dates.length - 1}
+										aria-label={m.mensa_next_day()}
+										title={m.mensa_next_day()}
+										onclick={() =>
+											selectedDateIndex >= 0 &&
+											selectedDateIndex < dates.length - 1 &&
+											selectDate(dates[selectedDateIndex + 1].key)}
+									>
+										<IconCaretRight />
+									</button>
+								</div>
+							{/if}
+						</div>
 						<nav class="day-strip" aria-label={m.mensa_pick_day()}>
-							{#each dates as item (item.key)}<button
+							{#each dates as item (item.key)}{@const rel = relativeDayKind(item.key, todayDateKey)}{@const canBookDay = bookableDates.has(item.key)}<button
 									class:active={date === item.key}
 									aria-pressed={date === item.key}
 									onclick={() => selectDate(item.key)}
-									><span>{weekday(item.day.date)}</span><strong>{dayNumber(item.day.date)}</strong
+									><span class="day-card-top"
+										><span>{weekday(item.day.date)}</span>{#if rel === 'today'}<span class="day-rel-badge"
+												>{m.mensa_today()}</span
+											>{:else if rel === 'tomorrow'}<span class="day-rel-badge"
+												>{m.mensa_tomorrow()}</span
+											>{/if}{#if canBookDay}<span
+												class="day-bookable-dot"
+												title={m.mensa_day_bookable()}
+												aria-label={m.mensa_day_bookable()}><IconBasket /></span
+											>{/if}</span
+									><strong>{dayNumber(item.day.date)}</strong
 									><small
 										>{mealsForPlace(item.day, selectedPlaceOption, matchedPickup)
 											.map((meal) => meal.name)
@@ -1415,8 +1462,7 @@
 								</div>
 							</div>
 							<p class="intro-date">
-								{formattedDate(currentDay.date)}{#if currentMeal?.name}
-									· {currentMeal.name}{/if}
+								{formattedDate(currentDay.date)}{#if currentMeal?.name}{` · ${currentMeal.name}`}{/if}
 							</p>
 							<div class="menu-stats">
 								<span>{m.mensa_course_count({ count: courses.length })}</span>
@@ -1464,8 +1510,7 @@
 									(currentMenu ? menuDisplayName(currentMenu) : m.mensa_title())}
 							</h2>
 							<p>
-								{formattedDate(currentDay.date)}{#if currentDay.name}
-									· {currentDay.name}{/if}
+								{formattedDate(currentDay.date)}{#if currentDay.name}{` · ${currentDay.name}`}{/if}
 							</p>
 						</header>
 						<nav class="course-filter" aria-label={m.mensa_course()}>
@@ -1487,7 +1532,7 @@
 								{/if}
 							{/each}
 						</nav>
-						<div class="course-grid">
+						<div class="course-grid" class:multi-col={visibleCourseEntries.length > 1}>
 							{#each visibleCourseEntries as { course, dishes: visibleCourseDishes } (course.id)}
 								<section class="course">
 									<header class="course-heading">
@@ -1641,8 +1686,10 @@
 									aria-label={m.mensa_manage_account()}
 									onclick={() => (manageAccountOpen = true)}><IconGear /></button
 								>
-								<button class="icon-action" aria-label={m.mensa_sign_out()} onclick={logout}
-									><IconSignOut /></button
+								<button
+									class="icon-action"
+									aria-label={m.mensa_sign_out()}
+									onclick={() => (signOutConfirmOpen = true)}><IconSignOut /></button
 								>
 							</div>
 						</div>
@@ -1846,7 +1893,7 @@
 										checked={allergenIds.includes(allergen.id)}
 										onchange={() => toggleAllergenId(allergen.id)}
 									/><img class="allergen-option-icon" src={allergenIconUrl(allergen.id)} alt="" /><span
-										>{cleanAllergenLabel(allergen.shortName || allergen.name)}</span
+										>{localizeAllergenLabel(allergen, getLocale())}</span
 									></label
 								>
 							{/each}
@@ -1862,7 +1909,7 @@
 										checked={allergenIds.includes(allergen.id)}
 										onchange={() => toggleAllergenId(allergen.id)}
 									/><img class="allergen-option-icon" src={allergenIconUrl(allergen.id)} alt="" /><span
-										>{cleanAllergenLabel(allergen.shortName || allergen.name)}</span
+										>{localizeAllergenLabel(allergen, getLocale())}</span
 									></label
 								>
 							{/each}
@@ -1989,13 +2036,14 @@
 										</h2>
 									</div>
 									<span class="status" style={statusBadgeStyle(order.status?.statusColor)}
-										>{order.status?.statusDescription ||
-											(order.status?.confirmed ? m.mensa_order_sent() : m.mensa_status())}</span
+										>{localizeReservationStatus(order.status, getLocale(), {
+											confirmed: m.mensa_order_sent(),
+											status: m.mensa_status()
+										})}</span
 									>
 								</div>
 								<p>
-									{formattedDate(order.date || '')}{#if order.mealType?.name}
-										· {order.mealType.name}{/if}
+									{formattedDate(order.date || '')}{#if order.mealType?.name}{` · ${order.mealType.name}`}{/if}
 								</p>
 								<ul class="reservation-dishes">
 									{#each order.dishes as dish, dishIndex (`${order.id}-${dish.id}-${dishIndex}`)}
@@ -2240,8 +2288,7 @@
 				label={m.mensa_orders_barcode_label()}
 			/>
 			<p class="muted">
-				{formattedDate(activeOrderDetail.date || '')}{#if activeOrderDetail.mealType?.name}
-					· {activeOrderDetail.mealType.name}{/if}
+				{formattedDate(activeOrderDetail.date || '')}{#if activeOrderDetail.mealType?.name}{` · ${activeOrderDetail.mealType.name}`}{/if}
 			</p>
 			{#if activeOrderDetail.code}
 				<p><span class="muted">{m.mensa_order_code()}</span> <code>{activeOrderDetail.code}</code></p>
@@ -2291,6 +2338,15 @@
 	confirmLabel={m.mensa_cancel()}
 	tone="danger"
 	onconfirm={confirmCancelOrder}
+	errorMessage={(err) => mensaError(err)}
+/>
+
+<ConfirmDialog
+	bind:open={signOutConfirmOpen}
+	title={m.mensa_signout_title()}
+	message={m.mensa_signout_body()}
+	confirmLabel={m.mensa_sign_out()}
+	onconfirm={logout}
 	errorMessage={(err) => mensaError(err)}
 />
 
@@ -2545,6 +2601,21 @@
 		line-clamp: 2;
 		font: var(--type-label);
 	}
+	.day-header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--sp-2);
+	}
+	.day-header h2 {
+		margin: 0;
+		font: var(--type-title-s);
+	}
+	.day-nav-buttons {
+		display: flex;
+		align-items: center;
+		gap: 2px;
+	}
 	.day-strip {
 		display: flex;
 		gap: var(--sp-2);
@@ -2554,10 +2625,12 @@
 	}
 	.day-strip button {
 		display: grid;
-		flex: 1 0 132px;
+		grid-template-columns: minmax(0, 1fr);
+		flex: 1 0 156px;
 		gap: 2px;
 		min-width: 0;
-		padding: var(--sp-3) var(--sp-4);
+		overflow: hidden;
+		padding: var(--sp-3);
 		border: 1px solid var(--hairline);
 		border-radius: var(--r-md);
 		background: var(--surface-raised);
@@ -2578,10 +2651,34 @@
 		background: var(--container);
 		box-shadow: inset 0 0 0 1px var(--accent);
 	}
-	.day-strip button > span {
+	.day-card-top {
+		display: flex;
+		align-items: center;
+		gap: var(--sp-1);
+		min-width: 0;
+		overflow: hidden;
 		color: var(--text-muted);
 		font: var(--type-meta);
 		text-transform: capitalize;
+	}
+	.day-rel-badge {
+		flex-shrink: 0;
+		padding: 1px 6px;
+		border-radius: 999px;
+		background: var(--container);
+		color: var(--accent-text);
+		font-size: 0.72rem;
+		font-weight: 650;
+		text-transform: none;
+		white-space: nowrap;
+	}
+	.day-bookable-dot {
+		display: inline-flex;
+		flex-shrink: 0;
+		align-items: center;
+		margin-inline-start: auto;
+		color: var(--accent-text);
+		font-size: 0.9rem;
 	}
 	.day-strip button > strong {
 		font: var(--type-title-l);
@@ -2633,9 +2730,13 @@
 		color: var(--text-muted);
 		cursor: pointer;
 	}
-	.icon-action:hover {
+	.icon-action:hover:not(:disabled) {
 		background: var(--surface-hover);
 		color: var(--text);
+	}
+	.icon-action:disabled {
+		opacity: 0.35;
+		cursor: not-allowed;
 	}
 	.meal-tabs {
 		display: flex;
@@ -2682,10 +2783,9 @@
 	}
 	.course-filter {
 		display: flex;
+		flex-wrap: wrap;
 		gap: var(--sp-2);
 		margin-block: var(--sp-4);
-		overflow-x: auto;
-		scrollbar-width: thin;
 	}
 	.course-filter button {
 		display: inline-flex;
@@ -2711,9 +2811,20 @@
 	}
 	.course-grid {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--sp-3);
 		align-items: start;
+	}
+	@media (width >= 640px) {
+		.course-grid.multi-col {
+			display: block;
+			columns: 2 290px;
+			column-gap: var(--sp-3);
+		}
+		.course-grid.multi-col .course {
+			break-inside: avoid;
+			margin-block-end: var(--sp-3);
+		}
 	}
 	.course {
 		min-width: 0;
@@ -3425,8 +3536,14 @@
 			inset-block-end: var(--sp-2);
 			padding: var(--sp-2);
 		}
-		.course-grid {
+		.course-grid,
+		.course-grid.multi-col {
+			display: grid;
+			columns: auto;
 			grid-template-columns: minmax(0, 1fr);
+		}
+		.course-grid.multi-col .course {
+			margin-block-end: 0;
 		}
 		.paper {
 			padding: var(--sp-4);
