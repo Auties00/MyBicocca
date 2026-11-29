@@ -1,10 +1,14 @@
 <script lang="ts">
+	import IconArrowLeft from '~icons/ph/arrow-left';
 	import IconArrowRight from '~icons/ph/arrow-right';
 	import IconBarcode from '~icons/ph/barcode';
 	import IconBasket from '~icons/ph/basket';
+	import IconCaretLeft from '~icons/ph/caret-left';
+	import IconCaretRight from '~icons/ph/caret-right';
 	import IconGear from '~icons/ph/gear';
 	import IconHeart from '~icons/ph/heart';
 	import IconInfo from '~icons/ph/info';
+	import IconLeaf from '~icons/ph/leaf';
 	import IconMinus from '~icons/ph/minus';
 	import IconPlus from '~icons/ph/plus';
 	import IconSignOut from '~icons/ph/sign-out';
@@ -15,6 +19,7 @@
 		CompassFavoriteAction,
 		CompassError,
 		type CompassAllergen,
+		type CompassCfpCalculatedData,
 		type CompassDayMenu,
 		type CompassDishDetail,
 		type CompassMenuDish,
@@ -40,7 +45,13 @@
 	import SectionHeader from '#lib/ui/SectionHeader.svelte';
 	import Switch from '#lib/ui/Switch.svelte';
 	import { signInMensa, signOutMensa, withMensaAuth } from '../api.ts';
-	import { allergenIconUrl, dishIllustrationUrl } from '../artwork.ts';
+	import {
+		allergenIconUrl,
+		dishIllustrationUrl,
+		MENSA_BAG_ART,
+		MENSA_TRAY_ART,
+		menuCardArtUrl
+	} from '../artwork.ts';
 	import {
 		allPickupLocations,
 		allergenKind,
@@ -48,7 +59,10 @@
 		cleanAllergenLabel,
 		cleanDishDescription,
 		cleanServerMessage,
+		dishAllergenSeverity,
 		dishAvailabilityAt,
+		formatDishName,
+		formatNutritionAmount,
 		isFrozenNotice,
 		isOnePerCourse,
 		mealsForPlace,
@@ -58,6 +72,7 @@
 		pickDefaultMealId,
 		pickupLocationForPlace,
 		plainMensaHtml,
+		realDishImageUrl,
 		reservationBarcodeValue,
 		resolveOrderAvailability,
 		romeHour,
@@ -65,6 +80,8 @@
 		shouldHideDishForAllergens,
 		stripDishPlaceNote,
 		updateCartDish,
+		userRequestsEnabled,
+		visibleCaloricInfo,
 		type MensaPlace
 	} from '../model.ts';
 	import {
@@ -110,6 +127,7 @@
 	let courseFilter = $state<number | undefined>();
 	let detailDishId = $state<number | undefined>();
 	let catalogDishFallback = $state<CompassMenuDish | null>(null);
+	let catalogDishSequence = $state<readonly CompassMenuDish[]>([]);
 	let orderOpen = $state(false);
 	let manageAccountOpen = $state(false);
 	let signUpOpen = $state(false);
@@ -118,6 +136,7 @@
 	let selectedSlot = $state<number | undefined>();
 	let selectedPlace = $state<number | undefined>();
 	let total = $state<number | undefined>();
+	let cfpSummary = $state<CompassCfpCalculatedData | null>(null);
 	let pricingBusy = $state(false);
 	let cartPricingError = $state('');
 	let signingIn = $state(false);
@@ -167,6 +186,7 @@
 	function clearCart() {
 		cart = {};
 		total = undefined;
+		cfpSummary = null;
 		cartPricingError = '';
 		pricingBusy = false;
 	}
@@ -376,16 +396,63 @@
 			: undefined
 	);
 
+	const browsableMenuDishes = $derived(
+		visibleCourseEntries.flatMap((entry) => entry.dishes)
+	);
+	const activeDishList = $derived(
+		view === 'catalog' && catalogDishSequence.length > 0
+			? catalogDishSequence
+			: browsableMenuDishes
+	);
+	const activeDishIndex = $derived(
+		detailDishId !== undefined
+			? activeDishList.findIndex((candidate) => candidate.id === detailDishId)
+			: -1
+	);
+	const prevDish = $derived(
+		activeDishIndex > 0 ? activeDishList[activeDishIndex - 1] : null
+	);
+	const nextDish = $derived(
+		activeDishIndex >= 0 && activeDishIndex < activeDishList.length - 1
+			? activeDishList[activeDishIndex + 1]
+			: null
+	);
+
+	function stepDish(target: CompassMenuDish) {
+		detailDishId = target.id;
+		if (view === 'catalog') catalogDishFallback = target;
+	}
+
+	const currentDishMealEntry = $derived.by(() => {
+		if (detailDishId === undefined || !currentMeal) return null;
+		for (const course of currentMeal.dishTypes) {
+			const found = course.dishes.find((d) => d.id === detailDishId);
+			if (found) return { dish: found, courseName: course.name };
+		}
+		return null;
+	});
+
+	const currentDishAvailability = $derived(
+		currentDishMealEntry
+			? dishAvailabilityAt(
+					currentDishMealEntry.dish.name,
+					currentDishMealEntry.courseName,
+					menuId,
+					currentMenu?.name,
+					selectedPlaceOption
+				)
+			: null
+	);
+
 	const currentDish:
 		| Pick<CompassMenuDish, 'name' | 'majorAllergens' | 'traceAllergens'>
 		| undefined = $derived(
-		currentMeal?.dishTypes
-			.flatMap((course) => course.dishes)
-			.find((dish) => dish.id === detailDishId) ??
+		currentDishMealEntry?.dish ??
 			currentDay?.mealTypes
 				.flatMap((meal) => meal.dishTypes)
 				.flatMap((course) => course.dishes)
 				.find((dish) => dish.id === detailDishId) ??
+			activeDishList.find((dish) => dish.id === detailDishId) ??
 			(selectedDetail
 				? {
 						name: selectedDetail.name,
@@ -587,6 +654,7 @@
 			pricingSeq++;
 			pricingBusy = false;
 			total = undefined;
+			cfpSummary = null;
 			cartPricingError = '';
 			return;
 		}
@@ -594,21 +662,31 @@
 		const payload = JSON.stringify(
 			Object.fromEntries(items.map((dish) => [dish.id, cart[dish.id] ?? 1]))
 		);
+		const ageRangeId = service.ageRange?.id ?? null;
 		let live = true;
 		pricingBusy = true;
 		cartPricingError = '';
 		const timer = setTimeout(() => {
 			void withMensaAuth(currentScope, (auth) =>
-				currentScope.api.compass.takeaway.calculateTemporaryCost(service.id, payload, auth)
+				Promise.all([
+					currentScope.api.compass.takeaway.calculateTemporaryCost(service.id, payload, auth),
+					ageRangeId !== null
+						? currentScope.api.compass.takeaway
+								.calculateCfpTotal(ageRangeId, payload, auth)
+								.catch(() => null)
+						: Promise.resolve(null)
+				])
 			)
-				.then((price) => {
+				.then(([price, cfp]) => {
 					if (!live || seq !== pricingSeq) return;
 					total = price.total?.value ?? undefined;
+					cfpSummary = cfp?.sum ? cfp : null;
 					cartPricingError = '';
 				})
 				.catch((error) => {
 					if (!live || seq !== pricingSeq) return;
 					total = undefined;
+					cfpSummary = null;
 					cartPricingError = mensaError(error, m.mensa_order_failed());
 				})
 				.finally(() => {
@@ -731,6 +809,7 @@
 			mensaHideAllergenDishes: nextHide
 		}));
 		if (showToast) {
+			placedOrderId = null;
 			notice = m.mensa_saved();
 			setTimeout(() => (notice = ''), 2400);
 		}
@@ -812,7 +891,7 @@
 						mealTypeId: currentOrderMeal.id,
 						serviceId: currentService.id,
 						placeId: selectedPlace,
-						userNote: orderNote.trim() || undefined
+						userNote: userRequestsEnabled(currentService) ? orderNote.trim() || undefined : undefined
 					}
 				)
 			);
@@ -862,6 +941,7 @@
 			activeOrderDetailId = null;
 		}
 		cancelCandidate = null;
+		placedOrderId = null;
 		notice = m.mensa_cancelled();
 		setTimeout(() => (notice = ''), 2400);
 	}
@@ -874,9 +954,27 @@
 	}
 
 	function scrollToSignIn() {
-		document.getElementById('mensa-sign-in')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-		const input = document.querySelector<HTMLInputElement>('#mensa-sign-in input');
-		input?.focus();
+		requestAnimationFrame(() => {
+			document.getElementById('mensa-sign-in')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+			const input = document.querySelector<HTMLInputElement>('#mensa-sign-in input');
+			input?.focus();
+		});
+	}
+
+	function handleWindowKeydown(event: KeyboardEvent) {
+		if (
+			event.key === 'Escape' &&
+			!isNarrow &&
+			view === 'menu' &&
+			detailDishId !== undefined &&
+			!orderOpen &&
+			!manageAccountOpen &&
+			!signUpOpen &&
+			!detailOrderOpen &&
+			!cancelDialogOpen
+		) {
+			detailDishId = undefined;
+		}
 	}
 
 	function statusBadgeStyle(statusColor: string | null | undefined): string | undefined {
@@ -886,12 +984,18 @@
 	}
 </script>
 
+<svelte:window onkeydown={handleWindowKeydown} />
+
 <svelte:head>
 	<title>{m.mensa_title()} · {m.app_name()}</title>
 </svelte:head>
 
 {#snippet dishDetailBody(showHeading: boolean)}
 	{#if detailDishId !== undefined && currentDish}
+		{@const detailPhotoUrl = realDishImageUrl(selectedDetail?.image) ?? (currentDishMealEntry ? realDishImageUrl(currentDishMealEntry.dish.image) : null)}
+		{@const detailFallbackArt = dishIllustrationUrl(detailDishId, currentDish.name, currentDishMealEntry ? undefined : catalogDishFallback?.dishType?.id)}
+		{@const detailQty = cart[detailDishId] ?? 0}
+		{@const detailSaved = favoriteDishIds.includes(detailDishId)}
 		{#if showHeading}
 			<div class="panel-heading">
 				<h2>{m.mensa_dish_details()}</h2>
@@ -901,18 +1005,96 @@
 					onclick={() => (detailDishId = undefined)}><IconX /></button
 				>
 			</div>
-			<h3>{stripDishPlaceNote(currentDish.name)}</h3>
+			<h3>{formatDishName(currentDish.name)}</h3>
+		{/if}
+		{#if activeDishList.length > 1 && activeDishIndex >= 0}
+			<div class="detail-nav">
+				<button
+					type="button"
+					class="icon-action"
+					disabled={!prevDish}
+					aria-label={m.mensa_dish_previous()}
+					onclick={() => prevDish && stepDish(prevDish)}
+				>
+					<IconCaretLeft />
+				</button>
+				<span class="detail-nav-count">{activeDishIndex + 1} / {activeDishList.length}</span>
+				<button
+					type="button"
+					class="icon-action"
+					disabled={!nextDish}
+					aria-label={m.mensa_dish_next()}
+					onclick={() => nextDish && stepDish(nextDish)}
+				>
+					<IconCaretRight />
+				</button>
+			</div>
 		{/if}
 		<img
-			class:detail-art={!selectedDetail?.image?.url && !selectedDetail?.image?.thumb}
+			class:detail-art={!detailPhotoUrl}
 			class="detail-photo"
-			src={selectedDetail?.image?.url ||
-				selectedDetail?.image?.thumb ||
-				dishIllustrationUrl(detailDishId, currentDish.name)}
-			alt={stripDishPlaceNote(currentDish.name)}
+			src={detailPhotoUrl ?? detailFallbackArt}
+			alt={formatDishName(currentDish.name)}
 			loading="lazy"
 			decoding="async"
+			onerror={(event) => {
+				const img = event.currentTarget as HTMLImageElement;
+				if (img.src !== detailFallbackArt) {
+					img.classList.add('detail-art');
+					img.src = detailFallbackArt;
+				}
+			}}
 		/>
+		<div class="detail-actions">
+			{#if currentDishMealEntry && currentDishAvailability}
+				{#if canBuildOrder && currentDishAvailability.kind === 'orderable'}
+					{#if detailQty > 0 && onePerCourse}
+						<Button size="sm" variant="tonal" onclick={() => detailDishId !== undefined && addDish(detailDishId, -1)}>
+							{m.mensa_remove_order()}
+						</Button>
+					{:else if detailQty > 0 && !onePerCourse}
+						<div class="detail-qty-stepper">
+							<button type="button" class="icon-action" aria-label={m.mensa_remove_order()} onclick={() => detailDishId !== undefined && addDish(detailDishId, -1)}><IconMinus /></button>
+							<strong>{detailQty}</strong>
+							<button type="button" class="icon-action" aria-label={m.mensa_add_order()} onclick={() => detailDishId !== undefined && addDish(detailDishId, 1)}><IconPlus /></button>
+						</div>
+					{:else}
+						<Button size="sm" variant="solid" icon={IconPlus} onclick={() => detailDishId !== undefined && addDish(detailDishId, 1)}>
+							{m.mensa_add_order()}
+						</Button>
+					{/if}
+				{:else if orderAvailability.kind === 'signed_out'}
+					<Button
+						size="sm"
+						variant="tonal"
+						onclick={() => {
+							if (isNarrow || view !== 'menu') detailDishId = undefined;
+							view = 'menu';
+							scrollToSignIn();
+						}}
+					>
+						{m.mensa_sign_in()}
+					</Button>
+				{:else if currentDishAvailability.kind === 'only_at'}
+					<span class="availability-note">{m.mensa_dish_only_at({ building: currentDishAvailability.building })}</span>
+				{:else if currentDishAvailability.kind === 'not_for_takeaway'}
+					<span class="availability-note">{m.mensa_dish_not_for_takeaway()}</span>
+				{/if}
+			{/if}
+			{#if scope}
+				<Button
+					size="sm"
+					variant={detailSaved ? 'tonal' : 'outline'}
+					icon={IconStar}
+					onclick={() => detailDishId !== undefined && toggleDishFavorite(detailDishId, currentDish.name)}
+				>
+					{detailSaved ? m.mensa_unsave_dish() : m.mensa_save_dish()}
+				</Button>
+			{/if}
+			{#if selectedDetail?.netQuantityRaw && selectedDetail.netQuantityRaw > 0}
+				<span class="detail-weight">{m.mensa_dish_weight({ weight: Math.round(selectedDetail.netQuantityRaw) })}</span>
+			{/if}
+		</div>
 		{#if detailLoading}
 			<p class="muted">{m.mensa_dish_loading()}</p>
 		{:else if detailError}
@@ -926,16 +1108,34 @@
 		{/if}
 		{@const detailDescription = cleanDishDescription(selectedDetail?.description)}
 		{#if detailDescription}<p>{detailDescription}</p>{/if}
-		{#if currentDish.majorAllergens.length}
-			<div class="detail-allergens">
-				<strong>{m.mensa_allergens()}</strong>
-				<AllergenIcons items={currentDish.majorAllergens.filter((item) => !isFrozenNotice(item))} />
+		{@const majorAllergens = currentDish.majorAllergens.filter((item) => !isFrozenNotice(item))}
+		{@const traceAllergens = currentDish.traceAllergens.filter((item) => !isFrozenNotice(item))}
+		{@const matchedMajor = majorAllergens.filter((item) => allergenIds.includes(item.id))}
+		{@const matchedTrace = traceAllergens.filter((item) => allergenIds.includes(item.id))}
+		{#if matchedMajor.length || matchedTrace.length}
+			<div class="detail-flags">
+				{#if matchedMajor.length}
+					<small class="warning-badge contains">
+						{m.mensa_allergen_contains({ list: allergenNames(matchedMajor) })}
+					</small>
+				{/if}
+				{#if matchedTrace.length}
+					<small class="warning-badge trace">
+						{m.mensa_allergen_traces({ list: allergenNames(matchedTrace) })}
+					</small>
+				{/if}
 			</div>
 		{/if}
-		{#if currentDish.traceAllergens.length}
+		{#if majorAllergens.length}
+			<div class="detail-allergens">
+				<strong>{m.mensa_allergens()}</strong>
+				<AllergenIcons items={majorAllergens} />
+			</div>
+		{/if}
+		{#if traceAllergens.length}
 			<div class="detail-allergens">
 				<strong>{m.mensa_traces()}</strong>
-				<AllergenIcons items={currentDish.traceAllergens.filter((item) => !isFrozenNotice(item))} />
+				<AllergenIcons items={traceAllergens} />
 			</div>
 		{/if}
 		{#if selectedDetail?.ingredients.length}
@@ -954,14 +1154,41 @@
 		{/if}
 		{#if selectedDetail?.displayNutritionalValues && selectedDetail.nutritionalValues?.data.length}
 			<h4>{m.mensa_nutrition()}</h4>
-			<dl>
-				{#each selectedDetail.nutritionalValues.data as row (row.field || row.name)}
-					<div>
-						<dt>{row.name}</dt>
-						<dd>{row.rawPortionValue ?? row.raw100gValue ?? '—'} {row.unit}</dd>
+			<table class="nutrition-table">
+				<thead>
+					<tr>
+						<th scope="col"></th>
+						<th scope="col">{m.mensa_dish_nutrition_portion()}</th>
+						<th scope="col">{m.mensa_dish_nutrition_100g()}</th>
+					</tr>
+				</thead>
+				<tbody>
+					{#each selectedDetail.nutritionalValues.data as row (row.field || row.name)}
+						<tr>
+							<th scope="row">{plainMensaHtml(row.name)}</th>
+							<td>{formatNutritionAmount(row.rawPortionValue, row.unit)}</td>
+							<td>{formatNutritionAmount(row.raw100gValue, row.unit)}</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		{/if}
+		{#if selectedDetail?.nutritionalDeclaration?.data.length}
+			<h4>{m.mensa_dish_gda()}</h4>
+			<div class="gda-list">
+				{#each selectedDetail.nutritionalDeclaration.data as item (item.field || item.name)}
+					{@const pct = Math.max(0, Math.min(100, item.percentage ?? 0))}
+					<div class="gda-item">
+						<div class="gda-head">
+							<span>{plainMensaHtml(item.name)}</span>
+							<small>{[item.value, item.percentage != null ? `${Math.round(item.percentage)}%` : null].filter(Boolean).join(' · ')}</small>
+						</div>
+						<div class="gda-track" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
+							<div class="gda-fill" style:width="{pct}%"></div>
+						</div>
 					</div>
 				{/each}
-			</dl>
+			</div>
 		{/if}
 	{/if}
 {/snippet}
@@ -969,7 +1196,7 @@
 {#snippet cartRows()}
 	{#each selectedItems as dish (dish.id)}
 		<div class="cart-row">
-			<span>{stripDishPlaceNote(dish.shortName || dish.name)}</span>
+			<span>{formatDishName(dish.name)}</span>
 			<div>
 				{#if onePerCourse}
 					<button
@@ -1073,7 +1300,11 @@
 								aria-pressed={placeId === place.id}
 								onclick={() => choosePlace(place)}
 								><span class="place-icon" aria-hidden="true"
-									>{place.isCanteen ? 'M' : 'B'}</span
+									><img
+										class="place-cover"
+										src={menuCardArtUrl(place, placeId === place.id ? menuId : place.menuIds[0], placeId === place.id ? currentMenu?.name : '')}
+										alt=""
+									/></span
 								><span
 									><strong>{place.label}</strong><small
 										>{place.lunchOnly ? m.mensa_lunch_only() : m.mensa_lunch_and_dinner()}</small
@@ -1161,12 +1392,28 @@
 					<EmptyState icon={IconInfo} title={m.mensa_load_failed()} />
 					<Button variant="outline" onclick={() => schedule.refresh()}>{m.mensa_refresh()}</Button>
 				{:else if !currentDay}
-					<EmptyState icon={IconBasket} title={m.mensa_no_menu()} body={m.mensa_no_menu_hint()} />
+					<EmptyState icon={IconBasket} title={m.mensa_no_menu()} body={m.mensa_no_menu_hint()}>
+						{#snippet action()}
+							<img class="tray-empty-art" src={MENSA_TRAY_ART.cutlery} alt="" aria-hidden="true" />
+						{/snippet}
+					</EmptyState>
 				{:else}
+					{@const heroPhoto = featuredDish ? realDishImageUrl(featuredDish.image) : null}
+					{@const heroFallbackArt = dishIllustrationUrl(featuredDish?.id ?? 0, featuredDish?.name ?? '', courses[0]?.id)}
 					<section class="menu-intro">
 						<div class="intro-copy">
-							<p class="eyebrow">{menuKindLabel(currentMenu?.id)}</p>
-							<h2>{currentMenu ? menuDisplayName(currentMenu) : m.mensa_title()}</h2>
+							<div class="intro-kicker-row">
+								<img
+									class="intro-booklet"
+									src={menuCardArtUrl(selectedPlaceOption, menuId, currentMenu?.name)}
+									alt=""
+									aria-hidden="true"
+								/>
+								<div>
+									<p class="eyebrow">{menuKindLabel(currentMenu?.id)}</p>
+									<h2>{currentMenu ? menuDisplayName(currentMenu) : m.mensa_title()}</h2>
+								</div>
+							</div>
 							<p class="intro-date">
 								{formattedDate(currentDay.date)}{#if currentMeal?.name}
 									· {currentMeal.name}{/if}
@@ -1177,25 +1424,34 @@
 							</div>
 						</div>
 						<div class="intro-photo">
-							{#if featuredDish?.image?.url || featuredDish?.image?.thumb}
+							{#if heroPhoto}
 								<img
-									src={featuredDish.image.url || featuredDish.image.thumb || ''}
+									src={heroPhoto}
 									alt=""
 									loading="eager"
 									decoding="async"
+									onerror={(event) => {
+										const img = event.currentTarget as HTMLImageElement;
+										if (img.src !== heroFallbackArt) {
+											img.classList.add('dish-illustration', 'hero-illustration');
+											img.src = heroFallbackArt;
+										}
+									}}
 								/>
 							{:else}
 								<img
 									class="dish-illustration hero-illustration"
-									src={dishIllustrationUrl(featuredDish?.id ?? 0, featuredDish?.name ?? '', courses[0]?.id)}
+									src={heroFallbackArt}
 									alt=""
 								/>
 							{/if}
-							<div class="photo-label">
-								<span>{m.mensa_today_on_menu()}</span><strong
-									>{stripDishPlaceNote(featuredDish?.shortName || featuredDish?.name || '')}</strong
-								>
-							</div>
+							{#if featuredDish}
+								<div class="photo-label">
+									<span>{m.mensa_today_on_menu()}</span><strong
+										>{formatDishName(featuredDish.name)}</strong
+									>
+								</div>
+							{/if}
 						</div>
 					</section>
 					<article class="paper">
@@ -1247,10 +1503,17 @@
 												currentMenu?.name,
 												selectedPlaceOption
 											)}
+											{@const severity = dishAllergenSeverity(dish, allergenIds)}
+											{@const matchedMajor = dish.majorAllergens.filter((item) => !isFrozenNotice(item) && allergenIds.includes(item.id))}
+											{@const matchedTrace = dish.traceAllergens.filter((item) => !isFrozenNotice(item) && allergenIds.includes(item.id))}
+											{@const cal = visibleCaloricInfo(dish.caloricIcon, dish.color)}
+											{@const thumbUrl = realDishImageUrl(dish.image, true)}
+											{@const fallbackArt = dishIllustrationUrl(dish.id, dish.name, course.id)}
 											{@const inCart = (cart[dish.id] ?? 0) > 0}
-											{@const displayTitle = stripDishPlaceNote(dish.shortName || dish.name)}
+											{@const displayTitle = formatDishName(dish.name)}
 											<li
-												class:allergen-warning={hasAllergen(dish)}
+												class:allergen-warning={severity === 'contains'}
+												class:allergen-trace={severity === 'trace'}
 												class:selected={detailDishId === dish.id}
 												class:dish-unavailable={availability.kind !== 'orderable'}
 											>
@@ -1260,17 +1523,24 @@
 													onclick={() =>
 														(detailDishId = detailDishId === dish.id && !isNarrow ? undefined : dish.id)}
 												>
-													{#if dish.image?.thumb || dish.image?.url}
+													{#if thumbUrl}
 														<img
-															src={dish.image.thumb || dish.image.url || ''}
+															src={thumbUrl}
 															alt=""
 															loading="lazy"
 															decoding="async"
+															onerror={(event) => {
+																const img = event.currentTarget as HTMLImageElement;
+																if (img.src !== fallbackArt) {
+																	img.classList.add('dish-illustration');
+																	img.src = fallbackArt;
+																}
+															}}
 														/>
 													{:else}
 														<img
 															class="dish-illustration"
-															src={dishIllustrationUrl(dish.id, dish.name, course.id)}
+															src={fallbackArt}
 															alt=""
 															loading="lazy"
 														/>
@@ -1282,9 +1552,14 @@
 														(detailDishId = detailDishId === dish.id && !isNarrow ? undefined : dish.id)}
 												>
 													<strong>{displayTitle}</strong>
-													{#if dish.caloricIcon?.description}<small class="dish-kcal"
-															>{dish.caloricIcon.description}</small
-														>{/if}
+													{#if cal}
+														<small class="dish-kcal">
+															{#if cal.color}
+																<span class="kcal-dot" style:background={cal.color} aria-hidden="true"></span>
+															{/if}
+															{cal.text}
+														</small>
+													{/if}
 													{#if dish.customLetters.length}<small
 															>{dish.customLetters.map((letter) => letter.label).join(' · ')}</small
 														>{/if}
@@ -1295,16 +1570,15 @@
 													{:else if availability.kind === 'not_for_takeaway'}
 														<small class="availability-note">{m.mensa_dish_not_for_takeaway()}</small>
 													{/if}
-													{#if hasAllergen(dish)}<small class="warning"
-															>{allergenNames(
-																dish.majorAllergens.filter((item) => allergenIds.includes(item.id))
-															) ||
-																allergenNames(
-																	dish.traceAllergens.filter((item) =>
-																		allergenIds.includes(item.id)
-																	)
-																)}</small
-														>{/if}
+													{#if matchedMajor.length}
+														<small class="warning-badge contains"
+															>{m.mensa_allergen_contains({ list: allergenNames(matchedMajor) })}</small
+														>
+													{:else if matchedTrace.length}
+														<small class="warning-badge trace"
+															>{m.mensa_allergen_traces({ list: allergenNames(matchedTrace) })}</small
+														>
+													{/if}
 													{#if dish.majorAllergens.some((item) => !isFrozenNotice(item))}<span class="allergen-list"
 															><small>{m.mensa_allergens()}:</small><AllergenIcons
 																items={dish.majorAllergens.filter((item) => !isFrozenNotice(item))}
@@ -1465,7 +1739,10 @@
 				{#if selectedDishCount > 0 && canBuildOrder}
 					<section class="panel cart-card">
 						<div class="panel-heading">
-							<h2>{m.mensa_order_heading()}</h2>
+							<div class="cart-title-with-art">
+								<img class="bag-art" src={MENSA_BAG_ART.simple} alt="" aria-hidden="true" />
+								<h2>{m.mensa_order_heading()}</h2>
+							</div>
 							<IconBasket />
 						</div>
 						{@render cartRows()}
@@ -1474,6 +1751,20 @@
 						{:else if total !== undefined && currentService?.payments?.viewPrices !== false}
 							<p class="total">
 								<span>{m.mensa_price()}</span><strong>{money(total)}</strong>
+							</p>
+						{/if}
+						{#if cfpSummary?.sum}
+							<p class="cfp-row">
+								<IconLeaf aria-hidden="true" />
+								<span>
+									<strong>{m.mensa_cfp_label()}:</strong>
+									{[
+										`${cfpSummary.sum} ${cfpSummary.um ?? ''}`.trim(),
+										cfpSummary.equivalentPhrase
+									]
+										.filter(Boolean)
+										.join(' · ')}
+								</span>
 							</p>
 						{/if}
 						{#if cartPricingError}
@@ -1506,7 +1797,8 @@
 			{favoriteDishIds}
 			canFavorite={Boolean(scope)}
 			ontoggleFavorite={(dish) => toggleDishFavorite(dish.id, dish.name)}
-			onopenDish={(dish) => {
+			onopenDish={(dish, orderedList) => {
+				catalogDishSequence = orderedList;
 				catalogDishFallback = dish;
 				detailDishId = dish.id;
 			}}
@@ -1599,7 +1891,7 @@
 									alt=""
 									loading="lazy"
 								/>
-								<span>{fav.name || `${m.mensa_dish_details()} #${fav.id}`}</span>
+								<span>{fav.name ? formatDishName(fav.name) : `${m.mensa_dish_details()} #${fav.id}`}</span>
 								<IconArrowRight />
 							</button>
 							<button
@@ -1618,7 +1910,19 @@
 		{#if !account.data}
 			<EmptyState icon={IconInfo} title={m.mensa_sign_in()} body={m.mensa_sign_in_required()}>
 				{#snippet action()}
-					<Button variant="solid" onclick={() => (view = 'menu')}>{m.mensa_browse_menu()}</Button>
+					<div class="empty-actions">
+						<img class="bag-empty-art" src={MENSA_BAG_ART.bag} alt="" aria-hidden="true" />
+						<div class="empty-cta-row">
+							<Button
+								variant="solid"
+								onclick={() => {
+									view = 'menu';
+									scrollToSignIn();
+								}}>{m.mensa_sign_in()}</Button
+							>
+							<Button variant="tonal" onclick={() => (view = 'menu')}>{m.mensa_browse_menu()}</Button>
+						</div>
+					</div>
 				{/snippet}
 			</EmptyState>
 		{:else if orders.error}
@@ -1659,7 +1963,10 @@
 						body={m.mensa_order_empty_hint()}
 					>
 						{#snippet action()}
-							<Button variant="tonal" onclick={() => (view = 'menu')}>{m.mensa_browse_menu()}</Button>
+							<div class="empty-actions">
+								<img class="bag-empty-art" src={MENSA_BAG_ART.simple} alt="" aria-hidden="true" />
+								<Button variant="tonal" onclick={() => (view = 'menu')}>{m.mensa_browse_menu()}</Button>
+							</div>
 						{/snippet}
 					</EmptyState>
 				{:else}
@@ -1693,12 +2000,21 @@
 								<ul class="reservation-dishes">
 									{#each order.dishes as dish, dishIndex (`${order.id}-${dish.id}-${dishIndex}`)}
 										<li>
-											{#if dish.qty && dish.qty > 1}<strong>{dish.qty} ×</strong> {/if}{stripDishPlaceNote(
+											{#if dish.qty && dish.qty > 1}<strong>{dish.qty} ×</strong> {/if}{formatDishName(
 												dish.name
 											)}
 										</li>
 									{/each}
 								</ul>
+								{#if order.cfp?.values?.finalValue}
+									<p class="cfp-row">
+										<IconLeaf aria-hidden="true" />
+										<span>
+											<strong>{m.mensa_cfp_label()}:</strong>
+											{`${order.cfp.values.finalValue} ${order.cfp.values.um ?? ''}`.trim()}
+										</span>
+									</p>
+								{/if}
 								{#if ordersTab === 'active'}
 									<BarcodeCard
 										value={reservationBarcodeValue(order)}
@@ -1758,7 +2074,7 @@
 
 <Dialog
 	open={Boolean((isNarrow || view !== 'menu') && detailDishId !== undefined && currentDish)}
-	title={currentDish ? stripDishPlaceNote(currentDish.name) : m.mensa_dish_details()}
+	title={currentDish ? formatDishName(currentDish.name) : m.mensa_dish_details()}
 	size="md"
 	onclose={() => (detailDishId = undefined)}
 >
@@ -1773,6 +2089,7 @@
 		{scope}
 		account={account.data}
 		onupdated={async (msg) => {
+			placedOrderId = null;
 			notice = msg;
 			await account.refresh();
 		}}
@@ -1796,27 +2113,71 @@
 	>
 		<div class="order-dialog-body">
 			{@render cartRows()}
-			<label class="select-control"
-				><span>{m.mensa_pickup_time()}</span><select bind:value={selectedSlot}
-					>{#each turns as slot (slot.id)}<option value={slot.id} disabled={!slot.bookable}
-							>{slot.name || m.mensa_pickup_time()}{!slot.bookable ? ' · —' : ''}</option
-						>{/each}</select
-				></label
-			>
-			{#if pickupPlaces.length}<label class="select-control"
+			{#if turns.length === 1}
+				<p class="summary-kv">
+					<span class="muted">{m.mensa_pickup_time()}</span>
+					<strong>
+						{turns[0].name || m.mensa_pickup_time()}{!turns[0].bookable
+							? ` · ${m.mensa_takeaway_slot_full()}`
+							: ''}
+					</strong>
+				</p>
+			{:else if turns.length > 1}
+				<div class="select-control">
+					<span>{m.mensa_pickup_time()}</span>
+					<div class="slot-list" role="radiogroup" aria-label={m.mensa_pickup_time()}>
+						{#each turns as slot (slot.id)}
+							<button
+								type="button"
+								class:active={selectedSlot === slot.id}
+								role="radio"
+								aria-checked={selectedSlot === slot.id}
+								disabled={!slot.bookable || placingOrder}
+								onclick={() => (selectedSlot = slot.id)}
+							>
+								<span>{slot.name || m.mensa_pickup_time()}</span>
+								{#if !slot.bookable}
+									<small>{m.mensa_takeaway_slot_full()}</small>
+								{/if}
+							</button>
+						{/each}
+					</div>
+				</div>
+			{/if}
+			{#if pickupPlaces.length === 1}
+				<p class="summary-kv">
+					<span class="muted">{m.mensa_pickup_place()}</span>
+					<strong>{pickupPlaces[0].name}</strong>
+				</p>
+			{:else if pickupPlaces.length > 1}
+				<label class="select-control"
 					><span>{m.mensa_pickup_place()}</span><select bind:value={selectedPlace}
 						>{#each pickupPlaces as place (place.id)}<option value={place.id}>{place.name}</option
 							>{/each}</select
 					></label
-				>{/if}
-			<label class="select-control"
-				><span>{m.mensa_order_note()}</span><textarea bind:value={orderNote} rows="3" maxlength="300"
-				></textarea></label
-			>
+				>
+			{/if}
+			{#if userRequestsEnabled(currentService)}
+				<label class="select-control"
+					><span>{m.mensa_order_note()}</span><textarea bind:value={orderNote} rows="3" maxlength="300"
+					></textarea></label
+				>
+			{/if}
 			{#if pricingBusy}
 				<p class="muted">{m.mensa_pricing_checking()}</p>
 			{:else if total !== undefined && currentService.payments?.viewPrices !== false}
 				<p class="total"><span>{m.mensa_price()}</span><strong>{money(total)}</strong></p>
+			{/if}
+			{#if cfpSummary?.sum}
+				<p class="cfp-row">
+					<IconLeaf aria-hidden="true" />
+					<span>
+						<strong>{m.mensa_cfp_label()}:</strong>
+						{[`${cfpSummary.sum} ${cfpSummary.um ?? ''}`.trim(), cfpSummary.equivalentPhrase]
+							.filter(Boolean)
+							.join(' · ')}
+					</span>
+				</p>
 			{/if}
 			{#if currentWalletBalance !== null}
 				<p class="wallet-row">
@@ -1888,12 +2249,26 @@
 			<ul class="reservation-dishes">
 				{#each activeOrderDetail.dishes as dish, dishIndex (`${activeOrderDetail.id}-${dish.id}-${dishIndex}`)}
 					<li>
-						{#if dish.qty && dish.qty > 1}<strong>{dish.qty} ×</strong> {/if}{stripDishPlaceNote(
+						{#if dish.qty && dish.qty > 1}<strong>{dish.qty} ×</strong> {/if}{formatDishName(
 							dish.name
 						)}
 					</li>
 				{/each}
 			</ul>
+			{#if activeOrderDetail.cfp?.values?.finalValue}
+				<p class="cfp-row">
+					<IconLeaf aria-hidden="true" />
+					<span>
+						<strong>{m.mensa_cfp_label()}:</strong>
+						{[
+							`${activeOrderDetail.cfp.values.finalValue} ${activeOrderDetail.cfp.values.um ?? ''}`.trim(),
+							activeOrderDetail.cfp.comparison?.equivalentPhrase
+						]
+							.filter(Boolean)
+							.join(' · ')}
+					</span>
+				</p>
+			{/if}
 		</div>
 		{#snippet footer()}
 			{#if activeOrderDetail.status?.deletable}
@@ -1998,14 +2373,35 @@
 	}
 	.place-icon {
 		display: grid;
-		flex: 0 0 38px;
-		width: 38px;
-		aspect-ratio: 1;
+		flex: 0 0 34px;
+		width: 34px;
+		height: 50px;
 		place-items: center;
-		border-radius: var(--r-sm);
-		background: var(--container);
-		font: var(--type-title-m);
-		font-family: var(--font-display);
+		overflow: hidden;
+		border-radius: var(--r-xs);
+		background: transparent;
+	}
+	.place-cover {
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
+	}
+	.tray-empty-art {
+		width: 96px;
+		height: 96px;
+		object-fit: contain;
+	}
+	.intro-kicker-row {
+		display: flex;
+		align-items: center;
+		gap: var(--sp-3);
+	}
+	.intro-booklet {
+		width: 44px;
+		height: 68px;
+		flex: 0 0 44px;
+		object-fit: contain;
+		filter: drop-shadow(0 2px 6px color-mix(in srgb, var(--shadow-color) 25%, transparent));
 	}
 	.place-picker button > span:last-child {
 		display: grid;
@@ -2377,6 +2773,9 @@
 		background: var(--container);
 	}
 	.course li.allergen-warning {
+		border-inline-start: 3px solid var(--danger);
+	}
+	.course li.allergen-trace {
 		border-inline-start: 3px solid var(--warning);
 	}
 	.course li.dish-unavailable {
@@ -2428,7 +2827,16 @@
 		transform: scale(1.08);
 	}
 	.dish-kcal {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
 		font-variant-numeric: tabular-nums;
+	}
+	.kcal-dot {
+		width: 8px;
+		height: 8px;
+		flex: 0 0 8px;
+		border-radius: 50%;
 	}
 	.dish-name small {
 		color: var(--text-muted);
@@ -2440,6 +2848,7 @@
 		border-radius: var(--r-xs);
 		background: var(--surface-sunken);
 		color: var(--text-muted);
+		font: var(--type-meta);
 	}
 	.allergen-list {
 		display: flex;
@@ -2451,9 +2860,21 @@
 		color: var(--text-muted);
 		font: var(--type-meta);
 	}
-	.dish-name small.warning {
-		color: var(--warning);
-		font-weight: 700;
+	.warning-badge {
+		inline-size: fit-content;
+		max-width: 100%;
+		padding: 2px var(--sp-2);
+		border-radius: var(--r-xs);
+		font: var(--type-meta);
+		font-weight: 650;
+	}
+	.warning-badge.contains {
+		background: var(--danger-container);
+		color: var(--on-danger-container);
+	}
+	.warning-badge.trace {
+		background: var(--warning-container);
+		color: var(--on-warning-container);
 	}
 	.dish-actions {
 		display: flex;
@@ -2665,22 +3086,6 @@
 		margin: 0;
 		padding-inline-start: var(--sp-5);
 	}
-	.dish-detail-modal dl,
-	.dish-detail dl {
-		display: grid;
-		gap: var(--sp-2);
-		margin: 0;
-	}
-	.dish-detail-modal dl div,
-	.dish-detail dl div {
-		display: flex;
-		justify-content: space-between;
-		gap: var(--sp-3);
-	}
-	.dish-detail-modal dd,
-	.dish-detail dd {
-		margin: 0;
-	}
 	.detail-photo {
 		width: 100%;
 		max-height: 240px;
@@ -2692,6 +3097,174 @@
 		max-height: 200px;
 		object-fit: contain;
 		padding: var(--sp-4);
+	}
+	.detail-nav {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--sp-2);
+		padding: var(--sp-1) var(--sp-2);
+		border: 1px solid var(--hairline);
+		border-radius: var(--r-md);
+		background: var(--surface);
+	}
+	.detail-nav-count {
+		color: var(--text-muted);
+		font: var(--type-meta);
+		font-variant-numeric: tabular-nums;
+	}
+	.detail-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--sp-2);
+	}
+	.detail-qty-stepper {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--sp-1);
+		padding: 2px var(--sp-2);
+		border: 1px solid var(--accent);
+		border-radius: 999px;
+		background: var(--container);
+		color: var(--accent-text);
+	}
+	.detail-weight {
+		inline-size: fit-content;
+		padding: var(--sp-1) var(--sp-2);
+		border-radius: var(--r-sm);
+		background: var(--surface);
+		color: var(--text-muted);
+		font: var(--type-meta);
+		font-variant-numeric: tabular-nums;
+	}
+	.detail-flags {
+		display: grid;
+		gap: var(--sp-1);
+	}
+	.nutrition-table {
+		width: 100%;
+		border-collapse: collapse;
+		font: var(--type-meta);
+	}
+	.nutrition-table th,
+	.nutrition-table td {
+		padding: var(--sp-2) var(--sp-1);
+		border-bottom: 1px solid var(--hairline);
+		text-align: end;
+		font-variant-numeric: tabular-nums;
+	}
+	.nutrition-table th:first-child {
+		text-align: start;
+		font-weight: 500;
+		color: var(--text);
+	}
+	.nutrition-table thead th {
+		color: var(--text-muted);
+		font-weight: 600;
+	}
+	.gda-list {
+		display: grid;
+		gap: var(--sp-2);
+	}
+	.gda-item {
+		display: grid;
+		gap: 4px;
+	}
+	.gda-head {
+		display: flex;
+		justify-content: space-between;
+		gap: var(--sp-2);
+		font: var(--type-meta);
+	}
+	.gda-head small {
+		color: var(--text-muted);
+		font-variant-numeric: tabular-nums;
+	}
+	.gda-track {
+		height: 6px;
+		overflow: hidden;
+		border-radius: 999px;
+		background: var(--track);
+	}
+	.gda-fill {
+		height: 100%;
+		border-radius: 999px;
+		background: var(--accent);
+	}
+	.cart-title-with-art {
+		display: flex;
+		align-items: center;
+		gap: var(--sp-2);
+	}
+	.bag-art {
+		width: 30px;
+		height: 30px;
+		object-fit: contain;
+	}
+	.empty-actions {
+		display: grid;
+		justify-items: center;
+		gap: var(--sp-3);
+	}
+	.empty-cta-row {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: var(--sp-2);
+	}
+	.bag-empty-art {
+		width: 84px;
+		height: 84px;
+		object-fit: contain;
+	}
+	.cfp-row {
+		display: flex;
+		align-items: center;
+		gap: var(--sp-2);
+		margin: 0;
+		padding: var(--sp-2) var(--sp-3);
+		border-radius: var(--r-sm);
+		background: var(--success-container);
+		color: var(--on-success-container);
+		font: var(--type-meta);
+	}
+	.summary-kv {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--sp-3);
+		margin: 0;
+		padding: var(--sp-2) 0;
+		border-bottom: 1px solid var(--hairline);
+	}
+	.slot-list {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+		gap: var(--sp-2);
+	}
+	.slot-list button {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--sp-2);
+		padding: var(--sp-2) var(--sp-3);
+		border: 1px solid var(--hairline-strong);
+		border-radius: var(--r-md);
+		background: var(--surface);
+		color: var(--text);
+		font: var(--type-meta);
+		cursor: pointer;
+	}
+	.slot-list button.active {
+		border-color: var(--accent);
+		background: var(--container);
+		color: var(--accent-text);
+		font-weight: 600;
+	}
+	.slot-list button:disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
 	}
 	.detail-allergens {
 		display: grid;

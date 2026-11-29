@@ -8,7 +8,10 @@ import {
 	cleanDishDescription,
 	cleanServerMessage,
 	courseRank,
+	dishAllergenSeverity,
 	dishAvailabilityAt,
+	formatDishName,
+	formatNutritionAmount,
 	isFrozenNotice,
 	isOnePerCourse,
 	mensaDishOnlyAt,
@@ -19,12 +22,15 @@ import {
 	pickDefaultMealId,
 	pickupLocationForPlace,
 	plainMensaHtml,
+	realDishImageUrl,
 	reservationBarcodeValue,
 	resolveOrderAvailability,
 	selectedCartDishes,
 	shouldHideDishForAllergens,
 	stripDishPlaceNote,
-	updateCartDish
+	updateCartDish,
+	userRequestsEnabled,
+	visibleCaloricInfo
 } from './model.ts';
 import { dateKey, parseMensaDate } from './queries.ts';
 
@@ -350,5 +356,70 @@ describe('mensa model', () => {
 		expect(pickBestDateKey(days, '2026-11-29', parseMensaDate, dateKey)).toBe('2026-11-30');
 		expect(pickDefaultMealId([{ id: 3 }, { id: 5 }], 16)).toBe(5);
 		expect(pickDefaultMealId([{ id: 3 }, { id: 5 }], 11)).toBe(3);
+	});
+
+	it('covers P2 formatting, placeholder filtering, nutrition, flags, and severity', () => {
+		expect(formatDishName('PASTA INTEGRALE S/G IGP (SOLO IN MENSA U12)')).toBe(
+			'Pasta integrale S/G IGP'
+		);
+		expect(formatDishName('RISO INTEGRALE CON SUGO DI GIORNATA (su richiesta)')).toBe(
+			'Riso integrale con sugo di giornata (su richiesta)'
+		);
+		expect(formatDishName('PATATE AL ROSMARINO (solo in combinazione con pizza in U12)')).toBe(
+			'Patate al rosmarino (solo in combinazione con pizza in U12)'
+		);
+		expect(formatDishName('ACQUA NATURALE 0,5L')).toBe('Acqua naturale 0,5L');
+		expect(
+			realDishImageUrl({
+				url: 'https://unibicocca.compasscloud.it/stampa/no_picture/1024/768',
+				thumb: 'https://unibicocca.compasscloud.it/stampa/no_picture/200/200'
+			})
+		).toBeNull();
+		expect(
+			realDishImageUrl({ url: 'https://example.com/a.jpg', thumb: 'https://example.com/t.jpg' }, true)
+		).toBe('https://example.com/t.jpg');
+
+		expect(visibleCaloricInfo({ description: '0 Kcal', color: '#4A85AA' })).toBeNull();
+		expect(visibleCaloricInfo({ description: '340 Kcal', color: '#21962E' })).toEqual({
+			text: '340 Kcal',
+			color: '#21962E'
+		});
+
+		expect(formatNutritionAmount(null, 'g')).toBe('—');
+		expect(formatNutritionAmount(14.5, 'g')).toBe('14.5 g');
+		expect(formatNutritionAmount(340, 'kcal')).toBe('340 kcal');
+
+		expect(
+			userRequestsEnabled({
+				id: 1,
+				name: 'S',
+				mode: null,
+				menu: null,
+				ageRange: null,
+				userRequests: { enabled: null, enabledPascal: true },
+				payments: null,
+				texts: null,
+				maximumDaysAfter: null,
+				locationDelivery: null,
+				addressDelivery: null,
+				mealTypes: {},
+				isFavorite: null,
+				combinations: []
+			})
+		).toBe(true);
+
+		expect(
+			dishAllergenSeverity(
+				{
+					majorAllergens: [
+						{ id: 19, name: 'Contiene ingredienti surgelati', shortName: null, required: null, image: null, type: 'contenuto', group: null }
+					],
+					traceAllergens: [
+						{ id: 7, name: 'Latte', shortName: null, required: null, image: null, type: 'allergene', group: null }
+					]
+				},
+				[19, 7]
+			)
+		).toBe('trace');
 	});
 });

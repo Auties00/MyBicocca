@@ -1,6 +1,44 @@
 import { androidDishDrawings } from './androidDishDrawings.ts';
+import { resolveMenuKind } from './model.ts';
 
 const root = `${import.meta.env.BASE_URL}assets/mensa`;
+const MENSA_MENU_CARD_FILES: Record<string, string> = {
+	'bar-U3': 'mensa_menu_card_u3bar.svg',
+	'bar-U6': 'mensa_menu_card_u6bar.svg',
+	'bar-U12': 'mensa_menu_card_u12bar.svg',
+	'gluten_free-U6': 'mensa_menu_card_u6gf.svg',
+	'gluten_free-U12': 'mensa_menu_card_u12gf.svg',
+	'canteen-U6': 'mensa_menu_card_u6.svg',
+	'canteen-U12': 'mensa_menu_card_u12.svg'
+};
+
+export const MENSA_TRAY_ART = {
+	cutlery: `${root}/art/mensa_art_tray_cutlery.svg`,
+	bread: `${root}/art/mensa_art_tray_bread.svg`,
+	apple: `${root}/art/mensa_art_tray_apple.svg`
+} as const;
+
+export const MENSA_BAG_ART = {
+	bag: `${root}/art/mensa_art_takeaway_bag.svg`,
+	simple: `${root}/art/mensa_art_takeaway_bag_simple.svg`
+} as const;
+
+export function menuCardArtUrl(
+	place: { isCanteen: boolean; building: string },
+	menuId?: number,
+	menuName = ''
+): string {
+	const building = place.building.toUpperCase();
+	const kind = !place.isCanteen ? 'bar' : resolveMenuKind(menuId, menuName);
+	const key =
+		kind === 'bar'
+			? `bar-${building}`
+			: kind === 'gluten_free'
+				? `gluten_free-${building === 'U6' ? 'U6' : 'U12'}`
+				: `canteen-${building === 'U6' ? 'U6' : 'U12'}`;
+	const file = MENSA_MENU_CARD_FILES[key] ?? 'mensa_menu_card_u12.svg';
+	return `${root}/menus/${file}`;
+}
 const allergenFiles: Record<number, string> = {
 	2: 'crustaceans', 3: 'egg', 4: 'fish', 5: 'peanut', 6: 'soy', 7: 'milk', 9: 'celery',
 	10: 'mustard', 11: 'sesame', 13: 'lupin', 14: 'molluscs', 18: 'pork', 24: 'sulphites',

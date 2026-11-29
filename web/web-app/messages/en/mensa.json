@@ -158,5 +158,15 @@
 	"mensa_signup_email_ok": "Email available",
 	"mensa_signup_demo_hint": "Demo captcha: DEMO42 · Demo activation code: 123456.",
 	"mensa_signup_fallback": "Registration form unavailable here? Open Compass directly.",
-	"mensa_email_placeholder": "name.surname or full email"
+	"mensa_email_placeholder": "name.surname or full email",
+	"mensa_dish_nutrition_portion": "Per portion",
+	"mensa_dish_nutrition_100g": "Per 100 g",
+	"mensa_dish_gda": "Reference intake (GDA)",
+	"mensa_dish_weight": "Net weight: {weight} g",
+	"mensa_dish_previous": "Previous dish",
+	"mensa_dish_next": "Next dish",
+	"mensa_cfp_label": "Carbon footprint",
+	"mensa_takeaway_slot_full": "Full",
+	"mensa_allergen_contains": "Contains: {list}",
+	"mensa_allergen_traces": "Traces: {list}"
 }

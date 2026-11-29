@@ -10,11 +10,15 @@
 	import {
 		cleanAllergenLabel,
 		courseRank,
+		dishAllergenSeverity,
+		formatDishName,
 		isFrozenNotice,
 		MENSA_ELIGIBILITY_RULES,
 		normalizedForSearch,
+		realDishImageUrl,
 		shouldHideDishForAllergens,
 		stripDishPlaceNote,
+		visibleCaloricInfo,
 		type EligibilityRule
 	} from '../model.ts';
 	import AllergenIcons from './AllergenIcons.svelte';
@@ -30,7 +34,7 @@
 		favoriteDishIds: readonly number[];
 		canFavorite: boolean;
 		ontoggleFavorite: (dish: CompassMenuDish) => void;
-		onopenDish: (dish: CompassMenuDish) => void;
+		onopenDish: (dish: CompassMenuDish, orderedList: readonly CompassMenuDish[]) => void;
 		formatMoney: (value: number) => string;
 		formatError: (err: unknown) => string;
 	}
@@ -107,12 +111,16 @@
 			: visibleDishes.filter((dish) => dish.dishType?.id === selectedCourseId)
 	);
 
-	function matchedAllergens(dish: CompassMenuDish): CompassAllergen[] {
+	function matchedByKind(dish: CompassMenuDish): {
+		major: CompassAllergen[];
+		trace: CompassAllergen[];
+	} {
 		const active = new Set(allergenIds);
-		if (!active.size) return [];
-		return [...dish.majorAllergens, ...dish.traceAllergens].filter(
-			(item) => !isFrozenNotice(item) && active.has(item.id)
-		);
+		if (!active.size) return { major: [], trace: [] };
+		return {
+			major: dish.majorAllergens.filter((item) => !isFrozenNotice(item) && active.has(item.id)),
+			trace: dish.traceAllergens.filter((item) => !isFrozenNotice(item) && active.has(item.id))
+		};
 	}
 </script>
 
@@ -175,27 +183,66 @@
 			{:else}
 				<ul class="catalog-list">
 					{#each filteredByCourse as dish (dish.id)}
-						{@const matched = matchedAllergens(dish)}
+						{@const severity = dishAllergenSeverity(dish, allergenIds)}
+						{@const matched = matchedByKind(dish)}
+						{@const cal = visibleCaloricInfo(dish.caloricIcon, dish.color)}
+						{@const fallbackArt = dishIllustrationUrl(dish.id, dish.name, dish.dishType?.id)}
+						{@const photoUrl = realDishImageUrl(dish.image, true)}
 						{@const isFav = favoriteDishIds.includes(dish.id)}
-						<li class:allergen-warning={matched.length > 0}>
-							<button class="catalog-open" onclick={() => onopenDish(dish)}>
+						<li
+							class:allergen-warning={severity === 'contains'}
+							class:allergen-trace={severity === 'trace'}
+						>
+							<button class="catalog-open" onclick={() => onopenDish(dish, filteredByCourse)}>
 								<img
-									src={dishIllustrationUrl(dish.id, dish.name, dish.dishType?.id)}
+									class:is-photo={Boolean(photoUrl)}
+									src={photoUrl ?? fallbackArt}
 									alt=""
 									loading="lazy"
+									onerror={(event) => {
+										const img = event.currentTarget as HTMLImageElement;
+										if (img.src !== fallbackArt) {
+											img.classList.remove('is-photo');
+											img.src = fallbackArt;
+										}
+									}}
 								/>
 								<span class="catalog-meta">
-									<strong>{stripDishPlaceNote(dish.shortName || dish.name)}</strong>
-									{#if dish.dishType?.name}<small>{dish.dishType.name}</small>{/if}
-									{#if matched.length}
-										<small class="warning"
-											>{matched
-												.map((a) => cleanAllergenLabel(a.shortName || a.name))
-												.join(', ')}</small
-										>
+									<strong>{formatDishName(dish.name)}</strong>
+									<span class="meta-line">
+										{#if dish.dishType?.name}<small>{dish.dishType.name}</small>{/if}
+										{#if cal}
+											<small class="dish-kcal">
+												{#if cal.color}
+													<span class="kcal-dot" style:background={cal.color} aria-hidden="true"></span>
+												{/if}
+												{cal.text}
+											</small>
+										{/if}
+									</span>
+									{#if matched.major.length}
+										<small class="warning-badge contains">
+											{m.mensa_allergen_contains({
+												list: matched.major
+													.map((a) => cleanAllergenLabel(a.shortName || a.name))
+													.join(', ')
+											})}
+										</small>
 									{/if}
-									{#if dish.majorAllergens.length}
-										<AllergenIcons items={dish.majorAllergens} compact />
+									{#if matched.trace.length}
+										<small class="warning-badge trace">
+											{m.mensa_allergen_traces({
+												list: matched.trace
+													.map((a) => cleanAllergenLabel(a.shortName || a.name))
+													.join(', ')
+											})}
+										</small>
+									{/if}
+									{#if dish.majorAllergens.some((item) => !isFrozenNotice(item))}
+										<AllergenIcons
+											items={dish.majorAllergens.filter((item) => !isFrozenNotice(item))}
+											compact
+										/>
 									{/if}
 								</span>
 							</button>
@@ -311,6 +358,9 @@
 		background: var(--surface);
 	}
 	.catalog-list li.allergen-warning {
+		border-inline-start: 3px solid var(--danger);
+	}
+	.catalog-list li.allergen-trace {
 		border-inline-start: 3px solid var(--warning);
 	}
 	.catalog-open {
@@ -335,9 +385,13 @@
 		object-fit: contain;
 		padding: 4px;
 	}
+	.catalog-open img.is-photo {
+		object-fit: cover;
+		padding: 0;
+	}
 	.catalog-meta {
 		display: grid;
-		gap: 2px;
+		gap: 3px;
 		min-width: 0;
 	}
 	.catalog-meta strong {
@@ -347,9 +401,38 @@
 		color: var(--text-muted);
 		font: var(--type-meta);
 	}
-	.catalog-meta small.warning {
-		color: var(--warning);
-		font-weight: 700;
+	.meta-line {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--sp-2);
+	}
+	.dish-kcal {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		font-variant-numeric: tabular-nums;
+	}
+	.kcal-dot {
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		flex: 0 0 8px;
+	}
+	.warning-badge {
+		inline-size: fit-content;
+		max-width: 100%;
+		padding: 1px var(--sp-2);
+		border-radius: var(--r-xs);
+		font-weight: 650;
+	}
+	.warning-badge.contains {
+		background: var(--danger-container);
+		color: var(--on-danger-container);
+	}
+	.warning-badge.trace {
+		background: var(--warning-container);
+		color: var(--on-warning-container);
 	}
 	.icon-action {
 		display: inline-grid;

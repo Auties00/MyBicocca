@@ -158,5 +158,15 @@
 	"mensa_signup_email_ok": "E-mail disponibile",
 	"mensa_signup_demo_hint": "Demo captcha: DEMO42 · Codice attivazione: 123456.",
 	"mensa_signup_fallback": "Modulo non disponibile qui? Apri la registrazione Compass.",
-	"mensa_email_placeholder": "nome.cognome oppure e-mail completa"
+	"mensa_email_placeholder": "nome.cognome oppure e-mail completa",
+	"mensa_dish_nutrition_portion": "Per porzione",
+	"mensa_dish_nutrition_100g": "Per 100 g",
+	"mensa_dish_gda": "Assunzioni di riferimento (GDA)",
+	"mensa_dish_weight": "Peso netto: {weight} g",
+	"mensa_dish_previous": "Piatto precedente",
+	"mensa_dish_next": "Piatto successivo",
+	"mensa_cfp_label": "Impronta di carbonio",
+	"mensa_takeaway_slot_full": "Esaurito",
+	"mensa_allergen_contains": "Contiene: {list}",
+	"mensa_allergen_traces": "Tracce: {list}"
 }

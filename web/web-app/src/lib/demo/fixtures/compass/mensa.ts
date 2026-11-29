@@ -105,19 +105,97 @@ const scheduleRoutes = Object.entries(schedules).map(([id, schedule]) =>
 	route(`GET ${host}/api/public/v1/menu/get/dishes?id=${id}`, () => json({ data: schedule }))
 );
 const dishDetailRoutes = [...dishesById].map(([id, dish]) =>
-	route(`GET ${host}/api/public/v1/dishes/get?id=${id}`, () =>
-		json({
+	route(`GET ${host}/api/public/v1/dishes/get?id=${id}`, () => {
+		const kcalMatch = /(\d+)\s*kcal/i.exec(
+			String((dish as { CaloricIcon?: { Description?: string } }).CaloricIcon?.Description ?? '')
+		);
+		const kcal = Math.max(120, Number(kcalMatch?.[1] ?? 320));
+		const per100Kcal = Math.round(kcal * 0.42);
+		const carbs = Math.round((kcal * 0.52) / 4);
+		const protein = Math.round((kcal * 0.2) / 4);
+		const fat = Math.round((kcal * 0.28) / 9);
+		const gdaEnergyPct = Math.min(100, Math.round((kcal / 2000) * 100));
+		const firstWord = dish.Name.split(/[,(\s]+/).filter(Boolean).slice(0, 3).join(' ');
+		return json({
 			data: {
 				Name: dish.Name,
+				Description: null,
 				Image: dish.Image,
-				Ingredients: [],
+				NetQuantityRaw: 260,
+				Ingredients: [
+					{
+						ID: 1,
+						Name: firstWord || dish.Name,
+						CleanName: firstWord || dish.Name,
+						Quantity: '180 g',
+						CleanQuantity: '180 g',
+						allergensIds: []
+					},
+					{
+						ID: 2,
+						Name: 'Olio extravergine di oliva',
+						CleanName: 'Olio extravergine di oliva',
+						Quantity: '10 g',
+						CleanQuantity: '10 g',
+						allergensIds: []
+					}
+				],
 				MajorAllergens: dish.MajorAllergens,
 				TraceAllergens: dish.TraceAllergens,
-				DisplayNutritionalValues: false,
+				DisplayNutritionalValues: true,
+				NutritionalValues: {
+					Source: 'Valori medi per ricetta standard',
+					Data: [
+						{
+							Name: 'Energia',
+							RawPortionValue: kcal,
+							Raw100gValue: per100Kcal,
+							Um: 'kcal',
+							Field: 'energy'
+						},
+						{
+							Name: 'Carboidrati',
+							RawPortionValue: carbs,
+							Raw100gValue: Math.round(carbs * 0.42),
+							Um: 'g',
+							Field: 'carbs'
+						},
+						{
+							Name: 'Proteine',
+							RawPortionValue: protein,
+							Raw100gValue: Math.round(protein * 0.42),
+							Um: 'g',
+							Field: 'protein'
+						},
+						{
+							Name: 'Grassi',
+							RawPortionValue: fat,
+							Raw100gValue: Math.round(fat * 0.42),
+							Um: 'g',
+							Field: 'fat'
+						},
+						{
+							Name: 'Sale',
+							RawPortionValue: 0.9,
+							Raw100gValue: 0.4,
+							Um: 'g',
+							Field: 'salt'
+						}
+					]
+				},
+				NutritionalDeclaration: {
+					Source: 'GDA',
+					Data: [
+						{ Name: 'Energia', Value: `${kcal} kcal`, Percentage: gdaEnergyPct, Field: 'energy' },
+						{ Name: 'Grassi', Value: `${fat} g`, Percentage: Math.min(100, Math.round((fat / 70) * 100)), Field: 'fat' },
+						{ Name: 'Carboidrati', Value: `${carbs} g`, Percentage: Math.min(100, Math.round((carbs / 260) * 100)), Field: 'carbs' },
+						{ Name: 'Sale', Value: '0.9 g', Percentage: 15, Field: 'salt' }
+					]
+				},
 				customLetters: dish.customLetters
 			}
-		})
-	)
+		});
+	})
 );
 
 const state = () =>
@@ -349,6 +427,23 @@ export const routes = [
 			}
 		});
 	}),
+	route(`POST ${host}/api/public/v1/cfp/total/sumCalculated`, async (request) => {
+		const form = await request.form();
+		const dishes = JSON.parse(form.get('dishesIds') ?? '{}') as Record<string, number>;
+		const count = Object.values(dishes).reduce((sum, quantity) => sum + quantity, 0);
+		const kg = (count * 0.42).toFixed(2);
+		return json({
+			data: {
+				sum: kg,
+				um: 'KgCO2e',
+				equivalentPhrase: `~ ${Math.max(1, count * 2)} km in auto`,
+				compensatedPhrase: null,
+				cfpLogo: null,
+				equivalentLogo: null,
+				compensatedLogo: null
+			}
+		});
+	}),
 	route(
 		`POST ${host}/api/myrcazienda_v3/invio_prenotazione_self_take_away?appVersion=2026.3.10`,
 		async (request) => {
@@ -388,6 +483,7 @@ export const routes = [
 				);
 			}
 			const shiftName = matchedMeal?.Name ?? 'Pranzo';
+			const itemCount = orderDishes.reduce((sum, d) => sum + (d.qty || 1), 0);
 			state().reservations.unshift({
 				ID: id,
 				Code: `MB-${String(id).padStart(5, '0')}`,
@@ -409,7 +505,10 @@ export const routes = [
 				},
 				Dishes: orderDishes,
 				Attachments: [],
-				cfp: null
+				cfp: {
+					values: { final: (itemCount * 0.42).toFixed(2), um: 'KgCO2e' },
+					comparison: { equivalentPhrase: `~ ${Math.max(1, itemCount * 2)} km in auto` }
+				}
 			});
 			return json({
 				status: 'success',

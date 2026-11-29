@@ -512,3 +512,83 @@ export const MENSA_ELIGIBILITY_RULES: readonly EligibilityRule[] = [
 	{ id: 'box_sandwich', priceCents: 750 },
 	{ id: 'box_pizza', priceCents: 800 }
 ];
+
+const DISH_UPPER_CODES = /\b(s\/g|s\/glut|sg|igp|dop|u12|u6|u3|pt)\b/g;
+const DISH_LITRES = /(\d\s?)l\b/g;
+
+/** Formats Compass's ALL-CAPS dish names into sentence case while preserving food/place codes. */
+export function formatDishName(raw: string): string {
+	const trimmed = stripDishPlaceNote(raw);
+	if (!trimmed) return '';
+	const parenIdx = trimmed.indexOf('(');
+	const head = (parenIdx >= 0 ? trimmed.slice(0, parenIdx) : trimmed).trimEnd();
+	const tail = parenIdx >= 0 ? ` ${trimmed.slice(parenIdx).trim()}` : '';
+	const formattedHead = /[a-zà-ü]/.test(head)
+		? head.charAt(0).toUpperCase() + head.slice(1)
+		: head
+				.toLowerCase()
+				.replace(/^./, (ch) => ch.toUpperCase())
+				.replace(DISH_UPPER_CODES, (code) => code.toUpperCase())
+				.replace(DISH_LITRES, '$1L');
+	return `${formattedHead}${tail}`;
+}
+
+/** Filters Compass `no_picture` placeholder URLs so dishes fall back cleanly to vector illustrations. */
+export function realDishImageUrl(
+	image: { url?: string | null; thumb?: string | null } | null | undefined,
+	preferThumb = false
+): string | null {
+	if (!image) return null;
+	const candidates = preferThumb ? [image.thumb, image.url] : [image.url, image.thumb];
+	for (const candidate of candidates) {
+		const trimmed = candidate?.trim();
+		if (!trimmed) continue;
+		if (trimmed.toLowerCase().includes('/no_picture')) continue;
+		return trimmed;
+	}
+	return null;
+}
+
+/** Returns calorie label and safe hex dot color, suppressing placeholder `"0 Kcal"` labels. */
+export function visibleCaloricInfo(
+	caloricIcon: { description?: string | null; color?: string | null } | null | undefined,
+	fallbackColor?: string | null
+): { text: string; color: string | null } | null {
+	const desc = caloricIcon?.description?.trim();
+	if (!desc || /^0(\s|$)/i.test(desc)) return null;
+	const rawColor = (caloricIcon?.color ?? fallbackColor)?.trim();
+	const color = rawColor && /^#[0-9a-fA-F]{3,8}$/.test(rawColor) ? rawColor : null;
+	return { text: desc, color };
+}
+
+export function formatNutritionAmount(
+	value: number | null | undefined,
+	unit: string | null | undefined
+): string {
+	if (value == null || Number.isNaN(value)) return '—';
+	const formatted = Number.isInteger(value) ? String(value) : value.toFixed(1);
+	const cleanUnit = unit?.trim();
+	return cleanUnit ? `${formatted} ${cleanUnit}` : formatted;
+}
+
+export function userRequestsEnabled(service: CompassTakeawayService | undefined): boolean {
+	if (!service?.userRequests) return false;
+	return (service.userRequests.enabled ?? service.userRequests.enabledPascal) === true;
+}
+
+export type AllergenSeverity = 'contains' | 'trace' | 'none';
+
+export function dishAllergenSeverity(
+	dish: Pick<CompassMenuDish, 'majorAllergens' | 'traceAllergens'>,
+	selectedAllergenIds: readonly number[]
+): AllergenSeverity {
+	if (!selectedAllergenIds.length) return 'none';
+	const selected = new Set(selectedAllergenIds);
+	if (dish.majorAllergens.some((item) => !isFrozenNotice(item) && selected.has(item.id))) {
+		return 'contains';
+	}
+	if (dish.traceAllergens.some((item) => !isFrozenNotice(item) && selected.has(item.id))) {
+		return 'trace';
+	}
+	return 'none';
+}
