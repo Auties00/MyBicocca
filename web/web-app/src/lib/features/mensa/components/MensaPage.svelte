@@ -1953,7 +1953,10 @@
 								<IconLeaf aria-hidden="true" />
 								<span>
 									<strong>{m.mensa_cfp_label()}:</strong>
-									{[`${cfpSummary.sum} ${cfpSummary.um ?? ''}`.trim(), cfpSummary.equivalentPhrase]
+									{[
+										plainMensaHtml(`${cfpSummary.sum} ${cfpSummary.um ?? ''}`),
+										plainMensaHtml(cfpSummary.equivalentPhrase)
+									]
 										.filter(Boolean)
 										.join(' · ')}
 								</span>
@@ -2384,7 +2387,10 @@
 					<IconLeaf aria-hidden="true" />
 					<span>
 						<strong>{m.mensa_cfp_label()}:</strong>
-						{[`${cfpSummary.sum} ${cfpSummary.um ?? ''}`.trim(), cfpSummary.equivalentPhrase]
+						{[
+							plainMensaHtml(`${cfpSummary.sum} ${cfpSummary.um ?? ''}`),
+							plainMensaHtml(cfpSummary.equivalentPhrase)
+						]
 							.filter(Boolean)
 							.join(' · ')}
 					</span>
@@ -2471,8 +2477,10 @@
 					<span>
 						<strong>{m.mensa_cfp_label()}:</strong>
 						{[
-							`${activeOrderDetail.cfp.values.finalValue} ${activeOrderDetail.cfp.values.um ?? ''}`.trim(),
-							activeOrderDetail.cfp.comparison?.equivalentPhrase
+							plainMensaHtml(
+								`${activeOrderDetail.cfp.values.finalValue} ${activeOrderDetail.cfp.values.um ?? ''}`
+							),
+							plainMensaHtml(activeOrderDetail.cfp.comparison?.equivalentPhrase)
 						]
 							.filter(Boolean)
 							.join(' · ')}
@@ -2788,7 +2796,10 @@
 		gap: var(--sp-2);
 		overflow-x: auto;
 		padding: 2px 1px var(--sp-1);
-		scrollbar-width: thin;
+		scrollbar-width: none;
+	}
+	.day-strip::-webkit-scrollbar {
+		display: none;
 	}
 	.day-strip button {
 		display: grid;

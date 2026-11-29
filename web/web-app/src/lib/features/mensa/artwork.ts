@@ -1,7 +1,7 @@
 import { androidDishDrawings } from './androidDishDrawings.ts';
 import { resolveMenuKind } from './model.ts';
 
-const root = `${import.meta.env.BASE_URL}assets/mensa`;
+const root = '/assets/mensa';
 const MENSA_MENU_CARD_FILES: Record<string, string> = {
 	'bar-U3': 'mensa_menu_card_u3bar.svg',
 	'bar-U6': 'mensa_menu_card_u6bar.svg',
