@@ -1,9 +1,11 @@
 package it.attendance100.mybicocca.di
 
+import it.attendance100.mybicocca.data.repository.MensaPickupPointRepositoryImpl
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import it.attendance100.mybicocca.data.local.mensa.BundledMensaEligibilityProvider
 import it.attendance100.mybicocca.data.repository.AccountRepositoryImpl
 import it.attendance100.mybicocca.data.repository.AppLockRepositoryImpl
 import it.attendance100.mybicocca.data.repository.AppearanceSettingsRepositoryImpl
@@ -26,8 +28,13 @@ import it.attendance100.mybicocca.data.repository.EnrollmentRepositoryImpl
 import it.attendance100.mybicocca.data.repository.ExamRepositoryImpl
 import it.attendance100.mybicocca.data.repository.FileOpenPreferenceRepositoryImpl
 import it.attendance100.mybicocca.data.repository.HapticSettingsRepositoryImpl
+import it.attendance100.mybicocca.data.library.WorkManagerLibraryCrowdingSyncScheduler
+import it.attendance100.mybicocca.data.location.DeviceLocationProvider
+import it.attendance100.mybicocca.data.repository.LibraryCrowdingHistoryRepositoryImpl
 import it.attendance100.mybicocca.data.repository.LibraryRepositoryImpl
 import it.attendance100.mybicocca.data.repository.MapRepositoryImpl
+import it.attendance100.mybicocca.data.repository.MensaAllergenPreferencesRepositoryImpl
+import it.attendance100.mybicocca.data.repository.MensaRepositoryImpl
 import it.attendance100.mybicocca.data.repository.PdfViewerSettingsRepositoryImpl
 import it.attendance100.mybicocca.data.repository.PrivacySettingsRepositoryImpl
 import it.attendance100.mybicocca.data.repository.QuestionnaireRepositoryImpl
@@ -60,8 +67,19 @@ import it.attendance100.mybicocca.domain.repository.EnrollmentRepository
 import it.attendance100.mybicocca.domain.repository.ExamRepository
 import it.attendance100.mybicocca.domain.repository.FileOpenPreferenceRepository
 import it.attendance100.mybicocca.domain.repository.HapticSettingsRepository
+import it.attendance100.mybicocca.domain.repository.LastKnownLocationSource
+import it.attendance100.mybicocca.domain.repository.LibraryCrowdingHistoryRepository
+import it.attendance100.mybicocca.domain.repository.LibraryCrowdingSyncScheduler
 import it.attendance100.mybicocca.domain.repository.LibraryRepository
 import it.attendance100.mybicocca.domain.repository.MapRepository
+import it.attendance100.mybicocca.data.repository.MensaFavouritesRepositoryImpl
+import it.attendance100.mybicocca.domain.repository.MensaAllergenPreferencesRepository
+import it.attendance100.mybicocca.domain.repository.MensaFavouritesRepository
+import it.attendance100.mybicocca.domain.repository.MensaPickupPointRepository
+import it.attendance100.mybicocca.domain.repository.MensaEligibilityProvider
+import it.attendance100.mybicocca.domain.repository.MensaRepository
+import it.attendance100.mybicocca.domain.repository.MensaSignUpRepository
+import it.attendance100.mybicocca.data.repository.MensaSignUpRepositoryImpl
 import it.attendance100.mybicocca.domain.repository.PdfViewerSettingsRepository
 import it.attendance100.mybicocca.domain.repository.PrivacySettingsRepository
 import it.attendance100.mybicocca.domain.repository.QuestionnaireRepository
@@ -182,6 +200,48 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindLibraryRepository(impl: LibraryRepositoryImpl): LibraryRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindLibraryCrowdingHistoryRepository(
+        impl: LibraryCrowdingHistoryRepositoryImpl,
+    ): LibraryCrowdingHistoryRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindLibraryCrowdingSyncScheduler(
+        impl: WorkManagerLibraryCrowdingSyncScheduler,
+    ): LibraryCrowdingSyncScheduler
+
+    @Binds
+    @Singleton
+    abstract fun bindLastKnownLocationSource(
+        impl: DeviceLocationProvider,
+    ): LastKnownLocationSource
+
+    @Binds
+    @Singleton
+    abstract fun bindMensaAllergenPreferencesRepository(impl: MensaAllergenPreferencesRepositoryImpl): MensaAllergenPreferencesRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindMensaFavouritesRepository(impl: MensaFavouritesRepositoryImpl): MensaFavouritesRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindMensaPickupPointRepository(impl: MensaPickupPointRepositoryImpl): MensaPickupPointRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindMensaEligibilityProvider(impl: BundledMensaEligibilityProvider): MensaEligibilityProvider
+
+    // One per sign-up: each instance holds that sign-up's session.
+    @Binds
+    abstract fun bindMensaSignUpRepository(impl: MensaSignUpRepositoryImpl): MensaSignUpRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindMensaRepository(impl: MensaRepositoryImpl): MensaRepository
 
     @Binds
     @Singleton

@@ -78,11 +78,7 @@ components:
     CompassCustomLettersData:
       type: object
       properties:
-        customLetters:
-          {
-            type: array,
-            items: { $ref: "#/components/schemas/CompassCustomLetter" },
-          }
+        customLetters: { type: array, items: { $ref: "#/components/schemas/CompassCustomLetter" } }
 
     CompassIdRef:
       type: object
@@ -176,19 +172,14 @@ components:
       properties:
         Enabled: { type: boolean, x-mb-name: enabled }
         Image: { $ref: "#/components/schemas/CompassImage", x-mb-name: image }
-        CaloricIcons:
-          {
-            $ref: "#/components/schemas/CompassFeatureCard",
-            x-mb-name: caloricIcons,
-          }
+        CaloricIcons: { $ref: "#/components/schemas/CompassFeatureCard", x-mb-name: caloricIcons }
         Days: { $ref: "#/components/schemas/CompassDaysRange", x-mb-name: days }
 
     CompassWalletConfig:
       type: object
       properties:
         RechargeEndpoint: { type: string, x-mb-name: rechargeEndpoint }
-        MealVouchers:
-          { type: array, x-mb-name: mealVouchers, items: { type: object } }
+        MealVouchers: { type: array, x-mb-name: mealVouchers, items: { type: object } }
 
     CompassPrivacyConfig:
       type: object
@@ -211,10 +202,8 @@ components:
       type: object
       properties:
         Enabled: { type: boolean, x-mb-name: enabled }
-        OpenInNewBrowserWindow:
-          { type: boolean, x-mb-name: openInNewBrowserWindow }
-        Webview:
-          { $ref: "#/components/schemas/CompassWebviewRef", x-mb-name: webview }
+        OpenInNewBrowserWindow: { type: boolean, x-mb-name: openInNewBrowserWindow }
+        Webview: { $ref: "#/components/schemas/CompassWebviewRef", x-mb-name: webview }
         Image: { $ref: "#/components/schemas/CompassImage", x-mb-name: image }
 
     CompassAccountConfig:
@@ -227,10 +216,8 @@ components:
       properties:
         Text: { type: string, nullable: true, x-mb-name: text }
         Enabled: { type: boolean, x-mb-name: enabled }
-        OpenInNewBrowserWindow:
-          { type: boolean, x-mb-name: openInNewBrowserWindow }
-        Webview:
-          { $ref: "#/components/schemas/CompassWebviewRef", x-mb-name: webview }
+        OpenInNewBrowserWindow: { type: boolean, x-mb-name: openInNewBrowserWindow }
+        Webview: { $ref: "#/components/schemas/CompassWebviewRef", x-mb-name: webview }
         Image: { $ref: "#/components/schemas/CompassImage", x-mb-name: image }
 
     CompassCustomModulesConfig:
@@ -241,105 +228,31 @@ components:
     CompassMyLunchConfig:
       type: object
       properties:
-        LikingService:
-          {
-            $ref: "#/components/schemas/CompassFeatureCard",
-            x-mb-name: likingService,
-          }
-        CustomerService:
-          {
-            $ref: "#/components/schemas/CompassFeatureCard",
-            x-mb-name: customerService,
-          }
-        ReservationService:
-          {
-            $ref: "#/components/schemas/CompassFeatureCard",
-            x-mb-name: reservationService,
-          }
-        SeatReservationService:
-          {
-            $ref: "#/components/schemas/CompassFeatureCard",
-            x-mb-name: seatReservationService,
-          }
-        SmartFridge:
-          {
-            $ref: "#/components/schemas/CompassFeatureCard",
-            x-mb-name: smartFridge,
-          }
-        TurnoutSensors:
-          {
-            $ref: "#/components/schemas/CompassTurnoutSensorsConfig",
-            x-mb-name: turnoutSensors,
-          }
-        SecreterialServices:
-          {
-            $ref: "#/components/schemas/CompassFeatureCard",
-            x-mb-name: secretarialServices,
-          }
-        MenuService:
-          {
-            $ref: "#/components/schemas/CompassMenuServiceConfig",
-            x-mb-name: menuService,
-          }
-        Wallet:
-          {
-            $ref: "#/components/schemas/CompassWalletConfig",
-            x-mb-name: wallet,
-          }
-        Privacy:
-          {
-            $ref: "#/components/schemas/CompassPrivacyConfig",
-            x-mb-name: privacy,
-          }
-        Settings:
-          {
-            $ref: "#/components/schemas/CompassImageContainer",
-            x-mb-name: settings,
-          }
-        FaultReporting:
-          {
-            $ref: "#/components/schemas/CompassFeatureCard",
-            x-mb-name: faultReporting,
-          }
-        SupportRequests:
-          {
-            $ref: "#/components/schemas/CompassSupportRequestsConfig",
-            x-mb-name: supportRequests,
-          }
-        FoodDiary:
-          {
-            $ref: "#/components/schemas/CompassFeatureCard",
-            x-mb-name: foodDiary,
-          }
+        LikingService: { $ref: "#/components/schemas/CompassFeatureCard", x-mb-name: likingService }
+        CustomerService: { $ref: "#/components/schemas/CompassFeatureCard", x-mb-name: customerService }
+        ReservationService: { $ref: "#/components/schemas/CompassFeatureCard", x-mb-name: reservationService }
+        SeatReservationService: { $ref: "#/components/schemas/CompassFeatureCard", x-mb-name: seatReservationService }
+        SmartFridge: { $ref: "#/components/schemas/CompassFeatureCard", x-mb-name: smartFridge }
+        TurnoutSensors: { $ref: "#/components/schemas/CompassTurnoutSensorsConfig", x-mb-name: turnoutSensors }
+        SecreterialServices: { $ref: "#/components/schemas/CompassFeatureCard", x-mb-name: secretarialServices }
+        MenuService: { $ref: "#/components/schemas/CompassMenuServiceConfig", x-mb-name: menuService }
+        Wallet: { $ref: "#/components/schemas/CompassWalletConfig", x-mb-name: wallet }
+        Privacy: { $ref: "#/components/schemas/CompassPrivacyConfig", x-mb-name: privacy }
+        Settings: { $ref: "#/components/schemas/CompassImageContainer", x-mb-name: settings }
+        FaultReporting: { $ref: "#/components/schemas/CompassFeatureCard", x-mb-name: faultReporting }
+        SupportRequests: { $ref: "#/components/schemas/CompassSupportRequestsConfig", x-mb-name: supportRequests }
+        FoodDiary: { $ref: "#/components/schemas/CompassFeatureCard", x-mb-name: foodDiary }
         account: { $ref: "#/components/schemas/CompassAccountConfig" }
         cfp: { $ref: "#/components/schemas/CompassEnabledFlag" }
-        ExtraButtons:
-          {
-            type: array,
-            x-mb-name: extraButtons,
-            items: { $ref: "#/components/schemas/CompassExtraButton" },
-          }
-        CustomModules:
-          {
-            $ref: "#/components/schemas/CompassCustomModulesConfig",
-            x-mb-name: customModules,
-          }
+        ExtraButtons: { type: array, x-mb-name: extraButtons, items: { $ref: "#/components/schemas/CompassExtraButton" } }
+        CustomModules: { $ref: "#/components/schemas/CompassCustomModulesConfig", x-mb-name: customModules }
 
     CompassCanteen:
       type: object
       properties:
-        Wallet:
-          {
-            $ref: "#/components/schemas/CompassCanteenWalletFlags",
-            x-mb-name: wallet,
-          }
-        CanHandleMealVouchers:
-          { type: boolean, x-mb-name: canHandleMealVouchers }
-        MyLunch:
-          {
-            $ref: "#/components/schemas/CompassMyLunchConfig",
-            x-mb-name: myLunch,
-          }
+        Wallet: { $ref: "#/components/schemas/CompassCanteenWalletFlags", x-mb-name: wallet }
+        CanHandleMealVouchers: { type: boolean, x-mb-name: canHandleMealVouchers }
+        MyLunch: { $ref: "#/components/schemas/CompassMyLunchConfig", x-mb-name: myLunch }
 
     CompassContract:
       type: object
@@ -349,31 +262,22 @@ components:
         Name: { type: string, x-mb-name: name }
         Code: { type: string, x-mb-name: code }
         FullName: { type: string, x-mb-name: fullName }
-        Type:
-          { $ref: "#/components/schemas/CompassContractType", x-mb-name: type }
-        Supplier:
-          { $ref: "#/components/schemas/CompassNamedLogo", x-mb-name: supplier }
+        Type: { $ref: "#/components/schemas/CompassContractType", x-mb-name: type }
+        Supplier: { $ref: "#/components/schemas/CompassNamedLogo", x-mb-name: supplier }
         Client: { type: object, x-mb-name: client }
-        Customer:
-          { $ref: "#/components/schemas/CompassNamedLogo", x-mb-name: customer }
+        Customer: { $ref: "#/components/schemas/CompassNamedLogo", x-mb-name: customer }
         pricing: { $ref: "#/components/schemas/CompassContractPricing" }
         cfp: { $ref: "#/components/schemas/CompassEnabledFlag" }
         totem: { $ref: "#/components/schemas/CompassTotemConfig" }
         languages: { $ref: "#/components/schemas/CompassLanguagesConfig" }
-        Absence:
-          {
-            $ref: "#/components/schemas/CompassEnabledFlag",
-            x-mb-name: absence,
-          }
-        Canteen:
-          { $ref: "#/components/schemas/CompassCanteen", x-mb-name: canteen }
+        Absence: { $ref: "#/components/schemas/CompassEnabledFlag", x-mb-name: absence }
+        Canteen: { $ref: "#/components/schemas/CompassCanteen", x-mb-name: canteen }
 
     CompassContractFrontendData:
       type: object
       required: [Contract]
       properties:
-        Contract:
-          { $ref: "#/components/schemas/CompassContract", x-mb-name: contract }
+        Contract: { $ref: "#/components/schemas/CompassContract", x-mb-name: contract }
 
     CompassAllergenGroup:
       type: object
@@ -422,21 +326,15 @@ components:
         Description: { type: string, x-mb-name: description }
         Visible: { type: boolean, x-mb-name: visible }
         Active: { type: boolean, x-mb-name: active }
-        MealTypes:
-          { type: array, x-mb-name: mealTypes, items: { type: integer } }
+        MealTypes: { type: array, x-mb-name: mealTypes, items: { type: integer } }
         Order: { type: integer, x-mb-name: order }
         Text1: { type: string, x-mb-name: text1 }
         Text2: { type: string, x-mb-name: text2 }
         Weeks: { type: integer, x-mb-name: weeks }
         CateringType: { type: string, x-mb-name: cateringType }
-        CateringTypeDescription:
-          { type: string, x-mb-name: cateringTypeDescription }
+        CateringTypeDescription: { type: string, x-mb-name: cateringTypeDescription }
         Color: { type: string, x-mb-name: color }
-        extendedMealTypes:
-          {
-            type: array,
-            items: { $ref: "#/components/schemas/CompassMealTypeSummary" },
-          }
+        extendedMealTypes: { type: array, items: { $ref: "#/components/schemas/CompassMealTypeSummary" } }
         activeDays: { type: array, items: { type: string } }
         choices: { type: array, items: { type: object } }
 
@@ -458,11 +356,7 @@ components:
     CompassCaloricLabelsData:
       type: object
       properties:
-        caloricLabels:
-          {
-            type: array,
-            items: { $ref: "#/components/schemas/CompassCaloricLabel" },
-          }
+        caloricLabels: { type: array, items: { $ref: "#/components/schemas/CompassCaloricLabel" } }
 
     CompassMenuDish:
       type: object
@@ -470,56 +364,30 @@ components:
       properties:
         ID: { type: integer, x-mb-name: id }
         Menu: { $ref: "#/components/schemas/CompassIdRef", x-mb-name: menu }
-        MealType:
-          { $ref: "#/components/schemas/CompassIdName", x-mb-name: mealType }
-        DishType:
-          { $ref: "#/components/schemas/CompassIdName", x-mb-name: dishType }
+        MealType: { $ref: "#/components/schemas/CompassIdName", x-mb-name: mealType }
+        DishType: { $ref: "#/components/schemas/CompassIdName", x-mb-name: dishType }
         Name: { type: string, x-mb-name: name }
         ShortName: { type: string, x-mb-name: shortName }
         Image: { $ref: "#/components/schemas/CompassImage", x-mb-name: image }
         UserAllergens: { type: boolean, x-mb-name: userAllergens }
-        MajorAllergens:
-          {
-            type: array,
-            x-mb-name: majorAllergens,
-            items: { $ref: "#/components/schemas/CompassAllergen" },
-          }
-        TraceAllergens:
-          {
-            type: array,
-            x-mb-name: traceAllergens,
-            items: { $ref: "#/components/schemas/CompassAllergen" },
-          }
+        MajorAllergens: { type: array, x-mb-name: majorAllergens, items: { $ref: "#/components/schemas/CompassAllergen" } }
+        TraceAllergens: { type: array, x-mb-name: traceAllergens, items: { $ref: "#/components/schemas/CompassAllergen" } }
         FixedAlternative: { type: boolean, x-mb-name: fixedAlternative }
         Color: { type: string, x-mb-name: color }
         qty: { type: integer }
-        CaloricIcon:
-          {
-            $ref: "#/components/schemas/CompassCaloricLabel",
-            x-mb-name: caloricIcon,
-          }
-        customLetters:
-          {
-            type: array,
-            items: { $ref: "#/components/schemas/CompassCustomLetter" },
-          }
+        CaloricIcon: { $ref: "#/components/schemas/CompassCaloricLabel", x-mb-name: caloricIcon }
+        customLetters: { type: array, items: { $ref: "#/components/schemas/CompassCustomLetter" } }
 
     CompassDayDishType:
       type: object
       required: [ID, Name]
       properties:
         ID: { type: integer, x-mb-name: id }
-        MealType:
-          { $ref: "#/components/schemas/CompassIdName", x-mb-name: mealType }
+        MealType: { $ref: "#/components/schemas/CompassIdName", x-mb-name: mealType }
         Name: { type: string, x-mb-name: name }
         Code: { type: string, x-mb-name: code }
         Order: { type: integer, x-mb-name: order }
-        Dishes:
-          {
-            type: array,
-            x-mb-name: dishes,
-            items: { $ref: "#/components/schemas/CompassMenuDish" },
-          }
+        Dishes: { type: array, x-mb-name: dishes, items: { $ref: "#/components/schemas/CompassMenuDish" } }
 
     CompassDayMealType:
       type: object
@@ -528,12 +396,7 @@ components:
         ID: { type: integer, x-mb-name: id }
         Name: { type: string, x-mb-name: name }
         Order: { type: integer, x-mb-name: order }
-        DishTypes:
-          {
-            type: array,
-            x-mb-name: dishTypes,
-            items: { $ref: "#/components/schemas/CompassDayDishType" },
-          }
+        DishTypes: { type: array, x-mb-name: dishTypes, items: { $ref: "#/components/schemas/CompassDayDishType" } }
 
     CompassDayMenu:
       type: object
@@ -545,12 +408,7 @@ components:
         Name: { type: string, x-mb-name: name }
         Active: { type: boolean, x-mb-name: active }
         WeekNumber: { type: integer, x-mb-name: weekNumber }
-        MealTypes:
-          {
-            type: array,
-            x-mb-name: mealTypes,
-            items: { $ref: "#/components/schemas/CompassDayMealType" },
-          }
+        MealTypes: { type: array, x-mb-name: mealTypes, items: { $ref: "#/components/schemas/CompassDayMealType" } }
 
     CompassMenuDishesData:
       type: object
@@ -591,12 +449,7 @@ components:
       type: object
       properties:
         Source: { type: string, x-mb-name: source }
-        Data:
-          {
-            type: array,
-            x-mb-name: data,
-            items: { $ref: "#/components/schemas/CompassNutritionalValueRow" },
-          }
+        Data: { type: array, x-mb-name: data, items: { $ref: "#/components/schemas/CompassNutritionalValueRow" } }
 
     CompassNutritionalDeclarationItem:
       type: object
@@ -611,15 +464,7 @@ components:
       type: object
       properties:
         Source: { type: string, x-mb-name: source }
-        Data:
-          {
-            type: array,
-            x-mb-name: data,
-            items:
-              {
-                $ref: "#/components/schemas/CompassNutritionalDeclarationItem",
-              },
-          }
+        Data: { type: array, x-mb-name: data, items: { $ref: "#/components/schemas/CompassNutritionalDeclarationItem" } }
 
     CompassDishDetail:
       type: object
@@ -630,42 +475,14 @@ components:
         RestaurateurId: { type: integer, x-mb-name: restaurateurId }
         Description: { type: string, x-mb-name: description }
         Image: { $ref: "#/components/schemas/CompassImage", x-mb-name: image }
-        Ingredients:
-          {
-            type: array,
-            x-mb-name: ingredients,
-            items: { $ref: "#/components/schemas/CompassIngredient" },
-          }
+        Ingredients: { type: array, x-mb-name: ingredients, items: { $ref: "#/components/schemas/CompassIngredient" } }
         NetQuantityRaw: { type: number, x-mb-name: netQuantityRaw }
-        MajorAllergens:
-          {
-            type: array,
-            x-mb-name: majorAllergens,
-            items: { $ref: "#/components/schemas/CompassAllergen" },
-          }
-        TraceAllergens:
-          {
-            type: array,
-            x-mb-name: traceAllergens,
-            items: { $ref: "#/components/schemas/CompassAllergen" },
-          }
-        DisplayNutritionalValues:
-          { type: boolean, x-mb-name: displayNutritionalValues }
-        NutritionalValues:
-          {
-            $ref: "#/components/schemas/CompassNutritionalValues",
-            x-mb-name: nutritionalValues,
-          }
-        NutritionalDeclaration:
-          {
-            $ref: "#/components/schemas/CompassNutritionalDeclaration",
-            x-mb-name: nutritionalDeclaration,
-          }
-        customLetters:
-          {
-            type: array,
-            items: { $ref: "#/components/schemas/CompassCustomLetter" },
-          }
+        MajorAllergens: { type: array, x-mb-name: majorAllergens, items: { $ref: "#/components/schemas/CompassAllergen" } }
+        TraceAllergens: { type: array, x-mb-name: traceAllergens, items: { $ref: "#/components/schemas/CompassAllergen" } }
+        DisplayNutritionalValues: { type: boolean, x-mb-name: displayNutritionalValues }
+        NutritionalValues: { $ref: "#/components/schemas/CompassNutritionalValues", x-mb-name: nutritionalValues }
+        NutritionalDeclaration: { $ref: "#/components/schemas/CompassNutritionalDeclaration", x-mb-name: nutritionalDeclaration }
+        customLetters: { type: array, items: { $ref: "#/components/schemas/CompassCustomLetter" } }
 
     CompassDishType:
       type: object
@@ -679,12 +496,7 @@ components:
     CompassDishTypesData:
       type: object
       properties:
-        DishTypes:
-          {
-            type: array,
-            x-mb-name: dishTypes,
-            items: { $ref: "#/components/schemas/CompassDishType" },
-          }
+        DishTypes: { type: array, x-mb-name: dishTypes, items: { $ref: "#/components/schemas/CompassDishType" } }
 
     CompassDishColor:
       type: object
@@ -697,17 +509,12 @@ components:
     CompassDishColorsData:
       type: object
       properties:
-        colors:
-          {
-            type: array,
-            items: { $ref: "#/components/schemas/CompassDishColor" },
-          }
+        colors: { type: array, items: { $ref: "#/components/schemas/CompassDishColor" } }
 
     CompassAuthStatusData:
       type: object
       properties:
-        Authenticated:
-          { type: object, nullable: true, x-mb-name: authenticated }
+        Authenticated: { type: object, nullable: true, x-mb-name: authenticated }
         RedirectTo: { type: string, nullable: true, x-mb-name: redirectTo }
 
     CompassBasicLoginData:
@@ -721,11 +528,9 @@ components:
       type: object
       properties:
         status: { type: string }
-        token_expiration:
-          { type: string, nullable: true, x-mb-name: tokenExpiration }
+        token_expiration: { type: string, nullable: true, x-mb-name: tokenExpiration }
         messaggio: { type: string, nullable: true }
-        X-Server-Execution-Time:
-          { type: number, nullable: true, x-mb-name: executionTime }
+        X-Server-Execution-Time: { type: number, nullable: true, x-mb-name: executionTime }
 
     CompassResidenceAddress:
       type: object
@@ -745,11 +550,7 @@ components:
     CompassUserMyLunchInfo:
       type: object
       properties:
-        Identifier:
-          {
-            $ref: "#/components/schemas/CompassIdentifierConfig",
-            x-mb-name: identifier,
-          }
+        Identifier: { $ref: "#/components/schemas/CompassIdentifierConfig", x-mb-name: identifier }
 
     CompassUserWalletBalance:
       type: object
@@ -759,16 +560,8 @@ components:
     CompassUserCanteenInfo:
       type: object
       properties:
-        Wallet:
-          {
-            $ref: "#/components/schemas/CompassUserWalletBalance",
-            x-mb-name: wallet,
-          }
-        MyLunch:
-          {
-            $ref: "#/components/schemas/CompassUserMyLunchInfo",
-            x-mb-name: myLunch,
-          }
+        Wallet: { $ref: "#/components/schemas/CompassUserWalletBalance", x-mb-name: wallet }
+        MyLunch: { $ref: "#/components/schemas/CompassUserMyLunchInfo", x-mb-name: myLunch }
 
     CompassUserProfile:
       type: object
@@ -784,22 +577,14 @@ components:
         BirthPlace: { type: string, x-mb-name: birthPlace }
         BirthProvince: { type: string, x-mb-name: birthProvince }
         BirthProvinceId: { type: string, x-mb-name: birthProvinceId }
-        ResidenceAddress:
-          {
-            $ref: "#/components/schemas/CompassResidenceAddress",
-            x-mb-name: residenceAddress,
-          }
+        ResidenceAddress: { $ref: "#/components/schemas/CompassResidenceAddress", x-mb-name: residenceAddress }
         FiscalCode: { type: string, x-mb-name: fiscalCode }
         Barcode: { type: string, x-mb-name: barcode }
         BadgeCode: { type: string, x-mb-name: badgeCode }
         MatrixCode: { type: string, x-mb-name: matrixCode }
         accessLevel: { type: integer }
         permissions: { type: array, items: { type: object } }
-        Canteen:
-          {
-            $ref: "#/components/schemas/CompassUserCanteenInfo",
-            x-mb-name: canteen,
-          }
+        Canteen: { $ref: "#/components/schemas/CompassUserCanteenInfo", x-mb-name: canteen }
 
     CompassHomeWallet:
       type: object
@@ -855,30 +640,19 @@ components:
       properties:
         ID: { type: integer, x-mb-name: id }
         Name: { type: string, x-mb-name: name }
-        Locations:
-          {
-            type: array,
-            x-mb-name: locations,
-            items: { $ref: "#/components/schemas/CompassIdName" },
-          }
+        Locations: { type: array, x-mb-name: locations, items: { $ref: "#/components/schemas/CompassIdName" } }
 
     CompassLocationDelivery:
       type: object
       properties:
         Enabled: { type: boolean, x-mb-name: enabled }
-        Groups:
-          {
-            type: array,
-            x-mb-name: groups,
-            items: { $ref: "#/components/schemas/CompassLocationGroup" },
-          }
+        Groups: { type: array, x-mb-name: groups, items: { $ref: "#/components/schemas/CompassLocationGroup" } }
 
     CompassAddressDelivery:
       type: object
       properties:
         Enabled: { type: boolean, x-mb-name: enabled }
-        UserAddresses:
-          { type: array, x-mb-name: userAddresses, items: { type: object } }
+        UserAddresses: { type: array, x-mb-name: userAddresses, items: { type: object } }
 
     CompassTakeawayTurnStats:
       type: object
@@ -895,23 +669,14 @@ components:
         Name: { type: string, x-mb-name: name }
         Bookable: { type: boolean, x-mb-name: bookable }
         Color: { type: string, x-mb-name: color }
-        Stats:
-          {
-            $ref: "#/components/schemas/CompassTakeawayTurnStats",
-            x-mb-name: stats,
-          }
+        Stats: { $ref: "#/components/schemas/CompassTakeawayTurnStats", x-mb-name: stats }
 
     CompassTakeawayTurnGroup:
       type: object
       required: [ID]
       properties:
         ID: { type: integer, x-mb-name: id }
-        Data:
-          {
-            type: array,
-            x-mb-name: data,
-            items: { $ref: "#/components/schemas/CompassTakeawayTimeSlot" },
-          }
+        Data: { type: array, x-mb-name: data, items: { $ref: "#/components/schemas/CompassTakeawayTimeSlot" } }
 
     CompassTakeawayMealType:
       type: object
@@ -919,12 +684,7 @@ components:
       properties:
         ID: { type: integer, x-mb-name: id }
         Name: { type: string, x-mb-name: name }
-        Turns:
-          {
-            type: array,
-            x-mb-name: turns,
-            items: { $ref: "#/components/schemas/CompassTakeawayTurnGroup" },
-          }
+        Turns: { type: array, x-mb-name: turns, items: { $ref: "#/components/schemas/CompassTakeawayTurnGroup" } }
 
     CompassTakeawayService:
       type: object
@@ -935,32 +695,12 @@ components:
         Mode: { type: string, x-mb-name: mode }
         Menu: { $ref: "#/components/schemas/CompassIdName", x-mb-name: menu }
         ageRange: { $ref: "#/components/schemas/CompassLowercaseIdName" }
-        UserRequests:
-          {
-            $ref: "#/components/schemas/CompassEnabledFlag",
-            x-mb-name: userRequests,
-          }
-        Payments:
-          {
-            $ref: "#/components/schemas/CompassTakeawayPayments",
-            x-mb-name: payments,
-          }
-        Texts:
-          {
-            $ref: "#/components/schemas/CompassTakeawayTexts",
-            x-mb-name: texts,
-          }
+        UserRequests: { $ref: "#/components/schemas/CompassEnabledFlag", x-mb-name: userRequests }
+        Payments: { $ref: "#/components/schemas/CompassTakeawayPayments", x-mb-name: payments }
+        Texts: { $ref: "#/components/schemas/CompassTakeawayTexts", x-mb-name: texts }
         MaximumDaysAfter: { type: integer, x-mb-name: maximumDaysAfter }
-        LocationDelivery:
-          {
-            $ref: "#/components/schemas/CompassLocationDelivery",
-            x-mb-name: locationDelivery,
-          }
-        AddressDelivery:
-          {
-            $ref: "#/components/schemas/CompassAddressDelivery",
-            x-mb-name: addressDelivery,
-          }
+        LocationDelivery: { $ref: "#/components/schemas/CompassLocationDelivery", x-mb-name: locationDelivery }
+        AddressDelivery: { $ref: "#/components/schemas/CompassAddressDelivery", x-mb-name: addressDelivery }
         MealTypes:
           type: object
           x-mb-name: mealTypes
@@ -974,12 +714,7 @@ components:
     CompassTakeawayServicesData:
       type: object
       properties:
-        Services:
-          {
-            type: array,
-            x-mb-name: services,
-            items: { $ref: "#/components/schemas/CompassTakeawayService" },
-          }
+        Services: { type: array, x-mb-name: services, items: { $ref: "#/components/schemas/CompassTakeawayService" } }
 
     CompassAccountDeletable:
       type: object
@@ -1017,12 +752,10 @@ components:
       type: object
       properties:
         status: { type: string }
-        codice_prenotazione:
-          { type: string, nullable: true, x-mb-name: reservationCode }
+        codice_prenotazione: { type: string, nullable: true, x-mb-name: reservationCode }
         reservationId: { type: integer, nullable: true }
         messaggio: { type: string, nullable: true }
-        X-Server-Execution-Time:
-          { type: number, nullable: true, x-mb-name: executionTime }
+        X-Server-Execution-Time: { type: number, nullable: true, x-mb-name: executionTime }
 
     CompassCfpCalculatedData:
       type: object
@@ -1060,12 +793,7 @@ components:
       type: object
       properties:
         caloricNeed: { $ref: "#/components/schemas/CompassMeasuredValue" }
-        mealTypes:
-          {
-            type: array,
-            items:
-              { $ref: "#/components/schemas/CompassFoodDiaryMealTypeBalance" },
-          }
+        mealTypes: { type: array, items: { $ref: "#/components/schemas/CompassFoodDiaryMealTypeBalance" } }
 
     CompassReservationServiceInfo:
       type: object
@@ -1137,42 +865,17 @@ components:
         CreatedAt: { type: string, x-mb-name: createdAt }
         DeliveryAddress: { type: string, x-mb-name: deliveryAddress }
         Menu: { $ref: "#/components/schemas/CompassIdName", x-mb-name: menu }
-        MealType:
-          { $ref: "#/components/schemas/CompassIdName", x-mb-name: mealType }
-        Service:
-          {
-            $ref: "#/components/schemas/CompassReservationServiceInfo",
-            x-mb-name: service,
-          }
-        Status:
-          {
-            $ref: "#/components/schemas/CompassReservationStatus",
-            x-mb-name: status,
-          }
-        Dishes:
-          {
-            type: array,
-            x-mb-name: dishes,
-            items: { $ref: "#/components/schemas/CompassMenuDish" },
-          }
-        Attachments:
-          {
-            type: array,
-            x-mb-name: attachments,
-            items:
-              { $ref: "#/components/schemas/CompassReservationAttachment" },
-          }
+        MealType: { $ref: "#/components/schemas/CompassIdName", x-mb-name: mealType }
+        Service: { $ref: "#/components/schemas/CompassReservationServiceInfo", x-mb-name: service }
+        Status: { $ref: "#/components/schemas/CompassReservationStatus", x-mb-name: status }
+        Dishes: { type: array, x-mb-name: dishes, items: { $ref: "#/components/schemas/CompassMenuDish" } }
+        Attachments: { type: array, x-mb-name: attachments, items: { $ref: "#/components/schemas/CompassReservationAttachment" } }
         cfp: { $ref: "#/components/schemas/CompassCfpSummary" }
 
     CompassTakeawayHistoryData:
       type: object
       properties:
-        Reservations:
-          {
-            type: array,
-            x-mb-name: reservations,
-            items: { $ref: "#/components/schemas/CompassTakeawayReservation" },
-          }
+        Reservations: { type: array, x-mb-name: reservations, items: { $ref: "#/components/schemas/CompassTakeawayReservation" } }
 
     CompassWalletBalanceData:
       type: object
@@ -1180,8 +883,7 @@ components:
         status: { type: string }
         saldo: { type: number }
         messaggio: { type: string, nullable: true }
-        X-Server-Execution-Time:
-          { type: number, nullable: true, x-mb-name: executionTime }
+        X-Server-Execution-Time: { type: number, nullable: true, x-mb-name: executionTime }
 
     CompassWalletMovement:
       type: object
@@ -1195,11 +897,7 @@ components:
       type: object
       properties:
         isDsu: { type: boolean }
-        movements:
-          {
-            type: array,
-            items: { $ref: "#/components/schemas/CompassWalletMovement" },
-          }
+        movements: { type: array, items: { $ref: "#/components/schemas/CompassWalletMovement" } }
         Payments: { type: array, x-mb-name: payments, items: { type: object } }
 
     CompassCashierTransaction:
@@ -1214,11 +912,7 @@ components:
     CompassCashierHistoryData:
       type: object
       properties:
-        operations:
-          {
-            type: array,
-            items: { $ref: "#/components/schemas/CompassCashierTransaction" },
-          }
+        operations: { type: array, items: { $ref: "#/components/schemas/CompassCashierTransaction" } }
 
     CompassFormattedAddress:
       type: object
@@ -1239,31 +933,16 @@ components:
     CompassProvincesData:
       type: object
       properties:
-        Provinces:
-          {
-            type: array,
-            x-mb-name: provinces,
-            items: { $ref: "#/components/schemas/CompassProvince" },
-          }
+        Provinces: { type: array, x-mb-name: provinces, items: { $ref: "#/components/schemas/CompassProvince" } }
 
     CompassDeliveryAddress:
       type: object
       required: [ID]
       properties:
-        ID:
-          {
-            type: integer,
-            x-mb-name: id,
-            description: "Returned as integer on list/update/setDefault and as string on create.",
-          }
+        ID: { type: integer, x-mb-name: id, description: "Returned as integer on list/update/setDefault and as string on create." }
         Name: { type: string, x-mb-name: name }
-        Address:
-          {
-            $ref: "#/components/schemas/CompassFormattedAddress",
-            x-mb-name: address,
-          }
-        Province:
-          { $ref: "#/components/schemas/CompassProvince", x-mb-name: province }
+        Address: { $ref: "#/components/schemas/CompassFormattedAddress", x-mb-name: address }
+        Province: { $ref: "#/components/schemas/CompassProvince", x-mb-name: province }
         User: { $ref: "#/components/schemas/CompassIdName", x-mb-name: user }
         Phone: { type: string, x-mb-name: phone }
         Default: { type: boolean, x-mb-name: isDefault }
@@ -1280,11 +959,7 @@ components:
       type: object
       required: [DeliveryAddress]
       properties:
-        DeliveryAddress:
-          {
-            $ref: "#/components/schemas/CompassDeliveryAddress",
-            x-mb-name: deliveryAddress,
-          }
+        DeliveryAddress: { $ref: "#/components/schemas/CompassDeliveryAddress", x-mb-name: deliveryAddress }
 
     CompassDeliveryAddressDeleteData:
       type: object
@@ -1309,8 +984,7 @@ paths:
           description: OK
           content:
             application/json:
-              schema:
-                { $ref: "#/components/schemas/CompassContractFrontendData" }
+              schema: { $ref: "#/components/schemas/CompassContractFrontendData" }
 
   /api/public/v1/allergens/get/required:
     get:
@@ -1504,8 +1178,7 @@ paths:
           description: OK
           content:
             application/json:
-              schema:
-                { $ref: "#/components/schemas/CompassValidateTokenResponse" }
+              schema: { $ref: "#/components/schemas/CompassValidateTokenResponse" }
 
   /api/auth/v1/common/user:
     get:
@@ -1650,8 +1323,7 @@ paths:
           description: OK
           content:
             application/json:
-              schema:
-                { $ref: "#/components/schemas/CompassTakeawayServicesData" }
+              schema: { $ref: "#/components/schemas/CompassTakeawayServicesData" }
 
   /api/public/v1/reservations/takeaway/temporaryCost:
     post:
@@ -1669,11 +1341,7 @@ paths:
               required: [serviceId, dishesQty]
               properties:
                 serviceId: { type: integer }
-                dishesQty:
-                  {
-                    type: string,
-                    description: 'JSON object mapping dish ID to quantity, e.g. {"101015":1}',
-                  }
+                dishesQty: { type: string, description: "JSON object mapping dish ID to quantity, e.g. {\"101015\":1}" }
       x-mb-envelope: [data]
       responses:
         "200":
@@ -1698,11 +1366,7 @@ paths:
               required: [ageRangeId, dishesIds]
               properties:
                 ageRangeId: { type: integer }
-                dishesIds:
-                  {
-                    type: string,
-                    description: 'JSON object mapping dish ID to quantity, e.g. {"101015":1}',
-                  }
+                dishesIds: { type: string, description: "JSON object mapping dish ID to quantity, e.g. {\"101015\":1}" }
       x-mb-envelope: [data]
       responses:
         "200":
@@ -1729,19 +1393,9 @@ paths:
               required: [id_turno, data_servizio, id_menu, elenco_piatti]
               properties:
                 id_turno: { type: integer, x-mb-name: turnId }
-                data_servizio:
-                  {
-                    type: string,
-                    x-mb-name: reservationDate,
-                    description: "Date in yyyy-MM-dd format",
-                  }
+                data_servizio: { type: string, x-mb-name: reservationDate, description: "Date in yyyy-MM-dd format" }
                 id_menu: { type: integer, x-mb-name: menuId }
-                elenco_piatti:
-                  {
-                    type: string,
-                    x-mb-name: dishesQtyJson,
-                    description: "JSON object mapping dish ID to quantity",
-                  }
+                elenco_piatti: { type: string, x-mb-name: dishesQtyJson, description: "JSON object mapping dish ID to quantity" }
                 id_tipo_pasto: { type: integer, x-mb-name: mealTypeId }
                 id_servizio: { type: integer, x-mb-name: serviceId }
                 luogoConsegnaId: { type: integer, x-mb-name: placeId }
@@ -1766,8 +1420,7 @@ paths:
           description: OK
           content:
             application/json:
-              schema:
-                { $ref: "#/components/schemas/CompassTakeawayHistoryData" }
+              schema: { $ref: "#/components/schemas/CompassTakeawayHistoryData" }
 
   /api/public/v1/reservations/takeaway/cancel:
     post:
@@ -1845,8 +1498,7 @@ paths:
           description: OK
           content:
             application/json:
-              schema:
-                { $ref: "#/components/schemas/CompassWalletTransactionsData" }
+              schema: { $ref: "#/components/schemas/CompassWalletTransactionsData" }
 
   /api/public/v1/user/cashier/history:
     get:
@@ -1883,8 +1535,7 @@ paths:
           description: OK
           content:
             application/json:
-              schema:
-                { $ref: "#/components/schemas/CompassDeliveryAddressesData" }
+              schema: { $ref: "#/components/schemas/CompassDeliveryAddressesData" }
 
   /api/public/v1/user/deliveryAddress/create:
     post:
@@ -1914,10 +1565,7 @@ paths:
           description: OK
           content:
             application/json:
-              schema:
-                {
-                  $ref: "#/components/schemas/CompassDeliveryAddressSingleData",
-                }
+              schema: { $ref: "#/components/schemas/CompassDeliveryAddressSingleData" }
 
   /api/public/v1/user/deliveryAddress/update:
     post:
@@ -1932,8 +1580,7 @@ paths:
           application/x-www-form-urlencoded:
             schema:
               type: object
-              required:
-                [id, name, provinceId, address, phone, place, cap, default]
+              required: [id, name, provinceId, address, phone, place, cap, default]
               properties:
                 id: { type: integer }
                 name: { type: string }
@@ -1949,10 +1596,7 @@ paths:
           description: OK
           content:
             application/json:
-              schema:
-                {
-                  $ref: "#/components/schemas/CompassDeliveryAddressSingleData",
-                }
+              schema: { $ref: "#/components/schemas/CompassDeliveryAddressSingleData" }
 
   /api/public/v1/user/deliveryAddress/setDefault:
     post:
@@ -1977,10 +1621,7 @@ paths:
           description: OK
           content:
             application/json:
-              schema:
-                {
-                  $ref: "#/components/schemas/CompassDeliveryAddressSingleData",
-                }
+              schema: { $ref: "#/components/schemas/CompassDeliveryAddressSingleData" }
 
   /api/public/v1/user/deliveryAddress/delete:
     post:
@@ -2004,10 +1645,7 @@ paths:
           description: OK
           content:
             application/json:
-              schema:
-                {
-                  $ref: "#/components/schemas/CompassDeliveryAddressDeleteData",
-                }
+              schema: { $ref: "#/components/schemas/CompassDeliveryAddressDeleteData" }
 
   /api/public/v1/user/foodDiary/userDiary:
     get:
@@ -2036,7 +1674,4 @@ paths:
           description: OK
           content:
             application/json:
-              schema:
-                {
-                  $ref: "#/components/schemas/CompassFoodDiaryMealTypesBalanceData",
-                }
+              schema: { $ref: "#/components/schemas/CompassFoodDiaryMealTypesBalanceData" }
