@@ -12,17 +12,12 @@ export interface CompassSignUpForm {
 	emailCheckKey: string | null;
 }
 
-export type CompassEmailCheck =
-	| { ok: true }
-	| { ok: false; message: string };
+export type CompassEmailCheck = { ok: true } | { ok: false; message: string };
 
 export type CompassSignUpReply =
-	| { kind: 'needs_activation'; email: string }
-	| { kind: 'refused'; reasons: string[] };
+	{ kind: 'needs_activation'; email: string } | { kind: 'refused'; reasons: string[] };
 
-export type CompassActivationReply =
-	| { ok: true }
-	| { ok: false; message: string };
+export type CompassActivationReply = { ok: true } | { ok: false; message: string };
 
 export class CompassSignUpUnavailableError extends Error {
 	override readonly name = 'CompassSignUpUnavailableError';
@@ -56,9 +51,10 @@ function readAttr(tag: string, name: string): string | null {
 }
 
 export function parseSignUpForm(html: string): CompassSignUpForm {
-	const formMatch = /<form\b([^>]*\bclass\s*=\s*["'][^"']*\bregistration_form\b[^"']*["'][^>]*)>([\s\S]*?)<\/form>/i.exec(
-		html
-	);
+	const formMatch =
+		/<form\b([^>]*\bclass\s*=\s*["'][^"']*\bregistration_form\b[^"']*["'][^>]*)>([\s\S]*?)<\/form>/i.exec(
+			html
+		);
 	if (!formMatch) throw new CompassSignUpUnavailableError('No registration form on the page.');
 	const attrs = formMatch[1];
 	const inner = formMatch[2];
@@ -79,7 +75,9 @@ export function parseSignUpForm(html: string): CompassSignUpForm {
 	}
 	const missing = REQUIRED_FIELDS.filter((field) => !names.has(field));
 	if (missing.length) {
-		throw new CompassSignUpUnavailableError(`Registration form missing fields: ${missing.join(', ')}`);
+		throw new CompassSignUpUnavailableError(
+			`Registration form missing fields: ${missing.join(', ')}`
+		);
 	}
 	const keyMatch = /check_email'\s*,\s*\{\s*email\s*:\s*email\s*,\s*v\s*:\s*'([^']+)'/.exec(html);
 	return {
@@ -102,9 +100,10 @@ export function parseEmailCheck(body: string): CompassEmailCheck {
 }
 
 export function parseSubmitReply(html: string): CompassSignUpReply {
-	const activationMatch = /<form\b[^>]*action\s*=\s*["'][^"']*convalida_immediata[^"']*["'][^>]*>([\s\S]*?)<\/form>/i.exec(
-		html
-	);
+	const activationMatch =
+		/<form\b[^>]*action\s*=\s*["'][^"']*convalida_immediata[^"']*["'][^>]*>([\s\S]*?)<\/form>/i.exec(
+			html
+		);
 	if (activationMatch) {
 		for (const inputMatch of activationMatch[1].matchAll(/<input\b[^>]*>/gi)) {
 			if (readAttr(inputMatch[0], 'name') === 'username') {
@@ -116,9 +115,8 @@ export function parseSubmitReply(html: string): CompassSignUpReply {
 	if (!/<form\b[^>]*\bregistration_form\b/i.test(html)) {
 		throw new CompassSignUpUnavailableError('Reply is neither the form nor activation.');
 	}
-	const avvisiMatch = /<[^>]*\bclass\s*=\s*["'][^"']*\bavvisi\b[^"']*["'][^>]*>([\s\S]*?)<\/div>/i.exec(
-		html
-	);
+	const avvisiMatch =
+		/<[^>]*\bclass\s*=\s*["'][^"']*\bavvisi\b[^"']*["'][^>]*>([\s\S]*?)<\/div>/i.exec(html);
 	const rawNotice = avvisiMatch?.[1] ?? '';
 	const reasons = rawNotice
 		.split(/<br\s*\/?>/gi)
@@ -130,9 +128,10 @@ export function parseSubmitReply(html: string): CompassSignUpReply {
 }
 
 export function parseActivationReply(html: string): CompassActivationReply {
-	const headlineMatch = /<p\b[^>]*\bclass\s*=\s*["'][^"']*\benfasi\b[^"']*["'][^>]*>([\s\S]*?)<\/p>(?:\s*<p\b[^>]*>([\s\S]*?)<\/p>)?/i.exec(
-		html
-	);
+	const headlineMatch =
+		/<p\b[^>]*\bclass\s*=\s*["'][^"']*\benfasi\b[^"']*["'][^>]*>([\s\S]*?)<\/p>(?:\s*<p\b[^>]*>([\s\S]*?)<\/p>)?/i.exec(
+			html
+		);
 	const headline = decodeHtmlText(headlineMatch?.[1] ?? '');
 	const upper = headline.toUpperCase();
 	if (upper.includes('ATTIVATO')) return { ok: true };
@@ -218,7 +217,8 @@ export class CompassSignUpSession {
 		passwordConfirm: string;
 		captcha: string;
 	}): Promise<CompassSignUpReply> {
-		if (!this.#form) throw new CompassSignUpUnavailableError('Sign-up session was not initialized.');
+		if (!this.#form)
+			throw new CompassSignUpUnavailableError('Sign-up session was not initialized.');
 		const send = await this.#fetcher();
 		const params = new URLSearchParams();
 		for (const [k, v] of Object.entries(this.#form.hiddenFields)) params.set(k, v);

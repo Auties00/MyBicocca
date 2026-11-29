@@ -88,9 +88,10 @@ describe('compass sign-up HTML parsers', () => {
 
 	it('parses activation replies', () => {
 		expect(parseActivationReply('<p class="enfasi">Account attivato</p>')).toEqual({ ok: true });
-		expect(
-			parseActivationReply('<p class="enfasi">Errore</p><p>Codice scaduto.</p>')
-		).toEqual({ ok: false, message: 'Codice scaduto.' });
+		expect(parseActivationReply('<p class="enfasi">Errore</p><p>Codice scaduto.</p>')).toEqual({
+			ok: false,
+			message: 'Codice scaduto.'
+		});
 	});
 
 	it('drives the demo Compass sign-up routes end-to-end', async () => {
