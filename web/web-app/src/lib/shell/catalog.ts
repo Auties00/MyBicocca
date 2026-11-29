@@ -7,6 +7,7 @@ import IconClipboard from '~icons/ph/clipboard-text';
 import IconCalendarCheck from '~icons/ph/calendar-check';
 import IconHeadset from '~icons/ph/headset';
 import IconBooks from '~icons/ph/books';
+import IconForkKnife from '~icons/ph/fork-knife';
 import IconIdCard from '~icons/ph/identification-card';
 import IconScroll from '~icons/ph/scroll';
 import IconSealCheck from '~icons/ph/seal-check';
@@ -133,6 +134,16 @@ export const serviceCatalog: readonly ServiceEntry[] = [
 		label: m.shell_service_library,
 		description: m.shell_service_library_desc,
 		keywords: m.shell_kw_library
+	},
+	{
+		id: 'mensa',
+		path: 'services/mensa',
+		group: 'bookings',
+		icon: IconForkKnife,
+		tone: 'success',
+		label: m.shell_service_mensa,
+		description: m.shell_service_mensa_desc,
+		keywords: m.shell_kw_mensa
 	},
 	{
 		id: 'enrollments',

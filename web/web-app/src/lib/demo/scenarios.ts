@@ -2,7 +2,14 @@
 export type Scenario = 'slow' | 'error' | 'offline' | 'empty';
 
 export type DemoService =
-	'esse3' | 'moodle' | 'moodleWeb' | 'kaltura' | 'easystaff' | 'planning' | 'affluences';
+	| 'esse3'
+	| 'moodle'
+	| 'moodleWeb'
+	| 'kaltura'
+	| 'easystaff'
+	| 'planning'
+	| 'affluences'
+	| 'compass';
 
 /** Where the scenario rules live; see the doc comment of `router.ts`. */
 export const SCENARIOS_KEY = 'mybicocca:demo-scenarios';
@@ -15,7 +22,8 @@ const SERVICES: ReadonlySet<string> = new Set([
 	'kaltura',
 	'easystaff',
 	'planning',
-	'affluences'
+	'affluences',
+	'compass'
 ]);
 
 /** The service a request goes to, by host and path. */
@@ -30,6 +38,7 @@ export function serviceOf(url: URL): DemoService | undefined {
 		return url.pathname.startsWith('/portaleplanningAPI/') ? 'planning' : 'easystaff';
 	}
 	if (host === 'affluences.com' || host.endsWith('.affluences.com')) return 'affluences';
+	if (host === 'unibicocca.compasscloud.it') return 'compass';
 	return undefined;
 }
 

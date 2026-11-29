@@ -106,16 +106,27 @@
 		if (!list || !detail) return;
 		let listShown = false;
 		let detailShown = false;
+		let frameId: number | undefined;
 		const observer = new ResizeObserver((entries) => {
 			for (const entry of entries) {
 				if (entry.target === list) listShown = entry.contentRect.width > 0;
 				else detailShown = entry.contentRect.width > 0;
 			}
-			twoPanes = listShown && detailShown;
+			const next = listShown && detailShown;
+			if (next !== twoPanes) {
+				if (frameId !== undefined) cancelAnimationFrame(frameId);
+				frameId = requestAnimationFrame(() => {
+					frameId = undefined;
+					twoPanes = next;
+				});
+			}
 		});
 		observer.observe(list);
 		observer.observe(detail);
-		return () => observer.disconnect();
+		return () => {
+			if (frameId !== undefined) cancelAnimationFrame(frameId);
+			observer.disconnect();
+		};
 	});
 
 	/* An overview may load data of its own: mount it only where it can show. */

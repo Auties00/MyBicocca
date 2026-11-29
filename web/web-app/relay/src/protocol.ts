@@ -87,6 +87,15 @@ export const ALLOWLIST: Readonly<Record<string, readonly Rule[]>> = {
 		{ methods: ['POST'], path: /^\/api\/reserve\/[^/]+$/ },
 		// The rest of the reservation API answers browsers directly; this is the fallback if it stops.
 		{ methods: ['GET', 'POST', 'DELETE'], path: /^\/api\// }
+	],
+	// Compass has no browser CORS policy. Keep the relay limited to its API and sign-up pages.
+	'unibicocca.compasscloud.it': [
+		{ methods: ['GET', 'POST'], path: /^\/api\// },
+		{ methods: ['GET'], path: /^\/auth(?:\/|$)/ },
+		{ methods: ['GET'], path: /^\/area-riservata\/register$/ },
+		{ methods: ['POST'], path: /^\/area-riservata\/check_email$/ },
+		{ methods: ['POST'], path: /^\/area-riservata\/registration/ },
+		{ methods: ['POST'], path: /^\/area_riservata\/convalida_immediata$/ }
 	]
 };
 
@@ -104,6 +113,7 @@ export const FORWARDED_REQUEST_HEADERS: ReadonlySet<string> = new Set([
 	'x-app-locale',
 	'x-app-version',
 	'x-device-type',
+	'x-requested-with',
 	'x-service-name'
 ]);
 

@@ -25,6 +25,7 @@
 			"./messages/{locale}/attendance.json",
 			"./messages/{locale}/questionnaires.json",
 			"./messages/{locale}/appointments.json",
+			"./messages/{locale}/mensa.json",
 			"./messages/{locale}/library.json",
 			"./messages/{locale}/documents.json",
 			"./messages/{locale}/payments.json",

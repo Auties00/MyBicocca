@@ -3,6 +3,7 @@ import { AffluencesError } from '@mybicocca/data-api/affluences';
 import { EasyStaffError, EasyStaffPlanningError } from '@mybicocca/data-api/easystaff';
 import { KalturaError, MoodleError, MoodleWebError } from '@mybicocca/data-api/elearning';
 import { Esse3Error } from '@mybicocca/data-api/esse3';
+import { CompassError } from '@mybicocca/data-api/compass';
 import { DecodeError, ScrapeError } from '@mybicocca/data-api/runtime';
 import { refusesCredentials } from '#lib/api/auth/esse3Token.ts';
 import { LoginError, NetworkError, ReauthRequiredError, RelayError } from '#lib/api/errors.ts';
@@ -15,7 +16,8 @@ export type Service =
 	| 'kaltura'
 	| 'easyStaff'
 	| 'planning'
-	| 'affluences';
+	| 'affluences'
+	| 'compass';
 
 /** Every failure the data layer reports, by what the UI can say or do about it. */
 export type DataError =
@@ -68,6 +70,7 @@ export function toDataError(error: unknown): DataError {
 	if (refusesCredentials(error))
 		return { kind: 'auth', service: 'esse3', reason: 'reauth_required' };
 	if (error instanceof Esse3Error) return fromStatus('esse3', error);
+	if (error instanceof CompassError) return fromStatus('compass', error);
 	if (error instanceof MoodleError) return fromMoodle(error);
 	if (error instanceof MoodleWebError) return fromStatus('moodleWeb', error);
 	if (error instanceof KalturaError) return fromStatus('kaltura', error);

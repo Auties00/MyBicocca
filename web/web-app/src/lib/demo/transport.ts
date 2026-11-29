@@ -150,6 +150,11 @@ function failure(url: URL): Response {
 				{ error: { code: 'server_error', message: 'Internal server error' } },
 				{ status: 500 }
 			);
+		case 'compass':
+			return json(
+				{ status: 'error', messaggio: 'Servizio mensa temporaneamente non disponibile.' },
+				{ status: 500 }
+			);
 		default:
 			return new Response('<h1>500 Internal Server Error</h1>', {
 				status: 500,
