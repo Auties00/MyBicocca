@@ -51,7 +51,7 @@ import kotlin.coroutines.resume
 import kotlin.math.hypot
 
 /** The circular reveal's duration. */
-private const val REVEAL_MILLIS = 1200L
+private const val REVEAL_MILLIS = 600L
 
 /** Minimum gap between two accepted theme changes. */
 private const val THROTTLE_MILLIS = 350L
@@ -66,7 +66,7 @@ private const val THEME_APPLY_TIMEOUT_MILLIS = 500L
  * How much earlier to flip the status bar when going dark -> light (white icons fade against the
  * incoming light wave sooner than dark icons do against a dark wave).
  */
-private const val DARK_TO_LIGHT_STATUS_BAR_LEAD_MILLIS = 35L
+private const val DARK_TO_LIGHT_STATUS_BAR_LEAD_MILLIS = 55L
 
 /**
  * Drives the "splash" theme-change transition. The old look of the app window (and of an open
