@@ -42,6 +42,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,39 +60,56 @@ import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 internal data class OnboardingDeviceSpec(
     val aspectRatio: Float,
     val virtualWidth: Dp,
-    val virtualMinHeight: Dp,
     val outerCornerRadius: Dp,
     val innerCornerRadius: Dp,
     val bezelPadding: Dp,
 )
 
-internal fun onboardingDeviceSpec(deviceType: DeviceType): OnboardingDeviceSpec = when (deviceType) {
-    DeviceType.Phone -> OnboardingDeviceSpec(
-        aspectRatio = 9f / 18f,
-        virtualWidth = 390.dp,
-        virtualMinHeight = 640.dp,
-        outerCornerRadius = 30.dp,
-        innerCornerRadius = 25.dp,
-        bezelPadding = 5.dp,
-    )
+@Composable
+internal fun rememberOnboardingDeviceSpec(
+    deviceType: DeviceType = LocalDeviceType.current,
+): OnboardingDeviceSpec {
+    val containerSize = LocalWindowInfo.current.containerSize
+    val config = LocalConfiguration.current
+    val rawAspect = when {
+        containerSize.width > 0 && containerSize.height > 0 ->
+            containerSize.width.toFloat() / containerSize.height.toFloat()
 
-    DeviceType.Foldable -> OnboardingDeviceSpec(
-        aspectRatio = 1f,
-        virtualWidth = 680.dp,
-        virtualMinHeight = 560.dp,
-        outerCornerRadius = 26.dp,
-        innerCornerRadius = 21.dp,
-        bezelPadding = 5.dp,
-    )
+        config.screenWidthDp > 0 && config.screenHeightDp > 0 ->
+            config.screenWidthDp.toFloat() / config.screenHeightDp.toFloat()
 
-    DeviceType.Tablet -> OnboardingDeviceSpec(
-        aspectRatio = 16f / 10f,
-        virtualWidth = 960.dp,
-        virtualMinHeight = 540.dp,
-        outerCornerRadius = 24.dp,
-        innerCornerRadius = 19.dp,
-        bezelPadding = 5.dp,
-    )
+        else -> when (deviceType) {
+            DeviceType.Phone -> 9f / 20f
+            DeviceType.Foldable -> 1f
+            DeviceType.Tablet -> 16f / 10f
+        }
+    }
+
+    return when (deviceType) {
+        DeviceType.Phone -> OnboardingDeviceSpec(
+            aspectRatio = rawAspect.coerceIn(0.42f, 0.56f),
+            virtualWidth = 390.dp,
+            outerCornerRadius = 30.dp,
+            innerCornerRadius = 25.dp,
+            bezelPadding = 5.dp,
+        )
+
+        DeviceType.Foldable -> OnboardingDeviceSpec(
+            aspectRatio = rawAspect.coerceIn(0.75f, 1.25f),
+            virtualWidth = 720.dp,
+            outerCornerRadius = 26.dp,
+            innerCornerRadius = 21.dp,
+            bezelPadding = 5.dp,
+        )
+
+        DeviceType.Tablet -> OnboardingDeviceSpec(
+            aspectRatio = rawAspect.coerceIn(1.25f, 1.75f),
+            virtualWidth = 960.dp,
+            outerCornerRadius = 24.dp,
+            innerCornerRadius = 19.dp,
+            bezelPadding = 5.dp,
+        )
+    }
 }
 
 @Composable
@@ -100,7 +120,7 @@ internal fun OnboardingDeviceFrame(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val spec = onboardingDeviceSpec(deviceType)
+    val spec = rememberOnboardingDeviceSpec(deviceType)
     val outerShape = RoundedCornerShape(spec.outerCornerRadius)
     val innerShape = RoundedCornerShape(spec.innerCornerRadius)
 
@@ -137,13 +157,26 @@ internal fun OnboardingDeviceFrame(
                     .fillMaxSize()
                     .clip(innerShape)
                     .background(scheme.surface),
-                content = content,
-            )
+            ) {
+                content()
+                // Absorbs stray taps inside non-interactive previews so real app widgets don't fire actions.
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    awaitPointerEvent().changes.forEach { it.consume() }
+                                }
+                            }
+                        },
+                )
+            }
         }
     }
 }
 
-// Lays out interior vector previews at native app width/density and scales uniformly into any frame size.
+// Lays out real app composables at native device width and scales around center to fit the frame edge-to-edge.
 @Composable
 internal fun VirtualDeviceViewport(
     deviceType: DeviceType,
@@ -151,17 +184,18 @@ internal fun VirtualDeviceViewport(
     backgroundColor: Color = MaterialTheme.colorScheme.surface,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val spec = onboardingDeviceSpec(deviceType)
+    val spec = rememberOnboardingDeviceSpec(deviceType)
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(backgroundColor)
             .clipToBounds(),
-        contentAlignment = Alignment.TopCenter,
+        contentAlignment = Alignment.Center,
     ) {
-        val scale = (maxWidth / spec.virtualWidth).coerceAtLeast(0.1f)
-        val virtualHeight = (maxHeight / scale).coerceAtLeast(spec.virtualMinHeight)
+        if (maxWidth <= 0.dp || maxHeight <= 0.dp) return@BoxWithConstraints
+        val scale = (maxWidth / spec.virtualWidth).coerceAtLeast(0.05f)
+        val virtualHeight = (maxHeight / scale).coerceAtLeast(240.dp)
 
         Box(
             modifier = Modifier
@@ -169,7 +203,7 @@ internal fun VirtualDeviceViewport(
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
-                    transformOrigin = TransformOrigin(0.5f, 0f)
+                    transformOrigin = TransformOrigin.Center
                 }
                 .background(backgroundColor),
             content = content,
@@ -227,6 +261,7 @@ internal fun PreviewAppShell(
 internal fun PreviewSubPageShell(
     title: String,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -240,9 +275,9 @@ internal fun PreviewSubPageShell(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(scheme.surfaceContainer)
-                .padding(top = 12.dp, bottom = 10.dp, start = 12.dp, end = 16.dp),
+                .padding(top = 14.dp, bottom = 12.dp, start = 10.dp, end = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Box(
                 modifier = Modifier.size(40.dp),
@@ -255,15 +290,26 @@ internal fun PreviewSubPageShell(
                     modifier = Modifier.size(22.dp),
                 )
             }
-            Text(
-                text = title,
-                color = scheme.onSurface,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = (-0.2).sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = scheme.onSurface,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.2).sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (subtitle != null) {
+                    Text(
+                        text = subtitle,
+                        color = scheme.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
         Column(
             modifier = Modifier

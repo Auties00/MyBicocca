@@ -309,7 +309,7 @@ internal fun OnboardingUnifiedStepLayout(
                         .weight(1f)
                         .fillMaxWidth(),
                 ) {
-                    val heroSlotHeight = (maxHeight * 0.56f).coerceIn(210.dp, 390.dp)
+                    val heroSlotHeight = (maxHeight * 0.65f).coerceIn(240.dp, 540.dp)
 
                     Column(
                         modifier = Modifier
@@ -325,7 +325,7 @@ internal fun OnboardingUnifiedStepLayout(
                                 .height(heroSlotHeight),
                             content = hero,
                         )
-                        Spacer(Modifier.height(20.dp))
+                        Spacer(Modifier.height(16.dp))
                         Column(
                             modifier = Modifier
                                 .weight(1f)
@@ -448,7 +448,7 @@ internal fun OnboardingSegmentedActionRow(
                 containerColor = brandContainer,
                 contentColor = brandContent,
             ),
-            contentPadding = PaddingValues(horizontal = if (hasSecondary) 14.dp else 24.dp),
+            contentPadding = PaddingValues(horizontal = if (hasSecondary) 12.dp else 24.dp),
             modifier = Modifier
                 .weight(1f)
                 .height(ActionBarHeight)
@@ -479,7 +479,7 @@ internal fun OnboardingSegmentedActionRow(
                             fontWeight = FontWeight.SemiBold,
                         ),
                         autoSize = TextAutoSize.StepBased(
-                            minFontSize = 10.5.sp,
+                            minFontSize = 9.sp,
                             maxFontSize = 14.sp,
                             stepSize = 0.5.sp,
                         ),

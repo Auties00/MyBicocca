@@ -81,11 +81,11 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val HourRowHeight = 52.dp
+private val HourRowHeight = 58.dp
 private val TimelineTopInset = 8.dp
 private val HourGutterWidth = 38.dp
 private const val TimelineFirstHour = 8
-private const val TimelineLastHour = 16
+private const val TimelineLastHour = 18
 private const val TodayNowIndicatorOffsetHours = 2.85f
 
 private data class PreviewScheduleEvent(
@@ -214,7 +214,7 @@ internal fun PhoneZoomToAppOverlay(
     val scheme = MaterialTheme.colorScheme
     val density = LocalDensity.current
     val deviceType = LocalDeviceType.current
-    val spec = onboardingDeviceSpec(deviceType)
+    val spec = rememberOnboardingDeviceSpec(deviceType)
 
     if (phoneBoundsInRoot.width <= 0f || phoneBoundsInRoot.height <= 0f ||
         rootSize.width <= 0 || rootSize.height <= 0

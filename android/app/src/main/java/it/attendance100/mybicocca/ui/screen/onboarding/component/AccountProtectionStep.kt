@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,7 +29,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -78,8 +76,7 @@ import it.attendance100.mybicocca.core.os.DeviceType
 import it.attendance100.mybicocca.core.os.LocalDeviceType
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.ui.navigation.route.ShellTab
-import it.attendance100.mybicocca.ui.screen.calendar.theme.DarkEventPalette
-import it.attendance100.mybicocca.ui.screen.calendar.theme.LightEventPalette
+import it.attendance100.mybicocca.ui.screen.calendar.state.CalendarViewMode
 import it.attendance100.mybicocca.ui.screen.onboarding.AccountProtectionDraft
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
 import it.attendance100.mybicocca.ui.screen.onboarding.ProtectionStage
@@ -91,7 +88,6 @@ import it.attendance100.mybicocca.ui.screen.settings.subscreen.settingsSecurity.
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.settingsSecurity.component.OpenMillis
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.settingsSecurity.component.OsHomeScreen
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.settingsSecurity.component.frameHeight
-import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import kotlinx.coroutines.delay
 
 @Composable
@@ -199,7 +195,7 @@ private fun LockProtectionDevicePreview(
     deviceType: DeviceType,
     modifier: Modifier = Modifier,
 ) {
-    val spec = onboardingDeviceSpec(deviceType)
+    val spec = rememberOnboardingDeviceSpec(deviceType)
     val baseHeight = frameHeight(deviceType)
     val baseWidth = baseHeight * spec.aspectRatio
 
@@ -424,9 +420,9 @@ private fun TimeoutLockPhonePreview(
             if (selectedMinutes > 0) {
                 timerAlpha.animateTo(1f, tween(240, easing = FastOutSlowInEasing))
                 countdownSweep.animateTo(360f, tween(sweepDuration, easing = LinearEasing))
+                timerAlpha.animateTo(0f, tween(180, easing = FastOutSlowInEasing))
             }
-            lockAlpha.animateTo(1f, tween(340, easing = FastOutSlowInEasing))
-            timerAlpha.snapTo(0f)
+            lockAlpha.animateTo(1f, tween(300, easing = FastOutSlowInEasing))
 
             delay(1350)
             lockAlpha.animateTo(0f, tween(380, easing = FastOutSlowInEasing))
@@ -703,48 +699,15 @@ private fun ProtectionAppBackdrop(
     deviceType: DeviceType,
     modifier: Modifier = Modifier,
 ) {
-    val dark = LocalDarkTheme.current
-    val palette = if (dark) DarkEventPalette else LightEventPalette
-
     VirtualDeviceViewport(deviceType = deviceType, modifier = modifier) {
         PreviewAppShell(
             deviceType = deviceType,
             selectedTab = ShellTab.Calendar,
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 20.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                listOf(palette.inProgress, palette.variants[7], palette.appointment).forEachIndexed { idx, swatch ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(swatch.container),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(3.dp)
-                                .fillMaxHeight()
-                                .background(swatch.accent),
-                        )
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            PreviewSkeletonBar(0.32f, 8.dp, swatch.onContainer.copy(alpha = 0.42f))
-                            PreviewSkeletonBar(0.72f - idx * 0.08f, 12.dp, swatch.onContainer.copy(alpha = 0.78f))
-                            Spacer(Modifier.weight(1f))
-                            PreviewSkeletonBar(0.42f, 8.dp, swatch.onContainer.copy(alpha = 0.48f))
-                        }
-                    }
-                }
-            }
+            RealCalendarPreviewContent(
+                viewMode = CalendarViewMode.DAY,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }
