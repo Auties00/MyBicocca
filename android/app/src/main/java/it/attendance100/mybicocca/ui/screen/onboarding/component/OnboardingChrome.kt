@@ -250,59 +250,36 @@ internal fun OnboardingUnifiedStepLayout(
                         .fillMaxWidth(),
                 ) {
                     val availableHeight = maxHeight
-                    if (compactHeroHeight != null || availableHeight < 430.dp) {
-                        val heroHeight = compactHeroHeight
-                            ?: (availableHeight * 0.48f).coerceIn(170.dp, 280.dp)
+                    val useFixedScroll = compactHeroHeight != null || availableHeight < 430.dp
+                    val heroHeight = compactHeroHeight
+                        ?: (availableHeight * 0.48f).coerceIn(170.dp, 280.dp)
+                    val scrollState = rememberScrollState()
+
+                    // Single stable Column keeps child state intact if insets/height resize.
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(if (useFixedScroll) Modifier.verticalScroll(scrollState) else Modifier)
+                            .padding(horizontal = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        OnboardingHeroCard(
+                            modifier = Modifier
+                                .padding(top = 4.dp)
+                                .fillMaxWidth()
+                                .widthIn(max = 440.dp)
+                                .then(if (useFixedScroll) Modifier.height(heroHeight) else Modifier.weight(1f)),
+                            content = hero,
+                        )
+                        Spacer(Modifier.height(if (useFixedScroll) 20.dp else 22.dp))
                         Column(
                             modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(rememberScrollState())
-                                .padding(horizontal = 24.dp),
+                                .fillMaxWidth()
+                                .widthIn(max = 420.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            OnboardingHeroCard(
-                                modifier = Modifier
-                                    .padding(top = 4.dp)
-                                    .fillMaxWidth()
-                                    .widthIn(max = 440.dp)
-                                    .height(heroHeight),
-                                content = hero,
-                            )
-                            Spacer(Modifier.height(20.dp))
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .widthIn(max = 420.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                content = copy,
-                            )
-                            Spacer(Modifier.height(8.dp))
-                        }
-                    } else {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            OnboardingHeroCard(
-                                modifier = Modifier
-                                    .padding(top = 4.dp)
-                                    .fillMaxWidth()
-                                    .widthIn(max = 440.dp)
-                                    .weight(1f),
-                                content = hero,
-                            )
-                            Spacer(Modifier.height(22.dp))
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .widthIn(max = 420.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                content = copy,
-                            )
-                            Spacer(Modifier.height(6.dp))
-                        }
+                            content = copy,
+                        )
+                        Spacer(Modifier.height(if (useFixedScroll) 8.dp else 6.dp))
                     }
                 }
 

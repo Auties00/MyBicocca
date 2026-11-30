@@ -14,15 +14,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -61,8 +59,7 @@ import it.attendance100.mybicocca.core.os.ProvideHapticManager
 import it.attendance100.mybicocca.core.os.launchCustomTab
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.screen.onboarding.component.AccountProtectionStepPage
-import it.attendance100.mybicocca.ui.screen.onboarding.component.AccountSetupHeroPreview
-import it.attendance100.mybicocca.ui.screen.onboarding.component.AccountSetupStepBody
+import it.attendance100.mybicocca.ui.screen.onboarding.component.AccountSetupCardPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.AffluencesStepCopy
 import it.attendance100.mybicocca.ui.screen.onboarding.component.CompleteStepBody
 import it.attendance100.mybicocca.ui.screen.onboarding.component.ElearningStepCopy
@@ -175,6 +172,13 @@ fun AddAccountOnboardingSheet(
 internal class OnboardingCallbacks(
     val onBack: () -> Unit = {},
     val onNext: () -> Unit = {},
+    val onSelectAccountStage: (AccountSetupStage) -> Unit = {},
+    val onFirstNameSourceChange: (ProfileFieldSource) -> Unit = {},
+    val onCustomFirstNameChange: (String) -> Unit = {},
+    val onLastNameSourceChange: (ProfileFieldSource) -> Unit = {},
+    val onCustomLastNameChange: (String) -> Unit = {},
+    val onPhotoSourceChange: (ProfileFieldSource) -> Unit = {},
+    val onCustomPhotoPicked: (String?) -> Unit = {},
     val onEmailChange: (String) -> Unit = {},
     val onEnableProtection: () -> Unit = {},
     val onSkipProtection: () -> Unit = {},
@@ -197,6 +201,13 @@ internal class OnboardingCallbacks(
 private fun OnboardingViewModel.toCallbacks(): OnboardingCallbacks = OnboardingCallbacks(
     onBack = ::previousStep,
     onNext = ::nextStep,
+    onSelectAccountStage = ::setAccountSetupStage,
+    onFirstNameSourceChange = ::setFirstNameSource,
+    onCustomFirstNameChange = ::setCustomFirstName,
+    onLastNameSourceChange = ::setLastNameSource,
+    onCustomLastNameChange = ::setCustomLastName,
+    onPhotoSourceChange = ::setPhotoSource,
+    onCustomPhotoPicked = ::setCustomPhotoUri,
     onEmailChange = ::setEmail,
     onEnableProtection = ::enableProtection,
     onSkipProtection = ::skipProtection,
@@ -216,7 +227,7 @@ private fun OnboardingViewModel.toCallbacks(): OnboardingCallbacks = OnboardingC
     onFinish = ::finishOnboarding,
 )
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun OnboardingContent(
     state: OnboardingUiState,
@@ -227,7 +238,6 @@ internal fun OnboardingContent(
     modifier: Modifier = Modifier,
 ) {
     val dark = LocalDarkTheme.current
-    val imeVisible = WindowInsets.isImeVisible
     val step = state.currentStep
     val showTourMedia = state.mode == OnboardingMode.FirstLaunch
 
@@ -270,7 +280,9 @@ internal fun OnboardingContent(
                 .fillMaxWidth(),
         ) { currentStep ->
             val stepIdx = state.steps.indexOf(currentStep)
-            val stepCanGoBack = stepIdx > 0 || currentStep == OnboardingStep.AccountProtection
+            val stepCanGoBack = stepIdx > 0 ||
+                (currentStep == OnboardingStep.AccountSetup && state.accountSetupStage != AccountSetupStage.Front) ||
+                currentStep == OnboardingStep.AccountProtection
             val leadingIsClose = !stepCanGoBack && onClose != null
             val stepBackAction: (() -> Unit)? = when {
                 currentStep == OnboardingStep.Welcome -> null
@@ -279,14 +291,13 @@ internal fun OnboardingContent(
                 else -> null
             }
 
-            val bottomActions: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
+            val bottomActions: @Composable ColumnScope.() -> Unit = {
                 StepBottomActions(
                     step = currentStep,
                     state = state,
                     onBack = stepBackAction,
                     leadingIsClose = leadingIsClose,
                     onStart = callbacks.onNext,
-                    onNext = callbacks.onNext,
                     onOpenEsse3Modal = { showEsse3Modal = true },
                     onLaunchElearning = callbacks.onLaunchElearning,
                     onSendAffluences = callbacks.onSendAffluences,
@@ -307,23 +318,20 @@ internal fun OnboardingContent(
                     bottomActions = bottomActions,
                 )
 
-                OnboardingStep.AccountSetup -> OnboardingUnifiedStepLayout(
+                OnboardingStep.AccountSetup -> AccountSetupCardPage(
+                    state = state,
                     applySystemBarPadding = applySystemBarPadding,
-                    compactHeroHeight = if (imeVisible) 164.dp else null,
-                    hero = {
-                        AccountSetupHeroPreview(
-                            emailInput = state.emailInput,
-                            normalizedEmail = state.normalizedEmail,
-                        )
-                    },
-                    copy = {
-                        AccountSetupStepBody(
-                            state = state,
-                            onEmailChange = callbacks.onEmailChange,
-                            onSubmit = callbacks.onNext,
-                        )
-                    },
-                    bottomActions = bottomActions,
+                    onBack = stepBackAction,
+                    leadingIsClose = leadingIsClose,
+                    onSelectStage = callbacks.onSelectAccountStage,
+                    onFirstNameSourceChange = callbacks.onFirstNameSourceChange,
+                    onCustomFirstNameChange = callbacks.onCustomFirstNameChange,
+                    onLastNameSourceChange = callbacks.onLastNameSourceChange,
+                    onCustomLastNameChange = callbacks.onCustomLastNameChange,
+                    onPhotoSourceChange = callbacks.onPhotoSourceChange,
+                    onCustomPhotoPicked = callbacks.onCustomPhotoPicked,
+                    onEmailChange = callbacks.onEmailChange,
+                    onNext = callbacks.onNext,
                 )
 
                 OnboardingStep.AccountProtection -> AccountProtectionStepPage(
@@ -496,7 +504,7 @@ private fun WelcomeStepPage(
     aspectRatio: Float,
     morphWordmark: Boolean,
     applySystemBarPadding: Boolean,
-    bottomActions: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+    bottomActions: @Composable ColumnScope.() -> Unit,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         if (maxWidth >= 600.dp && videoRes != null) {
@@ -595,7 +603,7 @@ private fun WelcomeStepPage(
 private fun ScrollableStepPage(
     applySystemBarPadding: Boolean,
     body: @Composable () -> Unit,
-    bottomActions: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+    bottomActions: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -639,55 +647,15 @@ private fun paperSlideTransition(forward: Boolean): ContentTransform {
     )
 }
 
-@Preview(name = "Welcome · Light", showBackground = true, widthDp = 390, heightDp = 844)
+@Preview(name = "Account Front · Light", showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
-private fun OnboardingWelcomeLightPreview() {
+private fun OnboardingAccountFrontLightPreview() {
     BicoccaTheme(dark = false) {
-        ProvideHapticManager(enabled = false) {
-            OnboardingContent(
-                state = OnboardingUiState(stepIndex = 0),
-                morphWordmark = false,
-                applySystemBarPadding = false,
-                onClose = null,
-                callbacks = OnboardingCallbacks(),
-            )
-        }
-    }
-}
-
-@Preview(name = "Account Setup · Light", showBackground = true, widthDp = 390, heightDp = 844)
-@Composable
-private fun OnboardingAccountSetupLightPreview() {
-    BicoccaTheme(dark = false) {
-        ProvideHapticManager(enabled = false) {
-            OnboardingContent(
-                state = OnboardingUiState(stepIndex = 1, emailInput = "m.rossi"),
-                morphWordmark = false,
-                applySystemBarPadding = false,
-                onClose = null,
-                callbacks = OnboardingCallbacks(),
-            )
-        }
-    }
-}
-
-@Preview(
-    name = "Account Protection · Dark",
-    showBackground = true,
-    widthDp = 390,
-    heightDp = 844,
-    uiMode = Configuration.UI_MODE_NIGHT_YES,
-    backgroundColor = PreviewBgDark,
-)
-@Composable
-private fun OnboardingProtectionDarkPreview() {
-    BicoccaTheme(dark = true) {
         ProvideHapticManager(enabled = false) {
             OnboardingContent(
                 state = OnboardingUiState(
-                    stepIndex = 2,
-                    emailInput = "m.rossi",
-                    protectionStage = ProtectionStage.AskLock,
+                    stepIndex = 1,
+                    accountSetupStage = AccountSetupStage.Front,
                 ),
                 morphWordmark = false,
                 applySystemBarPadding = false,
@@ -698,34 +666,29 @@ private fun OnboardingProtectionDarkPreview() {
     }
 }
 
-@Preview(name = "ESSE3 · Light", showBackground = true, widthDp = 390, heightDp = 844)
+@Preview(
+    name = "Account Back · Dark",
+    showBackground = true,
+    widthDp = 390,
+    heightDp = 844,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+    backgroundColor = PreviewBgDark,
+)
 @Composable
-private fun OnboardingEsse3LightPreview() {
-    BicoccaTheme(dark = false) {
-        ProvideHapticManager(enabled = false) {
-            OnboardingContent(
-                state = OnboardingUiState(stepIndex = 3, emailInput = "m.rossi"),
-                morphWordmark = false,
-                applySystemBarPadding = false,
-                onClose = null,
-                callbacks = OnboardingCallbacks(),
-            )
-        }
-    }
-}
-
-@Preview(name = "Review · Light", showBackground = true, widthDp = 390, heightDp = 844)
-@Composable
-private fun OnboardingReviewLightPreview() {
-    BicoccaTheme(dark = false) {
+private fun OnboardingAccountBackDarkPreview() {
+    BicoccaTheme(dark = true) {
         ProvideHapticManager(enabled = false) {
             OnboardingContent(
                 state = OnboardingUiState(
-                    stepIndex = 7,
+                    stepIndex = 1,
+                    accountSetupStage = AccountSetupStage.Back,
+                    profileCard = ProfileCardDraft(
+                        firstNameSource = ProfileFieldSource.Custom,
+                        customFirstName = "Mario",
+                        lastNameSource = ProfileFieldSource.Custom,
+                        customLastName = "Rossi",
+                    ),
                     emailInput = "m.rossi",
-                    protection = AccountProtectionDraft(lockEnabled = true, timeoutMinutes = 5, secureScreen = true),
-                    esse3State = ServiceConnectionState.Connected,
-                    elearningState = ServiceConnectionState.Connected,
                 ),
                 morphWordmark = false,
                 applySystemBarPadding = false,

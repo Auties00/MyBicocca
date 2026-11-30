@@ -1,9 +1,7 @@
 package it.attendance100.mybicocca.ui.screen.onboarding.component
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -12,44 +10,30 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.outlined.AlternateEmail
 import androidx.compose.material.icons.outlined.Fingerprint
-import androidx.compose.material.icons.outlined.KeyOff
 import androidx.compose.material.icons.outlined.LocalLibrary
 import androidx.compose.material.icons.outlined.MarkEmailRead
 import androidx.compose.material.icons.outlined.MarkEmailUnread
-import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.School
-import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.rounded.Check
@@ -72,36 +56,31 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentType
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.ui.component.brand.MyBicoccaWordmark
 import it.attendance100.mybicocca.ui.component.input.PasswordTextField
-import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingMode
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingStep
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingUiState
+import it.attendance100.mybicocca.ui.screen.onboarding.ProfileFieldSource
 import it.attendance100.mybicocca.ui.screen.onboarding.ServiceConnectionState
-import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 
 private val FieldShape = RoundedCornerShape(16.dp)
 
@@ -142,296 +121,6 @@ internal fun WelcomeStepCopy(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-internal fun AccountSetupHeroPreview(
-    emailInput: String,
-    normalizedEmail: String,
-    modifier: Modifier = Modifier,
-) {
-    val scheme = MaterialTheme.colorScheme
-    val dark = LocalDarkTheme.current
-    val trimmed = emailInput.trim()
-    val hasInput = trimmed.isNotEmpty()
-    val handle = if (hasInput) trimmed.substringBefore('@') else stringResource(R.string.onboarding_account_email_placeholder)
-    val domain = if (hasInput && '@' in trimmed) {
-        "@${trimmed.substringAfter('@')}"
-    } else {
-        "@${OnboardingUiState.CAMPUS_DOMAIN}"
-    }
-    val initial = normalizedEmail.firstOrNull(Char::isLetter)?.uppercaseChar()?.toString()
-
-    val infinite = rememberInfiniteTransition(label = "profile_pass_ornament")
-    val ornamentSpin by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(34_000, easing = LinearEasing), RepeatMode.Restart),
-        label = "profile_pass_spin",
-    )
-
-    val cardShape = RoundedCornerShape(26.dp)
-    val cardGradient = if (dark) {
-        Brush.linearGradient(
-            colors = listOf(
-                scheme.primaryContainer.copy(alpha = 0.78f),
-                scheme.surfaceContainerHigh,
-            ),
-        )
-    } else {
-        Brush.linearGradient(
-            colors = listOf(
-                scheme.primaryContainer.copy(alpha = 0.85f),
-                scheme.surfaceContainerLowest,
-            ),
-        )
-    }
-
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        val compact = maxHeight < 210.dp
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 360.dp)
-                .clip(cardShape)
-                .background(cardGradient)
-                .border(1.dp, scheme.outlineVariant.copy(alpha = 0.45f), cardShape),
-        ) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = 28.dp, y = (-26).dp)
-                    .size(116.dp)
-                    .rotate(ornamentSpin)
-                    .clip(MaterialShapes.SoftBurst.toShape())
-                    .background(scheme.primary.copy(alpha = if (dark) 0.16f else 0.09f)),
-            )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = if (compact) 16.dp else 22.dp),
-                verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 18.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.onboarding_complete_profile_label),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp,
-                        color = scheme.onPrimaryContainer.copy(alpha = 0.78f),
-                    )
-                    MyBicoccaWordmark(
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(if (compact) 46.dp else 56.dp)
-                            .clip(MaterialShapes.Cookie9Sided.toShape())
-                            .background(if (hasInput) scheme.primary else scheme.surfaceContainerHighest),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        AnimatedContent(
-                            targetState = initial,
-                            transitionSpec = {
-                                (fadeIn(tween(180)) + scaleIn(initialScale = 0.8f)) togetherWith
-                                    (fadeOut(tween(140)) + scaleOut(targetScale = 0.8f))
-                            },
-                            label = "profile_monogram",
-                        ) { letter ->
-                            if (letter != null) {
-                                Text(
-                                    text = letter,
-                                    style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = scheme.onPrimary,
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Outlined.PersonOutline,
-                                    contentDescription = null,
-                                    tint = scheme.onSurfaceVariant,
-                                    modifier = Modifier.size(if (compact) 22.dp else 26.dp),
-                                )
-                            }
-                        }
-                    }
-
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            text = handle.ifBlank { stringResource(R.string.onboarding_account_email_placeholder) },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = if (hasInput) scheme.onSurface else scheme.onSurfaceVariant.copy(alpha = 0.65f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = domain,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Medium,
-                            color = if (dark) scheme.onPrimaryContainer else scheme.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-
-                if (!compact) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ProfilePassBadge(
-                            icon = Icons.Outlined.Smartphone,
-                            text = stringResource(R.string.onboarding_account_pill_local),
-                        )
-                        ProfilePassBadge(
-                            icon = Icons.Outlined.KeyOff,
-                            text = stringResource(R.string.onboarding_account_pill_no_password),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ProfilePassBadge(
-    icon: ImageVector,
-    text: String,
-) {
-    val scheme = MaterialTheme.colorScheme
-    Surface(
-        shape = CircleShape,
-        color = scheme.surface.copy(alpha = 0.86f),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = scheme.primary,
-                modifier = Modifier.size(14.dp),
-            )
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = scheme.onSurface,
-                maxLines = 1,
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-internal fun AccountSetupStepBody(
-    state: OnboardingUiState,
-    onEmailChange: (String) -> Unit,
-    onSubmit: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val scheme = MaterialTheme.colorScheme
-    val keyboard = LocalSoftwareKeyboardController.current
-    val showDefaultSuffix = '@' !in state.emailInput
-
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(
-                text = if (state.mode == OnboardingMode.AddAccount) {
-                    stringResource(R.string.onboarding_account_title_add)
-                } else {
-                    stringResource(R.string.onboarding_account_title)
-                },
-                style = MaterialTheme.typography.headlineSmallEmphasized,
-                fontWeight = FontWeight.Bold,
-                color = scheme.onSurface,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = stringResource(R.string.onboarding_account_body),
-                style = MaterialTheme.typography.bodyMedium,
-                color = scheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.widthIn(max = 360.dp),
-            )
-        }
-
-        OutlinedTextField(
-            value = state.emailInput,
-            onValueChange = onEmailChange,
-            shape = FieldShape,
-            singleLine = true,
-            isError = state.emailError,
-            label = { Text(stringResource(R.string.onboarding_account_email_label)) },
-            placeholder = { Text(stringResource(R.string.onboarding_account_email_placeholder)) },
-            leadingIcon = { Icon(Icons.Outlined.AlternateEmail, contentDescription = null) },
-            suffix = if (showDefaultSuffix) {
-                {
-                    Text(
-                        text = "@${OnboardingUiState.CAMPUS_DOMAIN}",
-                        color = scheme.onSurfaceVariant,
-                    )
-                }
-            } else {
-                null
-            },
-            supportingText = if (state.emailError) {
-                { Text(stringResource(R.string.onboarding_account_email_error)) }
-            } else {
-                null
-            },
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Email,
-                imeAction = ImeAction.Done,
-            ),
-            keyboardActions = KeyboardActions(
-                onDone = {
-                    keyboard?.hide()
-                    onSubmit()
-                },
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag(OnboardingTestTags.ACCOUNT_EMAIL)
-                .semantics { contentType = ContentType.EmailAddress },
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ServiceIconHero(
     icon: ImageVector,
@@ -805,6 +494,9 @@ internal fun CompleteStepBody(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val customName = state.profileCard.customDisplayName
+    val customPhoto = state.profileCard.customPhotoUri
+        .takeIf { state.profileCard.photoSource == ProfileFieldSource.Custom }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -868,25 +560,52 @@ internal fun CompleteStepBody(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(50.dp)
                             .clip(MaterialShapes.Cookie9Sided.toShape())
                             .background(scheme.primary),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            text = state.normalizedEmail.firstOrNull { it.isLetter() }
-                                ?.uppercaseChar()?.toString() ?: "M",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = scheme.onPrimary,
-                        )
+                        if (customPhoto != null) {
+                            AsyncImage(
+                                model = customPhoto,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            val monogramSource = customName ?: state.normalizedEmail
+                            Text(
+                                text = monogramSource.firstOrNull { it.isLetter() }
+                                    ?.uppercaseChar()?.toString() ?: "M",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = scheme.onPrimary,
+                            )
+                        }
                     }
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        if (customName != null) {
+                            Text(
+                                text = customName,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = scheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                         Text(
                             text = state.normalizedEmail,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = scheme.onSurface,
+                            style = if (customName != null) {
+                                MaterialTheme.typography.bodySmall
+                            } else {
+                                MaterialTheme.typography.titleMedium
+                            },
+                            fontWeight = if (customName != null) FontWeight.Medium else FontWeight.SemiBold,
+                            color = if (customName != null) scheme.onSurfaceVariant else scheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -898,7 +617,7 @@ internal fun CompleteStepBody(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ProfilePassBadge(
+                        ReviewPassChip(
                             icon = Icons.Outlined.Fingerprint,
                             text = stringResource(
                                 R.string.onboarding_complete_protected_summary,
@@ -906,7 +625,7 @@ internal fun CompleteStepBody(
                             ),
                         )
                         if (state.protection.secureScreen) {
-                            ProfilePassBadge(
+                            ReviewPassChip(
                                 icon = Icons.Outlined.VisibilityOff,
                                 text = stringResource(R.string.onboarding_complete_private_tag),
                             )
@@ -973,6 +692,38 @@ internal fun CompleteStepBody(
                     modifier = Modifier.weight(1f),
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun ReviewPassChip(
+    icon: ImageVector,
+    text: String,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        shape = CircleShape,
+        color = scheme.surface.copy(alpha = 0.86f),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = scheme.primary,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = scheme.onSurface,
+                maxLines = 1,
+            )
         }
     }
 }
@@ -1062,7 +813,6 @@ internal fun StepBottomActions(
     onBack: (() -> Unit)?,
     leadingIsClose: Boolean,
     onStart: () -> Unit,
-    onNext: () -> Unit,
     onOpenEsse3Modal: () -> Unit,
     onLaunchElearning: () -> Unit,
     onSendAffluences: () -> Unit,
@@ -1072,7 +822,6 @@ internal fun StepBottomActions(
     onSkipMensa: () -> Unit,
     onFinish: () -> Unit,
 ) {
-    val keyboard = LocalSoftwareKeyboardController.current
     val haptic = rememberHapticManager()
 
     when (step) {
@@ -1086,21 +835,9 @@ internal fun StepBottomActions(
             )
         }
 
-        OnboardingStep.AccountSetup -> {
-            OnboardingSegmentedActionRow(
-                primaryText = stringResource(R.string.onboarding_account_cta),
-                primaryEnabled = state.emailInput.isNotBlank(),
-                primaryTestTag = OnboardingTestTags.ACCOUNT_CONTINUE,
-                onPrimaryClick = {
-                    keyboard?.hide()
-                    onNext()
-                },
-                onBack = onBack,
-                leadingIsClose = leadingIsClose,
-            )
-        }
-
-        OnboardingStep.AccountProtection -> Unit
+        OnboardingStep.AccountSetup,
+        OnboardingStep.AccountProtection,
+        -> Unit
 
         OnboardingStep.Esse3 -> {
             OnboardingSegmentedActionRow(

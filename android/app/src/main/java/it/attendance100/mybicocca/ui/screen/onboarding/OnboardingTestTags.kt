@@ -3,6 +3,9 @@ package it.attendance100.mybicocca.ui.screen.onboarding
 object OnboardingTestTags {
     const val ROOT = "onboarding:root"
     const val WELCOME_START = "onboarding:welcome:start"
+    const val ACCOUNT_FIRST_NAME = "onboarding:account:firstName"
+    const val ACCOUNT_LAST_NAME = "onboarding:account:lastName"
+    const val ACCOUNT_PHOTO = "onboarding:account:photo"
     const val ACCOUNT_EMAIL = "onboarding:account:email"
     const val ACCOUNT_CONTINUE = "onboarding:account:continue"
     const val PROTECTION_ENABLE = "onboarding:protection:enable"

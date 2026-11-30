@@ -14,15 +14,30 @@
     <string name="onboarding_welcome_body">Timetable, transcript, e-learning, libraries and canteens brought together in one fast, tailored experience.</string>
     <string name="onboarding_welcome_cta">Get started</string>
 
-    <!-- Account setup -->
+    <!-- Account setup (Front & Back interactive badge) -->
     <string name="onboarding_account_title">Create your MyBicocca profile</string>
     <string name="onboarding_account_title_add">New MyBicocca account</string>
-    <string name="onboarding_account_body">A local profile on this device keyed by your university email. No extra password needed.</string>
-    <string name="onboarding_account_email_label">University email</string>
+    <string name="onboarding_account_body">Choose whether to import your name and surname from ESSE3 or customize them right on your badge.</string>
+    <string name="onboarding_account_back_title">Complete the back of your badge</string>
+    <string name="onboarding_account_back_body">Type your university email directly on the card and choose between your ESSE3 photo or a custom one.</string>
+    <string name="onboarding_account_face_front">Front</string>
+    <string name="onboarding_account_face_back">Back</string>
+    <string name="onboarding_account_field_first_name">First name</string>
+    <string name="onboarding_account_field_last_name">Last name</string>
+    <string name="onboarding_account_field_photo">Profile photo</string>
+    <string name="onboarding_account_source_esse3">From ESSE3</string>
+    <string name="onboarding_account_source_custom">Custom</string>
+    <string name="onboarding_account_photo_pick">Pick photo</string>
+    <string name="onboarding_account_photo_change">Change photo</string>
+    <string name="onboarding_account_card_first_name_esse3">NAME · ESSE3</string>
+    <string name="onboarding_account_card_last_name_esse3">SURNAME · ESSE3</string>
+    <string name="onboarding_account_card_first_name_placeholder">FIRST NAME</string>
+    <string name="onboarding_account_card_last_name_placeholder">LAST NAME</string>
+    <string name="onboarding_account_card_matricola_esse3">ID · FROM ESSE3</string>
+    <string name="onboarding_account_card_signature_placeholder">Bicocca Student</string>
+    <string name="onboarding_account_card_photo_esse3">ESSE3</string>
     <string name="onboarding_account_email_placeholder">n.surname</string>
     <string name="onboarding_account_email_error">Enter a valid username or email address.</string>
-    <string name="onboarding_account_pill_local">On this device</string>
-    <string name="onboarding_account_pill_no_password">No password</string>
     <string name="onboarding_account_cta">Continue</string>
 
     <!-- Account protection (progressive step) -->

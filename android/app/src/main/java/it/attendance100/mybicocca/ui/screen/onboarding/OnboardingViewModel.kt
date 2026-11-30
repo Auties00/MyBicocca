@@ -60,6 +60,74 @@ class OnboardingViewModel @Inject constructor(
         _uiState.value = OnboardingUiState(mode = mode)
     }
 
+    fun setFirstNameSource(source: ProfileFieldSource) {
+        _uiState.update {
+            it.copy(profileCard = it.profileCard.copy(firstNameSource = source))
+        }
+    }
+
+    fun setCustomFirstName(value: String) {
+        _uiState.update {
+            it.copy(
+                profileCard = it.profileCard.copy(
+                    firstNameSource = ProfileFieldSource.Custom,
+                    customFirstName = value,
+                ),
+            )
+        }
+    }
+
+    fun setLastNameSource(source: ProfileFieldSource) {
+        _uiState.update {
+            it.copy(profileCard = it.profileCard.copy(lastNameSource = source))
+        }
+    }
+
+    fun setCustomLastName(value: String) {
+        _uiState.update {
+            it.copy(
+                profileCard = it.profileCard.copy(
+                    lastNameSource = ProfileFieldSource.Custom,
+                    customLastName = value,
+                ),
+            )
+        }
+    }
+
+    fun setPhotoSource(source: ProfileFieldSource) {
+        _uiState.update {
+            it.copy(profileCard = it.profileCard.copy(photoSource = source))
+        }
+    }
+
+    fun setCustomPhotoUri(uri: String?) {
+        _uiState.update { state ->
+            val updated = if (uri != null) {
+                state.profileCard.copy(
+                    photoSource = ProfileFieldSource.Custom,
+                    customPhotoUri = uri,
+                )
+            } else {
+                state.profileCard.copy(
+                    photoSource = if (state.profileCard.customPhotoUri != null) {
+                        ProfileFieldSource.Custom
+                    } else {
+                        ProfileFieldSource.Esse3
+                    },
+                )
+            }
+            state.copy(profileCard = updated)
+        }
+    }
+
+    fun setAccountSetupStage(stage: AccountSetupStage) {
+        _uiState.update { state ->
+            if (state.currentStep != OnboardingStep.AccountSetup) return@update state
+            if (stage == AccountSetupStage.Back && !state.profileCard.isFrontValid) return@update state
+            state.copy(accountSetupStage = stage, emailError = false)
+        }
+    }
+
     fun setEmail(value: String) {
         _uiState.update { it.copy(emailInput = value, emailError = false) }
     }
@@ -122,24 +190,35 @@ class OnboardingViewModel @Inject constructor(
 
     fun nextStep() {
         _uiState.update { state ->
-            val current = state.currentStep
-            if (current == OnboardingStep.AccountSetup && !state.isEmailValid) {
-                return@update state.copy(emailError = true)
-            }
-            val next = advanceStep(state)
-            if (next.currentStep == OnboardingStep.AccountProtection) {
-                next.copy(
-                    protectionStage = ProtectionStage.AskLock,
-                    protectionStageForward = true,
-                )
-            } else {
-                next
+            when (state.currentStep) {
+                OnboardingStep.AccountSetup -> when (state.accountSetupStage) {
+                    AccountSetupStage.Front -> {
+                        if (!state.profileCard.isFrontValid) state
+                        else state.copy(accountSetupStage = AccountSetupStage.Back)
+                    }
+                    AccountSetupStage.Back -> {
+                        if (!state.isEmailValid) {
+                            state.copy(emailError = true)
+                        } else {
+                            advanceIntoNextStep(state)
+                        }
+                    }
+                }
+                else -> advanceIntoNextStep(state)
             }
         }
     }
 
     fun previousStep() {
         _uiState.update { state ->
+            if (state.currentStep == OnboardingStep.AccountSetup &&
+                state.accountSetupStage == AccountSetupStage.Back
+            ) {
+                return@update state.copy(
+                    accountSetupStage = AccountSetupStage.Front,
+                    emailError = false,
+                )
+            }
             if (state.currentStep == OnboardingStep.AccountProtection) {
                 when (state.protectionStage) {
                     ProtectionStage.AskPrivateScreen -> return@update state.copy(
@@ -236,6 +315,18 @@ class OnboardingViewModel @Inject constructor(
 
     fun finishOnboarding() {
         _events.trySend(OnboardingEvent.Completed)
+    }
+
+    private fun advanceIntoNextStep(state: OnboardingUiState): OnboardingUiState {
+        val next = advanceStep(state)
+        return when (next.currentStep) {
+            OnboardingStep.AccountSetup -> next.copy(accountSetupStage = AccountSetupStage.Front)
+            OnboardingStep.AccountProtection -> next.copy(
+                protectionStage = ProtectionStage.AskLock,
+                protectionStageForward = true,
+            )
+            else -> next
+        }
     }
 
     private fun advanceStep(state: OnboardingUiState): OnboardingUiState {

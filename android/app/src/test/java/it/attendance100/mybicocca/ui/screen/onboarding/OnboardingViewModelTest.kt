@@ -39,12 +39,36 @@ class OnboardingViewModelTest {
     }
 
     @Test
-    fun `first launch flow defaults bare username to campus domain and moves to account protection`() = runTest(dispatcher) {
+    fun `account setup progresses through front and back card stages with partial progress and custom fields`() = runTest(dispatcher) {
         val (vm, _) = createViewModel()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Welcome)
 
         vm.nextStep()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.AccountSetup)
+        assertThat(vm.uiState.value.accountSetupStage).isEqualTo(AccountSetupStage.Front)
+        assertThat(vm.uiState.value.currentSegmentFill).isWithin(0.01f).of(0.5f)
+
+        // Custom name with blank input blocks flipping to Back until filled.
+        vm.setFirstNameSource(ProfileFieldSource.Custom)
+        vm.nextStep()
+        assertThat(vm.uiState.value.accountSetupStage).isEqualTo(AccountSetupStage.Front)
+
+        vm.setCustomFirstName("Mario")
+        vm.setCustomLastName("Rossi")
+        assertThat(vm.uiState.value.profileCard.customDisplayName).isEqualTo("Mario Rossi")
+
+        vm.nextStep()
+        assertThat(vm.uiState.value.accountSetupStage).isEqualTo(AccountSetupStage.Back)
+        assertThat(vm.uiState.value.currentSegmentFill).isWithin(0.01f).of(1f)
+
+        vm.previousStep()
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.AccountSetup)
+        assertThat(vm.uiState.value.accountSetupStage).isEqualTo(AccountSetupStage.Front)
+        assertThat(vm.uiState.value.currentSegmentFill).isWithin(0.01f).of(0.5f)
+
+        vm.nextStep()
+        vm.setCustomPhotoUri("content://media/picker/photo_1")
+        assertThat(vm.uiState.value.profileCard.photoSource).isEqualTo(ProfileFieldSource.Custom)
 
         vm.setEmail("m.rossi")
         vm.nextStep()
@@ -55,9 +79,11 @@ class OnboardingViewModelTest {
     }
 
     @Test
-    fun `custom domain email is preserved while malformed email blocks advancing`() = runTest(dispatcher) {
+    fun `custom domain email is preserved while malformed email blocks advancing from back of card`() = runTest(dispatcher) {
         val (vm, _) = createViewModel()
         vm.nextStep()
+        vm.nextStep()
+        assertThat(vm.uiState.value.accountSetupStage).isEqualTo(AccountSetupStage.Back)
 
         vm.setEmail("mario@invalid")
         vm.nextStep()
@@ -75,8 +101,7 @@ class OnboardingViewModelTest {
     fun `account protection progresses through lock, timeout, and private screen with partial segment fill and back support`() = runTest(dispatcher) {
         val (vm, _) = createViewModel()
         vm.nextStep()
-        assertThat(vm.uiState.value.currentSegmentFill).isWithin(0.01f).of(1f)
-
+        vm.nextStep()
         vm.setEmail("m.rossi")
         vm.nextStep()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.AccountProtection)
@@ -112,6 +137,7 @@ class OnboardingViewModelTest {
         runCurrent()
 
         vm.nextStep()
+        vm.nextStep()
         vm.setEmail("m.rossi")
         vm.nextStep()
         vm.skipProtection()
@@ -139,6 +165,7 @@ class OnboardingViewModelTest {
     @Test
     fun `skipping affluences and mensa reaches review screen`() = runTest(dispatcher) {
         val (vm, _) = createViewModel()
+        vm.nextStep()
         vm.nextStep()
         vm.setEmail("m.rossi")
         vm.nextStep()
@@ -168,5 +195,6 @@ class OnboardingViewModelTest {
             OnboardingStep.OptionalServices,
         ).inOrder()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.AccountSetup)
+        assertThat(vm.uiState.value.accountSetupStage).isEqualTo(AccountSetupStage.Front)
     }
 }
