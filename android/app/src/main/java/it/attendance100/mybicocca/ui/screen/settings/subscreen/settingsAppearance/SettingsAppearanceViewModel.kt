@@ -39,7 +39,7 @@ class SettingsAppearanceViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, AppTheme.Default)
 
     val themeMode: StateFlow<ThemeMode> = observeThemeMode()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, ThemeMode.System)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ThemeMode.Dark)
 
     val badgeCardTheme: StateFlow<BadgeCardTheme> = observeBadgeCardTheme()
         .stateIn(viewModelScope, SharingStarted.Eagerly, BadgeCardTheme.Default)

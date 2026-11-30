@@ -20,14 +20,11 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.platform.LocalView
 import androidx.core.animation.doOnEnd
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.splashscreen.SplashScreenViewProvider
-import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
@@ -56,6 +53,7 @@ import it.attendance100.mybicocca.ui.navigation.AppRoot
 import it.attendance100.mybicocca.ui.theme.BicoccaTheme
 import it.attendance100.mybicocca.ui.theme.LocalAppTheme
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
+import it.attendance100.mybicocca.ui.theme.ThemeRevealHost
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -169,20 +167,13 @@ class MyBicoccaActivity : AppCompatActivity() {
         }
 
         setContent {
-            val themeMode by observeThemeMode().collectAsStateWithLifecycle(ThemeMode.System)
+            val themeMode by observeThemeMode().collectAsStateWithLifecycle(ThemeMode.Dark)
             val appTheme by observeAppTheme().collectAsStateWithLifecycle(AppTheme.Default)
             val hapticEnabled by observeHapticEnabled().collectAsStateWithLifecycle(true)
             val dark = when (themeMode) {
                 ThemeMode.System -> isSystemInDarkTheme()
                 ThemeMode.Light -> false
                 ThemeMode.Dark -> true
-            }
-            val view = LocalView.current
-            LaunchedEffect(dark) {
-                WindowCompat.getInsetsController(window, view).apply {
-                    isAppearanceLightStatusBars = !dark
-                    isAppearanceLightNavigationBars = !dark
-                }
             }
 
             val windowSizeClass = calculateWindowSizeClass(this)
@@ -194,9 +185,15 @@ class MyBicoccaActivity : AppCompatActivity() {
                     LocalAppTheme provides appTheme,
                     LocalDarkTheme provides dark,
                 ) {
-                    CompositionLocalProvider(LocalPipController provides pipController) {
-                        ProvideHapticManager(enabled = hapticEnabled) {
-                            AppRoot()
+                    ThemeRevealHost(
+                        activity = this@MyBicoccaActivity,
+                        dark = dark,
+                        themeKey = dark to appTheme,
+                    ) {
+                        CompositionLocalProvider(LocalPipController provides pipController) {
+                            ProvideHapticManager(enabled = hapticEnabled) {
+                                AppRoot()
+                            }
                         }
                     }
                 }

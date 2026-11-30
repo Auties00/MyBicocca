@@ -10,6 +10,7 @@ import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.runtime.Composable
@@ -37,6 +38,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Velocity
 import it.attendance100.mybicocca.ui.component.feedback.SnackbarScope
+import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
+import it.attendance100.mybicocca.ui.theme.LocalThemeReveal
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
@@ -178,6 +181,18 @@ fun PredictiveModalBottomSheet(
         onDispose { if (sheetController.state === sheetState) sheetController.state = null }
     }
     val scope = rememberCoroutineScope()
+    val dark = LocalDarkTheme.current
+    val reveal = LocalThemeReveal.current
+    val statusBarDark = reveal?.effectiveStatusBarDark(dark) ?: dark
+    val navBarDark = reveal?.effectiveNavBarDark(dark) ?: dark
+    // Pass explicit bar contrast so ModalBottomSheet's own dialog window follows ThemeReveal's
+    // wave timing instead of flipping system bar icons immediately via contentColor.isDark().
+    val sheetProperties = remember(statusBarDark, navBarDark) {
+        ModalBottomSheetProperties(
+            isAppearanceLightStatusBars = !statusBarDark,
+            isAppearanceLightNavigationBars = !navBarDark,
+        )
+    }
 
     ModalBottomSheet(
         onDismissRequest = {
@@ -194,6 +209,7 @@ fun PredictiveModalBottomSheet(
         scrimColor = scrimColor,
         contentWindowInsets = contentWindowInsets,
         containerColor = modalColor,
+        properties = sheetProperties,
     ) {
         // While the content locks the sheet, back must not reach Material's handler: its predictive
         // scale would play, the vetoed hide would not, and the sheet would stay shrunk. Swallow it

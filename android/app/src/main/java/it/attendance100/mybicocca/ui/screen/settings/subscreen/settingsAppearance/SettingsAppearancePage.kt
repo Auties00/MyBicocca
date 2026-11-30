@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.ui.screen.settings.subscreen.settingsAppearance
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -19,13 +21,24 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.ripple
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import it.attendance100.mybicocca.ui.theme.LocalThemeReveal
+import it.attendance100.mybicocca.ui.theme.prepareThemeReveal
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -66,11 +79,16 @@ fun SettingsAppearancePage(
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
 //    val badgeCardTheme by viewModel.badgeCardTheme.collectAsStateWithLifecycle()
 
+    val systemDark = isSystemInDarkTheme()
     val dark = when (themeMode) {
-        ThemeMode.System -> isSystemInDarkTheme()
+        ThemeMode.System -> systemDark
         ThemeMode.Light -> false
         ThemeMode.Dark -> true
     }
+
+    val reveal = LocalThemeReveal.current
+    val sheetView = LocalView.current
+    var switchCenter by remember { mutableStateOf(Offset.Zero) }
 
     val strSystem = stringResource(R.string.settings_language_system)
     val strLight = stringResource(R.string.settings_theme_mode_light)
@@ -113,8 +131,15 @@ fun SettingsAppearancePage(
                                 appTheme = palette,
                                 selected = palette == appTheme,
                                 dark = dark,
-                                onClick = { viewModel.setAppTheme(palette) },
-                                modifier = Modifier.weight(1f),
+                                onClick = { origin ->
+                                    if (palette == appTheme) return@PaletteCell
+                                    if (reveal?.acceptChange() == false) return@PaletteCell
+                                    if (reveal != null) reveal.reveal(sheetView, origin) { viewModel.setAppTheme(palette) }
+                                    else viewModel.setAppTheme(palette)
+                                },
+                                feedbackEnabled = reveal?.throttled != true,
+                                throttledNow = { reveal?.isThrottledNow() == true },
+                                modifier = Modifier.weight(1f).prepareThemeReveal(reveal, sheetView),
                             )
                         }
 
@@ -149,6 +174,8 @@ fun SettingsAppearancePage(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .onGloballyPositioned { switchCenter = it.boundsInWindow().center }
+                .prepareThemeReveal(reveal, sheetView)
                 .background(
                     MaterialTheme.colorScheme.surfaceContainerLow,
                     RoundedCornerShape(100)
@@ -157,8 +184,21 @@ fun SettingsAppearancePage(
             SegmentedSwitch(
                 options = THEME_MODES,
                 selected = themeMode,
-                onSelected = viewModel::setThemeMode,
+                onSelected = { mode ->
+                    val newDark = when (mode) {
+                        ThemeMode.System -> systemDark
+                        ThemeMode.Light -> false
+                        ThemeMode.Dark -> true
+                    }
+                    if (reveal != null && newDark != dark) {
+                        if (!reveal.acceptChange()) return@SegmentedSwitch
+                        reveal.reveal(sheetView, switchCenter) { viewModel.setThemeMode(mode) }
+                    } else if (mode != themeMode) {
+                        viewModel.setThemeMode(mode)
+                    }
+                },
                 label = themeModeLabel,
+                rippleEnabled = reveal?.throttled != true,
             )
         }
 //            }
@@ -176,19 +216,35 @@ private fun PaletteCell(
     appTheme: AppTheme,
     selected: Boolean,
     dark: Boolean,
-    onClick: () -> Unit,
+    onClick: (origin: Offset) -> Unit,
+    feedbackEnabled: Boolean,
+    throttledNow: () -> Boolean,
     modifier: Modifier = Modifier,
 ) {
     val haptic = rememberHapticManager()
+    var center by remember { mutableStateOf(Offset.Zero) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(17.dp)
 
+    // The click and its ripple are set explicitly (not through Surface's onClick) so the ripple, and the
+    // tap haptic, can be switched off while the theme throttle is ignoring taps.
     Surface(
-        selected = selected,
-        onClick = {
-            haptic.tap()
-            onClick()
-        },
-        modifier = modifier,
-        shape = RoundedCornerShape(17.dp),
+        modifier = modifier
+            .onGloballyPositioned { center = it.boundsInWindow().center }
+            .clip(shape)
+            .selectable(
+                selected = selected,
+                interactionSource = interactionSource,
+                indication = if (feedbackEnabled) ripple() else null,
+                role = Role.RadioButton,
+                onClick = {
+                    // Checked against the clock, not `feedbackEnabled`: that only follows after a recomposition,
+                    // which lags behind a change while the app is redrawing in the new theme.
+                    if (!throttledNow()) haptic.tap()
+                    onClick(center)
+                },
+            ),
+        shape = shape,
         color = Color.Transparent,
     ) {
         Column(

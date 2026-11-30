@@ -25,9 +25,9 @@ class AppearanceSettingsStore @Inject constructor(
 
     val themeMode: Flow<ThemeMode> = dataStore.data.map { prefs ->
         when (prefs[THEME_MODE_KEY]) {
+            SYSTEM -> ThemeMode.System
             LIGHT -> ThemeMode.Light
-            DARK -> ThemeMode.Dark
-            else -> ThemeMode.System
+            else -> ThemeMode.Dark
         }
     }
 
