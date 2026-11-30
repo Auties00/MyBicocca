@@ -1,6 +1,7 @@
 package it.attendance100.mybicocca.data.auth
 
 import io.ktor.utils.io.ByteReadChannel
+import it.attendance100.mybicocca.data.elearning.ElearningApi
 import it.attendance100.mybicocca.data.local.account.AccountDao
 import it.attendance100.mybicocca.data.local.account.AccountWithCareers
 import it.attendance100.mybicocca.data.local.credentials.AccountCredentials
@@ -10,19 +11,14 @@ import it.attendance100.mybicocca.data.mapper.account.buildAcademicIdentity
 import it.attendance100.mybicocca.data.mapper.account.composeDisplayName
 import it.attendance100.mybicocca.data.mapper.account.toDomain
 import it.attendance100.mybicocca.data.mapper.account.toEntity
-import it.attendance100.mybicocca.data.mapper.account.toLearningIdentity
-import it.attendance100.mybicocca.data.elearning.ElearningApi
-import it.attendance100.mybicocca.data.remote.elearning.dto.MoodleSiteInfo
-import it.attendance100.mybicocca.data.remote.elearning.dto.MoodleTokenAuth
 import it.attendance100.mybicocca.data.remote.esse3.api.Esse3Api
 import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3CacheInfo
 import it.attendance100.mybicocca.data.remote.esse3.exception.Esse3Exception
-import io.ktor.http.Cookie
-import io.ktor.http.CookieEncoding
 import it.attendance100.mybicocca.di.ApplicationScope
 import it.attendance100.mybicocca.domain.model.account.Account
 import it.attendance100.mybicocca.domain.model.account.AccountEvent
 import it.attendance100.mybicocca.domain.model.account.AccountId
+import it.attendance100.mybicocca.domain.model.account.LearningIdentity
 import it.attendance100.mybicocca.domain.model.account.SignInFailure
 import it.attendance100.mybicocca.domain.model.account.SignInResult
 import it.attendance100.mybicocca.domain.model.career.CareerId
@@ -32,7 +28,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -57,13 +52,6 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/**
- * Owns every authenticated session. Persists accounts and careers at sign-in, exposes the
- * active-account and account-list streams, and builds, caches, and re-authenticates the
- * per-platform API clients: Esse3 REST (HTTP Basic plus JWT), Moodle (wstoken plus
- * `MoodleSession` cookie), and the Esse3 web portal (SSO session cookies). Per-account auth work
- * is serialized through [AccountKeyedMutexes]; each client cache is guarded by its own mutex.
- */
 @OptIn(ExperimentalCoroutinesApi::class)
 @Singleton
 class SessionManager @Inject constructor(
@@ -72,8 +60,6 @@ class SessionManager @Inject constructor(
     private val credentialsStore: CredentialsStore,
     private val sessionCache: SessionCache,
     private val esse3Factory: Esse3ApiFactory,
-    private val esse3WebApiFactory: Esse3WebApiFactory,
-    private val esse3WebAuthenticator: Esse3WebAuthenticator,
     private val elearningApiFactory: ElearningApiFactory,
     private val elearningAuthenticator: ElearningAuthenticator,
     private val authMutexes: AccountKeyedMutexes,
@@ -83,55 +69,17 @@ class SessionManager @Inject constructor(
 ) {
 
     private val elearningApiMutex = Mutex()
-
-    /**
-     * Single cached Moodle client for the active account. Its `MoodleSession` cookie is swapped
-     * atomically in place on renewal so concurrent WS/CDN requests are never aborted, while an
-     * account switch or sign-out closes the instance and builds a fresh one so cookies can never
-     * cross between accounts.
-     */
     private var elearningApi: ElearningApi? = null
     private var elearningApiAccountId: AccountId? = null
-
-    /**
-     * Monotonic per-account generation counter bumped whenever `MoodleSession` is minted or
-     * renewed, used to deduplicate concurrent [reauthElearning] callers without recreating
-     * [elearningApi]. Guarded by [elearningApiMutex].
-     */
     private val elearningWebVersions = mutableMapOf<AccountId, Long>()
-
-    /**
-     * Earliest instant Moodle will accept the next `tool_mobile_get_autologin_key` request for
-     * each account (6-minute server cooldown). Guarded by [elearningApiMutex].
-     */
     private val elearningAutologinCooldownUntil = mutableMapOf<AccountId, Instant>()
 
-    /**
-     * System clock used for session bookkeeping and autologin cooldowns (intentionally independent
-     * of the UI-pinned `AppClock` so demo builds never freeze cooldowns). Overridable in tests.
-     */
     @Volatile
     internal var clock: Clock = Clock.systemUTC()
 
     private val esse3Apis = mutableMapOf<AccountId, Esse3Api>()
     private val esse3Mutex = Mutex()
 
-    /**
-     * Esse3 web portal clients, keyed per account, for the pages the REST API doesn't cover.
-     * Each is established lazily on the first access of a feature that needs the portal and kept
-     * entirely independent of the REST [esse3] / [elearning] paths, so a SAML failure here can
-     * never break sign-in. Cookies are minted once via SAML and cached both in memory and in
-     * [SessionCache]; callers re-log in on expiry through [reauthEsse3Web].
-     */
-    private val esse3WebApis = mutableMapOf<AccountId, Esse3Api>()
-    private val esse3WebMutex = Mutex()
-
-    /**
-     * Account lifecycle events for the single UI consumer. A buffered [Channel] rather than a
-     * replay-0 SharedFlow: it queues events emitted while nobody is collecting (app backgrounded,
-     * UI not yet attached) so a [AccountEvent.RequireReauth] or career change reaches the consumer
-     * when it subscribes instead of being silently dropped.
-     */
     private val _events = Channel<AccountEvent>(Channel.BUFFERED)
     val events: Flow<AccountEvent> = _events.receiveAsFlow()
 
@@ -155,17 +103,6 @@ class SessionManager @Inject constructor(
         }
     }
 
-    /**
-     * Runs the Esse3 and Moodle logins in parallel and persists the account on combined
-     * success; any failure closes both throwaway clients and is classified into a
-     * [SignInFailure] instead of being thrown.
-     *
-     * The Esse3 client is built before an account id exists, so its retry callbacks await the
-     * id through a deferred completed only after the account is persisted: a 401 during
-     * sign-in is bad credentials, not an expired session, and must never enter the silent
-     * refresh path. The Moodle client is built from the login's session cookie and adopted as
-     * the cached instance once the account id is known.
-     */
     suspend fun signIn(username: String, password: String): SignInResult = coroutineScope {
         if (username.isBlank() || password.isBlank()) {
             return@coroutineScope SignInResult.Failure(SignInFailure.BadCredentials)
@@ -176,51 +113,33 @@ class SessionManager @Inject constructor(
         val accountIdDeferred = CompletableDeferred<AccountId>()
         val esse3 = buildEsse3Api(accountIdDeferred, tempCredentials)
 
-        val esse3Deferred = async {
-            runCatching {
-                val session = esse3.auth.login()
-                val careersDto = esse3.careers.getCareers()
-                Triple(session, careersDto, courseTypeCodes(esse3))
-            }
-        }
-        val elearningDeferred = async {
-            runCatching {
-                val login = elearningAuthenticator.login(normalizedUsername, password)
-                val api = elearningApiFactory.create()
-                val siteInfo = try {
-                    api.moodle.site.getSiteInfo(auth = MoodleTokenAuth(login.wsToken))
-                } catch (t: Throwable) {
-                    api.close()
-                    throw t
-                }
-                ElearningLoginOutcome(api, login.wsToken, login.privateToken, siteInfo)
-            }
+        val esse3Result = runCatching {
+            val session = esse3.auth.login()
+            val careersDto = esse3.careers.getCareers()
+            Triple(session, careersDto, courseTypeCodes(esse3))
         }
 
-        val esse3Result = esse3Deferred.await()
-        val elearningResult = elearningDeferred.await()
-
-        if (esse3Result.isFailure || elearningResult.isFailure) {
+        if (esse3Result.isFailure) {
             esse3.close()
-            elearningResult.getOrNull()?.api?.close()
             return@coroutineScope SignInResult.Failure(
-                classifySignInFailure(
-                    esse3Result.exceptionOrNull(),
-                    elearningResult.exceptionOrNull(),
-                ),
+                classifySignInFailure(esse3Result.exceptionOrNull()),
             )
         }
 
         val (esse3Session, esse3Careers, esse3CourseTypes) = esse3Result.getOrThrow()
-        val elearning = elearningResult.getOrThrow()
-        val siteInfo = elearning.siteInfo
-
         val academic = buildAcademicIdentity(esse3Session, esse3Careers, esse3CourseTypes)
-        val learning = siteInfo.toLearningIdentity()
         val now = Instant.now(clock)
         val existing = accountDao.findByRecordUserId(academic.recordUserId)
         val accountId = existing?.let { AccountId(it.account.id) } ?: AccountId(UUID.randomUUID().toString())
         val createdAt = existing?.let { Instant.ofEpochMilli(it.account.createdAtEpochMillis) } ?: now
+        val learning = existing?.toDomain()?.learning ?: LearningIdentity(
+            lmsUserId = 0,
+            lmsUsername = normalizedUsername,
+            locale = "it",
+            isSiteAdmin = false,
+            maxUploadFileSizeBytes = 0L,
+            storageQuotaBytes = 0L,
+        )
 
         val account = Account(
             id = accountId,
@@ -240,12 +159,7 @@ class SessionManager @Inject constructor(
         )
         credentialsStore.save(accountId, tempCredentials)
         sessionCache.update(accountId) {
-            copy(
-                wsToken = elearning.wsToken,
-                elearningPrivateToken = elearning.privateToken,
-                moodleSessionCookie = null,
-                jwt = esse3Session.jwt,
-            )
+            copy(jwt = esse3Session.jwt)
         }
 
         accountIdDeferred.complete(accountId)
@@ -253,28 +167,16 @@ class SessionManager @Inject constructor(
             esse3Apis.remove(accountId)?.close()
             esse3Apis[accountId] = esse3
         }
-        // Adopt the new client before activating the account so warmupElearningSilently cannot
-        // race to build a duplicate ElearningApi for the same account.
-        adoptElearningApi(accountId, elearning.api, resetWebSessionState = true)
         activeAccountStore.set(accountId)
 
         val requiresPick = academic.careers.count { it.status.isOpen } > 1
         SignInResult.Success(account, requiresCareerPick = requiresPick)
     }
 
-    /**
-     * Removes the account everywhere: cached clients, credentials, session tokens,
-     * account-scoped Room data, and the account row itself. When the active account is the one
-     * removed, activation falls back to the most recently used remaining account, or to the
-     * signed-out state.
-     */
     suspend fun signOut(accountId: AccountId) {
         authMutexes.withLock(accountId) {
             esse3Mutex.withLock {
                 esse3Apis.remove(accountId)?.close()
-            }
-            esse3WebMutex.withLock {
-                esse3WebApis.remove(accountId)?.close()
             }
             elearningApiMutex.withLock {
                 if (elearningApiAccountId == accountId) {
@@ -298,18 +200,12 @@ class SessionManager @Inject constructor(
         authMutexes.forget(accountId)
     }
 
-    /** Activates the given saved account and closes every other account's cached clients. */
     suspend fun switchAccount(accountId: AccountId) {
         accountDao.getById(accountId.value) ?: error("Account ${accountId.value} not found")
         esse3Mutex.withLock {
             val toClose = esse3Apis.filterKeys { it != accountId }
             toClose.values.forEach { it.close() }
             esse3Apis.keys.removeAll(toClose.keys)
-        }
-        esse3WebMutex.withLock {
-            val toClose = esse3WebApis.filterKeys { it != accountId }
-            toClose.values.forEach { it.close() }
-            esse3WebApis.keys.removeAll(toClose.keys)
         }
         elearningApiMutex.withLock {
             if (elearningApiAccountId != null && elearningApiAccountId != accountId) {
@@ -330,10 +226,6 @@ class SessionManager @Inject constructor(
         accountDao.updateSelectedCareer(accountId.value, careerId.value, System.currentTimeMillis())
     }
 
-    /**
-     * Re-fetches the careers from Esse3, replaces the cached set, stamps the last-synced time,
-     * and emits the reconciliation events. Serialized per account; throws on network failure.
-     */
     suspend fun refreshCareers(accountId: AccountId) {
         authMutexes.withLock(accountId) {
             val current = accountDao.getById(accountId.value) ?: return@withLock
@@ -357,14 +249,6 @@ class SessionManager @Inject constructor(
         }
     }
 
-    /**
-     * Course-type code of each career, by career id. The careers endpoint does not return it, so
-     * it is read from the transcript's career segments, which list every career of the student.
-     * Esse3 leaves the code out unless the optional field is asked for by name.
-     *
-     * Best effort: a failure yields an empty map, which only costs the careers their degree-level
-     * badge and never fails a sign-in.
-     */
     private suspend fun courseTypeCodes(esse3: Esse3Api): Map<Long, String> =
         runCatching { esse3.transcript.getCareerSegments(optionalFields = COURSE_TYPE_FIELD) }
             .getOrDefault(emptyList())
@@ -375,34 +259,9 @@ class SessionManager @Inject constructor(
             }
             .toMap()
 
-    /** Esse3 REST client for the active account, built and cached on first use. */
     suspend fun esse3(): Esse3Api {
         val active = activeAccount.value ?: error("No active account.")
         return esse3ForAccount(active.id)
-    }
-
-    /**
-     * Esse3 web portal client for the active account, established lazily: the first use
-     * reseeds from cached cookies when present and otherwise runs the SAML login and caches the
-     * resulting cookies. Independent of [esse3] and [elearning].
-     */
-    suspend fun esse3Web(): Esse3Api {
-        val active = activeAccount.value ?: error("No active account.")
-        return esse3WebForAccount(active.id)
-    }
-
-    /**
-     * Forces a fresh SAML login for the active account's portal session, discarding the cached
-     * cookies and client. Intended for when a portal page reports the session expired: Esse3
-     * bounced to the IdP.
-     */
-    suspend fun reauthEsse3Web(): Esse3Api {
-        val active = activeAccount.value ?: error("No active account.")
-        esse3WebMutex.withLock {
-            esse3WebApis.remove(active.id)?.close()
-        }
-        sessionCache.update(active.id) { copy(esse3WebCookies = null) }
-        return esse3WebForAccount(active.id)
     }
 
     suspend fun streamPersonPhoto(accountId: AccountId): ByteReadChannel {
@@ -411,32 +270,14 @@ class SessionManager @Inject constructor(
         return esse3ForAccount(accountId).personalData.getPersonPhoto(row.account.personId)
     }
 
-    /**
-     * Moodle session for the active account: cached web-service tokens are reused when present,
-     * otherwise a fresh login mints them. Does not eagerly mint a `MoodleSession` browser cookie;
-     * callers that need browser-session pages should call [elearningWebSession].
-     */
     suspend fun elearning(): ElearningSession {
         val active = activeAccount.value ?: error("No active account.")
         val cached = sessionCache.read(active.id)
-        val tokens = if (cached.wsToken != null) {
-            ElearningTokens(cached.wsToken, cached.moodleSessionCookie)
-        } else {
-            refreshElearningTokens(active.id)
-        }
-        val (api, version) = ensureElearningApiForAccount(active.id, tokens.moodleSessionCookie)
-        return ElearningSession(api, tokens.wsToken, version)
+        val wsToken = cached.wsToken ?: requireElearningReauth(active.id)
+        val (api, version) = ensureElearningApiForAccount(active.id, cached.moodleSessionCookie)
+        return ElearningSession(api, wsToken, version)
     }
 
-    /**
-     * Moodle session guaranteed to carry a `MoodleSession` browser cookie, for the non-WS pages
-     * (Kaltura video resolution and `mod_attendance` `view.php`).
-     *
-     * Reuses a cached cookie immediately without taking the per-account auth lock. When no cookie
-     * has been minted yet (e.g. after sign-in), single-flights a single mobile autologin request
-     * (`tool_mobile_get_autologin_key` → `autologin.php`) per account instead of letting every
-     * caller bounce off Moodle as a guest first.
-     */
     suspend fun elearningWebSession(): ElearningSession {
         val active = activeAccount.value ?: error("No active account.")
         val cached = sessionCache.read(active.id)
@@ -451,32 +292,11 @@ class SessionManager @Inject constructor(
                 val (api, version) = ensureElearningApiForAccount(active.id, latest.moodleSessionCookie)
                 return@withLock ElearningSession(api, latest.wsToken, version)
             }
-            val (wsToken, privateToken) = if (latest.wsToken != null) {
-                latest.wsToken to latest.elearningPrivateToken
-            } else {
-                refreshElearningTokensLocked(active.id)
-            }
-            mintMoodleSessionLocked(active, wsToken, privateToken)
+            val wsToken = latest.wsToken ?: requireElearningReauth(active.id)
+            mintMoodleSessionLocked(active, wsToken, latest.elearningPrivateToken)
         }
     }
 
-    /**
-     * Replaces the active account's expired `MoodleSession` cookie exclusively through Moodle's
-     * mobile autologin (`tool_mobile_get_autologin_key` → `autologin.php`), with no SAML fallback
-     * and without closing the shared [ElearningApi] under concurrent WS/CDN callers.
-     *
-     * Single-flighted per account: callers that hit the same expired cookie together wait on one
-     * renewal. Passing the [stale] session lets waiting callers detect that [ElearningSession.webSessionVersion]
-     * has already advanced and reuse the freshly renewed cookie immediately, instead of issuing a
-     * duplicate autologin request that would trip Moodle's 6-minute rate limit.
-     *
-     * Respects Moodle's 6-minute per-user autologin cooldown ([ElearningAuthenticator.AUTOLOGIN_COOLDOWN]):
-     * calls within the lockout window fail fast with [ElearningSessionRenewalException.RateLimited]
-     * rather than hammering the server. When the private token is missing or Moodle rejects the
-     * tokens, emits [AccountEvent.RequireReauth] and rethrows the typed exception.
-     *
-     * @param stale The session whose browser cookie expired, or null to force a renewal.
-     */
     suspend fun reauthElearning(stale: ElearningSession? = null): ElearningSession {
         val active = activeAccount.value ?: error("No active account.")
         return authMutexes.withLock(active.id) {
@@ -492,45 +312,19 @@ class SessionManager @Inject constructor(
                 return@withLock ElearningSession(api, cached.wsToken, version)
             }
 
-            val (wsToken, privateToken) = if (cached.wsToken != null) {
-                cached.wsToken to cached.elearningPrivateToken
-            } else {
-                refreshElearningTokensLocked(active.id)
-            }
-            mintMoodleSessionLocked(active, wsToken, privateToken)
+            val wsToken = cached.wsToken ?: requireElearningReauth(active.id)
+            mintMoodleSessionLocked(active, wsToken, cached.elearningPrivateToken)
         }
     }
 
-    /**
-     * Single-flighted per account under the auth mutexes, so concurrent callers share one SAML
-     * round-trip instead of each kicking off their own.
-     */
-    private suspend fun esse3WebForAccount(accountId: AccountId): Esse3Api =
-        authMutexes.withLock(accountId) {
-            esse3WebMutex.withLock { esse3WebApis[accountId] }?.let { return@withLock it }
+    private fun requireElearningReauth(accountId: AccountId): Nothing {
+        val error = ElearningSessionRenewalException.InvalidToken(
+            "No Moodle token cached for ${accountId.value}.",
+        )
+        _events.trySend(AccountEvent.RequireReauth(accountId, error))
+        throw error
+    }
 
-            val cached = sessionCache.read(accountId)
-            val cookies = deserializeCookies(cached.esse3WebCookies)
-                ?: run {
-                    val creds = credentialsStore.read(accountId)
-                        ?: error("No stored credentials for ${accountId.value}.")
-                    val fresh = esse3WebAuthenticator.login(creds.username, creds.password)
-                    sessionCache.update(accountId) { copy(esse3WebCookies = serializeCookies(fresh)) }
-                    fresh
-                }
-
-            val api = esse3WebApiFactory.create(cookies)
-            esse3WebMutex.withLock {
-                esse3WebApis.remove(accountId)?.close()
-                esse3WebApis[accountId] = api
-            }
-            api
-        }
-
-    /**
-     * Builds and caches the REST client on first use; Esse3 server-side caching is enabled in
-     * the background as a best-effort optimization.
-     */
     private suspend fun esse3ForAccount(accountId: AccountId): Esse3Api = esse3Mutex.withLock {
         esse3Apis[accountId]?.let { return@withLock it }
         val creds = credentialsStore.read(accountId)
@@ -547,12 +341,6 @@ class SessionManager @Inject constructor(
         api
     }
 
-    /**
-     * The local api variable is `lateinit` so the refresh callback can call back into the very
-     * client it belongs to; the lambda only fires on a real 401, by which time the field is
-     * assigned. Callers that already know the account pass an already-completed deferred,
-     * while sign-in completes it only once the account is persisted.
-     */
     private fun buildEsse3Api(
         accountIdDeferred: Deferred<AccountId>,
         credentials: AccountCredentials,
@@ -577,11 +365,6 @@ class SessionManager @Inject constructor(
 
     private fun <T> Deferred<T>.takeIfCompleted(): T? = if (isCompleted) getCompleted() else null
 
-    /**
-     * Mints a fresh `MoodleSession` via mobile autologin while holding `authMutexes` for
-     * [account]. Updates the cached cookie and swaps it in place on [elearningApi] without
-     * closing concurrent clients.
-     */
     private suspend fun mintMoodleSessionLocked(
         account: Account,
         wsToken: String,
@@ -645,41 +428,10 @@ class SessionManager @Inject constructor(
         return ElearningSession(api, wsToken, version)
     }
 
-    private suspend fun refreshElearningTokens(accountId: AccountId): ElearningTokens =
-        authMutexes.withLock(accountId) {
-            val cached = sessionCache.read(accountId)
-            if (cached.wsToken != null) {
-                return@withLock ElearningTokens(cached.wsToken, cached.moodleSessionCookie)
-            }
-            val (wsToken, _) = refreshElearningTokensLocked(accountId)
-            ElearningTokens(wsToken, moodleSessionCookie = null)
-        }
-
-    private suspend fun refreshElearningTokensLocked(accountId: AccountId): Pair<String, String?> {
-        val creds = credentialsStore.read(accountId)
-            ?: error("No stored credentials for ${accountId.value}.")
-        val login = elearningAuthenticator.login(creds.username, creds.password)
-        sessionCache.update(accountId) {
-            copy(
-                wsToken = login.wsToken,
-                elearningPrivateToken = login.privateToken,
-                moodleSessionCookie = null,
-            )
-        }
-        elearningApiMutex.withLock {
-            if (elearningApiAccountId == accountId) {
-                elearningApi?.updateMoodleSessionCookie(null)
-            }
-        }
-        return login.wsToken to login.privateToken
-    }
-
     private suspend fun warmupElearningSilently(accountId: AccountId) {
         try {
             val cached = sessionCache.read(accountId)
-            if (cached.wsToken == null) {
-                refreshElearningTokens(accountId)
-            } else {
+            if (cached.wsToken != null) {
                 ensureElearningApiForAccount(accountId, cached.moodleSessionCookie)
             }
         } catch (e: CancellationException) {
@@ -708,75 +460,28 @@ class SessionManager @Inject constructor(
         newApi to version
     }
 
-    private suspend fun adoptElearningApi(
-        accountId: AccountId,
-        api: ElearningApi,
-        resetWebSessionState: Boolean = false,
-    ) = elearningApiMutex.withLock {
-        if (elearningApi !== api) elearningApi?.close()
-        elearningApi = api
-        elearningApiAccountId = accountId
-        if (resetWebSessionState) {
-            elearningWebVersions.remove(accountId)
-            elearningAutologinCooldownUntil.remove(accountId)
-        }
-    }
-
-    private data class ElearningLoginOutcome(
-        val api: ElearningApi,
-        val wsToken: String,
-        val privateToken: String?,
-        val siteInfo: MoodleSiteInfo,
-    )
-
-    private data class ElearningTokens(
-        val wsToken: String,
-        val moodleSessionCookie: String?,
-    )
-
     private companion object {
         const val STATE_KEEP_ALIVE_MS = 5_000L
         const val DEFAULT_USERNAME_DOMAIN = "campus.unimib.it"
         const val COURSE_TYPE_FIELD = "tipoCorsoCod"
 
-        /**
-         * Appends the campus domain when the user typed only the short form (no `@`): students
-         * know themselves by the short username, while the Esse3 HTTP Basic login and the
-         * Elearning SAML `j_username` field expect the full e-mail form. Input that already
-         * contains `@` passes through verbatim, so staff and PhD addresses on other unimib
-         * subdomains keep working and what the user typed is never silently rewritten.
-         */
         fun normalizeUsername(raw: String): String {
             val trimmed = raw.trim()
             return if (trimmed.contains('@')) trimmed else "$trimmed@$DEFAULT_USERNAME_DOMAIN"
         }
 
-        /**
-         * Collapses raw backend throwables into a UI-friendly [SignInFailure].
-         *
-         * Esse3 refuses bad credentials with an [Esse3Exception]; the Moodle login runs in the
-         * app and reports them through [ElearningLoginException].
-         */
-        fun classifySignInFailure(esse3: Throwable?, elearning: Throwable?): SignInFailure {
-            if (looksLikeBadCredentials(esse3) || looksLikeBadCredentials(elearning)) {
-                return SignInFailure.BadCredentials
-            }
-            if (looksLikeNetworkFailure(esse3) || looksLikeNetworkFailure(elearning)) {
-                return SignInFailure.NoConnection
-            }
+        fun classifySignInFailure(esse3: Throwable?): SignInFailure {
+            if (looksLikeBadCredentials(esse3)) return SignInFailure.BadCredentials
+            if (looksLikeNetworkFailure(esse3)) return SignInFailure.NoConnection
             return SignInFailure.Unknown
         }
 
-        /**
-         * Walks the cause chain for the bad-credential signatures: an [Esse3Exception] with
-         * status 401 or whose message (Esse3's `retErrMsg`) mentions "credenziali", and an
-         * [ElearningLoginException] flagged as bad credentials.
-         */
         private fun looksLikeBadCredentials(t: Throwable?): Boolean {
             var cur: Throwable? = t
             while (cur != null) {
-                if (cur is ElearningLoginException && cur.badCredentials) return true
-                if (cur is Esse3Exception && (cur.statusCode == 401 || "credenziali" in cur.errorMessage.lowercase())) return true
+                if (cur is Esse3Exception && (cur.statusCode == 401 || "credenziali" in cur.errorMessage.lowercase())) {
+                    return true
+                }
                 cur = cur.cause
             }
             return false
@@ -790,49 +495,9 @@ class SessionManager @Inject constructor(
             }
             return false
         }
-
-        private const val COOKIE_FIELD_SEP = "\t"
-        private const val COOKIE_RECORD_SEP = "\n"
-
-        /**
-         * Serializes the Esse3 web-SSO cookies one per line as
-         * `name\tvalue\tdomain\tpath` — only the fields needed to re-seed the scrape client's
-         * cookie jar. The persisted form is best-effort (a stale entry just triggers a fresh
-         * SAML login), and the cookie names and values involved (`JSESSIONID`,
-         * `_shibsession_*`) never contain tabs or newlines.
-         */
-        fun serializeCookies(cookies: List<Cookie>): String? {
-            if (cookies.isEmpty()) return null
-            return cookies.joinToString(COOKIE_RECORD_SEP) { c ->
-                listOf(c.name, c.value, c.domain.orEmpty(), c.path.orEmpty())
-                    .joinToString(COOKIE_FIELD_SEP)
-            }
-        }
-
-        fun deserializeCookies(raw: String?): List<Cookie>? {
-            if (raw.isNullOrBlank()) return null
-            val cookies = raw.split(COOKIE_RECORD_SEP).mapNotNull { line ->
-                val parts = line.split(COOKIE_FIELD_SEP)
-                if (parts.size < 4) return@mapNotNull null
-                Cookie(
-                    name = parts[0],
-                    value = parts[1],
-                    encoding = CookieEncoding.RAW,
-                    domain = parts[2].ifBlank { null },
-                    path = parts[3].ifBlank { null },
-                )
-            }
-            return cookies.ifEmpty { null }
-        }
     }
 }
 
-/**
- * A ready-to-use Moodle client paired with the wstoken its web-service calls must carry and the
- * [webSessionVersion] generation of the `MoodleSession` cookie observed when the session was
- * obtained. Passing this instance back to [SessionManager.reauthElearning] lets concurrent
- * callers share a single autologin renewal.
- */
 data class ElearningSession(
     val api: ElearningApi,
     val wsToken: String,

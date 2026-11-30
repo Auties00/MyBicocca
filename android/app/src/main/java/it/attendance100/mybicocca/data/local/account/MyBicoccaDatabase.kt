@@ -2,15 +2,15 @@ package it.attendance100.mybicocca.data.local.account
 
 import androidx.room.AutoMigration
 import androidx.room.Database
+import androidx.room.DeleteTable
 import androidx.room.RoomDatabase
+import androidx.room.migration.AutoMigrationSpec
 import it.attendance100.mybicocca.data.local.appointment.AppointmentReservationDao
 import it.attendance100.mybicocca.data.local.appointment.AppointmentReservationEntity
 import it.attendance100.mybicocca.data.local.calendar.CalendarDao
 import it.attendance100.mybicocca.data.local.calendar.CalendarEventEntity
 import it.attendance100.mybicocca.data.local.calendar.CalendarSyncStateDao
 import it.attendance100.mybicocca.data.local.calendar.CalendarSyncStateEntity
-import it.attendance100.mybicocca.data.local.certificate.CertificateCacheDao
-import it.attendance100.mybicocca.data.local.certificate.CertificateEntity
 import it.attendance100.mybicocca.data.local.document.AcademicTitleEntity
 import it.attendance100.mybicocca.data.local.document.BadgeImageEntity
 import it.attendance100.mybicocca.data.local.document.DocumentCacheDao
@@ -151,17 +151,14 @@ import it.attendance100.mybicocca.data.local.transcript.TranscriptSyncStateEntit
         AcademicTitleEntity::class,
         TitleAttributeEntity::class,
         BadgeImageEntity::class,
-        CertificateEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
     autoMigrations = [
-        // v2: cached_booked_exam gains the nullable total_bookings column (numIscritti).
         AutoMigration(from = 1, to = 2),
-        // v3: careers gains the nullable level column (tipoCorsoCod).
         AutoMigration(from = 2, to = 3),
-        // v4: elearning_kaltura_entry persists the cmId → Kaltura entry id bindings.
         AutoMigration(from = 3, to = 4),
+        AutoMigration(from = 4, to = 5, spec = DeleteCertificateCacheTable::class),
     ],
 )
 abstract class MyBicoccaDatabase : RoomDatabase() {
@@ -195,5 +192,7 @@ abstract class MyBicoccaDatabase : RoomDatabase() {
     abstract fun enrollmentCacheDao(): EnrollmentCacheDao
     abstract fun questionnaireCacheDao(): QuestionnaireCacheDao
     abstract fun documentCacheDao(): DocumentCacheDao
-    abstract fun certificateCacheDao(): CertificateCacheDao
 }
+
+@DeleteTable(tableName = "cached_certificate")
+internal class DeleteCertificateCacheTable : AutoMigrationSpec

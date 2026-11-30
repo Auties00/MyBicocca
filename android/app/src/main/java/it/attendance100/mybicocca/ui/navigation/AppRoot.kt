@@ -29,9 +29,9 @@ import it.attendance100.mybicocca.ui.navigation.route.RootRoute
 import it.attendance100.mybicocca.ui.navigation.route.toRootRoute
 import it.attendance100.mybicocca.ui.navigation.transitions.LocalRootSharedTransitionScope
 import it.attendance100.mybicocca.ui.screen.account.CareerPickerScreen
-import it.attendance100.mybicocca.ui.screen.auth.AuthScreen
 import it.attendance100.mybicocca.ui.screen.lock.AppLockScreen
 import it.attendance100.mybicocca.ui.screen.lock.AppLockViewModel
+import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingScreen
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
 
 /**
@@ -113,11 +113,7 @@ private fun RootNavDisplay(phase: RootPhase, viewModel: RootViewModel) {
                 predictivePopTransitionSpec = { fadeIn(tween(500)) togetherWith fadeOut(tween(500)) },
                 entryProvider = entryProvider {
                     entry<RootRoute.Login> {
-                        AuthScreen(
-                            onSignedIn = { account, requiresPick ->
-                                viewModel.onSignedIn(account.id, requiresPick)
-                            },
-                        )
+                        OnboardingScreen(onFinished = {})
                     }
                     entry<RootRoute.CareerPick> {
                         careerPickAccount?.let { account ->

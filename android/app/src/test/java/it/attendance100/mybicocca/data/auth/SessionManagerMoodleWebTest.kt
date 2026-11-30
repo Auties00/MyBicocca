@@ -157,8 +157,6 @@ class SessionManagerMoodleWebTest {
         }
 
         val esse3Factory: Esse3ApiFactory = mockk(relaxed = true)
-        val esse3WebApiFactory: Esse3WebApiFactory = mockk(relaxed = true)
-        val esse3WebAuthenticator: Esse3WebAuthenticator = mockk(relaxed = true)
         val elearningAuthenticator: ElearningAuthenticator = mockk(relaxed = true)
         val careerReconciler: CareerReconciler = mockk(relaxed = true)
         val accountWiper: AccountWiper = mockk(relaxed = true)
@@ -182,8 +180,6 @@ class SessionManagerMoodleWebTest {
             credentialsStore = credentialsStore,
             sessionCache = sessionCache,
             esse3Factory = esse3Factory,
-            esse3WebApiFactory = esse3WebApiFactory,
-            esse3WebAuthenticator = esse3WebAuthenticator,
             elearningApiFactory = elearningApiFactory,
             elearningAuthenticator = elearningAuthenticator,
             authMutexes = AccountKeyedMutexes(),
@@ -229,7 +225,6 @@ class SessionManagerMoodleWebTest {
         assertThat(session.wsToken).isEqualTo("w".repeat(32))
         assertThat(session.api.moodleSessionCookie).isNull()
         coVerify(exactly = 0) { h.elearningAuthenticator.renewSession(any(), any(), any()) }
-        coVerify(exactly = 0) { h.elearningAuthenticator.login(any(), any()) }
     }
 
     @Test
@@ -251,7 +246,6 @@ class SessionManagerMoodleWebTest {
         val results = waiters.awaitAll()
 
         coVerify(exactly = 1) { h.elearningAuthenticator.renewSession("w".repeat(32), "priv-a", 101) }
-        coVerify(exactly = 0) { h.elearningAuthenticator.login(any(), any()) }
         assertThat(results.map { it.webSessionVersion }.distinct()).containsExactly(1L)
         assertThat(results.map { it.api }.distinct()).containsExactly(initialWsSession.api)
         assertThat(initialWsSession.api.moodleSessionCookie).isEqualTo("fresh-moodle-cookie")
@@ -277,7 +271,6 @@ class SessionManagerMoodleWebTest {
         val results = waiters.awaitAll()
 
         coVerify(exactly = 1) { h.elearningAuthenticator.renewSession("w".repeat(32), "priv-a", 101) }
-        coVerify(exactly = 0) { h.elearningAuthenticator.login(any(), any()) }
         assertThat(results.map { it.webSessionVersion }.distinct()).containsExactly(1L)
         assertThat(results.map { it.api }.distinct()).containsExactly(staleSession.api)
         assertThat(staleSession.api.moodleSessionCookie).isEqualTo("renewed-cookie")
@@ -304,7 +297,6 @@ class SessionManagerMoodleWebTest {
         assertThat((rateLimited as ElearningSessionRenewalException.RateLimited).retryAfter)
             .isEqualTo(Duration.ofMinutes(4))
         coVerify(exactly = 1) { h.elearningAuthenticator.renewSession(any(), any(), any()) }
-        coVerify(exactly = 0) { h.elearningAuthenticator.login(any(), any()) }
 
         // After 6 minutes total: cooldown cleared -> next renewal succeeds cleanly.
         h.now = h.now.plus(Duration.ofMinutes(4))
@@ -312,7 +304,6 @@ class SessionManagerMoodleWebTest {
         assertThat(second.api.moodleSessionCookie).isEqualTo("cookie-2")
         assertThat(second.webSessionVersion).isEqualTo(2L)
         coVerify(exactly = 2) { h.elearningAuthenticator.renewSession(any(), any(), any()) }
-        coVerify(exactly = 0) { h.elearningAuthenticator.login(any(), any()) }
     }
 
     @Test
@@ -334,7 +325,6 @@ class SessionManagerMoodleWebTest {
 
         // Only the first call hit the server; the second short-circuited locally, and SAML was never called.
         coVerify(exactly = 1) { h.elearningAuthenticator.renewSession(any(), any(), any()) }
-        coVerify(exactly = 0) { h.elearningAuthenticator.login(any(), any()) }
     }
 
     @Test
@@ -350,7 +340,6 @@ class SessionManagerMoodleWebTest {
         assertThat(event).isInstanceOf(AccountEvent.RequireReauth::class.java)
         assertThat((event as AccountEvent.RequireReauth).accountId).isEqualTo(accountA)
         coVerify(exactly = 0) { h.elearningAuthenticator.renewSession(any(), any(), any()) }
-        coVerify(exactly = 0) { h.elearningAuthenticator.login(any(), any()) }
     }
 
     @Test
@@ -367,7 +356,6 @@ class SessionManagerMoodleWebTest {
         val event = h.sessionManager.events.first()
         assertThat(event).isInstanceOf(AccountEvent.RequireReauth::class.java)
         assertThat((event as AccountEvent.RequireReauth).accountId).isEqualTo(accountA)
-        coVerify(exactly = 0) { h.elearningAuthenticator.login(any(), any()) }
     }
 
     @Test
@@ -446,7 +434,6 @@ class SessionManagerMoodleWebTest {
         job.join()
 
         assertThat(caught).isInstanceOf(CancellationException::class.java)
-        coVerify(exactly = 0) { h.elearningAuthenticator.login(any(), any()) }
     }
 
     private companion object {

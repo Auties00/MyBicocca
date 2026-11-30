@@ -21,11 +21,7 @@ import androidx.compose.ui.unit.Dp
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.ExperimentalAnimationApi
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateDp
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -51,7 +47,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -90,8 +85,8 @@ import it.attendance100.mybicocca.ui.screen.account.subscreen.accountSwitcher.co
 import it.attendance100.mybicocca.ui.screen.account.subscreen.accountSwitcher.component.RemoveSwipeBackground
 import it.attendance100.mybicocca.ui.screen.account.subscreen.accountSwitcher.component.SwipeToRemoveBox
 import it.attendance100.mybicocca.ui.screen.account.subscreen.accountSwitcher.component.UndoRemovalBar
-import it.attendance100.mybicocca.ui.screen.auth.AuthScreenSheetContent
-import it.attendance100.mybicocca.ui.screen.auth.AuthViewModel
+import it.attendance100.mybicocca.ui.screen.onboarding.AddAccountOnboardingSheet
+import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingViewModel
 import it.attendance100.mybicocca.ui.theme.BicoccaTheme
 import it.attendance100.mybicocca.ui.theme.PreviewBgLowest
 import java.io.File
@@ -133,7 +128,7 @@ fun AccountSwitcherPage(
     onOpenSettings: () -> Unit,
     onCareerPickRequired: (Account) -> Unit,
     viewModel: AccountViewModel = hiltViewModel(),
-    authViewModel: AuthViewModel = hiltViewModel(
+    onboardingViewModel: OnboardingViewModel = hiltViewModel(
         checkNotNull(
             LocalViewModelStoreOwner.current
         ) {
@@ -145,7 +140,8 @@ fun AccountSwitcherPage(
     val active by viewModel.activeAccount.collectAsStateWithLifecycle()
     val photos by viewModel.photos.collectAsStateWithLifecycle()
     val pending by viewModel.pendingRemoval.collectAsStateWithLifecycle()
-    val inflight by authViewModel.inflight.collectAsStateWithLifecycle()
+    val onboardingState by onboardingViewModel.uiState.collectAsStateWithLifecycle()
+    val inflight = onboardingState.hasInFlightWork
 
     val motion = MaterialTheme.motionScheme
     val control = LocalSheetDismissControl.current
@@ -208,39 +204,13 @@ fun AccountSwitcherPage(
             contentKey = { it },
         ) { adding ->
             if (adding) {
-                val animatedCancelPadding by this.transition.animateDp(
-                    transitionSpec = {
-                        tween(
-                            durationMillis = 200,
-                            easing = FastOutSlowInEasing
-                        )
-                    },
-                    label = "cancelPadding"
-                ) { state ->
-                    if (state == EnterExitState.Visible) 32.dp else 0.dp
-                }
-                val animatedCancelOpacity by this.transition.animateFloat(
-                    transitionSpec = { tween(durationMillis = 500) },
-                    label = "cancelOpacity"
-                ) { state ->
-                    if (state == EnterExitState.Visible) 0f else 1f
-                }
-                DisposableEffect(Unit) {
-                    onDispose { authViewModel.reset() }
-                }
-                AuthScreenSheetContent(
+                AddAccountOnboardingSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(screenHeight - topWindowInset - AccountSwitcherHandleHeight),
-                    onSignedIn = { account, requiresCareerPick ->
-                        isAddingAccount = false
-                        // The app's career picker takes over the whole screen, as after a first sign-in.
-                        if (requiresCareerPick) onCareerPickRequired(account)
-                    },
+                    onFinished = { isAddingAccount = false },
                     onCancel = { isAddingAccount = false },
-                    cancelPaddingProvider = { animatedCancelPadding },
-                    cancelOpacityProvider = { animatedCancelOpacity },
-                    viewModel = authViewModel,
+                    viewModel = onboardingViewModel,
                 )
             } else {
                 AccountsScene(

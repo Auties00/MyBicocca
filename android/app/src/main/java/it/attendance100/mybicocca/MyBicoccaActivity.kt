@@ -37,6 +37,8 @@ import it.attendance100.mybicocca.core.os.PipController
 import it.attendance100.mybicocca.core.os.PipState
 import it.attendance100.mybicocca.core.os.ProvideHapticManager
 import it.attendance100.mybicocca.core.os.getDeviceType
+import it.attendance100.mybicocca.data.auth.ElearningAuthenticator
+import it.attendance100.mybicocca.data.auth.MoodleAuthCallback
 import it.attendance100.mybicocca.data.notification.NotificationRouter
 import it.attendance100.mybicocca.data.update.UpdateChecker
 import it.attendance100.mybicocca.domain.model.library.LibraryActionKind
@@ -109,6 +111,9 @@ class MyBicoccaActivity : AppCompatActivity() {
     @Inject
     lateinit var startLibraryCrowdingSync: StartLibraryCrowdingSyncUseCase
 
+    @Inject
+    lateinit var moodleAuthCallback: MoodleAuthCallback
+
     private val pipController = object : PipController {
         private var state: PipState? = null
         val inPip = mutableStateOf(false)
@@ -143,6 +148,7 @@ class MyBicoccaActivity : AppCompatActivity() {
         if (savedInstanceState == null) {
             captureAttendanceDeepLink(intent)
             captureLibraryDeepLink(intent)
+            captureMoodleAuthCallback(intent)
             captureNotificationRoute(intent)
         }
 
@@ -209,6 +215,7 @@ class MyBicoccaActivity : AppCompatActivity() {
         setIntent(intent)
         captureAttendanceDeepLink(intent)
         captureLibraryDeepLink(intent)
+        captureMoodleAuthCallback(intent)
         captureNotificationRoute(intent)
     }
 
@@ -244,6 +251,14 @@ class MyBicoccaActivity : AppCompatActivity() {
         val token = uri.getQueryParameter("reservationToken") ?: return
         if (!uri.path.orEmpty().contains("/reservation/cancel")) return
         submitLibraryAction(LibraryDeepLinkAction(LibraryActionKind.Cancel, token))
+    }
+
+    private fun captureMoodleAuthCallback(intent: Intent) {
+        if (intent.action != Intent.ACTION_VIEW) return
+        val uri = intent.data ?: return
+        if (uri.scheme.equals(ElearningAuthenticator.CALLBACK_SCHEME, ignoreCase = true)) {
+            moodleAuthCallback.deliverCallbackUri(uri.toString())
+        }
     }
 
     /** Auto-enters picture-in-picture only for playing media (video/audio), never for static files. */

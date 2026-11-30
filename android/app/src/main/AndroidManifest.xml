@@ -101,6 +101,12 @@
         <data android:scheme="https" android:host="affluences.com"
             android:pathPrefix="/it/reservation/cancel" />
       </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="mybicocca" />
+      </intent-filter>
     </activity>
 
     <!-- Crash screen host, launched by GlobalExceptionHandler on an uncaught exception. Its own
