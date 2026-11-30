@@ -39,7 +39,7 @@ class OnboardingViewModelTest {
     }
 
     @Test
-    fun `first launch flow starts on welcome and normalizes short campus username`() = runTest {
+    fun `first launch flow defaults bare username to campus domain and moves to account protection`() = runTest(dispatcher) {
         val (vm, _) = createViewModel()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Welcome)
 
@@ -50,45 +50,92 @@ class OnboardingViewModelTest {
         vm.nextStep()
 
         assertThat(vm.uiState.value.normalizedEmail).isEqualTo("m.rossi@campus.unimib.it")
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.AccountProtection)
+        assertThat(vm.uiState.value.protectionStage).isEqualTo(ProtectionStage.AskLock)
+    }
+
+    @Test
+    fun `custom domain email is preserved while malformed email blocks advancing`() = runTest(dispatcher) {
+        val (vm, _) = createViewModel()
+        vm.nextStep()
+
+        vm.setEmail("mario@invalid")
+        vm.nextStep()
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.AccountSetup)
+        assertThat(vm.uiState.value.emailError).isTrue()
+
+        vm.setEmail("mario.rossi@unimib.it")
+        vm.nextStep()
+        assertThat(vm.uiState.value.emailError).isFalse()
+        assertThat(vm.uiState.value.normalizedEmail).isEqualTo("mario.rossi@unimib.it")
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.AccountProtection)
+    }
+
+    @Test
+    fun `account protection progresses through lock, timeout, and private screen with back support`() = runTest(dispatcher) {
+        val (vm, _) = createViewModel()
+        vm.nextStep()
+        vm.setEmail("m.rossi")
+        vm.nextStep()
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.AccountProtection)
+
+        vm.enableProtection()
+        assertThat(vm.uiState.value.protectionStage).isEqualTo(ProtectionStage.AskTimeout)
+
+        vm.selectProtectionTimeout(1)
+        vm.confirmProtectionTimeout()
+        assertThat(vm.uiState.value.protectionStage).isEqualTo(ProtectionStage.AskPrivateScreen)
+
+        vm.previousStep()
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.AccountProtection)
+        assertThat(vm.uiState.value.protectionStage).isEqualTo(ProtectionStage.AskTimeout)
+
+        vm.confirmProtectionTimeout()
+        vm.completeProtection(secureScreen = true)
+
+        assertThat(vm.uiState.value.protection).isEqualTo(
+            AccountProtectionDraft(lockEnabled = true, timeoutMinutes = 1, secureScreen = true),
+        )
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Esse3)
     }
 
     @Test
-    fun `invalid non-campus email blocks advancing and flags error`() = runTest {
-        val (vm, _) = createViewModel()
-        vm.nextStep()
-        vm.setEmail("mario@gmail.com")
-
-        vm.nextStep()
-
-        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.AccountSetup)
-        assertThat(vm.uiState.value.emailError).isTrue()
-    }
-
-    @Test
-    fun `launching elearning opens custom tab and callback marks service connected`() = runTest(dispatcher) {
+    fun `connecting esse3 and receiving elearning callback auto-advance without interstitial connected card`() = runTest(dispatcher) {
         val (vm, callback) = createViewModel()
         runCurrent()
+
+        vm.nextStep()
+        vm.setEmail("m.rossi")
+        vm.nextStep()
+        vm.skipProtection()
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Esse3)
+
+        vm.setEsse3Password("secret")
+        vm.connectEsse3()
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.esse3State).isEqualTo(ServiceConnectionState.Connected)
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Elearning)
 
         vm.launchElearningBrowserLogin()
         val event = vm.events.first()
         assertThat(event).isInstanceOf(OnboardingEvent.OpenCustomTab::class.java)
         assertThat((event as OnboardingEvent.OpenCustomTab).url).contains("urlscheme=mybicocca")
-        assertThat(vm.uiState.value.elearningState).isEqualTo(ServiceConnectionState.AwaitingAction)
 
         val token = Base64.encode("sig:::ws-tok:::priv-tok".encodeToByteArray())
         assertThat(callback.deliverCallbackUri("mybicocca://token=$token")).isTrue()
         advanceUntilIdle()
 
         assertThat(vm.uiState.value.elearningState).isEqualTo(ServiceConnectionState.Connected)
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Affluences)
     }
 
     @Test
-    fun `optional services can be skipped to reach completion`() = runTest {
+    fun `skipping affluences and mensa reaches review screen`() = runTest(dispatcher) {
         val (vm, _) = createViewModel()
         vm.nextStep()
-        vm.setEmail("m.rossi@campus.unimib.it")
+        vm.setEmail("m.rossi")
         vm.nextStep()
+        vm.skipProtection()
         vm.nextStep()
         vm.nextStep()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Affluences)
@@ -103,7 +150,7 @@ class OnboardingViewModelTest {
     }
 
     @Test
-    fun `add account mode uses streamlined four-step flow`() = runTest {
+    fun `add account mode uses streamlined four-step flow`() = runTest(dispatcher) {
         val (vm, _) = createViewModel()
         vm.configure(OnboardingMode.AddAccount)
 

@@ -2,6 +2,12 @@ package it.attendance100.mybicocca.ui.screen.onboarding.component
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -11,8 +17,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,29 +32,31 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.outlined.AlternateEmail
+import androidx.compose.material.icons.outlined.ChairAlt
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.LocalLibrary
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MarkEmailRead
+import androidx.compose.material.icons.outlined.MarkEmailUnread
+import androidx.compose.material.icons.outlined.NoMeals
+import androidx.compose.material.icons.outlined.PeopleOutline
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.RestaurantMenu
 import androidx.compose.material.icons.outlined.School
-import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.TakeoutDining
 import androidx.compose.material.icons.outlined.TaskAlt
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
@@ -63,6 +69,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -80,9 +90,6 @@ import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.ui.component.brand.MyBicoccaWordmark
 import it.attendance100.mybicocca.ui.component.input.PasswordTextField
-import it.attendance100.mybicocca.ui.screen.lock.BiometricCapability
-import it.attendance100.mybicocca.ui.screen.lock.rememberBiometricCapability
-import it.attendance100.mybicocca.ui.screen.onboarding.AccountProtectionDraft
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingMode
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingStep
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
@@ -90,7 +97,6 @@ import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingUiState
 import it.attendance100.mybicocca.ui.screen.onboarding.ServiceConnectionState
 
 private val FieldShape = RoundedCornerShape(16.dp)
-private val ProtectionTimeoutOptions = listOf(0, 1, 5, 15)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -134,22 +140,16 @@ internal fun WelcomeStepCopy(
 internal fun AccountSetupStepBody(
     state: OnboardingUiState,
     onEmailChange: (String) -> Unit,
-    onAppendCampusDomain: () -> Unit,
-    onProtectionEnabledChange: (Boolean) -> Unit,
-    onProtectionTimeoutChange: (Int) -> Unit,
-    onSecureScreenChange: (Boolean) -> Unit,
     onSubmit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val haptic = rememberHapticManager()
     val keyboard = LocalSoftwareKeyboardController.current
-    val biometricCapability = rememberBiometricCapability()
-    val showDomainChip = state.emailInput.isNotBlank() && '@' !in state.emailInput
+    val showDefaultSuffix = '@' !in state.emailInput
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
@@ -169,206 +169,50 @@ internal fun AccountSetupStepBody(
             )
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedTextField(
-                value = state.emailInput,
-                onValueChange = onEmailChange,
-                shape = FieldShape,
-                singleLine = true,
-                isError = state.emailError,
-                label = { Text(stringResource(R.string.onboarding_account_email_label)) },
-                placeholder = { Text(stringResource(R.string.onboarding_account_email_placeholder)) },
-                leadingIcon = { Icon(Icons.Outlined.AlternateEmail, contentDescription = null) },
-                supportingText = {
+        OutlinedTextField(
+            value = state.emailInput,
+            onValueChange = onEmailChange,
+            shape = FieldShape,
+            singleLine = true,
+            isError = state.emailError,
+            label = { Text(stringResource(R.string.onboarding_account_email_label)) },
+            placeholder = { Text(stringResource(R.string.onboarding_account_email_placeholder)) },
+            leadingIcon = { Icon(Icons.Outlined.AlternateEmail, contentDescription = null) },
+            suffix = if (showDefaultSuffix) {
+                {
                     Text(
-                        text = if (state.emailError) {
-                            stringResource(R.string.onboarding_account_email_error)
-                        } else {
-                            stringResource(R.string.onboarding_account_email_hint)
-                        },
-                    )
-                },
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Email,
-                    imeAction = ImeAction.Done,
-                ),
-                keyboardActions = KeyboardActions(
-                    onDone = {
-                        keyboard?.hide()
-                        onSubmit()
-                    },
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag(OnboardingTestTags.ACCOUNT_EMAIL)
-                    .semantics { contentType = ContentType.EmailAddress },
-            )
-
-            AnimatedVisibility(visible = showDomainChip) {
-                AssistChip(
-                    onClick = {
-                        haptic.tap()
-                        onAppendCampusDomain()
-                    },
-                    label = { Text(stringResource(R.string.onboarding_account_domain_chip)) },
-                )
-            }
-        }
-
-        AccountProtectionCard(
-            draft = state.protection,
-            biometricCapability = biometricCapability,
-            onLockEnabledChange = onProtectionEnabledChange,
-            onTimeoutChange = onProtectionTimeoutChange,
-            onSecureScreenChange = onSecureScreenChange,
-        )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun AccountProtectionCard(
-    draft: AccountProtectionDraft,
-    biometricCapability: BiometricCapability,
-    onLockEnabledChange: (Boolean) -> Unit,
-    onTimeoutChange: (Int) -> Unit,
-    onSecureScreenChange: (Boolean) -> Unit,
-) {
-    val scheme = MaterialTheme.colorScheme
-    val motion = MaterialTheme.motionScheme
-    val haptic = rememberHapticManager()
-
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = scheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (draft.lockEnabled) scheme.primaryContainer else scheme.surfaceContainerHigh,
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = if (draft.lockEnabled) Icons.Outlined.Fingerprint else Icons.Outlined.Shield,
-                        contentDescription = null,
-                        tint = if (draft.lockEnabled) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
-                        modifier = Modifier.size(21.dp),
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.onboarding_account_protection_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = scheme.onSurface,
-                    )
-                    Text(
-                        text = stringResource(R.string.onboarding_account_protection_subtitle),
-                        style = MaterialTheme.typography.bodySmall,
+                        text = "@${OnboardingUiState.CAMPUS_DOMAIN}",
                         color = scheme.onSurfaceVariant,
                     )
                 }
-                Switch(
-                    checked = draft.lockEnabled,
-                    onCheckedChange = { enabled ->
-                        haptic.tap()
-                        onLockEnabledChange(enabled)
+            } else {
+                null
+            },
+            supportingText = {
+                Text(
+                    text = if (state.emailError) {
+                        stringResource(R.string.onboarding_account_email_error)
+                    } else {
+                        stringResource(R.string.onboarding_account_email_hint)
                     },
-                    modifier = Modifier.testTag(OnboardingTestTags.ACCOUNT_PROTECTION_TOGGLE),
                 )
-            }
-
-            AnimatedVisibility(
-                visible = draft.lockEnabled,
-                enter = expandVertically(motion.defaultSpatialSpec()) + fadeIn(motion.defaultEffectsSpec()),
-                exit = shrinkVertically(motion.defaultSpatialSpec()) + fadeOut(motion.defaultEffectsSpec()),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
-
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = stringResource(R.string.onboarding_account_protection_timeout),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Medium,
-                            color = scheme.onSurface,
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            ProtectionTimeoutOptions.forEach { minutes ->
-                                FilterChip(
-                                    selected = draft.timeoutMinutes == minutes,
-                                    onClick = {
-                                        haptic.feather()
-                                        onTimeoutChange(minutes)
-                                    },
-                                    label = { Text(timeoutOptionLabel(minutes)) },
-                                )
-                            }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.onboarding_account_protection_private_title),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Medium,
-                                color = scheme.onSurface,
-                            )
-                            Text(
-                                text = stringResource(R.string.onboarding_account_protection_private_subtitle),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = scheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(
-                            checked = draft.secureScreen,
-                            onCheckedChange = { enabled ->
-                                haptic.tap()
-                                onSecureScreenChange(enabled)
-                            },
-                        )
-                    }
-
-                    if (biometricCapability != BiometricCapability.Available) {
-                        Text(
-                            text = stringResource(R.string.onboarding_account_protection_bio_unavailable),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = scheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        }
+            },
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Email,
+                imeAction = ImeAction.Done,
+            ),
+            keyboardActions = KeyboardActions(
+                onDone = {
+                    keyboard?.hide()
+                    onSubmit()
+                },
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(OnboardingTestTags.ACCOUNT_EMAIL)
+                .semantics { contentType = ContentType.EmailAddress },
+        )
     }
-}
-
-@Composable
-private fun timeoutOptionLabel(minutes: Int): String = when (minutes) {
-    0 -> stringResource(R.string.onboarding_account_protection_timeout_now)
-    1 -> stringResource(R.string.onboarding_account_protection_timeout_1m)
-    5 -> stringResource(R.string.onboarding_account_protection_timeout_5m)
-    else -> stringResource(R.string.onboarding_account_protection_timeout_15m)
 }
 
 @Composable
@@ -381,8 +225,8 @@ internal fun Esse3StepBody(
     modifier: Modifier = Modifier,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
-    val connected = connectionState == ServiceConnectionState.Connected
     val loading = connectionState == ServiceConnectionState.Loading
+    val connected = connectionState == ServiceConnectionState.Connected
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -391,44 +235,31 @@ internal fun Esse3StepBody(
         ServiceStepHeader(
             title = stringResource(R.string.onboarding_esse3_title),
             body = stringResource(R.string.onboarding_esse3_body),
-            required = true,
-            connected = connected,
+            showRequiredBadge = !connected,
+            showConnectedBadge = connected,
         )
 
-        AnimatedContent(
-            targetState = connected,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
-            label = "esse3_body",
-        ) { isConnected ->
-            if (isConnected) {
-                ConnectedServiceBanner(
-                    title = stringResource(R.string.onboarding_esse3_connected_title),
-                    body = stringResource(R.string.onboarding_esse3_connected_body),
-                )
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ReadOnlyEmailPill(
-                        label = stringResource(R.string.onboarding_esse3_username_label),
-                        email = email,
-                    )
-                    PasswordTextField(
-                        value = password,
-                        onValueChange = onPasswordChange,
-                        enabled = !loading,
-                        shape = FieldShape,
-                        labelRes = R.string.onboarding_esse3_password_label,
-                        leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
-                        imeAction = ImeAction.Done,
-                        onImeAction = {
-                            keyboard?.hide()
-                            onConnect()
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag(OnboardingTestTags.ESSE3_PASSWORD),
-                    )
-                }
-            }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            ReadOnlyEmailPill(
+                label = stringResource(R.string.onboarding_esse3_username_label),
+                email = email,
+            )
+            PasswordTextField(
+                value = password,
+                onValueChange = onPasswordChange,
+                enabled = !loading,
+                shape = FieldShape,
+                labelRes = R.string.onboarding_esse3_password_label,
+                leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
+                imeAction = ImeAction.Done,
+                onImeAction = {
+                    keyboard?.hide()
+                    onConnect()
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(OnboardingTestTags.ESSE3_PASSWORD),
+            )
         }
     }
 }
@@ -450,67 +281,65 @@ internal fun ElearningStepBody(
         ServiceStepHeader(
             title = stringResource(R.string.onboarding_elearning_title),
             body = stringResource(R.string.onboarding_elearning_body),
-            required = true,
-            connected = connected,
+            showRequiredBadge = !connected,
+            showConnectedBadge = connected,
         )
 
-        AnimatedContent(
-            targetState = connected,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
-            label = "elearning_body",
-        ) { isConnected ->
-            if (isConnected) {
-                ConnectedServiceBanner(
-                    title = stringResource(R.string.onboarding_elearning_connected_title),
-                    body = stringResource(R.string.onboarding_elearning_connected_body),
-                )
-            } else {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = scheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        if (awaiting) {
-                            LoadingIndicator(
-                                modifier = Modifier.size(26.dp),
-                                color = scheme.primary,
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                                contentDescription = null,
-                                tint = scheme.primary,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                        Text(
-                            text = if (awaiting) {
-                                stringResource(R.string.onboarding_elearning_waiting)
-                            } else {
-                                stringResource(R.string.onboarding_elearning_browser_note)
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = scheme.onSurfaceVariant,
-                        )
-                    }
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = scheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (awaiting) {
+                    LoadingIndicator(
+                        modifier = Modifier.size(26.dp),
+                        color = scheme.primary,
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                        contentDescription = null,
+                        tint = scheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
+                Text(
+                    text = if (awaiting) {
+                        stringResource(R.string.onboarding_elearning_waiting)
+                    } else {
+                        stringResource(R.string.onboarding_elearning_browser_note)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                )
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun AffluencesStepBody(
     email: String,
     connectionState: ServiceConnectionState,
     modifier: Modifier = Modifier,
 ) {
+    val scheme = MaterialTheme.colorScheme
+    val awaiting = connectionState == ServiceConnectionState.AwaitingAction
     val connected = connectionState == ServiceConnectionState.Connected
+
+    val infinite = rememberInfiniteTransition(label = "mail_pulse")
+    val iconPulse by infinite.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.09f,
+        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "mail_scale",
+    )
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -519,25 +348,83 @@ internal fun AffluencesStepBody(
         ServiceStepHeader(
             title = stringResource(R.string.onboarding_affluences_title),
             body = stringResource(R.string.onboarding_affluences_body),
-            required = false,
-            connected = connected,
+            showRequiredBadge = false,
+            showConnectedBadge = connected,
         )
 
-        AnimatedContent(
-            targetState = connected,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
-            label = "affluences_body",
-        ) { isConnected ->
-            if (isConnected) {
-                ConnectedServiceBanner(
-                    title = stringResource(R.string.onboarding_affluences_connected_title),
-                    body = stringResource(R.string.onboarding_affluences_connected_body),
-                )
-            } else {
-                ReadOnlyEmailPill(
-                    label = stringResource(R.string.onboarding_affluences_email_note),
-                    email = email,
-                )
+        FeatureHighlightRow(
+            items = listOf(
+                Icons.Outlined.PeopleOutline to stringResource(R.string.onboarding_affluences_pill_live),
+                Icons.Outlined.ChairAlt to stringResource(R.string.onboarding_affluences_pill_seats),
+                Icons.Outlined.LocalLibrary to stringResource(R.string.onboarding_affluences_pill_campus),
+            ),
+        )
+
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = if (awaiting) scheme.primaryContainer.copy(alpha = 0.5f) else scheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            AnimatedContent(
+                targetState = awaiting,
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                label = "affluences_card",
+            ) { isAwaiting ->
+                Row(
+                    modifier = Modifier.padding(18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .scale(if (isAwaiting) iconPulse else 1f)
+                            .size(46.dp)
+                            .clip(MaterialShapes.Cookie9Sided.toShape())
+                            .background(if (isAwaiting) scheme.primary else scheme.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (isAwaiting) Icons.Outlined.MarkEmailUnread else Icons.Outlined.MarkEmailRead,
+                            contentDescription = null,
+                            tint = if (isAwaiting) scheme.onPrimary else scheme.onPrimaryContainer,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Text(
+                            text = if (isAwaiting) {
+                                stringResource(R.string.onboarding_affluences_card_sent_title)
+                            } else {
+                                stringResource(R.string.onboarding_affluences_card_idle_title)
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = scheme.onSurface,
+                        )
+                        Text(
+                            text = if (isAwaiting) {
+                                stringResource(R.string.onboarding_affluences_card_sent_body, email)
+                            } else {
+                                stringResource(R.string.onboarding_affluences_card_idle_body)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
+                        )
+                        if (!isAwaiting && email.isNotBlank()) {
+                            Text(
+                                text = email,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = scheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -553,9 +440,10 @@ internal fun MensaStepBody(
     onConnect: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val scheme = MaterialTheme.colorScheme
     val keyboard = LocalSoftwareKeyboardController.current
-    val connected = connectionState == ServiceConnectionState.Connected
     val loading = connectionState == ServiceConnectionState.Loading
+    val connected = connectionState == ServiceConnectionState.Connected
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -564,59 +452,62 @@ internal fun MensaStepBody(
         ServiceStepHeader(
             title = stringResource(R.string.onboarding_mensa_title),
             body = stringResource(R.string.onboarding_mensa_body),
-            required = false,
-            connected = connected,
+            showRequiredBadge = false,
+            showConnectedBadge = connected,
         )
 
-        AnimatedContent(
-            targetState = connected,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
-            label = "mensa_body",
-        ) { isConnected ->
-            if (isConnected) {
-                ConnectedServiceBanner(
-                    title = stringResource(R.string.onboarding_mensa_connected_title),
-                    body = stringResource(R.string.onboarding_mensa_connected_body),
+        FeatureHighlightRow(
+            items = listOf(
+                Icons.Outlined.RestaurantMenu to stringResource(R.string.onboarding_mensa_pill_menu),
+                Icons.Outlined.NoMeals to stringResource(R.string.onboarding_mensa_pill_allergens),
+                Icons.Outlined.TakeoutDining to stringResource(R.string.onboarding_mensa_pill_takeaway),
+            ),
+        )
+
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = scheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = onEmailChange,
+                    enabled = !loading,
+                    singleLine = true,
+                    shape = FieldShape,
+                    label = { Text(stringResource(R.string.onboarding_mensa_email_label)) },
+                    leadingIcon = { Icon(Icons.Outlined.AlternateEmail, contentDescription = null) },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Email,
+                        imeAction = ImeAction.Next,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
                 )
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedTextField(
-                        value = email,
-                        onValueChange = onEmailChange,
-                        enabled = !loading,
-                        singleLine = true,
-                        shape = FieldShape,
-                        label = { Text(stringResource(R.string.onboarding_mensa_email_label)) },
-                        leadingIcon = { Icon(Icons.Outlined.AlternateEmail, contentDescription = null) },
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Email,
-                            imeAction = ImeAction.Next,
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    PasswordTextField(
-                        value = password,
-                        onValueChange = onPasswordChange,
-                        enabled = !loading,
-                        shape = FieldShape,
-                        labelRes = R.string.onboarding_mensa_password_label,
-                        leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
-                        imeAction = ImeAction.Done,
-                        onImeAction = {
-                            keyboard?.hide()
-                            onConnect()
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag(OnboardingTestTags.MENSA_PASSWORD),
-                    )
-                }
+                PasswordTextField(
+                    value = password,
+                    onValueChange = onPasswordChange,
+                    enabled = !loading,
+                    shape = FieldShape,
+                    labelRes = R.string.onboarding_mensa_password_label,
+                    leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
+                    imeAction = ImeAction.Done,
+                    onImeAction = {
+                        keyboard?.hide()
+                        onConnect()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(OnboardingTestTags.MENSA_PASSWORD),
+                )
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun OptionalServicesStepBody(
     state: OnboardingUiState,
@@ -638,8 +529,8 @@ internal fun OptionalServicesStepBody(
         ServiceStepHeader(
             title = stringResource(R.string.onboarding_optional_title),
             body = stringResource(R.string.onboarding_optional_body),
-            required = false,
-            connected = false,
+            showRequiredBadge = false,
+            showConnectedBadge = false,
         )
 
         ExpandableOptionalServiceCard(
@@ -774,7 +665,7 @@ private fun ExpandableOptionalServiceCard(
                     )
                 }
                 if (connected) {
-                    RequirementPill(required = false, connected = true)
+                    ConnectedPill()
                 } else {
                     Icon(
                         imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
@@ -808,8 +699,7 @@ internal fun CompleteStepBody(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        Spacer(Modifier.height(12.dp))
-        CompletionCheckmarkHero()
+        CelebratoryReviewHero()
 
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -830,75 +720,256 @@ internal fun CompleteStepBody(
             )
         }
 
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = scheme.surfaceContainerLow,
-            modifier = Modifier.fillMaxWidth(),
+        // Profile pass card
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(26.dp))
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            scheme.primaryContainer,
+                            scheme.surfaceContainerHigh,
+                        ),
+                    ),
+                )
+                .padding(20.dp),
         ) {
-            Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.onboarding_complete_profile_label),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp,
+                        color = scheme.onPrimaryContainer.copy(alpha = 0.75f),
+                    )
+                    MyBicoccaWordmark(fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(48.dp)
                             .clip(MaterialShapes.Cookie9Sided.toShape())
-                            .background(scheme.primaryContainer),
+                            .background(scheme.primary),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = state.normalizedEmail.firstOrNull { it.isLetter() }
                                 ?.uppercaseChar()?.toString() ?: "M",
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
-                            color = scheme.onPrimaryContainer,
+                            color = scheme.onPrimary,
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = state.normalizedEmail,
-                            style = MaterialTheme.typography.titleSmall,
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = scheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (state.protection.lockEnabled) {
-                            Text(
-                                text = stringResource(R.string.onboarding_complete_protected),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = scheme.primary,
-                                fontWeight = FontWeight.Medium,
+                    }
+                }
+
+                if (state.protection.lockEnabled) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ReviewPassChip(
+                            icon = Icons.Outlined.Fingerprint,
+                            text = stringResource(
+                                R.string.onboarding_complete_protected_summary,
+                                timeoutTitle(state.protection.timeoutMinutes),
+                            ),
+                        )
+                        if (state.protection.secureScreen) {
+                            ReviewPassChip(
+                                icon = Icons.Outlined.VisibilityOff,
+                                text = stringResource(R.string.onboarding_complete_private_tag),
                             )
                         }
                     }
                 }
+            }
+        }
 
-                HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
-
-                SummaryServiceRow(
+        // 2x2 service bento grid
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.onboarding_complete_services_label),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                ReviewServiceTile(
                     icon = Icons.Outlined.School,
                     name = stringResource(R.string.onboarding_service_esse3),
                     connected = state.esse3State == ServiceConnectionState.Connected,
+                    iconShape = MaterialShapes.Cookie9Sided.toShape(),
+                    accentContainer = scheme.primaryContainer,
+                    accentContent = scheme.onPrimaryContainer,
+                    modifier = Modifier.weight(1f),
                 )
-                SummaryServiceRow(
+                ReviewServiceTile(
                     icon = Icons.Outlined.PlayCircle,
                     name = stringResource(R.string.onboarding_service_elearning),
                     connected = state.elearningState == ServiceConnectionState.Connected,
+                    iconShape = MaterialShapes.Clover4Leaf.toShape(),
+                    accentContainer = scheme.secondaryContainer,
+                    accentContent = scheme.onSecondaryContainer,
+                    modifier = Modifier.weight(1f),
                 )
-                SummaryServiceRow(
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                ReviewServiceTile(
                     icon = Icons.Outlined.LocalLibrary,
                     name = stringResource(R.string.onboarding_service_affluences),
                     connected = state.affluencesState == ServiceConnectionState.Connected,
+                    iconShape = MaterialShapes.SoftBurst.toShape(),
+                    accentContainer = scheme.tertiaryContainer,
+                    accentContent = scheme.onTertiaryContainer,
+                    modifier = Modifier.weight(1f),
                 )
-                SummaryServiceRow(
+                ReviewServiceTile(
                     icon = Icons.Outlined.Restaurant,
                     name = stringResource(R.string.onboarding_service_mensa),
                     connected = state.mensaState == ServiceConnectionState.Connected,
+                    iconShape = MaterialShapes.Sunny.toShape(),
+                    accentContainer = scheme.primaryContainer,
+                    accentContent = scheme.onPrimaryContainer,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReviewPassChip(
+    icon: ImageVector,
+    text: String,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        shape = CircleShape,
+        color = scheme.surface.copy(alpha = 0.85f),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = scheme.primary,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = scheme.onSurface,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReviewServiceTile(
+    icon: ImageVector,
+    name: String,
+    connected: Boolean,
+    iconShape: Shape,
+    accentContainer: Color,
+    accentContent: Color,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = if (connected) scheme.surfaceContainerLow else scheme.surfaceContainerLowest,
+        tonalElevation = if (connected) 1.dp else 0.dp,
+        modifier = modifier,
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(iconShape)
+                        .background(if (connected) accentContainer else scheme.surfaceContainerHigh),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = if (connected) accentContent else scheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                if (connected) {
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(scheme.primary),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = scheme.onPrimary,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (connected) scheme.onSurface else scheme.onSurfaceVariant,
+                )
+                Text(
+                    text = if (connected) {
+                        stringResource(R.string.onboarding_badge_connected)
+                    } else {
+                        stringResource(R.string.onboarding_badge_later)
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (connected) scheme.primary else scheme.onSurfaceVariant.copy(alpha = 0.75f),
                 )
             }
         }
@@ -907,6 +978,7 @@ internal fun CompleteStepBody(
 
 @Composable
 internal fun StepBottomActions(
+    step: OnboardingStep,
     state: OnboardingUiState,
     onStart: () -> Unit,
     onNext: () -> Unit,
@@ -922,7 +994,7 @@ internal fun StepBottomActions(
     val keyboard = LocalSoftwareKeyboardController.current
     val haptic = rememberHapticManager()
 
-    when (state.currentStep) {
+    when (step) {
         OnboardingStep.Welcome -> {
             OnboardingPrimaryButton(
                 text = stringResource(R.string.onboarding_welcome_cta),
@@ -944,145 +1016,111 @@ internal fun StepBottomActions(
             )
         }
 
+        OnboardingStep.AccountProtection -> Unit
+
         OnboardingStep.Esse3 -> {
-            if (state.esse3State == ServiceConnectionState.Connected) {
-                OnboardingPrimaryButton(
-                    text = stringResource(R.string.onboarding_continue),
-                    leadingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
-                    onClick = onNext,
-                    modifier = Modifier.testTag(OnboardingTestTags.ESSE3_CONTINUE),
-                )
-            } else {
-                OnboardingPrimaryButton(
-                    text = stringResource(R.string.onboarding_esse3_cta),
-                    enabled = state.esse3Password.isNotBlank(),
-                    loading = state.esse3State == ServiceConnectionState.Loading,
-                    onClick = {
-                        keyboard?.hide()
-                        onConnectEsse3()
-                    },
-                    modifier = Modifier.testTag(OnboardingTestTags.ESSE3_CONNECT),
-                )
-            }
+            OnboardingPrimaryButton(
+                text = stringResource(R.string.onboarding_esse3_cta),
+                enabled = state.esse3Password.isNotBlank(),
+                loading = state.esse3State == ServiceConnectionState.Loading,
+                onClick = {
+                    keyboard?.hide()
+                    onConnectEsse3()
+                },
+                modifier = Modifier.testTag(OnboardingTestTags.ESSE3_CONNECT),
+            )
         }
 
         OnboardingStep.Elearning -> {
-            if (state.elearningState == ServiceConnectionState.Connected) {
-                OnboardingPrimaryButton(
-                    text = stringResource(R.string.onboarding_continue),
-                    leadingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
-                    onClick = onNext,
-                    modifier = Modifier.testTag(OnboardingTestTags.ELEARNING_CONTINUE),
-                )
-            } else {
-                val awaiting = state.elearningState == ServiceConnectionState.AwaitingAction
-                OnboardingPrimaryButton(
-                    text = if (awaiting) {
-                        stringResource(R.string.onboarding_elearning_reopen)
-                    } else {
-                        stringResource(R.string.onboarding_elearning_cta)
-                    },
-                    leadingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
-                    onClick = onLaunchElearning,
-                    modifier = Modifier.testTag(OnboardingTestTags.ELEARNING_LOGIN),
-                )
-            }
+            val awaiting = state.elearningState == ServiceConnectionState.AwaitingAction
+            OnboardingPrimaryButton(
+                text = if (awaiting) {
+                    stringResource(R.string.onboarding_elearning_reopen)
+                } else {
+                    stringResource(R.string.onboarding_elearning_cta)
+                },
+                leadingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
+                onClick = onLaunchElearning,
+                modifier = Modifier.testTag(OnboardingTestTags.ELEARNING_LOGIN),
+            )
         }
 
         OnboardingStep.Affluences -> {
-            val connected = state.affluencesState == ServiceConnectionState.Connected
             val awaiting = state.affluencesState == ServiceConnectionState.AwaitingAction
             val loading = state.affluencesState == ServiceConnectionState.Loading
 
-            if (connected) {
-                OnboardingPrimaryButton(
-                    text = stringResource(R.string.onboarding_continue),
-                    leadingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
-                    onClick = onNext,
-                )
-            } else {
-                OnboardingPrimaryButton(
-                    text = if (awaiting) {
-                        stringResource(R.string.onboarding_affluences_verify_cta)
-                    } else {
-                        stringResource(R.string.onboarding_affluences_send_cta)
-                    },
-                    leadingIcon = if (awaiting) Icons.Outlined.TaskAlt else Icons.Outlined.MarkEmailRead,
-                    loading = loading,
-                    onClick = if (awaiting) onVerifyAffluences else onSendAffluences,
-                    modifier = Modifier.testTag(OnboardingTestTags.AFFLUENCES_SEND),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    if (awaiting) {
-                        TextButton(
-                            onClick = {
-                                haptic.tap()
-                                onSendAffluences()
-                            },
-                            enabled = !loading,
-                            modifier = Modifier.heightIn(min = 44.dp),
-                        ) {
-                            Text(stringResource(R.string.onboarding_affluences_resend))
-                        }
-                    }
+            OnboardingPrimaryButton(
+                text = if (awaiting) {
+                    stringResource(R.string.onboarding_affluences_verify_cta)
+                } else {
+                    stringResource(R.string.onboarding_affluences_send_cta)
+                },
+                leadingIcon = if (awaiting) Icons.Outlined.TaskAlt else Icons.Outlined.MarkEmailRead,
+                loading = loading,
+                onClick = if (awaiting) onVerifyAffluences else onSendAffluences,
+                modifier = Modifier.testTag(OnboardingTestTags.AFFLUENCES_SEND),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                if (awaiting) {
                     TextButton(
                         onClick = {
                             haptic.tap()
-                            onSkipAffluences()
+                            onSendAffluences()
                         },
                         enabled = !loading,
-                        modifier = Modifier
-                            .heightIn(min = 44.dp)
-                            .testTag(OnboardingTestTags.AFFLUENCES_SKIP),
+                        modifier = Modifier.heightIn(min = 44.dp),
                     ) {
-                        Text(
-                            text = stringResource(R.string.onboarding_skip_for_now),
-                            fontWeight = FontWeight.Medium,
-                        )
+                        Text(stringResource(R.string.onboarding_affluences_resend))
                     }
                 }
-            }
-        }
-
-        OnboardingStep.Mensa -> {
-            val connected = state.mensaState == ServiceConnectionState.Connected
-            val loading = state.mensaState == ServiceConnectionState.Loading
-
-            if (connected) {
-                OnboardingPrimaryButton(
-                    text = stringResource(R.string.onboarding_continue),
-                    leadingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
-                    onClick = onNext,
-                )
-            } else {
-                OnboardingPrimaryButton(
-                    text = stringResource(R.string.onboarding_mensa_cta),
-                    enabled = state.effectiveMensaEmail.isNotBlank() && state.mensaPassword.isNotBlank(),
-                    loading = loading,
-                    onClick = {
-                        keyboard?.hide()
-                        onConnectMensa()
-                    },
-                    modifier = Modifier.testTag(OnboardingTestTags.MENSA_CONNECT),
-                )
                 TextButton(
                     onClick = {
                         haptic.tap()
-                        onSkipMensa()
+                        onSkipAffluences()
                     },
                     enabled = !loading,
                     modifier = Modifier
                         .heightIn(min = 44.dp)
-                        .testTag(OnboardingTestTags.MENSA_SKIP),
+                        .testTag(OnboardingTestTags.AFFLUENCES_SKIP),
                 ) {
                     Text(
                         text = stringResource(R.string.onboarding_skip_for_now),
                         fontWeight = FontWeight.Medium,
                     )
                 }
+            }
+        }
+
+        OnboardingStep.Mensa -> {
+            val loading = state.mensaState == ServiceConnectionState.Loading
+
+            OnboardingPrimaryButton(
+                text = stringResource(R.string.onboarding_mensa_cta),
+                enabled = state.effectiveMensaEmail.isNotBlank() && state.mensaPassword.isNotBlank(),
+                loading = loading,
+                onClick = {
+                    keyboard?.hide()
+                    onConnectMensa()
+                },
+                modifier = Modifier.testTag(OnboardingTestTags.MENSA_CONNECT),
+            )
+            TextButton(
+                onClick = {
+                    haptic.tap()
+                    onSkipMensa()
+                },
+                enabled = !loading,
+                modifier = Modifier
+                    .heightIn(min = 44.dp)
+                    .testTag(OnboardingTestTags.MENSA_SKIP),
+            ) {
+                Text(
+                    text = stringResource(R.string.onboarding_skip_for_now),
+                    fontWeight = FontWeight.Medium,
+                )
             }
         }
 
@@ -1106,57 +1144,13 @@ internal fun StepBottomActions(
     }
 }
 
-@Composable
-private fun SummaryServiceRow(
-    icon: ImageVector,
-    name: String,
-    connected: Boolean,
-) {
-    val scheme = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (connected) scheme.primary else scheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp),
-        )
-        Text(
-            text = name,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium,
-            color = scheme.onSurface,
-            modifier = Modifier.weight(1f),
-        )
-        Surface(
-            shape = CircleShape,
-            color = if (connected) scheme.tertiaryContainer else scheme.surfaceContainerHigh,
-        ) {
-            Text(
-                text = if (connected) {
-                    stringResource(R.string.onboarding_badge_connected)
-                } else {
-                    stringResource(R.string.onboarding_badge_skipped)
-                },
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = if (connected) scheme.onTertiaryContainer else scheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            )
-        }
-    }
-}
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ServiceStepHeader(
     title: String,
     body: String,
-    required: Boolean,
-    connected: Boolean,
+    showRequiredBadge: Boolean,
+    showConnectedBadge: Boolean,
 ) {
     val scheme = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1172,7 +1166,11 @@ private fun ServiceStepHeader(
                 color = scheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
-            RequirementPill(required = required, connected = connected)
+            if (showConnectedBadge) {
+                ConnectedPill()
+            } else if (showRequiredBadge) {
+                RequiredBadge()
+            }
         }
         Text(
             text = body,

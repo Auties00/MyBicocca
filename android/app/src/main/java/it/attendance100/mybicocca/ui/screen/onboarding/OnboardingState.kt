@@ -8,12 +8,19 @@ enum class OnboardingMode {
 enum class OnboardingStep {
     Welcome,
     AccountSetup,
+    AccountProtection,
     Esse3,
     Elearning,
     Affluences,
     Mensa,
     OptionalServices,
     Complete,
+}
+
+enum class ProtectionStage {
+    AskLock,
+    AskTimeout,
+    AskPrivateScreen,
 }
 
 enum class ServiceConnectionState {
@@ -36,6 +43,8 @@ data class OnboardingUiState(
     val emailInput: String = "",
     val emailError: Boolean = false,
     val protection: AccountProtectionDraft = AccountProtectionDraft(),
+    val protectionStage: ProtectionStage = ProtectionStage.AskLock,
+    val protectionStageForward: Boolean = true,
     val esse3Password: String = "",
     val esse3State: ServiceConnectionState = ServiceConnectionState.Idle,
     val elearningState: ServiceConnectionState = ServiceConnectionState.Idle,
@@ -55,23 +64,16 @@ data class OnboardingUiState(
         get() = steps[stepIndex.coerceIn(0, steps.lastIndex)]
 
     val canGoBack: Boolean
-        get() = stepIndex > 0
+        get() = stepIndex > 0 || (currentStep == OnboardingStep.AccountProtection && protectionStage != ProtectionStage.AskLock)
 
     val normalizedEmail: String
-        get() = normalizeCampusEmail(emailInput)
+        get() = normalizeEmail(emailInput)
 
     val isEmailValid: Boolean
-        get() = isValidCampusEmail(emailInput)
+        get() = isValidEmail(emailInput)
 
     val effectiveMensaEmail: String
         get() = mensaEmailInput.ifBlank { normalizedEmail }
-
-    val progressFraction: Float
-        get() {
-            val tracked = steps.filterNot { it == OnboardingStep.Welcome }
-            val pos = tracked.indexOf(currentStep)
-            return if (pos < 0 || tracked.isEmpty()) 0f else (pos + 1).toFloat() / tracked.size
-        }
 
     val trackedStepNumber: Int
         get() = steps.filterNot { it == OnboardingStep.Welcome }.indexOf(currentStep) + 1
@@ -90,6 +92,7 @@ data class OnboardingUiState(
         val FIRST_LAUNCH_STEPS = listOf(
             OnboardingStep.Welcome,
             OnboardingStep.AccountSetup,
+            OnboardingStep.AccountProtection,
             OnboardingStep.Esse3,
             OnboardingStep.Elearning,
             OnboardingStep.Affluences,
@@ -104,21 +107,21 @@ data class OnboardingUiState(
             OnboardingStep.OptionalServices,
         )
 
-        fun normalizeCampusEmail(raw: String): String {
+        fun normalizeEmail(raw: String): String {
             val trimmed = raw.trim().lowercase()
             if (trimmed.isEmpty()) return ""
             return if ('@' in trimmed) trimmed else "$trimmed@$CAMPUS_DOMAIN"
         }
 
-        fun isValidCampusEmail(raw: String): Boolean {
-            val normalized = normalizeCampusEmail(raw)
-            val at = normalized.indexOf('@')
-            if (at <= 0 || at != normalized.lastIndexOf('@')) return false
-            val local = normalized.substring(0, at)
-            val domain = normalized.substring(at + 1)
-            return local.isNotBlank() &&
-                !local.any(Char::isWhitespace) &&
-                domain == CAMPUS_DOMAIN
+        fun isValidEmail(raw: String): Boolean {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty() || trimmed.any(Char::isWhitespace)) return false
+            if ('@' !in trimmed) return true
+            val at = trimmed.indexOf('@')
+            if (at <= 0 || at != trimmed.lastIndexOf('@')) return false
+            val domain = trimmed.substring(at + 1)
+            val dot = domain.indexOf('.')
+            return dot > 0 && dot < domain.lastIndex
         }
     }
 }

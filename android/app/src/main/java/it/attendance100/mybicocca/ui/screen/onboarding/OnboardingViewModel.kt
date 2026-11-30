@@ -36,7 +36,17 @@ class OnboardingViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             moodleAuthCallback.results.collect {
-                _uiState.update { it.copy(elearningState = ServiceConnectionState.Connected) }
+                _uiState.update { state ->
+                    val connected = state.copy(elearningState = ServiceConnectionState.Connected)
+                    if (connected.currentStep == OnboardingStep.Elearning && connected.stepIndex < connected.steps.lastIndex) {
+                        connected.copy(
+                            stepIndex = connected.stepIndex + 1,
+                            navigatingForward = true,
+                        )
+                    } else {
+                        connected
+                    }
+                }
             }
         }
     }
@@ -54,32 +64,47 @@ class OnboardingViewModel @Inject constructor(
         _uiState.update { it.copy(emailInput = value, emailError = false) }
     }
 
-    fun appendCampusDomain() {
-        _uiState.update { state ->
-            val local = state.emailInput.trim().substringBefore('@')
-            if (local.isEmpty()) state
-            else state.copy(
-                emailInput = "$local@${OnboardingUiState.CAMPUS_DOMAIN}",
-                emailError = false,
+    fun enableProtection() {
+        _uiState.update {
+            it.copy(
+                protection = it.protection.copy(lockEnabled = true),
+                protectionStage = ProtectionStage.AskTimeout,
+                protectionStageForward = true,
             )
         }
     }
 
-    fun setProtectionEnabled(enabled: Boolean) {
-        _uiState.update {
-            it.copy(protection = it.protection.copy(lockEnabled = enabled))
+    fun skipProtection() {
+        _uiState.update { state ->
+            val updated = state.copy(
+                protection = state.protection.copy(lockEnabled = false, secureScreen = false),
+                protectionStage = ProtectionStage.AskLock,
+            )
+            advanceStep(updated)
         }
     }
 
-    fun setProtectionTimeout(minutes: Int) {
+    fun selectProtectionTimeout(minutes: Int) {
         _uiState.update {
             it.copy(protection = it.protection.copy(timeoutMinutes = minutes))
         }
     }
 
-    fun setSecureScreen(enabled: Boolean) {
+    fun confirmProtectionTimeout() {
         _uiState.update {
-            it.copy(protection = it.protection.copy(secureScreen = enabled))
+            it.copy(
+                protectionStage = ProtectionStage.AskPrivateScreen,
+                protectionStageForward = true,
+            )
+        }
+    }
+
+    fun completeProtection(secureScreen: Boolean) {
+        _uiState.update { state ->
+            val updated = state.copy(
+                protection = state.protection.copy(lockEnabled = true, secureScreen = secureScreen),
+            )
+            advanceStep(updated)
         }
     }
 
@@ -101,19 +126,33 @@ class OnboardingViewModel @Inject constructor(
             if (current == OnboardingStep.AccountSetup && !state.isEmailValid) {
                 return@update state.copy(emailError = true)
             }
-            if (state.stepIndex >= state.steps.lastIndex) return@update state
-            val normalized = if (current == OnboardingStep.AccountSetup) state.normalizedEmail else state.emailInput
-            state.copy(
-                emailInput = normalized,
-                emailError = false,
-                stepIndex = state.stepIndex + 1,
-                navigatingForward = true,
-            )
+            val next = advanceStep(state)
+            if (next.currentStep == OnboardingStep.AccountProtection) {
+                next.copy(
+                    protectionStage = ProtectionStage.AskLock,
+                    protectionStageForward = true,
+                )
+            } else {
+                next
+            }
         }
     }
 
     fun previousStep() {
         _uiState.update { state ->
+            if (state.currentStep == OnboardingStep.AccountProtection) {
+                when (state.protectionStage) {
+                    ProtectionStage.AskPrivateScreen -> return@update state.copy(
+                        protectionStage = ProtectionStage.AskTimeout,
+                        protectionStageForward = false,
+                    )
+                    ProtectionStage.AskTimeout -> return@update state.copy(
+                        protectionStage = ProtectionStage.AskLock,
+                        protectionStageForward = false,
+                    )
+                    ProtectionStage.AskLock -> Unit
+                }
+            }
             if (state.stepIndex <= 0) state
             else state.copy(stepIndex = state.stepIndex - 1, navigatingForward = false)
         }
@@ -125,7 +164,13 @@ class OnboardingViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(esse3State = ServiceConnectionState.Loading) }
             delay(UI_CONNECT_PREVIEW_DELAY_MS)
-            _uiState.update { it.copy(esse3State = ServiceConnectionState.Connected, esse3Password = "") }
+            _uiState.update { current ->
+                val connected = current.copy(
+                    esse3State = ServiceConnectionState.Connected,
+                    esse3Password = "",
+                )
+                if (connected.currentStep == OnboardingStep.Esse3) advanceStep(connected) else connected
+            }
         }
     }
 
@@ -149,14 +194,17 @@ class OnboardingViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(affluencesState = ServiceConnectionState.Loading) }
             delay(UI_CONNECT_PREVIEW_DELAY_MS)
-            _uiState.update { it.copy(affluencesState = ServiceConnectionState.Connected) }
+            _uiState.update { current ->
+                val connected = current.copy(affluencesState = ServiceConnectionState.Connected)
+                if (connected.currentStep == OnboardingStep.Affluences) advanceStep(connected) else connected
+            }
         }
     }
 
     fun skipAffluences() {
-        _uiState.update { it.copy(affluencesState = ServiceConnectionState.Skipped) }
-        if (_uiState.value.currentStep == OnboardingStep.Affluences) {
-            nextStep()
+        _uiState.update { current ->
+            val skipped = current.copy(affluencesState = ServiceConnectionState.Skipped)
+            if (skipped.currentStep == OnboardingStep.Affluences) advanceStep(skipped) else skipped
         }
     }
 
@@ -169,19 +217,34 @@ class OnboardingViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(mensaState = ServiceConnectionState.Loading) }
             delay(UI_CONNECT_PREVIEW_DELAY_MS)
-            _uiState.update { it.copy(mensaState = ServiceConnectionState.Connected, mensaPassword = "") }
+            _uiState.update { current ->
+                val connected = current.copy(
+                    mensaState = ServiceConnectionState.Connected,
+                    mensaPassword = "",
+                )
+                if (connected.currentStep == OnboardingStep.Mensa) advanceStep(connected) else connected
+            }
         }
     }
 
     fun skipMensa() {
-        _uiState.update { it.copy(mensaState = ServiceConnectionState.Skipped) }
-        if (_uiState.value.currentStep == OnboardingStep.Mensa) {
-            nextStep()
+        _uiState.update { current ->
+            val skipped = current.copy(mensaState = ServiceConnectionState.Skipped)
+            if (skipped.currentStep == OnboardingStep.Mensa) advanceStep(skipped) else skipped
         }
     }
 
     fun finishOnboarding() {
         _events.trySend(OnboardingEvent.Completed)
+    }
+
+    private fun advanceStep(state: OnboardingUiState): OnboardingUiState {
+        if (state.stepIndex >= state.steps.lastIndex) return state
+        return state.copy(
+            emailError = false,
+            stepIndex = state.stepIndex + 1,
+            navigatingForward = true,
+        )
     }
 
     private companion object {

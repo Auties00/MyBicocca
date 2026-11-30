@@ -49,7 +49,13 @@ import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingStep
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 
-private const val ClipAspectRatio = 480f / 990f
+private const val DefaultClipAspectRatio = 480f / 990f
+private const val AffluencesClipAspectRatio = 480f / 844f
+
+internal fun OnboardingStep.previewAspectRatio(): Float = when (this) {
+    OnboardingStep.Affluences -> AffluencesClipAspectRatio
+    else -> DefaultClipAspectRatio
+}
 
 @RawRes
 internal fun OnboardingStep.previewVideoRes(dark: Boolean): Int? = when (this) {
@@ -59,6 +65,7 @@ internal fun OnboardingStep.previewVideoRes(dark: Boolean): Int? = when (this) {
     OnboardingStep.Affluences -> if (dark) R.raw.onboarding_affluences_dark else R.raw.onboarding_affluences_light
     OnboardingStep.Mensa -> if (dark) R.raw.onboarding_mensa_dark else R.raw.onboarding_mensa_light
     OnboardingStep.AccountSetup,
+    OnboardingStep.AccountProtection,
     OnboardingStep.OptionalServices,
     OnboardingStep.Complete,
     -> null
@@ -67,6 +74,7 @@ internal fun OnboardingStep.previewVideoRes(dark: Boolean): Int? = when (this) {
 @Composable
 internal fun OnboardingFullPhoneVideo(
     @RawRes videoRes: Int,
+    aspectRatio: Float = DefaultClipAspectRatio,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -75,7 +83,7 @@ internal fun OnboardingFullPhoneVideo(
 
     Box(
         modifier = modifier
-            .aspectRatio(ClipAspectRatio)
+            .aspectRatio(aspectRatio)
             .shadow(
                 elevation = 16.dp,
                 shape = outerShape,
@@ -104,6 +112,7 @@ internal fun OnboardingFullPhoneVideo(
 @Composable
 internal fun OnboardingPeekPhoneVideo(
     @RawRes videoRes: Int,
+    aspectRatio: Float = DefaultClipAspectRatio,
     stageHeight: Dp = 276.dp,
     phoneWidth: Dp = 240.dp,
     modifier: Modifier = Modifier,
@@ -124,7 +133,7 @@ internal fun OnboardingPeekPhoneVideo(
                 .padding(top = 6.dp)
                 .width(phoneWidth)
                 .wrapContentHeight(unbounded = true, align = Alignment.Top)
-                .aspectRatio(ClipAspectRatio)
+                .aspectRatio(aspectRatio)
                 .shadow(
                     elevation = 10.dp,
                     shape = outerShape,
@@ -261,6 +270,7 @@ internal fun OnboardingExpandedVideoPane(
     ) {
         OnboardingFullPhoneVideo(
             videoRes = videoRes,
+            aspectRatio = step.previewAspectRatio(),
             modifier = Modifier.fillMaxHeight(0.92f),
         )
     }

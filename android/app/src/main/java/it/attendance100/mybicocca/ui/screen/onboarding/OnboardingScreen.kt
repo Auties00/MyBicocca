@@ -5,13 +5,15 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,7 +34,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -43,12 +44,14 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import it.attendance100.mybicocca.core.os.ProvideHapticManager
 import it.attendance100.mybicocca.core.os.launchCustomTab
+import it.attendance100.mybicocca.ui.screen.onboarding.component.AccountProtectionStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.AccountSetupStepBody
 import it.attendance100.mybicocca.ui.screen.onboarding.component.AffluencesStepBody
 import it.attendance100.mybicocca.ui.screen.onboarding.component.CompleteStepBody
@@ -63,6 +66,7 @@ import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingTopBa
 import it.attendance100.mybicocca.ui.screen.onboarding.component.OptionalServicesStepBody
 import it.attendance100.mybicocca.ui.screen.onboarding.component.StepBottomActions
 import it.attendance100.mybicocca.ui.screen.onboarding.component.WelcomeStepCopy
+import it.attendance100.mybicocca.ui.screen.onboarding.component.previewAspectRatio
 import it.attendance100.mybicocca.ui.screen.onboarding.component.previewVideoRes
 import it.attendance100.mybicocca.ui.theme.BicoccaTheme
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
@@ -158,10 +162,11 @@ internal class OnboardingCallbacks(
     val onBack: () -> Unit = {},
     val onNext: () -> Unit = {},
     val onEmailChange: (String) -> Unit = {},
-    val onAppendCampusDomain: () -> Unit = {},
-    val onProtectionEnabledChange: (Boolean) -> Unit = {},
-    val onProtectionTimeoutChange: (Int) -> Unit = {},
-    val onSecureScreenChange: (Boolean) -> Unit = {},
+    val onEnableProtection: () -> Unit = {},
+    val onSkipProtection: () -> Unit = {},
+    val onSelectProtectionTimeout: (Int) -> Unit = {},
+    val onConfirmProtectionTimeout: () -> Unit = {},
+    val onCompleteProtection: (Boolean) -> Unit = {},
     val onEsse3PasswordChange: (String) -> Unit = {},
     val onConnectEsse3: () -> Unit = {},
     val onLaunchElearning: () -> Unit = {},
@@ -179,10 +184,11 @@ private fun OnboardingViewModel.toCallbacks(): OnboardingCallbacks = OnboardingC
     onBack = ::previousStep,
     onNext = ::nextStep,
     onEmailChange = ::setEmail,
-    onAppendCampusDomain = ::appendCampusDomain,
-    onProtectionEnabledChange = ::setProtectionEnabled,
-    onProtectionTimeoutChange = ::setProtectionTimeout,
-    onSecureScreenChange = ::setSecureScreen,
+    onEnableProtection = ::enableProtection,
+    onSkipProtection = ::skipProtection,
+    onSelectProtectionTimeout = ::selectProtectionTimeout,
+    onConfirmProtectionTimeout = ::confirmProtectionTimeout,
+    onCompleteProtection = ::completeProtection,
     onEsse3PasswordChange = ::setEsse3Password,
     onConnectEsse3 = ::connectEsse3,
     onLaunchElearning = ::launchElearningBrowserLogin,
@@ -235,19 +241,34 @@ internal fun OnboardingContent(
                 .weight(1f)
                 .fillMaxWidth(),
         ) {
-            val hasMedia = showTourMedia && step.previewVideoRes(dark) != null
-            val expanded = maxWidth >= 600.dp && hasMedia
+            val wideViewport = maxWidth >= 600.dp
 
             AnimatedContent(
                 targetState = step,
-                transitionSpec = { stepTransition(forward = state.navigatingForward, motion = motion) },
+                transitionSpec = { paperSlideTransition(forward = state.navigatingForward) },
                 contentKey = { it },
-                label = "onboarding_step",
+                label = "onboarding_paper_sheet",
                 modifier = Modifier.fillMaxSize(),
             ) { currentStep ->
-                val videoRes = if (showTourMedia) currentStep.previewVideoRes(dark) else null
+                if (currentStep == OnboardingStep.AccountProtection) {
+                    AccountProtectionStepPage(
+                        draft = state.protection,
+                        stage = state.protectionStage,
+                        forward = state.protectionStageForward,
+                        applySystemBarPadding = applySystemBarPadding,
+                        onEnableLock = callbacks.onEnableProtection,
+                        onSkipLock = callbacks.onSkipProtection,
+                        onSelectTimeout = callbacks.onSelectProtectionTimeout,
+                        onConfirmTimeout = callbacks.onConfirmProtectionTimeout,
+                        onCompletePrivateScreen = callbacks.onCompleteProtection,
+                    )
+                    return@AnimatedContent
+                }
 
-                if (expanded && videoRes != null) {
+                val videoRes = if (showTourMedia) currentStep.previewVideoRes(dark) else null
+                val expanded = wideViewport && videoRes != null
+
+                if (expanded) {
                     Row(
                         modifier = Modifier
                             .fillMaxSize()
@@ -287,6 +308,7 @@ internal fun OnboardingContent(
                                 modifier = Modifier.widthIn(max = 440.dp),
                             ) {
                                 StepBottomActions(
+                                    step = currentStep,
                                     state = state,
                                     onStart = callbacks.onNext,
                                     onNext = callbacks.onNext,
@@ -324,6 +346,7 @@ internal fun OnboardingContent(
                                 ) {
                                     OnboardingFullPhoneVideo(
                                         videoRes = videoRes,
+                                        aspectRatio = currentStep.previewAspectRatio(),
                                         modifier = Modifier.fillMaxHeight(0.94f),
                                     )
                                 }
@@ -352,6 +375,7 @@ internal fun OnboardingContent(
                                     ) {
                                         OnboardingPeekPhoneVideo(
                                             videoRes = videoRes,
+                                            aspectRatio = currentStep.previewAspectRatio(),
                                             modifier = Modifier.padding(bottom = 16.dp),
                                         )
                                     }
@@ -373,6 +397,7 @@ internal fun OnboardingContent(
                             modifier = Modifier.widthIn(max = 460.dp),
                         ) {
                             StepBottomActions(
+                                step = currentStep,
                                 state = state,
                                 onStart = callbacks.onNext,
                                 onNext = callbacks.onNext,
@@ -411,13 +436,10 @@ private fun StepBody(
         OnboardingStep.AccountSetup -> AccountSetupStepBody(
             state = state,
             onEmailChange = callbacks.onEmailChange,
-            onAppendCampusDomain = callbacks.onAppendCampusDomain,
-            onProtectionEnabledChange = callbacks.onProtectionEnabledChange,
-            onProtectionTimeoutChange = callbacks.onProtectionTimeoutChange,
-            onSecureScreenChange = callbacks.onSecureScreenChange,
             onSubmit = callbacks.onNext,
             modifier = modifier,
         )
+        OnboardingStep.AccountProtection -> Unit
         OnboardingStep.Esse3 -> Esse3StepBody(
             email = state.normalizedEmail,
             password = state.esse3Password,
@@ -460,16 +482,16 @@ private fun StepBody(
     }
 }
 
-private fun stepTransition(
-    forward: Boolean,
-    motion: MotionScheme,
-): ContentTransform {
-    val direction = if (forward) 1 else -1
-    val enter = slideInHorizontally(motion.defaultSpatialSpec()) { width -> direction * width / 4 } +
-        fadeIn(motion.defaultEffectsSpec())
-    val exit = slideOutHorizontally(motion.defaultSpatialSpec()) { width -> -direction * width / 5 } +
-        fadeOut(motion.fastEffectsSpec())
-    return enter togetherWith exit
+// Full-width coupled slide so outgoing and incoming steps glide edge-to-edge as one continuous sheet.
+private fun paperSlideTransition(forward: Boolean): ContentTransform {
+    val spec = tween<IntOffset>(durationMillis = 380, easing = FastOutSlowInEasing)
+    val enter = slideInHorizontally(spec) { width -> if (forward) width else -width }
+    val exit = slideOutHorizontally(spec) { width -> if (forward) -width else width }
+    return ContentTransform(
+        targetContentEnter = enter,
+        initialContentExit = exit,
+        sizeTransform = SizeTransform(clip = true),
+    )
 }
 
 @Preview(name = "Welcome · Light", showBackground = true, widthDp = 390, heightDp = 844)
@@ -489,7 +511,7 @@ private fun OnboardingWelcomeLightPreview() {
 }
 
 @Preview(
-    name = "Account Setup · Dark",
+    name = "Account Protection · Dark",
     showBackground = true,
     widthDp = 390,
     heightDp = 844,
@@ -497,14 +519,14 @@ private fun OnboardingWelcomeLightPreview() {
     backgroundColor = PreviewBgDark,
 )
 @Composable
-private fun OnboardingAccountDarkPreview() {
+private fun OnboardingProtectionDarkPreview() {
     BicoccaTheme(dark = true) {
         ProvideHapticManager(enabled = false) {
             OnboardingContent(
                 state = OnboardingUiState(
-                    stepIndex = 1,
-                    emailInput = "m.rossi@campus.unimib.it",
-                    protection = AccountProtectionDraft(lockEnabled = true, timeoutMinutes = 5, secureScreen = true),
+                    stepIndex = 2,
+                    emailInput = "m.rossi",
+                    protectionStage = ProtectionStage.AskTimeout,
                 ),
                 morphWordmark = false,
                 applySystemBarPadding = false,
@@ -515,15 +537,18 @@ private fun OnboardingAccountDarkPreview() {
     }
 }
 
-@Preview(name = "ESSE3 · Foldable", showBackground = true, widthDp = 760, heightDp = 640)
+@Preview(name = "Review · Light", showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
-private fun OnboardingEsse3FoldablePreview() {
+private fun OnboardingReviewLightPreview() {
     BicoccaTheme(dark = false) {
         ProvideHapticManager(enabled = false) {
             OnboardingContent(
                 state = OnboardingUiState(
-                    stepIndex = 2,
-                    emailInput = "m.rossi@campus.unimib.it",
+                    stepIndex = 7,
+                    emailInput = "m.rossi",
+                    protection = AccountProtectionDraft(lockEnabled = true, timeoutMinutes = 5, secureScreen = true),
+                    esse3State = ServiceConnectionState.Connected,
+                    elearningState = ServiceConnectionState.Connected,
                 ),
                 morphWordmark = false,
                 applySystemBarPadding = false,

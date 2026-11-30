@@ -1,15 +1,23 @@
 package it.attendance100.mybicocca.ui.screen.onboarding.component
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -18,11 +26,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
@@ -45,6 +53,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -199,43 +208,39 @@ internal fun OnboardingBottomActionDock(
             .imePadding()
             .padding(horizontal = 24.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
         content = content,
     )
 }
 
 @Composable
-internal fun RequirementPill(
-    required: Boolean,
-    connected: Boolean,
+internal fun RequiredBadge(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val container by animateColorAsState(
-        targetValue = when {
-            connected -> scheme.tertiaryContainer
-            required -> scheme.primaryContainer
-            else -> scheme.surfaceContainerHigh
-        },
-        label = "pill_container",
-    )
-    val content by animateColorAsState(
-        targetValue = when {
-            connected -> scheme.onTertiaryContainer
-            required -> scheme.onPrimaryContainer
-            else -> scheme.onSurfaceVariant
-        },
-        label = "pill_content",
-    )
-    val label = when {
-        connected -> stringResource(R.string.onboarding_badge_connected)
-        required -> stringResource(R.string.onboarding_badge_required)
-        else -> stringResource(R.string.onboarding_badge_optional)
-    }
-
     Surface(
         shape = CircleShape,
-        color = container,
+        color = scheme.primaryContainer,
+        modifier = modifier,
+    ) {
+        Text(
+            text = stringResource(R.string.onboarding_badge_required),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = scheme.onPrimaryContainer,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+    }
+}
+
+@Composable
+internal fun ConnectedPill(
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        shape = CircleShape,
+        color = scheme.tertiaryContainer,
         modifier = modifier,
     ) {
         Row(
@@ -243,20 +248,58 @@ internal fun RequirementPill(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (connected) {
-                Icon(
-                    imageVector = Icons.Rounded.Check,
-                    contentDescription = null,
-                    tint = content,
-                    modifier = Modifier.size(13.dp),
-                )
-            }
+            Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = null,
+                tint = scheme.onTertiaryContainer,
+                modifier = Modifier.size(13.dp),
+            )
             Text(
-                text = label,
+                text = stringResource(R.string.onboarding_badge_connected),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = content,
+                color = scheme.onTertiaryContainer,
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun FeatureHighlightRow(
+    items: List<Pair<ImageVector, String>>,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items.forEach { (icon, label) ->
+            Surface(
+                shape = CircleShape,
+                color = scheme.surfaceContainerLow,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = scheme.primary,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = scheme.onSurface,
+                    )
+                }
+            }
         }
     }
 }
@@ -318,71 +361,7 @@ internal fun OnboardingPrimaryButton(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun ConnectedServiceBanner(
-    title: String,
-    body: String,
-    modifier: Modifier = Modifier,
-) {
-    val scheme = MaterialTheme.colorScheme
-    val pop = remember { Animatable(0.75f) }
-    LaunchedEffect(Unit) {
-        pop.animateTo(
-            targetValue = 1f,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessMediumLow,
-            ),
-        )
-    }
-
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = scheme.tertiaryContainer.copy(alpha = 0.6f),
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .scale(pop.value)
-                    .size(44.dp)
-                    .clip(MaterialShapes.Cookie9Sided.toShape())
-                    .background(scheme.tertiary),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Check,
-                    contentDescription = null,
-                    tint = scheme.onTertiary,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = scheme.onTertiaryContainer,
-                )
-                Text(
-                    text = body,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onTertiaryContainer.copy(alpha = 0.85f),
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-internal fun CompletionCheckmarkHero(
+internal fun CelebratoryReviewHero(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -397,19 +376,70 @@ internal fun CompletionCheckmarkHero(
         )
     }
 
+    val infinite = rememberInfiniteTransition(label = "review_hero")
+    val slowSpin by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(26_000, easing = LinearEasing), RepeatMode.Restart),
+        label = "review_spin",
+    )
+    val haloScale by infinite.animateFloat(
+        initialValue = 0.94f,
+        targetValue = 1.12f,
+        animationSpec = infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "review_halo",
+    )
+    val bob by infinite.animateFloat(
+        initialValue = -4f,
+        targetValue = 4f,
+        animationSpec = infiniteRepeatable(tween(2200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "review_bob",
+    )
+
     Box(
-        modifier = modifier
-            .scale(pop.value)
-            .size(96.dp)
-            .clip(MaterialShapes.Cookie9Sided.toShape())
-            .background(scheme.primaryContainer),
+        modifier = modifier.size(136.dp),
         contentAlignment = Alignment.Center,
     ) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .offset(x = (-6).dp, y = (10 + bob).dp)
+                .size(22.dp)
+                .rotate(-slowSpin)
+                .clip(MaterialShapes.Sunny.toShape())
+                .background(scheme.tertiaryContainer),
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .offset(x = 8.dp, y = (-12 - bob).dp)
+                .size(18.dp)
+                .rotate(slowSpin)
+                .clip(MaterialShapes.Clover4Leaf.toShape())
+                .background(scheme.secondaryContainer),
+        )
+        Box(
+            modifier = Modifier
+                .size(116.dp)
+                .scale(haloScale)
+                .clip(MaterialShapes.Cookie9Sided.toShape())
+                .background(scheme.primaryContainer.copy(alpha = 0.55f)),
+        )
+        Box(
+            modifier = Modifier
+                .scale(pop.value)
+                .size(88.dp)
+                .rotate(slowSpin)
+                .clip(MaterialShapes.Cookie9Sided.toShape())
+                .background(scheme.primary),
+        )
         Icon(
             imageVector = Icons.Rounded.Check,
             contentDescription = null,
-            tint = scheme.onPrimaryContainer,
-            modifier = Modifier.size(44.dp),
+            tint = scheme.onPrimary,
+            modifier = Modifier
+                .scale(pop.value)
+                .size(40.dp),
         )
     }
 }

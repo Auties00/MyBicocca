@@ -4,109 +4,100 @@
     <string name="onboarding_back">Indietro</string>
     <string name="onboarding_close">Chiudi</string>
     <string name="onboarding_continue">Continua</string>
-    <string name="onboarding_skip">Salta</string>
     <string name="onboarding_skip_for_now">Salta per ora</string>
     <string name="onboarding_badge_required">Obbligatorio</string>
-    <string name="onboarding_badge_optional">Opzionale</string>
     <string name="onboarding_badge_connected">Connesso</string>
-    <string name="onboarding_badge_skipped">Più tardi</string>
-    <string name="onboarding_step_counter">Passaggio %1$d di %2$d</string>
+    <string name="onboarding_badge_later">Configura dopo</string>
 
     <!-- Welcome -->
     <string name="onboarding_welcome_headline">La tua vita in Bicocca,\ntutta in un posto.</string>
     <string name="onboarding_welcome_body">Orari, libretto, e-learning, biblioteca e mensa insieme in un\'unica esperienza veloce e pensata per te.</string>
     <string name="onboarding_welcome_cta">Inizia</string>
-    <string name="onboarding_welcome_pill_career">Libretto &amp; Esami</string>
-    <string name="onboarding_welcome_pill_elearning">Corsi &amp; Video</string>
-    <string name="onboarding_welcome_pill_library">Biblioteca</string>
-    <string name="onboarding_welcome_pill_mensa">Mensa</string>
 
     <!-- Account setup -->
     <string name="onboarding_account_title">Crea il tuo profilo MyBicocca</string>
     <string name="onboarding_account_title_add">Nuovo account MyBicocca</string>
     <string name="onboarding_account_body">Un profilo locale sul dispositivo, identificato dalla tua email di Ateneo. Non serve nessuna password aggiuntiva.</string>
-    <string name="onboarding_account_email_label">Email @campus.unimib.it</string>
-    <string name="onboarding_account_email_placeholder">n.cognome@campus.unimib.it</string>
-    <string name="onboarding_account_email_hint">Puoi scrivere solo il nome utente o l\'indirizzo completo.</string>
-    <string name="onboarding_account_email_error">Inserisci un indirizzo @campus.unimib.it valido.</string>
-    <string name="onboarding_account_domain_chip">+ @campus.unimib.it</string>
-    <string name="onboarding_account_protection_title">Proteggi l\'account</string>
-    <string name="onboarding_account_protection_subtitle">Richiedi lo sblocco biometrico o del dispositivo all\'apertura</string>
-    <string name="onboarding_account_protection_timeout">Blocca dopo</string>
-    <string name="onboarding_account_protection_timeout_now">Subito</string>
-    <string name="onboarding_account_protection_timeout_1m">1 min</string>
-    <string name="onboarding_account_protection_timeout_5m">5 min</string>
-    <string name="onboarding_account_protection_timeout_15m">15 min</string>
-    <string name="onboarding_account_protection_private_title">Schermo privato</string>
-    <string name="onboarding_account_protection_private_subtitle">Nascondi anteprime nelle app recenti e blocca gli screenshot</string>
-    <string name="onboarding_account_protection_bio_unavailable">Biometria non configurata: potrai comunque configurarla nelle impostazioni.</string>
-    <string name="onboarding_account_cta">Crea profilo</string>
+    <string name="onboarding_account_email_label">Email di Ateneo</string>
+    <string name="onboarding_account_email_placeholder">n.cognome</string>
+    <string name="onboarding_account_email_hint">Il dominio @campus.unimib.it viene aggiunto in automatico, oppure scrivi un altro dominio.</string>
+    <string name="onboarding_account_email_error">Inserisci un nome utente o un indirizzo email valido.</string>
+    <string name="onboarding_account_cta">Continua</string>
+
+    <!-- Account protection (progressive step) -->
+    <string name="onboarding_protection_lock_title">Vuoi proteggere l\'account?</string>
+    <string name="onboarding_protection_lock_body">Richiedi lo sblocco biometrico o del dispositivo ogni volta che apri MyBicocca.</string>
+    <string name="onboarding_protection_lock_enable">Attiva protezione</string>
+    <string name="onboarding_protection_lock_skip">Non ora</string>
+    <string name="onboarding_protection_timeout_title">Dopo quanto tempo bloccare?</string>
+    <string name="onboarding_protection_timeout_body">Scegli quando richiedere nuovamente lo sblocco dopo aver lasciato l\'app.</string>
+    <string name="onboarding_protection_timeout_now">Subito</string>
+    <string name="onboarding_protection_timeout_now_desc">Ogni volta che esci dall\'app</string>
+    <string name="onboarding_protection_timeout_1m">Dopo 1 minuto</string>
+    <string name="onboarding_protection_timeout_1m_desc">Ideale per passaggi rapidi</string>
+    <string name="onboarding_protection_timeout_5m">Dopo 5 minuti</string>
+    <string name="onboarding_protection_timeout_5m_desc">Consigliato per uso quotidiano</string>
+    <string name="onboarding_protection_timeout_15m">Dopo 15 minuti</string>
+    <string name="onboarding_protection_timeout_15m_desc">Meno interruzioni durante lo studio</string>
+    <string name="onboarding_protection_private_title">Nascondi nelle app recenti?</string>
+    <string name="onboarding_protection_private_body">Oscura l\'anteprima di MyBicocca nel selettore app e impedisce gli screenshot.</string>
+    <string name="onboarding_protection_private_enable">Attiva schermo privato</string>
+    <string name="onboarding_protection_private_skip">Lascia visibile</string>
+    <string name="onboarding_protection_private_preview_label">Schermo privato attivo</string>
 
     <!-- ESSE3 -->
-    <string name="onboarding_esse3_eyebrow">Segreterie &amp; Carriera</string>
     <string name="onboarding_esse3_title">Collega ESSE3</string>
     <string name="onboarding_esse3_body">Tieni sotto controllo media, CFU, appelli d\'esame, tasse e piano di studi con aggiornamenti in tempo reale.</string>
     <string name="onboarding_esse3_username_label">Account di Ateneo</string>
     <string name="onboarding_esse3_password_label">Password ESSE3</string>
     <string name="onboarding_esse3_cta">Connetti ESSE3</string>
-    <string name="onboarding_esse3_connected_title">ESSE3 collegato</string>
-    <string name="onboarding_esse3_connected_body">Carriera, appelli e tasse sono pronti per essere sincronizzati.</string>
-    <string name="onboarding_esse3_showcase_avg">Media ponderata</string>
-    <string name="onboarding_esse3_showcase_cfu">CFU acquisiti</string>
-    <string name="onboarding_esse3_showcase_exam">Algoritmi · Prenotato</string>
 
     <!-- E-Learning -->
-    <string name="onboarding_elearning_eyebrow">Corsi &amp; Videolezioni</string>
     <string name="onboarding_elearning_title">Collega E-Learning</string>
     <string name="onboarding_elearning_body">Accedi tramite il tuo browser preferito su UniMiB: puoi usare sessioni già salvate, SPID o CIE senza condividere la password con l\'app.</string>
     <string name="onboarding_elearning_browser_note">Si apre una scheda del tuo browser di sistema con i tuoi cookie e password manager.</string>
     <string name="onboarding_elearning_cta">Accedi con UniMiB</string>
     <string name="onboarding_elearning_reopen">Riapri nel browser</string>
     <string name="onboarding_elearning_waiting">In attesa del ritorno dal browser…</string>
-    <string name="onboarding_elearning_connected_title">E-Learning collegato</string>
-    <string name="onboarding_elearning_connected_body">Corsi, materiali, videolezioni e presenze sono pronti.</string>
-    <string name="onboarding_elearning_showcase_course">Dispositivi Mobili</string>
-    <string name="onboarding_elearning_showcase_video">Lezione 12 · 42:15</string>
-    <string name="onboarding_elearning_showcase_attendance">Presenza confermata</string>
 
     <!-- Affluences -->
     <string name="onboarding_affluences_eyebrow">Biblioteche &amp; Sale studio</string>
-    <string name="onboarding_affluences_title">Collega Affluences</string>
-    <string name="onboarding_affluences_body">Controlla l\'affluenza in tempo reale delle biblioteche Bicocca e prenota il tuo posto studio in un tap.</string>
-    <string name="onboarding_affluences_email_note">Riceverai un link di conferma sul tuo indirizzo di Ateneo per verificare l\'account.</string>
+    <string name="onboarding_affluences_title">Biblioteche sempre sotto mano</string>
+    <string name="onboarding_affluences_body">Scopri l\'affluenza in tempo reale delle biblioteche Bicocca e prenota il tuo posto studio in un tap.</string>
+    <string name="onboarding_affluences_pill_live">Affluenza live</string>
+    <string name="onboarding_affluences_pill_seats">Posti studio</string>
+    <string name="onboarding_affluences_pill_campus">Tutte le sedi</string>
+    <string name="onboarding_affluences_card_idle_title">Verifica via email</string>
+    <string name="onboarding_affluences_card_idle_body">Inviamo un link di conferma al tuo indirizzo di Ateneo:</string>
+    <string name="onboarding_affluences_card_sent_title">Controlla la tua posta</string>
+    <string name="onboarding_affluences_card_sent_body">Apri il link appena inviato a %1$s per collegare Affluences.</string>
     <string name="onboarding_affluences_send_cta">Invia link di verifica</string>
     <string name="onboarding_affluences_verify_cta">Ho aperto il link</string>
-    <string name="onboarding_affluences_resend">Reinvia email</string>
-    <string name="onboarding_affluences_connected_title">Affluences collegato</string>
-    <string name="onboarding_affluences_connected_body">Puoi già prenotare posti studio nelle biblioteche di Ateneo.</string>
-    <string name="onboarding_affluences_showcase_library">Biblioteca Centrale · U6</string>
-    <string name="onboarding_affluences_showcase_live">LIVE</string>
-    <string name="onboarding_affluences_showcase_seats">128 posti liberi</string>
-    <string name="onboarding_affluences_showcase_booking">Tavolo B14 · 14:00–18:00</string>
+    <string name="onboarding_affluences_resend">Reinvia</string>
 
     <!-- Mensa -->
     <string name="onboarding_mensa_eyebrow">Mense &amp; Takeaway</string>
-    <string name="onboarding_mensa_title">Collega la Mensa</string>
-    <string name="onboarding_mensa_body">Sfoglia il menù del giorno, filtra gli allergeni e prenota il tuo pasto d\'asporto senza fare fila.</string>
+    <string name="onboarding_mensa_title">La mensa senza fila</string>
+    <string name="onboarding_mensa_body">Sfoglia il menù del giorno, filtra gli allergeni e prenota il tuo pasto d\'asporto prima di uscire da lezione.</string>
+    <string name="onboarding_mensa_pill_menu">Menù del giorno</string>
+    <string name="onboarding_mensa_pill_allergens">Allergeni</string>
+    <string name="onboarding_mensa_pill_takeaway">Takeaway</string>
     <string name="onboarding_mensa_email_label">Email Mensa</string>
     <string name="onboarding_mensa_password_label">Password Mensa</string>
     <string name="onboarding_mensa_cta">Connetti Mensa</string>
-    <string name="onboarding_mensa_connected_title">Mensa collegata</string>
-    <string name="onboarding_mensa_connected_body">Menù giornalieri e ordini takeaway sono pronti.</string>
-    <string name="onboarding_mensa_showcase_title">Mensa U12 · Oggi</string>
-    <string name="onboarding_mensa_showcase_dish_1">Pasta al pomodoro</string>
-    <string name="onboarding_mensa_showcase_dish_2">Pollo alle erbe</string>
-    <string name="onboarding_mensa_showcase_pickup">Ritiro 12:45 · Pronto</string>
 
     <!-- Streamlined optional services step (Add Account) -->
-    <string name="onboarding_optional_title">Servizi opzionali</string>
-    <string name="onboarding_optional_body">Puoi collegare subito Affluences e Mensa oppure aggiungerli in qualsiasi momento dalla scheda Servizi.</string>
+    <string name="onboarding_optional_title">Servizi aggiuntivi</string>
+    <string name="onboarding_optional_body">Collega subito Affluences e Mensa oppure aggiungili in qualsiasi momento dalla scheda Servizi.</string>
     <string name="onboarding_optional_finish_cta">Aggiungi account</string>
 
-    <!-- Complete -->
+    <!-- Review / Complete -->
     <string name="onboarding_complete_title">Tutto pronto!</string>
-    <string name="onboarding_complete_body">Il tuo profilo MyBicocca è configurato. Puoi gestire servizi e sicurezza in qualsiasi momento dalle impostazioni.</string>
-    <string name="onboarding_complete_protected">Protetto con blocco app</string>
+    <string name="onboarding_complete_body">Il tuo spazio MyBicocca è configurato e pronto per accompagnarti ogni giorno in Ateneo.</string>
+    <string name="onboarding_complete_profile_label">PROFILO LOCALE</string>
+    <string name="onboarding_complete_protected_summary">Blocco app attivo · %1$s</string>
+    <string name="onboarding_complete_private_tag">Schermo privato</string>
+    <string name="onboarding_complete_services_label">Servizi</string>
     <string name="onboarding_complete_cta">Entra in MyBicocca</string>
 
     <!-- Service names -->
@@ -114,9 +105,4 @@
     <string name="onboarding_service_elearning">E-Learning</string>
     <string name="onboarding_service_affluences">Affluences</string>
     <string name="onboarding_service_mensa">Mensa</string>
-
-    <!-- Account setup showcase -->
-    <string name="onboarding_account_showcase_local">Profilo locale sul dispositivo</string>
-    <string name="onboarding_account_showcase_protected">Blocco biometrico attivo</string>
-    <string name="onboarding_account_showcase_no_password">Nessuna password richiesta</string>
 </resources>
