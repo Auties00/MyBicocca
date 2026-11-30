@@ -63,6 +63,12 @@ private const val MAX_PREPARED_AGE_MILLIS = 250L
 private const val THEME_APPLY_TIMEOUT_MILLIS = 500L
 
 /**
+ * How much earlier to flip the status bar when going dark -> light (white icons fade against the
+ * incoming light wave sooner than dark icons do against a dark wave).
+ */
+private const val DARK_TO_LIGHT_STATUS_BAR_LEAD_MILLIS = 35L
+
+/**
  * Drives the "splash" theme-change transition. The old look of the app window (and of an open
  * sheet window) is captured with [PixelCopy] and laid over that same window as a plain view, so
  * there is no extra window: system bars, insets and z-order stay untouched. The new theme is
@@ -253,14 +259,28 @@ class ThemeRevealController internal constructor(
                 // The composed theme is drawn in the very next traversal, before the animator's first frame.
 
                 suspendCancellableCoroutine { cont ->
+                    val revealInterpolator = PathInterpolator(0.05f, 0.7f, 0.1f, 1f)
+                    val statusBarFraction = if (activityMaxRadius > 0f) {
+                        (statusBarTrigger / activityMaxRadius).coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
+                    val statusBarCrossMs = (timeForProgress(revealInterpolator, statusBarFraction) * REVEAL_MILLIS).toLong()
+                    val darkToLight = statusBarDarkOverride == true && !currentDark
+                    val statusBarFlipAtMs = if (darkToLight) {
+                        (statusBarCrossMs - DARK_TO_LIGHT_STATUS_BAR_LEAD_MILLIS).coerceAtLeast(0L)
+                    } else {
+                        statusBarCrossMs
+                    }
+
                     val a = ValueAnimator.ofFloat(0f, 1f).apply {
                         duration = REVEAL_MILLIS
-                        interpolator = PathInterpolator(0.05f, 0.7f, 0.1f, 1f)
+                        interpolator = revealInterpolator
                         addUpdateListener { anim ->
                             val p = anim.animatedValue as Float
                             overlays.forEach { it.progress = p }
                             val radius = activityMaxRadius * p
-                            if (statusBarDarkOverride != null && radius >= statusBarTrigger) {
+                            if (statusBarDarkOverride != null && anim.currentPlayTime >= statusBarFlipAtMs) {
                                 statusBarDarkOverride = null
                             }
                             if (navBarDarkOverride != null && radius >= navBarTrigger) {
@@ -289,6 +309,16 @@ class ThemeRevealController internal constructor(
         }
         job = thisJob
         previousJob?.cancel()
+    }
+
+    private fun timeForProgress(interpolator: PathInterpolator, targetProgress: Float): Float {
+        var lo = 0f
+        var hi = 1f
+        repeat(14) {
+            val mid = (lo + hi) * 0.5f
+            if (interpolator.getInterpolation(mid) < targetProgress) lo = mid else hi = mid
+        }
+        return (lo + hi) * 0.5f
     }
 
     private fun dialogWindowOf(view: View): Window? {
