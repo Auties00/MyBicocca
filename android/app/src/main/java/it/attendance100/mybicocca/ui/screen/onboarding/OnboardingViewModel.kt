@@ -65,6 +65,10 @@ class OnboardingViewModel @Inject constructor(
         _uiState.update { it.copy(esse3Password = value) }
     }
 
+    fun setAffluencesEmail(value: String) {
+        _uiState.update { it.copy(affluencesEmailInput = value) }
+    }
+
     fun setMensaEmail(value: String) {
         _uiState.update { it.copy(mensaEmailInput = value) }
     }
@@ -188,13 +192,13 @@ class OnboardingViewModel @Inject constructor(
     }
 
     fun skipProtection() {
-        _uiState.update {
-            it.copy(
-                protection = it.protection.copy(lockEnabled = false, secureScreen = false),
+        _uiState.update { state ->
+            val updated = state.copy(
+                protection = state.protection.copy(lockEnabled = false, secureScreen = false),
                 protectionStage = ProtectionStage.AskLock,
             )
+            advanceStep(updated)
         }
-        _events.trySend(OnboardingEvent.Completed)
     }
 
     fun selectProtectionTimeout(minutes: Int) {
@@ -213,12 +217,12 @@ class OnboardingViewModel @Inject constructor(
     }
 
     fun completeProtection(secureScreen: Boolean) {
-        _uiState.update {
-            it.copy(
-                protection = it.protection.copy(lockEnabled = true, secureScreen = secureScreen),
+        _uiState.update { state ->
+            val updated = state.copy(
+                protection = state.protection.copy(lockEnabled = true, secureScreen = secureScreen),
             )
+            advanceStep(updated)
         }
-        _events.trySend(OnboardingEvent.Completed)
     }
 
     fun finishOnboarding() {

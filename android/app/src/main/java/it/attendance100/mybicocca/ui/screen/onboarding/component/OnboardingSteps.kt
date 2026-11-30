@@ -27,11 +27,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.outlined.LocalLibrary
-import androidx.compose.material.icons.outlined.MarkEmailRead
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.School
-import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
@@ -173,62 +170,13 @@ internal fun ElearningStepCopy(
 
 @Composable
 internal fun AffluencesStepCopy(
-    email: String,
-    connectionState: ServiceConnectionState,
-    onResend: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scheme = MaterialTheme.colorScheme
-    val haptic = rememberHapticManager()
-    val awaiting = connectionState == ServiceConnectionState.AwaitingAction
-    val loading = connectionState == ServiceConnectionState.Loading
-
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        CenteredServiceStepCopy(
-            title = stringResource(R.string.onboarding_affluences_title),
-            body = if (awaiting) {
-                stringResource(R.string.onboarding_affluences_card_sent_body, email)
-            } else {
-                stringResource(R.string.onboarding_affluences_body)
-            },
-        )
-
-        if (awaiting) {
-            Surface(
-                onClick = {
-                    if (!loading) {
-                        haptic.tap()
-                        onResend()
-                    }
-                },
-                shape = CircleShape,
-                color = scheme.surfaceContainerHigh,
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Refresh,
-                        contentDescription = null,
-                        tint = scheme.primary,
-                        modifier = Modifier.size(15.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.onboarding_affluences_resend),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = scheme.onSurface,
-                    )
-                }
-            }
-        }
-    }
+    CenteredServiceStepCopy(
+        title = stringResource(R.string.onboarding_affluences_title),
+        body = stringResource(R.string.onboarding_affluences_body),
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -424,8 +372,7 @@ internal fun StepBottomActions(
     onStart: () -> Unit,
     onOpenEsse3Modal: () -> Unit,
     onLaunchElearning: () -> Unit,
-    onSendAffluences: () -> Unit,
-    onVerifyAffluences: () -> Unit,
+    onOpenAffluencesModal: () -> Unit,
     onSkipAffluences: () -> Unit,
     onOpenMensaModal: () -> Unit,
     onSkipMensa: () -> Unit,
@@ -465,19 +412,10 @@ internal fun StepBottomActions(
         }
 
         OnboardingStep.Affluences -> {
-            val awaiting = state.affluencesState == ServiceConnectionState.AwaitingAction
-            val loading = state.affluencesState == ServiceConnectionState.Loading
-
             OnboardingSegmentedActionRow(
-                primaryText = if (awaiting) {
-                    stringResource(R.string.onboarding_affluences_verify_cta)
-                } else {
-                    stringResource(R.string.onboarding_affluences_send_cta)
-                },
-                primaryLeadingIcon = if (awaiting) Icons.Outlined.TaskAlt else Icons.Outlined.MarkEmailRead,
-                primaryLoading = loading,
-                primaryTestTag = OnboardingTestTags.AFFLUENCES_SEND,
-                onPrimaryClick = if (awaiting) onVerifyAffluences else onSendAffluences,
+                primaryText = stringResource(R.string.onboarding_affluences_open_cta),
+                primaryTestTag = OnboardingTestTags.AFFLUENCES_OPEN_MODAL,
+                onPrimaryClick = onOpenAffluencesModal,
                 secondaryText = stringResource(R.string.onboarding_maybe_later),
                 onSecondaryClick = onSkipAffluences,
                 secondaryTestTag = OnboardingTestTags.AFFLUENCES_SKIP,
@@ -487,7 +425,6 @@ internal fun StepBottomActions(
         OnboardingStep.Mensa -> {
             OnboardingSegmentedActionRow(
                 primaryText = stringResource(R.string.onboarding_mensa_open_cta),
-                primaryLeadingIcon = Icons.Outlined.Restaurant,
                 primaryTestTag = OnboardingTestTags.MENSA_OPEN_MODAL,
                 onPrimaryClick = onOpenMensaModal,
                 secondaryText = stringResource(R.string.onboarding_maybe_later),
@@ -496,7 +433,9 @@ internal fun StepBottomActions(
             )
         }
 
-        OnboardingStep.AccountProtection -> Unit
+        OnboardingStep.AccountProtection,
+        OnboardingStep.Complete,
+        -> Unit
 
         OnboardingStep.OptionalServices -> {
             OnboardingSegmentedActionRow(

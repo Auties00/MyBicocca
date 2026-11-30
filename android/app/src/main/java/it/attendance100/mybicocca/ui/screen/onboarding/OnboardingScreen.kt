@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
@@ -42,24 +43,33 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import it.attendance100.mybicocca.core.os.ProvideHapticManager
 import it.attendance100.mybicocca.core.os.launchCustomTab
+import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.screen.onboarding.component.AccountProtectionStepPage
+import it.attendance100.mybicocca.ui.screen.onboarding.component.AffluencesLoginModalSheet
 import it.attendance100.mybicocca.ui.screen.onboarding.component.AffluencesStepCopy
+import it.attendance100.mybicocca.ui.screen.onboarding.component.CompleteStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.ElearningStepCopy
 import it.attendance100.mybicocca.ui.screen.onboarding.component.Esse3LoginModalSheet
 import it.attendance100.mybicocca.ui.screen.onboarding.component.Esse3StepCopy
@@ -72,6 +82,7 @@ import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingHeroV
 import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingTopBar
 import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingUnifiedStepLayout
 import it.attendance100.mybicocca.ui.screen.onboarding.component.OptionalServicesStepBody
+import it.attendance100.mybicocca.ui.screen.onboarding.component.PhoneZoomToAppOverlay
 import it.attendance100.mybicocca.ui.screen.onboarding.component.ServiceIconHero
 import it.attendance100.mybicocca.ui.screen.onboarding.component.StepBottomActions
 import it.attendance100.mybicocca.ui.screen.onboarding.component.WelcomeStepCopy
@@ -80,6 +91,7 @@ import it.attendance100.mybicocca.ui.screen.onboarding.component.previewVideoRes
 import it.attendance100.mybicocca.ui.theme.BicoccaTheme
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import it.attendance100.mybicocca.ui.theme.PreviewBgDark
+import kotlinx.coroutines.launch
 
 @Composable
 fun OnboardingScreen(
@@ -178,6 +190,7 @@ internal class OnboardingCallbacks(
     val onEsse3PasswordChange: (String) -> Unit = {},
     val onConnectEsse3: () -> Unit = {},
     val onLaunchElearning: () -> Unit = {},
+    val onAffluencesEmailChange: (String) -> Unit = {},
     val onSendAffluences: () -> Unit = {},
     val onVerifyAffluences: () -> Unit = {},
     val onSkipAffluences: () -> Unit = {},
@@ -200,6 +213,7 @@ private fun OnboardingViewModel.toCallbacks(): OnboardingCallbacks = OnboardingC
     onEsse3PasswordChange = ::setEsse3Password,
     onConnectEsse3 = ::connectEsse3,
     onLaunchElearning = ::launchElearningBrowserLogin,
+    onAffluencesEmailChange = ::setAffluencesEmail,
     onSendAffluences = ::sendAffluencesVerification,
     onVerifyAffluences = ::verifyAffluencesLink,
     onSkipAffluences = ::skipAffluences,
@@ -226,203 +240,277 @@ internal fun OnboardingContent(
     modifier: Modifier = Modifier,
 ) {
     val dark = LocalDarkTheme.current
+    val haptic = rememberHapticManager()
+    val scope = rememberCoroutineScope()
     val step = state.currentStep
     val showTourMedia = state.mode == OnboardingMode.FirstLaunch
 
     var showEsse3Modal by rememberSaveable { mutableStateOf(false) }
+    var showAffluencesModal by rememberSaveable { mutableStateOf(false) }
     var showMensaModal by rememberSaveable { mutableStateOf(false) }
     val esse3SheetController = remember { ModalSheetController() }
+    val affluencesSheetController = remember { ModalSheetController() }
     val mensaSheetController = remember { ModalSheetController() }
+
+    var rootCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var completePhoneCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var zoomStartBounds by remember { mutableStateOf<Rect?>(null) }
+    var zoomRootSize by remember { mutableStateOf(IntSize.Zero) }
+    var zoomingToApp by remember { mutableStateOf(false) }
+    val zoomProgress = remember { Animatable(0f) }
+
+    BackHandler(enabled = zoomingToApp) {
+        scope.launch {
+            zoomProgress.animateTo(0f, tween(340, easing = FastOutSlowInEasing))
+            zoomingToApp = false
+            zoomStartBounds = null
+        }
+    }
 
     LaunchedEffect(step) {
         if (step != OnboardingStep.Esse3 && showEsse3Modal) {
             esse3SheetController.hide()
             showEsse3Modal = false
         }
+        if (step != OnboardingStep.Affluences && showAffluencesModal) {
+            affluencesSheetController.hide()
+            showAffluencesModal = false
+        }
         if (step != OnboardingStep.Mensa && showMensaModal) {
             mensaSheetController.hide()
             showMensaModal = false
         }
+        if (step != OnboardingStep.Complete && zoomingToApp) {
+            zoomingToApp = false
+            zoomProgress.snapTo(0f)
+        }
     }
 
-    Column(
+    val startPhoneZoomToApp: () -> Unit = {
+        val root = rootCoords
+        val phone = completePhoneCoords
+        if (!zoomingToApp && root != null && phone != null && root.isAttached && phone.isAttached) {
+            zoomStartBounds = root.localBoundingBoxOf(phone, clipBounds = false)
+            zoomRootSize = root.size
+            zoomingToApp = true
+            haptic.spring()
+            scope.launch {
+                zoomProgress.snapTo(0f)
+                zoomProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 620, easing = FastOutSlowInEasing),
+                )
+                callbacks.onFinish()
+            }
+        } else if (!zoomingToApp) {
+            callbacks.onFinish()
+        }
+    }
+
+    val chromeAlpha = if (zoomingToApp) {
+        (1f - (zoomProgress.value / 0.35f).coerceIn(0f, 1f))
+    } else {
+        1f
+    }
+
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .then(if (applySystemBarPadding) Modifier.statusBarsPadding() else Modifier)
+            .onGloballyPositioned { rootCoords = it }
             .testTag(OnboardingTestTags.ROOT),
     ) {
-        OnboardingTopBar(
-            visible = step != OnboardingStep.Welcome || onClose != null,
-            canGoBack = state.canGoBack,
-            enabled = !state.hasInFlightWork,
-            currentStepNumber = state.trackedStepNumber,
-            totalSteps = state.trackedStepTotal,
-            currentSegmentFill = state.currentSegmentFill,
-            onBack = callbacks.onBack,
-            onClose = onClose,
-        )
-
-        AnimatedContent(
-            targetState = step,
-            transitionSpec = { paperSlideTransition(forward = state.navigatingForward) },
-            contentKey = { it },
-            label = "onboarding_paper_sheet",
+        Column(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-        ) { currentStep ->
-            val bottomActions: @Composable ColumnScope.() -> Unit = {
-                StepBottomActions(
-                    step = currentStep,
-                    state = state,
-                    onStart = callbacks.onNext,
-                    onOpenEsse3Modal = { showEsse3Modal = true },
-                    onLaunchElearning = callbacks.onLaunchElearning,
-                    onSendAffluences = callbacks.onSendAffluences,
-                    onVerifyAffluences = callbacks.onVerifyAffluences,
-                    onSkipAffluences = callbacks.onSkipAffluences,
-                    onOpenMensaModal = { showMensaModal = true },
-                    onSkipMensa = callbacks.onSkipMensa,
-                    onFinish = callbacks.onFinish,
-                )
-            }
+                .fillMaxSize()
+                .then(if (applySystemBarPadding) Modifier.statusBarsPadding() else Modifier)
+                .alpha(chromeAlpha),
+        ) {
+            OnboardingTopBar(
+                visible = step != OnboardingStep.Welcome || onClose != null,
+                canGoBack = state.canGoBack,
+                enabled = !state.hasInFlightWork && !zoomingToApp,
+                currentStepNumber = state.trackedStepNumber,
+                totalSteps = state.trackedStepTotal,
+                currentSegmentFill = state.currentSegmentFill,
+                onBack = callbacks.onBack,
+                onClose = onClose,
+            )
 
-            when (currentStep) {
-                OnboardingStep.Welcome -> WelcomeStepPage(
-                    videoRes = if (showTourMedia) currentStep.previewVideoRes(dark) else null,
-                    aspectRatio = currentStep.previewAspectRatio(),
-                    morphWordmark = morphWordmark,
-                    applySystemBarPadding = applySystemBarPadding,
-                    bottomActions = bottomActions,
-                )
-
-                OnboardingStep.Esse3 -> {
-                    val videoRes = if (showTourMedia) currentStep.previewVideoRes(dark) else null
-                    OnboardingUnifiedStepLayout(
-                        applySystemBarPadding = applySystemBarPadding,
-                        hero = {
-                            if (videoRes != null) {
-                                OnboardingHeroVideoContent(
-                                    videoRes = videoRes,
-                                    aspectRatio = currentStep.previewAspectRatio(),
-                                )
-                            } else {
-                                ServiceIconHero(
-                                    icon = Icons.Outlined.School,
-                                    shape = MaterialShapes.Cookie9Sided.toShape(),
-                                )
-                            }
-                        },
-                        copy = {
-                            Esse3StepCopy()
-                        },
-                        bottomActions = bottomActions,
+            AnimatedContent(
+                targetState = step,
+                transitionSpec = { paperSlideTransition(forward = state.navigatingForward) },
+                contentKey = { it },
+                label = "onboarding_paper_sheet",
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) { currentStep ->
+                val bottomActions: @Composable ColumnScope.() -> Unit = {
+                    StepBottomActions(
+                        step = currentStep,
+                        state = state,
+                        onStart = callbacks.onNext,
+                        onOpenEsse3Modal = { showEsse3Modal = true },
+                        onLaunchElearning = callbacks.onLaunchElearning,
+                        onOpenAffluencesModal = { showAffluencesModal = true },
+                        onSkipAffluences = callbacks.onSkipAffluences,
+                        onOpenMensaModal = { showMensaModal = true },
+                        onSkipMensa = callbacks.onSkipMensa,
+                        onFinish = callbacks.onFinish,
                     )
                 }
 
-                OnboardingStep.Elearning -> {
-                    val videoRes = if (showTourMedia) currentStep.previewVideoRes(dark) else null
-                    OnboardingUnifiedStepLayout(
+                when (currentStep) {
+                    OnboardingStep.Welcome -> WelcomeStepPage(
+                        videoRes = if (showTourMedia) currentStep.previewVideoRes(dark) else null,
+                        aspectRatio = currentStep.previewAspectRatio(),
+                        morphWordmark = morphWordmark,
                         applySystemBarPadding = applySystemBarPadding,
-                        hero = {
-                            if (videoRes != null) {
-                                OnboardingHeroVideoContent(
-                                    videoRes = videoRes,
-                                    aspectRatio = currentStep.previewAspectRatio(),
-                                )
-                            } else {
-                                ServiceIconHero(
-                                    icon = Icons.Outlined.PlayCircle,
-                                    shape = MaterialShapes.Clover4Leaf.toShape(),
-                                )
-                            }
-                        },
-                        copy = {
-                            ElearningStepCopy()
-                        },
                         bottomActions = bottomActions,
                     )
-                }
 
-                OnboardingStep.Affluences -> {
-                    val videoRes = if (showTourMedia) currentStep.previewVideoRes(dark) else null
-                    OnboardingUnifiedStepLayout(
+                    OnboardingStep.Esse3 -> {
+                        val videoRes = if (showTourMedia) currentStep.previewVideoRes(dark) else null
+                        OnboardingUnifiedStepLayout(
+                            applySystemBarPadding = applySystemBarPadding,
+                            hero = {
+                                if (videoRes != null) {
+                                    OnboardingHeroVideoContent(
+                                        videoRes = videoRes,
+                                        aspectRatio = currentStep.previewAspectRatio(),
+                                    )
+                                } else {
+                                    ServiceIconHero(
+                                        icon = Icons.Outlined.School,
+                                        shape = MaterialShapes.Cookie9Sided.toShape(),
+                                    )
+                                }
+                            },
+                            copy = {
+                                Esse3StepCopy()
+                            },
+                            bottomActions = bottomActions,
+                        )
+                    }
+
+                    OnboardingStep.Elearning -> {
+                        val videoRes = if (showTourMedia) currentStep.previewVideoRes(dark) else null
+                        OnboardingUnifiedStepLayout(
+                            applySystemBarPadding = applySystemBarPadding,
+                            hero = {
+                                if (videoRes != null) {
+                                    OnboardingHeroVideoContent(
+                                        videoRes = videoRes,
+                                        aspectRatio = currentStep.previewAspectRatio(),
+                                    )
+                                } else {
+                                    ServiceIconHero(
+                                        icon = Icons.Outlined.PlayCircle,
+                                        shape = MaterialShapes.Clover4Leaf.toShape(),
+                                    )
+                                }
+                            },
+                            copy = {
+                                ElearningStepCopy()
+                            },
+                            bottomActions = bottomActions,
+                        )
+                    }
+
+                    OnboardingStep.Affluences -> {
+                        val videoRes = if (showTourMedia) currentStep.previewVideoRes(dark) else null
+                        OnboardingUnifiedStepLayout(
+                            applySystemBarPadding = applySystemBarPadding,
+                            hero = {
+                                if (videoRes != null) {
+                                    OnboardingHeroVideoContent(
+                                        videoRes = videoRes,
+                                        aspectRatio = currentStep.previewAspectRatio(),
+                                    )
+                                } else {
+                                    ServiceIconHero(
+                                        icon = Icons.Outlined.LocalLibrary,
+                                        shape = MaterialShapes.SoftBurst.toShape(),
+                                    )
+                                }
+                            },
+                            copy = {
+                                AffluencesStepCopy()
+                            },
+                            bottomActions = bottomActions,
+                        )
+                    }
+
+                    OnboardingStep.Mensa -> {
+                        val videoRes = if (showTourMedia) currentStep.previewVideoRes(dark) else null
+                        OnboardingUnifiedStepLayout(
+                            applySystemBarPadding = applySystemBarPadding,
+                            hero = {
+                                if (videoRes != null) {
+                                    OnboardingHeroVideoContent(
+                                        videoRes = videoRes,
+                                        aspectRatio = currentStep.previewAspectRatio(),
+                                    )
+                                } else {
+                                    ServiceIconHero(
+                                        icon = Icons.Outlined.Restaurant,
+                                        shape = MaterialShapes.Sunny.toShape(),
+                                    )
+                                }
+                            },
+                            copy = {
+                                MensaStepCopy()
+                            },
+                            bottomActions = bottomActions,
+                        )
+                    }
+
+                    OnboardingStep.AccountProtection -> AccountProtectionStepPage(
+                        draft = state.protection,
+                        stage = state.protectionStage,
+                        forward = state.protectionStageForward,
                         applySystemBarPadding = applySystemBarPadding,
-                        hero = {
-                            if (videoRes != null) {
-                                OnboardingHeroVideoContent(
-                                    videoRes = videoRes,
-                                    aspectRatio = currentStep.previewAspectRatio(),
-                                )
-                            } else {
-                                ServiceIconHero(
-                                    icon = Icons.Outlined.LocalLibrary,
-                                    shape = MaterialShapes.SoftBurst.toShape(),
-                                )
-                            }
-                        },
-                        copy = {
-                            AffluencesStepCopy(
-                                email = state.normalizedEmail,
-                                connectionState = state.affluencesState,
-                                onResend = callbacks.onSendAffluences,
+                        onEnableLock = callbacks.onEnableProtection,
+                        onSkipLock = callbacks.onSkipProtection,
+                        onSelectTimeout = callbacks.onSelectProtectionTimeout,
+                        onConfirmTimeout = callbacks.onConfirmProtectionTimeout,
+                        onCompletePrivateScreen = callbacks.onCompleteProtection,
+                    )
+
+                    OnboardingStep.Complete -> CompleteStepPage(
+                        state = state,
+                        applySystemBarPadding = applySystemBarPadding,
+                        hideInlinePhone = zoomingToApp,
+                        onPhonePositioned = { completePhoneCoords = it },
+                        onOkay = startPhoneZoomToApp,
+                    )
+
+                    OnboardingStep.OptionalServices -> ScrollableStepPage(
+                        applySystemBarPadding = applySystemBarPadding,
+                        body = {
+                            OptionalServicesStepBody(
+                                state = state,
+                                onSendAffluences = callbacks.onSendAffluences,
+                                onVerifyAffluences = callbacks.onVerifyAffluences,
+                                onMensaEmailChange = callbacks.onMensaEmailChange,
+                                onMensaPasswordChange = callbacks.onMensaPasswordChange,
+                                onConnectMensa = callbacks.onConnectMensa,
                             )
                         },
                         bottomActions = bottomActions,
                     )
                 }
-
-                OnboardingStep.Mensa -> {
-                    val videoRes = if (showTourMedia) currentStep.previewVideoRes(dark) else null
-                    OnboardingUnifiedStepLayout(
-                        applySystemBarPadding = applySystemBarPadding,
-                        hero = {
-                            if (videoRes != null) {
-                                OnboardingHeroVideoContent(
-                                    videoRes = videoRes,
-                                    aspectRatio = currentStep.previewAspectRatio(),
-                                )
-                            } else {
-                                ServiceIconHero(
-                                    icon = Icons.Outlined.Restaurant,
-                                    shape = MaterialShapes.Sunny.toShape(),
-                                )
-                            }
-                        },
-                        copy = {
-                            MensaStepCopy()
-                        },
-                        bottomActions = bottomActions,
-                    )
-                }
-
-                OnboardingStep.AccountProtection -> AccountProtectionStepPage(
-                    draft = state.protection,
-                    stage = state.protectionStage,
-                    forward = state.protectionStageForward,
-                    applySystemBarPadding = applySystemBarPadding,
-                    onEnableLock = callbacks.onEnableProtection,
-                    onSkipLock = callbacks.onSkipProtection,
-                    onSelectTimeout = callbacks.onSelectProtectionTimeout,
-                    onConfirmTimeout = callbacks.onConfirmProtectionTimeout,
-                    onCompletePrivateScreen = callbacks.onCompleteProtection,
-                )
-
-                OnboardingStep.OptionalServices -> ScrollableStepPage(
-                    applySystemBarPadding = applySystemBarPadding,
-                    body = {
-                        OptionalServicesStepBody(
-                            state = state,
-                            onSendAffluences = callbacks.onSendAffluences,
-                            onVerifyAffluences = callbacks.onVerifyAffluences,
-                            onMensaEmailChange = callbacks.onMensaEmailChange,
-                            onMensaPasswordChange = callbacks.onMensaPasswordChange,
-                            onConnectMensa = callbacks.onConnectMensa,
-                        )
-                    },
-                    bottomActions = bottomActions,
-                )
             }
+        }
+
+        val bounds = zoomStartBounds
+        if (zoomingToApp && bounds != null) {
+            PhoneZoomToAppOverlay(
+                state = state,
+                phoneBoundsInRoot = bounds,
+                rootSize = zoomRootSize,
+                zoomProgress = zoomProgress.value,
+            )
         }
     }
 
@@ -437,6 +525,18 @@ internal fun OnboardingContent(
             onPasswordChange = callbacks.onEsse3PasswordChange,
             onConnect = callbacks.onConnectEsse3,
             onDismiss = { showEsse3Modal = false },
+        )
+    }
+
+    if (showAffluencesModal) {
+        AffluencesLoginModalSheet(
+            email = state.effectiveAffluencesEmail,
+            connectionState = state.affluencesState,
+            controller = affluencesSheetController,
+            onEmailChange = callbacks.onAffluencesEmailChange,
+            onSendVerification = callbacks.onSendAffluences,
+            onVerifyLink = callbacks.onVerifyAffluences,
+            onDismiss = { showAffluencesModal = false },
         )
     }
 
@@ -603,13 +703,16 @@ private fun paperSlideTransition(forward: Boolean): ContentTransform {
     )
 }
 
-@Preview(name = "ESSE3 · Light", showBackground = true, widthDp = 390, heightDp = 844)
+@Preview(name = "Timeout · Light", showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
-private fun OnboardingEsse3LightPreview() {
+private fun OnboardingTimeoutLightPreview() {
     BicoccaTheme(dark = false) {
         ProvideHapticManager(enabled = false) {
             OnboardingContent(
-                state = OnboardingUiState(stepIndex = 1),
+                state = OnboardingUiState(
+                    stepIndex = 5,
+                    protectionStage = ProtectionStage.AskTimeout,
+                ),
                 morphWordmark = false,
                 applySystemBarPadding = false,
                 onClose = null,
@@ -620,7 +723,7 @@ private fun OnboardingEsse3LightPreview() {
 }
 
 @Preview(
-    name = "Account Protection · Dark",
+    name = "Complete · Dark",
     showBackground = true,
     widthDp = 390,
     heightDp = 844,
@@ -628,14 +731,17 @@ private fun OnboardingEsse3LightPreview() {
     backgroundColor = PreviewBgDark,
 )
 @Composable
-private fun OnboardingProtectionDarkPreview() {
+private fun OnboardingCompleteDarkPreview() {
     BicoccaTheme(dark = true) {
         ProvideHapticManager(enabled = false) {
             OnboardingContent(
                 state = OnboardingUiState(
-                    stepIndex = 5,
+                    stepIndex = 6,
                     emailInput = "m.rossi",
-                    protectionStage = ProtectionStage.AskLock,
+                    esse3State = ServiceConnectionState.Connected,
+                    elearningState = ServiceConnectionState.Connected,
+                    affluencesState = ServiceConnectionState.Connected,
+                    mensaState = ServiceConnectionState.Skipped,
                 ),
                 morphWordmark = false,
                 applySystemBarPadding = false,

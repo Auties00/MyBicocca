@@ -34,6 +34,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -62,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
@@ -409,7 +412,7 @@ internal fun OnboardingSegmentedActionRow(
                 },
                 enabled = !primaryLoading,
                 shape = ButtonGroupDefaults.connectedLeadingButtonShape,
-                contentPadding = PaddingValues(horizontal = 18.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp),
                 colors = ButtonDefaults.filledTonalButtonColors(
                     containerColor = scheme.surfaceContainerHighest,
                     contentColor = scheme.onSurface,
@@ -445,7 +448,7 @@ internal fun OnboardingSegmentedActionRow(
                 containerColor = brandContainer,
                 contentColor = brandContent,
             ),
-            contentPadding = PaddingValues(horizontal = if (hasSecondary) 16.dp else 24.dp),
+            contentPadding = PaddingValues(horizontal = if (hasSecondary) 14.dp else 24.dp),
             modifier = Modifier
                 .weight(1f)
                 .height(ActionBarHeight)
@@ -465,18 +468,32 @@ internal fun OnboardingSegmentedActionRow(
                     )
                     Spacer(Modifier.width(if (hasSecondary) 6.dp else 8.dp))
                 }
-                Text(
-                    text = primaryText,
-                    style = if (hasSecondary) {
-                        MaterialTheme.typography.titleSmall
-                    } else {
-                        MaterialTheme.typography.titleMedium
-                    },
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (hasSecondary) {
+                    BasicText(
+                        text = primaryText,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            color = brandContent,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        autoSize = TextAutoSize.StepBased(
+                            minFontSize = 11.5.sp,
+                            maxFontSize = 14.sp,
+                            stepSize = 0.5.sp,
+                        ),
+                    )
+                } else {
+                    Text(
+                        text = primaryText,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

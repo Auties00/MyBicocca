@@ -4,14 +4,13 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -20,6 +19,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.LockClock
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -49,11 +50,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -61,6 +65,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.R
@@ -73,8 +78,9 @@ import it.attendance100.mybicocca.ui.screen.onboarding.ProtectionStage
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.settingsSecurity.component.UnlockPreview
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.settingsSecurity.component.frameAspectRatio
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.settingsSecurity.component.frameHeight
+import kotlinx.coroutines.delay
 
-private val ProtectionTimeouts = listOf(0, 1, 5, 15)
+internal const val OnboardingMiniPhoneAspect = 9f / 16f
 
 @Composable
 internal fun AccountProtectionStepPage(
@@ -226,9 +232,8 @@ private fun AskTimeoutPage(
 
     OnboardingUnifiedStepLayout(
         applySystemBarPadding = applySystemBarPadding,
-        compactHeroHeight = 168.dp,
         hero = {
-            TimeoutDialHero(selectedMinutes = selectedMinutes)
+            TimeoutLockPhonePreview(selectedMinutes = selectedMinutes)
         },
         copy = {
             Text(
@@ -238,7 +243,7 @@ private fun AskTimeoutPage(
                 color = scheme.onSurface,
                 textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = stringResource(R.string.onboarding_protection_timeout_body),
                 style = MaterialTheme.typography.bodyMedium,
@@ -246,20 +251,55 @@ private fun AskTimeoutPage(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.widthIn(max = 360.dp),
             )
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(14.dp))
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ProtectionTimeouts.forEach { minutes ->
-                    TimeoutChoiceTile(
-                        title = timeoutTitle(minutes),
-                        subtitle = timeoutDescription(minutes),
-                        selected = selectedMinutes == minutes,
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    TimeoutGridTile(
+                        title = timeoutTitle(0),
+                        selected = selectedMinutes == 0,
                         onClick = {
                             haptic.feather()
-                            onSelect(minutes)
+                            onSelect(0)
                         },
+                        modifier = Modifier.weight(1f),
+                    )
+                    TimeoutGridTile(
+                        title = timeoutTitle(1),
+                        selected = selectedMinutes == 1,
+                        onClick = {
+                            haptic.feather()
+                            onSelect(1)
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    TimeoutGridTile(
+                        title = timeoutTitle(5),
+                        selected = selectedMinutes == 5,
+                        onClick = {
+                            haptic.feather()
+                            onSelect(5)
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    TimeoutGridTile(
+                        title = timeoutTitle(15),
+                        selected = selectedMinutes == 15,
+                        onClick = {
+                            haptic.feather()
+                            onSelect(15)
+                        },
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
@@ -275,111 +315,180 @@ private fun AskTimeoutPage(
     )
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun TimeoutDialHero(
+private fun TimeoutLockPhonePreview(
     selectedMinutes: Int,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val targetSweep = when (selectedMinutes) {
-        0 -> 36f
-        1 -> 115f
-        5 -> 220f
-        else -> 325f
-    }
-    val animatedSweep by animateFloatAsState(
-        targetValue = targetSweep,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessLow,
-        ),
-        label = "timeout_sweep",
-    )
+    val timerLabel = timeoutShortLabel(selectedMinutes)
 
-    Box(
-        modifier = modifier.size(124.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val strokeWidth = 10.dp.toPx()
-            drawCircle(
-                color = scheme.surfaceContainerHighest,
-                style = Stroke(width = strokeWidth),
-            )
-            drawArc(
-                color = scheme.primary,
-                startAngle = -90f,
-                sweepAngle = animatedSweep,
-                useCenter = false,
-                style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
-            )
+    // Choreographs app screen -> countdown ring -> lock gate -> reset, adapting pace to timeout.
+    val countdownSweep = remember { Animatable(0f) }
+    val timerAlpha = remember { Animatable(0f) }
+    val lockAlpha = remember { Animatable(0f) }
+
+    LaunchedEffect(selectedMinutes) {
+        val sweepDuration = when (selectedMinutes) {
+            0 -> 320
+            1 -> 900
+            5 -> 1250
+            else -> 1600
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(
-                imageVector = Icons.Outlined.LockClock,
-                contentDescription = null,
-                tint = scheme.primary,
-                modifier = Modifier.size(30.dp),
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = if (selectedMinutes == 0) "0m" else "${selectedMinutes}m",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = scheme.onSurface,
-            )
+        while (true) {
+            countdownSweep.snapTo(0f)
+            timerAlpha.snapTo(0f)
+            lockAlpha.snapTo(0f)
+
+            delay(650)
+            timerAlpha.animateTo(1f, tween(240, easing = FastOutSlowInEasing))
+            countdownSweep.animateTo(360f, tween(sweepDuration, easing = LinearEasing))
+            lockAlpha.animateTo(1f, tween(340, easing = FastOutSlowInEasing))
+            timerAlpha.snapTo(0f)
+
+            delay(1350)
+            lockAlpha.animateTo(0f, tween(380, easing = FastOutSlowInEasing))
+            delay(250)
+        }
+    }
+
+    val overlayStrength = maxOf(timerAlpha.value, lockAlpha.value)
+
+    OnboardingMiniPhoneFrame(modifier = modifier) {
+        MiniAppSkeleton(
+            modifier = Modifier
+                .fillMaxSize()
+                .scale(1f - 0.05f * overlayStrength),
+        )
+
+        if (timerAlpha.value > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .alpha(timerAlpha.value)
+                    .background(scheme.surfaceContainerHighest.copy(alpha = 0.88f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier = Modifier.size(84.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val stroke = 7.dp.toPx()
+                            drawCircle(
+                                color = scheme.outlineVariant.copy(alpha = 0.45f),
+                                style = Stroke(width = stroke),
+                            )
+                            drawArc(
+                                color = scheme.primary,
+                                startAngle = -90f,
+                                sweepAngle = countdownSweep.value,
+                                useCenter = false,
+                                style = Stroke(width = stroke, cap = StrokeCap.Round),
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Outlined.LockClock,
+                            contentDescription = null,
+                            tint = scheme.primary,
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
+                    Text(
+                        text = timerLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = scheme.onSurface,
+                    )
+                }
+            }
+        }
+
+        if (lockAlpha.value > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .alpha(lockAlpha.value)
+                    .background(scheme.surface.copy(alpha = 0.96f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Lock,
+                        contentDescription = null,
+                        tint = scheme.primary,
+                        modifier = Modifier.size(28.dp),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(66.dp)
+                            .clip(MaterialShapes.Cookie9Sided.toShape())
+                            .background(scheme.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Fingerprint,
+                            contentDescription = null,
+                            tint = scheme.onPrimaryContainer,
+                            modifier = Modifier.size(34.dp),
+                        )
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun TimeoutChoiceTile(
+private fun TimeoutGridTile(
     title: String,
-    subtitle: String,
     selected: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
     val container by animateColorAsState(
         targetValue = if (selected) scheme.primaryContainer else scheme.surfaceContainerLow,
-        label = "timeout_tile_bg",
+        label = "timeout_grid_bg",
     )
     val titleColor by animateColorAsState(
         targetValue = if (selected) scheme.onPrimaryContainer else scheme.onSurface,
-        label = "timeout_tile_title",
-    )
-    val subtitleColor by animateColorAsState(
-        targetValue = if (selected) scheme.onPrimaryContainer.copy(alpha = 0.8f) else scheme.onSurfaceVariant,
-        label = "timeout_tile_subtitle",
+        label = "timeout_grid_title",
     )
 
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(18.dp),
         color = container,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = titleColor,
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = subtitleColor,
-                )
-            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = titleColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
             Box(
                 modifier = Modifier
-                    .size(26.dp)
+                    .size(20.dp)
                     .clip(CircleShape)
                     .background(if (selected) scheme.primary else scheme.surfaceContainerHighest),
                 contentAlignment = Alignment.Center,
@@ -389,7 +498,7 @@ private fun TimeoutChoiceTile(
                         imageVector = Icons.Rounded.Check,
                         contentDescription = null,
                         tint = scheme.onPrimary,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(13.dp),
                     )
                 }
             }
@@ -459,9 +568,56 @@ private fun PrivateScreenPhonePreview(
         label = "veil_alpha",
     )
 
+    OnboardingMiniPhoneFrame(modifier = modifier) {
+        MiniAppSkeleton(modifier = Modifier.fillMaxSize())
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .alpha(veilAlpha)
+                .background(scheme.surfaceContainerHighest.copy(alpha = 0.96f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(horizontal = 16.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(68.dp)
+                        .clip(MaterialShapes.Cookie9Sided.toShape())
+                        .background(scheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.VisibilityOff,
+                        contentDescription = null,
+                        tint = scheme.onPrimaryContainer,
+                        modifier = Modifier.size(30.dp),
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.onboarding_protection_private_preview_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = scheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun OnboardingMiniPhoneFrame(
+    modifier: Modifier = Modifier,
+    phoneModifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
     val outerShape = RoundedCornerShape(30.dp)
     val innerShape = RoundedCornerShape(25.dp)
-    val phoneAspect = 9f / 16f
 
     BoxWithConstraints(
         modifier = modifier
@@ -469,8 +625,8 @@ private fun PrivateScreenPhonePreview(
             .padding(horizontal = 20.dp, vertical = 18.dp),
         contentAlignment = Alignment.Center,
     ) {
-        val containerAspect = if (maxHeight.value > 0f) maxWidth / maxHeight else phoneAspect
-        val frameModifier = if (containerAspect > phoneAspect) {
+        val containerAspect = if (maxHeight.value > 0f) maxWidth / maxHeight else OnboardingMiniPhoneAspect
+        val frameModifier = if (containerAspect > OnboardingMiniPhoneAspect) {
             Modifier.fillMaxHeight()
         } else {
             Modifier.fillMaxWidth()
@@ -478,7 +634,8 @@ private fun PrivateScreenPhonePreview(
 
         Box(
             modifier = frameModifier
-                .aspectRatio(phoneAspect)
+                .aspectRatio(OnboardingMiniPhoneAspect)
+                .then(phoneModifier)
                 .shadow(
                     elevation = 14.dp,
                     shape = outerShape,
@@ -495,113 +652,82 @@ private fun PrivateScreenPhonePreview(
                     .fillMaxSize()
                     .clip(innerShape)
                     .background(scheme.surface),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(0.5f)
-                                .height(12.dp)
-                                .clip(CircleShape)
-                                .background(scheme.primary.copy(alpha = 0.75f)),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clip(CircleShape)
-                                .background(scheme.surfaceContainerHigh),
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(0.32f)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(scheme.primaryContainer),
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(0.24f),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(scheme.secondaryContainer),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(scheme.tertiaryContainer),
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(0.22f)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(scheme.surfaceContainerHigh),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(0.75f)
-                            .weight(0.16f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(scheme.surfaceContainer),
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .alpha(veilAlpha)
-                        .background(scheme.surfaceContainerHighest.copy(alpha = 0.96f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(68.dp)
-                                .clip(MaterialShapes.Cookie9Sided.toShape())
-                                .background(scheme.primaryContainer),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.VisibilityOff,
-                                contentDescription = null,
-                                tint = scheme.onPrimaryContainer,
-                                modifier = Modifier.size(30.dp),
-                            )
-                        }
-                        Text(
-                            text = stringResource(R.string.onboarding_protection_private_preview_label),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = scheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                }
-            }
+                content = content,
+            )
         }
+    }
+}
+
+@Composable
+private fun MiniAppSkeleton(
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        modifier = modifier.padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.5f)
+                    .height(12.dp)
+                    .clip(CircleShape)
+                    .background(scheme.primary.copy(alpha = 0.75f)),
+            )
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(scheme.surfaceContainerHigh),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(0.32f)
+                .clip(RoundedCornerShape(18.dp))
+                .background(scheme.primaryContainer),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(0.24f),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(scheme.secondaryContainer),
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(scheme.tertiaryContainer),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(0.22f)
+                .clip(RoundedCornerShape(16.dp))
+                .background(scheme.surfaceContainerHigh),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(0.75f)
+                .weight(0.16f)
+                .clip(RoundedCornerShape(14.dp))
+                .background(scheme.surfaceContainer),
+        )
     }
 }
 
@@ -614,9 +740,7 @@ private fun timeoutTitle(minutes: Int): String = when (minutes) {
 }
 
 @Composable
-private fun timeoutDescription(minutes: Int): String = when (minutes) {
-    0 -> stringResource(R.string.onboarding_protection_timeout_now_desc)
-    1 -> stringResource(R.string.onboarding_protection_timeout_1m_desc)
-    5 -> stringResource(R.string.onboarding_protection_timeout_5m_desc)
-    else -> stringResource(R.string.onboarding_protection_timeout_15m_desc)
+private fun timeoutShortLabel(minutes: Int): String = when (minutes) {
+    0 -> stringResource(R.string.onboarding_protection_timeout_now)
+    else -> "${minutes} min"
 }

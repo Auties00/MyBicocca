@@ -5,6 +5,8 @@
     <string name="onboarding_close">Close</string>
     <string name="onboarding_continue">Continue</string>
     <string name="onboarding_maybe_later">Maybe later</string>
+    <string name="onboarding_status_connected">Connected</string>
+    <string name="onboarding_status_later">Set up later</string>
 
     <!-- Welcome -->
     <string name="onboarding_welcome_headline">Your Bicocca life,\nall in one place.</string>
@@ -33,23 +35,27 @@
     <string name="onboarding_affluences_eyebrow">Libraries &amp; Study Rooms</string>
     <string name="onboarding_affluences_title">Libraries at your fingertips</string>
     <string name="onboarding_affluences_body">Check real-time library occupancy across Bicocca and reserve your study seat in one tap.</string>
+    <string name="onboarding_affluences_open_cta">Sign in with Affluences</string>
+    <string name="onboarding_affluences_modal_title">Sign in with Affluences</string>
+    <string name="onboarding_affluences_modal_subtitle">We\'ll send a one-tap confirmation link to your university inbox.</string>
+    <string name="onboarding_affluences_modal_sent_title">Check your inbox</string>
     <string name="onboarding_affluences_card_sent_body">Open the link just sent to %1$s to connect Affluences.</string>
-    <string name="onboarding_affluences_send_cta">Send link</string>
-    <string name="onboarding_affluences_verify_cta">Opened link</string>
+    <string name="onboarding_affluences_send_cta">Send verification link</string>
+    <string name="onboarding_affluences_verify_cta">I opened the link</string>
     <string name="onboarding_affluences_resend">Resend email</string>
 
-    <!-- Mensa -->
+    <!-- Mensa (Fresh & Natural) -->
     <string name="onboarding_mensa_eyebrow">Canteens &amp; Takeaway</string>
     <string name="onboarding_mensa_title">Skip the canteen line</string>
     <string name="onboarding_mensa_body">Browse daily menus, filter allergens and pre-order takeaway meals before lecture ends.</string>
-    <string name="onboarding_mensa_email_label">Canteen email</string>
-    <string name="onboarding_mensa_password_label">Canteen password</string>
-    <string name="onboarding_mensa_open_cta">Sign in</string>
-    <string name="onboarding_mensa_modal_title">Sign in to Canteen</string>
-    <string name="onboarding_mensa_modal_subtitle">Enter your Canteen account credentials.</string>
-    <string name="onboarding_mensa_cta">Connect Canteen</string>
+    <string name="onboarding_mensa_email_label">Fresh &amp; Natural email</string>
+    <string name="onboarding_mensa_password_label">Fresh &amp; Natural password</string>
+    <string name="onboarding_mensa_open_cta">Sign in with Fresh &amp; Natural</string>
+    <string name="onboarding_mensa_modal_title">Sign in with Fresh &amp; Natural</string>
+    <string name="onboarding_mensa_modal_subtitle">Enter your Fresh &amp; Natural account credentials.</string>
+    <string name="onboarding_mensa_cta">Connect Fresh &amp; Natural</string>
 
-    <!-- Account protection (final progressive step) -->
+    <!-- Account protection (progressive step) -->
     <string name="onboarding_protection_lock_title">Protect your account?</string>
     <string name="onboarding_protection_lock_body">Require biometric or device unlock whenever you open MyBicocca.</string>
     <string name="onboarding_protection_lock_enable">Enable lock</string>
@@ -57,25 +63,29 @@
     <string name="onboarding_protection_timeout_title">When should it lock?</string>
     <string name="onboarding_protection_timeout_body">Choose how soon MyBicocca asks to unlock after you leave the app.</string>
     <string name="onboarding_protection_timeout_now">Immediately</string>
-    <string name="onboarding_protection_timeout_now_desc">Every time you leave the app</string>
-    <string name="onboarding_protection_timeout_1m">After 1 minute</string>
-    <string name="onboarding_protection_timeout_1m_desc">Great for quick app switches</string>
-    <string name="onboarding_protection_timeout_5m">After 5 minutes</string>
-    <string name="onboarding_protection_timeout_5m_desc">Recommended for daily use</string>
-    <string name="onboarding_protection_timeout_15m">After 15 minutes</string>
-    <string name="onboarding_protection_timeout_15m_desc">Fewer prompts while studying</string>
+    <string name="onboarding_protection_timeout_1m">1 minute</string>
+    <string name="onboarding_protection_timeout_5m">5 minutes</string>
+    <string name="onboarding_protection_timeout_15m">15 minutes</string>
     <string name="onboarding_protection_private_title">Hide in recent apps?</string>
     <string name="onboarding_protection_private_body">Conceal MyBicocca\'s preview in the app switcher and block screenshots.</string>
     <string name="onboarding_protection_private_enable">Enable</string>
     <string name="onboarding_protection_private_skip">Keep visible</string>
     <string name="onboarding_protection_private_preview_label">Private screen enabled</string>
 
+    <!-- Setup complete -->
+    <string name="onboarding_complete_title">Setup complete</string>
+    <string name="onboarding_complete_body">MyBicocca is ready to use.</string>
+    <string name="onboarding_complete_feedback_note">If you spot any bugs or anything we can improve, please report it — user experience is our top priority.</string>
+    <string name="onboarding_complete_cta">Okay</string>
+
     <!-- Streamlined optional services step (Add Account) -->
     <string name="onboarding_optional_title">Extra services</string>
-    <string name="onboarding_optional_body">Connect Affluences and Canteen now, or add them anytime later from the Services tab.</string>
+    <string name="onboarding_optional_body">Connect Affluences and Fresh &amp; Natural now, or add them anytime later from the Services tab.</string>
     <string name="onboarding_optional_finish_cta">Add account</string>
 
     <!-- Service names -->
+    <string name="onboarding_service_esse3">ESSE3</string>
+    <string name="onboarding_service_elearning">E-Learning</string>
     <string name="onboarding_service_affluences">Affluences</string>
-    <string name="onboarding_service_mensa">Canteen</string>
+    <string name="onboarding_service_mensa">Fresh &amp; Natural</string>
 </resources>

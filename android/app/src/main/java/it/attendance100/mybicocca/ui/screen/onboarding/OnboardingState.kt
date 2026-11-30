@@ -12,6 +12,7 @@ enum class OnboardingStep {
     Affluences,
     Mensa,
     AccountProtection,
+    Complete,
     OptionalServices,
 }
 
@@ -46,6 +47,7 @@ data class OnboardingUiState(
     val esse3Password: String = "",
     val esse3State: ServiceConnectionState = ServiceConnectionState.Idle,
     val elearningState: ServiceConnectionState = ServiceConnectionState.Idle,
+    val affluencesEmailInput: String = "",
     val affluencesState: ServiceConnectionState = ServiceConnectionState.Idle,
     val mensaEmailInput: String = "",
     val mensaPassword: String = "",
@@ -70,6 +72,9 @@ data class OnboardingUiState(
 
     val isEmailValid: Boolean
         get() = isValidEmail(emailInput)
+
+    val effectiveAffluencesEmail: String
+        get() = affluencesEmailInput.ifBlank { emailInput }
 
     val effectiveMensaEmail: String
         get() = mensaEmailInput.ifBlank { normalizedEmail }
@@ -106,6 +111,7 @@ data class OnboardingUiState(
             OnboardingStep.Affluences,
             OnboardingStep.Mensa,
             OnboardingStep.AccountProtection,
+            OnboardingStep.Complete,
         )
 
         val ADD_ACCOUNT_STEPS = listOf(

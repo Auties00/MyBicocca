@@ -39,7 +39,7 @@ class OnboardingViewModelTest {
     }
 
     @Test
-    fun `first launch flow follows welcome, esse3, elearning, affluences, mensa, protection order`() = runTest(dispatcher) {
+    fun `first launch flow follows welcome, esse3, elearning, affluences, mensa, protection, complete order`() = runTest(dispatcher) {
         val (vm, _) = createViewModel()
         assertThat(vm.uiState.value.steps).containsExactly(
             OnboardingStep.Welcome,
@@ -48,9 +48,10 @@ class OnboardingViewModelTest {
             OnboardingStep.Affluences,
             OnboardingStep.Mensa,
             OnboardingStep.AccountProtection,
+            OnboardingStep.Complete,
         ).inOrder()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Welcome)
-        assertThat(vm.uiState.value.trackedStepTotal).isEqualTo(5)
+        assertThat(vm.uiState.value.trackedStepTotal).isEqualTo(6)
     }
 
     @Test
@@ -90,7 +91,7 @@ class OnboardingViewModelTest {
     }
 
     @Test
-    fun `skipping optional affluences and mensa reaches account protection as final step`() = runTest(dispatcher) {
+    fun `skipping optional affluences, mensa, and protection reaches complete step and finishes on okay`() = runTest(dispatcher) {
         val (vm, _) = createViewModel()
         vm.nextStep() // Esse3
         vm.nextStep() // Elearning
@@ -107,11 +108,15 @@ class OnboardingViewModelTest {
         assertThat(vm.uiState.value.currentSegmentFill).isWithin(0.01f).of(1f / 3f)
 
         vm.skipProtection()
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Complete)
+        assertThat(vm.uiState.value.currentSegmentFill).isWithin(0.01f).of(1f)
+
+        vm.finishOnboarding()
         assertThat(vm.events.first()).isEqualTo(OnboardingEvent.Completed)
     }
 
     @Test
-    fun `account protection progresses through lock, timeout, private screen with partial fill and finishes onboarding`() = runTest(dispatcher) {
+    fun `account protection progresses through lock, timeout, private screen with partial fill and advances to complete`() = runTest(dispatcher) {
         val (vm, _) = createViewModel()
         vm.nextStep()
         vm.nextStep()
@@ -141,7 +146,7 @@ class OnboardingViewModelTest {
         assertThat(vm.uiState.value.protection).isEqualTo(
             AccountProtectionDraft(lockEnabled = true, timeoutMinutes = 1, secureScreen = true),
         )
-        assertThat(vm.events.first()).isEqualTo(OnboardingEvent.Completed)
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Complete)
     }
 
     @Test
