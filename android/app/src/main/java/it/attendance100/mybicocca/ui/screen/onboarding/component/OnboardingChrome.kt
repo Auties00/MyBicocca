@@ -2,27 +2,22 @@ package it.attendance100.mybicocca.ui.screen.onboarding.component
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,15 +30,13 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,9 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -73,8 +64,6 @@ internal fun OnboardingTopBar(
     totalSteps: Int,
     onBack: () -> Unit,
     onClose: (() -> Unit)? = null,
-    skipLabel: String? = null,
-    onSkip: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val haptic = rememberHapticManager()
@@ -83,103 +72,74 @@ internal fun OnboardingTopBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp),
+            .heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         when {
             canGoBack -> {
-                FilledTonalIconButton(
+                IconButton(
                     onClick = {
                         haptic.tap()
                         onBack()
                     },
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = scheme.surfaceContainerHigh,
-                        contentColor = scheme.onSurface,
-                    ),
-                    modifier = Modifier
-                        .size(40.dp)
-                        .testTag(OnboardingTestTags.BACK_BUTTON),
+                    modifier = Modifier.testTag(OnboardingTestTags.BACK_BUTTON),
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = stringResource(R.string.onboarding_back),
-                        modifier = Modifier.size(20.dp),
+                        tint = scheme.onSurface,
                     )
                 }
             }
 
             onClose != null -> {
-                FilledTonalIconButton(
+                IconButton(
                     onClick = {
                         haptic.tap()
                         onClose()
                     },
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = scheme.surfaceContainerHigh,
-                        contentColor = scheme.onSurface,
-                    ),
-                    modifier = Modifier
-                        .size(40.dp)
-                        .testTag(OnboardingTestTags.CLOSE_BUTTON),
+                    modifier = Modifier.testTag(OnboardingTestTags.CLOSE_BUTTON),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = stringResource(R.string.onboarding_close),
-                        modifier = Modifier.size(20.dp),
+                        tint = scheme.onSurface,
                     )
                 }
             }
 
-            else -> Spacer(Modifier.size(40.dp))
+            else -> Spacer(Modifier.size(48.dp))
         }
 
         if (showProgress && totalSteps > 0) {
             SegmentedStepProgressBar(
                 currentStep = currentStepNumber,
                 totalSteps = totalSteps,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 4.dp),
             )
         } else {
             Spacer(Modifier.weight(1f))
         }
 
-        if (skipLabel != null && onSkip != null) {
-            TextButton(
-                onClick = {
-                    haptic.tap()
-                    onSkip()
-                },
-            ) {
-                Text(
-                    text = skipLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-        } else if (onClose != null && canGoBack) {
-            FilledTonalIconButton(
+        if (onClose != null && canGoBack) {
+            IconButton(
                 onClick = {
                     haptic.tap()
                     onClose()
                 },
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = scheme.surfaceContainerHigh,
-                    contentColor = scheme.onSurface,
-                ),
-                modifier = Modifier
-                    .size(40.dp)
-                    .testTag(OnboardingTestTags.CLOSE_BUTTON),
+                modifier = Modifier.testTag(OnboardingTestTags.CLOSE_BUTTON),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
                     contentDescription = stringResource(R.string.onboarding_close),
-                    modifier = Modifier.size(20.dp),
+                    tint = scheme.onSurface,
                 )
             }
         } else {
-            Spacer(Modifier.size(40.dp))
+            Spacer(Modifier.size(48.dp))
         }
     }
 }
@@ -192,8 +152,8 @@ private fun SegmentedStepProgressBar(
 ) {
     val scheme = MaterialTheme.colorScheme
     Row(
-        modifier = modifier.height(6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = modifier.height(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         for (index in 1..totalSteps) {
@@ -205,15 +165,9 @@ private fun SegmentedStepProgressBar(
                 ),
                 label = "step_segment_$index",
             )
-            val isCurrent = index == currentStep
-            val segmentColor by animateColorAsState(
-                targetValue = if (isCurrent) scheme.primary else scheme.primary.copy(alpha = 0.72f),
-                label = "step_color_$index",
-            )
-
             Box(
                 modifier = Modifier
-                    .weight(if (isCurrent) 1.6f else 1f)
+                    .weight(1f)
                     .fillMaxHeight()
                     .clip(CircleShape)
                     .background(scheme.surfaceContainerHighest),
@@ -224,12 +178,30 @@ private fun SegmentedStepProgressBar(
                             .fillMaxWidth(fill)
                             .fillMaxHeight()
                             .clip(CircleShape)
-                            .background(segmentColor),
+                            .background(scheme.primary),
                     )
                 }
             }
         }
     }
+}
+
+@Composable
+internal fun OnboardingBottomActionDock(
+    applySystemBarPadding: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (applySystemBarPadding) Modifier.navigationBarsPadding() else Modifier)
+            .imePadding()
+            .padding(horizontal = 24.dp, vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        content = content,
+    )
 }
 
 @Composable
@@ -243,7 +215,7 @@ internal fun RequirementPill(
         targetValue = when {
             connected -> scheme.tertiaryContainer
             required -> scheme.primaryContainer
-            else -> scheme.secondaryContainer
+            else -> scheme.surfaceContainerHigh
         },
         label = "pill_container",
     )
@@ -251,7 +223,7 @@ internal fun RequirementPill(
         targetValue = when {
             connected -> scheme.onTertiaryContainer
             required -> scheme.onPrimaryContainer
-            else -> scheme.onSecondaryContainer
+            else -> scheme.onSurfaceVariant
         },
         label = "pill_content",
     )
@@ -267,21 +239,21 @@ internal fun RequirementPill(
         modifier = modifier,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (connected) {
                 Icon(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = null,
                     tint = content,
-                    modifier = Modifier.size(14.dp),
+                    modifier = Modifier.size(13.dp),
                 )
             }
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = content,
             )
@@ -352,7 +324,7 @@ internal fun ConnectedServiceBanner(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val pop = remember { Animatable(0.7f) }
+    val pop = remember { Animatable(0.75f) }
     LaunchedEffect(Unit) {
         pop.animateTo(
             targetValue = 1f,
@@ -364,19 +336,19 @@ internal fun ConnectedServiceBanner(
     }
 
     Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = scheme.tertiaryContainer.copy(alpha = 0.65f),
+        shape = RoundedCornerShape(22.dp),
+        color = scheme.tertiaryContainer.copy(alpha = 0.6f),
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Box(
                 modifier = Modifier
                     .scale(pop.value)
-                    .size(48.dp)
+                    .size(44.dp)
                     .clip(MaterialShapes.Cookie9Sided.toShape())
                     .background(scheme.tertiary),
                 contentAlignment = Alignment.Center,
@@ -385,7 +357,7 @@ internal fun ConnectedServiceBanner(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = null,
                     tint = scheme.onTertiary,
-                    modifier = Modifier.size(26.dp),
+                    modifier = Modifier.size(24.dp),
                 )
             }
             Column(
@@ -394,7 +366,7 @@ internal fun ConnectedServiceBanner(
             ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = scheme.onTertiaryContainer,
                 )
@@ -410,57 +382,34 @@ internal fun ConnectedServiceBanner(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun OnboardingShowcaseStage(
-    accentPrimary: Color = MaterialTheme.colorScheme.primaryContainer,
-    accentSecondary: Color = MaterialTheme.colorScheme.tertiaryContainer,
+internal fun CompletionCheckmarkHero(
     modifier: Modifier = Modifier,
-    content: @Composable BoxScope.() -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val infinite = rememberInfiniteTransition(label = "stage_ambient")
-    val slowSpin by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 36_000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "stage_spin",
-    )
-    val counterSpin by infinite.animateFloat(
-        initialValue = 360f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 44_000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "stage_counter_spin",
-    )
+    val pop = remember { Animatable(0.55f) }
+    LaunchedEffect(Unit) {
+        pop.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessLow,
+            ),
+        )
+    }
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(32.dp))
-            .background(scheme.surfaceContainerLow),
+            .scale(pop.value)
+            .size(96.dp)
+            .clip(MaterialShapes.Cookie9Sided.toShape())
+            .background(scheme.primaryContainer),
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .offset(x = 34.dp, y = (-34).dp)
-                .size(144.dp)
-                .rotate(slowSpin)
-                .clip(MaterialShapes.Sunny.toShape())
-                .background(accentPrimary.copy(alpha = 0.45f)),
+        Icon(
+            imageVector = Icons.Rounded.Check,
+            contentDescription = null,
+            tint = scheme.onPrimaryContainer,
+            modifier = Modifier.size(44.dp),
         )
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .offset(x = (-30).dp, y = 30.dp)
-                .size(124.dp)
-                .rotate(counterSpin)
-                .clip(MaterialShapes.SoftBurst.toShape())
-                .background(accentSecondary.copy(alpha = 0.40f)),
-        )
-        content()
     }
 }
