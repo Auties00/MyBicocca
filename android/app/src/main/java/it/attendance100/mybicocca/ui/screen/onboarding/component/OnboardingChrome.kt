@@ -309,33 +309,32 @@ internal fun OnboardingUnifiedStepLayout(
                         .weight(1f)
                         .fillMaxWidth(),
                 ) {
-                    val heroSlotHeight = (maxHeight * 0.65f).coerceIn(240.dp, 540.dp)
+                    val heroSlotHeight = (maxHeight * 0.72f).coerceIn(250.dp, 620.dp)
 
                     Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 24.dp),
+                        modifier = Modifier.fillMaxSize(),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         OnboardingHeroCard(
                             modifier = Modifier
-                                .padding(top = 4.dp)
                                 .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
                                 .widthIn(max = 440.dp)
                                 .height(heroSlotHeight),
                             content = hero,
                         )
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(14.dp))
                         Column(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
+                                .padding(horizontal = 24.dp)
                                 .widthIn(max = 420.dp)
                                 .verticalScroll(rememberScrollState()),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             content = copy,
                         )
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(4.dp))
                     }
                 }
 

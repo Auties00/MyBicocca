@@ -125,7 +125,6 @@ fun OnboardingScreen(
 
     OnboardingContent(
         state = state,
-        morphWordmark = true,
         applySystemBarPadding = true,
         onClose = null,
         callbacks = viewModel.toCallbacks(),
@@ -173,7 +172,6 @@ fun AddAccountOnboardingSheet(
 
     OnboardingContent(
         state = state,
-        morphWordmark = false,
         applySystemBarPadding = true,
         onClose = { if (!state.hasInFlightWork) onCancel() },
         callbacks = viewModel.toCallbacks(),
@@ -231,7 +229,6 @@ private fun OnboardingViewModel.toCallbacks(): OnboardingCallbacks = OnboardingC
 @Composable
 internal fun OnboardingContent(
     state: OnboardingUiState,
-    morphWordmark: Boolean,
     applySystemBarPadding: Boolean,
     onClose: (() -> Unit)?,
     callbacks: OnboardingCallbacks,
@@ -367,7 +364,6 @@ internal fun OnboardingContent(
                         },
                         copy = {
                             WelcomeStepCopy(
-                                morphWordmark = morphWordmark,
                                 centered = deviceType == DeviceType.Phone,
                             )
                         },
@@ -587,7 +583,6 @@ private fun OnboardingWelcomeLightPreview() {
             ProvideHapticManager(enabled = false) {
                 OnboardingContent(
                     state = OnboardingUiState(stepIndex = 0),
-                    morphWordmark = false,
                     applySystemBarPadding = false,
                     onClose = null,
                     callbacks = OnboardingCallbacks(),
@@ -619,7 +614,6 @@ private fun OnboardingCompleteDarkFoldablePreview() {
                         affluencesState = ServiceConnectionState.Connected,
                         mensaState = ServiceConnectionState.Skipped,
                     ),
-                    morphWordmark = false,
                     applySystemBarPadding = false,
                     onClose = null,
                     callbacks = OnboardingCallbacks(),

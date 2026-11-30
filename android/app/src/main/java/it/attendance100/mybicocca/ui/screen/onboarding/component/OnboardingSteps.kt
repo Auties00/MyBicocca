@@ -54,10 +54,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
-import it.attendance100.mybicocca.ui.component.brand.MyBicoccaWordmark
 import it.attendance100.mybicocca.ui.component.input.PasswordTextField
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingStep
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
@@ -69,7 +67,6 @@ private val FieldShape = RoundedCornerShape(16.dp)
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun WelcomeStepCopy(
-    morphWordmark: Boolean,
     centered: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -82,11 +79,6 @@ internal fun WelcomeStepCopy(
         horizontalAlignment = align,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        MyBicoccaWordmark(
-            fontSize = 32.sp,
-            fontWeight = FontWeight.Bold,
-            sharedElement = morphWordmark,
-        )
         Text(
             text = stringResource(R.string.onboarding_welcome_headline),
             style = MaterialTheme.typography.headlineMediumEmphasized,

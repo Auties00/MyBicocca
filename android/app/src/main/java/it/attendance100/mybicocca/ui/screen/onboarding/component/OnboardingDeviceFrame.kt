@@ -127,7 +127,7 @@ internal fun OnboardingDeviceFrame(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .padding(vertical = 4.dp),
+            .padding(vertical = 2.dp),
         contentAlignment = Alignment.Center,
     ) {
         val containerAspect = if (maxHeight.value > 0f) maxWidth / maxHeight else spec.aspectRatio
