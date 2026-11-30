@@ -56,6 +56,7 @@ import it.attendance100.mybicocca.ui.navigation.AppRoot
 import it.attendance100.mybicocca.ui.theme.BicoccaTheme
 import it.attendance100.mybicocca.ui.theme.LocalAppTheme
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
+import it.attendance100.mybicocca.ui.theme.ThemeRevealHost
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -194,9 +195,11 @@ class MyBicoccaActivity : AppCompatActivity() {
                     LocalAppTheme provides appTheme,
                     LocalDarkTheme provides dark,
                 ) {
-                    CompositionLocalProvider(LocalPipController provides pipController) {
-                        ProvideHapticManager(enabled = hapticEnabled) {
-                            AppRoot()
+                    ThemeRevealHost(activity = this@MyBicoccaActivity, themeKey = dark to appTheme) {
+                        CompositionLocalProvider(LocalPipController provides pipController) {
+                            ProvideHapticManager(enabled = hapticEnabled) {
+                                AppRoot()
+                            }
                         }
                     }
                 }
