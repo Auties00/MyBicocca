@@ -88,7 +88,7 @@ fun SettingsAppearancePage(
 
     val reveal = LocalThemeReveal.current
     val sheetView = LocalView.current
-    var switchBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+    var switchCenter by remember { mutableStateOf(Offset.Zero) }
 
     val strSystem = stringResource(R.string.settings_language_system)
     val strLight = stringResource(R.string.settings_theme_mode_light)
@@ -174,7 +174,7 @@ fun SettingsAppearancePage(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .onGloballyPositioned { switchBounds = it.boundsInWindow() }
+                .onGloballyPositioned { switchCenter = it.boundsInWindow().center }
                 .prepareThemeReveal(reveal, sheetView)
                 .background(
                     MaterialTheme.colorScheme.surfaceContainerLow,
@@ -192,12 +192,7 @@ fun SettingsAppearancePage(
                     }
                     if (reveal != null && newDark != dark) {
                         if (!reveal.acceptChange()) return@SegmentedSwitch
-                        val segment = switchBounds.width / THEME_MODES.size
-                        val origin = Offset(
-                            switchBounds.left + segment * (THEME_MODES.indexOf(mode) + 0.5f),
-                            switchBounds.center.y,
-                        )
-                        reveal.reveal(sheetView, origin) { viewModel.setThemeMode(mode) }
+                        reveal.reveal(sheetView, switchCenter) { viewModel.setThemeMode(mode) }
                     } else if (mode != themeMode) {
                         viewModel.setThemeMode(mode)
                     }

@@ -167,7 +167,7 @@ class MyBicoccaActivity : AppCompatActivity() {
         }
 
         setContent {
-            val themeMode by observeThemeMode().collectAsStateWithLifecycle(ThemeMode.System)
+            val themeMode by observeThemeMode().collectAsStateWithLifecycle(ThemeMode.Dark)
             val appTheme by observeAppTheme().collectAsStateWithLifecycle(AppTheme.Default)
             val hapticEnabled by observeHapticEnabled().collectAsStateWithLifecycle(true)
             val dark = when (themeMode) {
