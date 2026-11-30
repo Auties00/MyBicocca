@@ -35,12 +35,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -53,11 +57,14 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
+import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 
 private val ActionBarHeight = 56.dp
@@ -67,36 +74,102 @@ internal val HeroCardShape = RoundedCornerShape(32.dp)
 
 // Always occupies fixed height across all steps so Welcome -> ESSE3 transitions never resize.
 @Composable
-internal fun OnboardingProgressHeader(
+internal fun OnboardingTopBar(
     visible: Boolean,
+    canGoBack: Boolean,
+    enabled: Boolean,
     currentStepNumber: Int,
     totalSteps: Int,
     currentSegmentFill: Float,
+    onBack: () -> Unit,
+    onClose: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val scheme = MaterialTheme.colorScheme
+    val haptic = rememberHapticManager()
     val barAlpha by animateFloatAsState(
         targetValue = if (visible) 1f else 0f,
         animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
-        label = "onboarding_progress_alpha",
+        label = "onboarding_top_bar_alpha",
     )
 
-    Box(
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(34.dp)
-            .padding(horizontal = 24.dp),
-        contentAlignment = Alignment.Center,
+            .height(52.dp)
+            .padding(horizontal = 12.dp)
+            .alpha(barAlpha),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        when {
+            visible && canGoBack -> {
+                IconButton(
+                    onClick = {
+                        haptic.tap()
+                        onBack()
+                    },
+                    enabled = enabled,
+                    modifier = Modifier.testTag(OnboardingTestTags.BACK_BUTTON),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = stringResource(R.string.onboarding_back),
+                        tint = scheme.onSurface,
+                    )
+                }
+            }
+
+            visible && onClose != null -> {
+                IconButton(
+                    onClick = {
+                        haptic.tap()
+                        onClose()
+                    },
+                    enabled = enabled,
+                    modifier = Modifier.testTag(OnboardingTestTags.CLOSE_BUTTON),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.onboarding_close),
+                        tint = scheme.onSurface,
+                    )
+                }
+            }
+
+            else -> Spacer(Modifier.size(48.dp))
+        }
+
         if (totalSteps > 0) {
             SegmentedStepProgressBar(
                 currentStep = currentStepNumber,
                 totalSteps = totalSteps,
                 currentSegmentFill = currentSegmentFill,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 460.dp)
-                    .alpha(barAlpha),
+                    .weight(1f)
+                    .padding(horizontal = 4.dp),
             )
+        } else {
+            Spacer(Modifier.weight(1f))
+        }
+
+        if (visible && onClose != null && canGoBack) {
+            IconButton(
+                onClick = {
+                    haptic.tap()
+                    onClose()
+                },
+                enabled = enabled,
+                modifier = Modifier.testTag(OnboardingTestTags.CLOSE_BUTTON),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = stringResource(R.string.onboarding_close),
+                    tint = scheme.onSurface,
+                )
+            }
+        } else {
+            Spacer(Modifier.size(48.dp))
         }
     }
 }

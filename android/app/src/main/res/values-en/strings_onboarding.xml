@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Common navigation -->
+    <string name="onboarding_back">Back</string>
+    <string name="onboarding_close">Close</string>
     <string name="onboarding_continue">Continue</string>
     <string name="onboarding_maybe_later">Maybe later</string>
 

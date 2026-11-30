@@ -69,7 +69,7 @@ import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingBotto
 import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingFullPhoneVideo
 import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingHeroCard
 import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingHeroVideoContent
-import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingProgressHeader
+import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingTopBar
 import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingUnifiedStepLayout
 import it.attendance100.mybicocca.ui.screen.onboarding.component.OptionalServicesStepBody
 import it.attendance100.mybicocca.ui.screen.onboarding.component.ServiceIconHero
@@ -117,6 +117,7 @@ fun OnboardingScreen(
         state = state,
         morphWordmark = true,
         applySystemBarPadding = true,
+        onClose = null,
         callbacks = viewModel.toCallbacks(),
         modifier = modifier
             .fillMaxSize()
@@ -164,12 +165,14 @@ fun AddAccountOnboardingSheet(
         state = state,
         morphWordmark = false,
         applySystemBarPadding = true,
+        onClose = { if (!state.hasInFlightWork) onCancel() },
         callbacks = viewModel.toCallbacks(),
         modifier = modifier,
     )
 }
 
 internal class OnboardingCallbacks(
+    val onBack: () -> Unit = {},
     val onNext: () -> Unit = {},
     val onEmailChange: (String) -> Unit = {},
     val onEsse3PasswordChange: (String) -> Unit = {},
@@ -191,6 +194,7 @@ internal class OnboardingCallbacks(
 )
 
 private fun OnboardingViewModel.toCallbacks(): OnboardingCallbacks = OnboardingCallbacks(
+    onBack = ::previousStep,
     onNext = ::nextStep,
     onEmailChange = ::setEmail,
     onEsse3PasswordChange = ::setEsse3Password,
@@ -217,6 +221,7 @@ internal fun OnboardingContent(
     state: OnboardingUiState,
     morphWordmark: Boolean,
     applySystemBarPadding: Boolean,
+    onClose: (() -> Unit)?,
     callbacks: OnboardingCallbacks,
     modifier: Modifier = Modifier,
 ) {
@@ -246,11 +251,15 @@ internal fun OnboardingContent(
             .then(if (applySystemBarPadding) Modifier.statusBarsPadding() else Modifier)
             .testTag(OnboardingTestTags.ROOT),
     ) {
-        OnboardingProgressHeader(
-            visible = step != OnboardingStep.Welcome,
+        OnboardingTopBar(
+            visible = step != OnboardingStep.Welcome || onClose != null,
+            canGoBack = state.canGoBack,
+            enabled = !state.hasInFlightWork,
             currentStepNumber = state.trackedStepNumber,
             totalSteps = state.trackedStepTotal,
             currentSegmentFill = state.currentSegmentFill,
+            onBack = callbacks.onBack,
+            onClose = onClose,
         )
 
         AnimatedContent(
@@ -603,6 +612,7 @@ private fun OnboardingEsse3LightPreview() {
                 state = OnboardingUiState(stepIndex = 1),
                 morphWordmark = false,
                 applySystemBarPadding = false,
+                onClose = null,
                 callbacks = OnboardingCallbacks(),
             )
         }
@@ -629,6 +639,7 @@ private fun OnboardingProtectionDarkPreview() {
                 ),
                 morphWordmark = false,
                 applySystemBarPadding = false,
+                onClose = null,
                 callbacks = OnboardingCallbacks(),
             )
         }

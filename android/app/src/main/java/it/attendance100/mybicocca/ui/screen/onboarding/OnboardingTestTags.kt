@@ -20,4 +20,6 @@ object OnboardingTestTags {
     const val PROTECTION_PRIVATE_ENABLE = "onboarding:protection:privateEnable"
     const val PROTECTION_PRIVATE_SKIP = "onboarding:protection:privateSkip"
     const val OPTIONAL_FINISH = "onboarding:optional:finish"
+    const val BACK_BUTTON = "onboarding:back"
+    const val CLOSE_BUTTON = "onboarding:close"
 }
