@@ -28,7 +28,6 @@
     <string name="onboarding_elearning_body">Accedi tramite il tuo browser preferito su UniMiB: puoi usare sessioni già salvate, SPID o CIE senza condividere la password con l\'app.</string>
     <string name="onboarding_elearning_cta">Accedi con UniMiB</string>
     <string name="onboarding_elearning_reopen">Riapri nel browser</string>
-    <string name="onboarding_elearning_waiting">In attesa del ritorno dal browser…</string>
 
     <!-- Affluences (Biblioteca) -->
     <string name="onboarding_affluences_eyebrow">Biblioteche &amp; Sale studio</string>

@@ -338,7 +338,7 @@ internal fun OnboardingContent(
                             }
                         },
                         copy = {
-                            ElearningStepCopy(connectionState = state.elearningState)
+                            ElearningStepCopy()
                         },
                         bottomActions = bottomActions,
                     )

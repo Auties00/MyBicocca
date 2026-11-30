@@ -37,7 +37,6 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -161,49 +160,15 @@ internal fun Esse3StepCopy(
     )
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ElearningStepCopy(
-    connectionState: ServiceConnectionState,
     modifier: Modifier = Modifier,
 ) {
-    val scheme = MaterialTheme.colorScheme
-    val awaiting = connectionState == ServiceConnectionState.AwaitingAction
-
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        CenteredServiceStepCopy(
-            title = stringResource(R.string.onboarding_elearning_title),
-            body = stringResource(R.string.onboarding_elearning_body),
-        )
-
-        if (awaiting) {
-            Surface(
-                shape = CircleShape,
-                color = scheme.primaryContainer.copy(alpha = 0.7f),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    LoadingIndicator(
-                        modifier = Modifier.size(18.dp),
-                        color = scheme.primary,
-                    )
-                    Text(
-                        text = stringResource(R.string.onboarding_elearning_waiting),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = scheme.onPrimaryContainer,
-                    )
-                }
-            }
-        }
-    }
+    CenteredServiceStepCopy(
+        title = stringResource(R.string.onboarding_elearning_title),
+        body = stringResource(R.string.onboarding_elearning_body),
+        modifier = modifier,
+    )
 }
 
 @Composable

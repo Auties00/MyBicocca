@@ -28,7 +28,6 @@
     <string name="onboarding_elearning_body">Sign in through your preferred browser on UniMiB: saved sessions, SPID and CIE work seamlessly without sharing your password with the app.</string>
     <string name="onboarding_elearning_cta">Sign in with UniMiB</string>
     <string name="onboarding_elearning_reopen">Reopen in browser</string>
-    <string name="onboarding_elearning_waiting">Waiting to return from your browser…</string>
 
     <!-- Affluences (Libraries) -->
     <string name="onboarding_affluences_eyebrow">Libraries &amp; Study Rooms</string>
