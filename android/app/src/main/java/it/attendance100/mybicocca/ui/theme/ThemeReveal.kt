@@ -62,6 +62,9 @@ private const val MAX_PREPARED_AGE_MILLIS = 250L
 /** How long to wait for the new theme to reach composition before revealing anyway. */
 private const val THEME_APPLY_TIMEOUT_MILLIS = 500L
 
+/** Extra delay after the reveal circle touches a system bar before flipping its icon contrast. */
+private const val SYSTEM_BAR_FLIP_DELAY_MILLIS = 400L
+
 /**
  * Drives the "splash" theme-change transition. The old look of the app window (and of an open
  * sheet window) is captured with [PixelCopy] and laid over that same window as a plain view, so
@@ -246,6 +249,8 @@ class ThemeRevealController internal constructor(
                 // The composed theme is drawn in the very next traversal, before the animator's first frame.
 
                 suspendCancellableCoroutine { cont ->
+                    var statusBarCrossedAt = -1L
+                    var navBarCrossedAt = -1L
                     val a = ValueAnimator.ofFloat(0f, 1f).apply {
                         duration = REVEAL_MILLIS
                         interpolator = PathInterpolator(0.05f, 0.7f, 0.1f, 1f)
@@ -253,11 +258,22 @@ class ThemeRevealController internal constructor(
                             val p = anim.animatedValue as Float
                             overlays.forEach { it.progress = p }
                             val radius = activityMaxRadius * p
-                            if (statusBarDarkOverride != null && radius >= statusBarTrigger) {
-                                statusBarDarkOverride = null
+                            val elapsed = anim.currentPlayTime
+                            if (statusBarDarkOverride != null) {
+                                if (statusBarCrossedAt < 0L && radius >= statusBarTrigger) {
+                                    statusBarCrossedAt = elapsed
+                                }
+                                if (statusBarCrossedAt >= 0L && elapsed - statusBarCrossedAt >= SYSTEM_BAR_FLIP_DELAY_MILLIS) {
+                                    statusBarDarkOverride = null
+                                }
                             }
-                            if (navBarDarkOverride != null && radius >= navBarTrigger) {
-                                navBarDarkOverride = null
+                            if (navBarDarkOverride != null) {
+                                if (navBarCrossedAt < 0L && radius >= navBarTrigger) {
+                                    navBarCrossedAt = elapsed
+                                }
+                                if (navBarCrossedAt >= 0L && elapsed - navBarCrossedAt >= SYSTEM_BAR_FLIP_DELAY_MILLIS) {
+                                    navBarDarkOverride = null
+                                }
                             }
                         }
                         addListener(object : android.animation.AnimatorListenerAdapter() {
