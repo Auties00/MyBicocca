@@ -42,7 +42,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingStep
 
-private const val DefaultClipAspectRatio = 480f / 990f
+internal const val DefaultClipAspectRatio = 480f / 990f
 private const val AffluencesClipAspectRatio = 480f / 844f
 
 internal fun OnboardingStep.previewAspectRatio(): Float = when (this) {

@@ -614,6 +614,7 @@ private fun PrivateScreenPhonePreview(
 internal fun OnboardingMiniPhoneFrame(
     modifier: Modifier = Modifier,
     phoneModifier: Modifier = Modifier,
+    aspectRatio: Float = OnboardingMiniPhoneAspect,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -626,8 +627,8 @@ internal fun OnboardingMiniPhoneFrame(
             .padding(vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        val containerAspect = if (maxHeight.value > 0f) maxWidth / maxHeight else OnboardingMiniPhoneAspect
-        val frameModifier = if (containerAspect > OnboardingMiniPhoneAspect) {
+        val containerAspect = if (maxHeight.value > 0f) maxWidth / maxHeight else aspectRatio
+        val frameModifier = if (containerAspect > aspectRatio) {
             Modifier.fillMaxHeight()
         } else {
             Modifier.fillMaxWidth()
@@ -635,7 +636,7 @@ internal fun OnboardingMiniPhoneFrame(
 
         Box(
             modifier = frameModifier
-                .aspectRatio(OnboardingMiniPhoneAspect)
+                .aspectRatio(aspectRatio)
                 .then(phoneModifier)
                 .shadow(
                     elevation = 14.dp,

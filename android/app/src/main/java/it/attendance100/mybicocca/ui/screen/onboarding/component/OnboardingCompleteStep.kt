@@ -1,13 +1,17 @@
 package it.attendance100.mybicocca.ui.screen.onboarding.component
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,49 +19,140 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Login
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp as lerpDp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
-import com.valentinilk.shimmer.ShimmerBounds
-import com.valentinilk.shimmer.rememberShimmer
-import com.valentinilk.shimmer.shimmer
 import it.attendance100.mybicocca.R
+import it.attendance100.mybicocca.core.os.currentLocale
 import it.attendance100.mybicocca.ui.component.brand.MyBicoccaWordmark
-import it.attendance100.mybicocca.ui.component.shimmer.ShimmerBox
+import it.attendance100.mybicocca.ui.navigation.route.ShellTab
+import it.attendance100.mybicocca.ui.screen.calendar.theme.DarkEventPalette
+import it.attendance100.mybicocca.ui.screen.calendar.theme.EventColorVariant
+import it.attendance100.mybicocca.ui.screen.calendar.theme.EventPalette
+import it.attendance100.mybicocca.ui.screen.calendar.theme.LightEventPalette
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
+import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
+import java.time.DayOfWeek
+import java.time.format.TextStyle
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private val VirtualPhoneWidth = 390.dp
+private val VirtualPhoneMinHeight = 640.dp
+private val HourRowHeight = 56.dp
+private val TimelineTopInset = 8.dp
+private val HourGutterWidth = 38.dp
+private const val TimelineFirstHour = 8
+private const val TimelineLastHour = 16
+private const val TodayNowIndicatorOffsetHours = 2.85f
+
+private data class PreviewScheduleEvent(
+    val startOffsetHours: Float,
+    val durationHours: Float,
+    val titleFraction: Float,
+    val locationFraction: Float,
+    val swatch: (EventPalette) -> EventColorVariant,
+)
+
+private val PreviewDaySchedules: List<List<PreviewScheduleEvent>> = listOf(
+    listOf(
+        PreviewScheduleEvent(
+            startOffsetHours = 0.65f,
+            durationHours = 1.85f,
+            titleFraction = 0.64f,
+            locationFraction = 0.36f,
+            swatch = { it.inProgress },
+        ),
+        PreviewScheduleEvent(
+            startOffsetHours = 3.25f,
+            durationHours = 1.9f,
+            titleFraction = 0.74f,
+            locationFraction = 0.44f,
+            swatch = { it.variants[7] },
+        ),
+        PreviewScheduleEvent(
+            startOffsetHours = 5.75f,
+            durationHours = 2.0f,
+            titleFraction = 0.58f,
+            locationFraction = 0.34f,
+            swatch = { it.appointment },
+        ),
+    ),
+    listOf(
+        PreviewScheduleEvent(
+            startOffsetHours = 1.0f,
+            durationHours = 2.0f,
+            titleFraction = 0.70f,
+            locationFraction = 0.40f,
+            swatch = { it.variants[5] },
+        ),
+        PreviewScheduleEvent(
+            startOffsetHours = 3.55f,
+            durationHours = 1.75f,
+            titleFraction = 0.54f,
+            locationFraction = 0.32f,
+            swatch = { it.variants[0] },
+        ),
+        PreviewScheduleEvent(
+            startOffsetHours = 5.85f,
+            durationHours = 2.0f,
+            titleFraction = 0.76f,
+            locationFraction = 0.42f,
+            swatch = { it.variants[10] },
+        ),
+    ),
+)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -65,7 +160,8 @@ internal fun CompleteStepPage(
     applySystemBarPadding: Boolean,
     hideInlinePhone: Boolean,
     onPhonePositioned: (LayoutCoordinates) -> Unit,
-    onOkay: () -> Unit,
+    onPreviewDayChanged: (Int) -> Unit,
+    onEnterApp: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -74,11 +170,15 @@ internal fun CompleteStepPage(
         applySystemBarPadding = applySystemBarPadding,
         hero = {
             OnboardingMiniPhoneFrame(
+                aspectRatio = DefaultClipAspectRatio,
                 phoneModifier = Modifier
                     .onGloballyPositioned(onPhonePositioned)
                     .alpha(if (hideInlinePhone) 0f else 1f),
             ) {
-                CompleteSkeletonHomeScreen(animateEntrance = true)
+                CompleteSkeletonHomeScreen(
+                    animateCycle = true,
+                    onActiveDayChanged = onPreviewDayChanged,
+                )
             }
         },
         copy = {
@@ -101,8 +201,9 @@ internal fun CompleteStepPage(
         bottomActions = {
             OnboardingSegmentedActionRow(
                 primaryText = stringResource(R.string.onboarding_complete_cta),
+                primaryLeadingIcon = Icons.AutoMirrored.Rounded.Login,
                 primaryTestTag = OnboardingTestTags.COMPLETE_ENTER,
-                onPrimaryClick = onOkay,
+                onPrimaryClick = onEnterApp,
             )
         },
         modifier = modifier,
@@ -114,6 +215,7 @@ internal fun PhoneZoomToAppOverlay(
     phoneBoundsInRoot: Rect,
     rootSize: IntSize,
     zoomProgress: Float,
+    previewDayIndex: Int,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -125,52 +227,39 @@ internal fun PhoneZoomToAppOverlay(
         return
     }
 
-    val startCx = phoneBoundsInRoot.left + phoneBoundsInRoot.width / 2f
-    val startCy = phoneBoundsInRoot.top + phoneBoundsInRoot.height / 2f
-    val endCx = rootSize.width / 2f
-    val endCy = rootSize.height / 2f
+    val p = zoomProgress.coerceIn(0f, 1f)
+    val curLeft = lerp(phoneBoundsInRoot.left, 0f, p)
+    val curTop = lerp(phoneBoundsInRoot.top, 0f, p)
+    val curWidthDp = with(density) { lerp(phoneBoundsInRoot.width, rootSize.width.toFloat(), p).toDp() }
+    val curHeightDp = with(density) { lerp(phoneBoundsInRoot.height, rootSize.height.toFloat(), p).toDp() }
 
-    // Overshoot slightly past 100% so the 5.dp bezel expands completely outside the viewport edges.
-    val targetScale = maxOf(
-        rootSize.width / phoneBoundsInRoot.width,
-        rootSize.height / phoneBoundsInRoot.height,
-    ) * 1.08f
+    val outerRadius = lerpDp(30.dp, 0.dp, p)
+    val innerRadius = lerpDp(25.dp, 0.dp, p)
+    val bezelPadding = lerpDp(5.dp, 0.dp, p)
+    val shadowElevation = lerpDp(14.dp, 0.dp, p)
+    val borderAlpha = (1f - p * 1.6f).coerceIn(0f, 1f)
 
-    val scale = lerp(1f, targetScale, zoomProgress)
-    val cx = lerp(startCx, endCx, zoomProgress)
-    val cy = lerp(startCy, endCy, zoomProgress)
-    val translateX = cx - phoneBoundsInRoot.width / 2f
-    val translateY = cy - phoneBoundsInRoot.height / 2f
+    val contentAlpha = 1f - ((p - 0.62f) / 0.32f).coerceIn(0f, 1f)
+    val landingAlpha = ((p - 0.70f) / 0.30f).coerceIn(0f, 1f)
 
-    val phoneWidthDp = with(density) { phoneBoundsInRoot.width.toDp() }
-    val phoneHeightDp = with(density) { phoneBoundsInRoot.height.toDp() }
-    val contentAlpha = 1f - ((zoomProgress - 0.35f) / 0.42f).coerceIn(0f, 1f)
-    val landingAlpha = ((zoomProgress - 0.68f) / 0.32f).coerceIn(0f, 1f)
-
-    val outerShape = RoundedCornerShape(30.dp)
-    val innerShape = RoundedCornerShape(25.dp)
+    val outerShape = RoundedCornerShape(outerRadius)
+    val innerShape = RoundedCornerShape(innerRadius)
 
     Box(modifier = modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
-                .size(phoneWidthDp, phoneHeightDp)
-                .graphicsLayer {
-                    translationX = translateX
-                    translationY = translateY
-                    scaleX = scale
-                    scaleY = scale
-                    transformOrigin = TransformOrigin.Center
-                }
+                .offset { IntOffset(curLeft.roundToInt(), curTop.roundToInt()) }
+                .size(curWidthDp, curHeightDp)
                 .shadow(
-                    elevation = 14.dp,
+                    elevation = shadowElevation,
                     shape = outerShape,
                     ambientColor = scheme.scrim.copy(alpha = 0.14f),
                     spotColor = scheme.scrim.copy(alpha = 0.18f),
                 )
                 .clip(outerShape)
                 .background(scheme.surfaceContainerHighest)
-                .border(1.dp, scheme.outlineVariant.copy(alpha = 0.7f), outerShape)
-                .padding(5.dp),
+                .border(1.dp, scheme.outlineVariant.copy(alpha = 0.7f * borderAlpha), outerShape)
+                .padding(bezelPadding),
         ) {
             Box(
                 modifier = Modifier
@@ -179,7 +268,10 @@ internal fun PhoneZoomToAppOverlay(
                     .background(scheme.surface),
             ) {
                 Box(modifier = Modifier.fillMaxSize().alpha(contentAlpha)) {
-                    CompleteSkeletonHomeScreen(animateEntrance = false)
+                    CompleteSkeletonHomeScreen(
+                        animateCycle = false,
+                        fixedDayIndex = previewDayIndex,
+                    )
                 }
             }
         }
@@ -203,194 +295,210 @@ internal fun PhoneZoomToAppOverlay(
 
 @Composable
 private fun CompleteSkeletonHomeScreen(
-    animateEntrance: Boolean,
+    animateCycle: Boolean,
+    fixedDayIndex: Int = 0,
+    onActiveDayChanged: (Int) -> Unit = {},
 ) {
     val scheme = MaterialTheme.colorScheme
-    val shimmerInstance = rememberShimmer(shimmerBounds = ShimmerBounds.View)
+    val dark = LocalDarkTheme.current
+    val palette = if (dark) DarkEventPalette else LightEventPalette
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 10.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        // Mini MyBicocca top search bar matching the first-page Home/Calendar shell.
-        Surface(
-            shape = CircleShape,
-            color = scheme.surfaceContainerHigh,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(scheme.onSurfaceVariant.copy(alpha = 0.35f)),
-                )
-                MyBicoccaWordmark(
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Box(
-                    modifier = Modifier
-                        .size(15.dp)
-                        .shimmer(shimmerInstance)
-                        .clip(CircleShape)
-                        .background(scheme.primaryContainer),
-                )
-            }
-        }
+    var activeDayIndex by remember(fixedDayIndex, animateCycle) {
+        mutableIntStateOf(if (animateCycle) 0 else fixedDayIndex.coerceIn(0, PreviewDaySchedules.lastIndex))
+    }
+    val highlightDay = remember(fixedDayIndex, animateCycle) {
+        Animatable(if (animateCycle) 2f else 2f + fixedDayIndex.coerceIn(0, PreviewDaySchedules.lastIndex))
+    }
+    val timelineSlide = remember { Animatable(0f) }
+    val timelineAlpha = remember { Animatable(1f) }
+    val cardHydrates = remember(animateCycle) {
+        List(3) { Animatable(if (animateCycle) 0f else 1f) }
+    }
+    val nowLineProgress = remember(fixedDayIndex, animateCycle) {
+        Animatable(if (!animateCycle && fixedDayIndex == 0) 1f else 0f)
+    }
+    val shimmerSweep = remember { Animatable(-0.5f) }
 
-        // Day / Week / Month segmented pill
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(18.dp)
-                .clip(CircleShape)
-                .background(scheme.surfaceContainerHigh)
-                .padding(2.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            repeat(3) { index ->
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(CircleShape)
-                        .then(if (index != 0) Modifier.shimmer(shimmerInstance) else Modifier)
-                        .background(
-                            if (index == 0) scheme.primary else scheme.surfaceContainerHighest,
-                        ),
-                )
-            }
-        }
+    LaunchedEffect(animateCycle) {
+        if (!animateCycle) return@LaunchedEffect
+        var currentDay = 0
+        while (true) {
+            activeDayIndex = currentDay
+            onActiveDayChanged(currentDay)
 
-        // 7-day weekday strip
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .shimmer(shimmerInstance),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Spacer(Modifier.width(8.dp))
-            repeat(7) { day ->
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(16.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (day == 2) scheme.primary else scheme.surfaceContainerHigh,
-                        ),
-                )
-            }
-        }
+            shimmerSweep.snapTo(-0.45f)
+            shimmerSweep.animateTo(1.45f, tween(durationMillis = 920, easing = LinearEasing))
 
-        // Animated shimmering calendar timeline skeleton matching the Home timetable
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .shimmer(shimmerInstance),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .width(6.dp)
-                        .padding(vertical = 4.dp),
-                ) {
-                    val dash = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f) }
-                    Canvas(Modifier.fillMaxSize()) {
-                        drawLine(
-                            color = scheme.outlineVariant.copy(alpha = 0.7f),
-                            start = Offset(size.width / 2f, 0f),
-                            end = Offset(size.width / 2f, size.height),
-                            strokeWidth = 2.dp.toPx(),
-                            pathEffect = dash,
+            coroutineScope {
+                cardHydrates.forEachIndexed { index, anim ->
+                    launch {
+                        delay(index * 125L)
+                        anim.animateTo(
+                            targetValue = 1f,
+                            animationSpec = spring(
+                                dampingRatio = 0.78f,
+                                stiffness = Spring.StiffnessLow,
+                            ),
                         )
                     }
                 }
-
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    SkeletonEventBlock(
-                        index = 0,
-                        animateEntrance = animateEntrance,
-                        height = 56.dp,
-                        containerColor = scheme.primaryContainer.copy(alpha = 0.72f),
-                        accentColor = scheme.primary,
-                        titleFraction = 0.72f,
-                        subtitleFraction = 0.45f,
-                    )
-                    SkeletonEventBlock(
-                        index = 1,
-                        animateEntrance = animateEntrance,
-                        height = 46.dp,
-                        containerColor = scheme.secondaryContainer.copy(alpha = 0.75f),
-                        accentColor = scheme.secondary,
-                        titleFraction = 0.62f,
-                        subtitleFraction = 0.38f,
-                    )
-                    SkeletonEventBlock(
-                        index = 2,
-                        animateEntrance = animateEntrance,
-                        height = 52.dp,
-                        containerColor = scheme.tertiaryContainer.copy(alpha = 0.72f),
-                        accentColor = scheme.tertiary,
-                        titleFraction = 0.80f,
-                        subtitleFraction = 0.50f,
-                    )
+                if (currentDay == 0) {
+                    launch {
+                        delay(140L)
+                        nowLineProgress.animateTo(1f, tween(durationMillis = 520, easing = FastOutSlowInEasing))
+                    }
                 }
             }
 
-            // Shimmering floating action pill in the bottom-end corner
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(bottom = 2.dp)
-                    .size(width = 28.dp, height = 16.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(scheme.primary),
-            )
-        }
+            delay(480L)
+            shimmerSweep.snapTo(-0.45f)
+            shimmerSweep.animateTo(1.45f, tween(durationMillis = 1050, easing = FastOutSlowInEasing))
+            delay(820L)
 
-        // Mini bottom navigation bar
+            val nextDay = 1 - currentDay
+            val slideSign = if (nextDay > currentDay) -1f else 1f
+            coroutineScope {
+                launch {
+                    highlightDay.animateTo(
+                        targetValue = 2f + nextDay,
+                        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+                    )
+                }
+                launch {
+                    timelineSlide.animateTo(slideSign * 0.22f, tween(durationMillis = 220, easing = FastOutSlowInEasing))
+                }
+                launch {
+                    timelineAlpha.animateTo(0f, tween(durationMillis = 200, easing = FastOutSlowInEasing))
+                }
+            }
+
+            currentDay = nextDay
+            activeDayIndex = currentDay
+            onActiveDayChanged(currentDay)
+            cardHydrates.forEach { it.snapTo(0f) }
+            nowLineProgress.snapTo(0f)
+            timelineSlide.snapTo(-slideSign * 0.22f)
+
+            coroutineScope {
+                launch {
+                    timelineSlide.animateTo(
+                        targetValue = 0f,
+                        animationSpec = spring(
+                            dampingRatio = 0.86f,
+                            stiffness = Spring.StiffnessMediumLow,
+                        ),
+                    )
+                }
+                launch {
+                    timelineAlpha.animateTo(1f, tween(durationMillis = 240, easing = FastOutSlowInEasing))
+                }
+            }
+        }
+    }
+
+    // Laid out at native 390dp phone dimensions and scaled cleanly so every bar, gutter and card matches the real app.
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(scheme.surface)
+            .clipToBounds(),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        val scale = (maxWidth / VirtualPhoneWidth).coerceAtLeast(0.1f)
+        val virtualHeight = (maxHeight / scale).coerceAtLeast(VirtualPhoneMinHeight)
+
+        Column(
+            modifier = Modifier
+                .requiredSize(VirtualPhoneWidth, virtualHeight)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    transformOrigin = TransformOrigin(0.5f, 0f)
+                }
+                .background(scheme.surface),
+        ) {
+            Spacer(Modifier.height(14.dp))
+            RealScaleTopBar(dark = dark)
+            Spacer(Modifier.height(16.dp))
+            RealScaleSegmentedControl(
+                dark = dark,
+                shimmerProgress = shimmerSweep.value,
+            )
+            Spacer(Modifier.height(16.dp))
+            RealScaleDayStrip(
+                dark = dark,
+                highlightPosition = highlightDay.value,
+                shimmerProgress = shimmerSweep.value,
+            )
+            Spacer(Modifier.height(12.dp))
+            RealScaleTimeline(
+                events = PreviewDaySchedules[activeDayIndex],
+                palette = palette,
+                dark = dark,
+                hydrates = cardHydrates.map { it.value },
+                nowProgress = nowLineProgress.value,
+                shimmerProgress = shimmerSweep.value,
+                slideFraction = timelineSlide.value,
+                contentAlpha = timelineAlpha.value,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            )
+            RealScaleBottomBar(dark = dark)
+        }
+    }
+}
+
+@Composable
+private fun RealScaleTopBar(dark: Boolean) {
+    val scheme = MaterialTheme.colorScheme
+    val brandFill = if (dark) scheme.primaryContainer else scheme.primary
+    val brandContent = if (dark) scheme.onPrimaryContainer else scheme.onPrimary
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .height(56.dp),
+        shape = RoundedCornerShape(32.dp),
+        color = scheme.surfaceContainerHigh,
+    ) {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(scheme.surfaceContainerLow)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+                .fillMaxSize()
+                .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Box(
+                modifier = Modifier.size(40.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Search,
+                    contentDescription = null,
+                    tint = scheme.onSurface,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.Center,
+            ) {
+                MyBicoccaWordmark(fontSize = 21.sp)
+            }
+            Box(
                 modifier = Modifier
-                    .size(width = 24.dp, height = 8.dp)
+                    .size(40.dp)
                     .clip(CircleShape)
-                    .background(scheme.primaryContainer),
-            )
-            repeat(3) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(scheme.surfaceContainerHighest),
+                    .background(brandFill),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Person,
+                    contentDescription = null,
+                    tint = brandContent,
+                    modifier = Modifier.size(22.dp),
                 )
             }
         }
@@ -398,70 +506,442 @@ private fun CompleteSkeletonHomeScreen(
 }
 
 @Composable
-private fun SkeletonEventBlock(
-    index: Int,
-    animateEntrance: Boolean,
-    height: Dp,
-    containerColor: Color,
-    accentColor: Color,
-    titleFraction: Float,
-    subtitleFraction: Float,
+private fun RealScaleSegmentedControl(
+    dark: Boolean,
+    shimmerProgress: Float,
 ) {
-    val progress = remember { Animatable(if (animateEntrance) 0f else 1f) }
-    LaunchedEffect(animateEntrance) {
-        if (animateEntrance) {
-            delay(120L + index * 120L)
-            progress.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessLow,
-                ),
-            )
-        }
-    }
+    val scheme = MaterialTheme.colorScheme
+    val containerColor = if (dark) scheme.surfaceContainerHigh else scheme.surfaceContainer
+    val indicatorColor = if (dark) scheme.primaryContainer else scheme.primary
+    val activeContentColor = if (dark) scheme.onPrimaryContainer else scheme.onPrimary
+    val inactiveContentColor = scheme.onSurfaceVariant
+    val locale = currentLocale()
 
-    val p = progress.value
+    val labels = listOf(
+        stringResource(R.string.calendar_view_day).uppercase(locale),
+        stringResource(R.string.calendar_view_week).uppercase(locale),
+        stringResource(R.string.calendar_view_month).uppercase(locale),
+    )
+    val pillWidths = listOf(46.dp, 42.dp, 54.dp)
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(height)
-            .graphicsLayer {
-                alpha = p.coerceIn(0f, 1f)
-                val s = lerp(0.90f, 1f, p)
-                scaleX = s
-                scaleY = s
-                translationY = (1f - p) * 18f
-            }
-            .clip(RoundedCornerShape(12.dp))
+            .padding(horizontal = 20.dp)
+            .height(56.dp)
+            .clip(RoundedCornerShape(22.dp))
             .background(containerColor)
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+            .padding(4.dp),
+    ) {
+        labels.forEachIndexed { index, label ->
+            val active = index == 0
+            val contentColor = if (active) activeContentColor else inactiveContentColor
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(if (active) indicatorColor else Color.Transparent)
+                    .padding(horizontal = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
+            ) {
+                Text(
+                    text = label,
+                    color = contentColor.copy(alpha = if (active) 0.9f else 0.75f),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.4.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Box(
+                    modifier = Modifier
+                        .width(pillWidths[index])
+                        .height(10.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (active) {
+                                activeContentColor.copy(alpha = 0.85f)
+                            } else {
+                                inactiveContentColor.copy(alpha = 0.28f)
+                            },
+                        )
+                        .shimmerSheen(
+                            progress = shimmerProgress,
+                            alpha = if (active) 0.22f else if (dark) 0.14f else 0.42f,
+                        ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RealScaleDayStrip(
+    dark: Boolean,
+    highlightPosition: Float,
+    shimmerProgress: Float,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val highlightColor = if (dark) scheme.primaryContainer else scheme.primary
+    val activeContentColor = if (dark) scheme.onPrimaryContainer else scheme.onPrimary
+    val locale = currentLocale()
+    val weekdayLetters = remember(locale) {
+        DayOfWeek.entries.map {
+            it.getDisplayName(TextStyle.NARROW_STANDALONE, locale).uppercase(locale)
+        }
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp)
+            .height(60.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Spacer(Modifier.width(HourGutterWidth))
+        BoxWithConstraints(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            val density = LocalDensity.current
+            val gapDp = 2.dp
+            val gapPx = with(density) { gapDp.toPx() }
+            val stripPx = constraints.maxWidth.toFloat()
+            val cellPx = (stripPx - 6f * gapPx) / 7f
+            val cellDp = with(density) { cellPx.toDp() }
+
+            Box(
+                modifier = Modifier
+                    .width(cellDp)
+                    .height(54.dp)
+                    .graphicsLayer {
+                        translationX = highlightPosition * (cellPx + gapPx)
+                    }
+                    .clip(CircleShape)
+                    .background(highlightColor),
+            )
+
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(gapDp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                weekdayLetters.forEachIndexed { index, letter ->
+                    val selectedFraction = (1f - abs(index - highlightPosition)).coerceIn(0f, 1f)
+                    val letterColor = lerpColor(
+                        scheme.onSurfaceVariant,
+                        activeContentColor.copy(alpha = 0.9f),
+                        selectedFraction,
+                    )
+                    val numberPillColor = lerpColor(
+                        scheme.onSurface.copy(alpha = if (dark) 0.28f else 0.22f),
+                        activeContentColor.copy(alpha = 0.92f),
+                        selectedFraction,
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterVertically),
+                    ) {
+                        Text(
+                            text = letter,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = 0.3.sp,
+                            color = letterColor,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(18.dp)
+                                .height(10.dp)
+                                .clip(CircleShape)
+                                .background(numberPillColor)
+                                .shimmerSheen(
+                                    progress = shimmerProgress,
+                                    alpha = if (selectedFraction > 0.5f) 0.20f else if (dark) 0.12f else 0.35f,
+                                ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RealScaleTimeline(
+    events: List<PreviewScheduleEvent>,
+    palette: EventPalette,
+    dark: Boolean,
+    hydrates: List<Float>,
+    nowProgress: Float,
+    shimmerProgress: Float,
+    slideFraction: Float,
+    contentAlpha: Float,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val gridColor = scheme.outline.copy(alpha = if (dark) 0.28f else 0.22f)
+    val nowColor = scheme.primary
+
+    Row(
+        modifier = modifier
+            .padding(horizontal = 14.dp)
+            .clipToBounds(),
     ) {
         Box(
             modifier = Modifier
-                .width(3.dp)
-                .fillMaxHeight()
-                .clip(CircleShape)
-                .background(accentColor),
-        )
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
+                .width(HourGutterWidth)
+                .fillMaxHeight(),
         ) {
-            ShimmerBox(
+            for (hour in TimelineFirstHour..TimelineLastHour) {
+                val topOffset = TimelineTopInset + HourRowHeight * (hour - TimelineFirstHour) - 7.dp
+                Text(
+                    text = "%02d".format(hour),
+                    color = scheme.onSurfaceVariant.copy(alpha = 0.78f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .offset(y = topOffset),
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .clipToBounds(),
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val topPx = TimelineTopInset.toPx()
+                val hourPx = HourRowHeight.toPx()
+                for (hour in TimelineFirstHour..TimelineLastHour) {
+                    val y = topPx + (hour - TimelineFirstHour) * hourPx
+                    if (y <= size.height) {
+                        drawLine(
+                            color = gridColor,
+                            start = Offset(0f, y),
+                            end = Offset(size.width, y),
+                            strokeWidth = 1.dp.toPx(),
+                        )
+                    }
+                }
+            }
+
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth(titleFraction)
-                    .height(7.dp),
-                shape = CircleShape,
-            )
-            ShimmerBox(
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        translationX = slideFraction * size.width
+                        alpha = contentAlpha
+                    },
+            ) {
+                events.forEachIndexed { index, event ->
+                    val topOffset = TimelineTopInset + HourRowHeight * event.startOffsetHours + 2.dp
+                    val cardHeight = HourRowHeight * event.durationHours - 4.dp
+                    SkeletonCalendarEventCard(
+                        swatch = event.swatch(palette),
+                        dark = dark,
+                        hydrate = hydrates.getOrElse(index) { 1f },
+                        shimmerProgress = shimmerProgress,
+                        titleFraction = event.titleFraction,
+                        locationFraction = event.locationFraction,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 2.dp)
+                            .offset(y = topOffset)
+                            .height(cardHeight),
+                    )
+                }
+
+                if (nowProgress > 0.01f) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val y = TimelineTopInset.toPx() + TodayNowIndicatorOffsetHours * HourRowHeight.toPx()
+                        val radius = 4.dp.toPx()
+                        val endX = lerp(radius, size.width, nowProgress.coerceIn(0f, 1f))
+                        drawLine(
+                            color = nowColor,
+                            start = Offset(radius, y),
+                            end = Offset(endX, y),
+                            strokeWidth = 1.8.dp.toPx(),
+                        )
+                        drawCircle(
+                            color = nowColor,
+                            radius = radius * nowProgress.coerceIn(0f, 1f),
+                            center = Offset(radius, y),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SkeletonCalendarEventCard(
+    swatch: EventColorVariant,
+    dark: Boolean,
+    hydrate: Float,
+    shimmerProgress: Float,
+    titleFraction: Float,
+    locationFraction: Float,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val h = hydrate.coerceIn(0f, 1f)
+    val skeletonBg = if (dark) scheme.surfaceContainerHigh else scheme.surfaceContainer
+    val skeletonBar = scheme.onSurfaceVariant.copy(alpha = if (dark) 0.42f else 0.30f)
+
+    val containerColor = lerpColor(skeletonBg, swatch.container, h)
+    val barBaseColor = lerpColor(skeletonBar, swatch.onContainer, h)
+    val sheenAlpha = lerp(
+        if (dark) 0.14f else 0.56f,
+        if (dark) 0.07f else 0.24f,
+        h,
+    )
+
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                val scale = lerp(0.985f, 1f, hydrate)
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(RoundedCornerShape(8.dp))
+            .background(containerColor)
+            .shimmerSheen(progress = shimmerProgress, alpha = sheenAlpha),
+    ) {
+        if (h > 0.01f) {
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth(subtitleFraction)
-                    .height(5.dp),
-                shape = CircleShape,
+                    .width(3.dp)
+                    .fillMaxHeight(h)
+                    .background(swatch.accent.copy(alpha = h)),
             )
         }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 13.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+        ) {
+            SkeletonBar(
+                widthFraction = 0.28f,
+                height = 7.dp,
+                color = barBaseColor.copy(alpha = lerp(0.50f, 0.44f, h)),
+            )
+            Spacer(Modifier.height(7.dp))
+            SkeletonBar(
+                widthFraction = titleFraction,
+                height = 11.dp,
+                color = barBaseColor.copy(alpha = lerp(0.70f, 0.78f, h)),
+            )
+            Spacer(Modifier.height(6.dp))
+            SkeletonBar(
+                widthFraction = 0.24f,
+                height = 7.dp,
+                color = barBaseColor.copy(alpha = lerp(0.42f, 0.36f, h)),
+            )
+            Spacer(Modifier.weight(1f))
+            SkeletonBar(
+                widthFraction = locationFraction,
+                height = 7.dp,
+                color = barBaseColor.copy(alpha = lerp(0.48f, 0.50f, h)),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SkeletonBar(
+    widthFraction: Float,
+    height: Dp,
+    color: Color,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth(widthFraction)
+            .height(height)
+            .clip(CircleShape)
+            .background(color),
+    )
+}
+
+@Composable
+private fun RealScaleBottomBar(dark: Boolean) {
+    val scheme = MaterialTheme.colorScheme
+    val indicatorColor = if (dark) scheme.primaryContainer else scheme.primary
+    val selectedIconColor = if (dark) scheme.onPrimaryContainer else scheme.onPrimary
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(80.dp)
+            .background(scheme.surfaceContainer)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ShellTab.entries.forEachIndexed { index, tab ->
+            val selected = index == 0
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 64.dp, height = 32.dp)
+                        .clip(CircleShape)
+                        .background(if (selected) indicatorColor else Color.Transparent),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = tab.icon,
+                        contentDescription = null,
+                        tint = if (selected) selectedIconColor else scheme.onSurfaceVariant,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+                Text(
+                    text = stringResource(tab.labelRes),
+                    color = if (selected) scheme.onSurface else scheme.onSurfaceVariant,
+                    fontSize = 12.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+private fun Modifier.shimmerSheen(
+    progress: Float,
+    alpha: Float,
+): Modifier = drawWithContent {
+    drawContent()
+    if (alpha > 0.005f && progress in -0.45f..1.45f) {
+        val bandWidth = size.width * 0.65f
+        val centerX = progress * size.width
+        drawRect(
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    Color.White.copy(alpha = alpha),
+                    Color.Transparent,
+                ),
+                start = Offset(centerX - bandWidth / 2f, 0f),
+                end = Offset(centerX + bandWidth / 2f, size.height * 0.45f),
+            ),
+        )
     }
 }

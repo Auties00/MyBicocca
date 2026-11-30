@@ -65,7 +65,7 @@
     <!-- Setup complete -->
     <string name="onboarding_complete_title">Setup complete</string>
     <string name="onboarding_complete_feedback_note">If you spot any bugs or anything we can improve, please report it — user experience is our top priority.</string>
-    <string name="onboarding_complete_cta">Okay</string>
+    <string name="onboarding_complete_cta">Enter the app</string>
 
     <!-- Streamlined optional services step (Add Account) -->
     <string name="onboarding_optional_title">Extra services</string>

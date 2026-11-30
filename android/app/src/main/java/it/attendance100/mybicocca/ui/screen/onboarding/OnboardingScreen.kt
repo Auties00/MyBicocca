@@ -41,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -254,6 +255,7 @@ internal fun OnboardingContent(
 
     var rootCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var completePhoneCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var completePreviewDayIndex by remember { mutableIntStateOf(0) }
     var zoomStartBounds by remember { mutableStateOf<Rect?>(null) }
     var zoomRootSize by remember { mutableStateOf(IntSize.Zero) }
     var zoomingToApp by remember { mutableStateOf(false) }
@@ -298,7 +300,7 @@ internal fun OnboardingContent(
                 zoomProgress.snapTo(0f)
                 zoomProgress.animateTo(
                     targetValue = 1f,
-                    animationSpec = tween(durationMillis = 620, easing = FastOutSlowInEasing),
+                    animationSpec = tween(durationMillis = 680, easing = FastOutSlowInEasing),
                 )
                 callbacks.onFinish()
             }
@@ -480,7 +482,8 @@ internal fun OnboardingContent(
                         applySystemBarPadding = applySystemBarPadding,
                         hideInlinePhone = zoomingToApp,
                         onPhonePositioned = { completePhoneCoords = it },
-                        onOkay = startPhoneZoomToApp,
+                        onPreviewDayChanged = { completePreviewDayIndex = it },
+                        onEnterApp = startPhoneZoomToApp,
                     )
 
                     OnboardingStep.OptionalServices -> ScrollableStepPage(
@@ -507,6 +510,7 @@ internal fun OnboardingContent(
                 phoneBoundsInRoot = bounds,
                 rootSize = zoomRootSize,
                 zoomProgress = zoomProgress.value,
+                previewDayIndex = completePreviewDayIndex,
             )
         }
     }
