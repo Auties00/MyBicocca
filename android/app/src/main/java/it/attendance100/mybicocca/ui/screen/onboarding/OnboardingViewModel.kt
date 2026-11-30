@@ -280,13 +280,6 @@ class OnboardingViewModel @Inject constructor(
         }
     }
 
-    fun skipAffluences() {
-        _uiState.update { current ->
-            val skipped = current.copy(affluencesState = ServiceConnectionState.Skipped)
-            if (skipped.currentStep == OnboardingStep.Affluences) advanceStep(skipped) else skipped
-        }
-    }
-
     fun connectMensa() {
         val state = _uiState.value
         if (state.mensaState == ServiceConnectionState.Loading ||
@@ -303,13 +296,6 @@ class OnboardingViewModel @Inject constructor(
                 )
                 if (connected.currentStep == OnboardingStep.Mensa) advanceStep(connected) else connected
             }
-        }
-    }
-
-    fun skipMensa() {
-        _uiState.update { current ->
-            val skipped = current.copy(mensaState = ServiceConnectionState.Skipped)
-            if (skipped.currentStep == OnboardingStep.Mensa) advanceStep(skipped) else skipped
         }
     }
 

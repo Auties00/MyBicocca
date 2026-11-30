@@ -444,57 +444,6 @@ internal fun OnboardingPrimaryButton(
     )
 }
 
-@Composable
-internal fun RequiredBadge(
-    modifier: Modifier = Modifier,
-) {
-    val scheme = MaterialTheme.colorScheme
-    Surface(
-        shape = CircleShape,
-        color = scheme.primaryContainer,
-        modifier = modifier,
-    ) {
-        Text(
-            text = stringResource(R.string.onboarding_badge_required),
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = scheme.onPrimaryContainer,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-        )
-    }
-}
-
-@Composable
-internal fun ConnectedPill(
-    modifier: Modifier = Modifier,
-) {
-    val scheme = MaterialTheme.colorScheme
-    Surface(
-        shape = CircleShape,
-        color = scheme.tertiaryContainer,
-        modifier = modifier,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Check,
-                contentDescription = null,
-                tint = scheme.onTertiaryContainer,
-                modifier = Modifier.size(13.dp),
-            )
-            Text(
-                text = stringResource(R.string.onboarding_badge_connected),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = scheme.onTertiaryContainer,
-            )
-        }
-    }
-}
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun CelebratoryReviewHero(

@@ -38,7 +38,6 @@ enum class ServiceConnectionState {
     Loading,
     AwaitingAction,
     Connected,
-    Skipped,
 }
 
 data class ProfileCardDraft(

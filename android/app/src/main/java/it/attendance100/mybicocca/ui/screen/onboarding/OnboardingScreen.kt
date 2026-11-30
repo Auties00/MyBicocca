@@ -190,11 +190,9 @@ internal class OnboardingCallbacks(
     val onLaunchElearning: () -> Unit = {},
     val onSendAffluences: () -> Unit = {},
     val onVerifyAffluences: () -> Unit = {},
-    val onSkipAffluences: () -> Unit = {},
     val onMensaEmailChange: (String) -> Unit = {},
     val onMensaPasswordChange: (String) -> Unit = {},
     val onConnectMensa: () -> Unit = {},
-    val onSkipMensa: () -> Unit = {},
     val onFinish: () -> Unit = {},
 )
 
@@ -219,11 +217,9 @@ private fun OnboardingViewModel.toCallbacks(): OnboardingCallbacks = OnboardingC
     onLaunchElearning = ::launchElearningBrowserLogin,
     onSendAffluences = ::sendAffluencesVerification,
     onVerifyAffluences = ::verifyAffluencesLink,
-    onSkipAffluences = ::skipAffluences,
     onMensaEmailChange = ::setMensaEmail,
     onMensaPasswordChange = ::setMensaPassword,
     onConnectMensa = ::connectMensa,
-    onSkipMensa = ::skipMensa,
     onFinish = ::finishOnboarding,
 )
 
@@ -302,9 +298,7 @@ internal fun OnboardingContent(
                     onLaunchElearning = callbacks.onLaunchElearning,
                     onSendAffluences = callbacks.onSendAffluences,
                     onVerifyAffluences = callbacks.onVerifyAffluences,
-                    onSkipAffluences = callbacks.onSkipAffluences,
                     onOpenMensaModal = { showMensaModal = true },
-                    onSkipMensa = callbacks.onSkipMensa,
                     onFinish = callbacks.onFinish,
                 )
             }
@@ -365,7 +359,7 @@ internal fun OnboardingContent(
                             }
                         },
                         copy = {
-                            Esse3StepCopy(connectionState = state.esse3State)
+                            Esse3StepCopy()
                         },
                         bottomActions = bottomActions,
                     )
@@ -440,7 +434,7 @@ internal fun OnboardingContent(
                             }
                         },
                         copy = {
-                            MensaStepCopy(connectionState = state.mensaState)
+                            MensaStepCopy()
                         },
                         bottomActions = bottomActions,
                     )

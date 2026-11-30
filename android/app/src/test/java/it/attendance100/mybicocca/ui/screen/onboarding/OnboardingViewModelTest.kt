@@ -163,7 +163,7 @@ class OnboardingViewModelTest {
     }
 
     @Test
-    fun `skipping affluences and mensa reaches review screen`() = runTest(dispatcher) {
+    fun `verifying affluences and connecting mensa reaches review screen`() = runTest(dispatcher) {
         val (vm, _) = createViewModel()
         vm.nextStep()
         vm.nextStep()
@@ -174,12 +174,19 @@ class OnboardingViewModelTest {
         vm.nextStep()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Affluences)
 
-        vm.skipAffluences()
-        assertThat(vm.uiState.value.affluencesState).isEqualTo(ServiceConnectionState.Skipped)
+        vm.sendAffluencesVerification()
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.affluencesState).isEqualTo(ServiceConnectionState.AwaitingAction)
+
+        vm.verifyAffluencesLink()
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.affluencesState).isEqualTo(ServiceConnectionState.Connected)
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Mensa)
 
-        vm.skipMensa()
-        assertThat(vm.uiState.value.mensaState).isEqualTo(ServiceConnectionState.Skipped)
+        vm.setMensaPassword("secret")
+        vm.connectMensa()
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.mensaState).isEqualTo(ServiceConnectionState.Connected)
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Complete)
     }
 

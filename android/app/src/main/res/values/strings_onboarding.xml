@@ -4,8 +4,6 @@
     <string name="onboarding_back">Indietro</string>
     <string name="onboarding_close">Chiudi</string>
     <string name="onboarding_continue">Continua</string>
-    <string name="onboarding_skip_for_now">Salta per ora</string>
-    <string name="onboarding_badge_required">Obbligatorio</string>
     <string name="onboarding_badge_connected">Connesso</string>
     <string name="onboarding_badge_later">Configura dopo</string>
 

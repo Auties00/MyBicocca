@@ -30,7 +30,6 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.LocalLibrary
 import androidx.compose.material.icons.outlined.MarkEmailRead
-import androidx.compose.material.icons.outlined.MarkEmailUnread
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.School
@@ -166,15 +165,11 @@ internal fun ServiceIconHero(
 
 @Composable
 internal fun Esse3StepCopy(
-    connectionState: ServiceConnectionState,
     modifier: Modifier = Modifier,
 ) {
-    val connected = connectionState == ServiceConnectionState.Connected
     CenteredServiceStepCopy(
         title = stringResource(R.string.onboarding_esse3_title),
         body = stringResource(R.string.onboarding_esse3_body),
-        showRequiredBadge = !connected,
-        showConnectedBadge = connected,
         modifier = modifier,
     )
 }
@@ -186,7 +181,6 @@ internal fun ElearningStepCopy(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val connected = connectionState == ServiceConnectionState.Connected
     val awaiting = connectionState == ServiceConnectionState.AwaitingAction
 
     Column(
@@ -197,8 +191,6 @@ internal fun ElearningStepCopy(
         CenteredServiceStepCopy(
             title = stringResource(R.string.onboarding_elearning_title),
             body = stringResource(R.string.onboarding_elearning_body),
-            showRequiredBadge = !connected,
-            showConnectedBadge = connected,
         )
 
         if (awaiting) {
@@ -233,77 +225,25 @@ internal fun AffluencesStepCopy(
     connectionState: ServiceConnectionState,
     modifier: Modifier = Modifier,
 ) {
-    val scheme = MaterialTheme.colorScheme
     val awaiting = connectionState == ServiceConnectionState.AwaitingAction
-    val connected = connectionState == ServiceConnectionState.Connected
-
-    val infinite = rememberInfiniteTransition(label = "affluences_mail_pulse")
-    val iconPulse by infinite.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.12f,
-        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "affluences_mail_scale",
+    CenteredServiceStepCopy(
+        title = stringResource(R.string.onboarding_affluences_title),
+        body = if (awaiting) {
+            stringResource(R.string.onboarding_affluences_card_sent_body, email)
+        } else {
+            stringResource(R.string.onboarding_affluences_body)
+        },
+        modifier = modifier,
     )
-
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        CenteredServiceStepCopy(
-            title = stringResource(R.string.onboarding_affluences_title),
-            body = if (awaiting) {
-                stringResource(R.string.onboarding_affluences_card_sent_body, email)
-            } else {
-                stringResource(R.string.onboarding_affluences_body)
-            },
-            showRequiredBadge = false,
-            showConnectedBadge = connected,
-        )
-
-        if (email.isNotBlank()) {
-            Surface(
-                shape = CircleShape,
-                color = if (awaiting) scheme.primaryContainer else scheme.surfaceContainerLow,
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(
-                        imageVector = if (awaiting) Icons.Outlined.MarkEmailUnread else Icons.Outlined.MarkEmailRead,
-                        contentDescription = null,
-                        tint = if (awaiting) scheme.onPrimaryContainer else scheme.primary,
-                        modifier = Modifier
-                            .size(16.dp)
-                            .scale(if (awaiting) iconPulse else 1f),
-                    )
-                    Text(
-                        text = email,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (awaiting) scheme.onPrimaryContainer else scheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-    }
 }
 
 @Composable
 internal fun MensaStepCopy(
-    connectionState: ServiceConnectionState,
     modifier: Modifier = Modifier,
 ) {
-    val connected = connectionState == ServiceConnectionState.Connected
     CenteredServiceStepCopy(
         title = stringResource(R.string.onboarding_mensa_title),
         body = stringResource(R.string.onboarding_mensa_body),
-        showRequiredBadge = false,
-        showConnectedBadge = connected,
         modifier = modifier,
     )
 }
@@ -330,8 +270,6 @@ internal fun OptionalServicesStepBody(
         CenteredServiceStepCopy(
             title = stringResource(R.string.onboarding_optional_title),
             body = stringResource(R.string.onboarding_optional_body),
-            showRequiredBadge = false,
-            showConnectedBadge = false,
         )
 
         ExpandableOptionalServiceCard(
@@ -465,9 +403,7 @@ private fun ExpandableOptionalServiceCard(
                         color = scheme.onSurfaceVariant,
                     )
                 }
-                if (connected) {
-                    ConnectedPill()
-                } else {
+                if (!connected) {
                     Icon(
                         imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
                         contentDescription = null,
@@ -817,9 +753,7 @@ internal fun StepBottomActions(
     onLaunchElearning: () -> Unit,
     onSendAffluences: () -> Unit,
     onVerifyAffluences: () -> Unit,
-    onSkipAffluences: () -> Unit,
     onOpenMensaModal: () -> Unit,
-    onSkipMensa: () -> Unit,
     onFinish: () -> Unit,
 ) {
     val haptic = rememberHapticManager()
@@ -883,36 +817,16 @@ internal fun StepBottomActions(
                 onBack = onBack,
                 leadingIsClose = leadingIsClose,
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                if (awaiting) {
-                    TextButton(
-                        onClick = {
-                            haptic.tap()
-                            onSendAffluences()
-                        },
-                        enabled = !loading,
-                        modifier = Modifier.heightIn(min = 42.dp),
-                    ) {
-                        Text(stringResource(R.string.onboarding_affluences_resend))
-                    }
-                }
+            if (awaiting) {
                 TextButton(
                     onClick = {
                         haptic.tap()
-                        onSkipAffluences()
+                        onSendAffluences()
                     },
                     enabled = !loading,
-                    modifier = Modifier
-                        .heightIn(min = 42.dp)
-                        .testTag(OnboardingTestTags.AFFLUENCES_SKIP),
+                    modifier = Modifier.heightIn(min = 42.dp),
                 ) {
-                    Text(
-                        text = stringResource(R.string.onboarding_skip_for_now),
-                        fontWeight = FontWeight.Medium,
-                    )
+                    Text(stringResource(R.string.onboarding_affluences_resend))
                 }
             }
         }
@@ -926,20 +840,6 @@ internal fun StepBottomActions(
                 onBack = onBack,
                 leadingIsClose = leadingIsClose,
             )
-            TextButton(
-                onClick = {
-                    haptic.tap()
-                    onSkipMensa()
-                },
-                modifier = Modifier
-                    .heightIn(min = 42.dp)
-                    .testTag(OnboardingTestTags.MENSA_SKIP),
-            ) {
-                Text(
-                    text = stringResource(R.string.onboarding_skip_for_now),
-                    fontWeight = FontWeight.Medium,
-                )
-            }
         }
 
         OnboardingStep.OptionalServices -> {
@@ -971,8 +871,6 @@ internal fun StepBottomActions(
 private fun CenteredServiceStepCopy(
     title: String,
     body: String,
-    showRequiredBadge: Boolean,
-    showConnectedBadge: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -981,11 +879,6 @@ private fun CenteredServiceStepCopy(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (showConnectedBadge) {
-            ConnectedPill()
-        } else if (showRequiredBadge) {
-            RequiredBadge()
-        }
         Text(
             text = title,
             style = MaterialTheme.typography.headlineSmallEmphasized,
