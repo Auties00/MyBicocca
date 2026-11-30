@@ -39,10 +39,7 @@ class OnboardingViewModel @Inject constructor(
                 _uiState.update { state ->
                     val connected = state.copy(elearningState = ServiceConnectionState.Connected)
                     if (connected.currentStep == OnboardingStep.Elearning && connected.stepIndex < connected.steps.lastIndex) {
-                        connected.copy(
-                            stepIndex = connected.stepIndex + 1,
-                            navigatingForward = true,
-                        )
+                        advanceStep(connected)
                     } else {
                         connected
                     }
@@ -60,120 +57,8 @@ class OnboardingViewModel @Inject constructor(
         _uiState.value = OnboardingUiState(mode = mode)
     }
 
-    fun setFirstNameSource(source: ProfileFieldSource) {
-        _uiState.update {
-            it.copy(profileCard = it.profileCard.copy(firstNameSource = source))
-        }
-    }
-
-    fun setCustomFirstName(value: String) {
-        _uiState.update {
-            it.copy(
-                profileCard = it.profileCard.copy(
-                    firstNameSource = ProfileFieldSource.Custom,
-                    customFirstName = value,
-                ),
-            )
-        }
-    }
-
-    fun setLastNameSource(source: ProfileFieldSource) {
-        _uiState.update {
-            it.copy(profileCard = it.profileCard.copy(lastNameSource = source))
-        }
-    }
-
-    fun setCustomLastName(value: String) {
-        _uiState.update {
-            it.copy(
-                profileCard = it.profileCard.copy(
-                    lastNameSource = ProfileFieldSource.Custom,
-                    customLastName = value,
-                ),
-            )
-        }
-    }
-
-    fun setPhotoSource(source: ProfileFieldSource) {
-        _uiState.update {
-            it.copy(profileCard = it.profileCard.copy(photoSource = source))
-        }
-    }
-
-    fun setCustomPhotoUri(uri: String?) {
-        _uiState.update { state ->
-            val updated = if (uri != null) {
-                state.profileCard.copy(
-                    photoSource = ProfileFieldSource.Custom,
-                    customPhotoUri = uri,
-                )
-            } else {
-                state.profileCard.copy(
-                    photoSource = if (state.profileCard.customPhotoUri != null) {
-                        ProfileFieldSource.Custom
-                    } else {
-                        ProfileFieldSource.Esse3
-                    },
-                )
-            }
-            state.copy(profileCard = updated)
-        }
-    }
-
-    fun setAccountSetupStage(stage: AccountSetupStage) {
-        _uiState.update { state ->
-            if (state.currentStep != OnboardingStep.AccountSetup) return@update state
-            if (stage == AccountSetupStage.Back && !state.profileCard.isFrontValid) return@update state
-            state.copy(accountSetupStage = stage, emailError = false)
-        }
-    }
-
     fun setEmail(value: String) {
         _uiState.update { it.copy(emailInput = value, emailError = false) }
-    }
-
-    fun enableProtection() {
-        _uiState.update {
-            it.copy(
-                protection = it.protection.copy(lockEnabled = true),
-                protectionStage = ProtectionStage.AskTimeout,
-                protectionStageForward = true,
-            )
-        }
-    }
-
-    fun skipProtection() {
-        _uiState.update { state ->
-            val updated = state.copy(
-                protection = state.protection.copy(lockEnabled = false, secureScreen = false),
-                protectionStage = ProtectionStage.AskLock,
-            )
-            advanceStep(updated)
-        }
-    }
-
-    fun selectProtectionTimeout(minutes: Int) {
-        _uiState.update {
-            it.copy(protection = it.protection.copy(timeoutMinutes = minutes))
-        }
-    }
-
-    fun confirmProtectionTimeout() {
-        _uiState.update {
-            it.copy(
-                protectionStage = ProtectionStage.AskPrivateScreen,
-                protectionStageForward = true,
-            )
-        }
-    }
-
-    fun completeProtection(secureScreen: Boolean) {
-        _uiState.update { state ->
-            val updated = state.copy(
-                protection = state.protection.copy(lockEnabled = true, secureScreen = secureScreen),
-            )
-            advanceStep(updated)
-        }
     }
 
     fun setEsse3Password(value: String) {
@@ -189,36 +74,11 @@ class OnboardingViewModel @Inject constructor(
     }
 
     fun nextStep() {
-        _uiState.update { state ->
-            when (state.currentStep) {
-                OnboardingStep.AccountSetup -> when (state.accountSetupStage) {
-                    AccountSetupStage.Front -> {
-                        if (!state.profileCard.isFrontValid) state
-                        else state.copy(accountSetupStage = AccountSetupStage.Back)
-                    }
-                    AccountSetupStage.Back -> {
-                        if (!state.isEmailValid) {
-                            state.copy(emailError = true)
-                        } else {
-                            advanceIntoNextStep(state)
-                        }
-                    }
-                }
-                else -> advanceIntoNextStep(state)
-            }
-        }
+        _uiState.update { state -> advanceStep(state) }
     }
 
     fun previousStep() {
         _uiState.update { state ->
-            if (state.currentStep == OnboardingStep.AccountSetup &&
-                state.accountSetupStage == AccountSetupStage.Back
-            ) {
-                return@update state.copy(
-                    accountSetupStage = AccountSetupStage.Front,
-                    emailError = false,
-                )
-            }
             if (state.currentStep == OnboardingStep.AccountProtection) {
                 when (state.protectionStage) {
                     ProtectionStage.AskPrivateScreen -> return@update state.copy(
@@ -240,8 +100,12 @@ class OnboardingViewModel @Inject constructor(
     fun connectEsse3() {
         val state = _uiState.value
         if (state.esse3State == ServiceConnectionState.Loading || state.esse3Password.isBlank()) return
+        if (!state.isEmailValid) {
+            _uiState.update { it.copy(emailError = true) }
+            return
+        }
         viewModelScope.launch {
-            _uiState.update { it.copy(esse3State = ServiceConnectionState.Loading) }
+            _uiState.update { it.copy(esse3State = ServiceConnectionState.Loading, emailError = false) }
             delay(UI_CONNECT_PREVIEW_DELAY_MS)
             _uiState.update { current ->
                 val connected = current.copy(
@@ -280,6 +144,13 @@ class OnboardingViewModel @Inject constructor(
         }
     }
 
+    fun skipAffluences() {
+        _uiState.update { current ->
+            val skipped = current.copy(affluencesState = ServiceConnectionState.Skipped)
+            if (skipped.currentStep == OnboardingStep.Affluences) advanceStep(skipped) else skipped
+        }
+    }
+
     fun connectMensa() {
         val state = _uiState.value
         if (state.mensaState == ServiceConnectionState.Loading ||
@@ -299,29 +170,76 @@ class OnboardingViewModel @Inject constructor(
         }
     }
 
+    fun skipMensa() {
+        _uiState.update { current ->
+            val skipped = current.copy(mensaState = ServiceConnectionState.Skipped)
+            if (skipped.currentStep == OnboardingStep.Mensa) advanceStep(skipped) else skipped
+        }
+    }
+
+    fun enableProtection() {
+        _uiState.update {
+            it.copy(
+                protection = it.protection.copy(lockEnabled = true),
+                protectionStage = ProtectionStage.AskTimeout,
+                protectionStageForward = true,
+            )
+        }
+    }
+
+    fun skipProtection() {
+        _uiState.update {
+            it.copy(
+                protection = it.protection.copy(lockEnabled = false, secureScreen = false),
+                protectionStage = ProtectionStage.AskLock,
+            )
+        }
+        _events.trySend(OnboardingEvent.Completed)
+    }
+
+    fun selectProtectionTimeout(minutes: Int) {
+        _uiState.update {
+            it.copy(protection = it.protection.copy(timeoutMinutes = minutes))
+        }
+    }
+
+    fun confirmProtectionTimeout() {
+        _uiState.update {
+            it.copy(
+                protectionStage = ProtectionStage.AskPrivateScreen,
+                protectionStageForward = true,
+            )
+        }
+    }
+
+    fun completeProtection(secureScreen: Boolean) {
+        _uiState.update {
+            it.copy(
+                protection = it.protection.copy(lockEnabled = true, secureScreen = secureScreen),
+            )
+        }
+        _events.trySend(OnboardingEvent.Completed)
+    }
+
     fun finishOnboarding() {
         _events.trySend(OnboardingEvent.Completed)
     }
 
-    private fun advanceIntoNextStep(state: OnboardingUiState): OnboardingUiState {
-        val next = advanceStep(state)
-        return when (next.currentStep) {
-            OnboardingStep.AccountSetup -> next.copy(accountSetupStage = AccountSetupStage.Front)
-            OnboardingStep.AccountProtection -> next.copy(
-                protectionStage = ProtectionStage.AskLock,
-                protectionStageForward = true,
-            )
-            else -> next
-        }
-    }
-
     private fun advanceStep(state: OnboardingUiState): OnboardingUiState {
         if (state.stepIndex >= state.steps.lastIndex) return state
-        return state.copy(
+        val next = state.copy(
             emailError = false,
             stepIndex = state.stepIndex + 1,
             navigatingForward = true,
         )
+        return if (next.currentStep == OnboardingStep.AccountProtection) {
+            next.copy(
+                protectionStage = ProtectionStage.AskLock,
+                protectionStageForward = true,
+            )
+        } else {
+            next
+        }
     }
 
     private companion object {

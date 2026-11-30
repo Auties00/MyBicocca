@@ -57,10 +57,8 @@ internal fun OnboardingStep.previewVideoRes(dark: Boolean): Int? = when (this) {
     OnboardingStep.Elearning -> if (dark) R.raw.onboarding_elearning_dark else R.raw.onboarding_elearning_light
     OnboardingStep.Affluences -> if (dark) R.raw.onboarding_affluences_dark else R.raw.onboarding_affluences_light
     OnboardingStep.Mensa -> if (dark) R.raw.onboarding_mensa_dark else R.raw.onboarding_mensa_light
-    OnboardingStep.AccountSetup,
     OnboardingStep.AccountProtection,
     OnboardingStep.OptionalServices,
-    OnboardingStep.Complete,
     -> null
 }
 

@@ -59,9 +59,7 @@ import it.attendance100.mybicocca.core.os.ProvideHapticManager
 import it.attendance100.mybicocca.core.os.launchCustomTab
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.screen.onboarding.component.AccountProtectionStepPage
-import it.attendance100.mybicocca.ui.screen.onboarding.component.AccountSetupCardPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.AffluencesStepCopy
-import it.attendance100.mybicocca.ui.screen.onboarding.component.CompleteStepBody
 import it.attendance100.mybicocca.ui.screen.onboarding.component.ElearningStepCopy
 import it.attendance100.mybicocca.ui.screen.onboarding.component.Esse3LoginModalSheet
 import it.attendance100.mybicocca.ui.screen.onboarding.component.Esse3StepCopy
@@ -119,7 +117,6 @@ fun OnboardingScreen(
         state = state,
         morphWordmark = true,
         applySystemBarPadding = true,
-        onClose = null,
         callbacks = viewModel.toCallbacks(),
         modifier = modifier
             .fillMaxSize()
@@ -155,71 +152,62 @@ fun AddAccountOnboardingSheet(
         }
     }
 
-    BackHandler(enabled = state.canGoBack && !state.hasInFlightWork) {
-        viewModel.previousStep()
+    BackHandler(enabled = !state.hasInFlightWork) {
+        if (state.canGoBack) {
+            viewModel.previousStep()
+        } else {
+            onCancel()
+        }
     }
 
     OnboardingContent(
         state = state,
         morphWordmark = false,
         applySystemBarPadding = true,
-        onClose = { if (!state.hasInFlightWork) onCancel() },
         callbacks = viewModel.toCallbacks(),
         modifier = modifier,
     )
 }
 
 internal class OnboardingCallbacks(
-    val onBack: () -> Unit = {},
     val onNext: () -> Unit = {},
-    val onSelectAccountStage: (AccountSetupStage) -> Unit = {},
-    val onFirstNameSourceChange: (ProfileFieldSource) -> Unit = {},
-    val onCustomFirstNameChange: (String) -> Unit = {},
-    val onLastNameSourceChange: (ProfileFieldSource) -> Unit = {},
-    val onCustomLastNameChange: (String) -> Unit = {},
-    val onPhotoSourceChange: (ProfileFieldSource) -> Unit = {},
-    val onCustomPhotoPicked: (String?) -> Unit = {},
     val onEmailChange: (String) -> Unit = {},
-    val onEnableProtection: () -> Unit = {},
-    val onSkipProtection: () -> Unit = {},
-    val onSelectProtectionTimeout: (Int) -> Unit = {},
-    val onConfirmProtectionTimeout: () -> Unit = {},
-    val onCompleteProtection: (Boolean) -> Unit = {},
     val onEsse3PasswordChange: (String) -> Unit = {},
     val onConnectEsse3: () -> Unit = {},
     val onLaunchElearning: () -> Unit = {},
     val onSendAffluences: () -> Unit = {},
     val onVerifyAffluences: () -> Unit = {},
+    val onSkipAffluences: () -> Unit = {},
     val onMensaEmailChange: (String) -> Unit = {},
     val onMensaPasswordChange: (String) -> Unit = {},
     val onConnectMensa: () -> Unit = {},
+    val onSkipMensa: () -> Unit = {},
+    val onEnableProtection: () -> Unit = {},
+    val onSkipProtection: () -> Unit = {},
+    val onSelectProtectionTimeout: (Int) -> Unit = {},
+    val onConfirmProtectionTimeout: () -> Unit = {},
+    val onCompleteProtection: (Boolean) -> Unit = {},
     val onFinish: () -> Unit = {},
 )
 
 private fun OnboardingViewModel.toCallbacks(): OnboardingCallbacks = OnboardingCallbacks(
-    onBack = ::previousStep,
     onNext = ::nextStep,
-    onSelectAccountStage = ::setAccountSetupStage,
-    onFirstNameSourceChange = ::setFirstNameSource,
-    onCustomFirstNameChange = ::setCustomFirstName,
-    onLastNameSourceChange = ::setLastNameSource,
-    onCustomLastNameChange = ::setCustomLastName,
-    onPhotoSourceChange = ::setPhotoSource,
-    onCustomPhotoPicked = ::setCustomPhotoUri,
     onEmailChange = ::setEmail,
-    onEnableProtection = ::enableProtection,
-    onSkipProtection = ::skipProtection,
-    onSelectProtectionTimeout = ::selectProtectionTimeout,
-    onConfirmProtectionTimeout = ::confirmProtectionTimeout,
-    onCompleteProtection = ::completeProtection,
     onEsse3PasswordChange = ::setEsse3Password,
     onConnectEsse3 = ::connectEsse3,
     onLaunchElearning = ::launchElearningBrowserLogin,
     onSendAffluences = ::sendAffluencesVerification,
     onVerifyAffluences = ::verifyAffluencesLink,
+    onSkipAffluences = ::skipAffluences,
     onMensaEmailChange = ::setMensaEmail,
     onMensaPasswordChange = ::setMensaPassword,
     onConnectMensa = ::connectMensa,
+    onSkipMensa = ::skipMensa,
+    onEnableProtection = ::enableProtection,
+    onSkipProtection = ::skipProtection,
+    onSelectProtectionTimeout = ::selectProtectionTimeout,
+    onConfirmProtectionTimeout = ::confirmProtectionTimeout,
+    onCompleteProtection = ::completeProtection,
     onFinish = ::finishOnboarding,
 )
 
@@ -229,7 +217,6 @@ internal fun OnboardingContent(
     state: OnboardingUiState,
     morphWordmark: Boolean,
     applySystemBarPadding: Boolean,
-    onClose: (() -> Unit)?,
     callbacks: OnboardingCallbacks,
     modifier: Modifier = Modifier,
 ) {
@@ -275,30 +262,18 @@ internal fun OnboardingContent(
                 .weight(1f)
                 .fillMaxWidth(),
         ) { currentStep ->
-            val stepIdx = state.steps.indexOf(currentStep)
-            val stepCanGoBack = stepIdx > 0 ||
-                (currentStep == OnboardingStep.AccountSetup && state.accountSetupStage != AccountSetupStage.Front) ||
-                currentStep == OnboardingStep.AccountProtection
-            val leadingIsClose = !stepCanGoBack && onClose != null
-            val stepBackAction: (() -> Unit)? = when {
-                currentStep == OnboardingStep.Welcome -> null
-                stepCanGoBack -> callbacks.onBack
-                onClose != null -> onClose
-                else -> null
-            }
-
             val bottomActions: @Composable ColumnScope.() -> Unit = {
                 StepBottomActions(
                     step = currentStep,
                     state = state,
-                    onBack = stepBackAction,
-                    leadingIsClose = leadingIsClose,
                     onStart = callbacks.onNext,
                     onOpenEsse3Modal = { showEsse3Modal = true },
                     onLaunchElearning = callbacks.onLaunchElearning,
                     onSendAffluences = callbacks.onSendAffluences,
                     onVerifyAffluences = callbacks.onVerifyAffluences,
+                    onSkipAffluences = callbacks.onSkipAffluences,
                     onOpenMensaModal = { showMensaModal = true },
+                    onSkipMensa = callbacks.onSkipMensa,
                     onFinish = callbacks.onFinish,
                 )
             }
@@ -310,35 +285,6 @@ internal fun OnboardingContent(
                     morphWordmark = morphWordmark,
                     applySystemBarPadding = applySystemBarPadding,
                     bottomActions = bottomActions,
-                )
-
-                OnboardingStep.AccountSetup -> AccountSetupCardPage(
-                    state = state,
-                    applySystemBarPadding = applySystemBarPadding,
-                    onBack = stepBackAction,
-                    leadingIsClose = leadingIsClose,
-                    onSelectStage = callbacks.onSelectAccountStage,
-                    onFirstNameSourceChange = callbacks.onFirstNameSourceChange,
-                    onCustomFirstNameChange = callbacks.onCustomFirstNameChange,
-                    onLastNameSourceChange = callbacks.onLastNameSourceChange,
-                    onCustomLastNameChange = callbacks.onCustomLastNameChange,
-                    onPhotoSourceChange = callbacks.onPhotoSourceChange,
-                    onCustomPhotoPicked = callbacks.onCustomPhotoPicked,
-                    onEmailChange = callbacks.onEmailChange,
-                    onNext = callbacks.onNext,
-                )
-
-                OnboardingStep.AccountProtection -> AccountProtectionStepPage(
-                    draft = state.protection,
-                    stage = state.protectionStage,
-                    forward = state.protectionStageForward,
-                    applySystemBarPadding = applySystemBarPadding,
-                    onBack = callbacks.onBack,
-                    onEnableLock = callbacks.onEnableProtection,
-                    onSkipLock = callbacks.onSkipProtection,
-                    onSelectTimeout = callbacks.onSelectProtectionTimeout,
-                    onConfirmTimeout = callbacks.onConfirmProtectionTimeout,
-                    onCompletePrivateScreen = callbacks.onCompleteProtection,
                 )
 
                 OnboardingStep.Esse3 -> {
@@ -410,6 +356,7 @@ internal fun OnboardingContent(
                             AffluencesStepCopy(
                                 email = state.normalizedEmail,
                                 connectionState = state.affluencesState,
+                                onResend = callbacks.onSendAffluences,
                             )
                         },
                         bottomActions = bottomActions,
@@ -440,6 +387,18 @@ internal fun OnboardingContent(
                     )
                 }
 
+                OnboardingStep.AccountProtection -> AccountProtectionStepPage(
+                    draft = state.protection,
+                    stage = state.protectionStage,
+                    forward = state.protectionStageForward,
+                    applySystemBarPadding = applySystemBarPadding,
+                    onEnableLock = callbacks.onEnableProtection,
+                    onSkipLock = callbacks.onSkipProtection,
+                    onSelectTimeout = callbacks.onSelectProtectionTimeout,
+                    onConfirmTimeout = callbacks.onConfirmProtectionTimeout,
+                    onCompletePrivateScreen = callbacks.onCompleteProtection,
+                )
+
                 OnboardingStep.OptionalServices -> ScrollableStepPage(
                     applySystemBarPadding = applySystemBarPadding,
                     body = {
@@ -454,24 +413,18 @@ internal fun OnboardingContent(
                     },
                     bottomActions = bottomActions,
                 )
-
-                OnboardingStep.Complete -> ScrollableStepPage(
-                    applySystemBarPadding = applySystemBarPadding,
-                    body = {
-                        CompleteStepBody(state = state)
-                    },
-                    bottomActions = bottomActions,
-                )
             }
         }
     }
 
     if (showEsse3Modal) {
         Esse3LoginModalSheet(
-            email = state.normalizedEmail,
+            emailInput = state.emailInput,
+            emailError = state.emailError,
             password = state.esse3Password,
             connectionState = state.esse3State,
             controller = esse3SheetController,
+            onEmailChange = callbacks.onEmailChange,
             onPasswordChange = callbacks.onEsse3PasswordChange,
             onConnect = callbacks.onConnectEsse3,
             onDismiss = { showEsse3Modal = false },
@@ -641,19 +594,15 @@ private fun paperSlideTransition(forward: Boolean): ContentTransform {
     )
 }
 
-@Preview(name = "Account Front · Light", showBackground = true, widthDp = 390, heightDp = 844)
+@Preview(name = "ESSE3 · Light", showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
-private fun OnboardingAccountFrontLightPreview() {
+private fun OnboardingEsse3LightPreview() {
     BicoccaTheme(dark = false) {
         ProvideHapticManager(enabled = false) {
             OnboardingContent(
-                state = OnboardingUiState(
-                    stepIndex = 1,
-                    accountSetupStage = AccountSetupStage.Front,
-                ),
+                state = OnboardingUiState(stepIndex = 1),
                 morphWordmark = false,
                 applySystemBarPadding = false,
-                onClose = null,
                 callbacks = OnboardingCallbacks(),
             )
         }
@@ -661,7 +610,7 @@ private fun OnboardingAccountFrontLightPreview() {
 }
 
 @Preview(
-    name = "Account Back · Dark",
+    name = "Account Protection · Dark",
     showBackground = true,
     widthDp = 390,
     heightDp = 844,
@@ -669,24 +618,17 @@ private fun OnboardingAccountFrontLightPreview() {
     backgroundColor = PreviewBgDark,
 )
 @Composable
-private fun OnboardingAccountBackDarkPreview() {
+private fun OnboardingProtectionDarkPreview() {
     BicoccaTheme(dark = true) {
         ProvideHapticManager(enabled = false) {
             OnboardingContent(
                 state = OnboardingUiState(
-                    stepIndex = 1,
-                    accountSetupStage = AccountSetupStage.Back,
-                    profileCard = ProfileCardDraft(
-                        firstNameSource = ProfileFieldSource.Custom,
-                        customFirstName = "Mario",
-                        lastNameSource = ProfileFieldSource.Custom,
-                        customLastName = "Rossi",
-                    ),
+                    stepIndex = 5,
                     emailInput = "m.rossi",
+                    protectionStage = ProtectionStage.AskLock,
                 ),
                 morphWordmark = false,
                 applySystemBarPadding = false,
-                onClose = null,
                 callbacks = OnboardingCallbacks(),
             )
         }

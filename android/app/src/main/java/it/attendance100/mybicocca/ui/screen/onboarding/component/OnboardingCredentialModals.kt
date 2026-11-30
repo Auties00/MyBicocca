@@ -24,28 +24,30 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.ui.component.input.PasswordTextField
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
+import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingUiState
 import it.attendance100.mybicocca.ui.screen.onboarding.ServiceConnectionState
 
 private val ModalFieldShape = RoundedCornerShape(16.dp)
@@ -53,16 +55,20 @@ private val ModalFieldShape = RoundedCornerShape(16.dp)
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun Esse3LoginModalSheet(
-    email: String,
+    emailInput: String,
+    emailError: Boolean,
     password: String,
     connectionState: ServiceConnectionState,
     controller: ModalSheetController,
+    onEmailChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onConnect: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val scheme = MaterialTheme.colorScheme
     val keyboard = LocalSoftwareKeyboardController.current
     val loading = connectionState == ServiceConnectionState.Loading
+    val showDefaultSuffix = '@' !in emailInput
 
     PredictiveModalBottomSheet(
         onDismiss = onDismiss,
@@ -85,9 +91,39 @@ internal fun Esse3LoginModalSheet(
                 subtitle = stringResource(R.string.onboarding_esse3_modal_subtitle),
             )
 
-            ReadOnlyEmailPill(
-                label = stringResource(R.string.onboarding_esse3_username_label),
-                email = email,
+            OutlinedTextField(
+                value = emailInput,
+                onValueChange = onEmailChange,
+                enabled = !loading,
+                singleLine = true,
+                isError = emailError,
+                shape = ModalFieldShape,
+                label = { Text(stringResource(R.string.onboarding_esse3_email_label)) },
+                placeholder = { Text(stringResource(R.string.onboarding_esse3_email_placeholder)) },
+                leadingIcon = { Icon(Icons.Outlined.AlternateEmail, contentDescription = null) },
+                suffix = if (showDefaultSuffix) {
+                    {
+                        Text(
+                            text = "@${OnboardingUiState.CAMPUS_DOMAIN}",
+                            color = scheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    null
+                },
+                supportingText = if (emailError) {
+                    { Text(stringResource(R.string.onboarding_esse3_email_error)) }
+                } else {
+                    null
+                },
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Email,
+                    imeAction = ImeAction.Next,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(OnboardingTestTags.ESSE3_EMAIL)
+                    .semantics { contentType = ContentType.EmailAddress },
             )
 
             PasswordTextField(
@@ -99,7 +135,7 @@ internal fun Esse3LoginModalSheet(
                 leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
                 imeAction = ImeAction.Done,
                 onImeAction = {
-                    if (password.isNotBlank()) {
+                    if (emailInput.isNotBlank() && password.isNotBlank()) {
                         keyboard?.hide()
                         onConnect()
                     }
@@ -113,7 +149,7 @@ internal fun Esse3LoginModalSheet(
 
             OnboardingPrimaryButton(
                 text = stringResource(R.string.onboarding_esse3_cta),
-                enabled = password.isNotBlank(),
+                enabled = emailInput.isNotBlank() && password.isNotBlank(),
                 loading = loading,
                 onClick = {
                     keyboard?.hide()
@@ -254,47 +290,6 @@ private fun CredentialModalHeader(
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant,
             )
-        }
-    }
-}
-
-@Composable
-internal fun ReadOnlyEmailPill(
-    label: String,
-    email: String,
-) {
-    val scheme = MaterialTheme.colorScheme
-    Surface(
-        shape = ModalFieldShape,
-        color = scheme.surfaceContainerHigh,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.AlternateEmail,
-                contentDescription = null,
-                tint = scheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = scheme.onSurfaceVariant,
-                )
-                Text(
-                    text = email.ifBlank { "—" },
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = scheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
     }
 }

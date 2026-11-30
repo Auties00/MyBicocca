@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -48,7 +47,6 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -60,7 +58,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -85,7 +82,6 @@ internal fun AccountProtectionStepPage(
     stage: ProtectionStage,
     forward: Boolean,
     applySystemBarPadding: Boolean,
-    onBack: () -> Unit,
     onEnableLock: () -> Unit,
     onSkipLock: () -> Unit,
     onSelectTimeout: (Int) -> Unit,
@@ -103,7 +99,6 @@ internal fun AccountProtectionStepPage(
         when (currentStage) {
             ProtectionStage.AskLock -> AskLockPage(
                 applySystemBarPadding = applySystemBarPadding,
-                onBack = onBack,
                 onEnable = onEnableLock,
                 onSkip = onSkipLock,
             )
@@ -111,14 +106,12 @@ internal fun AccountProtectionStepPage(
             ProtectionStage.AskTimeout -> AskTimeoutPage(
                 selectedMinutes = draft.timeoutMinutes,
                 applySystemBarPadding = applySystemBarPadding,
-                onBack = onBack,
                 onSelect = onSelectTimeout,
                 onContinue = onConfirmTimeout,
             )
 
             ProtectionStage.AskPrivateScreen -> AskPrivateScreenPage(
                 applySystemBarPadding = applySystemBarPadding,
-                onBack = onBack,
                 onEnable = { onCompletePrivateScreen(true) },
                 onSkip = { onCompletePrivateScreen(false) },
             )
@@ -141,12 +134,10 @@ private fun protectionPaperSlide(forward: Boolean): ContentTransform {
 @Composable
 private fun AskLockPage(
     applySystemBarPadding: Boolean,
-    onBack: () -> Unit,
     onEnable: () -> Unit,
     onSkip: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val haptic = rememberHapticManager()
     val deviceType = LocalDeviceType.current
 
     OnboardingUnifiedStepLayout(
@@ -177,22 +168,10 @@ private fun AskLockPage(
                 primaryLeadingIcon = Icons.Outlined.Fingerprint,
                 primaryTestTag = OnboardingTestTags.PROTECTION_ENABLE,
                 onPrimaryClick = onEnable,
-                onBack = onBack,
+                secondaryText = stringResource(R.string.onboarding_protection_lock_skip),
+                onSecondaryClick = onSkip,
+                secondaryTestTag = OnboardingTestTags.PROTECTION_SKIP,
             )
-            TextButton(
-                onClick = {
-                    haptic.tap()
-                    onSkip()
-                },
-                modifier = Modifier
-                    .heightIn(min = 42.dp)
-                    .testTag(OnboardingTestTags.PROTECTION_SKIP),
-            ) {
-                Text(
-                    text = stringResource(R.string.onboarding_protection_lock_skip),
-                    fontWeight = FontWeight.Medium,
-                )
-            }
         },
     )
 }
@@ -239,7 +218,6 @@ private fun ScaledUnlockPreview(
 private fun AskTimeoutPage(
     selectedMinutes: Int,
     applySystemBarPadding: Boolean,
-    onBack: () -> Unit,
     onSelect: (Int) -> Unit,
     onContinue: () -> Unit,
 ) {
@@ -292,7 +270,6 @@ private fun AskTimeoutPage(
                 primaryLeadingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
                 primaryTestTag = OnboardingTestTags.PROTECTION_TIMEOUT_CONTINUE,
                 onPrimaryClick = onContinue,
-                onBack = onBack,
             )
         },
     )
@@ -424,12 +401,10 @@ private fun TimeoutChoiceTile(
 @Composable
 private fun AskPrivateScreenPage(
     applySystemBarPadding: Boolean,
-    onBack: () -> Unit,
     onEnable: () -> Unit,
     onSkip: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val haptic = rememberHapticManager()
 
     OnboardingUnifiedStepLayout(
         applySystemBarPadding = applySystemBarPadding,
@@ -459,22 +434,10 @@ private fun AskPrivateScreenPage(
                 primaryLeadingIcon = Icons.Outlined.VisibilityOff,
                 primaryTestTag = OnboardingTestTags.PROTECTION_PRIVATE_ENABLE,
                 onPrimaryClick = onEnable,
-                onBack = onBack,
+                secondaryText = stringResource(R.string.onboarding_protection_private_skip),
+                onSecondaryClick = onSkip,
+                secondaryTestTag = OnboardingTestTags.PROTECTION_PRIVATE_SKIP,
             )
-            TextButton(
-                onClick = {
-                    haptic.tap()
-                    onSkip()
-                },
-                modifier = Modifier
-                    .heightIn(min = 42.dp)
-                    .testTag(OnboardingTestTags.PROTECTION_PRIVATE_SKIP),
-            ) {
-                Text(
-                    text = stringResource(R.string.onboarding_protection_private_skip),
-                    fontWeight = FontWeight.Medium,
-                )
-            }
         },
     )
 }
@@ -643,7 +606,7 @@ private fun PrivateScreenPhonePreview(
 }
 
 @Composable
-internal fun timeoutTitle(minutes: Int): String = when (minutes) {
+private fun timeoutTitle(minutes: Int): String = when (minutes) {
     0 -> stringResource(R.string.onboarding_protection_timeout_now)
     1 -> stringResource(R.string.onboarding_protection_timeout_1m)
     5 -> stringResource(R.string.onboarding_protection_timeout_5m)

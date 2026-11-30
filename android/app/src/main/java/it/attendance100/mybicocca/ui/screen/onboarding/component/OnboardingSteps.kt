@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -27,27 +26,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.LocalLibrary
 import androidx.compose.material.icons.outlined.MarkEmailRead
-import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.TaskAlt
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,20 +51,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.ui.component.brand.MyBicoccaWordmark
@@ -78,7 +66,6 @@ import it.attendance100.mybicocca.ui.component.input.PasswordTextField
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingStep
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingUiState
-import it.attendance100.mybicocca.ui.screen.onboarding.ProfileFieldSource
 import it.attendance100.mybicocca.ui.screen.onboarding.ServiceConnectionState
 
 private val FieldShape = RoundedCornerShape(16.dp)
@@ -223,18 +210,60 @@ internal fun ElearningStepCopy(
 internal fun AffluencesStepCopy(
     email: String,
     connectionState: ServiceConnectionState,
+    onResend: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val scheme = MaterialTheme.colorScheme
+    val haptic = rememberHapticManager()
     val awaiting = connectionState == ServiceConnectionState.AwaitingAction
-    CenteredServiceStepCopy(
-        title = stringResource(R.string.onboarding_affluences_title),
-        body = if (awaiting) {
-            stringResource(R.string.onboarding_affluences_card_sent_body, email)
-        } else {
-            stringResource(R.string.onboarding_affluences_body)
-        },
-        modifier = modifier,
-    )
+    val loading = connectionState == ServiceConnectionState.Loading
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        CenteredServiceStepCopy(
+            title = stringResource(R.string.onboarding_affluences_title),
+            body = if (awaiting) {
+                stringResource(R.string.onboarding_affluences_card_sent_body, email)
+            } else {
+                stringResource(R.string.onboarding_affluences_body)
+            },
+        )
+
+        if (awaiting) {
+            Surface(
+                onClick = {
+                    if (!loading) {
+                        haptic.tap()
+                        onResend()
+                    }
+                },
+                shape = CircleShape,
+                color = scheme.surfaceContainerHigh,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Refresh,
+                        contentDescription = null,
+                        tint = scheme.primary,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.onboarding_affluences_resend),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = scheme.onSurface,
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -423,341 +452,20 @@ private fun ExpandableOptionalServiceCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-internal fun CompleteStepBody(
-    state: OnboardingUiState,
-    modifier: Modifier = Modifier,
-) {
-    val scheme = MaterialTheme.colorScheme
-    val customName = state.profileCard.customDisplayName
-    val customPhoto = state.profileCard.customPhotoUri
-        .takeIf { state.profileCard.photoSource == ProfileFieldSource.Custom }
-
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        CelebratoryReviewHero()
-
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.onboarding_complete_title),
-                style = MaterialTheme.typography.headlineMediumEmphasized,
-                fontWeight = FontWeight.Bold,
-                color = scheme.onSurface,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = stringResource(R.string.onboarding_complete_body),
-                style = MaterialTheme.typography.bodyMedium,
-                color = scheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(26.dp))
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            scheme.primaryContainer,
-                            scheme.surfaceContainerHigh,
-                        ),
-                    ),
-                )
-                .padding(20.dp),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.onboarding_complete_profile_label),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp,
-                        color = scheme.onPrimaryContainer.copy(alpha = 0.75f),
-                    )
-                    MyBicoccaWordmark(fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(50.dp)
-                            .clip(MaterialShapes.Cookie9Sided.toShape())
-                            .background(scheme.primary),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (customPhoto != null) {
-                            AsyncImage(
-                                model = customPhoto,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        } else {
-                            val monogramSource = customName ?: state.normalizedEmail
-                            Text(
-                                text = monogramSource.firstOrNull { it.isLetter() }
-                                    ?.uppercaseChar()?.toString() ?: "M",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = scheme.onPrimary,
-                            )
-                        }
-                    }
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        if (customName != null) {
-                            Text(
-                                text = customName,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = scheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Text(
-                            text = state.normalizedEmail,
-                            style = if (customName != null) {
-                                MaterialTheme.typography.bodySmall
-                            } else {
-                                MaterialTheme.typography.titleMedium
-                            },
-                            fontWeight = if (customName != null) FontWeight.Medium else FontWeight.SemiBold,
-                            color = if (customName != null) scheme.onSurfaceVariant else scheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-
-                if (state.protection.lockEnabled) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ReviewPassChip(
-                            icon = Icons.Outlined.Fingerprint,
-                            text = stringResource(
-                                R.string.onboarding_complete_protected_summary,
-                                timeoutTitle(state.protection.timeoutMinutes),
-                            ),
-                        )
-                        if (state.protection.secureScreen) {
-                            ReviewPassChip(
-                                icon = Icons.Outlined.VisibilityOff,
-                                text = stringResource(R.string.onboarding_complete_private_tag),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.onboarding_complete_services_label),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = scheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp),
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                ReviewServiceTile(
-                    icon = Icons.Outlined.School,
-                    name = stringResource(R.string.onboarding_service_esse3),
-                    connected = state.esse3State == ServiceConnectionState.Connected,
-                    iconShape = MaterialShapes.Cookie9Sided.toShape(),
-                    accentContainer = scheme.primaryContainer,
-                    accentContent = scheme.onPrimaryContainer,
-                    modifier = Modifier.weight(1f),
-                )
-                ReviewServiceTile(
-                    icon = Icons.Outlined.PlayCircle,
-                    name = stringResource(R.string.onboarding_service_elearning),
-                    connected = state.elearningState == ServiceConnectionState.Connected,
-                    iconShape = MaterialShapes.Clover4Leaf.toShape(),
-                    accentContainer = scheme.secondaryContainer,
-                    accentContent = scheme.onSecondaryContainer,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                ReviewServiceTile(
-                    icon = Icons.Outlined.LocalLibrary,
-                    name = stringResource(R.string.onboarding_service_affluences),
-                    connected = state.affluencesState == ServiceConnectionState.Connected,
-                    iconShape = MaterialShapes.SoftBurst.toShape(),
-                    accentContainer = scheme.tertiaryContainer,
-                    accentContent = scheme.onTertiaryContainer,
-                    modifier = Modifier.weight(1f),
-                )
-                ReviewServiceTile(
-                    icon = Icons.Outlined.Restaurant,
-                    name = stringResource(R.string.onboarding_service_mensa),
-                    connected = state.mensaState == ServiceConnectionState.Connected,
-                    iconShape = MaterialShapes.Sunny.toShape(),
-                    accentContainer = scheme.primaryContainer,
-                    accentContent = scheme.onPrimaryContainer,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ReviewPassChip(
-    icon: ImageVector,
-    text: String,
-) {
-    val scheme = MaterialTheme.colorScheme
-    Surface(
-        shape = CircleShape,
-        color = scheme.surface.copy(alpha = 0.86f),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = scheme.primary,
-                modifier = Modifier.size(14.dp),
-            )
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = scheme.onSurface,
-                maxLines = 1,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ReviewServiceTile(
-    icon: ImageVector,
-    name: String,
-    connected: Boolean,
-    iconShape: Shape,
-    accentContainer: Color,
-    accentContent: Color,
-    modifier: Modifier = Modifier,
-) {
-    val scheme = MaterialTheme.colorScheme
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = if (connected) scheme.surfaceContainerLow else scheme.surfaceContainerLowest,
-        tonalElevation = if (connected) 1.dp else 0.dp,
-        modifier = modifier,
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(iconShape)
-                        .background(if (connected) accentContainer else scheme.surfaceContainerHigh),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = if (connected) accentContent else scheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                if (connected) {
-                    Box(
-                        modifier = Modifier
-                            .size(22.dp)
-                            .clip(CircleShape)
-                            .background(scheme.primary),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Check,
-                            contentDescription = null,
-                            tint = scheme.onPrimary,
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
-                }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = name,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (connected) scheme.onSurface else scheme.onSurfaceVariant,
-                )
-                Text(
-                    text = if (connected) {
-                        stringResource(R.string.onboarding_badge_connected)
-                    } else {
-                        stringResource(R.string.onboarding_badge_later)
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (connected) scheme.primary else scheme.onSurfaceVariant.copy(alpha = 0.75f),
-                )
-            }
-        }
-    }
-}
-
 @Composable
 internal fun StepBottomActions(
     step: OnboardingStep,
     state: OnboardingUiState,
-    onBack: (() -> Unit)?,
-    leadingIsClose: Boolean,
     onStart: () -> Unit,
     onOpenEsse3Modal: () -> Unit,
     onLaunchElearning: () -> Unit,
     onSendAffluences: () -> Unit,
     onVerifyAffluences: () -> Unit,
+    onSkipAffluences: () -> Unit,
     onOpenMensaModal: () -> Unit,
+    onSkipMensa: () -> Unit,
     onFinish: () -> Unit,
 ) {
-    val haptic = rememberHapticManager()
-
     when (step) {
         OnboardingStep.Welcome -> {
             OnboardingSegmentedActionRow(
@@ -765,13 +473,8 @@ internal fun StepBottomActions(
                 primaryLeadingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
                 primaryTestTag = OnboardingTestTags.WELCOME_START,
                 onPrimaryClick = onStart,
-                onBack = null,
             )
         }
-
-        OnboardingStep.AccountSetup,
-        OnboardingStep.AccountProtection,
-        -> Unit
 
         OnboardingStep.Esse3 -> {
             OnboardingSegmentedActionRow(
@@ -779,8 +482,6 @@ internal fun StepBottomActions(
                 primaryLeadingIcon = Icons.Outlined.School,
                 primaryTestTag = OnboardingTestTags.ESSE3_OPEN_MODAL,
                 onPrimaryClick = onOpenEsse3Modal,
-                onBack = onBack,
-                leadingIsClose = leadingIsClose,
             )
         }
 
@@ -795,8 +496,6 @@ internal fun StepBottomActions(
                 primaryLeadingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
                 primaryTestTag = OnboardingTestTags.ELEARNING_LOGIN,
                 onPrimaryClick = onLaunchElearning,
-                onBack = onBack,
-                leadingIsClose = leadingIsClose,
             )
         }
 
@@ -814,21 +513,10 @@ internal fun StepBottomActions(
                 primaryLoading = loading,
                 primaryTestTag = OnboardingTestTags.AFFLUENCES_SEND,
                 onPrimaryClick = if (awaiting) onVerifyAffluences else onSendAffluences,
-                onBack = onBack,
-                leadingIsClose = leadingIsClose,
+                secondaryText = stringResource(R.string.onboarding_maybe_later),
+                onSecondaryClick = onSkipAffluences,
+                secondaryTestTag = OnboardingTestTags.AFFLUENCES_SKIP,
             )
-            if (awaiting) {
-                TextButton(
-                    onClick = {
-                        haptic.tap()
-                        onSendAffluences()
-                    },
-                    enabled = !loading,
-                    modifier = Modifier.heightIn(min = 42.dp),
-                ) {
-                    Text(stringResource(R.string.onboarding_affluences_resend))
-                }
-            }
         }
 
         OnboardingStep.Mensa -> {
@@ -837,10 +525,13 @@ internal fun StepBottomActions(
                 primaryLeadingIcon = Icons.Outlined.Restaurant,
                 primaryTestTag = OnboardingTestTags.MENSA_OPEN_MODAL,
                 onPrimaryClick = onOpenMensaModal,
-                onBack = onBack,
-                leadingIsClose = leadingIsClose,
+                secondaryText = stringResource(R.string.onboarding_maybe_later),
+                onSecondaryClick = onSkipMensa,
+                secondaryTestTag = OnboardingTestTags.MENSA_SKIP,
             )
         }
+
+        OnboardingStep.AccountProtection -> Unit
 
         OnboardingStep.OptionalServices -> {
             OnboardingSegmentedActionRow(
@@ -848,19 +539,6 @@ internal fun StepBottomActions(
                 primaryLeadingIcon = Icons.Rounded.Check,
                 primaryTestTag = OnboardingTestTags.OPTIONAL_FINISH,
                 onPrimaryClick = onFinish,
-                onBack = onBack,
-                leadingIsClose = leadingIsClose,
-            )
-        }
-
-        OnboardingStep.Complete -> {
-            OnboardingSegmentedActionRow(
-                primaryText = stringResource(R.string.onboarding_complete_cta),
-                primaryLeadingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
-                primaryTestTag = OnboardingTestTags.COMPLETE_ENTER,
-                onPrimaryClick = onFinish,
-                onBack = onBack,
-                leadingIsClose = leadingIsClose,
             )
         }
     }

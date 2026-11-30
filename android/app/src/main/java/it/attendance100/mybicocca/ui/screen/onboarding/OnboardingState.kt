@@ -7,24 +7,12 @@ enum class OnboardingMode {
 
 enum class OnboardingStep {
     Welcome,
-    AccountSetup,
-    AccountProtection,
     Esse3,
     Elearning,
     Affluences,
     Mensa,
+    AccountProtection,
     OptionalServices,
-    Complete,
-}
-
-enum class AccountSetupStage {
-    Front,
-    Back,
-}
-
-enum class ProfileFieldSource {
-    Esse3,
-    Custom,
 }
 
 enum class ProtectionStage {
@@ -38,28 +26,7 @@ enum class ServiceConnectionState {
     Loading,
     AwaitingAction,
     Connected,
-}
-
-data class ProfileCardDraft(
-    val firstNameSource: ProfileFieldSource = ProfileFieldSource.Esse3,
-    val customFirstName: String = "",
-    val lastNameSource: ProfileFieldSource = ProfileFieldSource.Esse3,
-    val customLastName: String = "",
-    val photoSource: ProfileFieldSource = ProfileFieldSource.Esse3,
-    val customPhotoUri: String? = null,
-) {
-    val isFrontValid: Boolean
-        get() = (firstNameSource == ProfileFieldSource.Esse3 || customFirstName.isNotBlank()) &&
-            (lastNameSource == ProfileFieldSource.Esse3 || customLastName.isNotBlank())
-
-    val customDisplayName: String?
-        get() {
-            val first = customFirstName.trim()
-                .takeIf { firstNameSource == ProfileFieldSource.Custom && it.isNotEmpty() }
-            val last = customLastName.trim()
-                .takeIf { lastNameSource == ProfileFieldSource.Custom && it.isNotEmpty() }
-            return listOfNotNull(first, last).joinToString(" ").ifEmpty { null }
-        }
+    Skipped,
 }
 
 data class AccountProtectionDraft(
@@ -71,8 +38,6 @@ data class AccountProtectionDraft(
 data class OnboardingUiState(
     val mode: OnboardingMode = OnboardingMode.FirstLaunch,
     val stepIndex: Int = 0,
-    val accountSetupStage: AccountSetupStage = AccountSetupStage.Front,
-    val profileCard: ProfileCardDraft = ProfileCardDraft(),
     val emailInput: String = "",
     val emailError: Boolean = false,
     val protection: AccountProtectionDraft = AccountProtectionDraft(),
@@ -98,7 +63,6 @@ data class OnboardingUiState(
 
     val canGoBack: Boolean
         get() = stepIndex > 0 ||
-            (currentStep == OnboardingStep.AccountSetup && accountSetupStage != AccountSetupStage.Front) ||
             (currentStep == OnboardingStep.AccountProtection && protectionStage != ProtectionStage.AskLock)
 
     val normalizedEmail: String
@@ -117,17 +81,14 @@ data class OnboardingUiState(
         get() = steps.count { it != OnboardingStep.Welcome }
 
     val currentSegmentFill: Float
-        get() = when (currentStep) {
-            OnboardingStep.AccountSetup -> when (accountSetupStage) {
-                AccountSetupStage.Front -> 0.5f
-                AccountSetupStage.Back -> 1f
-            }
-            OnboardingStep.AccountProtection -> when (protectionStage) {
+        get() = if (currentStep == OnboardingStep.AccountProtection) {
+            when (protectionStage) {
                 ProtectionStage.AskLock -> 1f / 3f
                 ProtectionStage.AskTimeout -> 2f / 3f
                 ProtectionStage.AskPrivateScreen -> 1f
             }
-            else -> 1f
+        } else {
+            1f
         }
 
     val hasInFlightWork: Boolean
@@ -140,17 +101,14 @@ data class OnboardingUiState(
 
         val FIRST_LAUNCH_STEPS = listOf(
             OnboardingStep.Welcome,
-            OnboardingStep.AccountSetup,
-            OnboardingStep.AccountProtection,
             OnboardingStep.Esse3,
             OnboardingStep.Elearning,
             OnboardingStep.Affluences,
             OnboardingStep.Mensa,
-            OnboardingStep.Complete,
+            OnboardingStep.AccountProtection,
         )
 
         val ADD_ACCOUNT_STEPS = listOf(
-            OnboardingStep.AccountSetup,
             OnboardingStep.Esse3,
             OnboardingStep.Elearning,
             OnboardingStep.OptionalServices,

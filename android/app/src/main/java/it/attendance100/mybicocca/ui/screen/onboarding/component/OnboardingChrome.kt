@@ -1,16 +1,10 @@
 package it.attendance100.mybicocca.ui.screen.onboarding.component
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
@@ -33,7 +27,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,10 +35,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
@@ -53,30 +42,22 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
-import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 
 private val ActionBarHeight = 56.dp
@@ -84,7 +65,7 @@ private val ActionPillRadius = 28.dp
 private val ActionConnectedRadius = 8.dp
 internal val HeroCardShape = RoundedCornerShape(32.dp)
 
-// Always occupies fixed height across all steps so Welcome -> AccountSetup transitions never resize.
+// Always occupies fixed height across all steps so Welcome -> ESSE3 transitions never resize.
 @Composable
 internal fun OnboardingProgressHeader(
     visible: Boolean,
@@ -255,7 +236,6 @@ internal fun OnboardingUnifiedStepLayout(
                         ?: (availableHeight * 0.48f).coerceIn(170.dp, 280.dp)
                     val scrollState = rememberScrollState()
 
-                    // Single stable Column keeps child state intact if insets/height resize.
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -321,8 +301,9 @@ internal fun OnboardingSegmentedActionRow(
     primaryLoading: Boolean = false,
     primaryLeadingIcon: ImageVector? = null,
     primaryTestTag: String? = null,
-    onBack: (() -> Unit)? = null,
-    leadingIsClose: Boolean = false,
+    secondaryText: String? = null,
+    onSecondaryClick: (() -> Unit)? = null,
+    secondaryTestTag: String? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val motion = MaterialTheme.motionScheme
@@ -330,10 +311,10 @@ internal fun OnboardingSegmentedActionRow(
     val haptic = rememberHapticManager()
     val brandContainer = if (dark) scheme.primaryContainer else scheme.primary
     val brandContent = if (dark) scheme.onPrimaryContainer else scheme.onPrimary
-    val showLeading = onBack != null
+    val hasSecondary = secondaryText != null && onSecondaryClick != null
 
     val startCorner by animateDpAsState(
-        targetValue = if (showLeading) ActionConnectedRadius else ActionPillRadius,
+        targetValue = if (hasSecondary) ActionConnectedRadius else ActionPillRadius,
         animationSpec = motion.defaultSpatialSpec(),
         label = "segmented_action_start_corner",
     )
@@ -344,36 +325,33 @@ internal fun OnboardingSegmentedActionRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AnimatedVisibility(
-            visible = showLeading,
+            visible = hasSecondary,
             enter = expandHorizontally(motion.defaultSpatialSpec()) + fadeIn(motion.defaultEffectsSpec()),
             exit = shrinkHorizontally(motion.defaultSpatialSpec()) + fadeOut(motion.defaultEffectsSpec()),
         ) {
             FilledTonalButton(
                 onClick = {
                     haptic.tap()
-                    onBack?.invoke()
+                    onSecondaryClick?.invoke()
                 },
                 enabled = !primaryLoading,
                 shape = ButtonGroupDefaults.connectedLeadingButtonShape,
-                contentPadding = PaddingValues(0.dp),
+                contentPadding = PaddingValues(horizontal = 18.dp),
                 colors = ButtonDefaults.filledTonalButtonColors(
                     containerColor = scheme.surfaceContainerHighest,
                     contentColor = scheme.onSurface,
                 ),
                 modifier = Modifier
-                    .width(64.dp)
                     .height(ActionBarHeight)
-                    .testTag(
-                        if (leadingIsClose) OnboardingTestTags.CLOSE_BUTTON
-                        else OnboardingTestTags.BACK_BUTTON,
-                    ),
+                    .then(if (secondaryTestTag != null) Modifier.testTag(secondaryTestTag) else Modifier),
             ) {
-                Icon(
-                    imageVector = if (leadingIsClose) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = stringResource(
-                        if (leadingIsClose) R.string.onboarding_close else R.string.onboarding_back,
-                    ),
-                    modifier = Modifier.size(20.dp),
+                Text(
+                    text = secondaryText.orEmpty(),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -394,7 +372,7 @@ internal fun OnboardingSegmentedActionRow(
                 containerColor = brandContainer,
                 contentColor = brandContent,
             ),
-            contentPadding = ButtonDefaults.MediumContentPadding,
+            contentPadding = PaddingValues(horizontal = if (hasSecondary) 16.dp else 24.dp),
             modifier = Modifier
                 .weight(1f)
                 .height(ActionBarHeight)
@@ -410,14 +388,21 @@ internal fun OnboardingSegmentedActionRow(
                     Icon(
                         imageVector = primaryLeadingIcon,
                         contentDescription = null,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(if (hasSecondary) 18.dp else 20.dp),
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(if (hasSecondary) 6.dp else 8.dp))
                 }
                 Text(
                     text = primaryText,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = if (hasSecondary) {
+                        MaterialTheme.typography.titleSmall
+                    } else {
+                        MaterialTheme.typography.titleMedium
+                    },
                     fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -439,92 +424,6 @@ internal fun OnboardingPrimaryButton(
         primaryEnabled = enabled,
         primaryLoading = loading,
         primaryLeadingIcon = leadingIcon,
-        onBack = null,
         modifier = modifier,
     )
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-internal fun CelebratoryReviewHero(
-    modifier: Modifier = Modifier,
-) {
-    val scheme = MaterialTheme.colorScheme
-    val pop = remember { Animatable(0.55f) }
-    LaunchedEffect(Unit) {
-        pop.animateTo(
-            targetValue = 1f,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessLow,
-            ),
-        )
-    }
-
-    val infinite = rememberInfiniteTransition(label = "review_hero")
-    val slowSpin by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(26_000, easing = LinearEasing), RepeatMode.Restart),
-        label = "review_spin",
-    )
-    val haloScale by infinite.animateFloat(
-        initialValue = 0.94f,
-        targetValue = 1.12f,
-        animationSpec = infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "review_halo",
-    )
-    val bob by infinite.animateFloat(
-        initialValue = -4f,
-        targetValue = 4f,
-        animationSpec = infiniteRepeatable(tween(2200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "review_bob",
-    )
-
-    Box(
-        modifier = modifier.size(136.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .offset(x = (-6).dp, y = (10 + bob).dp)
-                .size(22.dp)
-                .rotate(-slowSpin)
-                .clip(MaterialShapes.Sunny.toShape())
-                .background(scheme.tertiaryContainer),
-        )
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .offset(x = 8.dp, y = (-12 - bob).dp)
-                .size(18.dp)
-                .rotate(slowSpin)
-                .clip(MaterialShapes.Clover4Leaf.toShape())
-                .background(scheme.secondaryContainer),
-        )
-        Box(
-            modifier = Modifier
-                .size(116.dp)
-                .scale(haloScale)
-                .clip(MaterialShapes.Cookie9Sided.toShape())
-                .background(scheme.primaryContainer.copy(alpha = 0.55f)),
-        )
-        Box(
-            modifier = Modifier
-                .scale(pop.value)
-                .size(88.dp)
-                .rotate(slowSpin)
-                .clip(MaterialShapes.Cookie9Sided.toShape())
-                .background(scheme.primary),
-        )
-        Icon(
-            imageVector = Icons.Rounded.Check,
-            contentDescription = null,
-            tint = scheme.onPrimary,
-            modifier = Modifier
-                .scale(pop.value)
-                .size(40.dp),
-        )
-    }
 }
