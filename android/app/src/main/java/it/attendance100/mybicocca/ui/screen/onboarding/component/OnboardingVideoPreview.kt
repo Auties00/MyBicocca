@@ -72,7 +72,7 @@ internal fun OnboardingHeroVideoContent(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .padding(vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
         val containerAspect = if (maxHeight.value > 0f) maxWidth / maxHeight else aspectRatio

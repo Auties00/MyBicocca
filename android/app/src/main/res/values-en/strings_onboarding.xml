@@ -5,8 +5,6 @@
     <string name="onboarding_close">Close</string>
     <string name="onboarding_continue">Continue</string>
     <string name="onboarding_maybe_later">Maybe later</string>
-    <string name="onboarding_status_connected">Connected</string>
-    <string name="onboarding_status_later">Set up later</string>
 
     <!-- Welcome -->
     <string name="onboarding_welcome_headline">Your Bicocca life,\nall in one place.</string>
@@ -29,20 +27,14 @@
     <string name="onboarding_elearning_title">Connect E-Learning</string>
     <string name="onboarding_elearning_body">Sign in through your preferred browser on UniMiB: saved sessions, SPID and CIE work seamlessly without sharing your password with the app.</string>
     <string name="onboarding_elearning_cta">Sign in with UniMiB</string>
-    <string name="onboarding_elearning_reopen">Reopen in browser</string>
 
     <!-- Affluences (Libraries) -->
     <string name="onboarding_affluences_eyebrow">Libraries &amp; Study Rooms</string>
     <string name="onboarding_affluences_title">Libraries at your fingertips</string>
     <string name="onboarding_affluences_body">Check real-time library occupancy across Bicocca and reserve your study seat in one tap.</string>
     <string name="onboarding_affluences_open_cta">Sign in with Affluences</string>
-    <string name="onboarding_affluences_modal_title">Sign in with Affluences</string>
-    <string name="onboarding_affluences_modal_subtitle">We\'ll send a one-tap confirmation link to your university inbox.</string>
-    <string name="onboarding_affluences_modal_sent_title">Check your inbox</string>
-    <string name="onboarding_affluences_card_sent_body">Open the link just sent to %1$s to connect Affluences.</string>
     <string name="onboarding_affluences_send_cta">Send verification link</string>
     <string name="onboarding_affluences_verify_cta">I opened the link</string>
-    <string name="onboarding_affluences_resend">Resend email</string>
 
     <!-- Mensa (Fresh & Natural) -->
     <string name="onboarding_mensa_eyebrow">Canteens &amp; Takeaway</string>
@@ -51,8 +43,6 @@
     <string name="onboarding_mensa_email_label">Fresh &amp; Natural email</string>
     <string name="onboarding_mensa_password_label">Fresh &amp; Natural password</string>
     <string name="onboarding_mensa_open_cta">Sign in with Fresh &amp; Natural</string>
-    <string name="onboarding_mensa_modal_title">Sign in with Fresh &amp; Natural</string>
-    <string name="onboarding_mensa_modal_subtitle">Enter your Fresh &amp; Natural account credentials.</string>
     <string name="onboarding_mensa_cta">Connect Fresh &amp; Natural</string>
 
     <!-- Account protection (progressive step) -->
@@ -74,7 +64,6 @@
 
     <!-- Setup complete -->
     <string name="onboarding_complete_title">Setup complete</string>
-    <string name="onboarding_complete_body">MyBicocca is ready to use.</string>
     <string name="onboarding_complete_feedback_note">If you spot any bugs or anything we can improve, please report it — user experience is our top priority.</string>
     <string name="onboarding_complete_cta">Okay</string>
 
@@ -84,8 +73,6 @@
     <string name="onboarding_optional_finish_cta">Add account</string>
 
     <!-- Service names -->
-    <string name="onboarding_service_esse3">ESSE3</string>
-    <string name="onboarding_service_elearning">E-Learning</string>
     <string name="onboarding_service_affluences">Affluences</string>
     <string name="onboarding_service_mensa">Fresh &amp; Natural</string>
 </resources>

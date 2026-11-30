@@ -190,13 +190,13 @@ internal class OnboardingCallbacks(
     val onEsse3PasswordChange: (String) -> Unit = {},
     val onConnectEsse3: () -> Unit = {},
     val onLaunchElearning: () -> Unit = {},
-    val onAffluencesEmailChange: (String) -> Unit = {},
     val onSendAffluences: () -> Unit = {},
     val onVerifyAffluences: () -> Unit = {},
     val onSkipAffluences: () -> Unit = {},
     val onMensaEmailChange: (String) -> Unit = {},
     val onMensaPasswordChange: (String) -> Unit = {},
     val onConnectMensa: () -> Unit = {},
+    val onLoginMensa: (String, String) -> Unit = { _, _ -> },
     val onSkipMensa: () -> Unit = {},
     val onEnableProtection: () -> Unit = {},
     val onSkipProtection: () -> Unit = {},
@@ -213,13 +213,13 @@ private fun OnboardingViewModel.toCallbacks(): OnboardingCallbacks = OnboardingC
     onEsse3PasswordChange = ::setEsse3Password,
     onConnectEsse3 = ::connectEsse3,
     onLaunchElearning = ::launchElearningBrowserLogin,
-    onAffluencesEmailChange = ::setAffluencesEmail,
     onSendAffluences = ::sendAffluencesVerification,
     onVerifyAffluences = ::verifyAffluencesLink,
     onSkipAffluences = ::skipAffluences,
     onMensaEmailChange = ::setMensaEmail,
     onMensaPasswordChange = ::setMensaPassword,
-    onConnectMensa = ::connectMensa,
+    onConnectMensa = { connectMensa() },
+    onLoginMensa = { email, password -> connectMensa(email, password) },
     onSkipMensa = ::skipMensa,
     onEnableProtection = ::enableProtection,
     onSkipProtection = ::skipProtection,
@@ -348,7 +348,6 @@ internal fun OnboardingContent(
                 val bottomActions: @Composable ColumnScope.() -> Unit = {
                     StepBottomActions(
                         step = currentStep,
-                        state = state,
                         onStart = callbacks.onNext,
                         onOpenEsse3Modal = { showEsse3Modal = true },
                         onLaunchElearning = callbacks.onLaunchElearning,
@@ -478,7 +477,6 @@ internal fun OnboardingContent(
                     )
 
                     OnboardingStep.Complete -> CompleteStepPage(
-                        state = state,
                         applySystemBarPadding = applySystemBarPadding,
                         hideInlinePhone = zoomingToApp,
                         onPhonePositioned = { completePhoneCoords = it },
@@ -506,7 +504,6 @@ internal fun OnboardingContent(
         val bounds = zoomStartBounds
         if (zoomingToApp && bounds != null) {
             PhoneZoomToAppOverlay(
-                state = state,
                 phoneBoundsInRoot = bounds,
                 rootSize = zoomRootSize,
                 zoomProgress = zoomProgress.value,
@@ -530,10 +527,9 @@ internal fun OnboardingContent(
 
     if (showAffluencesModal) {
         AffluencesLoginModalSheet(
-            email = state.effectiveAffluencesEmail,
+            email = state.normalizedEmail,
             connectionState = state.affluencesState,
             controller = affluencesSheetController,
-            onEmailChange = callbacks.onAffluencesEmailChange,
             onSendVerification = callbacks.onSendAffluences,
             onVerifyLink = callbacks.onVerifyAffluences,
             onDismiss = { showAffluencesModal = false },
@@ -542,13 +538,10 @@ internal fun OnboardingContent(
 
     if (showMensaModal) {
         MensaLoginModalSheet(
-            email = state.effectiveMensaEmail,
-            password = state.mensaPassword,
+            initialEmail = state.effectiveMensaEmail,
             connectionState = state.mensaState,
             controller = mensaSheetController,
-            onEmailChange = callbacks.onMensaEmailChange,
-            onPasswordChange = callbacks.onMensaPasswordChange,
-            onConnect = callbacks.onConnectMensa,
+            onLogin = callbacks.onLoginMensa,
             onDismiss = { showMensaModal = false },
         )
     }

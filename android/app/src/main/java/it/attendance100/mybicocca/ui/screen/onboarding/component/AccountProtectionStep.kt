@@ -193,7 +193,7 @@ private fun ScaledUnlockPreview(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 20.dp, vertical = 18.dp),
+            .padding(vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
         val scale = minOf(maxWidth / baseWidth, maxHeight / baseHeight).coerceIn(0.65f, 1.95f)
@@ -331,7 +331,6 @@ private fun TimeoutLockPhonePreview(
 
     LaunchedEffect(selectedMinutes) {
         val sweepDuration = when (selectedMinutes) {
-            0 -> 320
             1 -> 900
             5 -> 1250
             else -> 1600
@@ -342,8 +341,10 @@ private fun TimeoutLockPhonePreview(
             lockAlpha.snapTo(0f)
 
             delay(650)
-            timerAlpha.animateTo(1f, tween(240, easing = FastOutSlowInEasing))
-            countdownSweep.animateTo(360f, tween(sweepDuration, easing = LinearEasing))
+            if (selectedMinutes > 0) {
+                timerAlpha.animateTo(1f, tween(240, easing = FastOutSlowInEasing))
+                countdownSweep.animateTo(360f, tween(sweepDuration, easing = LinearEasing))
+            }
             lockAlpha.animateTo(1f, tween(340, easing = FastOutSlowInEasing))
             timerAlpha.snapTo(0f)
 
@@ -622,7 +623,7 @@ internal fun OnboardingMiniPhoneFrame(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 20.dp, vertical = 18.dp),
+            .padding(vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
         val containerAspect = if (maxHeight.value > 0f) maxWidth / maxHeight else OnboardingMiniPhoneAspect

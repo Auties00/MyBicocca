@@ -49,7 +49,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -73,7 +72,6 @@ import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 private val ActionBarHeight = 56.dp
 private val ActionPillRadius = 28.dp
 private val ActionConnectedRadius = 8.dp
-internal val HeroCardShape = RoundedCornerShape(32.dp)
 
 // Always occupies fixed height across all steps so Welcome -> ESSE3 transitions never resize.
 @Composable
@@ -230,17 +228,11 @@ internal fun OnboardingHeroCard(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    Surface(
-        shape = HeroCardShape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    Box(
         modifier = modifier,
-    ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-            content = content,
-        )
-    }
+        contentAlignment = Alignment.Center,
+        content = content,
+    )
 }
 
 @Composable
@@ -464,9 +456,9 @@ internal fun OnboardingSegmentedActionRow(
                     Icon(
                         imageVector = primaryLeadingIcon,
                         contentDescription = null,
-                        modifier = Modifier.size(if (hasSecondary) 18.dp else 20.dp),
+                        modifier = Modifier.size(if (hasSecondary) 17.dp else 20.dp),
                     )
-                    Spacer(Modifier.width(if (hasSecondary) 6.dp else 8.dp))
+                    Spacer(Modifier.width(if (hasSecondary) 5.dp else 8.dp))
                 }
                 if (hasSecondary) {
                     BasicText(
@@ -479,7 +471,7 @@ internal fun OnboardingSegmentedActionRow(
                             fontWeight = FontWeight.SemiBold,
                         ),
                         autoSize = TextAutoSize.StepBased(
-                            minFontSize = 11.5.sp,
+                            minFontSize = 10.5.sp,
                             maxFontSize = 14.sp,
                             stepSize = 0.5.sp,
                         ),

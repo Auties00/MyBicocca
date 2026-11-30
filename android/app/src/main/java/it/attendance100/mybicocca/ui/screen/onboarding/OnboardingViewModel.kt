@@ -65,10 +65,6 @@ class OnboardingViewModel @Inject constructor(
         _uiState.update { it.copy(esse3Password = value) }
     }
 
-    fun setAffluencesEmail(value: String) {
-        _uiState.update { it.copy(affluencesEmailInput = value) }
-    }
-
     fun setMensaEmail(value: String) {
         _uiState.update { it.copy(mensaEmailInput = value) }
     }
@@ -155,14 +151,22 @@ class OnboardingViewModel @Inject constructor(
         }
     }
 
-    fun connectMensa() {
+    fun connectMensa(
+        email: String = _uiState.value.effectiveMensaEmail,
+        password: String = _uiState.value.mensaPassword,
+    ) {
         val state = _uiState.value
         if (state.mensaState == ServiceConnectionState.Loading ||
-            state.effectiveMensaEmail.isBlank() ||
-            state.mensaPassword.isBlank()
+            email.isBlank() ||
+            password.isBlank()
         ) return
         viewModelScope.launch {
-            _uiState.update { it.copy(mensaState = ServiceConnectionState.Loading) }
+            _uiState.update {
+                it.copy(
+                    mensaEmailInput = email,
+                    mensaState = ServiceConnectionState.Loading,
+                )
+            }
             delay(UI_CONNECT_PREVIEW_DELAY_MS)
             _uiState.update { current ->
                 val connected = current.copy(

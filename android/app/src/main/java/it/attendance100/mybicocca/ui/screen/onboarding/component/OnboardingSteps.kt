@@ -368,7 +368,6 @@ private fun ExpandableOptionalServiceCard(
 @Composable
 internal fun StepBottomActions(
     step: OnboardingStep,
-    state: OnboardingUiState,
     onStart: () -> Unit,
     onOpenEsse3Modal: () -> Unit,
     onLaunchElearning: () -> Unit,
@@ -398,13 +397,8 @@ internal fun StepBottomActions(
         }
 
         OnboardingStep.Elearning -> {
-            val awaiting = state.elearningState == ServiceConnectionState.AwaitingAction
             OnboardingSegmentedActionRow(
-                primaryText = if (awaiting) {
-                    stringResource(R.string.onboarding_elearning_reopen)
-                } else {
-                    stringResource(R.string.onboarding_elearning_cta)
-                },
+                primaryText = stringResource(R.string.onboarding_elearning_cta),
                 primaryLeadingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
                 primaryTestTag = OnboardingTestTags.ELEARNING_LOGIN,
                 onPrimaryClick = onLaunchElearning,
@@ -414,6 +408,7 @@ internal fun StepBottomActions(
         OnboardingStep.Affluences -> {
             OnboardingSegmentedActionRow(
                 primaryText = stringResource(R.string.onboarding_affluences_open_cta),
+                primaryLeadingIcon = Icons.Outlined.LocalLibrary,
                 primaryTestTag = OnboardingTestTags.AFFLUENCES_OPEN_MODAL,
                 onPrimaryClick = onOpenAffluencesModal,
                 secondaryText = stringResource(R.string.onboarding_maybe_later),
@@ -425,6 +420,7 @@ internal fun StepBottomActions(
         OnboardingStep.Mensa -> {
             OnboardingSegmentedActionRow(
                 primaryText = stringResource(R.string.onboarding_mensa_open_cta),
+                primaryLeadingIcon = Icons.Outlined.Restaurant,
                 primaryTestTag = OnboardingTestTags.MENSA_OPEN_MODAL,
                 onPrimaryClick = onOpenMensaModal,
                 secondaryText = stringResource(R.string.onboarding_maybe_later),

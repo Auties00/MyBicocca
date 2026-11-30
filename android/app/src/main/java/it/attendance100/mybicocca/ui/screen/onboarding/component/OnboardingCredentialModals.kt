@@ -1,11 +1,7 @@
 package it.attendance100.mybicocca.ui.screen.onboarding.component
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -18,39 +14,35 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AlternateEmail
-import androidx.compose.material.icons.outlined.LocalLibrary
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.MarkEmailRead
-import androidx.compose.material.icons.outlined.MarkEmailUnread
-import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.School
-import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -70,6 +62,10 @@ import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingUiState
 import it.attendance100.mybicocca.ui.screen.onboarding.ServiceConnectionState
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.LoginPage as LibraryLoginPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.LibraryLoginPhase
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaLoginPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaSignUpRoute
 
 private val ModalFieldShape = RoundedCornerShape(16.dp)
 
@@ -182,31 +178,26 @@ internal fun Esse3LoginModalSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun AffluencesLoginModalSheet(
     email: String,
     connectionState: ServiceConnectionState,
     controller: ModalSheetController,
-    onEmailChange: (String) -> Unit,
     onSendVerification: () -> Unit,
     onVerifyLink: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val scheme = MaterialTheme.colorScheme
-    val haptic = rememberHapticManager()
-    val keyboard = LocalSoftwareKeyboardController.current
     val loading = connectionState == ServiceConnectionState.Loading
-    val awaiting = connectionState == ServiceConnectionState.AwaitingAction
-    val showDefaultSuffix = '@' !in email
+    var linkSent by rememberSaveable { mutableStateOf(connectionState == ServiceConnectionState.AwaitingAction) }
+    LaunchedEffect(connectionState) {
+        if (connectionState == ServiceConnectionState.AwaitingAction) linkSent = true
+    }
 
-    val infinite = rememberInfiniteTransition(label = "affluences_modal_pulse")
-    val iconPulse by infinite.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.09f,
-        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "affluences_modal_scale",
-    )
+    val phase = when (connectionState) {
+        ServiceConnectionState.Loading -> if (linkSent) LibraryLoginPhase.Verifying else LibraryLoginPhase.Sending
+        ServiceConnectionState.AwaitingAction -> LibraryLoginPhase.AwaitingClick
+        else -> LibraryLoginPhase.EnterEmail
+    }
 
     PredictiveModalBottomSheet(
         onDismiss = onDismiss,
@@ -214,149 +205,21 @@ internal fun AffluencesLoginModalSheet(
         gesturesEnabled = !loading,
         confirmDismiss = { !loading },
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .imePadding()
-                .padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .imePadding(),
         ) {
-            CredentialModalHeader(
-                icon = Icons.Outlined.LocalLibrary,
-                iconShape = MaterialShapes.SoftBurst.toShape(),
-                title = stringResource(R.string.onboarding_affluences_modal_title),
-                subtitle = stringResource(R.string.onboarding_affluences_modal_subtitle),
+            LibraryLoginPage(
+                email = email,
+                phase = phase,
+                feedback = null,
+                onSendEmail = onSendVerification,
+                onResendEmail = onSendVerification,
+                onVerify = onVerifyLink,
+                onFeedbackDismiss = {},
             )
-
-            AnimatedContent(
-                targetState = awaiting,
-                transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },
-                label = "affluences_modal_body",
-                modifier = Modifier.fillMaxWidth(),
-            ) { isAwaiting ->
-                if (isAwaiting) {
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = scheme.primaryContainer.copy(alpha = 0.55f),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(18.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .scale(iconPulse)
-                                    .size(46.dp)
-                                    .clip(MaterialShapes.Cookie9Sided.toShape())
-                                    .background(scheme.primary),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.MarkEmailUnread,
-                                    contentDescription = null,
-                                    tint = scheme.onPrimary,
-                                    modifier = Modifier.size(22.dp),
-                                )
-                            }
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(3.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.onboarding_affluences_modal_sent_title),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = scheme.onSurface,
-                                )
-                                Text(
-                                    text = stringResource(
-                                        R.string.onboarding_affluences_card_sent_body,
-                                        OnboardingUiState.normalizeEmail(email),
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = scheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    OutlinedTextField(
-                        value = email,
-                        onValueChange = onEmailChange,
-                        enabled = !loading,
-                        singleLine = true,
-                        shape = ModalFieldShape,
-                        label = { Text(stringResource(R.string.onboarding_esse3_email_label)) },
-                        placeholder = { Text(stringResource(R.string.onboarding_esse3_email_placeholder)) },
-                        leadingIcon = { Icon(Icons.Outlined.AlternateEmail, contentDescription = null) },
-                        suffix = if (showDefaultSuffix) {
-                            {
-                                Text(
-                                    text = "@${OnboardingUiState.CAMPUS_DOMAIN}",
-                                    color = scheme.onSurfaceVariant,
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Email,
-                            imeAction = ImeAction.Done,
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onDone = {
-                                if (email.isNotBlank()) {
-                                    keyboard?.hide()
-                                    onSendVerification()
-                                }
-                            },
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                OnboardingPrimaryButton(
-                    text = if (awaiting) {
-                        stringResource(R.string.onboarding_affluences_verify_cta)
-                    } else {
-                        stringResource(R.string.onboarding_affluences_send_cta)
-                    },
-                    leadingIcon = if (awaiting) Icons.Outlined.TaskAlt else Icons.Outlined.MarkEmailRead,
-                    enabled = awaiting || email.isNotBlank(),
-                    loading = loading,
-                    onClick = {
-                        keyboard?.hide()
-                        if (awaiting) onVerifyLink() else onSendVerification()
-                    },
-                    modifier = Modifier.testTag(OnboardingTestTags.AFFLUENCES_SEND),
-                )
-
-                if (awaiting) {
-                    TextButton(
-                        onClick = {
-                            haptic.tap()
-                            onSendVerification()
-                        },
-                        enabled = !loading,
-                        modifier = Modifier.heightIn(min = 42.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.onboarding_affluences_resend),
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
-                }
-            }
         }
     }
 }
@@ -364,17 +227,17 @@ internal fun AffluencesLoginModalSheet(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun MensaLoginModalSheet(
-    email: String,
-    password: String,
+    initialEmail: String,
     connectionState: ServiceConnectionState,
     controller: ModalSheetController,
-    onEmailChange: (String) -> Unit,
-    onPasswordChange: (String) -> Unit,
-    onConnect: () -> Unit,
+    onLogin: (email: String, password: String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val keyboard = LocalSoftwareKeyboardController.current
+    val scheme = MaterialTheme.colorScheme
+    val haptic = rememberHapticManager()
     val loading = connectionState == ServiceConnectionState.Loading
+    var showSignUp by rememberSaveable { mutableStateOf(false) }
+    var prefillEmail by rememberSaveable(initialEmail) { mutableStateOf(initialEmail) }
 
     PredictiveModalBottomSheet(
         onDismiss = onDismiss,
@@ -382,67 +245,88 @@ internal fun MensaLoginModalSheet(
         gesturesEnabled = !loading,
         confirmDismiss = { !loading },
     ) {
+        BackHandler(enabled = showSignUp && !loading) {
+            showSignUp = false
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .imePadding()
-                .padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .imePadding(),
         ) {
-            CredentialModalHeader(
-                icon = Icons.Outlined.Restaurant,
-                iconShape = MaterialShapes.Sunny.toShape(),
-                title = stringResource(R.string.onboarding_mensa_modal_title),
-                subtitle = stringResource(R.string.onboarding_mensa_modal_subtitle),
-            )
-
-            OutlinedTextField(
-                value = email,
-                onValueChange = onEmailChange,
-                enabled = !loading,
-                singleLine = true,
-                shape = ModalFieldShape,
-                label = { Text(stringResource(R.string.onboarding_mensa_email_label)) },
-                leadingIcon = { Icon(Icons.Outlined.AlternateEmail, contentDescription = null) },
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Email,
-                    imeAction = ImeAction.Next,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            PasswordTextField(
-                value = password,
-                onValueChange = onPasswordChange,
-                enabled = !loading,
-                shape = ModalFieldShape,
-                labelRes = R.string.onboarding_mensa_password_label,
-                leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
-                imeAction = ImeAction.Done,
-                onImeAction = {
-                    if (email.isNotBlank() && password.isNotBlank()) {
-                        keyboard?.hide()
-                        onConnect()
-                    }
-                },
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag(OnboardingTestTags.MENSA_PASSWORD),
-            )
+                    .padding(
+                        start = if (showSignUp) 10.dp else 24.dp,
+                        end = 24.dp,
+                        top = 4.dp,
+                        bottom = 12.dp,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (showSignUp) {
+                    IconButton(
+                        onClick = {
+                            haptic.tap()
+                            showSignUp = false
+                        },
+                        enabled = !loading,
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                            contentDescription = stringResource(R.string.onboarding_back),
+                            tint = scheme.onSurface,
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (showSignUp) {
+                            stringResource(R.string.mensa_login_new_account)
+                        } else {
+                            stringResource(R.string.mensa_login_title)
+                        },
+                        style = MaterialTheme.typography.titleLargeEmphasized,
+                        fontWeight = FontWeight.Bold,
+                        color = scheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.mensa_register_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                    )
+                }
+            }
 
-            Spacer(Modifier.height(4.dp))
-
-            OnboardingPrimaryButton(
-                text = stringResource(R.string.onboarding_mensa_cta),
-                enabled = email.isNotBlank() && password.isNotBlank(),
-                loading = loading,
-                onClick = {
-                    keyboard?.hide()
-                    onConnect()
-                },
-                modifier = Modifier.testTag(OnboardingTestTags.MENSA_CONNECT),
-            )
+            AnimatedContent(
+                targetState = showSignUp,
+                transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },
+                label = "mensa_modal_mode",
+            ) { signingUp ->
+                if (signingUp) {
+                    MensaSignUpRoute(
+                        onActivated = { account ->
+                            if (account != null) {
+                                prefillEmail = account.email
+                                showSignUp = false
+                                onLogin(account.email, account.password)
+                            } else {
+                                showSignUp = false
+                            }
+                        },
+                    )
+                } else {
+                    MensaLoginPage(
+                        submitting = loading,
+                        onLogin = onLogin,
+                        onCreateAccount = { showSignUp = true },
+                        initialEmail = prefillEmail,
+                    )
+                }
+            }
         }
     }
 }
