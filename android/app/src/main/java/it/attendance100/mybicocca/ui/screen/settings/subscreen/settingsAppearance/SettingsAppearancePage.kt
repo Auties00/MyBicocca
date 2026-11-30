@@ -185,20 +185,20 @@ fun SettingsAppearancePage(
                 options = THEME_MODES,
                 selected = themeMode,
                 onSelected = { mode ->
-                    if (reveal?.acceptChange() == false) return@SegmentedSwitch
                     val newDark = when (mode) {
                         ThemeMode.System -> systemDark
                         ThemeMode.Light -> false
                         ThemeMode.Dark -> true
                     }
                     if (reveal != null && newDark != dark) {
+                        if (!reveal.acceptChange()) return@SegmentedSwitch
                         val segment = switchBounds.width / THEME_MODES.size
                         val origin = Offset(
                             switchBounds.left + segment * (THEME_MODES.indexOf(mode) + 0.5f),
                             switchBounds.center.y,
                         )
                         reveal.reveal(sheetView, origin) { viewModel.setThemeMode(mode) }
-                    } else {
+                    } else if (mode != themeMode) {
                         viewModel.setThemeMode(mode)
                     }
                 },
@@ -243,7 +243,7 @@ private fun PaletteCell(
                 indication = if (feedbackEnabled) ripple() else null,
                 role = Role.RadioButton,
                 onClick = {
-                    // Checked against the clock, not eedbackEnabled: that only follows after a recomposition,
+                    // Checked against the clock, not `feedbackEnabled`: that only follows after a recomposition,
                     // which lags behind a change while the app is redrawing in the new theme.
                     if (!throttledNow()) haptic.tap()
                     onClick(center)

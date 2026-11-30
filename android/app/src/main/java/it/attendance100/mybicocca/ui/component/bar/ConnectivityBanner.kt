@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
+import it.attendance100.mybicocca.ui.theme.LocalThemeReveal
 import kotlinx.coroutines.delay
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -122,12 +123,13 @@ fun ConnectivityBannerHost(
     val bandHeightPx = (progress * expandedHeightPx).roundToInt().coerceAtLeast(0)
 
     val view = LocalView.current
-    val dark = LocalDarkTheme.current
+    val reveal = LocalThemeReveal.current
+    val statusBarDark = reveal?.effectiveStatusBarDark(LocalDarkTheme.current) ?: LocalDarkTheme.current
     val coversStatusBar = statusBarPx > 0 && bandHeightPx >= statusBarPx / 2
-    LaunchedEffect(coversStatusBar, dark) {
+    LaunchedEffect(coversStatusBar, statusBarDark) {
         val window = view.context.findActivity()?.window ?: return@LaunchedEffect
         WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars =
-            if (coversStatusBar) false else !dark
+            if (coversStatusBar) false else !statusBarDark
     }
 
     Column(modifier.fillMaxSize()) {

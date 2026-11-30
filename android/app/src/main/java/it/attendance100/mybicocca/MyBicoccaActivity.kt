@@ -20,14 +20,11 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.platform.LocalView
 import androidx.core.animation.doOnEnd
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.splashscreen.SplashScreenViewProvider
-import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
@@ -178,13 +175,6 @@ class MyBicoccaActivity : AppCompatActivity() {
                 ThemeMode.Light -> false
                 ThemeMode.Dark -> true
             }
-            val view = LocalView.current
-            LaunchedEffect(dark) {
-                WindowCompat.getInsetsController(window, view).apply {
-                    isAppearanceLightStatusBars = !dark
-                    isAppearanceLightNavigationBars = !dark
-                }
-            }
 
             val windowSizeClass = calculateWindowSizeClass(this)
             val deviceType = getDeviceType(windowSizeClass.widthSizeClass)
@@ -195,7 +185,11 @@ class MyBicoccaActivity : AppCompatActivity() {
                     LocalAppTheme provides appTheme,
                     LocalDarkTheme provides dark,
                 ) {
-                    ThemeRevealHost(activity = this@MyBicoccaActivity, themeKey = dark to appTheme) {
+                    ThemeRevealHost(
+                        activity = this@MyBicoccaActivity,
+                        dark = dark,
+                        themeKey = dark to appTheme,
+                    ) {
                         CompositionLocalProvider(LocalPipController provides pipController) {
                             ProvideHapticManager(enabled = hapticEnabled) {
                                 AppRoot()

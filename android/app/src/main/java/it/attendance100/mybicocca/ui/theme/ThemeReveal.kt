@@ -5,20 +5,18 @@ import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
+import android.graphics.Path
 import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.view.Choreographer
 import android.view.PixelCopy
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import android.view.animation.PathInterpolator
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
@@ -36,6 +34,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
@@ -78,6 +79,21 @@ class ThemeRevealController internal constructor(
     private var job: Job? = null
     private var appliedVersion = 0
     private var appliedWaiter: (() -> Unit)? = null
+
+    internal var currentDark: Boolean = false
+
+    /**
+     * Holds the pre-transition dark flag for the status / navigation bars while the reveal circle
+     * hasn't reached them yet, so their icon contrast flips as the wave sweeps across each bar
+     * rather than jumping ahead at progress 0.
+     */
+    internal var statusBarDarkOverride by mutableStateOf<Boolean?>(null)
+        private set
+    internal var navBarDarkOverride by mutableStateOf<Boolean?>(null)
+        private set
+
+    /** The dark-theme flag the status bar should reflect right now (frozen during a reveal until the wave hits it). */
+    fun effectiveStatusBarDark(dark: Boolean): Boolean = statusBarDarkOverride ?: dark
 
     internal fun notifyThemeComposed() {
         appliedVersion++
@@ -161,8 +177,9 @@ class ThemeRevealController internal constructor(
         // Taken now only when [prepare] didn't run (or went stale); otherwise already in flight/done.
         val pendingShots = ready?.shots ?: captureAsync(sourceView)
 
-        job?.cancel()
-        job = scope.launch {
+        val previousJob = job
+        var thisJob: Job? = null
+        thisJob = scope.launch {
             val windows = windowsOf(sourceView)
             val sourceLoc = IntArray(2).also { sourceView.rootView.getLocationOnScreen(it) }
             val screenX = origin.x + sourceLoc[0]
@@ -185,16 +202,44 @@ class ThemeRevealController internal constructor(
                     overlays += view
                 }
 
+                // Freeze system-bar icon contrast at the old theme until the wave crosses each bar.
+                statusBarDarkOverride = statusBarDarkOverride ?: currentDark
+                navBarDarkOverride = navBarDarkOverride ?: currentDark
+
+                val activityDecor = activityWindow.decorView
+                val activityLoc = IntArray(2).also { activityDecor.getLocationOnScreen(it) }
+                val actOriginX = screenX - activityLoc[0]
+                val actOriginY = screenY - activityLoc[1]
+                val actW = activityDecor.width.toFloat()
+                val actH = activityDecor.height.toFloat()
+                val activityMaxRadius = maxOf(
+                    hypot(actOriginX, actOriginY),
+                    hypot(actW - actOriginX, actOriginY),
+                    hypot(actOriginX, actH - actOriginY),
+                    hypot(actW - actOriginX, actH - actOriginY),
+                )
+                val insets = ViewCompat.getRootWindowInsets(activityDecor)
+                val statusBarMidY = (insets?.getInsets(WindowInsetsCompat.Type.statusBars())?.top ?: 0) * 0.5f
+                val navBarMidY = actH - (insets?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0) * 0.5f
+                val statusBarTrigger = hypot(actW * 0.5f - actOriginX, actOriginY - statusBarMidY)
+                val navBarTrigger = hypot(actW * 0.5f - actOriginX, navBarMidY - actOriginY)
+
                 // The old frame is a view in the same tree as the content, so it is drawn in the same
                 // traversal as (or before) any recomposed content: the theme change is async (store
                 // write, then recomposition), so it can't reach the screen ahead of this view.
 
                 val versionBefore = appliedVersion
                 apply()
-                withTimeoutOrNull(THEME_APPLY_TIMEOUT_MILLIS) {
-                    suspendCancellableCoroutine { cont ->
-                        appliedWaiter = { if (appliedVersion != versionBefore && cont.isActive) cont.resume(Unit) }
-                        cont.invokeOnCancellation { appliedWaiter = null }
+                if (appliedVersion == versionBefore) {
+                    withTimeoutOrNull(THEME_APPLY_TIMEOUT_MILLIS) {
+                        suspendCancellableCoroutine { cont ->
+                            if (appliedVersion != versionBefore) {
+                                cont.resume(Unit)
+                                return@suspendCancellableCoroutine
+                            }
+                            appliedWaiter = { if (appliedVersion != versionBefore && cont.isActive) cont.resume(Unit) }
+                            cont.invokeOnCancellation { appliedWaiter = null }
+                        }
                     }
                 }
                 appliedWaiter = null
@@ -204,7 +249,17 @@ class ThemeRevealController internal constructor(
                     val a = ValueAnimator.ofFloat(0f, 1f).apply {
                         duration = REVEAL_MILLIS
                         interpolator = PathInterpolator(0.05f, 0.7f, 0.1f, 1f)
-                        addUpdateListener { anim -> overlays.forEach { it.progress = anim.animatedValue as Float } }
+                        addUpdateListener { anim ->
+                            val p = anim.animatedValue as Float
+                            overlays.forEach { it.progress = p }
+                            val radius = activityMaxRadius * p
+                            if (statusBarDarkOverride != null && radius >= statusBarTrigger) {
+                                statusBarDarkOverride = null
+                            }
+                            if (navBarDarkOverride != null && radius >= navBarTrigger) {
+                                navBarDarkOverride = null
+                            }
+                        }
                         addListener(object : android.animation.AnimatorListenerAdapter() {
                             override fun onAnimationEnd(animation: android.animation.Animator) {
                                 if (cont.isActive) cont.resume(Unit)
@@ -219,14 +274,14 @@ class ThemeRevealController internal constructor(
                 animator?.removeAllListeners()
                 animator?.cancel()
                 overlays.forEach { v -> (v.parent as? ViewGroup)?.removeView(v); v.release() }
+                if (job === thisJob) {
+                    statusBarDarkOverride = null
+                    navBarDarkOverride = null
+                }
             }
         }
-    }
-
-    private suspend fun awaitFrames(count: Int) = repeat(count) {
-        suspendCancellableCoroutine { cont ->
-            Choreographer.getInstance().postFrameCallback { if (cont.isActive) cont.resume(Unit) }
-        }
+        job = thisJob
+        previousJob?.cancel()
     }
 
     private fun dialogWindowOf(view: View): Window? {
@@ -257,17 +312,17 @@ class ThemeRevealController internal constructor(
     }
 }
 
-/** Draws the frozen old frame, minus a circle that grows with [progress]. */
+/** Draws the frozen old frame, clipped out by a circle that grows with [progress]. */
+@RequiresApi(Build.VERSION_CODES.O)
 private class RevealView(
     context: Context,
     private var bitmap: Bitmap?,
     private val originX: Float,
     private val originY: Float,
 ) : View(context) {
-    private val clearPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
-    }
+    private val cutoutPath = Path()
     private val dst = Rect()
+    private var maxRadius = 0f
 
     var progress: Float = 0f
         set(value) {
@@ -283,19 +338,30 @@ private class RevealView(
 
     override fun onTouchEvent(event: android.view.MotionEvent?) = false
 
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        dst.set(0, 0, w, h)
+        maxRadius = maxOf(
+            hypot(originX, originY),
+            hypot(w - originX, originY),
+            hypot(originX, h - originY),
+            hypot(w - originX, h - originY),
+        )
+    }
+
     override fun onDraw(canvas: Canvas) {
         val bmp = bitmap ?: return
-        val maxRadius = maxOf(
-            hypot(originX, originY),
-            hypot(width - originX, originY),
-            hypot(originX, height - originY),
-            hypot(width - originX, height - originY),
-        )
-        val save = canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
-        dst.set(0, 0, width, height)
-        canvas.drawBitmap(bmp, null, dst, null)
-        canvas.drawCircle(originX, originY, maxRadius * progress, clearPaint)
-        canvas.restoreToCount(save)
+        val radius = maxRadius * progress
+        if (radius > 0f) {
+            cutoutPath.rewind()
+            cutoutPath.addCircle(originX, originY, radius, Path.Direction.CW)
+            canvas.save()
+            canvas.clipOutPath(cutoutPath)
+            canvas.drawBitmap(bmp, null, dst, null)
+            canvas.restore()
+        } else {
+            canvas.drawBitmap(bmp, null, dst, null)
+        }
     }
 
     fun release() {
@@ -307,22 +373,42 @@ private class RevealView(
 val LocalThemeReveal = staticCompositionLocalOf<ThemeRevealController?> { null }
 
 /**
- * Installs the [ThemeRevealController] for [content]. [themeKey] must change whenever the
- * *resolved* theme (dark flag or palette) does, so the controller knows the new theme has
- * reached composition.
+ * Installs the [ThemeRevealController] for [content] and keeps the activity's system bar icon
+ * contrast in sync with [dark] (deferred during an active reveal until the circle reaches each
+ * bar). [themeKey] must change whenever the *resolved* theme (dark flag or palette) does, so the
+ * controller knows the new theme has reached composition.
  */
 @Composable
 fun ThemeRevealHost(
     activity: Activity,
+    dark: Boolean,
     themeKey: Any,
     content: @Composable () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val controller = remember(activity) { ThemeRevealController(activity.window, scope) }
+    controller.currentDark = dark
 
     LaunchedEffect(themeKey) { controller.notifyThemeComposed() }
+    SystemBarAppearanceSync(activity.window, controller, dark)
 
     CompositionLocalProvider(LocalThemeReveal provides controller, content = content)
+}
+
+@Composable
+private fun SystemBarAppearanceSync(
+    window: Window,
+    controller: ThemeRevealController,
+    dark: Boolean,
+) {
+    val statusBarDark = controller.statusBarDarkOverride ?: dark
+    val navBarDark = controller.navBarDarkOverride ?: dark
+    LaunchedEffect(statusBarDark) {
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = !statusBarDark
+    }
+    LaunchedEffect(navBarDark) {
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = !navBarDark
+    }
 }
 
 /**
