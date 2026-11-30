@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -29,12 +28,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Login
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,13 +42,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -63,7 +55,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -71,6 +62,8 @@ import androidx.compose.ui.unit.lerp as lerpDp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import it.attendance100.mybicocca.R
+import it.attendance100.mybicocca.core.os.DeviceType
+import it.attendance100.mybicocca.core.os.LocalDeviceType
 import it.attendance100.mybicocca.core.os.currentLocale
 import it.attendance100.mybicocca.ui.component.brand.MyBicoccaWordmark
 import it.attendance100.mybicocca.ui.navigation.route.ShellTab
@@ -88,9 +81,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val VirtualPhoneWidth = 390.dp
-private val VirtualPhoneMinHeight = 640.dp
-private val HourRowHeight = 56.dp
+private val HourRowHeight = 52.dp
 private val TimelineTopInset = 8.dp
 private val HourGutterWidth = 38.dp
 private const val TimelineFirstHour = 8
@@ -165,17 +156,19 @@ internal fun CompleteStepPage(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val deviceType = LocalDeviceType.current
 
     OnboardingUnifiedStepLayout(
         applySystemBarPadding = applySystemBarPadding,
         hero = {
-            OnboardingMiniPhoneFrame(
-                aspectRatio = DefaultClipAspectRatio,
-                phoneModifier = Modifier
+            OnboardingDeviceFrame(
+                deviceType = deviceType,
+                frameModifier = Modifier
                     .onGloballyPositioned(onPhonePositioned)
                     .alpha(if (hideInlinePhone) 0f else 1f),
             ) {
                 CompleteSkeletonHomeScreen(
+                    deviceType = deviceType,
                     animateCycle = true,
                     onActiveDayChanged = onPreviewDayChanged,
                 )
@@ -220,6 +213,8 @@ internal fun PhoneZoomToAppOverlay(
 ) {
     val scheme = MaterialTheme.colorScheme
     val density = LocalDensity.current
+    val deviceType = LocalDeviceType.current
+    val spec = onboardingDeviceSpec(deviceType)
 
     if (phoneBoundsInRoot.width <= 0f || phoneBoundsInRoot.height <= 0f ||
         rootSize.width <= 0 || rootSize.height <= 0
@@ -233,9 +228,9 @@ internal fun PhoneZoomToAppOverlay(
     val curWidthDp = with(density) { lerp(phoneBoundsInRoot.width, rootSize.width.toFloat(), p).toDp() }
     val curHeightDp = with(density) { lerp(phoneBoundsInRoot.height, rootSize.height.toFloat(), p).toDp() }
 
-    val outerRadius = lerpDp(30.dp, 0.dp, p)
-    val innerRadius = lerpDp(25.dp, 0.dp, p)
-    val bezelPadding = lerpDp(5.dp, 0.dp, p)
+    val outerRadius = lerpDp(spec.outerCornerRadius, 0.dp, p)
+    val innerRadius = lerpDp(spec.innerCornerRadius, 0.dp, p)
+    val bezelPadding = lerpDp(spec.bezelPadding, 0.dp, p)
     val shadowElevation = lerpDp(14.dp, 0.dp, p)
     val borderAlpha = (1f - p * 1.6f).coerceIn(0f, 1f)
 
@@ -269,6 +264,7 @@ internal fun PhoneZoomToAppOverlay(
             ) {
                 Box(modifier = Modifier.fillMaxSize().alpha(contentAlpha)) {
                     CompleteSkeletonHomeScreen(
+                        deviceType = deviceType,
                         animateCycle = false,
                         fixedDayIndex = previewDayIndex,
                     )
@@ -295,13 +291,14 @@ internal fun PhoneZoomToAppOverlay(
 
 @Composable
 private fun CompleteSkeletonHomeScreen(
+    deviceType: DeviceType,
     animateCycle: Boolean,
     fixedDayIndex: Int = 0,
     onActiveDayChanged: (Int) -> Unit = {},
 ) {
-    val scheme = MaterialTheme.colorScheme
     val dark = LocalDarkTheme.current
     val palette = if (dark) DarkEventPalette else LightEventPalette
+    val wide = deviceType != DeviceType.Phone
 
     var activeDayIndex by remember(fixedDayIndex, animateCycle) {
         mutableIntStateOf(if (animateCycle) 0 else fixedDayIndex.coerceIn(0, PreviewDaySchedules.lastIndex))
@@ -396,110 +393,152 @@ private fun CompleteSkeletonHomeScreen(
         }
     }
 
-    // Laid out at native 390dp phone dimensions and scaled cleanly so every bar, gutter and card matches the real app.
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(scheme.surface)
-            .clipToBounds(),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        val scale = (maxWidth / VirtualPhoneWidth).coerceAtLeast(0.1f)
-        val virtualHeight = (maxHeight / scale).coerceAtLeast(VirtualPhoneMinHeight)
+    val currentEvents = PreviewDaySchedules[activeDayIndex]
+    val hydrateValues = cardHydrates.map { it.value }
 
-        Column(
-            modifier = Modifier
-                .requiredSize(VirtualPhoneWidth, virtualHeight)
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                    transformOrigin = TransformOrigin(0.5f, 0f)
-                }
-                .background(scheme.surface),
+    VirtualDeviceViewport(deviceType = deviceType) {
+        PreviewAppShell(
+            deviceType = deviceType,
+            selectedTab = ShellTab.Calendar,
         ) {
-            Spacer(Modifier.height(14.dp))
-            RealScaleTopBar(dark = dark)
-            Spacer(Modifier.height(16.dp))
-            RealScaleSegmentedControl(
-                dark = dark,
-                shimmerProgress = shimmerSweep.value,
-            )
-            Spacer(Modifier.height(16.dp))
-            RealScaleDayStrip(
-                dark = dark,
-                highlightPosition = highlightDay.value,
-                shimmerProgress = shimmerSweep.value,
-            )
-            Spacer(Modifier.height(12.dp))
-            RealScaleTimeline(
-                events = PreviewDaySchedules[activeDayIndex],
-                palette = palette,
-                dark = dark,
-                hydrates = cardHydrates.map { it.value },
-                nowProgress = nowLineProgress.value,
-                shimmerProgress = shimmerSweep.value,
-                slideFraction = timelineSlide.value,
-                contentAlpha = timelineAlpha.value,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            )
-            RealScaleBottomBar(dark = dark)
+            if (wide) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = 14.dp, end = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1.15f)
+                            .fillMaxHeight(),
+                    ) {
+                        RealScaleSegmentedControl(
+                            dark = dark,
+                            shimmerProgress = shimmerSweep.value,
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        RealScaleDayStrip(
+                            dark = dark,
+                            highlightPosition = highlightDay.value,
+                            shimmerProgress = shimmerSweep.value,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        RealScaleTimeline(
+                            events = currentEvents,
+                            palette = palette,
+                            dark = dark,
+                            hydrates = hydrateValues,
+                            nowProgress = nowLineProgress.value,
+                            shimmerProgress = shimmerSweep.value,
+                            slideFraction = timelineSlide.value,
+                            contentAlpha = timelineAlpha.value,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                        )
+                    }
+
+                    CompleteWideAgendaSidebar(
+                        events = currentEvents,
+                        palette = palette,
+                        dark = dark,
+                        hydrates = hydrateValues,
+                        shimmerProgress = shimmerSweep.value,
+                        contentAlpha = timelineAlpha.value,
+                        modifier = Modifier
+                            .weight(0.85f)
+                            .fillMaxHeight()
+                            .padding(bottom = 16.dp),
+                    )
+                }
+            } else {
+                Spacer(Modifier.height(14.dp))
+                RealScaleSegmentedControl(
+                    dark = dark,
+                    shimmerProgress = shimmerSweep.value,
+                )
+                Spacer(Modifier.height(14.dp))
+                RealScaleDayStrip(
+                    dark = dark,
+                    highlightPosition = highlightDay.value,
+                    shimmerProgress = shimmerSweep.value,
+                )
+                Spacer(Modifier.height(10.dp))
+                RealScaleTimeline(
+                    events = currentEvents,
+                    palette = palette,
+                    dark = dark,
+                    hydrates = hydrateValues,
+                    nowProgress = nowLineProgress.value,
+                    shimmerProgress = shimmerSweep.value,
+                    slideFraction = timelineSlide.value,
+                    contentAlpha = timelineAlpha.value,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun RealScaleTopBar(dark: Boolean) {
+private fun CompleteWideAgendaSidebar(
+    events: List<PreviewScheduleEvent>,
+    palette: EventPalette,
+    dark: Boolean,
+    hydrates: List<Float>,
+    shimmerProgress: Float,
+    contentAlpha: Float,
+    modifier: Modifier = Modifier,
+) {
     val scheme = MaterialTheme.colorScheme
-    val brandFill = if (dark) scheme.primaryContainer else scheme.primary
-    val brandContent = if (dark) scheme.onPrimaryContainer else scheme.onPrimary
-
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp)
-            .height(56.dp),
-        shape = RoundedCornerShape(32.dp),
-        color = scheme.surfaceContainerHigh,
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(22.dp))
+            .background(scheme.surfaceContainerLow)
+            .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(
+        PreviewSkeletonBar(0.32f, 8.dp, scheme.primary.copy(alpha = 0.78f))
+        PreviewSkeletonBar(0.62f, 14.dp, scheme.onSurface.copy(alpha = 0.78f))
+        Spacer(Modifier.height(4.dp))
+        Column(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .weight(1f)
+                .graphicsLayer { alpha = contentAlpha },
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(
-                modifier = Modifier.size(40.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Search,
-                    contentDescription = null,
-                    tint = scheme.onSurface,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
-            Box(
-                modifier = Modifier.weight(1f),
-                contentAlignment = Alignment.Center,
-            ) {
-                MyBicoccaWordmark(fontSize = 21.sp)
-            }
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(brandFill),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Person,
-                    contentDescription = null,
-                    tint = brandContent,
-                    modifier = Modifier.size(22.dp),
-                )
+            events.forEachIndexed { idx, event ->
+                val h = hydrates.getOrElse(idx) { 1f }.coerceIn(0f, 1f)
+                val swatch = event.swatch(palette)
+                val dotColor = lerpColor(scheme.outlineVariant, swatch.accent, h)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(scheme.surfaceContainer)
+                        .previewShimmerSheen(shimmerProgress, if (dark) 0.10f else 0.34f)
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(12.dp)
+                            .clip(CircleShape)
+                            .background(dotColor),
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        PreviewSkeletonBar(event.titleFraction, 10.dp, scheme.onSurface.copy(alpha = 0.65f))
+                        PreviewSkeletonBar(event.locationFraction, 7.dp, scheme.onSurfaceVariant.copy(alpha = 0.42f))
+                    }
+                }
             }
         }
     }
@@ -528,7 +567,7 @@ private fun RealScaleSegmentedControl(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp)
-            .height(56.dp)
+            .height(54.dp)
             .clip(RoundedCornerShape(22.dp))
             .background(containerColor)
             .padding(4.dp),
@@ -567,7 +606,7 @@ private fun RealScaleSegmentedControl(
                                 inactiveContentColor.copy(alpha = 0.28f)
                             },
                         )
-                        .shimmerSheen(
+                        .previewShimmerSheen(
                             progress = shimmerProgress,
                             alpha = if (active) 0.22f else if (dark) 0.14f else 0.42f,
                         ),
@@ -597,7 +636,7 @@ private fun RealScaleDayStrip(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 14.dp)
-            .height(60.dp),
+            .height(58.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Spacer(Modifier.width(HourGutterWidth))
@@ -617,7 +656,7 @@ private fun RealScaleDayStrip(
             Box(
                 modifier = Modifier
                     .width(cellDp)
-                    .height(54.dp)
+                    .height(52.dp)
                     .graphicsLayer {
                         translationX = highlightPosition * (cellPx + gapPx)
                     }
@@ -663,7 +702,7 @@ private fun RealScaleDayStrip(
                                 .height(10.dp)
                                 .clip(CircleShape)
                                 .background(numberPillColor)
-                                .shimmerSheen(
+                                .previewShimmerSheen(
                                     progress = shimmerProgress,
                                     alpha = if (selectedFraction > 0.5f) 0.20f else if (dark) 0.12f else 0.35f,
                                 ),
@@ -818,7 +857,7 @@ private fun SkeletonCalendarEventCard(
             }
             .clip(RoundedCornerShape(8.dp))
             .background(containerColor)
-            .shimmerSheen(progress = shimmerProgress, alpha = sheenAlpha),
+            .previewShimmerSheen(progress = shimmerProgress, alpha = sheenAlpha),
     ) {
         if (h > 0.01f) {
             Box(
@@ -832,116 +871,31 @@ private fun SkeletonCalendarEventCard(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 13.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+                .padding(start = 13.dp, end = 12.dp, top = 9.dp, bottom = 9.dp),
         ) {
-            SkeletonBar(
+            PreviewSkeletonBar(
                 widthFraction = 0.28f,
                 height = 7.dp,
                 color = barBaseColor.copy(alpha = lerp(0.50f, 0.44f, h)),
             )
-            Spacer(Modifier.height(7.dp))
-            SkeletonBar(
+            Spacer(Modifier.height(6.dp))
+            PreviewSkeletonBar(
                 widthFraction = titleFraction,
-                height = 11.dp,
+                height = 10.dp,
                 color = barBaseColor.copy(alpha = lerp(0.70f, 0.78f, h)),
             )
-            Spacer(Modifier.height(6.dp))
-            SkeletonBar(
+            Spacer(Modifier.height(5.dp))
+            PreviewSkeletonBar(
                 widthFraction = 0.24f,
                 height = 7.dp,
                 color = barBaseColor.copy(alpha = lerp(0.42f, 0.36f, h)),
             )
             Spacer(Modifier.weight(1f))
-            SkeletonBar(
+            PreviewSkeletonBar(
                 widthFraction = locationFraction,
                 height = 7.dp,
                 color = barBaseColor.copy(alpha = lerp(0.48f, 0.50f, h)),
             )
         }
-    }
-}
-
-@Composable
-private fun SkeletonBar(
-    widthFraction: Float,
-    height: Dp,
-    color: Color,
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth(widthFraction)
-            .height(height)
-            .clip(CircleShape)
-            .background(color),
-    )
-}
-
-@Composable
-private fun RealScaleBottomBar(dark: Boolean) {
-    val scheme = MaterialTheme.colorScheme
-    val indicatorColor = if (dark) scheme.primaryContainer else scheme.primary
-    val selectedIconColor = if (dark) scheme.onPrimaryContainer else scheme.onPrimary
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(80.dp)
-            .background(scheme.surfaceContainer)
-            .padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ShellTab.entries.forEachIndexed { index, tab ->
-            val selected = index == 0
-            Column(
-                modifier = Modifier.weight(1f),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 64.dp, height = 32.dp)
-                        .clip(CircleShape)
-                        .background(if (selected) indicatorColor else Color.Transparent),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = tab.icon,
-                        contentDescription = null,
-                        tint = if (selected) selectedIconColor else scheme.onSurfaceVariant,
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
-                Text(
-                    text = stringResource(tab.labelRes),
-                    color = if (selected) scheme.onSurface else scheme.onSurfaceVariant,
-                    fontSize = 12.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
-
-private fun Modifier.shimmerSheen(
-    progress: Float,
-    alpha: Float,
-): Modifier = drawWithContent {
-    drawContent()
-    if (alpha > 0.005f && progress in -0.45f..1.45f) {
-        val bandWidth = size.width * 0.65f
-        val centerX = progress * size.width
-        drawRect(
-            brush = Brush.linearGradient(
-                colors = listOf(
-                    Color.Transparent,
-                    Color.White.copy(alpha = alpha),
-                    Color.Transparent,
-                ),
-                start = Offset(centerX - bandWidth / 2f, 0f),
-                end = Offset(centerX + bandWidth / 2f, size.height * 0.45f),
-            ),
-        )
     }
 }

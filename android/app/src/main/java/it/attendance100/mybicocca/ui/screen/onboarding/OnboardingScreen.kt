@@ -11,18 +11,13 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
@@ -38,6 +33,7 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,34 +59,35 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import it.attendance100.mybicocca.core.os.DeviceType
+import it.attendance100.mybicocca.core.os.LocalDeviceType
 import it.attendance100.mybicocca.core.os.ProvideHapticManager
 import it.attendance100.mybicocca.core.os.launchCustomTab
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.screen.onboarding.component.AccountProtectionStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.AffluencesLoginModalSheet
+import it.attendance100.mybicocca.ui.screen.onboarding.component.AffluencesPreviewScene
 import it.attendance100.mybicocca.ui.screen.onboarding.component.AffluencesStepCopy
 import it.attendance100.mybicocca.ui.screen.onboarding.component.CompleteStepPage
+import it.attendance100.mybicocca.ui.screen.onboarding.component.ElearningPreviewScene
 import it.attendance100.mybicocca.ui.screen.onboarding.component.ElearningStepCopy
 import it.attendance100.mybicocca.ui.screen.onboarding.component.Esse3LoginModalSheet
+import it.attendance100.mybicocca.ui.screen.onboarding.component.Esse3PreviewScene
 import it.attendance100.mybicocca.ui.screen.onboarding.component.Esse3StepCopy
 import it.attendance100.mybicocca.ui.screen.onboarding.component.MensaLoginModalSheet
+import it.attendance100.mybicocca.ui.screen.onboarding.component.MensaPreviewScene
 import it.attendance100.mybicocca.ui.screen.onboarding.component.MensaStepCopy
 import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingBottomActionDock
-import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingFullPhoneVideo
-import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingHeroCard
-import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingHeroVideoContent
 import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingTopBar
 import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingUnifiedStepLayout
 import it.attendance100.mybicocca.ui.screen.onboarding.component.OptionalServicesStepBody
 import it.attendance100.mybicocca.ui.screen.onboarding.component.PhoneZoomToAppOverlay
 import it.attendance100.mybicocca.ui.screen.onboarding.component.ServiceIconHero
 import it.attendance100.mybicocca.ui.screen.onboarding.component.StepBottomActions
+import it.attendance100.mybicocca.ui.screen.onboarding.component.WelcomePreviewScene
 import it.attendance100.mybicocca.ui.screen.onboarding.component.WelcomeStepCopy
-import it.attendance100.mybicocca.ui.screen.onboarding.component.previewAspectRatio
-import it.attendance100.mybicocca.ui.screen.onboarding.component.previewVideoRes
 import it.attendance100.mybicocca.ui.theme.BicoccaTheme
-import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import it.attendance100.mybicocca.ui.theme.PreviewBgDark
 import kotlinx.coroutines.launch
 
@@ -240,7 +237,7 @@ internal fun OnboardingContent(
     callbacks: OnboardingCallbacks,
     modifier: Modifier = Modifier,
 ) {
-    val dark = LocalDarkTheme.current
+    val deviceType = LocalDeviceType.current
     val haptic = rememberHapticManager()
     val scope = rememberCoroutineScope()
     val step = state.currentStep
@@ -362,109 +359,92 @@ internal fun OnboardingContent(
                 }
 
                 when (currentStep) {
-                    OnboardingStep.Welcome -> WelcomeStepPage(
-                        videoRes = if (showTourMedia) currentStep.previewVideoRes(dark) else null,
-                        aspectRatio = currentStep.previewAspectRatio(),
-                        morphWordmark = morphWordmark,
+                    OnboardingStep.Welcome -> OnboardingUnifiedStepLayout(
                         applySystemBarPadding = applySystemBarPadding,
+                        wideCopyAlignment = Alignment.Start,
+                        hero = {
+                            WelcomePreviewScene(deviceType = deviceType)
+                        },
+                        copy = {
+                            WelcomeStepCopy(
+                                morphWordmark = morphWordmark,
+                                centered = deviceType == DeviceType.Phone,
+                            )
+                        },
                         bottomActions = bottomActions,
                     )
 
-                    OnboardingStep.Esse3 -> {
-                        val videoRes = if (showTourMedia) currentStep.previewVideoRes(dark) else null
-                        OnboardingUnifiedStepLayout(
-                            applySystemBarPadding = applySystemBarPadding,
-                            hero = {
-                                if (videoRes != null) {
-                                    OnboardingHeroVideoContent(
-                                        videoRes = videoRes,
-                                        aspectRatio = currentStep.previewAspectRatio(),
-                                    )
-                                } else {
-                                    ServiceIconHero(
-                                        icon = Icons.Outlined.School,
-                                        shape = MaterialShapes.Cookie9Sided.toShape(),
-                                    )
-                                }
-                            },
-                            copy = {
-                                Esse3StepCopy()
-                            },
-                            bottomActions = bottomActions,
-                        )
-                    }
+                    OnboardingStep.Esse3 -> OnboardingUnifiedStepLayout(
+                        applySystemBarPadding = applySystemBarPadding,
+                        hero = {
+                            if (showTourMedia) {
+                                Esse3PreviewScene(deviceType = deviceType)
+                            } else {
+                                ServiceIconHero(
+                                    icon = Icons.Outlined.School,
+                                    shape = MaterialShapes.Cookie9Sided.toShape(),
+                                )
+                            }
+                        },
+                        copy = {
+                            Esse3StepCopy()
+                        },
+                        bottomActions = bottomActions,
+                    )
 
-                    OnboardingStep.Elearning -> {
-                        val videoRes = if (showTourMedia) currentStep.previewVideoRes(dark) else null
-                        OnboardingUnifiedStepLayout(
-                            applySystemBarPadding = applySystemBarPadding,
-                            hero = {
-                                if (videoRes != null) {
-                                    OnboardingHeroVideoContent(
-                                        videoRes = videoRes,
-                                        aspectRatio = currentStep.previewAspectRatio(),
-                                    )
-                                } else {
-                                    ServiceIconHero(
-                                        icon = Icons.Outlined.PlayCircle,
-                                        shape = MaterialShapes.Clover4Leaf.toShape(),
-                                    )
-                                }
-                            },
-                            copy = {
-                                ElearningStepCopy()
-                            },
-                            bottomActions = bottomActions,
-                        )
-                    }
+                    OnboardingStep.Elearning -> OnboardingUnifiedStepLayout(
+                        applySystemBarPadding = applySystemBarPadding,
+                        hero = {
+                            if (showTourMedia) {
+                                ElearningPreviewScene(deviceType = deviceType)
+                            } else {
+                                ServiceIconHero(
+                                    icon = Icons.Outlined.PlayCircle,
+                                    shape = MaterialShapes.Clover4Leaf.toShape(),
+                                )
+                            }
+                        },
+                        copy = {
+                            ElearningStepCopy()
+                        },
+                        bottomActions = bottomActions,
+                    )
 
-                    OnboardingStep.Affluences -> {
-                        val videoRes = if (showTourMedia) currentStep.previewVideoRes(dark) else null
-                        OnboardingUnifiedStepLayout(
-                            applySystemBarPadding = applySystemBarPadding,
-                            hero = {
-                                if (videoRes != null) {
-                                    OnboardingHeroVideoContent(
-                                        videoRes = videoRes,
-                                        aspectRatio = currentStep.previewAspectRatio(),
-                                    )
-                                } else {
-                                    ServiceIconHero(
-                                        icon = Icons.Outlined.LocalLibrary,
-                                        shape = MaterialShapes.SoftBurst.toShape(),
-                                    )
-                                }
-                            },
-                            copy = {
-                                AffluencesStepCopy()
-                            },
-                            bottomActions = bottomActions,
-                        )
-                    }
+                    OnboardingStep.Affluences -> OnboardingUnifiedStepLayout(
+                        applySystemBarPadding = applySystemBarPadding,
+                        hero = {
+                            if (showTourMedia) {
+                                AffluencesPreviewScene(deviceType = deviceType)
+                            } else {
+                                ServiceIconHero(
+                                    icon = Icons.Outlined.LocalLibrary,
+                                    shape = MaterialShapes.SoftBurst.toShape(),
+                                )
+                            }
+                        },
+                        copy = {
+                            AffluencesStepCopy()
+                        },
+                        bottomActions = bottomActions,
+                    )
 
-                    OnboardingStep.Mensa -> {
-                        val videoRes = if (showTourMedia) currentStep.previewVideoRes(dark) else null
-                        OnboardingUnifiedStepLayout(
-                            applySystemBarPadding = applySystemBarPadding,
-                            hero = {
-                                if (videoRes != null) {
-                                    OnboardingHeroVideoContent(
-                                        videoRes = videoRes,
-                                        aspectRatio = currentStep.previewAspectRatio(),
-                                    )
-                                } else {
-                                    ServiceIconHero(
-                                        icon = Icons.Outlined.Restaurant,
-                                        shape = MaterialShapes.Sunny.toShape(),
-                                    )
-                                }
-                            },
-                            copy = {
-                                MensaStepCopy()
-                            },
-                            bottomActions = bottomActions,
-                        )
-                    }
+                    OnboardingStep.Mensa -> OnboardingUnifiedStepLayout(
+                        applySystemBarPadding = applySystemBarPadding,
+                        hero = {
+                            if (showTourMedia) {
+                                MensaPreviewScene(deviceType = deviceType)
+                            } else {
+                                ServiceIconHero(
+                                    icon = Icons.Outlined.Restaurant,
+                                    shape = MaterialShapes.Sunny.toShape(),
+                                )
+                            }
+                        },
+                        copy = {
+                            MensaStepCopy()
+                        },
+                        bottomActions = bottomActions,
+                    )
 
                     OnboardingStep.AccountProtection -> AccountProtectionStepPage(
                         draft = state.protection,
@@ -552,107 +532,6 @@ internal fun OnboardingContent(
 }
 
 @Composable
-private fun WelcomeStepPage(
-    videoRes: Int?,
-    aspectRatio: Float,
-    morphWordmark: Boolean,
-    applySystemBarPadding: Boolean,
-    bottomActions: @Composable ColumnScope.() -> Unit,
-) {
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        if (maxWidth >= 600.dp && videoRes != null) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 28.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(28.dp),
-            ) {
-                OnboardingHeroCard(
-                    modifier = Modifier
-                        .weight(0.48f)
-                        .fillMaxHeight()
-                        .then(if (applySystemBarPadding) Modifier.navigationBarsPadding() else Modifier)
-                        .padding(bottom = 12.dp),
-                ) {
-                    OnboardingHeroVideoContent(
-                        videoRes = videoRes,
-                        aspectRatio = aspectRatio,
-                    )
-                }
-                Column(
-                    modifier = Modifier
-                        .weight(0.52f)
-                        .fillMaxHeight(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState()),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        WelcomeStepCopy(
-                            morphWordmark = morphWordmark,
-                            centered = false,
-                            modifier = Modifier.widthIn(max = 420.dp),
-                        )
-                    }
-                    OnboardingBottomActionDock(
-                        applySystemBarPadding = applySystemBarPadding,
-                        modifier = Modifier.widthIn(max = 440.dp),
-                        content = bottomActions,
-                    )
-                }
-            }
-        } else {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    if (videoRes != null) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth(),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            OnboardingFullPhoneVideo(
-                                videoRes = videoRes,
-                                aspectRatio = aspectRatio,
-                                modifier = Modifier.fillMaxHeight(0.95f),
-                            )
-                        }
-                        Spacer(Modifier.height(20.dp))
-                    } else {
-                        Spacer(Modifier.weight(1f))
-                    }
-                    WelcomeStepCopy(
-                        morphWordmark = morphWordmark,
-                        centered = true,
-                        modifier = Modifier.widthIn(max = 420.dp),
-                    )
-                    Spacer(Modifier.height(8.dp))
-                }
-
-                OnboardingBottomActionDock(
-                    applySystemBarPadding = applySystemBarPadding,
-                    modifier = Modifier.widthIn(max = 460.dp),
-                    content = bottomActions,
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun ScrollableStepPage(
     applySystemBarPadding: Boolean,
     body: @Composable () -> Unit,
@@ -700,51 +579,52 @@ private fun paperSlideTransition(forward: Boolean): ContentTransform {
     )
 }
 
-@Preview(name = "Timeout · Light", showBackground = true, widthDp = 390, heightDp = 844)
+@Preview(name = "Welcome · Light", showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
-private fun OnboardingTimeoutLightPreview() {
+private fun OnboardingWelcomeLightPreview() {
     BicoccaTheme(dark = false) {
-        ProvideHapticManager(enabled = false) {
-            OnboardingContent(
-                state = OnboardingUiState(
-                    stepIndex = 5,
-                    protectionStage = ProtectionStage.AskTimeout,
-                ),
-                morphWordmark = false,
-                applySystemBarPadding = false,
-                onClose = null,
-                callbacks = OnboardingCallbacks(),
-            )
+        CompositionLocalProvider(LocalDeviceType provides DeviceType.Phone) {
+            ProvideHapticManager(enabled = false) {
+                OnboardingContent(
+                    state = OnboardingUiState(stepIndex = 0),
+                    morphWordmark = false,
+                    applySystemBarPadding = false,
+                    onClose = null,
+                    callbacks = OnboardingCallbacks(),
+                )
+            }
         }
     }
 }
 
 @Preview(
-    name = "Complete · Dark",
+    name = "Complete · Dark · Foldable",
     showBackground = true,
-    widthDp = 390,
-    heightDp = 844,
+    widthDp = 700,
+    heightDp = 760,
     uiMode = Configuration.UI_MODE_NIGHT_YES,
     backgroundColor = PreviewBgDark,
 )
 @Composable
-private fun OnboardingCompleteDarkPreview() {
+private fun OnboardingCompleteDarkFoldablePreview() {
     BicoccaTheme(dark = true) {
-        ProvideHapticManager(enabled = false) {
-            OnboardingContent(
-                state = OnboardingUiState(
-                    stepIndex = 6,
-                    emailInput = "m.rossi",
-                    esse3State = ServiceConnectionState.Connected,
-                    elearningState = ServiceConnectionState.Connected,
-                    affluencesState = ServiceConnectionState.Connected,
-                    mensaState = ServiceConnectionState.Skipped,
-                ),
-                morphWordmark = false,
-                applySystemBarPadding = false,
-                onClose = null,
-                callbacks = OnboardingCallbacks(),
-            )
+        CompositionLocalProvider(LocalDeviceType provides DeviceType.Foldable) {
+            ProvideHapticManager(enabled = false) {
+                OnboardingContent(
+                    state = OnboardingUiState(
+                        stepIndex = 6,
+                        emailInput = "m.rossi",
+                        esse3State = ServiceConnectionState.Connected,
+                        elearningState = ServiceConnectionState.Connected,
+                        affluencesState = ServiceConnectionState.Connected,
+                        mensaState = ServiceConnectionState.Skipped,
+                    ),
+                    morphWordmark = false,
+                    applySystemBarPadding = false,
+                    onClose = null,
+                    callbacks = OnboardingCallbacks(),
+                )
+            }
         }
     }
 }

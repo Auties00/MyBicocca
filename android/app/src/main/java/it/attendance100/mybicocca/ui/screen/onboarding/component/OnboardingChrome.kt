@@ -61,7 +61,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.attendance100.mybicocca.R
@@ -242,7 +241,7 @@ internal fun OnboardingUnifiedStepLayout(
     copy: @Composable ColumnScope.() -> Unit,
     bottomActions: @Composable ColumnScope.() -> Unit,
     modifier: Modifier = Modifier,
-    compactHeroHeight: Dp? = null,
+    wideCopyAlignment: Alignment.Horizontal = Alignment.CenterHorizontally,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         if (maxWidth >= 600.dp) {
@@ -251,18 +250,26 @@ internal fun OnboardingUnifiedStepLayout(
                     .fillMaxSize()
                     .padding(horizontal = 28.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(28.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                OnboardingHeroCard(
+                Box(
                     modifier = Modifier
-                        .weight(0.48f)
+                        .weight(0.50f)
                         .fillMaxHeight()
                         .then(if (applySystemBarPadding) Modifier.navigationBarsPadding() else Modifier)
                         .padding(bottom = 12.dp),
-                    content = hero,
-                )
+                    contentAlignment = Alignment.Center,
+                ) {
+                    OnboardingHeroCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight(0.86f),
+                        content = hero,
+                    )
+                }
                 Column(
                     modifier = Modifier
-                        .weight(0.52f)
+                        .weight(0.50f)
                         .fillMaxHeight(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -271,13 +278,17 @@ internal fun OnboardingUnifiedStepLayout(
                             .weight(1f)
                             .fillMaxWidth()
                             .verticalScroll(rememberScrollState()),
-                        contentAlignment = Alignment.Center,
+                        contentAlignment = if (wideCopyAlignment == Alignment.Start) {
+                            Alignment.CenterStart
+                        } else {
+                            Alignment.Center
+                        },
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .widthIn(max = 420.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
+                            horizontalAlignment = wideCopyAlignment,
                             content = copy,
                         )
                     }
@@ -298,16 +309,11 @@ internal fun OnboardingUnifiedStepLayout(
                         .weight(1f)
                         .fillMaxWidth(),
                 ) {
-                    val availableHeight = maxHeight
-                    val useFixedScroll = compactHeroHeight != null || availableHeight < 430.dp
-                    val heroHeight = compactHeroHeight
-                        ?: (availableHeight * 0.48f).coerceIn(170.dp, 280.dp)
-                    val scrollState = rememberScrollState()
+                    val heroSlotHeight = (maxHeight * 0.56f).coerceIn(210.dp, 390.dp)
 
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .then(if (useFixedScroll) Modifier.verticalScroll(scrollState) else Modifier)
                             .padding(horizontal = 24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -316,18 +322,20 @@ internal fun OnboardingUnifiedStepLayout(
                                 .padding(top = 4.dp)
                                 .fillMaxWidth()
                                 .widthIn(max = 440.dp)
-                                .then(if (useFixedScroll) Modifier.height(heroHeight) else Modifier.weight(1f)),
+                                .height(heroSlotHeight),
                             content = hero,
                         )
-                        Spacer(Modifier.height(if (useFixedScroll) 20.dp else 22.dp))
+                        Spacer(Modifier.height(20.dp))
                         Column(
                             modifier = Modifier
+                                .weight(1f)
                                 .fillMaxWidth()
-                                .widthIn(max = 420.dp),
+                                .widthIn(max = 420.dp)
+                                .verticalScroll(rememberScrollState()),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             content = copy,
                         )
-                        Spacer(Modifier.height(if (useFixedScroll) 8.dp else 6.dp))
+                        Spacer(Modifier.height(6.dp))
                     }
                 }
 

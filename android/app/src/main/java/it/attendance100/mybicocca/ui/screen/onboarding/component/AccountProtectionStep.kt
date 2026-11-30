@@ -16,22 +16,21 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -52,35 +51,48 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.DeviceType
 import it.attendance100.mybicocca.core.os.LocalDeviceType
 import it.attendance100.mybicocca.core.os.rememberHapticManager
+import it.attendance100.mybicocca.ui.navigation.route.ShellTab
+import it.attendance100.mybicocca.ui.screen.calendar.theme.DarkEventPalette
+import it.attendance100.mybicocca.ui.screen.calendar.theme.LightEventPalette
 import it.attendance100.mybicocca.ui.screen.onboarding.AccountProtectionDraft
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
 import it.attendance100.mybicocca.ui.screen.onboarding.ProtectionStage
-import it.attendance100.mybicocca.ui.screen.settings.subscreen.settingsSecurity.component.UnlockPreview
-import it.attendance100.mybicocca.ui.screen.settings.subscreen.settingsSecurity.component.frameAspectRatio
+import it.attendance100.mybicocca.ui.screen.settings.component.LandingPageOn
+import it.attendance100.mybicocca.ui.screen.settings.component.SysNavBarPreview
+import it.attendance100.mybicocca.ui.screen.settings.subscreen.settingsSecurity.component.CloseMillis
+import it.attendance100.mybicocca.ui.screen.settings.subscreen.settingsSecurity.component.HomeHoldMillis
+import it.attendance100.mybicocca.ui.screen.settings.subscreen.settingsSecurity.component.LandingHoldMillis
+import it.attendance100.mybicocca.ui.screen.settings.subscreen.settingsSecurity.component.OpenMillis
+import it.attendance100.mybicocca.ui.screen.settings.subscreen.settingsSecurity.component.OsHomeScreen
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.settingsSecurity.component.frameHeight
+import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import kotlinx.coroutines.delay
-
-internal const val OnboardingMiniPhoneAspect = 9f / 16f
 
 @Composable
 internal fun AccountProtectionStepPage(
@@ -149,7 +161,7 @@ private fun AskLockPage(
     OnboardingUnifiedStepLayout(
         applySystemBarPadding = applySystemBarPadding,
         hero = {
-            ScaledUnlockPreview(deviceType = deviceType)
+            LockProtectionDevicePreview(deviceType = deviceType)
         },
         copy = {
             Text(
@@ -183,40 +195,104 @@ private fun AskLockPage(
 }
 
 @Composable
-private fun ScaledUnlockPreview(
+private fun LockProtectionDevicePreview(
     deviceType: DeviceType,
     modifier: Modifier = Modifier,
 ) {
+    val spec = onboardingDeviceSpec(deviceType)
     val baseHeight = frameHeight(deviceType)
-    val baseWidth = baseHeight * frameAspectRatio(deviceType)
+    val baseWidth = baseHeight * spec.aspectRatio
 
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(vertical = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        val scale = minOf(maxWidth / baseWidth, maxHeight / baseHeight).coerceIn(0.65f, 1.95f)
-        Box(
-            modifier = Modifier.size(baseWidth * scale, baseHeight * scale),
+    var frameCoords by remember(deviceType) { mutableStateOf<LayoutCoordinates?>(null) }
+    var logoCoords by remember(deviceType) { mutableStateOf<LayoutCoordinates?>(null) }
+    val anchor = remember(frameCoords, logoCoords) { resolveLauncherAnchor(frameCoords, logoCoords) }
+
+    val progress = remember { Animatable(0f) }
+    var closing by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        val open = tween<Float>(durationMillis = OpenMillis, easing = FastOutSlowInEasing)
+        val close = tween<Float>(durationMillis = CloseMillis, easing = FastOutSlowInEasing)
+        while (true) {
+            closing = false
+            progress.snapTo(0f)
+            delay(HomeHoldMillis.toLong())
+            progress.animateTo(1f, open)
+            delay(LandingHoldMillis.toLong())
+            closing = true
+            progress.animateTo(0f, close)
+        }
+    }
+
+    val navBarOffset = if (closing) lockNavBarLift(progress.value) else 0.dp
+
+    OnboardingDeviceFrame(deviceType = deviceType, modifier = modifier) {
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
+            val scale = (maxWidth / baseWidth).coerceAtLeast(0.1f)
             Box(
                 modifier = Modifier
                     .requiredSize(baseWidth, baseHeight)
                     .graphicsLayer {
                         scaleX = scale
                         scaleY = scale
-                    },
-                contentAlignment = Alignment.Center,
+                    }
+                    .onGloballyPositioned { frameCoords = it },
             ) {
-                UnlockPreview(
-                    enabled = true,
+                OsHomeScreen(
                     deviceType = deviceType,
+                    modifier = Modifier.fillMaxSize(),
+                    onLogoPositioned = { logoCoords = it },
+                )
+
+                if (progress.value > 0.001f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                transformOrigin = anchor
+                                scaleX = progress.value
+                                scaleY = progress.value
+                            },
+                    ) {
+                        LandingPageOn(deviceType, Modifier.fillMaxSize())
+                    }
+                }
+
+                SysNavBarPreview(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .offset(y = navBarOffset),
                 )
             }
         }
     }
+}
+
+private fun resolveLauncherAnchor(
+    frame: LayoutCoordinates?,
+    logo: LayoutCoordinates?,
+): TransformOrigin {
+    if (frame == null || logo == null || !frame.isAttached || !logo.isAttached) {
+        return TransformOrigin.Center
+    }
+    val w = frame.size.width.toFloat()
+    val h = frame.size.height.toFloat()
+    if (w <= 0f || h <= 0f) return TransformOrigin.Center
+    val center = frame.localPositionOf(
+        sourceCoordinates = logo,
+        relativeToSource = Offset(logo.size.width / 2f, logo.size.height / 2f),
+    )
+    return TransformOrigin((center.x / w).coerceIn(0f, 1f), (center.y / h).coerceIn(0f, 1f))
+}
+
+private fun lockNavBarLift(progress: Float): Dp {
+    val peak = 0.25f
+    val t = (if (progress <= peak) progress / peak else (1f - progress) / (1f - peak)).coerceIn(0f, 1f)
+    val eased = t * t * (3f - 2f * t)
+    return -(5.dp * eased)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -229,11 +305,15 @@ private fun AskTimeoutPage(
 ) {
     val scheme = MaterialTheme.colorScheme
     val haptic = rememberHapticManager()
+    val deviceType = LocalDeviceType.current
 
     OnboardingUnifiedStepLayout(
         applySystemBarPadding = applySystemBarPadding,
         hero = {
-            TimeoutLockPhonePreview(selectedMinutes = selectedMinutes)
+            TimeoutLockPhonePreview(
+                selectedMinutes = selectedMinutes,
+                deviceType = deviceType,
+            )
         },
         copy = {
             Text(
@@ -319,12 +399,12 @@ private fun AskTimeoutPage(
 @Composable
 private fun TimeoutLockPhonePreview(
     selectedMinutes: Int,
+    deviceType: DeviceType,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
     val timerLabel = timeoutShortLabel(selectedMinutes)
 
-    // Choreographs app screen -> countdown ring -> lock gate -> reset, adapting pace to timeout.
     val countdownSweep = remember { Animatable(0f) }
     val timerAlpha = remember { Animatable(0f) }
     val lockAlpha = remember { Animatable(0f) }
@@ -356,8 +436,9 @@ private fun TimeoutLockPhonePreview(
 
     val overlayStrength = maxOf(timerAlpha.value, lockAlpha.value)
 
-    OnboardingMiniPhoneFrame(modifier = modifier) {
-        MiniAppSkeleton(
+    OnboardingDeviceFrame(deviceType = deviceType, modifier = modifier) {
+        ProtectionAppBackdrop(
+            deviceType = deviceType,
             modifier = Modifier
                 .fillMaxSize()
                 .scale(1f - 0.05f * overlayStrength),
@@ -515,11 +596,12 @@ private fun AskPrivateScreenPage(
     onSkip: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val deviceType = LocalDeviceType.current
 
     OnboardingUnifiedStepLayout(
         applySystemBarPadding = applySystemBarPadding,
         hero = {
-            PrivateScreenPhonePreview()
+            PrivateScreenPhonePreview(deviceType = deviceType)
         },
         copy = {
             Text(
@@ -555,6 +637,7 @@ private fun AskPrivateScreenPage(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PrivateScreenPhonePreview(
+    deviceType: DeviceType,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -569,8 +652,13 @@ private fun PrivateScreenPhonePreview(
         label = "veil_alpha",
     )
 
-    OnboardingMiniPhoneFrame(modifier = modifier) {
-        MiniAppSkeleton(modifier = Modifier.fillMaxSize())
+    OnboardingDeviceFrame(deviceType = deviceType, modifier = modifier) {
+        ProtectionAppBackdrop(
+            deviceType = deviceType,
+            modifier = Modifier
+                .fillMaxSize()
+                .scale(1f - 0.06f * veilAlpha),
+        )
 
         Box(
             modifier = Modifier
@@ -611,125 +699,53 @@ private fun PrivateScreenPhonePreview(
 }
 
 @Composable
-internal fun OnboardingMiniPhoneFrame(
+private fun ProtectionAppBackdrop(
+    deviceType: DeviceType,
     modifier: Modifier = Modifier,
-    phoneModifier: Modifier = Modifier,
-    aspectRatio: Float = OnboardingMiniPhoneAspect,
-    content: @Composable BoxScope.() -> Unit,
 ) {
-    val scheme = MaterialTheme.colorScheme
-    val outerShape = RoundedCornerShape(30.dp)
-    val innerShape = RoundedCornerShape(25.dp)
+    val dark = LocalDarkTheme.current
+    val palette = if (dark) DarkEventPalette else LightEventPalette
 
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(vertical = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        val containerAspect = if (maxHeight.value > 0f) maxWidth / maxHeight else aspectRatio
-        val frameModifier = if (containerAspect > aspectRatio) {
-            Modifier.fillMaxHeight()
-        } else {
-            Modifier.fillMaxWidth()
-        }
-
-        Box(
-            modifier = frameModifier
-                .aspectRatio(aspectRatio)
-                .then(phoneModifier)
-                .shadow(
-                    elevation = 14.dp,
-                    shape = outerShape,
-                    ambientColor = scheme.scrim.copy(alpha = 0.14f),
-                    spotColor = scheme.scrim.copy(alpha = 0.18f),
-                )
-                .clip(outerShape)
-                .background(scheme.surfaceContainerHighest)
-                .border(1.dp, scheme.outlineVariant.copy(alpha = 0.7f), outerShape)
-                .padding(5.dp),
+    VirtualDeviceViewport(deviceType = deviceType, modifier = modifier) {
+        PreviewAppShell(
+            deviceType = deviceType,
+            selectedTab = ShellTab.Calendar,
         ) {
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(innerShape)
-                    .background(scheme.surface),
-                content = content,
-            )
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                listOf(palette.inProgress, palette.variants[7], palette.appointment).forEachIndexed { idx, swatch ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(swatch.container),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(3.dp)
+                                .fillMaxHeight()
+                                .background(swatch.accent),
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            PreviewSkeletonBar(0.32f, 8.dp, swatch.onContainer.copy(alpha = 0.42f))
+                            PreviewSkeletonBar(0.72f - idx * 0.08f, 12.dp, swatch.onContainer.copy(alpha = 0.78f))
+                            Spacer(Modifier.weight(1f))
+                            PreviewSkeletonBar(0.42f, 8.dp, swatch.onContainer.copy(alpha = 0.48f))
+                        }
+                    }
+                }
+            }
         }
-    }
-}
-
-@Composable
-private fun MiniAppSkeleton(
-    modifier: Modifier = Modifier,
-) {
-    val scheme = MaterialTheme.colorScheme
-    Column(
-        modifier = modifier.padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(0.5f)
-                    .height(12.dp)
-                    .clip(CircleShape)
-                    .background(scheme.primary.copy(alpha = 0.75f)),
-            )
-            Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .clip(CircleShape)
-                    .background(scheme.surfaceContainerHigh),
-            )
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(0.32f)
-                .clip(RoundedCornerShape(18.dp))
-                .background(scheme.primaryContainer),
-        )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(0.24f),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(scheme.secondaryContainer),
-            )
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(scheme.tertiaryContainer),
-            )
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(0.22f)
-                .clip(RoundedCornerShape(16.dp))
-                .background(scheme.surfaceContainerHigh),
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(0.75f)
-                .weight(0.16f)
-                .clip(RoundedCornerShape(14.dp))
-                .background(scheme.surfaceContainer),
-        )
     }
 }
 
