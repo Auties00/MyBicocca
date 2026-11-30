@@ -62,9 +62,6 @@ private const val MAX_PREPARED_AGE_MILLIS = 250L
 /** How long to wait for the new theme to reach composition before revealing anyway. */
 private const val THEME_APPLY_TIMEOUT_MILLIS = 500L
 
-/** Extra delay after the reveal circle touches a system bar before flipping its icon contrast. */
-private const val SYSTEM_BAR_FLIP_DELAY_MILLIS = 400L
-
 /**
  * Drives the "splash" theme-change transition. The old look of the app window (and of an open
  * sheet window) is captured with [PixelCopy] and laid over that same window as a plain view, so
@@ -97,6 +94,9 @@ class ThemeRevealController internal constructor(
 
     /** The dark-theme flag the status bar should reflect right now (frozen during a reveal until the wave hits it). */
     fun effectiveStatusBarDark(dark: Boolean): Boolean = statusBarDarkOverride ?: dark
+
+    /** The dark-theme flag the navigation bar should reflect right now (frozen during a reveal until the wave hits it). */
+    fun effectiveNavBarDark(dark: Boolean): Boolean = navBarDarkOverride ?: dark
 
     internal fun notifyThemeComposed() {
         appliedVersion++
@@ -224,7 +224,11 @@ class ThemeRevealController internal constructor(
                 val insets = ViewCompat.getRootWindowInsets(activityDecor)
                 val statusBarMidY = (insets?.getInsets(WindowInsetsCompat.Type.statusBars())?.top ?: 0) * 0.5f
                 val navBarMidY = actH - (insets?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0) * 0.5f
-                val statusBarTrigger = hypot(actW * 0.5f - actOriginX, actOriginY - statusBarMidY)
+                // Status bar icons sit near the left and right edges; flip halfway between reaching them.
+                val statusBarTrigger = 0.5f * (
+                    hypot(actW * 0.15f - actOriginX, actOriginY - statusBarMidY) +
+                        hypot(actW * 0.85f - actOriginX, actOriginY - statusBarMidY)
+                    )
                 val navBarTrigger = hypot(actW * 0.5f - actOriginX, navBarMidY - actOriginY)
 
                 // The old frame is a view in the same tree as the content, so it is drawn in the same
@@ -249,8 +253,6 @@ class ThemeRevealController internal constructor(
                 // The composed theme is drawn in the very next traversal, before the animator's first frame.
 
                 suspendCancellableCoroutine { cont ->
-                    var statusBarCrossedAt = -1L
-                    var navBarCrossedAt = -1L
                     val a = ValueAnimator.ofFloat(0f, 1f).apply {
                         duration = REVEAL_MILLIS
                         interpolator = PathInterpolator(0.05f, 0.7f, 0.1f, 1f)
@@ -258,22 +260,11 @@ class ThemeRevealController internal constructor(
                             val p = anim.animatedValue as Float
                             overlays.forEach { it.progress = p }
                             val radius = activityMaxRadius * p
-                            val elapsed = anim.currentPlayTime
-                            if (statusBarDarkOverride != null) {
-                                if (statusBarCrossedAt < 0L && radius >= statusBarTrigger) {
-                                    statusBarCrossedAt = elapsed
-                                }
-                                if (statusBarCrossedAt >= 0L && elapsed - statusBarCrossedAt >= SYSTEM_BAR_FLIP_DELAY_MILLIS) {
-                                    statusBarDarkOverride = null
-                                }
+                            if (statusBarDarkOverride != null && radius >= statusBarTrigger) {
+                                statusBarDarkOverride = null
                             }
-                            if (navBarDarkOverride != null) {
-                                if (navBarCrossedAt < 0L && radius >= navBarTrigger) {
-                                    navBarCrossedAt = elapsed
-                                }
-                                if (navBarCrossedAt >= 0L && elapsed - navBarCrossedAt >= SYSTEM_BAR_FLIP_DELAY_MILLIS) {
-                                    navBarDarkOverride = null
-                                }
+                            if (navBarDarkOverride != null && radius >= navBarTrigger) {
+                                navBarDarkOverride = null
                             }
                         }
                         addListener(object : android.animation.AnimatorListenerAdapter() {
