@@ -72,23 +72,29 @@ class OnboardingViewModelTest {
     }
 
     @Test
-    fun `account protection progresses through lock, timeout, and private screen with back support`() = runTest(dispatcher) {
+    fun `account protection progresses through lock, timeout, and private screen with partial segment fill and back support`() = runTest(dispatcher) {
         val (vm, _) = createViewModel()
         vm.nextStep()
+        assertThat(vm.uiState.value.currentSegmentFill).isWithin(0.01f).of(1f)
+
         vm.setEmail("m.rossi")
         vm.nextStep()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.AccountProtection)
+        assertThat(vm.uiState.value.currentSegmentFill).isWithin(0.01f).of(1f / 3f)
 
         vm.enableProtection()
         assertThat(vm.uiState.value.protectionStage).isEqualTo(ProtectionStage.AskTimeout)
+        assertThat(vm.uiState.value.currentSegmentFill).isWithin(0.01f).of(2f / 3f)
 
         vm.selectProtectionTimeout(1)
         vm.confirmProtectionTimeout()
         assertThat(vm.uiState.value.protectionStage).isEqualTo(ProtectionStage.AskPrivateScreen)
+        assertThat(vm.uiState.value.currentSegmentFill).isWithin(0.01f).of(1f)
 
         vm.previousStep()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.AccountProtection)
         assertThat(vm.uiState.value.protectionStage).isEqualTo(ProtectionStage.AskTimeout)
+        assertThat(vm.uiState.value.currentSegmentFill).isWithin(0.01f).of(2f / 3f)
 
         vm.confirmProtectionTimeout()
         vm.completeProtection(secureScreen = true)
@@ -97,6 +103,7 @@ class OnboardingViewModelTest {
             AccountProtectionDraft(lockEnabled = true, timeoutMinutes = 1, secureScreen = true),
         )
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Esse3)
+        assertThat(vm.uiState.value.currentSegmentFill).isWithin(0.01f).of(1f)
     }
 
     @Test

@@ -20,21 +20,22 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.outlined.Fingerprint
@@ -55,8 +56,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -64,12 +67,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.R
+import it.attendance100.mybicocca.core.os.DeviceType
 import it.attendance100.mybicocca.core.os.LocalDeviceType
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.ui.screen.onboarding.AccountProtectionDraft
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
 import it.attendance100.mybicocca.ui.screen.onboarding.ProtectionStage
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.settingsSecurity.component.UnlockPreview
+import it.attendance100.mybicocca.ui.screen.settings.subscreen.settingsSecurity.component.frameAspectRatio
+import it.attendance100.mybicocca.ui.screen.settings.subscreen.settingsSecurity.component.frameHeight
 
 private val ProtectionTimeouts = listOf(0, 1, 5, 15)
 
@@ -79,6 +85,7 @@ internal fun AccountProtectionStepPage(
     stage: ProtectionStage,
     forward: Boolean,
     applySystemBarPadding: Boolean,
+    onBack: () -> Unit,
     onEnableLock: () -> Unit,
     onSkipLock: () -> Unit,
     onSelectTimeout: (Int) -> Unit,
@@ -96,6 +103,7 @@ internal fun AccountProtectionStepPage(
         when (currentStage) {
             ProtectionStage.AskLock -> AskLockPage(
                 applySystemBarPadding = applySystemBarPadding,
+                onBack = onBack,
                 onEnable = onEnableLock,
                 onSkip = onSkipLock,
             )
@@ -103,12 +111,14 @@ internal fun AccountProtectionStepPage(
             ProtectionStage.AskTimeout -> AskTimeoutPage(
                 selectedMinutes = draft.timeoutMinutes,
                 applySystemBarPadding = applySystemBarPadding,
+                onBack = onBack,
                 onSelect = onSelectTimeout,
                 onContinue = onConfirmTimeout,
             )
 
             ProtectionStage.AskPrivateScreen -> AskPrivateScreenPage(
                 applySystemBarPadding = applySystemBarPadding,
+                onBack = onBack,
                 onEnable = { onCompletePrivateScreen(true) },
                 onSkip = { onCompletePrivateScreen(false) },
             )
@@ -131,6 +141,7 @@ private fun protectionPaperSlide(forward: Boolean): ContentTransform {
 @Composable
 private fun AskLockPage(
     applySystemBarPadding: Boolean,
+    onBack: () -> Unit,
     onEnable: () -> Unit,
     onSkip: () -> Unit,
 ) {
@@ -138,41 +149,12 @@ private fun AskLockPage(
     val haptic = rememberHapticManager()
     val deviceType = LocalDeviceType.current
 
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Surface(
-                shape = RoundedCornerShape(32.dp),
-                color = scheme.surfaceContainerLow,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 420.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 28.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    UnlockPreview(
-                        enabled = true,
-                        deviceType = deviceType,
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(28.dp))
-
+    OnboardingUnifiedStepLayout(
+        applySystemBarPadding = applySystemBarPadding,
+        hero = {
+            ScaledUnlockPreview(deviceType = deviceType)
+        },
+        copy = {
             Text(
                 text = stringResource(R.string.onboarding_protection_lock_title),
                 style = MaterialTheme.typography.headlineSmallEmphasized,
@@ -188,17 +170,14 @@ private fun AskLockPage(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.widthIn(max = 360.dp),
             )
-        }
-
-        OnboardingBottomActionDock(
-            applySystemBarPadding = applySystemBarPadding,
-            modifier = Modifier.widthIn(max = 460.dp),
-        ) {
-            OnboardingPrimaryButton(
-                text = stringResource(R.string.onboarding_protection_lock_enable),
-                leadingIcon = Icons.Outlined.Fingerprint,
-                onClick = onEnable,
-                modifier = Modifier.testTag(OnboardingTestTags.PROTECTION_ENABLE),
+        },
+        bottomActions = {
+            OnboardingSegmentedActionRow(
+                primaryText = stringResource(R.string.onboarding_protection_lock_enable),
+                primaryLeadingIcon = Icons.Outlined.Fingerprint,
+                primaryTestTag = OnboardingTestTags.PROTECTION_ENABLE,
+                onPrimaryClick = onEnable,
+                onBack = onBack,
             )
             TextButton(
                 onClick = {
@@ -206,12 +185,49 @@ private fun AskLockPage(
                     onSkip()
                 },
                 modifier = Modifier
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = 42.dp)
                     .testTag(OnboardingTestTags.PROTECTION_SKIP),
             ) {
                 Text(
                     text = stringResource(R.string.onboarding_protection_lock_skip),
                     fontWeight = FontWeight.Medium,
+                )
+            }
+        },
+    )
+}
+
+@Composable
+private fun ScaledUnlockPreview(
+    deviceType: DeviceType,
+    modifier: Modifier = Modifier,
+) {
+    val baseHeight = frameHeight(deviceType)
+    val baseWidth = baseHeight * frameAspectRatio(deviceType)
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp, vertical = 18.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        val scale = minOf(maxWidth / baseWidth, maxHeight / baseHeight).coerceIn(0.65f, 1.95f)
+        Box(
+            modifier = Modifier.size(baseWidth * scale, baseHeight * scale),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .requiredSize(baseWidth, baseHeight)
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                UnlockPreview(
+                    enabled = true,
+                    deviceType = deviceType,
                 )
             }
         }
@@ -223,54 +239,38 @@ private fun AskLockPage(
 private fun AskTimeoutPage(
     selectedMinutes: Int,
     applySystemBarPadding: Boolean,
+    onBack: () -> Unit,
     onSelect: (Int) -> Unit,
     onContinue: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val haptic = rememberHapticManager()
 
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            TimeoutDialHero(
-                selectedMinutes = selectedMinutes,
-                modifier = Modifier.padding(top = 8.dp),
+    OnboardingUnifiedStepLayout(
+        applySystemBarPadding = applySystemBarPadding,
+        compactHeroHeight = 168.dp,
+        hero = {
+            TimeoutDialHero(selectedMinutes = selectedMinutes)
+        },
+        copy = {
+            Text(
+                text = stringResource(R.string.onboarding_protection_timeout_title),
+                style = MaterialTheme.typography.headlineSmallEmphasized,
+                fontWeight = FontWeight.Bold,
+                color = scheme.onSurface,
+                textAlign = TextAlign.Center,
             )
-
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.onboarding_protection_timeout_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = 360.dp),
+            )
+            Spacer(Modifier.height(18.dp))
             Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.onboarding_protection_timeout_title),
-                    style = MaterialTheme.typography.headlineSmallEmphasized,
-                    fontWeight = FontWeight.Bold,
-                    color = scheme.onSurface,
-                    textAlign = TextAlign.Center,
-                )
-                Text(
-                    text = stringResource(R.string.onboarding_protection_timeout_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.widthIn(max = 360.dp),
-                )
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 460.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 ProtectionTimeouts.forEach { minutes ->
@@ -285,20 +285,17 @@ private fun AskTimeoutPage(
                     )
                 }
             }
-        }
-
-        OnboardingBottomActionDock(
-            applySystemBarPadding = applySystemBarPadding,
-            modifier = Modifier.widthIn(max = 460.dp),
-        ) {
-            OnboardingPrimaryButton(
-                text = stringResource(R.string.onboarding_continue),
-                leadingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
-                onClick = onContinue,
-                modifier = Modifier.testTag(OnboardingTestTags.PROTECTION_TIMEOUT_CONTINUE),
+        },
+        bottomActions = {
+            OnboardingSegmentedActionRow(
+                primaryText = stringResource(R.string.onboarding_continue),
+                primaryLeadingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
+                primaryTestTag = OnboardingTestTags.PROTECTION_TIMEOUT_CONTINUE,
+                onPrimaryClick = onContinue,
+                onBack = onBack,
             )
-        }
-    }
+        },
+    )
 }
 
 @Composable
@@ -323,7 +320,7 @@ private fun TimeoutDialHero(
     )
 
     Box(
-        modifier = modifier.size(120.dp),
+        modifier = modifier.size(124.dp),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -427,33 +424,19 @@ private fun TimeoutChoiceTile(
 @Composable
 private fun AskPrivateScreenPage(
     applySystemBarPadding: Boolean,
+    onBack: () -> Unit,
     onEnable: () -> Unit,
     onSkip: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val haptic = rememberHapticManager()
 
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            PrivateScreenAnimatedPreview(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 420.dp),
-            )
-
-            Spacer(Modifier.height(28.dp))
-
+    OnboardingUnifiedStepLayout(
+        applySystemBarPadding = applySystemBarPadding,
+        hero = {
+            PrivateScreenPhonePreview()
+        },
+        copy = {
             Text(
                 text = stringResource(R.string.onboarding_protection_private_title),
                 style = MaterialTheme.typography.headlineSmallEmphasized,
@@ -469,17 +452,14 @@ private fun AskPrivateScreenPage(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.widthIn(max = 360.dp),
             )
-        }
-
-        OnboardingBottomActionDock(
-            applySystemBarPadding = applySystemBarPadding,
-            modifier = Modifier.widthIn(max = 460.dp),
-        ) {
-            OnboardingPrimaryButton(
-                text = stringResource(R.string.onboarding_protection_private_enable),
-                leadingIcon = Icons.Outlined.VisibilityOff,
-                onClick = onEnable,
-                modifier = Modifier.testTag(OnboardingTestTags.PROTECTION_PRIVATE_ENABLE),
+        },
+        bottomActions = {
+            OnboardingSegmentedActionRow(
+                primaryText = stringResource(R.string.onboarding_protection_private_enable),
+                primaryLeadingIcon = Icons.Outlined.VisibilityOff,
+                primaryTestTag = OnboardingTestTags.PROTECTION_PRIVATE_ENABLE,
+                onPrimaryClick = onEnable,
+                onBack = onBack,
             )
             TextButton(
                 onClick = {
@@ -487,7 +467,7 @@ private fun AskPrivateScreenPage(
                     onSkip()
                 },
                 modifier = Modifier
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = 42.dp)
                     .testTag(OnboardingTestTags.PROTECTION_PRIVATE_SKIP),
             ) {
                 Text(
@@ -495,13 +475,13 @@ private fun AskPrivateScreenPage(
                     fontWeight = FontWeight.Medium,
                 )
             }
-        }
-    }
+        },
+    )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun PrivateScreenAnimatedPreview(
+private fun PrivateScreenPhonePreview(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -516,58 +496,109 @@ private fun PrivateScreenAnimatedPreview(
         label = "veil_alpha",
     )
 
-    Surface(
-        shape = RoundedCornerShape(32.dp),
-        color = scheme.surfaceContainerLow,
-        modifier = modifier,
+    val outerShape = RoundedCornerShape(30.dp)
+    val innerShape = RoundedCornerShape(25.dp)
+    val phoneAspect = 9f / 16f
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp, vertical = 18.dp),
+        contentAlignment = Alignment.Center,
     ) {
+        val containerAspect = if (maxHeight.value > 0f) maxWidth / maxHeight else phoneAspect
+        val frameModifier = if (containerAspect > phoneAspect) {
+            Modifier.fillMaxHeight()
+        } else {
+            Modifier.fillMaxWidth()
+        }
+
         Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 28.dp, horizontal = 24.dp),
-            contentAlignment = Alignment.Center,
+            modifier = frameModifier
+                .aspectRatio(phoneAspect)
+                .shadow(
+                    elevation = 14.dp,
+                    shape = outerShape,
+                    ambientColor = scheme.scrim.copy(alpha = 0.14f),
+                    spotColor = scheme.scrim.copy(alpha = 0.18f),
+                )
+                .clip(outerShape)
+                .background(scheme.surfaceContainerHighest)
+                .border(1.dp, scheme.outlineVariant.copy(alpha = 0.7f), outerShape)
+                .padding(5.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .width(176.dp)
-                    .height(228.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(scheme.surface)
-                    .border(1.5.dp, scheme.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(24.dp)),
+                    .fillMaxSize()
+                    .clip(innerShape)
+                    .background(scheme.surface),
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(0.55f)
-                            .height(10.dp)
-                            .clip(CircleShape)
-                            .background(scheme.primary.copy(alpha = 0.7f)),
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.5f)
+                                .height(12.dp)
+                                .clip(CircleShape)
+                                .background(scheme.primary.copy(alpha = 0.75f)),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(scheme.surfaceContainerHigh),
+                        )
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(54.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                            .weight(0.32f)
+                            .clip(RoundedCornerShape(18.dp))
                             .background(scheme.primaryContainer),
                     )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(0.24f),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(scheme.secondaryContainer),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(scheme.tertiaryContainer),
+                        )
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(42.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(scheme.secondaryContainer),
+                            .weight(0.22f)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(scheme.surfaceContainerHigh),
                     )
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(0.75f)
-                            .height(42.dp)
+                            .weight(0.16f)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(scheme.surfaceContainerHigh),
+                            .background(scheme.surfaceContainer),
                     )
                 }
 
@@ -580,11 +611,12 @@ private fun PrivateScreenAnimatedPreview(
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp),
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(62.dp)
+                                .size(68.dp)
                                 .clip(MaterialShapes.Cookie9Sided.toShape())
                                 .background(scheme.primaryContainer),
                             contentAlignment = Alignment.Center,
@@ -593,16 +625,15 @@ private fun PrivateScreenAnimatedPreview(
                                 imageVector = Icons.Outlined.VisibilityOff,
                                 contentDescription = null,
                                 tint = scheme.onPrimaryContainer,
-                                modifier = Modifier.size(28.dp),
+                                modifier = Modifier.size(30.dp),
                             )
                         }
                         Text(
                             text = stringResource(R.string.onboarding_protection_private_preview_label),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = scheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 12.dp),
                         )
                     }
                 }

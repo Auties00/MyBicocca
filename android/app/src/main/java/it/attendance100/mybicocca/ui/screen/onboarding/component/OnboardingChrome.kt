@@ -1,45 +1,57 @@
 package it.attendance100.mybicocca.ui.screen.onboarding.component
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +64,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
@@ -59,96 +72,50 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 
+private val ActionBarHeight = 56.dp
+private val ActionPillRadius = 28.dp
+private val ActionConnectedRadius = 8.dp
+internal val HeroCardShape = RoundedCornerShape(32.dp)
+
+// Always occupies fixed height across all steps so Welcome -> AccountSetup transitions never resize.
 @Composable
-internal fun OnboardingTopBar(
-    canGoBack: Boolean,
-    showProgress: Boolean,
+internal fun OnboardingProgressHeader(
+    visible: Boolean,
     currentStepNumber: Int,
     totalSteps: Int,
-    onBack: () -> Unit,
-    onClose: (() -> Unit)? = null,
+    currentSegmentFill: Float,
     modifier: Modifier = Modifier,
 ) {
-    val haptic = rememberHapticManager()
-    val scheme = MaterialTheme.colorScheme
+    val barAlpha by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+        label = "onboarding_progress_alpha",
+    )
 
-    Row(
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .height(34.dp)
+            .padding(horizontal = 24.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        when {
-            canGoBack -> {
-                IconButton(
-                    onClick = {
-                        haptic.tap()
-                        onBack()
-                    },
-                    modifier = Modifier.testTag(OnboardingTestTags.BACK_BUTTON),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = stringResource(R.string.onboarding_back),
-                        tint = scheme.onSurface,
-                    )
-                }
-            }
-
-            onClose != null -> {
-                IconButton(
-                    onClick = {
-                        haptic.tap()
-                        onClose()
-                    },
-                    modifier = Modifier.testTag(OnboardingTestTags.CLOSE_BUTTON),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = stringResource(R.string.onboarding_close),
-                        tint = scheme.onSurface,
-                    )
-                }
-            }
-
-            else -> Spacer(Modifier.size(48.dp))
-        }
-
-        if (showProgress && totalSteps > 0) {
+        if (totalSteps > 0) {
             SegmentedStepProgressBar(
                 currentStep = currentStepNumber,
                 totalSteps = totalSteps,
+                currentSegmentFill = currentSegmentFill,
                 modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 4.dp),
+                    .fillMaxWidth()
+                    .widthIn(max = 460.dp)
+                    .alpha(barAlpha),
             )
-        } else {
-            Spacer(Modifier.weight(1f))
-        }
-
-        if (onClose != null && canGoBack) {
-            IconButton(
-                onClick = {
-                    haptic.tap()
-                    onClose()
-                },
-                modifier = Modifier.testTag(OnboardingTestTags.CLOSE_BUTTON),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = stringResource(R.string.onboarding_close),
-                    tint = scheme.onSurface,
-                )
-            }
-        } else {
-            Spacer(Modifier.size(48.dp))
         }
     }
 }
@@ -157,17 +124,23 @@ internal fun OnboardingTopBar(
 private fun SegmentedStepProgressBar(
     currentStep: Int,
     totalSteps: Int,
+    currentSegmentFill: Float,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
     Row(
-        modifier = modifier.height(4.dp),
+        modifier = modifier.height(5.dp),
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         for (index in 1..totalSteps) {
+            val targetFill = when {
+                index < currentStep -> 1f
+                index == currentStep -> currentSegmentFill.coerceIn(0f, 1f)
+                else -> 0f
+            }
             val fill by animateFloatAsState(
-                targetValue = if (index <= currentStep) 1f else 0f,
+                targetValue = targetFill,
                 animationSpec = spring(
                     dampingRatio = Spring.DampingRatioNoBouncy,
                     stiffness = Spring.StiffnessMediumLow,
@@ -196,6 +169,154 @@ private fun SegmentedStepProgressBar(
 }
 
 @Composable
+internal fun OnboardingHeroCard(
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    Surface(
+        shape = HeroCardShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier,
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+            content = content,
+        )
+    }
+}
+
+@Composable
+internal fun OnboardingUnifiedStepLayout(
+    applySystemBarPadding: Boolean,
+    hero: @Composable BoxScope.() -> Unit,
+    copy: @Composable ColumnScope.() -> Unit,
+    bottomActions: @Composable ColumnScope.() -> Unit,
+    modifier: Modifier = Modifier,
+    compactHeroHeight: Dp? = null,
+) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        if (maxWidth >= 600.dp) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 28.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(28.dp),
+            ) {
+                OnboardingHeroCard(
+                    modifier = Modifier
+                        .weight(0.48f)
+                        .fillMaxHeight()
+                        .then(if (applySystemBarPadding) Modifier.navigationBarsPadding() else Modifier)
+                        .padding(bottom = 12.dp),
+                    content = hero,
+                )
+                Column(
+                    modifier = Modifier
+                        .weight(0.52f)
+                        .fillMaxHeight(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 420.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            content = copy,
+                        )
+                    }
+                    OnboardingBottomActionDock(
+                        applySystemBarPadding = applySystemBarPadding,
+                        modifier = Modifier.widthIn(max = 440.dp),
+                        content = bottomActions,
+                    )
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                ) {
+                    val availableHeight = maxHeight
+                    if (compactHeroHeight != null || availableHeight < 430.dp) {
+                        val heroHeight = compactHeroHeight
+                            ?: (availableHeight * 0.48f).coerceIn(170.dp, 280.dp)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            OnboardingHeroCard(
+                                modifier = Modifier
+                                    .padding(top = 4.dp)
+                                    .fillMaxWidth()
+                                    .widthIn(max = 440.dp)
+                                    .height(heroHeight),
+                                content = hero,
+                            )
+                            Spacer(Modifier.height(20.dp))
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .widthIn(max = 420.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                content = copy,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            OnboardingHeroCard(
+                                modifier = Modifier
+                                    .padding(top = 4.dp)
+                                    .fillMaxWidth()
+                                    .widthIn(max = 440.dp)
+                                    .weight(1f),
+                                content = hero,
+                            )
+                            Spacer(Modifier.height(22.dp))
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .widthIn(max = 420.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                content = copy,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                        }
+                    }
+                }
+
+                OnboardingBottomActionDock(
+                    applySystemBarPadding = applySystemBarPadding,
+                    modifier = Modifier.widthIn(max = 460.dp),
+                    content = bottomActions,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 internal fun OnboardingBottomActionDock(
     applySystemBarPadding: Boolean,
     modifier: Modifier = Modifier,
@@ -206,10 +327,143 @@ internal fun OnboardingBottomActionDock(
             .fillMaxWidth()
             .then(if (applySystemBarPadding) Modifier.navigationBarsPadding() else Modifier)
             .imePadding()
-            .padding(horizontal = 24.dp, vertical = 16.dp),
+            .padding(horizontal = 24.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
         content = content,
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun OnboardingSegmentedActionRow(
+    primaryText: String,
+    onPrimaryClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    primaryEnabled: Boolean = true,
+    primaryLoading: Boolean = false,
+    primaryLeadingIcon: ImageVector? = null,
+    primaryTestTag: String? = null,
+    onBack: (() -> Unit)? = null,
+    leadingIsClose: Boolean = false,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val motion = MaterialTheme.motionScheme
+    val dark = LocalDarkTheme.current
+    val haptic = rememberHapticManager()
+    val brandContainer = if (dark) scheme.primaryContainer else scheme.primary
+    val brandContent = if (dark) scheme.onPrimaryContainer else scheme.onPrimary
+    val showLeading = onBack != null
+
+    val startCorner by animateDpAsState(
+        targetValue = if (showLeading) ActionConnectedRadius else ActionPillRadius,
+        animationSpec = motion.defaultSpatialSpec(),
+        label = "segmented_action_start_corner",
+    )
+
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AnimatedVisibility(
+            visible = showLeading,
+            enter = expandHorizontally(motion.defaultSpatialSpec()) + fadeIn(motion.defaultEffectsSpec()),
+            exit = shrinkHorizontally(motion.defaultSpatialSpec()) + fadeOut(motion.defaultEffectsSpec()),
+        ) {
+            FilledTonalButton(
+                onClick = {
+                    haptic.tap()
+                    onBack?.invoke()
+                },
+                enabled = !primaryLoading,
+                shape = ButtonGroupDefaults.connectedLeadingButtonShape,
+                contentPadding = PaddingValues(0.dp),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = scheme.surfaceContainerHighest,
+                    contentColor = scheme.onSurface,
+                ),
+                modifier = Modifier
+                    .width(64.dp)
+                    .height(ActionBarHeight)
+                    .testTag(
+                        if (leadingIsClose) OnboardingTestTags.CLOSE_BUTTON
+                        else OnboardingTestTags.BACK_BUTTON,
+                    ),
+            ) {
+                Icon(
+                    imageVector = if (leadingIsClose) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = stringResource(
+                        if (leadingIsClose) R.string.onboarding_close else R.string.onboarding_back,
+                    ),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+
+        Button(
+            onClick = {
+                haptic.tap()
+                onPrimaryClick()
+            },
+            enabled = primaryEnabled && !primaryLoading,
+            shape = RoundedCornerShape(
+                topStart = startCorner,
+                bottomStart = startCorner,
+                topEnd = ActionPillRadius,
+                bottomEnd = ActionPillRadius,
+            ),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = brandContainer,
+                contentColor = brandContent,
+            ),
+            contentPadding = ButtonDefaults.MediumContentPadding,
+            modifier = Modifier
+                .weight(1f)
+                .height(ActionBarHeight)
+                .then(if (primaryTestTag != null) Modifier.testTag(primaryTestTag) else Modifier),
+        ) {
+            if (primaryLoading) {
+                LoadingIndicator(
+                    modifier = Modifier.size(28.dp),
+                    color = brandContent,
+                )
+            } else {
+                if (primaryLeadingIcon != null) {
+                    Icon(
+                        imageVector = primaryLeadingIcon,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(
+                    text = primaryText,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun OnboardingPrimaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    loading: Boolean = false,
+    leadingIcon: ImageVector? = null,
+) {
+    OnboardingSegmentedActionRow(
+        primaryText = text,
+        onPrimaryClick = onClick,
+        primaryEnabled = enabled,
+        primaryLoading = loading,
+        primaryLeadingIcon = leadingIcon,
+        onBack = null,
+        modifier = modifier,
     )
 }
 
@@ -259,101 +513,6 @@ internal fun ConnectedPill(
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = scheme.onTertiaryContainer,
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun FeatureHighlightRow(
-    items: List<Pair<ImageVector, String>>,
-    modifier: Modifier = Modifier,
-) {
-    val scheme = MaterialTheme.colorScheme
-    FlowRow(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        items.forEach { (icon, label) ->
-            Surface(
-                shape = CircleShape,
-                color = scheme.surfaceContainerLow,
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = scheme.primary,
-                        modifier = Modifier.size(15.dp),
-                    )
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = scheme.onSurface,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-internal fun OnboardingPrimaryButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    loading: Boolean = false,
-    leadingIcon: ImageVector? = null,
-) {
-    val scheme = MaterialTheme.colorScheme
-    val dark = LocalDarkTheme.current
-    val haptic = rememberHapticManager()
-    val brandContainer = if (dark) scheme.primaryContainer else scheme.primary
-    val brandContent = if (dark) scheme.onPrimaryContainer else scheme.onPrimary
-
-    Button(
-        onClick = {
-            haptic.tap()
-            onClick()
-        },
-        enabled = enabled && !loading,
-        shapes = ButtonDefaults.shapes(),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = brandContainer,
-            contentColor = brandContent,
-        ),
-        contentPadding = ButtonDefaults.MediumContentPadding,
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = ButtonDefaults.MediumContainerHeight),
-    ) {
-        if (loading) {
-            LoadingIndicator(
-                modifier = Modifier.size(28.dp),
-                color = brandContent,
-            )
-        } else {
-            if (leadingIcon != null) {
-                Icon(
-                    imageVector = leadingIcon,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-            }
-            Text(
-                text = text,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
             )
         }
     }

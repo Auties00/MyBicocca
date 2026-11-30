@@ -81,6 +81,17 @@ data class OnboardingUiState(
     val trackedStepTotal: Int
         get() = steps.count { it != OnboardingStep.Welcome }
 
+    val currentSegmentFill: Float
+        get() = if (currentStep == OnboardingStep.AccountProtection) {
+            when (protectionStage) {
+                ProtectionStage.AskLock -> 1f / 3f
+                ProtectionStage.AskTimeout -> 2f / 3f
+                ProtectionStage.AskPrivateScreen -> 1f
+            }
+        } else {
+            1f
+        }
+
     val hasInFlightWork: Boolean
         get() = esse3State == ServiceConnectionState.Loading ||
             affluencesState == ServiceConnectionState.Loading ||
