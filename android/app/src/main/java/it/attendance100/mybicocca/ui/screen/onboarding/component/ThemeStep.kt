@@ -1,6 +1,5 @@
 package it.attendance100.mybicocca.ui.screen.onboarding.component
 
-import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -22,7 +21,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,23 +34,17 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.attendance100.mybicocca.R
-import it.attendance100.mybicocca.core.os.DeviceType
-import it.attendance100.mybicocca.core.os.LocalDeviceType
-import it.attendance100.mybicocca.core.os.ProvideHapticManager
 import it.attendance100.mybicocca.domain.model.settings.AppTheme
 import it.attendance100.mybicocca.domain.model.settings.ThemeMode
 import it.attendance100.mybicocca.ui.component.input.SegmentedSwitch
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.settingsAppearance.PaletteCell
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.settingsAppearance.SettingsAppearanceViewModel
-import it.attendance100.mybicocca.ui.theme.BicoccaTheme
 import it.attendance100.mybicocca.ui.theme.LocalThemeReveal
-import it.attendance100.mybicocca.ui.theme.PreviewBgDark
 import it.attendance100.mybicocca.ui.theme.isDynamicColorAvailable
 import it.attendance100.mybicocca.ui.theme.prepareThemeReveal
 
@@ -208,21 +200,17 @@ private fun ThemeMode.resolveDark(systemDark: Boolean): Boolean = when (this) {
     ThemeMode.Dark -> true
 }
 
-@Preview(name = "Theme · Dark", showBackground = true, widthDp = 390, heightDp = 844, uiMode = Configuration.UI_MODE_NIGHT_YES, backgroundColor = PreviewBgDark)
+@OnboardingScreenPreviews
 @Composable
-private fun ThemeStepDarkPreview() {
-    BicoccaTheme(dark = true) {
-        CompositionLocalProvider(LocalDeviceType provides DeviceType.Phone) {
-            ProvideHapticManager(enabled = false) {
-                ThemeStepPage(
-                    appTheme = AppTheme.Default,
-                    themeMode = ThemeMode.Dark,
-                    applySystemBarPadding = false,
-                    onSelectTheme = {},
-                    onSelectMode = {},
-                    onContinue = {},
-                )
-            }
-        }
+private fun ThemeStepPreview() {
+    OnboardingPreviewTheme {
+        ThemeStepPage(
+            appTheme = AppTheme.Default,
+            themeMode = ThemeMode.System,
+            applySystemBarPadding = false,
+            onSelectTheme = {},
+            onSelectMode = {},
+            onContinue = {},
+        )
     }
 }

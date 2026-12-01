@@ -901,3 +901,44 @@ private fun SkeletonCalendarEventCard(
         }
     }
 }
+
+@OnboardingScreenPreviews
+@Composable
+private fun CompleteStepPagePreview() {
+    OnboardingPreviewTheme {
+        CompleteStepPage(
+            applySystemBarPadding = false,
+            hideInlinePhone = false,
+            onPhonePositioned = {},
+            onPreviewDayChanged = {},
+            onEnterApp = {},
+        )
+    }
+}
+
+/** The zoom halfway and at the end, where the wordmark takes over before the hand-off. */
+@OnboardingScreenPreviews
+@Composable
+private fun PhoneZoomMidwayPreview() {
+    OnboardingPreviewTheme {
+        PhoneZoomToAppOverlay(
+            phoneBoundsInRoot = Rect(60f, 160f, 1020f, 1700f),
+            rootSize = IntSize(1080, 2340),
+            zoomProgress = 0.5f,
+            previewDayIndex = 0,
+        )
+    }
+}
+
+@OnboardingScreenPreviews
+@Composable
+private fun PhoneZoomLandedPreview() {
+    OnboardingPreviewTheme {
+        PhoneZoomToAppOverlay(
+            phoneBoundsInRoot = Rect(60f, 160f, 1020f, 1700f),
+            rootSize = IntSize(1080, 2340),
+            zoomProgress = 1f,
+            previewDayIndex = 0,
+        )
+    }
+}

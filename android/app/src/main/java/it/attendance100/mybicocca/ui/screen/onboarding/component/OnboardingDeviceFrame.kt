@@ -541,3 +541,23 @@ internal fun Modifier.previewShimmerSheen(
         )
     }
 }
+
+@OnboardingPartPreviews
+@Composable
+private fun DeviceFramePreview() {
+    OnboardingPreviewTheme(fillScreen = false) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(520.dp)
+                .padding(16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            OnboardingDeviceFrame {
+                VirtualDeviceViewport(deviceType = DeviceType.Phone) {
+                    Text("MyBicocca", modifier = Modifier.align(Alignment.Center))
+                }
+            }
+        }
+    }
+}

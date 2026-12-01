@@ -13,28 +13,12 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.LocalLibrary
-import androidx.compose.material.icons.outlined.PlayCircle
-import androidx.compose.material.icons.outlined.Restaurant
-import androidx.compose.material.icons.outlined.School
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,7 +30,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Rect
@@ -58,46 +41,37 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
-import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.DeviceType
 import it.attendance100.mybicocca.core.os.LocalDeviceType
-import it.attendance100.mybicocca.core.os.ProvideHapticManager
 import it.attendance100.mybicocca.core.os.launchCustomTab
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.account.Account
+import it.attendance100.mybicocca.domain.model.account.SignInFailure
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.screen.onboarding.component.AccountProtectionStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.AffluencesLoginModalSheet
-import it.attendance100.mybicocca.ui.screen.onboarding.component.AffluencesPreviewScene
-import it.attendance100.mybicocca.ui.screen.onboarding.component.AffluencesStepCopy
+import it.attendance100.mybicocca.ui.screen.onboarding.component.AffluencesStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.CompleteStepPage
-import it.attendance100.mybicocca.ui.screen.onboarding.component.ElearningPreviewScene
-import it.attendance100.mybicocca.ui.screen.onboarding.component.ElearningStepCopy
+import it.attendance100.mybicocca.ui.screen.onboarding.component.ElearningStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.Esse3LoginModalSheet
-import it.attendance100.mybicocca.ui.screen.onboarding.component.Esse3PreviewScene
-import it.attendance100.mybicocca.ui.screen.onboarding.component.Esse3StepCopy
+import it.attendance100.mybicocca.ui.screen.onboarding.component.Esse3StepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.MensaLoginModalSheet
-import it.attendance100.mybicocca.ui.screen.onboarding.component.MensaPreviewScene
-import it.attendance100.mybicocca.ui.screen.onboarding.component.MensaStepCopy
+import it.attendance100.mybicocca.ui.screen.onboarding.component.MensaStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.NotificationsStepPage
-import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingBottomActionDock
 import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingErrorHome
 import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingErrorModalSheet
+import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingPreviewTheme
+import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingScreenPreviews
 import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingTopBar
-import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingUnifiedStepLayout
-import it.attendance100.mybicocca.ui.screen.onboarding.component.OptionalServicesStepBody
+import it.attendance100.mybicocca.ui.screen.onboarding.component.OptionalServicesStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.PhoneZoomToAppOverlay
-import it.attendance100.mybicocca.ui.screen.onboarding.component.ServiceIconHero
-import it.attendance100.mybicocca.ui.screen.onboarding.component.StepBottomActions
 import it.attendance100.mybicocca.ui.screen.onboarding.component.ThemeStep
-import it.attendance100.mybicocca.ui.screen.onboarding.component.WelcomePreviewScene
-import it.attendance100.mybicocca.ui.screen.onboarding.component.WelcomeStepCopy
+import it.attendance100.mybicocca.ui.screen.onboarding.component.WelcomeStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.home
-import it.attendance100.mybicocca.ui.theme.BicoccaTheme
+import it.attendance100.mybicocca.ui.screen.onboarding.component.previewStateAt
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
 import it.attendance100.mybicocca.ui.theme.PreviewBgDark
 import kotlinx.coroutines.Job
@@ -427,39 +401,10 @@ internal fun OnboardingContent(
                     .weight(1f)
                     .fillMaxWidth(),
             ) { currentStep ->
-                val bottomActions: @Composable ColumnScope.() -> Unit = {
-                    StepBottomActions(
-                        step = currentStep,
-                        elearningLoading = state.elearningState == ServiceConnectionState.Loading,
-                        committing = state.committing,
-                        isOnline = isOnline,
-                        onStart = callbacks.onNext,
-                        onOpenEsse3Modal = { showEsse3Modal = true },
-                        onLaunchElearning = callbacks.onLaunchElearning,
-                        onOpenAffluencesModal = {
-                            callbacks.onPrepareAffluences()
-                            showAffluencesModal = true
-                        },
-                        onSkipAffluences = callbacks.onSkipAffluences,
-                        onOpenMensaModal = { showMensaModal = true },
-                        onSkipMensa = callbacks.onSkipMensa,
-                        onFinish = callbacks.onFinish,
-                    )
-                }
-
                 when (currentStep) {
-                    OnboardingStep.Welcome -> OnboardingUnifiedStepLayout(
+                    OnboardingStep.Welcome -> WelcomeStepPage(
                         applySystemBarPadding = applySystemBarPadding,
-                        wideCopyAlignment = Alignment.Start,
-                        hero = {
-                            WelcomePreviewScene(deviceType = deviceType)
-                        },
-                        copy = {
-                            WelcomeStepCopy(
-                                centered = deviceType == DeviceType.Phone,
-                            )
-                        },
-                        bottomActions = bottomActions,
+                        onStart = callbacks.onNext,
                     )
 
                     OnboardingStep.Theme -> ThemeStep(
@@ -467,76 +412,34 @@ internal fun OnboardingContent(
                         onContinue = callbacks.onNext,
                     )
 
-                    OnboardingStep.Esse3 -> OnboardingUnifiedStepLayout(
+                    OnboardingStep.Esse3 -> Esse3StepPage(
                         applySystemBarPadding = applySystemBarPadding,
-                        hero = {
-                            if (showTourMedia) {
-                                Esse3PreviewScene(deviceType = deviceType)
-                            } else {
-                                ServiceIconHero(
-                                    icon = Icons.Outlined.School,
-                                    shape = MaterialShapes.Cookie9Sided.toShape(),
-                                )
-                            }
-                        },
-                        copy = {
-                            Esse3StepCopy()
-                        },
-                        bottomActions = bottomActions,
+                        showTourMedia = showTourMedia,
+                        onSignIn = { showEsse3Modal = true },
                     )
 
-                    OnboardingStep.Elearning -> OnboardingUnifiedStepLayout(
+                    OnboardingStep.Elearning -> ElearningStepPage(
                         applySystemBarPadding = applySystemBarPadding,
-                        hero = {
-                            if (showTourMedia) {
-                                ElearningPreviewScene(deviceType = deviceType)
-                            } else {
-                                ServiceIconHero(
-                                    icon = Icons.Outlined.PlayCircle,
-                                    shape = MaterialShapes.Clover4Leaf.toShape(),
-                                )
-                            }
-                        },
-                        copy = {
-                            ElearningStepCopy()
-                        },
-                        bottomActions = bottomActions,
+                        showTourMedia = showTourMedia,
+                        loading = state.elearningState == ServiceConnectionState.Loading,
+                        onSignIn = callbacks.onLaunchElearning,
                     )
 
-                    OnboardingStep.Affluences -> OnboardingUnifiedStepLayout(
+                    OnboardingStep.Affluences -> AffluencesStepPage(
                         applySystemBarPadding = applySystemBarPadding,
-                        hero = {
-                            if (showTourMedia) {
-                                AffluencesPreviewScene(deviceType = deviceType)
-                            } else {
-                                ServiceIconHero(
-                                    icon = Icons.Outlined.LocalLibrary,
-                                    shape = MaterialShapes.SoftBurst.toShape(),
-                                )
-                            }
+                        showTourMedia = showTourMedia,
+                        onSignIn = {
+                            callbacks.onPrepareAffluences()
+                            showAffluencesModal = true
                         },
-                        copy = {
-                            AffluencesStepCopy()
-                        },
-                        bottomActions = bottomActions,
+                        onSkip = callbacks.onSkipAffluences,
                     )
 
-                    OnboardingStep.Mensa -> OnboardingUnifiedStepLayout(
+                    OnboardingStep.Mensa -> MensaStepPage(
                         applySystemBarPadding = applySystemBarPadding,
-                        hero = {
-                            if (showTourMedia) {
-                                MensaPreviewScene(deviceType = deviceType)
-                            } else {
-                                ServiceIconHero(
-                                    icon = Icons.Outlined.Restaurant,
-                                    shape = MaterialShapes.Sunny.toShape(),
-                                )
-                            }
-                        },
-                        copy = {
-                            MensaStepCopy()
-                        },
-                        bottomActions = bottomActions,
+                        showTourMedia = showTourMedia,
+                        onSignIn = { showMensaModal = true },
+                        onSkip = callbacks.onSkipMensa,
                     )
 
                     OnboardingStep.AccountProtection -> AccountProtectionStepPage(
@@ -563,21 +466,17 @@ internal fun OnboardingContent(
                         onEnterApp = startPhoneZoomToApp,
                     )
 
-                    OnboardingStep.OptionalServices -> ScrollableStepPage(
+                    OnboardingStep.OptionalServices -> OptionalServicesStepPage(
+                        state = state,
                         applySystemBarPadding = applySystemBarPadding,
-                        body = {
-                            OptionalServicesStepBody(
-                                state = state,
-                                onPrepareAffluences = callbacks.onPrepareAffluences,
-                                onSendAffluences = callbacks.onSendAffluences,
-                                onVerifyAffluences = callbacks.onVerifyAffluences,
-                                onCheckAffluencesSilently = callbacks.onCheckAffluencesSilently,
-                                onMensaEmailChange = callbacks.onMensaEmailChange,
-                                onMensaPasswordChange = callbacks.onMensaPasswordChange,
-                                onConnectMensa = callbacks.onConnectMensa,
-                            )
-                        },
-                        bottomActions = bottomActions,
+                        onPrepareAffluences = callbacks.onPrepareAffluences,
+                        onSendAffluences = callbacks.onSendAffluences,
+                        onVerifyAffluences = callbacks.onVerifyAffluences,
+                        onCheckAffluencesSilently = callbacks.onCheckAffluencesSilently,
+                        onMensaEmailChange = callbacks.onMensaEmailChange,
+                        onMensaPasswordChange = callbacks.onMensaPasswordChange,
+                        onConnectMensa = callbacks.onConnectMensa,
+                        onFinish = callbacks.onFinish,
                     )
                 }
             }
@@ -666,42 +565,6 @@ internal fun OnboardingContent(
     }
 }
 
-@Composable
-private fun ScrollableStepPage(
-    applySystemBarPadding: Boolean,
-    body: @Composable () -> Unit,
-    bottomActions: @Composable ColumnScope.() -> Unit,
-) {
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 460.dp),
-            ) {
-                body()
-            }
-            Spacer(Modifier.height(12.dp))
-        }
-
-        OnboardingBottomActionDock(
-            applySystemBarPadding = applySystemBarPadding,
-            modifier = Modifier.widthIn(max = 460.dp),
-            content = bottomActions,
-        )
-    }
-}
-
 /** How long the wordmark holds after the zoom lands, before the app fades in. */
 private const val HANDOFF_HOLD_MS = 1_000L
 
@@ -717,22 +580,25 @@ private fun paperSlideTransition(forward: Boolean): ContentTransform {
     )
 }
 
-@Preview(name = "Welcome · Light", showBackground = true, widthDp = 390, heightDp = 844)
+// Each step's own look is previewed in its file under component/; these show the flow around it.
+
 @Composable
-private fun OnboardingWelcomeLightPreview() {
-    BicoccaTheme(dark = false) {
-        CompositionLocalProvider(LocalDeviceType provides DeviceType.Phone) {
-            ProvideHapticManager(enabled = false) {
-                OnboardingContent(
-                    state = OnboardingUiState(stepIndex = 0),
-                    applySystemBarPadding = false,
-                    onClose = null,
-                    callbacks = OnboardingCallbacks(),
-                )
-            }
-        }
+private fun StepPreview(state: OnboardingUiState, deviceType: DeviceType = DeviceType.Phone) {
+    OnboardingPreviewTheme(deviceType = deviceType) {
+        OnboardingContent(
+            state = state,
+            applySystemBarPadding = false,
+            onClose = null,
+            callbacks = OnboardingCallbacks(),
+        )
     }
 }
+
+@OnboardingScreenPreviews
+@Composable
+private fun ElearningErrorPreview() = StepPreview(
+    previewStateAt(OnboardingStep.Elearning).copy(error = OnboardingError.ElearningFailed(SignInFailure.NoConnection)),
+)
 
 @Preview(
     name = "Complete · Dark · Foldable",
@@ -743,24 +609,4 @@ private fun OnboardingWelcomeLightPreview() {
     backgroundColor = PreviewBgDark,
 )
 @Composable
-private fun OnboardingCompleteDarkFoldablePreview() {
-    BicoccaTheme(dark = true) {
-        CompositionLocalProvider(LocalDeviceType provides DeviceType.Foldable) {
-            ProvideHapticManager(enabled = false) {
-                OnboardingContent(
-                    state = OnboardingUiState(
-                        stepIndex = 6,
-                        emailInput = "m.rossi",
-                        esse3State = ServiceConnectionState.Connected,
-                        elearningState = ServiceConnectionState.Connected,
-                        affluencesState = ServiceConnectionState.Connected,
-                        mensaState = ServiceConnectionState.Skipped,
-                    ),
-                    applySystemBarPadding = false,
-                    onClose = null,
-                    callbacks = OnboardingCallbacks(),
-                )
-            }
-        }
-    }
-}
+private fun CompleteFoldablePreview() = StepPreview(previewStateAt(OnboardingStep.Complete), DeviceType.Foldable)

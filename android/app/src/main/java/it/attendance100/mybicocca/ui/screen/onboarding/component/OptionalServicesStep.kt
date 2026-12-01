@@ -1,12 +1,6 @@
 package it.attendance100.mybicocca.ui.screen.onboarding.component
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -16,23 +10,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.outlined.LocalLibrary
 import androidx.compose.material.icons.outlined.Restaurant
-import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -48,13 +36,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -62,131 +47,84 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.ui.component.input.PasswordTextField
-import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingStep
-import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingUiState
 import it.attendance100.mybicocca.ui.screen.onboarding.ServiceConnectionState
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
+import it.attendance100.mybicocca.core.os.LocalDeviceType
+import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.toShape
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingMode
 
-private val FieldShape = RoundedCornerShape(16.dp)
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/** The add-account flow's last step: optional services in expandable cards, then Finish. */
 @Composable
-internal fun WelcomeStepCopy(
-    centered: Boolean,
+internal fun OptionalServicesStepPage(
+    state: OnboardingUiState,
+    applySystemBarPadding: Boolean,
+    onPrepareAffluences: () -> Unit,
+    onSendAffluences: () -> Unit,
+    onVerifyAffluences: () -> Unit,
+    onCheckAffluencesSilently: () -> Unit,
+    onMensaEmailChange: (String) -> Unit,
+    onMensaPasswordChange: (String) -> Unit,
+    onConnectMensa: () -> Unit,
+    onFinish: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scheme = MaterialTheme.colorScheme
-    val align = if (centered) Alignment.CenterHorizontally else Alignment.Start
-    val textAlign = if (centered) TextAlign.Center else TextAlign.Start
-
     Column(
-        modifier = modifier.fillMaxWidth(),
-        horizontalAlignment = align,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.onboarding_welcome_headline),
-            style = MaterialTheme.typography.headlineMediumEmphasized,
-            fontWeight = FontWeight.Bold,
-            color = scheme.onSurface,
-            textAlign = textAlign,
-        )
-        Text(
-            text = stringResource(R.string.onboarding_welcome_body),
-            style = MaterialTheme.typography.bodyMedium,
-            color = scheme.onSurfaceVariant,
-            textAlign = textAlign,
-        )
-    }
-}
-
-@Composable
-internal fun ServiceIconHero(
-    icon: ImageVector,
-    shape: Shape,
-    modifier: Modifier = Modifier,
-) {
-    val scheme = MaterialTheme.colorScheme
-    val infinite = rememberInfiniteTransition(label = "service_icon_hero")
-    val pulse by infinite.animateFloat(
-        initialValue = 0.94f,
-        targetValue = 1.06f,
-        animationSpec = infiniteRepeatable(tween(2000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "service_icon_pulse",
-    )
-
-    Box(
         modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(
+        Column(
             modifier = Modifier
-                .size(144.dp)
-                .scale(pulse)
-                .clip(shape)
-                .background(scheme.primaryContainer.copy(alpha = 0.55f)),
-        )
-        Box(
-            modifier = Modifier
-                .size(104.dp)
-                .clip(shape)
-                .background(scheme.primaryContainer),
-            contentAlignment = Alignment.Center,
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = scheme.onPrimaryContainer,
-                modifier = Modifier.size(44.dp),
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 460.dp),
+            ) {
+                OptionalServicesStepBody(
+                    state = state,
+                    onPrepareAffluences = onPrepareAffluences,
+                    onSendAffluences = onSendAffluences,
+                    onVerifyAffluences = onVerifyAffluences,
+                    onCheckAffluencesSilently = onCheckAffluencesSilently,
+                    onMensaEmailChange = onMensaEmailChange,
+                    onMensaPasswordChange = onMensaPasswordChange,
+                    onConnectMensa = onConnectMensa,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+
+        OnboardingBottomActionDock(
+            applySystemBarPadding = applySystemBarPadding,
+            modifier = Modifier.widthIn(max = 460.dp),
+        ) {
+            OnboardingSegmentedActionRow(
+                primaryText = stringResource(R.string.onboarding_optional_finish_cta),
+                primaryLeadingIcon = Icons.Rounded.Check,
+                primaryLoading = state.committing,
+                primaryTestTag = OnboardingTestTags.OPTIONAL_FINISH,
+                onPrimaryClick = onFinish,
             )
         }
     }
 }
 
-@Composable
-internal fun Esse3StepCopy(
-    modifier: Modifier = Modifier,
-) {
-    CenteredServiceStepCopy(
-        title = stringResource(R.string.onboarding_esse3_title),
-        body = stringResource(R.string.onboarding_esse3_body),
-        modifier = modifier,
-    )
-}
-
-@Composable
-internal fun ElearningStepCopy(
-    modifier: Modifier = Modifier,
-) {
-    CenteredServiceStepCopy(
-        title = stringResource(R.string.onboarding_elearning_title),
-        body = stringResource(R.string.onboarding_elearning_body),
-        modifier = modifier,
-    )
-}
-
-@Composable
-internal fun AffluencesStepCopy(
-    modifier: Modifier = Modifier,
-) {
-    CenteredServiceStepCopy(
-        title = stringResource(R.string.onboarding_affluences_title),
-        body = stringResource(R.string.onboarding_affluences_body),
-        modifier = modifier,
-    )
-}
-
-@Composable
-internal fun MensaStepCopy(
-    modifier: Modifier = Modifier,
-) {
-    CenteredServiceStepCopy(
-        title = stringResource(R.string.onboarding_mensa_title),
-        body = stringResource(R.string.onboarding_mensa_body),
-        modifier = modifier,
-    )
-}
+private val FieldShape = RoundedCornerShape(16.dp)
 
 @Composable
 internal fun OptionalServicesStepBody(
@@ -381,121 +319,21 @@ private fun ExpandableOptionalServiceCard(
     }
 }
 
+@OnboardingScreenPreviews
 @Composable
-internal fun StepBottomActions(
-    step: OnboardingStep,
-    elearningLoading: Boolean,
-    committing: Boolean,
-    isOnline: Boolean,
-    onStart: () -> Unit,
-    onOpenEsse3Modal: () -> Unit,
-    onLaunchElearning: () -> Unit,
-    onOpenAffluencesModal: () -> Unit,
-    onSkipAffluences: () -> Unit,
-    onOpenMensaModal: () -> Unit,
-    onSkipMensa: () -> Unit,
-    onFinish: () -> Unit,
-) {
-    when (step) {
-        OnboardingStep.Welcome -> {
-            OnboardingSegmentedActionRow(
-                primaryText = stringResource(R.string.onboarding_welcome_cta),
-                primaryLeadingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
-                primaryTestTag = OnboardingTestTags.WELCOME_START,
-                onPrimaryClick = onStart,
-            )
-        }
-
-        // The theme step lays out its own Continue.
-        OnboardingStep.Theme -> Unit
-
-        OnboardingStep.Esse3 -> {
-            OnboardingSegmentedActionRow(
-                primaryText = stringResource(R.string.onboarding_esse3_open_cta),
-                primaryLeadingIcon = Icons.Outlined.School,
-                primaryTestTag = OnboardingTestTags.ESSE3_OPEN_MODAL,
-                onPrimaryClick = onOpenEsse3Modal,
-            )
-        }
-
-        OnboardingStep.Elearning -> {
-            OnboardingSegmentedActionRow(
-                primaryText = stringResource(R.string.onboarding_elearning_cta),
-                primaryLeadingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
-                primaryEnabled = isOnline,
-                primaryLoading = elearningLoading,
-                primaryTestTag = OnboardingTestTags.ELEARNING_LOGIN,
-                onPrimaryClick = onLaunchElearning,
-            )
-        }
-
-        OnboardingStep.Affluences -> {
-            OnboardingSegmentedActionRow(
-                primaryText = stringResource(R.string.onboarding_affluences_open_cta),
-                primaryLeadingIcon = Icons.Outlined.LocalLibrary,
-                primaryTestTag = OnboardingTestTags.AFFLUENCES_OPEN_MODAL,
-                onPrimaryClick = onOpenAffluencesModal,
-                secondaryText = stringResource(R.string.onboarding_maybe_later),
-                onSecondaryClick = onSkipAffluences,
-                secondaryTestTag = OnboardingTestTags.AFFLUENCES_SKIP,
-            )
-        }
-
-        OnboardingStep.Mensa -> {
-            OnboardingSegmentedActionRow(
-                primaryText = stringResource(R.string.onboarding_mensa_open_cta),
-                primaryLeadingIcon = Icons.Outlined.Restaurant,
-                primaryTestTag = OnboardingTestTags.MENSA_OPEN_MODAL,
-                onPrimaryClick = onOpenMensaModal,
-                secondaryText = stringResource(R.string.onboarding_maybe_later),
-                onSecondaryClick = onSkipMensa,
-                secondaryTestTag = OnboardingTestTags.MENSA_SKIP,
-            )
-        }
-
-        OnboardingStep.AccountProtection,
-        OnboardingStep.Notifications,
-        OnboardingStep.Complete,
-        -> Unit
-
-        OnboardingStep.OptionalServices -> {
-            OnboardingSegmentedActionRow(
-                primaryText = stringResource(R.string.onboarding_optional_finish_cta),
-                primaryLeadingIcon = Icons.Rounded.Check,
-                primaryLoading = committing,
-                primaryTestTag = OnboardingTestTags.OPTIONAL_FINISH,
-                onPrimaryClick = onFinish,
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun CenteredServiceStepCopy(
-    title: String,
-    body: String,
-    modifier: Modifier = Modifier,
-) {
-    val scheme = MaterialTheme.colorScheme
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineSmallEmphasized,
-            fontWeight = FontWeight.Bold,
-            color = scheme.onSurface,
-            textAlign = TextAlign.Center,
-        )
-        Text(
-            text = body,
-            style = MaterialTheme.typography.bodyMedium,
-            color = scheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.widthIn(max = 360.dp),
+private fun OptionalServicesStepPagePreview() {
+    OnboardingPreviewTheme {
+        OptionalServicesStepPage(
+            state = OnboardingUiState(mode = OnboardingMode.AddAccount, emailInput = "m.rossi"),
+            applySystemBarPadding = false,
+            onPrepareAffluences = {},
+            onSendAffluences = {},
+            onVerifyAffluences = {},
+            onCheckAffluencesSilently = {},
+            onMensaEmailChange = {},
+            onMensaPasswordChange = {},
+            onConnectMensa = {},
+            onFinish = {},
         )
     }
 }

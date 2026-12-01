@@ -2,9 +2,13 @@ package it.attendance100.mybicocca.ui.screen.onboarding.component
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
@@ -38,7 +42,9 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -52,14 +58,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -525,4 +535,134 @@ internal fun OnboardingPrimaryButton(
         primaryLeadingIcon = leadingIcon,
         modifier = modifier,
     )
+}
+
+@Composable
+internal fun ServiceIconHero(
+    icon: ImageVector,
+    shape: Shape,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val infinite = rememberInfiniteTransition(label = "service_icon_hero")
+    val pulse by infinite.animateFloat(
+        initialValue = 0.94f,
+        targetValue = 1.06f,
+        animationSpec = infiniteRepeatable(tween(2000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "service_icon_pulse",
+    )
+
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(144.dp)
+                .scale(pulse)
+                .clip(shape)
+                .background(scheme.primaryContainer.copy(alpha = 0.55f)),
+        )
+        Box(
+            modifier = Modifier
+                .size(104.dp)
+                .clip(shape)
+                .background(scheme.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = scheme.onPrimaryContainer,
+                modifier = Modifier.size(44.dp),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun CenteredServiceStepCopy(
+    title: String,
+    body: String,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineSmallEmphasized,
+            fontWeight = FontWeight.Bold,
+            color = scheme.onSurface,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = body,
+            style = MaterialTheme.typography.bodyMedium,
+            color = scheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(max = 360.dp),
+        )
+    }
+}
+
+@Composable
+private fun ChromePreview(content: @Composable () -> Unit) {
+    OnboardingPreviewTheme(fillScreen = false) {
+        Column(
+            modifier = Modifier.padding(vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) { content() }
+    }
+}
+
+@OnboardingPartPreviews
+@Composable
+private fun TopBarPreview() = ChromePreview {
+    OnboardingTopBar(
+        visible = true,
+        canGoBack = true,
+        enabled = true,
+        currentStepNumber = 3,
+        totalSteps = 8,
+        currentSegmentFill = 1f,
+        onBack = {},
+    )
+    OnboardingTopBar(
+        visible = true,
+        canGoBack = true,
+        enabled = true,
+        currentStepNumber = 7,
+        totalSteps = 8,
+        currentSegmentFill = 0.5f,
+        onBack = {},
+        onClose = {},
+    )
+}
+
+@OnboardingPartPreviews
+@Composable
+private fun ActionRowsPreview() = ChromePreview {
+    Column(
+        modifier = Modifier.padding(horizontal = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        OnboardingSegmentedActionRow(
+            primaryText = "Inizia",
+            primaryLeadingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
+            onPrimaryClick = {},
+        )
+        OnboardingSegmentedActionRow(
+            primaryText = "Accedi con Affluences",
+            onPrimaryClick = {},
+            secondaryText = "Magari dopo",
+            onSecondaryClick = {},
+        )
+        OnboardingSegmentedActionRow(primaryText = "Connetti", onPrimaryClick = {}, primaryLoading = true)
+        OnboardingSegmentedActionRow(primaryText = "Connetti", onPrimaryClick = {}, primaryEnabled = false)
+    }
 }
