@@ -53,6 +53,9 @@
     <string name="onboarding_affluences_open_cta">Sign in with Affluences</string>
     <string name="onboarding_affluences_send_cta">Send verification link</string>
     <string name="onboarding_affluences_verify_cta">I opened the link</string>
+    <string name="onboarding_affluences_no_bookings_title">No bookings yet</string>
+    <string name="onboarding_affluences_no_bookings_body">There are no bookings yet for %1$s. Book your first seat from Library in MyBicocca, then link it there.</string>
+    <string name="onboarding_affluences_use_another_email">Use another email</string>
 
     <!-- Mensa (Fresh & Natural) -->
     <string name="onboarding_mensa_eyebrow">Canteens &amp; Takeaway</string>

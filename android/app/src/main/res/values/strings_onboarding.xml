@@ -53,6 +53,9 @@
     <string name="onboarding_affluences_open_cta">Accedi con Affluences</string>
     <string name="onboarding_affluences_send_cta">Invia link di verifica</string>
     <string name="onboarding_affluences_verify_cta">Ho aperto il link</string>
+    <string name="onboarding_affluences_no_bookings_title">Nessuna prenotazione ancora</string>
+    <string name="onboarding_affluences_no_bookings_body">Non ci sono ancora prenotazioni per %1$s. Prenota il tuo primo posto dalla sezione Biblioteca di MyBicocca, poi collegalo lì.</string>
+    <string name="onboarding_affluences_use_another_email">Usa un\'altra email</string>
 
     <!-- Mensa (Fresh & Natural) -->
     <string name="onboarding_mensa_eyebrow">Mense &amp; Takeaway</string>

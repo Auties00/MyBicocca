@@ -64,6 +64,16 @@ internal fun OnboardingErrorContent(
     modifier: Modifier = Modifier,
     onSkip: (() -> Unit)? = null,
 ) {
+    if (error is OnboardingError.AffluencesSendFailed && error.cause is LibraryNoReservationsException) {
+        AffluencesNoBookingsPage(
+            email = error.cause.email,
+            onContinue = onSkip ?: onDismiss,
+            onUseAnotherEmail = if (insideForm) onDismiss else null,
+            modifier = modifier,
+        )
+        return
+    }
+
     val context = LocalContext.current
     val outcome: SheetOutcome.Error
     var action: ErrorAction? = ErrorAction.Retry
@@ -88,13 +98,8 @@ internal fun OnboardingErrorContent(
             action = null
         }
 
-        is OnboardingError.AffluencesSendFailed -> {
+        is OnboardingError.AffluencesSendFailed ->
             outcome = error.cause.libraryLinkOutcome(context, stringResource(R.string.library_send_failed))
-            if (error.cause is LibraryNoReservationsException) {
-                action = if (onSkip != null) ErrorAction.Skip else null
-                actionText = stringResource(R.string.onboarding_error_skip)
-            }
-        }
 
         is OnboardingError.AffluencesVerifyFailed ->
             outcome = error.cause.libraryLinkOutcome(context, stringResource(R.string.library_login_failed))
@@ -235,9 +240,23 @@ private fun SignInFailure.toServiceBody(unknownRes: Int): Int = when (this) {
     SignInFailure.Unknown -> unknownRes
 }
 
+@Preview(name = "Affluences no bookings · Light", showBackground = true)
+@Composable
+private fun OnboardingErrorNoBookingsLightPreview() {
+    BicoccaTheme(dark = false) {
+        OnboardingErrorContent(
+            error = OnboardingError.AffluencesSendFailed(LibraryNoReservationsException("m.rossi@campus.unimib.it")),
+            insideForm = true,
+            onDismiss = {},
+            onRetry = {},
+            onSkip = {},
+        )
+    }
+}
+
 @Preview(name = "Affluences no bookings · Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES, backgroundColor = PreviewBgDark)
 @Composable
-private fun OnboardingErrorNoBookingsPreview() {
+private fun OnboardingErrorNoBookingsDarkPreview() {
     BicoccaTheme(dark = true) {
         OnboardingErrorContent(
             error = OnboardingError.AffluencesSendFailed(LibraryNoReservationsException("m.rossi@campus.unimib.it")),

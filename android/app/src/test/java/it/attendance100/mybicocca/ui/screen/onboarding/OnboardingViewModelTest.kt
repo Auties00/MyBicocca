@@ -22,6 +22,7 @@ import it.attendance100.mybicocca.domain.model.account.VerifiedEsse3Session
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.library.LibraryPendingValidation
 import it.attendance100.mybicocca.domain.model.mensa.MensaSession
+import it.attendance100.mybicocca.domain.repository.LibraryNoReservationsException
 import it.attendance100.mybicocca.domain.repository.MensaInvalidCredentialsException
 import it.attendance100.mybicocca.domain.repository.MensaRepository
 import it.attendance100.mybicocca.domain.usecase.account.CompleteSignInUseCase
@@ -504,6 +505,48 @@ class OnboardingViewModelTest {
         assertThat(vm.uiState.value.affluencesState).isEqualTo(ServiceConnectionState.Idle)
         assertThat(vm.uiState.value.affluencesPhase).isEqualTo(LibraryLoginPhase.EnterEmail)
         assertThat(vm.uiState.value.error).isEqualTo(OnboardingError.AffluencesSendFailed(ioError))
+    }
+
+    @Test
+    fun `affluences no reservations shows friendly first-time state and supports alternate email`() = runTest(dispatcher) {
+        coEvery { requestLibraryEmailValidation("m.rossi@campus.unimib.it") } throws
+            LibraryNoReservationsException("m.rossi@campus.unimib.it")
+        coEvery { requestLibraryEmailValidation("mario.personal@example.com") } returns "req-personal"
+        coEvery { confirmLibraryEmailValidation("mario.personal@example.com", "req-personal") } returns true
+
+        val (vm, callback) = createViewModel()
+        runCurrent()
+
+        vm.nextStep() // Theme
+        vm.nextStep() // Esse3
+        vm.setEmail("m.rossi")
+        vm.setEsse3Password("secret")
+        vm.connectEsse3()
+        advanceUntilIdle()
+        vm.finishEsse3SignIn()
+        callback.deliverCallbackUri("mybicocca://token=${encodedMoodleToken()}")
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Affluences)
+
+        vm.sendAffluencesVerification()
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.error).isNull()
+        assertThat(vm.uiState.value.affluencesNoBookingsEmail).isEqualTo("m.rossi@campus.unimib.it")
+        assertThat(vm.uiState.value.affluencesState).isEqualTo(ServiceConnectionState.Idle)
+
+        vm.useAnotherAffluencesEmail()
+        assertThat(vm.uiState.value.affluencesNoBookingsEmail).isNull()
+        assertThat(vm.uiState.value.affluencesEditingEmail).isTrue()
+
+        vm.setAffluencesEmail("mario.personal@example.com")
+        vm.sendAffluencesVerification()
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.affluencesPhase).isEqualTo(LibraryLoginPhase.AwaitingClick)
+
+        vm.verifyAffluencesLink()
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.affluencesState).isEqualTo(ServiceConnectionState.Connected)
+        assertThat(vm.uiState.value.affluencesFeedback).isEqualTo(LibraryLoginFeedback.LoggedIn)
     }
 
     @Test
