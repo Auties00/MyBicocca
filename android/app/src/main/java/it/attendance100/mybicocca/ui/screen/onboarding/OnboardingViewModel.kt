@@ -23,6 +23,7 @@ import it.attendance100.mybicocca.domain.usecase.account.VerifyElearningSignInUs
 import it.attendance100.mybicocca.domain.usecase.account.VerifyEsse3SignInUseCase
 import it.attendance100.mybicocca.domain.usecase.library.ConfirmLibraryEmailValidationUseCase
 import it.attendance100.mybicocca.domain.usecase.library.GetLibraryPendingStateUseCase
+import it.attendance100.mybicocca.domain.usecase.library.ObserveLibraryLinkedEmailUseCase
 import it.attendance100.mybicocca.domain.usecase.library.RequestLibraryEmailValidationUseCase
 import it.attendance100.mybicocca.domain.usecase.security.SetAppLockEnabledUseCase
 import it.attendance100.mybicocca.domain.usecase.security.SetLockTimeoutUseCase
@@ -71,6 +72,7 @@ class OnboardingViewModel @Inject constructor(
     private val requestLibraryEmailValidation: RequestLibraryEmailValidationUseCase,
     private val confirmLibraryEmailValidation: ConfirmLibraryEmailValidationUseCase,
     private val getLibraryPendingState: GetLibraryPendingStateUseCase,
+    private val observeLibraryLinkedEmail: ObserveLibraryLinkedEmailUseCase,
     private val mensaRepository: MensaRepository,
     private val setAppLockEnabled: SetAppLockEnabledUseCase,
     private val setLockTimeoutMinutes: SetLockTimeoutUseCase,
@@ -96,7 +98,21 @@ class OnboardingViewModel @Inject constructor(
     private var affluencesPendingEmail: String? = null
     private var affluencesSilentCheckJob: Job? = null
 
+    /**
+     * The Affluences account this install is already linked to, if any. Linking needs the e-mailed
+     * link only once per install, so a linked install skips it (adding an account, onboarding again).
+     */
+    private var affluencesLinkedEmail: String? = null
+
     init {
+        viewModelScope.launch {
+            observeLibraryLinkedEmail().collect { linked ->
+                affluencesLinkedEmail = linked
+                if (linked != null && _uiState.value.affluencesState == ServiceConnectionState.Idle) {
+                    _uiState.update { it.copy(affluencesState = ServiceConnectionState.Connected) }
+                }
+            }
+        }
         viewModelScope.launch {
             moodleAuthCallback.results.collect { login ->
                 val state = _uiState.value
@@ -354,6 +370,21 @@ class OnboardingViewModel @Inject constructor(
 
     fun prepareAffluencesModal() {
         _uiState.update { it.copy(affluencesNoBookingsEmail = null) }
+        if (affluencesLinkedEmail != null && _uiState.value.affluencesState != ServiceConnectionState.Loading) {
+            // Already linked on this install: the sheet opens on its success page, no e-mail needed.
+            _uiState.update { current ->
+                current.copy(
+                    affluencesState = ServiceConnectionState.Connected,
+                    affluencesPhase = LibraryLoginPhase.AwaitingClick,
+                    affluencesFeedback = if (current.currentStep == OnboardingStep.Affluences) {
+                        LibraryLoginFeedback.LoggedIn
+                    } else {
+                        current.affluencesFeedback
+                    },
+                )
+            }
+            return
+        }
         val email = _uiState.value.effectiveAffluencesEmail
         if (email.isBlank()) return
         if (_uiState.value.affluencesState == ServiceConnectionState.Loading ||

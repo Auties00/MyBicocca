@@ -30,6 +30,7 @@ import it.attendance100.mybicocca.domain.usecase.account.VerifyElearningSignInUs
 import it.attendance100.mybicocca.domain.usecase.account.VerifyEsse3SignInUseCase
 import it.attendance100.mybicocca.domain.usecase.library.ConfirmLibraryEmailValidationUseCase
 import it.attendance100.mybicocca.domain.usecase.library.GetLibraryPendingStateUseCase
+import it.attendance100.mybicocca.domain.usecase.library.ObserveLibraryLinkedEmailUseCase
 import it.attendance100.mybicocca.domain.usecase.library.RequestLibraryEmailValidationUseCase
 import it.attendance100.mybicocca.domain.usecase.security.SetAppLockEnabledUseCase
 import it.attendance100.mybicocca.domain.usecase.security.SetLockTimeoutUseCase
@@ -39,6 +40,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.Lib
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.LibraryLoginPhase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -113,6 +115,7 @@ class OnboardingViewModelTest {
     private lateinit var unlockApp: UnlockAppUseCase
     private lateinit var notificationPermissions: NotificationPermissions
     private lateinit var notificationSettings: NotificationSettingsStore
+    private val linkedLibraryEmail = MutableStateFlow<String?>(null)
 
     @Before
     fun setUp() {
@@ -158,6 +161,7 @@ class OnboardingViewModelTest {
             requestLibraryEmailValidation = requestLibraryEmailValidation,
             confirmLibraryEmailValidation = confirmLibraryEmailValidation,
             getLibraryPendingState = getLibraryPendingState,
+            observeLibraryLinkedEmail = mockk<ObserveLibraryLinkedEmailUseCase>().also { every { it() } returns linkedLibraryEmail },
             mensaRepository = mensaRepository,
             setAppLockEnabled = setAppLockEnabled,
             setLockTimeoutMinutes = setLockTimeoutMinutes,
@@ -652,6 +656,31 @@ class OnboardingViewModelTest {
         advanceUntilIdle()
         assertThat(vm.uiState.value.affluencesState).isEqualTo(ServiceConnectionState.Connected)
         assertThat(vm.uiState.value.affluencesFeedback).isEqualTo(LibraryLoginFeedback.LoggedIn)
+    }
+
+    @Test
+    fun `an install already linked to Affluences opens the sheet on the success page`() = runTest(dispatcher) {
+        linkedLibraryEmail.value = "m.rossi@campus.unimib.it"
+        val (vm, callback) = createViewModel()
+        runCurrent()
+        vm.nextStep() // Theme
+        vm.nextStep() // Esse3
+        vm.setEmail("m.rossi")
+        vm.setEsse3Password("secret")
+        vm.connectEsse3()
+        advanceUntilIdle()
+        callback.deliverCallbackUri("mybicocca://token=${encodedMoodleToken()}")
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Affluences)
+
+        vm.prepareAffluencesModal()
+
+        assertThat(vm.uiState.value.affluencesState).isEqualTo(ServiceConnectionState.Connected)
+        assertThat(vm.uiState.value.affluencesFeedback).isEqualTo(LibraryLoginFeedback.LoggedIn)
+        coVerify(exactly = 0) { requestLibraryEmailValidation(any()) }
+
+        vm.dismissAffluencesFeedback()
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Mensa)
     }
 
     @Test
