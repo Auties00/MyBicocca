@@ -203,6 +203,7 @@ internal class OnboardingCallbacks(
     val onMensaPasswordChange: (String) -> Unit = {},
     val onConnectMensa: () -> Unit = {},
     val onLoginMensa: (String, String) -> Unit = { _, _ -> },
+    val onFinishMensaSignIn: () -> Unit = {},
     val onSkipMensa: () -> Unit = {},
     val onEnableProtection: () -> Unit = {},
     val onSkipProtection: () -> Unit = {},
@@ -233,6 +234,7 @@ private fun OnboardingViewModel.toCallbacks(): OnboardingCallbacks = OnboardingC
     onMensaPasswordChange = ::setMensaPassword,
     onConnectMensa = { connectMensa() },
     onLoginMensa = { email, password -> connectMensa(email, password) },
+    onFinishMensaSignIn = ::finishMensaSignIn,
     onSkipMensa = ::skipMensa,
     onEnableProtection = ::enableProtection,
     onSkipProtection = ::skipProtection,
@@ -542,10 +544,13 @@ internal fun OnboardingContent(
     if (showMensaModal) {
         MensaLoginModalSheet(
             initialEmail = state.effectiveMensaEmail,
+            password = state.mensaPassword,
             connectionState = state.mensaState,
+            awaitingSave = state.mensaAwaitingSave,
             error = state.error?.takeIf { it.home == OnboardingErrorHome.Mensa },
             controller = mensaSheetController,
             onLogin = callbacks.onLoginMensa,
+            onSaveHandled = callbacks.onFinishMensaSignIn,
             onDismissError = callbacks.onDismissError,
             onDismiss = {
                 showMensaModal = false
