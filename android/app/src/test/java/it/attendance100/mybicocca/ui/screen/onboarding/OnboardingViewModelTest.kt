@@ -163,10 +163,11 @@ class OnboardingViewModelTest {
         Base64.encode("sig:::$ws:::$priv".encodeToByteArray())
 
     @Test
-    fun `first launch flow follows welcome, esse3, elearning, affluences, mensa, protection, complete order`() = runTest(dispatcher) {
+    fun `first launch flow follows welcome, theme, esse3, elearning, affluences, mensa, protection, complete order`() = runTest(dispatcher) {
         val (vm, _) = createViewModel()
         assertThat(vm.uiState.value.steps).containsExactly(
             OnboardingStep.Welcome,
+            OnboardingStep.Theme,
             OnboardingStep.Esse3,
             OnboardingStep.Elearning,
             OnboardingStep.Affluences,
@@ -175,7 +176,7 @@ class OnboardingViewModelTest {
             OnboardingStep.Complete,
         ).inOrder()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Welcome)
-        assertThat(vm.uiState.value.trackedStepTotal).isEqualTo(6)
+        assertThat(vm.uiState.value.trackedStepTotal).isEqualTo(7)
     }
 
     @Test
@@ -186,7 +187,9 @@ class OnboardingViewModelTest {
         val (vm, callback) = createViewModel()
         runCurrent()
 
-        vm.nextStep()
+        vm.nextStep() // Theme
+
+        vm.nextStep() // Esse3
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Esse3)
 
         vm.setEmail("mario@invalid")
@@ -242,6 +245,8 @@ class OnboardingViewModelTest {
         val (vm, callback) = createViewModel()
         runCurrent()
 
+        vm.nextStep() // Theme
+
         vm.nextStep() // Esse3
         vm.setEmail("m.rossi")
         vm.setEsse3Password("secret")
@@ -268,7 +273,9 @@ class OnboardingViewModelTest {
         val (vm, callback) = createViewModel()
         runCurrent()
 
-        vm.nextStep()
+        vm.nextStep() // Theme
+
+        vm.nextStep() // Esse3
         vm.setEmail("m.rossi")
         vm.setEsse3Password("secret")
         vm.connectEsse3()
@@ -331,7 +338,9 @@ class OnboardingViewModelTest {
         val (vm, callback) = createViewModel()
         runCurrent()
 
-        vm.nextStep()
+        vm.nextStep() // Theme
+
+        vm.nextStep() // Esse3
         vm.setEmail("m.rossi")
         vm.setEsse3Password("secret")
         vm.connectEsse3()
@@ -364,6 +373,8 @@ class OnboardingViewModelTest {
 
         val (vm, callback) = createViewModel()
         runCurrent()
+
+        vm.nextStep() // Theme
 
         vm.nextStep() // Esse3
         vm.setEmail("m.rossi")
@@ -470,7 +481,8 @@ class OnboardingViewModelTest {
 
         val (vm, _) = createViewModel()
         runCurrent()
-        vm.nextStep()
+        vm.nextStep() // Theme
+        vm.nextStep() // Esse3
         vm.setEmail("m.rossi")
         vm.setEsse3Password("secret")
         vm.connectEsse3()

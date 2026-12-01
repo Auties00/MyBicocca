@@ -3,6 +3,7 @@ package it.attendance100.mybicocca.ui.screen.onboarding
 object OnboardingTestTags {
     const val ROOT = "onboarding:root"
     const val WELCOME_START = "onboarding:welcome:start"
+    const val THEME_CONTINUE = "onboarding:theme:continue"
     const val ESSE3_OPEN_MODAL = "onboarding:esse3:openModal"
     const val ESSE3_EMAIL = "onboarding:esse3:email"
     const val ESSE3_PASSWORD = "onboarding:esse3:password"

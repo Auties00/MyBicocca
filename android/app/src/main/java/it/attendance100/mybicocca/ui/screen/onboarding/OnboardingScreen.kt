@@ -92,6 +92,7 @@ import it.attendance100.mybicocca.ui.screen.onboarding.component.OptionalService
 import it.attendance100.mybicocca.ui.screen.onboarding.component.PhoneZoomToAppOverlay
 import it.attendance100.mybicocca.ui.screen.onboarding.component.ServiceIconHero
 import it.attendance100.mybicocca.ui.screen.onboarding.component.StepBottomActions
+import it.attendance100.mybicocca.ui.screen.onboarding.component.ThemeStep
 import it.attendance100.mybicocca.ui.screen.onboarding.component.WelcomePreviewScene
 import it.attendance100.mybicocca.ui.screen.onboarding.component.WelcomeStepCopy
 import it.attendance100.mybicocca.ui.screen.onboarding.component.home
@@ -448,6 +449,11 @@ internal fun OnboardingContent(
                             )
                         },
                         bottomActions = bottomActions,
+                    )
+
+                    OnboardingStep.Theme -> ThemeStep(
+                        applySystemBarPadding = applySystemBarPadding,
+                        onContinue = callbacks.onNext,
                     )
 
                     OnboardingStep.Esse3 -> OnboardingUnifiedStepLayout(

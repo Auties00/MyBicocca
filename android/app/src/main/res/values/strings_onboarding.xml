@@ -11,6 +11,10 @@
     <string name="onboarding_welcome_body">Orari, libretto, e-learning, biblioteca e mensa insieme in un\'unica esperienza veloce e pensata per te.</string>
     <string name="onboarding_welcome_cta">Inizia</string>
 
+    <!-- Theme -->
+    <string name="onboarding_theme_title">Scegli il tuo stile</string>
+    <string name="onboarding_theme_body">Scegli una palette e la modalità chiara o scura. Puoi cambiarle quando vuoi dalle Impostazioni.</string>
+
     <!-- Esse3 -->
     <string name="onboarding_esse3_title">Collega Esse3</string>
     <string name="onboarding_esse3_body">Tieni sotto controllo media, CFU, appelli d\'esame, tasse e piano di studi con aggiornamenti in tempo reale.</string>

@@ -11,6 +11,10 @@
     <string name="onboarding_welcome_body">Timetable, transcript, e-learning, libraries and canteens brought together in one fast, tailored experience.</string>
     <string name="onboarding_welcome_cta">Get started</string>
 
+    <!-- Theme -->
+    <string name="onboarding_theme_title">Make it yours</string>
+    <string name="onboarding_theme_body">Pick a palette and light or dark mode. You can change both anytime in Settings.</string>
+
     <!-- Esse3 -->
     <string name="onboarding_esse3_title">Connect Esse3</string>
     <string name="onboarding_esse3_body">Track your GPA, credits, exam sessions, tuition fees and study plan with live updates.</string>

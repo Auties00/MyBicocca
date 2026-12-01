@@ -406,6 +406,9 @@ internal fun StepBottomActions(
             )
         }
 
+        // The theme step lays out its own Continue.
+        OnboardingStep.Theme -> Unit
+
         OnboardingStep.Esse3 -> {
             OnboardingSegmentedActionRow(
                 primaryText = stringResource(R.string.onboarding_esse3_open_cta),
