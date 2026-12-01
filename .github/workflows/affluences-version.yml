@@ -1,0 +1,26 @@
+name: Affluences app version
+
+# Affluences' device check-in checks x-app-version against a server-side allowlist and flags
+# codes as buildOutdated / buildExpired before rejecting them with error_invalid_version. Once a
+# week this verifies that the built-in default in common/specs/affluences/affluences.yaml is still
+# accepted and current: see android/tools/affluences/check_app_version.py.
+on:
+  schedule:
+    # Every Monday morning.
+    - cron: '30 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check Affluences x-app-version
+        run: python android/tools/affluences/check_app_version.py

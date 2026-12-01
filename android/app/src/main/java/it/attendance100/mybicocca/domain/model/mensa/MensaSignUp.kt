@@ -14,10 +14,25 @@ sealed interface MensaEmailCheck {
     data object Usable : MensaEmailCheck
 
     /** Already used, or refused for another reason; [message] is Compass's own. */
-    data class Refused(val message: String) : MensaEmailCheck
+    data class Refused(val message: String) : MensaEmailCheck {
+        /** True when Compass refused the address because another account already uses it. */
+        val isAlreadyUsed: Boolean get() = isEmailAlreadyUsedMessage(message)
+    }
 
     /** Compass offered no check: the submission will tell. */
     data object Unknown : MensaEmailCheck
+}
+
+/** Recognises Compass's "email already registered" wording across Italian and English replies. */
+fun isEmailAlreadyUsedMessage(message: String): Boolean {
+    val lower = message.lowercase()
+    return "già stata utilizzata" in lower ||
+        "gia stata utilizzata" in lower ||
+        "già registrat" in lower ||
+        "già in uso" in lower ||
+        "already used" in lower ||
+        "already registered" in lower ||
+        "already in use" in lower
 }
 
 sealed interface MensaSignUpResult {

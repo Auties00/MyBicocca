@@ -15,6 +15,7 @@ import java.time.LocalTime
  * @property noteRequired Whether a booking note is mandatory for this seat.
  * @property noteLabel What the required note should contain (e.g. "Cognome e nome"); null when
  * absent.
+ * @property phoneRequired Whether a phone number is mandatory for this seat (e.g. carrels).
  * @property slots The seat's bookable time slots for the requested day.
  */
 data class LibrarySeat(
@@ -26,6 +27,7 @@ data class LibrarySeat(
     val noteRequired: Boolean,
     val noteLabel: String?,
     val slots: List<LibrarySlot>,
+    val phoneRequired: Boolean = false,
 )
 
 /**

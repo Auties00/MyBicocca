@@ -195,6 +195,9 @@ internal class OnboardingCallbacks(
     val onRetryError: () -> Unit = {},
     val onLaunchElearning: () -> Unit = {},
     val onPrepareAffluences: () -> Unit = {},
+    val onAffluencesEmailChange: (String) -> Unit = {},
+    val onUseAnotherAffluencesEmail: () -> Unit = {},
+    val onClearAffluencesNoBookings: () -> Unit = {},
     val onSendAffluences: () -> Unit = {},
     val onVerifyAffluences: () -> Unit = {},
     val onCheckAffluencesSilently: () -> Unit = {},
@@ -203,7 +206,8 @@ internal class OnboardingCallbacks(
     val onMensaEmailChange: (String) -> Unit = {},
     val onMensaPasswordChange: (String) -> Unit = {},
     val onConnectMensa: () -> Unit = {},
-    val onLoginMensa: (String, String) -> Unit = { _, _ -> },
+    val onLoginMensa: (email: String, password: String, alreadySaved: Boolean) -> Unit = { _, _, _ -> },
+    val onFinishMensaSignIn: () -> Unit = {},
     val onSkipMensa: () -> Unit = {},
     val onEnableProtection: () -> Unit = {},
     val onSkipProtection: () -> Unit = {},
@@ -225,6 +229,9 @@ private fun OnboardingViewModel.toCallbacks(): OnboardingCallbacks = OnboardingC
     onRetryError = ::retryError,
     onLaunchElearning = ::launchElearningBrowserLogin,
     onPrepareAffluences = ::prepareAffluencesModal,
+    onAffluencesEmailChange = ::setAffluencesEmail,
+    onUseAnotherAffluencesEmail = ::useAnotherAffluencesEmail,
+    onClearAffluencesNoBookings = ::clearAffluencesNoBookings,
     onSendAffluences = ::sendAffluencesVerification,
     onVerifyAffluences = ::verifyAffluencesLink,
     onCheckAffluencesSilently = ::checkAffluencesSilently,
@@ -233,7 +240,8 @@ private fun OnboardingViewModel.toCallbacks(): OnboardingCallbacks = OnboardingC
     onMensaEmailChange = ::setMensaEmail,
     onMensaPasswordChange = ::setMensaPassword,
     onConnectMensa = { connectMensa() },
-    onLoginMensa = { email, password -> connectMensa(email, password) },
+    onLoginMensa = { email, password, alreadySaved -> connectMensa(email, password, offerSave = !alreadySaved) },
+    onFinishMensaSignIn = ::finishMensaSignIn,
     onSkipMensa = ::skipMensa,
     onEnableProtection = ::enableProtection,
     onSkipProtection = ::skipProtection,
@@ -522,11 +530,15 @@ internal fun OnboardingContent(
 
     if (showAffluencesModal) {
         AffluencesLoginModalSheet(
-            email = state.normalizedEmail,
+            email = state.effectiveAffluencesEmail,
+            emailEditable = state.affluencesEditingEmail,
+            noBookingsEmail = state.affluencesNoBookingsEmail,
             phase = state.affluencesPhase,
             feedback = state.affluencesFeedback,
             error = state.error?.takeIf { it.home == OnboardingErrorHome.Affluences },
             controller = affluencesSheetController,
+            onEmailChange = callbacks.onAffluencesEmailChange,
+            onUseAnotherEmail = callbacks.onUseAnotherAffluencesEmail,
             onSendVerification = callbacks.onSendAffluences,
             onVerifyLink = callbacks.onVerifyAffluences,
             onDismissFeedback = callbacks.onDismissAffluencesFeedback,
@@ -537,6 +549,7 @@ internal fun OnboardingContent(
             onDismiss = {
                 showAffluencesModal = false
                 callbacks.onDismissError()
+                callbacks.onClearAffluencesNoBookings()
                 callbacks.onDismissAffluencesFeedback()
             },
         )
@@ -545,10 +558,13 @@ internal fun OnboardingContent(
     if (showMensaModal) {
         MensaLoginModalSheet(
             initialEmail = state.effectiveMensaEmail,
+            password = state.mensaPassword,
             connectionState = state.mensaState,
+            awaitingSave = state.mensaAwaitingSave,
             error = state.error?.takeIf { it.home == OnboardingErrorHome.Mensa },
             controller = mensaSheetController,
             onLogin = callbacks.onLoginMensa,
+            onSaveHandled = callbacks.onFinishMensaSignIn,
             onDismissError = callbacks.onDismissError,
             onDismiss = {
                 showMensaModal = false

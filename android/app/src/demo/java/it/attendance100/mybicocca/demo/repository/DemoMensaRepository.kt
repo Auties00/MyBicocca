@@ -11,6 +11,8 @@ import it.attendance100.mybicocca.domain.model.mensa.MensaGdaItem
 import it.attendance100.mybicocca.domain.model.mensa.MensaIngredient
 import it.attendance100.mybicocca.domain.model.mensa.MensaMenuSummary
 import it.attendance100.mybicocca.domain.model.mensa.MensaNutritionRow
+import it.attendance100.mybicocca.domain.model.mensa.MensaPasswordResetError
+import it.attendance100.mybicocca.domain.model.mensa.MensaPasswordResetResult
 import it.attendance100.mybicocca.domain.model.mensa.MensaPickupLocation
 import it.attendance100.mybicocca.domain.model.mensa.MensaReservation
 import it.attendance100.mybicocca.domain.model.mensa.MensaSession
@@ -18,6 +20,7 @@ import it.attendance100.mybicocca.domain.model.mensa.MensaTakeawayDayMealType
 import it.attendance100.mybicocca.domain.model.mensa.MensaTakeawayService
 import it.attendance100.mybicocca.domain.model.mensa.MensaTimeSlot
 import it.attendance100.mybicocca.domain.repository.MensaRepository
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,6 +42,24 @@ class DemoMensaRepository @Inject constructor() : MensaRepository {
 
     override suspend fun login(email: String, password: String): MensaSession =
         DemoMensa.session.copy(email = email.trim()).also { session.value = it }
+
+    override suspend fun requestPasswordReset(email: String): MensaPasswordResetResult {
+        delay(350)
+        val trimmed = email.trim()
+        return when {
+            trimmed.isEmpty() || '@' !in trimmed || '.' !in trimmed.substringAfter('@') ->
+                MensaPasswordResetResult.Failed(
+                    MensaPasswordResetError.InvalidEmail("La mail inserita non è valida."),
+                )
+            trimmed.endsWith(".invalid", ignoreCase = true) ->
+                MensaPasswordResetResult.Failed(
+                    MensaPasswordResetError.ServerMessage("Recupero password non abilitato."),
+                )
+            else -> MensaPasswordResetResult.Sent(
+                "La richiesta di recupero password è stata eseguita correttamente. Se l'account esiste, riceverai il link tramite il metodo configurato.",
+            )
+        }
+    }
 
     override suspend fun logout() {
         session.value = null

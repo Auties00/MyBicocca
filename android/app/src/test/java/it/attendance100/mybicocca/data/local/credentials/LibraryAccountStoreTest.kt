@@ -48,6 +48,7 @@ class LibraryAccountStoreTest {
             note = "Studente Esempio",
             consentAccepted = true,
             savedAt = Instant.parse("2026-06-15T10:20:00Z"),
+            phone = "+39 333 1234567",
         )
 
         store.setBookingDraft(draft)
@@ -55,6 +56,22 @@ class LibraryAccountStoreTest {
 
         store.clearBookingDraft()
         assertThat(store.bookingDraft()).isNull()
+    }
+
+    @Test
+    fun `appVersion, lastSeenLatestBuild, and lastCheckinAt round-trip cleanly`() = runTest {
+        assertThat(store.appVersion()).isNull()
+        assertThat(store.lastSeenLatestBuild()).isNull()
+        assertThat(store.lastCheckinAt()).isNull()
+
+        val checkinTime = Instant.parse("2026-06-15T10:00:00Z")
+        store.setAppVersion("202605190")
+        store.setLastSeenLatestBuild("20251217")
+        store.setLastCheckinAt(checkinTime)
+
+        assertThat(store.appVersion()).isEqualTo("202605190")
+        assertThat(store.lastSeenLatestBuild()).isEqualTo("20251217")
+        assertThat(store.lastCheckinAt()).isEqualTo(checkinTime)
     }
 
     @Test

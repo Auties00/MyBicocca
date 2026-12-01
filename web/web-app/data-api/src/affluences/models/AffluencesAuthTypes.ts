@@ -19,7 +19,6 @@ export class AffluencesDeviceAuth implements RequestAuth {
 
   get headers(): Readonly<Record<string, string>> {
     return {
-      "x-app-version": `202605190`,
       "x-device-type": `android`,
       "x-service-name": `mobile_app`,
       "user-identifier": `${this.apiKey}`,
@@ -33,7 +32,6 @@ export class AffluencesAccountAuth implements RequestAuth {
 
   get headers(): Readonly<Record<string, string>> {
     return {
-      "x-app-version": `202605190`,
       "x-device-type": `android`,
       "x-service-name": `mobile_app`,
       "user-identifier": `${this.apiKey}`,

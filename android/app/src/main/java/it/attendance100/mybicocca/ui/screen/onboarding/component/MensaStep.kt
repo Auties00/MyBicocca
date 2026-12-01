@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -45,12 +46,16 @@ import it.attendance100.mybicocca.core.os.LocalDeviceType
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
+import it.attendance100.mybicocca.domain.model.mensa.asMensaLoginEmail
+import it.attendance100.mybicocca.ui.component.credentials.SavePasswordPromptEffect
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingError
 import it.attendance100.mybicocca.ui.screen.onboarding.ServiceConnectionState
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaFoodCatalogPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaForgotPasswordHeaderAction
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaLoginPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaPasswordResetRoute
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaPreviewData
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaSignUpRoute
 import kotlinx.coroutines.delay
@@ -168,11 +173,14 @@ internal fun MensaLoginModalSheet(
     connectionState: ServiceConnectionState,
     error: OnboardingError?,
     controller: ModalSheetController,
-    onLogin: (email: String, password: String) -> Unit,
+    onLogin: (email: String, password: String, alreadySaved: Boolean) -> Unit,
     onDismissError: () -> Unit,
     onDismiss: () -> Unit,
+    password: String = "",
+    awaitingSave: Boolean = false,
+    onSaveHandled: () -> Unit = {},
 ) {
-    val loading = connectionState == ServiceConnectionState.Loading
+    val loading = connectionState == ServiceConnectionState.Loading || awaitingSave
 
     PredictiveModalBottomSheet(
         onDismiss = onDismiss,
@@ -180,6 +188,13 @@ internal fun MensaLoginModalSheet(
         gesturesEnabled = !loading,
         confirmDismiss = { !loading },
     ) {
+        SavePasswordPromptEffect(
+            awaitingSave = awaitingSave,
+            id = initialEmail.asMensaLoginEmail(),
+            password = password,
+            onHandled = onSaveHandled,
+        )
+
         FormOrError(
             error = error,
             onDismissError = onDismissError,
@@ -190,21 +205,26 @@ internal fun MensaLoginModalSheet(
     }
 }
 
-/** The Fresh & Natural sheet's login page, which can switch to the in-app sign-up form. */
+private enum class MensaSheetMode { Login, SignUp, PasswordReset }
+
+/** The Fresh & Natural sheet's login page, which can switch to sign-up or password reset. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MensaLoginSheetBody(
     initialEmail: String,
     loading: Boolean,
-    onLogin: (email: String, password: String) -> Unit,
+    onLogin: (email: String, password: String, alreadySaved: Boolean) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val haptic = rememberHapticManager()
-    var showSignUp by rememberSaveable { mutableStateOf(false) }
+    var mode by rememberSaveable { mutableStateOf(MensaSheetMode.Login) }
     var prefillEmail by rememberSaveable(initialEmail) { mutableStateOf(initialEmail) }
+    var typedLoginEmail by rememberSaveable(initialEmail) { mutableStateOf(initialEmail) }
+    var highlightForgotPasswordKey by rememberSaveable { mutableIntStateOf(0) }
+    val inSubMode = mode != MensaSheetMode.Login
 
-    BackHandler(enabled = showSignUp && !loading) {
-        showSignUp = false
+    BackHandler(enabled = inSubMode && !loading) {
+        mode = MensaSheetMode.Login
     }
 
     Box(
@@ -218,19 +238,19 @@ private fun MensaLoginSheetBody(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(
-                        start = if (showSignUp) 10.dp else 24.dp,
-                        end = 24.dp,
+                        start = if (inSubMode) 10.dp else 24.dp,
+                        end = if (inSubMode) 24.dp else 12.dp,
                         top = 4.dp,
                         bottom = 12.dp,
                     ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (showSignUp) {
+                if (inSubMode) {
                     IconButton(
                         onClick = {
                             haptic.tap()
-                            showSignUp = false
+                            mode = MensaSheetMode.Login
                         },
                         enabled = !loading,
                     ) {
@@ -241,17 +261,15 @@ private fun MensaLoginSheetBody(
                         )
                     }
                 }
-                // Centred over the login page's centred illustration; the sign-up form
-                // below is left-aligned and has a back button, so it keeps a start header.
                 Column(
                     modifier = Modifier.weight(1f),
-                    horizontalAlignment = if (showSignUp) Alignment.Start else Alignment.CenterHorizontally,
+                    horizontalAlignment = Alignment.Start,
                 ) {
                     Text(
-                        text = if (showSignUp) {
-                            stringResource(R.string.mensa_login_new_account)
-                        } else {
-                            stringResource(R.string.mensa_login_title)
+                        text = when (mode) {
+                            MensaSheetMode.Login -> stringResource(R.string.mensa_login_title)
+                            MensaSheetMode.SignUp -> stringResource(R.string.mensa_login_new_account)
+                            MensaSheetMode.PasswordReset -> stringResource(R.string.mensa_reset_title)
                         },
                         style = MaterialTheme.typography.titleLargeEmphasized,
                         fontWeight = FontWeight.Bold,
@@ -263,33 +281,68 @@ private fun MensaLoginSheetBody(
                         color = scheme.onSurfaceVariant,
                     )
                 }
+                if (!inSubMode) {
+                    MensaForgotPasswordHeaderAction(
+                        enabled = !loading,
+                        emphasizeKey = highlightForgotPasswordKey,
+                        onClick = {
+                            if (typedLoginEmail.isNotBlank()) prefillEmail = typedLoginEmail.trim()
+                            mode = MensaSheetMode.PasswordReset
+                        },
+                    )
+                }
             }
 
             AnimatedContent(
-                targetState = showSignUp,
+                targetState = mode,
                 transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },
                 label = "mensa_modal_mode",
-            ) { signingUp ->
-                if (signingUp) {
-                    MensaSignUpRoute(
-                        initialEmail = prefillEmail,
-                        onActivated = { account ->
-                            if (account != null) {
-                                prefillEmail = account.email
-                                showSignUp = false
-                                onLogin(account.email, account.password)
-                            } else {
-                                showSignUp = false
-                            }
-                        },
-                    )
-                } else {
-                    MensaLoginPage(
-                        submitting = loading,
-                        onLogin = onLogin,
-                        onCreateAccount = { showSignUp = true },
-                        initialEmail = prefillEmail,
-                    )
+            ) { currentMode ->
+                when (currentMode) {
+                    MensaSheetMode.SignUp -> {
+                        MensaSignUpRoute(
+                            initialEmail = prefillEmail,
+                            onActivated = { account ->
+                                if (account != null) {
+                                    prefillEmail = account.email
+                                    mode = MensaSheetMode.Login
+                                    // A new account is never in the password manager yet.
+                                    onLogin(account.email, account.password, false)
+                                } else {
+                                    mode = MensaSheetMode.Login
+                                }
+                            },
+                            onLogInInstead = { email ->
+                                if (email.isNotBlank()) {
+                                    prefillEmail = email
+                                    typedLoginEmail = email
+                                }
+                                highlightForgotPasswordKey++
+                                mode = MensaSheetMode.Login
+                            },
+                        )
+                    }
+                    MensaSheetMode.PasswordReset -> {
+                        MensaPasswordResetRoute(
+                            initialEmail = prefillEmail,
+                            onBackToLogin = { email ->
+                                if (email.isNotBlank()) {
+                                    prefillEmail = email
+                                    typedLoginEmail = email
+                                }
+                                mode = MensaSheetMode.Login
+                            },
+                        )
+                    }
+                    MensaSheetMode.Login -> {
+                        MensaLoginPage(
+                            submitting = loading,
+                            onLogin = onLogin,
+                            onCreateAccount = { mode = MensaSheetMode.SignUp },
+                            initialEmail = prefillEmail,
+                            onEmailChange = { typedLoginEmail = it },
+                        )
+                    }
                 }
             }
         }
@@ -299,7 +352,7 @@ private fun MensaLoginSheetBody(
 @OnboardingPartPreviews
 @Composable
 private fun MensaSheetPreview() = OnboardingSheetPreview {
-    MensaLoginSheetBody(initialEmail = "m.rossi@campus.unimib.it", loading = false, onLogin = { _, _ -> })
+    MensaLoginSheetBody(initialEmail = "m.rossi@campus.unimib.it", loading = false, onLogin = { _, _, _ -> })
 }
 
 @OnboardingScreenPreviews

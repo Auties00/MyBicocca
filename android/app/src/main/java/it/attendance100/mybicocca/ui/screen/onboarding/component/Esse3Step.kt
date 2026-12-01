@@ -42,7 +42,6 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,8 +49,6 @@ import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalAutofillManager
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -67,7 +64,7 @@ import it.attendance100.mybicocca.core.os.DeviceType
 import it.attendance100.mybicocca.core.os.LocalDeviceType
 import it.attendance100.mybicocca.domain.model.account.SignInFailure
 import it.attendance100.mybicocca.domain.model.settings.BadgeCardTheme
-import it.attendance100.mybicocca.ui.component.credentials.offerToSavePassword
+import it.attendance100.mybicocca.ui.component.credentials.SavePasswordPromptEffect
 import it.attendance100.mybicocca.ui.component.input.PasswordTextField
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
@@ -497,30 +494,6 @@ private fun Esse3LoginForm(
             },
             modifier = Modifier.testTag(OnboardingTestTags.ESSE3_CONNECT),
         )
-    }
-}
-
-/**
- * Offers to save the verified credentials and holds the sheet until the password manager's
- * prompt closes. Saving goes through Credential Manager because Google's autofill service doesn't
- * recognise the sheet as a login form, so committing the autofill session never offered a save;
- * that session is cancelled instead, so no second prompt can follow.
- */
-@Composable
-private fun SavePasswordPromptEffect(
-    awaitingSave: Boolean,
-    id: String,
-    password: String,
-    onHandled: () -> Unit,
-) {
-    val context = LocalContext.current
-    val autofillManager = LocalAutofillManager.current
-    val latestOnHandled by rememberUpdatedState(onHandled)
-    LaunchedEffect(awaitingSave) {
-        if (!awaitingSave) return@LaunchedEffect
-        autofillManager?.cancel()
-        offerToSavePassword(context, id = id, password = password)
-        latestOnHandled()
     }
 }
 

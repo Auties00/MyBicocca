@@ -714,8 +714,33 @@ class MensaViewModel @Inject constructor(
 
     private val _loginPrefillEmail = MutableStateFlow<String?>(null)
 
-    /** The email of an account just created, so the login page does not ask for it again. */
+    /** The email of an account just created or returned from reset/sign-up, so login prefills it. */
     val loginPrefillEmail: StateFlow<String?> = _loginPrefillEmail.asStateFlow()
+
+    private val _forgotPasswordHighlightKey = MutableStateFlow(0)
+
+    /** Incremented when returning from sign-up for an existing account to emphasize "Forgot password?". */
+    val forgotPasswordHighlightKey: StateFlow<Int> = _forgotPasswordHighlightKey.asStateFlow()
+
+    fun openPasswordReset(currentEmail: String) {
+        currentEmail.trim().takeIf { it.isNotEmpty() }?.let { _loginPrefillEmail.value = it }
+        push(MensaSubPage.PasswordReset)
+    }
+
+    fun finishPasswordReset(email: String) {
+        email.trim().takeIf { it.isNotEmpty() }?.let { _loginPrefillEmail.value = it }
+        if (_backStack.value.lastOrNull() == MensaSubPage.PasswordReset) {
+            _backStack.value = _backStack.value.dropLast(1)
+        }
+    }
+
+    fun switchFromSignUpToLogin(email: String) {
+        email.trim().takeIf { it.isNotEmpty() }?.let { _loginPrefillEmail.value = it }
+        _forgotPasswordHighlightKey.update { it + 1 }
+        if (_backStack.value.lastOrNull() == MensaSubPage.Register) {
+            _backStack.value = _backStack.value.dropLast(1)
+        }
+    }
 
     /**
      * The sign-up form has finished. With the credentials typed in it, the new account is signed in
@@ -756,7 +781,7 @@ class MensaViewModel @Inject constructor(
         openLogin()
     }
 
-    fun login(email: String, password: String) {
+    fun login(email: String, password: String, alreadySaved: Boolean = false) {
         if (_loginSubmitting.value || email.isBlank() || password.isBlank()) return
         _loginSubmitting.value = true
         viewModelScope.launch {
@@ -765,7 +790,7 @@ class MensaViewModel @Inject constructor(
                     if (_backStack.value.lastOrNull() == MensaSubPage.Login) {
                         _backStack.value = _backStack.value.dropLast(1)
                     }
-                    _events.send(MensaEvent.LoginSucceeded)
+                    _events.send(MensaEvent.LoginSucceeded(email.asMensaLoginEmail(), password, offerSave = !alreadySaved))
                     runCatching { fetchTakeawayServicesInternal() }
                     runCatching { fetchReservationsInternal() }
                     when (pendingAfterLogin) {

@@ -271,10 +271,41 @@ export function encodeAffluencesAgreement(value: AffluencesAgreement): JsonObjec
   };
 }
 
+export interface AffluencesEmailFilter {
+  id: number | null;
+  resourceId: number | null;
+  domain: string | null;
+  allowSubdomains: boolean;
+  siteId: number | null;
+}
+
+/** Decodes a {@link AffluencesEmailFilter}; `undefined` when `json` isn't an object. */
+export function decodeAffluencesEmailFilter(json: unknown): AffluencesEmailFilter | undefined {
+  const object = asJsonObject(json);
+  if (object === undefined) return undefined;
+  return {
+    id: decodeInteger(object["id"]) ?? null,
+    resourceId: decodeInteger(object["resource_id"]) ?? null,
+    domain: decodeString(object["domain"]) ?? null,
+    allowSubdomains: decodeBoolean(object["allowSubdomains"]) ?? false,
+    siteId: decodeInteger(object["site_id"]) ?? null,
+  };
+}
+
+export function encodeAffluencesEmailFilter(value: AffluencesEmailFilter): JsonObject {
+  return {
+    ...(value.id !== null ? { "id": value.id } : {}),
+    ...(value.resourceId !== null ? { "resource_id": value.resourceId } : {}),
+    ...(value.domain !== null ? { "domain": value.domain } : {}),
+    ...(value.allowSubdomains !== false ? { "allowSubdomains": value.allowSubdomains } : {}),
+    ...(value.siteId !== null ? { "site_id": value.siteId } : {}),
+  };
+}
+
 export interface AffluencesResourceEmailPolicy {
   filterErrorMessage: string | null;
   filterErrorMessageHtml: string | null;
-  filters: string[];
+  filters: AffluencesEmailFilter[];
 }
 
 /** Decodes a {@link AffluencesResourceEmailPolicy}; `undefined` when `json` isn't an object. */
@@ -284,7 +315,7 @@ export function decodeAffluencesResourceEmailPolicy(json: unknown): AffluencesRe
   return {
     filterErrorMessage: decodeString(object["filter_error_message"]) ?? null,
     filterErrorMessageHtml: decodeString(object["filter_error_message_html"]) ?? null,
-    filters: decodeList(object["filters"], decodeString) ?? [],
+    filters: decodeList(object["filters"], decodeAffluencesEmailFilter) ?? [],
   };
 }
 
@@ -292,7 +323,7 @@ export function encodeAffluencesResourceEmailPolicy(value: AffluencesResourceEma
   return {
     ...(value.filterErrorMessage !== null ? { "filter_error_message": value.filterErrorMessage } : {}),
     ...(value.filterErrorMessageHtml !== null ? { "filter_error_message_html": value.filterErrorMessageHtml } : {}),
-    ...(value.filters.length > 0 ? { "filters": value.filters } : {}),
+    ...(value.filters.length > 0 ? { "filters": value.filters.map((item) => encodeAffluencesEmailFilter(item)) } : {}),
   };
 }
 
@@ -506,6 +537,7 @@ export interface AffluencesReservationResult {
   email: string | null;
   success: string | null;
   successMessage: string | null;
+  reservationToken: string | null;
   cancellationToken: string | null;
 }
 
@@ -522,6 +554,7 @@ export function decodeAffluencesReservationResult(json: unknown): AffluencesRese
     email: decodeString(object["email"]) ?? null,
     success: decodeString(object["success"]) ?? null,
     successMessage: decodeString(object["successMessage"]) ?? null,
+    reservationToken: decodeString(object["reservation_token"]) ?? null,
     cancellationToken: decodeString(object["cancellation_token"]) ?? null,
   };
 }
@@ -536,7 +569,30 @@ export function encodeAffluencesReservationResult(value: AffluencesReservationRe
     ...(value.email !== null ? { "email": value.email } : {}),
     ...(value.success !== null ? { "success": value.success } : {}),
     ...(value.successMessage !== null ? { "successMessage": value.successMessage } : {}),
+    ...(value.reservationToken !== null ? { "reservation_token": value.reservationToken } : {}),
     ...(value.cancellationToken !== null ? { "cancellation_token": value.cancellationToken } : {}),
+  };
+}
+
+export interface AffluencesReservationConfirmation {
+  reservationToken: string | null;
+  email: string | null;
+}
+
+/** Decodes a {@link AffluencesReservationConfirmation}; `undefined` when `json` isn't an object. */
+export function decodeAffluencesReservationConfirmation(json: unknown): AffluencesReservationConfirmation | undefined {
+  const object = asJsonObject(json);
+  if (object === undefined) return undefined;
+  return {
+    reservationToken: decodeString(object["reservationToken"]) ?? null,
+    email: decodeString(object["email"]) ?? null,
+  };
+}
+
+export function encodeAffluencesReservationConfirmation(value: AffluencesReservationConfirmation): JsonObject {
+  return {
+    ...(value.reservationToken !== null ? { "reservationToken": value.reservationToken } : {}),
+    ...(value.email !== null ? { "email": value.email } : {}),
   };
 }
 
@@ -694,5 +750,46 @@ export function encodeAffluencesTrustDeviceRequest(value: AffluencesTrustDeviceR
   return {
     "email": value.email,
     "token": value.token,
+  };
+}
+
+export interface AffluencesTrustedDevice {
+  deviceToken: string | null;
+  expirationDatetimeUtc: string | null;
+}
+
+/** Decodes a {@link AffluencesTrustedDevice}; `undefined` when `json` isn't an object. */
+export function decodeAffluencesTrustedDevice(json: unknown): AffluencesTrustedDevice | undefined {
+  const object = asJsonObject(json);
+  if (object === undefined) return undefined;
+  return {
+    deviceToken: decodeString(object["deviceToken"]) ?? null,
+    expirationDatetimeUtc: decodeString(object["expirationDatetimeUtc"]) ?? null,
+  };
+}
+
+export function encodeAffluencesTrustedDevice(value: AffluencesTrustedDevice): JsonObject {
+  return {
+    ...(value.deviceToken !== null ? { "deviceToken": value.deviceToken } : {}),
+    ...(value.expirationDatetimeUtc !== null ? { "expirationDatetimeUtc": value.expirationDatetimeUtc } : {}),
+  };
+}
+
+export interface AffluencesTrustDeviceResult {
+  addUserDevice: AffluencesTrustedDevice | null;
+}
+
+/** Decodes a {@link AffluencesTrustDeviceResult}; `undefined` when `json` isn't an object. */
+export function decodeAffluencesTrustDeviceResult(json: unknown): AffluencesTrustDeviceResult | undefined {
+  const object = asJsonObject(json);
+  if (object === undefined) return undefined;
+  return {
+    addUserDevice: decodeAffluencesTrustedDevice(object["addUserDevice"]) ?? null,
+  };
+}
+
+export function encodeAffluencesTrustDeviceResult(value: AffluencesTrustDeviceResult): JsonObject {
+  return {
+    ...(value.addUserDevice !== null ? { "addUserDevice": value.addUserDevice === null ? null : encodeAffluencesTrustedDevice(value.addUserDevice) } : {}),
   };
 }

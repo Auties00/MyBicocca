@@ -60,9 +60,15 @@ data class OnboardingUiState(
     val affluencesState: ServiceConnectionState = ServiceConnectionState.Idle,
     val affluencesPhase: LibraryLoginPhase = LibraryLoginPhase.EnterEmail,
     val affluencesFeedback: LibraryLoginFeedback? = null,
+    val affluencesEmailInput: String = "",
+    val affluencesEditingEmail: Boolean = false,
+    /** Non-null when Affluences answered `not_found`: shown as a friendly first-time state, not an error. */
+    val affluencesNoBookingsEmail: String? = null,
     val mensaEmailInput: String = "",
     val mensaPassword: String = "",
     val mensaState: ServiceConnectionState = ServiceConnectionState.Idle,
+    /** Verified, still on the Mensa sheet while the password manager offers to save. */
+    val mensaAwaitingSave: Boolean = false,
     val committing: Boolean = false,
     val completed: Boolean = false,
     val navigatingForward: Boolean = true,
@@ -90,6 +96,9 @@ data class OnboardingUiState(
     val isEmailValid: Boolean
         get() = isValidEmail(emailInput)
 
+    val effectiveAffluencesEmail: String
+        get() = affluencesEmailInput.ifBlank { normalizedEmail }
+
     val effectiveMensaEmail: String
         get() = mensaEmailInput.ifBlank { normalizedEmail }
 
@@ -116,6 +125,7 @@ data class OnboardingUiState(
             elearningState == ServiceConnectionState.Loading ||
             affluencesState == ServiceConnectionState.Loading ||
             mensaState == ServiceConnectionState.Loading ||
+            mensaAwaitingSave ||
             committing
 
     companion object {

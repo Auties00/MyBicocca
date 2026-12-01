@@ -60,6 +60,11 @@ sealed interface MensaSubPage {
         override val key: String = "register"
     }
 
+    /** Password recovery for a Fresh & Natural account, opened from the login page. */
+    data object PasswordReset : MensaSubPage {
+        override val key: String = "password_reset"
+    }
+
     data object OrderSummary : MensaSubPage {
         override val key: String = "order_summary"
     }
@@ -105,7 +110,8 @@ enum class MensaAccountField { PROFILE, EMAIL, PASSWORD }
 
 /** One-shot events emitted by [it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaViewModel]. */
 sealed interface MensaEvent {
-    data object LoginSucceeded : MensaEvent
+    /** Signed in; [offerSave] is false when the password manager filled exactly these credentials. */
+    data class LoginSucceeded(val email: String, val password: String, val offerSave: Boolean) : MensaEvent
 
     /** A new account was created and signed in to; the page offers to save its password. */
     data class SignedUp(val email: String, val password: String) : MensaEvent

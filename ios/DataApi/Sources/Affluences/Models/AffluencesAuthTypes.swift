@@ -31,7 +31,6 @@ public struct AffluencesDeviceAuth: AffluencesAuth {
 
     public var headers: [String: String] {
         [
-            "x-app-version": "202605190",
             "x-device-type": "android",
             "x-service-name": "mobile_app",
             "user-identifier": "\(apiKey)"
@@ -51,7 +50,6 @@ public struct AffluencesAccountAuth: AffluencesAuth {
 
     public var headers: [String: String] {
         [
-            "x-app-version": "202605190",
             "x-device-type": "android",
             "x-service-name": "mobile_app",
             "user-identifier": "\(apiKey)",

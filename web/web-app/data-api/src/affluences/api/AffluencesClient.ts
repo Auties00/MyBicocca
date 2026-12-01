@@ -17,9 +17,11 @@ export class AffluencesClient {
 
   /**
    * @param configuration Where to send requests; set an `Authorization` header to call operations that need a logged-in user.
+   * @param appVersion Build code sent in the x-app-version header; checked against Affluences' allowlist during device check-in.
    */
   constructor(
     configuration: Partial<RestConfiguration> = {},
+    readonly appVersion = "202605190",
   ) {
     this.configuration = { baseUrl: AffluencesClient.defaultBaseUrl, ...configuration, headers: { ...{ "Accept-Language": "it", "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36" }, ...configuration.headers } };
     this.rest = new RestClient(this.configuration, policy);
@@ -67,8 +69,9 @@ export class AffluencesClient {
   }
 
   private async execute(request: RestRequest, readsJson: boolean, allowEmpty = false, stores = true): Promise<Response | undefined> {
+    const sent: RestRequest = { ...request, headers: [...(request.headers ?? []), ["x-app-version", this.appVersion]] };
     try {
-      return await this.rest.execute(request, readsJson, allowEmpty, stores);
+      return await this.rest.execute(sent, readsJson, allowEmpty, stores);
     } catch (error) {
       if (error instanceof ApiFailure) throw new AffluencesError(error);
       throw error;
@@ -83,6 +86,6 @@ async function body(response: Response): Promise<unknown> {
 }
 
 /** Creates the Affluences API with its own client. */
-export function createAffluencesApi(configuration: Partial<RestConfiguration> = {}): AffluencesApi {
-  return new AffluencesApi(new AffluencesClient(configuration));
+export function createAffluencesApi(configuration: Partial<RestConfiguration> = {}, appVersion = "202605190"): AffluencesApi {
+  return new AffluencesApi(new AffluencesClient(configuration, appVersion));
 }

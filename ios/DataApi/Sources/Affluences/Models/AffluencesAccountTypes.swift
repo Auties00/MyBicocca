@@ -60,29 +60,39 @@ public struct AffluencesCheckinRequest: Codable, Hashable, Sendable {
 public struct AffluencesCheckin: Codable, Hashable, Sendable {
     public var apiKey: String?
     public var latestVersion: String?
+    public var latestBuild: String?
     public var buildExpired: Bool
+    public var buildOutdated: Bool
 
     public init(
         apiKey: String? = nil,
         latestVersion: String? = nil,
-        buildExpired: Bool = false
+        latestBuild: String? = nil,
+        buildExpired: Bool = false,
+        buildOutdated: Bool = false
     ) {
         self.apiKey = apiKey
         self.latestVersion = latestVersion
+        self.latestBuild = latestBuild
         self.buildExpired = buildExpired
+        self.buildOutdated = buildOutdated
     }
 
     private enum CodingKeys: String, CodingKey {
         case apiKey = "apiKey"
         case latestVersion = "latestVersion"
+        case latestBuild = "latestBuild"
         case buildExpired = "buildExpired"
+        case buildOutdated = "buildOutdated"
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.apiKey = container.decodeLenient(String.self, forKey: .apiKey)
         self.latestVersion = container.decodeLenient(String.self, forKey: .latestVersion)
+        self.latestBuild = container.decodeLenient(String.self, forKey: .latestBuild)
         self.buildExpired = container.decodeLenient(Bool.self, forKey: .buildExpired) ?? false
+        self.buildOutdated = container.decodeLenient(Bool.self, forKey: .buildOutdated) ?? false
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -93,8 +103,14 @@ public struct AffluencesCheckin: Codable, Hashable, Sendable {
         if latestVersion != nil {
             try container.encode(latestVersion, forKey: .latestVersion)
         }
+        if latestBuild != nil {
+            try container.encode(latestBuild, forKey: .latestBuild)
+        }
         if buildExpired != false {
             try container.encode(buildExpired, forKey: .buildExpired)
+        }
+        if buildOutdated != false {
+            try container.encode(buildOutdated, forKey: .buildOutdated)
         }
     }
 }

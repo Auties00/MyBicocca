@@ -16,8 +16,15 @@ sealed interface LibraryPage {
     }
 
     /** Email-validation login (enter email -> open link -> verify). */
-    data class Login(val fromBooking: Boolean = false) : LibraryPage {
-        override val key = if (fromBooking) "login:booking" else "login"
+    data class Login(
+        val fromBooking: Boolean = false,
+        val afterFirstBooking: Boolean = false,
+    ) : LibraryPage {
+        override val key = when {
+            fromBooking -> "login:booking"
+            afterFirstBooking -> "login:post_booking"
+            else -> "login"
+        }
     }
 
     /** Server-synced bookings list (upcoming and history) for the linked account. */
@@ -65,9 +72,14 @@ sealed interface LibraryPage {
         override val key = "confirm"
     }
 
-    /** Booking wizard, final step: success acknowledgement. */
+    /** Booking wizard, final step: confirmed booking acknowledgement. */
     data object Done : LibraryPage {
         override val key = "done"
+    }
+
+    /** Booking wizard, final step for unlinked students: confirm via email within 2 hours, then link. */
+    data class BookingEmailConfirm(val email: String) : LibraryPage {
+        override val key = "booking_email_confirm"
     }
 }
 
@@ -78,7 +90,11 @@ fun LibraryPage.depth(): Int = when (this) {
     LibraryPage.Bookings -> 1
     LibraryPage.Account -> 1
     LibraryPage.Services -> 1
-    is LibraryPage.Login -> if (fromBooking) 7 else 1
+    is LibraryPage.Login -> when {
+        fromBooking -> 7
+        afterFirstBooking -> 9
+        else -> 1
+    }
     is LibraryPage.LibraryDetail -> 2
     is LibraryPage.ReservationDetail -> 2
     LibraryPage.Zones -> 3
@@ -86,4 +102,5 @@ fun LibraryPage.depth(): Int = when (this) {
     LibraryPage.Seats -> 5
     LibraryPage.Confirm -> 6
     LibraryPage.Done -> 8
+    is LibraryPage.BookingEmailConfirm -> 8
 }

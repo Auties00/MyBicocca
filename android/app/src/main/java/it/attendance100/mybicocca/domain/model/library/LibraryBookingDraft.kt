@@ -18,4 +18,5 @@ data class LibraryBookingDraft(
     val note: String,
     val consentAccepted: Boolean,
     val savedAt: Instant,
+    val phone: String = "",
 )

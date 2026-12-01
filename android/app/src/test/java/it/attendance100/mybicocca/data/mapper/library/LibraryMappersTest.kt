@@ -151,6 +151,21 @@ class LibraryMappersTest {
         val seat = AffluencesAvailableResource(resourceId = 1, resourceName = "R 7").toSeat()
         assertThat(seat.shortName).isEqualTo("R 7")
         assertThat(seat.hasPowerOutlet).isFalse()
+        assertThat(seat.phoneRequired).isFalse()
+    }
+
+    @Test
+    fun `seat maps userPhoneRequired for carrels`() {
+        val seat = AffluencesAvailableResource(
+            resourceId = 16163,
+            resourceName = "Carrel 1",
+            noteRequired = true,
+            noteDescription = "Cognome, nome",
+            userPhoneRequired = true,
+        ).toSeat()
+        assertThat(seat.phoneRequired).isTrue()
+        assertThat(seat.noteRequired).isTrue()
+        assertThat(seat.noteLabel).isEqualTo("Cognome, nome")
     }
 
     @Test
