@@ -239,7 +239,9 @@ class OnboardingViewModelTest {
         assertThat(vm.uiState.value.esse3CredentialsRejected).isTrue()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Esse3)
 
-        vm.setEsse3Password("secret")
+        // Typed one character at a time, so the sheet offers to save the password.
+        vm.setEsse3Password("")
+        "secret".indices.forEach { vm.setEsse3Password("secret".substring(0, it + 1)) }
         assertThat(vm.uiState.value.esse3Error).isNull()
         assertThat(vm.uiState.value.esse3CredentialsRejected).isFalse()
 
@@ -504,6 +506,39 @@ class OnboardingViewModelTest {
         assertThat(vm.uiState.value.affluencesState).isEqualTo(ServiceConnectionState.Idle)
         assertThat(vm.uiState.value.affluencesPhase).isEqualTo(LibraryLoginPhase.EnterEmail)
         assertThat(vm.uiState.value.error).isEqualTo(OnboardingError.AffluencesSendFailed(ioError))
+    }
+
+    @Test
+    fun `a password the manager filled in skips the save offer and advances`() = runTest(dispatcher) {
+        val (vm, _) = createViewModel()
+        runCurrent()
+        vm.nextStep() // Theme
+        vm.nextStep() // Esse3
+        vm.setEmail("m.rossi@campus.unimib.it")
+        vm.setEsse3Password("secret")
+        vm.connectEsse3()
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.esse3AwaitingSave).isFalse()
+        assertThat(vm.uiState.value.esse3Password).isEmpty()
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Elearning)
+    }
+
+    @Test
+    fun `editing a filled password brings the save offer back`() = runTest(dispatcher) {
+        val (vm, _) = createViewModel()
+        runCurrent()
+        vm.nextStep() // Theme
+        vm.nextStep() // Esse3
+        vm.setEmail("m.rossi")
+        vm.setEsse3Password("secreX")
+        vm.setEsse3Password("secre")
+        vm.setEsse3Password("secret")
+        vm.connectEsse3()
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.esse3AwaitingSave).isTrue()
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Esse3)
     }
 
     @Test

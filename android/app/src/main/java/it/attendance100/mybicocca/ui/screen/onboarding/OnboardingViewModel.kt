@@ -85,6 +85,12 @@ class OnboardingViewModel @Inject constructor(
     val events: Flow<OnboardingEvent> = _events.receiveAsFlow()
 
     private var verifiedEsse3: VerifiedEsse3Session? = null
+
+    /**
+     * Whether the password manager filled the Esse3 password: a whole password lands in the empty
+     * field in one change, which typing never does. Any later edit clears it.
+     */
+    private var esse3PasswordAutofilled = false
     private var verifiedElearning: VerifiedElearningSession? = null
     private var affluencesRequestUuid: String? = null
     private var affluencesPendingEmail: String? = null
@@ -142,6 +148,7 @@ class OnboardingViewModel @Inject constructor(
     }
 
     fun setEsse3Password(value: String) {
+        esse3PasswordAutofilled = _uiState.value.esse3Password.isEmpty() && value.length >= AUTOFILL_MIN_LENGTH
         _uiState.update {
             it.copy(
                 esse3Password = value,
@@ -210,11 +217,13 @@ class OnboardingViewModel @Inject constructor(
                         clearDownstreamSessions()
                     }
                     // The step advances from finishEsse3SignIn, once the sheet has offered to save
-                    // the credentials the fields still hold.
+                    // the credentials the fields still hold. A password the manager filled in is
+                    // already saved there, so the step moves on without asking again.
+                    val offerSave = !esse3PasswordAutofilled
                     _uiState.update { current ->
-                        current.copy(
+                        val connected = current.copy(
                             esse3State = ServiceConnectionState.Connected,
-                            esse3AwaitingSave = true,
+                            esse3AwaitingSave = offerSave,
                             esse3Error = null,
                             esse3CredentialsRejected = false,
                             elearningState = if (identityChanged) ServiceConnectionState.Idle else current.elearningState,
@@ -222,6 +231,11 @@ class OnboardingViewModel @Inject constructor(
                             affluencesPhase = if (identityChanged) LibraryLoginPhase.EnterEmail else current.affluencesPhase,
                             affluencesFeedback = if (identityChanged) null else current.affluencesFeedback,
                         )
+                        when {
+                            offerSave -> connected
+                            connected.currentStep == OnboardingStep.Esse3 -> advanceStep(connected.copy(esse3Password = ""))
+                            else -> connected.copy(esse3Password = "")
+                        }
                     }
                 }
 
@@ -684,3 +698,6 @@ class OnboardingViewModel @Inject constructor(
         }
     }
 }
+
+/** Shortest one-step change into an empty password field that counts as a password-manager fill. */
+private const val AUTOFILL_MIN_LENGTH = 4
