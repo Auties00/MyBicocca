@@ -48,10 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import android.content.Context
-import androidx.credentials.CreatePasswordRequest
-import androidx.credentials.CredentialManager
-import it.attendance100.mybicocca.ui.screen.lock.findFragmentActivity
+import it.attendance100.mybicocca.ui.component.credentials.offerToSavePassword
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -216,7 +213,7 @@ fun MensaPage(
                 MensaEvent.LoginSucceeded -> Unit
                 // Signed in already: the only thing left is to let the password manager keep the
                 // password, for this app, so the next sign-in fills itself.
-                is MensaEvent.SignedUp -> offerToSavePassword(context, event.email, event.password)
+                is MensaEvent.SignedUp -> offerToSavePassword(context, id = event.email, password = event.password)
                 MensaEvent.SignUpNeedsLogin -> {
                     outcomeTitle = strSignUpActivatedTitle
                     outcome = SheetOutcome.Success(strSignUpActivatedTitle, strSignUpActivatedBody)
@@ -857,17 +854,6 @@ private fun displayKey(display: MensaDisplay): String = when (display) {
     MensaDisplay.Outcome -> "outcome"
 }
 
-/**
- * Asks the user's password manager to keep the new account's password. The prompt saves it for this
- * app (and mybicocca.it, through the asset links), not for compasscloud.it where the form lived.
- * Declining or having no password manager is fine: nothing else depends on it.
- */
-private suspend fun offerToSavePassword(context: Context, email: String, password: String) {
-    val activity = context.findFragmentActivity() ?: return
-    runCatching {
-        CredentialManager.create(activity).createCredential(activity, CreatePasswordRequest(id = email, password = password))
-    }
-}
 
 
 /**

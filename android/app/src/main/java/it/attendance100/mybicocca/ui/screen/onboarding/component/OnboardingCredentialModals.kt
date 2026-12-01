@@ -42,7 +42,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -53,8 +52,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalAutofillManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentType
@@ -66,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.account.SignInFailure
+import it.attendance100.mybicocca.ui.component.credentials.offerToSavePassword
 import it.attendance100.mybicocca.ui.component.input.PasswordTextField
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
@@ -79,16 +79,9 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.Lib
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaLoginPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaSignUpRoute
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeoutOrNull
 
 private val ModalFieldShape = RoundedCornerShape(16.dp)
 
-// How long to wait for a save-password prompt to take focus before assuming none will show.
-private const val SAVE_PROMPT_APPEAR_MS = 900L
-
-// Upper bound on how long the sheet waits for an open save-password prompt to close.
-private const val SAVE_PROMPT_MAX_MS = 60_000L
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -123,7 +116,12 @@ internal fun Esse3LoginModalSheet(
         gesturesEnabled = !loading,
         confirmDismiss = { !loading },
     ) {
-        SavePasswordPromptEffect(awaitingSave = awaitingSave, onHandled = onSaveHandled)
+        SavePasswordPromptEffect(
+            awaitingSave = awaitingSave,
+            id = OnboardingUiState.normalizeEmail(emailInput),
+            password = password,
+            onHandled = onSaveHandled,
+        )
 
         FormOrError(
             error = error,
@@ -251,23 +249,25 @@ internal fun Esse3LoginModalSheet(
 }
 
 /**
- * Asks the password manager to save the verified credentials while the fields still hold them,
- * then holds the sheet until its save prompt closes. The prompt is a separate window, so this
- * window losing focus shortly after the commit means it is showing.
+ * Offers to save the verified credentials and holds the sheet until the password manager's
+ * prompt closes. Saving goes through Credential Manager because Google's autofill service doesn't
+ * recognise the sheet as a login form, so committing the autofill session never offered a save;
+ * that session is cancelled instead, so no second prompt can follow.
  */
 @Composable
-private fun SavePasswordPromptEffect(awaitingSave: Boolean, onHandled: () -> Unit) {
+private fun SavePasswordPromptEffect(
+    awaitingSave: Boolean,
+    id: String,
+    password: String,
+    onHandled: () -> Unit,
+) {
+    val context = LocalContext.current
     val autofillManager = LocalAutofillManager.current
-    val windowInfo = LocalWindowInfo.current
     val latestOnHandled by rememberUpdatedState(onHandled)
     LaunchedEffect(awaitingSave) {
         if (!awaitingSave) return@LaunchedEffect
-        autofillManager?.commit()
-        val focus = snapshotFlow { windowInfo.isWindowFocused }
-        val promptShown = withTimeoutOrNull(SAVE_PROMPT_APPEAR_MS) { focus.first { !it } } != null
-        if (promptShown) {
-            withTimeoutOrNull(SAVE_PROMPT_MAX_MS) { focus.first { it } }
-        }
+        autofillManager?.cancel()
+        offerToSavePassword(context, id = id, password = password)
         latestOnHandled()
     }
 }
