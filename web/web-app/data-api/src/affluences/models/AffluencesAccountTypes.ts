@@ -37,7 +37,9 @@ export function encodeAffluencesCheckinRequest(value: AffluencesCheckinRequest):
 export interface AffluencesCheckin {
   apiKey: string | null;
   latestVersion: string | null;
+  latestBuild: string | null;
   buildExpired: boolean;
+  buildOutdated: boolean;
 }
 
 /** Decodes a {@link AffluencesCheckin}; `undefined` when `json` isn't an object. */
@@ -47,7 +49,9 @@ export function decodeAffluencesCheckin(json: unknown): AffluencesCheckin | unde
   return {
     apiKey: decodeString(object["apiKey"]) ?? null,
     latestVersion: decodeString(object["latestVersion"]) ?? null,
+    latestBuild: decodeString(object["latestBuild"]) ?? null,
     buildExpired: decodeBoolean(object["buildExpired"]) ?? false,
+    buildOutdated: decodeBoolean(object["buildOutdated"]) ?? false,
   };
 }
 
@@ -55,7 +59,9 @@ export function encodeAffluencesCheckin(value: AffluencesCheckin): JsonObject {
   return {
     ...(value.apiKey !== null ? { "apiKey": value.apiKey } : {}),
     ...(value.latestVersion !== null ? { "latestVersion": value.latestVersion } : {}),
+    ...(value.latestBuild !== null ? { "latestBuild": value.latestBuild } : {}),
     ...(value.buildExpired !== false ? { "buildExpired": value.buildExpired } : {}),
+    ...(value.buildOutdated !== false ? { "buildOutdated": value.buildOutdated } : {}),
   };
 }
 

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AlternateEmail
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.tooling.preview.Preview
@@ -71,9 +73,9 @@ private val FullDateFormat: DateTimeFormatter
 private val TimeFormat = DateTimeFormatter.ofPattern("HH:mm")
 
 /**
- * Wizard step 4: recap of library, zone, seat, slot and booking e-mail, optional/required note,
- * and mandatory-consent switch. When signed out, displays an info card explaining one-time e-mail
- * verification and enables the "Verifica email e prenota" button without requiring consent yet.
+ * Wizard step 4: recap of library, zone, seat, slot and booking e-mail, optional/required note and
+ * phone (carrels), and mandatory-consent switch. When signed out, shows an info card explaining
+ * that Affluences will email a 2-hour confirmation link and submits the booking directly.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -94,18 +96,18 @@ internal fun ConfirmPage(
     submitting: Boolean,
     onSubmit: () -> Unit,
     modifier: Modifier = Modifier,
+    phone: String = "",
+    onPhoneChange: (String) -> Unit = {},
+    phoneRequired: Boolean = seat.phoneRequired,
 ) {
     val scheme = MaterialTheme.colorScheme
     val dark = LocalDarkTheme.current
     val end = startTime.plusMinutes(durationMinutes.toLong())
 
     val noteOk = !seat.noteRequired || note.isNotBlank()
+    val phoneOk = !phoneRequired || phone.isNotBlank()
     val consentOk = agreement?.mandatory != true || consentAccepted
-    val canSubmit = if (loggedIn) {
-        email.isNotBlank() && noteOk && consentOk && !submitting
-    } else {
-        email.isNotBlank() && !submitting
-    }
+    val canSubmit = email.isNotBlank() && noteOk && phoneOk && consentOk && !submitting
     val haptic = rememberHapticManager()
 
     Column(
@@ -160,6 +162,21 @@ internal fun ConfirmPage(
                 )
             }
 
+            if (phoneRequired) {
+                OutlinedTextField(
+                    value = phone,
+                    onValueChange = onPhoneChange,
+                    label = { Text(stringResource(R.string.library_phone_label)) },
+                    placeholder = { Text(stringResource(R.string.library_phone_placeholder)) },
+                    singleLine = true,
+                    enabled = !submitting,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(LibraryTestTags.CONFIRM_PHONE_FIELD),
+                )
+            }
+
             if (agreement != null) {
                 ConsentRow(
                     agreement = agreement,
@@ -203,11 +220,7 @@ internal fun ConfirmPage(
                 )
             } else {
                 Text(
-                    text = if (loggedIn) {
-                        stringResource(R.string.library_book)
-                    } else {
-                        stringResource(R.string.library_verify_and_book)
-                    },
+                    text = stringResource(R.string.library_book),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
@@ -284,16 +297,19 @@ private fun ConsentRow(
     val scheme = MaterialTheme.colorScheme
     val linkStyles = TextLinkStyles(SpanStyle(color = scheme.primary, fontWeight = FontWeight.SemiBold))
 
+    val label = agreement.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.library_terms)
+    val fullText = stringResource(R.string.library_accept, label)
     val statement = buildAnnotatedString {
-        append(stringResource(R.string.library_accept) + " ")
         val url = agreement.url
-        val label = agreement.name ?: stringResource(R.string.library_terms)
-        if (url != null) {
+        val linkStart = fullText.indexOf(label)
+        if (url != null && linkStart >= 0) {
+            append(fullText.substring(0, linkStart))
             withLink(LinkAnnotation.Clickable("agreement", linkStyles) {
                 CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, url.toUri())
             }) { append(label) }
+            append(fullText.substring(linkStart + label.length))
         } else {
-            append(label)
+            append(fullText)
         }
     }
 
@@ -402,6 +418,73 @@ private fun ConfirmSignedInDarkPreview() {
             loggedIn = true,
             note = "",
             onNoteChange = {},
+            agreement = LibraryPreviewDefaults.Agreement,
+            consentAccepted = true,
+            onConsentChange = {},
+            submitting = false,
+            onSubmit = {},
+        )
+    }
+}
+
+@Preview(name = "Confirm Carrel Phone · Light", showBackground = true)
+@Composable
+private fun ConfirmCarrelLightPreview() {
+    LibraryPreview(dark = false) {
+        ConfirmPage(
+            libraryName = LibraryPreviewDefaults.Libraries.first().name,
+            zoneName = LibraryPreviewDefaults.Zones.last().name,
+            seat = LibraryPreviewDefaults.Seats.last().copy(
+                noteRequired = true,
+                noteLabel = "Cognome, nome",
+                phoneRequired = true,
+            ),
+            date = LibraryPreviewDefaults.Today,
+            startTime = LocalTime.of(14, 0),
+            durationMinutes = 120,
+            email = LibraryPreviewDefaults.Email,
+            loggedIn = false,
+            note = "Mario Rossi",
+            onNoteChange = {},
+            phone = "+39 333 1234567",
+            onPhoneChange = {},
+            phoneRequired = true,
+            agreement = LibraryPreviewDefaults.Agreement,
+            consentAccepted = true,
+            onConsentChange = {},
+            submitting = false,
+            onSubmit = {},
+        )
+    }
+}
+
+@Preview(
+    name = "Confirm Carrel Phone · Dark",
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+    backgroundColor = PreviewBgDark,
+)
+@Composable
+private fun ConfirmCarrelDarkPreview() {
+    LibraryPreview(dark = true) {
+        ConfirmPage(
+            libraryName = LibraryPreviewDefaults.Libraries.first().name,
+            zoneName = LibraryPreviewDefaults.Zones.last().name,
+            seat = LibraryPreviewDefaults.Seats.last().copy(
+                noteRequired = true,
+                noteLabel = "Cognome, nome",
+                phoneRequired = true,
+            ),
+            date = LibraryPreviewDefaults.Today,
+            startTime = LocalTime.of(14, 0),
+            durationMinutes = 120,
+            email = LibraryPreviewDefaults.Email,
+            loggedIn = false,
+            note = "Mario Rossi",
+            onNoteChange = {},
+            phone = "+39 333 1234567",
+            onPhoneChange = {},
+            phoneRequired = true,
             agreement = LibraryPreviewDefaults.Agreement,
             consentAccepted = true,
             onConsentChange = {},

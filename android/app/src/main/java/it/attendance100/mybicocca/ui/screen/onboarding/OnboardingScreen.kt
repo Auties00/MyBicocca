@@ -194,6 +194,9 @@ internal class OnboardingCallbacks(
     val onRetryError: () -> Unit = {},
     val onLaunchElearning: () -> Unit = {},
     val onPrepareAffluences: () -> Unit = {},
+    val onAffluencesEmailChange: (String) -> Unit = {},
+    val onUseAnotherAffluencesEmail: () -> Unit = {},
+    val onClearAffluencesNoBookings: () -> Unit = {},
     val onSendAffluences: () -> Unit = {},
     val onVerifyAffluences: () -> Unit = {},
     val onCheckAffluencesSilently: () -> Unit = {},
@@ -225,6 +228,9 @@ private fun OnboardingViewModel.toCallbacks(): OnboardingCallbacks = OnboardingC
     onRetryError = ::retryError,
     onLaunchElearning = ::launchElearningBrowserLogin,
     onPrepareAffluences = ::prepareAffluencesModal,
+    onAffluencesEmailChange = ::setAffluencesEmail,
+    onUseAnotherAffluencesEmail = ::useAnotherAffluencesEmail,
+    onClearAffluencesNoBookings = ::clearAffluencesNoBookings,
     onSendAffluences = ::sendAffluencesVerification,
     onVerifyAffluences = ::verifyAffluencesLink,
     onCheckAffluencesSilently = ::checkAffluencesSilently,
@@ -521,11 +527,15 @@ internal fun OnboardingContent(
 
     if (showAffluencesModal) {
         AffluencesLoginModalSheet(
-            email = state.normalizedEmail,
+            email = state.effectiveAffluencesEmail,
+            emailEditable = state.affluencesEditingEmail,
+            noBookingsEmail = state.affluencesNoBookingsEmail,
             phase = state.affluencesPhase,
             feedback = state.affluencesFeedback,
             error = state.error?.takeIf { it.home == OnboardingErrorHome.Affluences },
             controller = affluencesSheetController,
+            onEmailChange = callbacks.onAffluencesEmailChange,
+            onUseAnotherEmail = callbacks.onUseAnotherAffluencesEmail,
             onSendVerification = callbacks.onSendAffluences,
             onVerifyLink = callbacks.onVerifyAffluences,
             onDismissFeedback = callbacks.onDismissAffluencesFeedback,
@@ -536,6 +546,7 @@ internal fun OnboardingContent(
             onDismiss = {
                 showAffluencesModal = false
                 callbacks.onDismissError()
+                callbacks.onClearAffluencesNoBookings()
                 callbacks.onDismissAffluencesFeedback()
             },
         )

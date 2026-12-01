@@ -16,6 +16,7 @@ import it.attendance100.mybicocca.domain.model.account.SignInResult
 import it.attendance100.mybicocca.domain.model.account.VerifiedElearningSession
 import it.attendance100.mybicocca.domain.model.account.VerifiedEsse3Session
 import it.attendance100.mybicocca.domain.model.mensa.asMensaLoginEmail
+import it.attendance100.mybicocca.domain.repository.LibraryNoReservationsException
 import it.attendance100.mybicocca.domain.repository.MensaRepository
 import it.attendance100.mybicocca.domain.usecase.account.CompleteSignInUseCase
 import it.attendance100.mybicocca.domain.usecase.account.VerifyElearningSignInUseCase
@@ -242,6 +243,9 @@ class OnboardingViewModel @Inject constructor(
                             affluencesState = if (identityChanged) ServiceConnectionState.Idle else current.affluencesState,
                             affluencesPhase = if (identityChanged) LibraryLoginPhase.EnterEmail else current.affluencesPhase,
                             affluencesFeedback = if (identityChanged) null else current.affluencesFeedback,
+                            affluencesEmailInput = if (identityChanged) "" else current.affluencesEmailInput,
+                            affluencesEditingEmail = if (identityChanged) false else current.affluencesEditingEmail,
+                            affluencesNoBookingsEmail = if (identityChanged) null else current.affluencesNoBookingsEmail,
                         )
                         when {
                             offerSave -> connected
@@ -336,8 +340,33 @@ class OnboardingViewModel @Inject constructor(
         }
     }
 
+    fun setAffluencesEmail(value: String) {
+        _uiState.update { it.copy(affluencesEmailInput = value) }
+    }
+
+    fun useAnotherAffluencesEmail() {
+        affluencesSilentCheckJob?.cancel()
+        affluencesSilentCheckJob = null
+        affluencesRequestUuid = null
+        affluencesPendingEmail = null
+        _uiState.update {
+            it.copy(
+                affluencesNoBookingsEmail = null,
+                affluencesEditingEmail = true,
+                affluencesState = ServiceConnectionState.Idle,
+                affluencesPhase = LibraryLoginPhase.EnterEmail,
+                affluencesFeedback = null,
+            )
+        }
+    }
+
+    fun clearAffluencesNoBookings() {
+        _uiState.update { it.copy(affluencesNoBookingsEmail = null) }
+    }
+
     fun prepareAffluencesModal() {
-        val email = _uiState.value.normalizedEmail
+        _uiState.update { it.copy(affluencesNoBookingsEmail = null) }
+        val email = _uiState.value.effectiveAffluencesEmail
         if (email.isBlank()) return
         if (_uiState.value.affluencesState == ServiceConnectionState.Loading ||
             _uiState.value.affluencesState == ServiceConnectionState.Connected
@@ -363,7 +392,7 @@ class OnboardingViewModel @Inject constructor(
     }
 
     fun sendAffluencesVerification() {
-        val email = _uiState.value.normalizedEmail
+        val email = _uiState.value.effectiveAffluencesEmail.trim()
         if (email.isBlank()) return
         if (_uiState.value.affluencesState == ServiceConnectionState.Loading ||
             _uiState.value.affluencesFeedback == LibraryLoginFeedback.LoggedIn
@@ -376,6 +405,7 @@ class OnboardingViewModel @Inject constructor(
                 affluencesState = ServiceConnectionState.Loading,
                 affluencesPhase = LibraryLoginPhase.Sending,
                 affluencesFeedback = null,
+                affluencesNoBookingsEmail = null,
             )
         }
         viewModelScope.launch {
@@ -394,6 +424,16 @@ class OnboardingViewModel @Inject constructor(
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: LibraryNoReservationsException) {
+                val onAffluencesSheet = _uiState.value.currentStep == OnboardingStep.Affluences
+                _uiState.update {
+                    it.copy(
+                        affluencesState = ServiceConnectionState.Idle,
+                        affluencesPhase = LibraryLoginPhase.EnterEmail,
+                        affluencesNoBookingsEmail = if (onAffluencesSheet) e.email else null,
+                        error = if (onAffluencesSheet) it.error else OnboardingError.AffluencesSendFailed(e),
+                    )
+                }
             } catch (e: Throwable) {
                 _uiState.update {
                     it.copy(
@@ -415,7 +455,7 @@ class OnboardingViewModel @Inject constructor(
     }
 
     fun verifyAffluencesLink() {
-        val email = (affluencesPendingEmail ?: _uiState.value.normalizedEmail).trim()
+        val email = (affluencesPendingEmail ?: _uiState.value.effectiveAffluencesEmail).trim()
         val uuid = affluencesRequestUuid ?: return
         if (email.isBlank()) return
         if (_uiState.value.affluencesState == ServiceConnectionState.Loading ||
@@ -475,7 +515,7 @@ class OnboardingViewModel @Inject constructor(
         if (state.affluencesPhase != LibraryLoginPhase.AwaitingClick) return
         if (state.affluencesFeedback != null) return
         if (affluencesSilentCheckJob?.isActive == true) return
-        val email = (affluencesPendingEmail ?: state.normalizedEmail).trim()
+        val email = (affluencesPendingEmail ?: state.effectiveAffluencesEmail).trim()
         val uuid = affluencesRequestUuid ?: return
         if (email.isBlank()) return
 
@@ -529,6 +569,8 @@ class OnboardingViewModel @Inject constructor(
             val skipped = current.copy(
                 affluencesState = ServiceConnectionState.Skipped,
                 affluencesFeedback = null,
+                affluencesNoBookingsEmail = null,
+                affluencesEditingEmail = false,
             )
             if (skipped.currentStep == OnboardingStep.Affluences) advanceStep(skipped) else skipped
         }

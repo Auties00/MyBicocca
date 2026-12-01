@@ -42,6 +42,33 @@ class LibraryAccountStore @Inject constructor(
         prefs.get().edit { putString(KEY_API_KEY, value) }
     }
 
+    /** Last working 9-digit `x-app-version` code accepted by Affluences check-in. */
+    suspend fun appVersion(): String? = withContext(Dispatchers.IO) { prefs.get().getString(KEY_APP_VERSION, null) }
+
+    suspend fun setAppVersion(value: String): Unit = withContext(Dispatchers.IO) {
+        prefs.get().edit { putString(KEY_APP_VERSION, value) }
+    }
+
+    /** Most recent `latestBuild` returned by Affluences check-in, used as a fallback if the stored code expires. */
+    suspend fun lastSeenLatestBuild(): String? = withContext(Dispatchers.IO) {
+        prefs.get().getString(KEY_LATEST_BUILD, null)
+    }
+
+    suspend fun setLastSeenLatestBuild(value: String): Unit = withContext(Dispatchers.IO) {
+        prefs.get().edit { putString(KEY_LATEST_BUILD, value) }
+    }
+
+    /** Timestamp of the last successful check-in, used to throttle daily version checks. */
+    suspend fun lastCheckinAt(): Instant? = withContext(Dispatchers.IO) {
+        val store = prefs.get()
+        if (!store.contains(KEY_LAST_CHECKIN_AT)) null
+        else Instant.ofEpochMilli(store.getLong(KEY_LAST_CHECKIN_AT, 0L))
+    }
+
+    suspend fun setLastCheckinAt(value: Instant): Unit = withContext(Dispatchers.IO) {
+        prefs.get().edit { putLong(KEY_LAST_CHECKIN_AT, value.toEpochMilli()) }
+    }
+
     suspend fun authToken(): String? = withContext(Dispatchers.IO) { prefs.get().getString(KEY_AUTH_TOKEN, null) }
 
     suspend fun email(): String? = withContext(Dispatchers.IO) { prefs.get().getString(KEY_EMAIL, null) }
@@ -101,6 +128,7 @@ class LibraryAccountStore @Inject constructor(
                 note = stored.note,
                 consentAccepted = stored.consentAccepted,
                 savedAt = Instant.parse(stored.savedAt),
+                phone = stored.phone,
             )
         }.getOrNull()
     }
@@ -117,6 +145,7 @@ class LibraryAccountStore @Inject constructor(
                 note = value.note,
                 consentAccepted = value.consentAccepted,
                 savedAt = value.savedAt.toString(),
+                phone = value.phone,
             ),
         )
         prefs.get().edit { putString(KEY_BOOKING_DRAFT, encoded) }
@@ -144,11 +173,15 @@ class LibraryAccountStore @Inject constructor(
         val note: String,
         val consentAccepted: Boolean,
         val savedAt: String,
+        val phone: String = "",
     )
 
     private companion object {
         const val KEY_DEVICE_ID = "affluences:device_id"
         const val KEY_API_KEY = "affluences:api_key"
+        const val KEY_APP_VERSION = "affluences:app_version"
+        const val KEY_LATEST_BUILD = "affluences:latest_build"
+        const val KEY_LAST_CHECKIN_AT = "affluences:last_checkin_at"
         const val KEY_AUTH_TOKEN = "affluences:auth_token"
         const val KEY_EMAIL = "affluences:email"
         const val KEY_PENDING_VALIDATION = "affluences:pending_validation"

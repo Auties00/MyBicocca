@@ -18,6 +18,33 @@ export class AffluencesError extends Error {
   /** The operation needs the account's token. */
   static readonly MissingAuthToken = "missing_auth_token";
 
+  /** The session auth token or validation token is invalid or revoked. */
+  static readonly InvalidToken = "invalid_token";
+
+  /** No reservations exist for this email address. */
+  static readonly NotFound = "not_found";
+
+  /** The x-app-version build code is not on Affluences' allowlist. */
+  static readonly InvalidVersion = "error_invalid_version";
+
+  /** The resource requires a phone number (e.g. carrels). */
+  static readonly PhoneRequired = "phone_required";
+
+  /** The email address does not match the resource's allowed domains. */
+  static readonly EmailRequirementsDoNotMatch = "email_requirements_do_not_match";
+
+  /** The reservation was already confirmed. */
+  static readonly ReservationAlreadyConfirmed = "reservation_already_confirmed";
+
+  /** A cancelled reservation cannot be confirmed. */
+  static readonly ReservationCancelledCannotConfirm = "reservation_cancelled_cannot_confirm";
+
+  /** The 2-hour email confirmation window has expired. */
+  static readonly ReservationConfirmationTimeout = "reservation_confirmation_timeout";
+
+  /** The email confirmation token is invalid. */
+  static readonly ReservationEmailTokenInvalid = "reservation_email_token_invalid";
+
   readonly status: number;
   /** The machine-readable error code the body carried, if any. */
   readonly code: string | undefined;
