@@ -42,6 +42,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -97,6 +98,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.M
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.toDishDisplayName
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaFoodCatalogPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaHubPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaForgotPasswordHeaderAction
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaLoginPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaPasswordResetRoute
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaSignUpRoute
@@ -208,6 +210,7 @@ fun MensaPage(
     val accountBusy by viewModel.accountBusy.collectAsStateWithLifecycle()
     val loginPrefillEmail by viewModel.loginPrefillEmail.collectAsStateWithLifecycle()
     val forgotPasswordHighlightKey by viewModel.forgotPasswordHighlightKey.collectAsStateWithLifecycle()
+    var typedLoginEmail by rememberSaveable(loginPrefillEmail) { mutableStateOf(loginPrefillEmail.orEmpty()) }
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
@@ -486,6 +489,15 @@ fun MensaPage(
                             )
                         }
                     }
+                    MensaSubPage.Login -> {
+                        {
+                            MensaForgotPasswordHeaderAction(
+                                enabled = !loginSubmitting,
+                                emphasizeKey = forgotPasswordHighlightKey,
+                                onClick = { viewModel.openPasswordReset(typedLoginEmail) },
+                            )
+                        }
+                    }
                     else -> null
                 },
             )
@@ -733,8 +745,7 @@ fun MensaPage(
                     onLogin = viewModel::login,
                     onCreateAccount = viewModel::openRegister,
                     initialEmail = loginPrefillEmail,
-                    onForgotPassword = viewModel::openPasswordReset,
-                    emphasizeForgotPasswordKey = forgotPasswordHighlightKey,
+                    onEmailChange = { typedLoginEmail = it },
                 )
 
                 MensaSubPage.Register -> MensaSignUpRoute(

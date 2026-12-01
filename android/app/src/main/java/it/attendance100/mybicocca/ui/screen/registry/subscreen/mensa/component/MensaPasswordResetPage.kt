@@ -1,18 +1,14 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -37,7 +32,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -137,8 +131,6 @@ private fun ResetFormStep(
     val haptic = rememberHapticManager()
     val brandContainer = if (dark) scheme.primaryContainer else scheme.primary
     val brandContent = if (dark) scheme.onPrimaryContainer else scheme.onPrimary
-    val emailError = state.error is MensaPasswordResetError.InvalidEmail ||
-        state.error is MensaPasswordResetError.UnknownEmail
     val submit = {
         if (state.canSubmit) {
             haptic.tap()
@@ -180,9 +172,20 @@ private fun ResetFormStep(
             onValueChange = onEmailChange,
             enabled = !state.submitting,
             singleLine = true,
-            isError = emailError,
+            isError = state.error != null,
             label = { Text(stringResource(R.string.mensa_login_email)) },
             leadingIcon = { Icon(Icons.Outlined.AlternateEmail, contentDescription = null) },
+            trailingIcon = state.error?.let {
+                { Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = scheme.error) }
+            },
+            supportingText = state.error?.let { error ->
+                {
+                    Text(
+                        text = error.displayMessage(),
+                        modifier = Modifier.testTag(MensaTestTags.RESET_PASSWORD_ERROR),
+                    )
+                }
+            },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { submit() }),
             modifier = Modifier
@@ -190,41 +193,6 @@ private fun ResetFormStep(
                 .testTag(MensaTestTags.RESET_PASSWORD_EMAIL)
                 .semantics { contentType = ContentType.Username + ContentType.EmailAddress },
         )
-        AnimatedVisibility(
-            visible = state.error != null,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut(),
-        ) {
-            state.error?.let { error ->
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = scheme.errorContainer,
-                    contentColor = scheme.onErrorContainer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag(MensaTestTags.RESET_PASSWORD_ERROR),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.ErrorOutline,
-                            contentDescription = null,
-                            tint = scheme.error,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Text(
-                            text = error.displayMessage(),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Medium,
-                            color = scheme.onErrorContainer,
-                        )
-                    }
-                }
-            }
-        }
         Spacer(Modifier.height(2.dp))
         Button(
             onClick = submit,

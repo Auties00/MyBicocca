@@ -34,7 +34,10 @@ class MensaPasswordResetViewModel @Inject constructor(
 
     /** Resets transient state and prefills [initialEmail] whenever the reset page opens. */
     fun open(initialEmail: String?) {
-        _state.value = MensaPasswordResetState(email = initialEmail.orEmpty().trim())
+        val prefill = initialEmail.orEmpty().trim().let { raw ->
+            if (raw.isNotEmpty() && !raw.any(Char::isWhitespace)) raw.asMensaLoginEmail() else raw
+        }
+        _state.value = MensaPasswordResetState(email = prefill)
     }
 
     fun setEmail(value: String) {
@@ -44,11 +47,15 @@ class MensaPasswordResetViewModel @Inject constructor(
     fun submit() {
         val current = _state.value
         if (!current.canSubmit) return
-        val normalized = current.email.asMensaLoginEmail()
+        val trimmed = current.email.trim()
+        if (!EmailShape.matches(trimmed)) {
+            _state.update { it.copy(error = MensaPasswordResetError.InvalidEmail()) }
+            return
+        }
         _state.update { it.copy(submitting = true, error = null) }
         viewModelScope.launch {
             val result = try {
-                repository.requestPasswordReset(normalized)
+                repository.requestPasswordReset(trimmed)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -58,7 +65,7 @@ class MensaPasswordResetViewModel @Inject constructor(
                 when (result) {
                     is MensaPasswordResetResult.Sent -> it.copy(
                         submitting = false,
-                        sentToEmail = normalized,
+                        sentToEmail = trimmed,
                         error = null,
                     )
                     is MensaPasswordResetResult.Failed -> it.copy(
@@ -73,5 +80,9 @@ class MensaPasswordResetViewModel @Inject constructor(
     /** Returns from the confirmation view back to the email input to try another address. */
     fun tryAnotherEmail() {
         _state.update { it.copy(sentToEmail = null, error = null) }
+    }
+
+    private companion object {
+        val EmailShape = Regex("""^[^\s@]+@[^\s@]+\.[^\s@]{2,}$""")
     }
 }

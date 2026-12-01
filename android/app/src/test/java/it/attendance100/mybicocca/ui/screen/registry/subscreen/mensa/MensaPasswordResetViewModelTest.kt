@@ -25,6 +25,7 @@ class MensaPasswordResetViewModelTest {
             MensaPasswordResetResult.Sent("Ok")
         val vm = MensaPasswordResetViewModel(repository)
         vm.open("m.rossi")
+        assertThat(vm.state.value.email).isEqualTo("m.rossi@campus.unimib.it")
         vm.submit()
         assertThat(vm.state.value.sentToEmail).isEqualTo("m.rossi@campus.unimib.it")
 
@@ -35,7 +36,22 @@ class MensaPasswordResetViewModelTest {
     }
 
     @Test
-    fun `submit normalizes bare university username and marks sent`() = runTest {
+    fun `submit validates email format locally without calling repository`() = runTest {
+        val vm = MensaPasswordResetViewModel(repository)
+        vm.open(null)
+        vm.setEmail("bad@invalid")
+        vm.submit()
+
+        assertThat(vm.state.value.error).isInstanceOf(MensaPasswordResetError.InvalidEmail::class.java)
+        assertThat(vm.state.value.sentToEmail).isNull()
+        coVerify(exactly = 0) { repository.requestPasswordReset(any()) }
+
+        vm.setEmail("m.rossi@campus.unimib.it")
+        assertThat(vm.state.value.error).isNull()
+    }
+
+    @Test
+    fun `submit sends valid email and marks sent`() = runTest {
         coEvery { repository.requestPasswordReset("m.rossi@campus.unimib.it") } returns
             MensaPasswordResetResult.Sent("Sent")
         val vm = MensaPasswordResetViewModel(repository)
@@ -49,12 +65,12 @@ class MensaPasswordResetViewModelTest {
     }
 
     @Test
-    fun `submit surfaces typed error and editing email clears it`() = runTest {
-        val error = MensaPasswordResetError.InvalidEmail("La mail inserita non è valida.")
-        coEvery { repository.requestPasswordReset("bad@invalid") } returns
+    fun `submit surfaces repository errors and editing email clears them`() = runTest {
+        val error = MensaPasswordResetError.ServerMessage("Recupero password non abilitato.")
+        coEvery { repository.requestPasswordReset("m.rossi@example.invalid") } returns
             MensaPasswordResetResult.Failed(error)
         val vm = MensaPasswordResetViewModel(repository)
-        vm.open("bad@invalid")
+        vm.open("m.rossi@example.invalid")
         vm.submit()
 
         assertThat(vm.state.value.error).isEqualTo(error)
