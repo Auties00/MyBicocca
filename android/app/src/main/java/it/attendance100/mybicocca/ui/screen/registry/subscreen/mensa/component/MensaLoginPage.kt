@@ -61,6 +61,8 @@ import it.attendance100.mybicocca.ui.component.input.PasswordTextField
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaTestTags
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import kotlinx.coroutines.delay
+import it.attendance100.mybicocca.ui.component.credentials.FilledCredentials
+import it.attendance100.mybicocca.domain.model.mensa.asMensaLoginEmail
 
 /**
  * Sign in to the canteen account, or create one. The sheet's header says what this is, so the page
@@ -73,7 +75,7 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun MensaLoginPage(
     submitting: Boolean,
-    onLogin: (email: String, password: String) -> Unit,
+    onLogin: (email: String, password: String, alreadySaved: Boolean) -> Unit,
     onCreateAccount: () -> Unit,
     modifier: Modifier = Modifier,
     initialEmail: String? = null,
@@ -87,6 +89,8 @@ internal fun MensaLoginPage(
 
     var email by rememberSaveable { mutableStateOf(initialEmail.orEmpty()) }
     var password by rememberSaveable { mutableStateOf("") }
+    // Tells a sign-in with exactly what the password manager filled from typed credentials.
+    val filled = remember { FilledCredentials { it.asMensaLoginEmail() } }
     LaunchedEffect(initialEmail) {
         if (!initialEmail.isNullOrBlank()) {
             email = initialEmail
@@ -97,7 +101,7 @@ internal fun MensaLoginPage(
     val submit = {
         if (canSubmit) {
             haptic.tap()
-            onLogin(email, password)
+            onLogin(email, password, filled.matches(email, password))
         }
     }
 
@@ -116,6 +120,7 @@ internal fun MensaLoginPage(
             shape = MensaFieldShape,
             value = email,
             onValueChange = {
+                filled.onEmailChange(email, it)
                 email = it
                 onEmailChange(it)
             },
@@ -131,7 +136,10 @@ internal fun MensaLoginPage(
         PasswordTextField(
             shape = MensaFieldShape,
             value = password,
-            onValueChange = { password = it },
+            onValueChange = {
+                filled.onPasswordChange(password, it, email)
+                password = it
+            },
             enabled = !submitting,
             labelRes = R.string.mensa_login_password,
             leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
@@ -262,7 +270,7 @@ private fun LoginPreview(@PreviewParameter(MensaPreviewThemeProvider::class) the
     MensaPreviewHost(theme) {
         MensaLoginPage(
             submitting = false,
-            onLogin = { _, _ -> },
+            onLogin = { _, _, _ -> },
             onCreateAccount = {},
         )
     }
@@ -274,7 +282,7 @@ private fun LoginPrefilledPreview(@PreviewParameter(MensaPreviewThemeProvider::c
     MensaPreviewHost(theme) {
         MensaLoginPage(
             submitting = false,
-            onLogin = { _, _ -> },
+            onLogin = { _, _, _ -> },
             onCreateAccount = {},
             initialEmail = "nome.cognome@campus.unimib.it",
         )

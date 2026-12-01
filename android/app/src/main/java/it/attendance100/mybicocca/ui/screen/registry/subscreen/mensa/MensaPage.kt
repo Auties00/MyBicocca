@@ -215,7 +215,8 @@ fun MensaPage(
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
             when (event) {
-                MensaEvent.LoginSucceeded -> Unit
+                is MensaEvent.LoginSucceeded ->
+                    if (event.offerSave) offerToSavePassword(context, id = event.email, password = event.password)
                 // Signed in already: the only thing left is to let the password manager keep the
                 // password, for this app, so the next sign-in fills itself.
                 is MensaEvent.SignedUp -> offerToSavePassword(context, id = event.email, password = event.password)

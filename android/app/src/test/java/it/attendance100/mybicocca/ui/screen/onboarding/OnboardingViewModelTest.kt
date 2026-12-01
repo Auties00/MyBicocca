@@ -408,6 +408,34 @@ class OnboardingViewModelTest {
     }
 
     @Test
+    fun `mensa sign-in with filled credentials skips the save offer`() = runTest(dispatcher) {
+        coEvery { mensaRepository.login("m.rossi@campus.unimib.it", "goodpass") } returns MensaSession(
+            email = "m.rossi@campus.unimib.it",
+            userName = "Mario Rossi",
+            barcode = "U-1",
+            walletBalance = null,
+        )
+        val (vm, callback) = createViewModel()
+        runCurrent()
+        vm.nextStep() // Theme
+        vm.nextStep() // Esse3
+        vm.setEmail("m.rossi")
+        vm.setEsse3Password("secret")
+        vm.connectEsse3()
+        advanceUntilIdle()
+        callback.deliverCallbackUri("mybicocca://token=${encodedMoodleToken()}")
+        advanceUntilIdle()
+        vm.skipAffluences()
+
+        vm.connectMensa("m.rossi", "goodpass", offerSave = false)
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.mensaAwaitingSave).isFalse()
+        assertThat(vm.uiState.value.mensaPassword).isEmpty()
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.AccountProtection)
+    }
+
+    @Test
     fun `first launch finish persists protection settings, disarms app lock, and commits account`() = runTest(dispatcher) {
         coEvery { completeSignIn(verifiedEsse3, verifiedElearning) } returns
             SignInResult.Success(sampleAccount, requiresCareerPick = true)
@@ -582,15 +610,6 @@ class OnboardingViewModelTest {
 
         assertThat(vm.uiState.value.esse3AwaitingSave).isTrue()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Esse3)
-    }
-
-    @Test
-    fun `insertedLength tells a fill from typing`() {
-        assertThat(insertedLength("", "secret")).isEqualTo(6)
-        assertThat(insertedLength("secre", "secret")).isEqualTo(1)
-        assertThat(insertedLength("secret", "secre")).isEqualTo(0)
-        assertThat(insertedLength("old-password", "new-password")).isEqualTo(3)
-        assertThat(insertedLength("m.rossi", "l.bianchi@campus.unimib.it")).isAtLeast(4)
     }
 
     @Test

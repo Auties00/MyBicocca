@@ -628,6 +628,24 @@ class MensaViewModelTest {
     }
 
     @Test
+    fun `sign-in offers to save typed credentials but not filled ones`() = runTest {
+        val vm = createViewModel()
+        advanceUntilIdle()
+        coEvery { repository.login("a@b.it", "pw") } returns MensaSession("a@b.it", "A", "U-1", 0.0)
+
+        vm.events.test {
+            vm.login("a@b.it", "pw")
+            advanceUntilIdle()
+            assertThat(awaitItem()).isEqualTo(MensaEvent.LoginSucceeded("a@b.it", "pw", offerSave = true))
+
+            vm.login("a@b.it", "pw", alreadySaved = true)
+            advanceUntilIdle()
+            assertThat(awaitItem()).isEqualTo(MensaEvent.LoginSucceeded("a@b.it", "pw", offerSave = false))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `an operator refusal is shown as the reason`() = runTest {
         coEvery { repository.canDeleteAccount() } throws MensaServerMessageException("Hai ordini attivi")
         val vm = createViewModel(loggedIn = true)

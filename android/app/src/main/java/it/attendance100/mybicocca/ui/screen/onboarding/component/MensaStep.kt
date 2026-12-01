@@ -173,7 +173,7 @@ internal fun MensaLoginModalSheet(
     connectionState: ServiceConnectionState,
     error: OnboardingError?,
     controller: ModalSheetController,
-    onLogin: (email: String, password: String) -> Unit,
+    onLogin: (email: String, password: String, alreadySaved: Boolean) -> Unit,
     onDismissError: () -> Unit,
     onDismiss: () -> Unit,
     password: String = "",
@@ -213,7 +213,7 @@ private enum class MensaSheetMode { Login, SignUp, PasswordReset }
 private fun MensaLoginSheetBody(
     initialEmail: String,
     loading: Boolean,
-    onLogin: (email: String, password: String) -> Unit,
+    onLogin: (email: String, password: String, alreadySaved: Boolean) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val haptic = rememberHapticManager()
@@ -306,7 +306,8 @@ private fun MensaLoginSheetBody(
                                 if (account != null) {
                                     prefillEmail = account.email
                                     mode = MensaSheetMode.Login
-                                    onLogin(account.email, account.password)
+                                    // A new account is never in the password manager yet.
+                                    onLogin(account.email, account.password, false)
                                 } else {
                                     mode = MensaSheetMode.Login
                                 }
@@ -351,7 +352,7 @@ private fun MensaLoginSheetBody(
 @OnboardingPartPreviews
 @Composable
 private fun MensaSheetPreview() = OnboardingSheetPreview {
-    MensaLoginSheetBody(initialEmail = "m.rossi@campus.unimib.it", loading = false, onLogin = { _, _ -> })
+    MensaLoginSheetBody(initialEmail = "m.rossi@campus.unimib.it", loading = false, onLogin = { _, _, _ -> })
 }
 
 @OnboardingScreenPreviews

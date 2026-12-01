@@ -781,7 +781,7 @@ class MensaViewModel @Inject constructor(
         openLogin()
     }
 
-    fun login(email: String, password: String) {
+    fun login(email: String, password: String, alreadySaved: Boolean = false) {
         if (_loginSubmitting.value || email.isBlank() || password.isBlank()) return
         _loginSubmitting.value = true
         viewModelScope.launch {
@@ -790,7 +790,7 @@ class MensaViewModel @Inject constructor(
                     if (_backStack.value.lastOrNull() == MensaSubPage.Login) {
                         _backStack.value = _backStack.value.dropLast(1)
                     }
-                    _events.send(MensaEvent.LoginSucceeded)
+                    _events.send(MensaEvent.LoginSucceeded(email.asMensaLoginEmail(), password, offerSave = !alreadySaved))
                     runCatching { fetchTakeawayServicesInternal() }
                     runCatching { fetchReservationsInternal() }
                     when (pendingAfterLogin) {

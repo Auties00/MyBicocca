@@ -110,7 +110,8 @@ enum class MensaAccountField { PROFILE, EMAIL, PASSWORD }
 
 /** One-shot events emitted by [it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaViewModel]. */
 sealed interface MensaEvent {
-    data object LoginSucceeded : MensaEvent
+    /** Signed in; [offerSave] is false when the password manager filled exactly these credentials. */
+    data class LoginSucceeded(val email: String, val password: String, val offerSave: Boolean) : MensaEvent
 
     /** A new account was created and signed in to; the page offers to save its password. */
     data class SignedUp(val email: String, val password: String) : MensaEvent
