@@ -32,7 +32,10 @@ export interface Credentials {
 	user: Esse3User;
 	careers: Career[];
 	esse3Jwt: Esse3Jwt | undefined;
-	/** Missing when the Moodle half failed: e-learning then logs in on first use. */
+	/**
+	 * Missing when the Moodle half failed (e-learning then logs in on first use), or when the
+	 * browser connects it by hand-off.
+	 */
 	moodle: MoodleCredentials | undefined;
 }
 
@@ -41,7 +44,8 @@ export interface Credentials {
  * Esse3 must succeed: it checks the password and lists the careers, the account's identity. Its
  * JWT is minted with the password, then the user, careers and (best effort) degree levels are read
  * with it. Moodle's SSO chain is the fragile part, so its failure only leaves e-learning to log in
- * on first use: the rest of the app works without it.
+ * on first use: the rest of the app works without it. Where the transport hands e-learning off,
+ * the password is never sent to it.
  */
 export async function authenticate(
 	transport: Transport,
@@ -64,7 +68,8 @@ export async function authenticate(
 			]);
 			return { user: session.user, careers: toCareers(careers, segments) };
 		})(),
-		(async (): Promise<MoodleCredentials> => {
+		(async (): Promise<MoodleCredentials | undefined> => {
+			if (transport.moodleHandoff()) return undefined;
 			const signIn = await transport.moodleSignIn(username, password, moodleDeadline);
 			const api = createMoodleApi(
 				{ fetch: transport.fetch({ timeoutMs: 30_000, signal: moodleDeadline }) },

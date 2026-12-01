@@ -5,6 +5,7 @@ import {
 	type AutologinRequest
 } from '@mybicocca/relay/protocol';
 import { moodleAutologin } from './auth/moodleAutologin.ts';
+import { supportsHandoff } from './auth/moodleHandoff.ts';
 import { MOODLE_URL, moodleLogin, type MoodleSignIn } from './auth/moodleLogin.ts';
 import { CookieJar } from './cookies.ts';
 import { NetworkError, RelayError } from './errors.ts';
@@ -46,11 +47,17 @@ export interface Transport {
 	 * @throws LoginError
 	 */
 	moodleSignIn(username: string, password: string, signal?: AbortSignal): Promise<MoodleSignIn>;
+	/**
+	 * Whether e-learning is connected on the university's own pages, by hand-off to this browser,
+	 * instead of by signing in with the password.
+	 */
+	moodleHandoff(): boolean;
 }
 
 export const liveTransport: Transport = {
 	fetch: (options) => createFetch(options),
 	autologin: (request) => moodleAutologin(request),
+	moodleHandoff: () => supportsHandoff(),
 	async moodleSignIn(username, password, signal) {
 		const jar = new CookieJar();
 		const send = createFetch({

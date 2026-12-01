@@ -32,7 +32,16 @@ export type DataError =
 	| {
 			kind: 'auth';
 			service: Service;
-			reason: 'bad_credentials' | 'reauth_required' | 'session_expired';
+			/**
+			 * `not_connected`: e-learning waits for the user to connect it. `web_session_unavailable`:
+			 * Moodle's pages can't be signed into right now without them.
+			 */
+			reason:
+				| 'bad_credentials'
+				| 'reauth_required'
+				| 'session_expired'
+				| 'not_connected'
+				| 'web_session_unavailable';
 	  }
 	/** `message` is the service's own explanation, when it gave one. */
 	| { kind: 'forbidden'; service: Service; code?: string; message?: string }

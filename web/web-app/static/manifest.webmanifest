@@ -11,6 +11,7 @@
 	"background_color": "#faf7f7",
 	"theme_color": "#faf7f7",
 	"categories": ["education", "productivity"],
+	"protocol_handlers": [{ "protocol": "web+mybicocca", "url": "/auth/moodle#%s" }],
 	"icons": [
 		{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" },
 		{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },

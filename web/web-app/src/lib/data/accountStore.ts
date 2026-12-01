@@ -2,6 +2,7 @@ import type { Esse3Jwt } from '#lib/api/auth/esse3Token.ts';
 import type { Cookie } from '#lib/api/cookies.ts';
 import type { Account } from './account.ts';
 import { idbGet, idbPut } from './idb.ts';
+import { withLock } from './locks.ts';
 import { vault } from './vault.ts';
 
 /** What an account needs to call the services, kept encrypted in the vault. */
@@ -43,13 +44,18 @@ export const accountStore = {
 		return (await vault.get<Secrets>(`${prefix(accountId)}secrets`)) ?? {};
 	},
 
-	/** Applies `update` after the account's earlier updates, so concurrent renewals don't lose writes. */
+	/**
+	 * Applies `update` after the account's earlier updates, in this tab and others, so concurrent
+	 * renewals don't lose writes.
+	 */
 	updateSecrets(accountId: string, update: (secrets: Secrets) => Secrets): Promise<Secrets> {
-		const run = (updates.get(accountId) ?? Promise.resolve()).then(async () => {
-			const next = update(await this.secrets(accountId));
-			await vault.set(`${prefix(accountId)}secrets`, next);
-			return next;
-		});
+		const run = (updates.get(accountId) ?? Promise.resolve()).then(() =>
+			withLock(`secrets:${accountId}`, async () => {
+				const next = update(await this.secrets(accountId));
+				await vault.set(`${prefix(accountId)}secrets`, next);
+				return next;
+			})
+		);
 		updates.set(
 			accountId,
 			run.catch(() => undefined)

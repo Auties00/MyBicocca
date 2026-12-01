@@ -1,8 +1,26 @@
 import { Esse3Error } from '@mybicocca/data-api/esse3';
 import { ApiFailure } from '@mybicocca/data-api/runtime';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { LoginError, NetworkError, RelayError } from '#lib/api/errors.ts';
-import { classifySignInFailure } from './signIn.ts';
+import { authenticate, classifySignInFailure } from './signIn.ts';
+
+describe('authenticate', () => {
+	it('never sends the password to e-learning where it is handed off', async () => {
+		const moodleSignIn = vi.fn();
+		const result = await authenticate(
+			{
+				fetch: () => () => Promise.reject(new NetworkError('x')),
+				autologin: async () => undefined,
+				moodleSignIn,
+				moodleHandoff: () => true
+			},
+			'm.rossi@campus.unimib.it',
+			'password'
+		);
+		expect(result).toEqual({ ok: false, reason: 'no_connection' });
+		expect(moodleSignIn).not.toHaveBeenCalled();
+	});
+});
 
 describe('classifySignInFailure', () => {
 	it('blames the credentials when either service refused them', () => {

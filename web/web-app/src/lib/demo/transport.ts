@@ -170,7 +170,9 @@ export const demoTransport: Transport = {
 		return (input, init) => dispatch(jar ?? new CookieJar(), input, init);
 	},
 	autologin: async () => DEMO_MOODLE_SESSION,
-	moodleSignIn: async () => demoMoodleSignIn()
+	moodleSignIn: async () => demoMoodleSignIn(),
+	// In development this switch shows the e-learning connection a desktop browser goes through
+	moodleHandoff: () => dev && localStorage.getItem('mybicocca:demo-handoff') !== null
 };
 
 /** The demo's Moodle sign-in: the fixtures need no SSO, only the token they check. */

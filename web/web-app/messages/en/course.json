@@ -310,6 +310,8 @@
 	"course_video_loading": "Loading the video",
 	"course_video_unavailable": "This video is no longer available.",
 	"course_video_failed": "The video couldn’t be loaded.",
+	"course_video_reconnect": "Reconnect",
+	"course_video_open_site": "Open in e-learning",
 	"course_video_unsupported": "This browser can’t play the lecture recordings.",
 	"course_video_unsupported_body": "Open them in an up-to-date browser: Chrome, Edge, Firefox or Safari.",
 	"course_video_play": "Play",

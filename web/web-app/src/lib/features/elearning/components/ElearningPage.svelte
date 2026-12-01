@@ -9,6 +9,8 @@
 	import IconStarDuotone from '~icons/ph/star-duotone';
 	import IconFunnelX from '~icons/ph/funnel-x-duotone';
 	import IconGraduationCap from '~icons/ph/graduation-cap-duotone';
+	import IconPlugs from '~icons/ph/plugs';
+	import IconPlugsDuotone from '~icons/ph/plugs-duotone';
 	import { now as minute } from '#lib/data/clock.svelte.ts';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
 	import { query } from '#lib/data/query.svelte.ts';
@@ -65,6 +67,13 @@
 	const now = $derived(minute.current);
 
 	const scope = $derived(session.current);
+	/* Waiting for the student to connect e-learning, where it is handed off. */
+	const link = $derived(scope && session.moodleLinks[scope.account.id]);
+	const unlinked = $derived(link === 'asked' || link === 'later');
+
+	function connect() {
+		if (scope) session.askMoodleLink(scope.account.id);
+	}
 	const favourites = $derived(scope && favouritesOf(scope.account.id));
 	const careers = $derived(scope && new CourseCareers(scope.account.careers, scope.career.id));
 	const enrolled = $derived(courses.data && toEnrolledCourses(courses.data, getLocale()));
@@ -244,7 +253,13 @@
 			pinMeta
 		/>
 
-		{#if courses.error && courses.data}
+		{#if unlinked && courses.data}
+			<Banner tone="warning" icon={IconPlugs} role="status" message={m.auth_moodle_title()}>
+				{#snippet actions()}
+					<Button variant="ghost" size="sm" onclick={connect}>{m.auth_moodle_connect()}</Button>
+				{/snippet}
+			</Banner>
+		{:else if courses.error && courses.data}
 			<ErrorState
 				variant="stale"
 				message={m.elearning_stale()}
@@ -253,7 +268,18 @@
 			/>
 		{/if}
 
-		{#if courses.data === undefined && courses.status === 'error' && courses.error}
+		{#if unlinked && courses.data === undefined}
+			<EmptyState
+				size="page"
+				icon={IconPlugsDuotone}
+				title={m.auth_moodle_title()}
+				body={m.auth_moodle_body()}
+			>
+				{#snippet action()}
+					<Button variant="solid" onclick={connect}>{m.auth_moodle_connect()}</Button>
+				{/snippet}
+			</EmptyState>
+		{:else if courses.data === undefined && courses.status === 'error' && courses.error}
 			<ErrorState
 				title={m.elearning_sync_failed()}
 				message={errorMessage(courses.error)}

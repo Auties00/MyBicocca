@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { session } from '#lib/data/session.svelte.ts';
+	import MoodleConnectDialog from '#lib/features/auth/components/MoodleConnectDialog.svelte';
 	import ReauthPrompt from '#lib/features/auth/components/ReauthPrompt.svelte';
 	import { useSearch } from '#lib/features/search/search.svelte.ts';
 	import AppLockGate from '#lib/features/settings/components/security/AppLockGate.svelte';
@@ -60,5 +61,6 @@
 		{@render children()}
 	</AppShell>
 	<ReauthPrompt />
+	<MoodleConnectDialog />
 	<AppLockGate />
 {/if}

@@ -18,7 +18,10 @@ export function errorMessage(error: DataError): string {
 		case 'unavailable':
 			return m.common_error_unavailable();
 		case 'auth':
-			return m.common_error_session_expired();
+			if (error.reason === 'not_connected') return m.common_error_not_connected();
+			return error.reason === 'web_session_unavailable'
+				? m.common_error_web_session()
+				: m.common_error_session_expired();
 		case 'forbidden':
 			return m.common_error_forbidden();
 		case 'not_found':

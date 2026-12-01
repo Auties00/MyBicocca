@@ -2,6 +2,7 @@
 	import { untrack } from 'svelte';
 	import IconArrowClockwise from '~icons/ph/arrow-clockwise';
 	import IconArrowCounterClockwise from '~icons/ph/arrow-counter-clockwise';
+	import IconArrowSquareOut from '~icons/ph/arrow-square-out';
 	import IconCornersIn from '~icons/ph/corners-in';
 	import IconCornersOut from '~icons/ph/corners-out';
 	import IconGearSix from '~icons/ph/gear-six';
@@ -101,6 +102,11 @@
 	let menuOpen = $state(false);
 
 	const unavailable = $derived(failure?.kind === 'not_found');
+
+	function reconnect() {
+		const id = session.active?.id;
+		if (id !== undefined) session.reconnectMoodle(id);
+	}
 	const loadedTo = $derived(buffered.find((range) => range.start <= currentTime + 1)?.end ?? 0);
 	const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 	const pip = typeof document !== 'undefined' && document.pictureInPictureEnabled === true;
@@ -455,8 +461,20 @@
 				<p class="error-detail">{m.course_video_unsupported_body()}</p>
 			{:else if !unavailable && failure}
 				<p class="error-detail">{errorMessage(failure)}</p>
-				<Button variant="solid" icon={IconArrowClockwise} onclick={retry}>{m.common_retry()}</Button
-				>
+				{#if failure.kind === 'auth' && failure.reason === 'web_session_unavailable'}
+					<Button
+						variant="solid"
+						trailingIcon={IconArrowSquareOut}
+						href={`https://elearning.unimib.it/mod/kalvidres/view.php?id=${cmId}`}
+					>
+						{m.course_video_open_site()}
+					</Button>
+					<Button variant="tonal" onclick={reconnect}>{m.course_video_reconnect()}</Button>
+				{:else}
+					<Button variant="solid" icon={IconArrowClockwise} onclick={retry}
+						>{m.common_retry()}</Button
+					>
+				{/if}
 			{/if}
 		</div>
 	{:else if phase === 'loading' || waiting}

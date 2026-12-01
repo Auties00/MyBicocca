@@ -57,6 +57,8 @@
 	"common_error_network": "Errore di rete. Riprova tra un momento.",
 	"common_error_unavailable": "Il servizio non è disponibile al momento. Riprova più tardi.",
 	"common_error_session_expired": "La sessione è scaduta. Effettua di nuovo l’accesso.",
+	"common_error_not_connected": "L’e-learning non è collegato.",
+	"common_error_web_session": "Qui non è disponibile: aprila nell’e-learning o riprova tra qualche minuto.",
 	"common_error_forbidden": "Non hai accesso a questo contenuto.",
 	"common_error_not_found": "Contenuto non trovato.",
 	"common_error_rejected": "Il servizio ha rifiutato la richiesta.",

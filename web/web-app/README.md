@@ -28,6 +28,14 @@ its own cookie jars. In development a Vite plugin serves it; in production a Clo
 (`wrangler.jsonc`, assets from `build/`, the worker only for `/relay/*`). Moodle's web services and
 Kaltura are called directly.
 
+E-learning is connected without the password where the browser can register a protocol handler
+(desktop Chrome, Edge, Firefox): Moodle's mobile launch page signs the student in on the
+university's pages and answers with a `web+mybicocca://token=` link, which the browser opens on
+`/auth/moodle`. A link counts only if it carries the signature of an attempt this browser started
+(`src/lib/api/auth/moodleHandoff.ts`); it can also be pasted. Phones and Safari have no protocol
+handlers, and there the sign-in still goes through the relay. In development,
+`localStorage['mybicocca:demo-handoff'] = '1'` makes the demo behave like a hand-off browser.
+
 The demo build runs the same SDK against fixtures in each service's wire format
 (`src/lib/demo`), so a demo page exercises the same code as a live one. In development,
 `localStorage['mybicocca:demo-scenarios']` makes any service or request slow, empty, failing or

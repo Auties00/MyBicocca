@@ -35,7 +35,7 @@ export interface AccountApi extends DeviceClients {
 	/**
 	 * Runs Moodle web service calls with the account's token and Moodle user, logging in first
 	 * when the account has none yet; an `invalidtoken` logs in again (stored password) and runs
-	 * `call` once more.
+	 * `call` once more. Where e-learning is handed off, the user is asked to connect it instead.
 	 */
 	moodle<T>(
 		call: (moodle: MoodleApi, auth: MoodleTokenAuth, user: LearningIdentity) => Promise<T>
@@ -62,6 +62,8 @@ export interface AccountSessionOptions {
 	password?: string;
 	/** Told when only the user can restore access to `service`. */
 	onReauthRequired: (service: AuthService) => void;
+	/** Told when the user has to connect e-learning, where the transport hands it off. */
+	onMoodleLinkRequired: () => void;
 	/** Told the Moodle identity a login found, for an account signed in without one. */
 	onLearning: (learning: LearningIdentity) => void;
 }
@@ -224,6 +226,10 @@ export class AccountSession implements AccountApi {
 			if (secrets.wsToken !== undefined && secrets.wsToken !== stale) {
 				return { wsToken: secrets.wsToken, privateToken: secrets.privateToken ?? null };
 			}
+			if (this.#options.transport.moodleHandoff()) {
+				if (!this.#retired) this.#options.onMoodleLinkRequired();
+				throw new DataFailure({ kind: 'auth', service: 'moodle', reason: 'not_connected' });
+			}
 			const credentials = await this.#require('moodle');
 			const { tokens, cookies } = await this.#login('moodle', () =>
 				this.#options.transport.moodleSignIn(credentials.username, credentials.password)
@@ -241,7 +247,7 @@ export class AccountSession implements AccountApi {
 
 	/**
 	 * A new `MoodleSession`: the relay's autologin from the tokens first (no password, no IdP), then
-	 * a full login. Skipped when another tab replaced `stale` meanwhile.
+	 * a full login where the transport has one. Skipped when another tab replaced `stale` meanwhile.
 	 */
 	#renewMoodleSession(stale: string | undefined): Promise<void> {
 		return singleFlight(`auth:${this.#id}:moodleWeb`, async () => {
@@ -271,6 +277,14 @@ export class AccountSession implements AccountApi {
 					});
 					return;
 				}
+			}
+			// Without a password login there is nothing left to try, though the token may be fine
+			if (this.#options.transport.moodleHandoff() && secrets.wsToken !== undefined) {
+				throw new DataFailure({
+					kind: 'auth',
+					service: 'moodleWeb',
+					reason: 'web_session_unavailable'
+				});
 			}
 			await this.#moodleLogin(secrets.wsToken);
 		});

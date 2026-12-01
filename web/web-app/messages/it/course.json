@@ -310,6 +310,8 @@
 	"course_video_loading": "Caricamento del video",
 	"course_video_unavailable": "Questo video non è più disponibile.",
 	"course_video_failed": "Impossibile caricare il video.",
+	"course_video_reconnect": "Ricollega",
+	"course_video_open_site": "Apri su e-learning",
 	"course_video_unsupported": "Questo browser non riproduce le registrazioni delle lezioni.",
 	"course_video_unsupported_body": "Aprile con un browser aggiornato: Chrome, Edge, Firefox o Safari.",
 	"course_video_play": "Riproduci",
