@@ -40,6 +40,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.security.MessageDigest
+import java.security.SecureRandom
 import javax.inject.Inject
 
 sealed interface OnboardingError {
@@ -87,10 +89,13 @@ class OnboardingViewModel @Inject constructor(
     private var verifiedEsse3: VerifiedEsse3Session? = null
 
     /**
-     * Whether the password manager filled the Esse3 password: a whole password lands in the empty
-     * field in one change, which typing never does. Any later edit clears it.
+     * What the password manager last filled into the Esse3 fields, kept as salted hashes in memory
+     * only. A fill inserts a whole value in one change, which typing never does. Signing in with
+     * exactly the filled email and password means they are already saved, so no save offer.
      */
-    private var esse3PasswordAutofilled = false
+    private val fillSalt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+    private var filledEmailHash: ByteArray? = null
+    private var filledPasswordHash: ByteArray? = null
     private var verifiedElearning: VerifiedElearningSession? = null
     private var affluencesRequestUuid: String? = null
     private var affluencesPendingEmail: String? = null
@@ -137,6 +142,9 @@ class OnboardingViewModel @Inject constructor(
     }
 
     fun setEmail(value: String) {
+        if (insertedLength(_uiState.value.emailInput, value) >= AUTOFILL_MIN_LENGTH) {
+            filledEmailHash = fillHash(OnboardingUiState.normalizeEmail(value))
+        }
         _uiState.update {
             it.copy(
                 emailInput = value,
@@ -148,7 +156,11 @@ class OnboardingViewModel @Inject constructor(
     }
 
     fun setEsse3Password(value: String) {
-        esse3PasswordAutofilled = _uiState.value.esse3Password.isEmpty() && value.length >= AUTOFILL_MIN_LENGTH
+        if (insertedLength(_uiState.value.esse3Password, value) >= AUTOFILL_MIN_LENGTH) {
+            filledPasswordHash = fillHash(value)
+            // The email may have been there before the fill rather than filled with it.
+            if (filledEmailHash == null) filledEmailHash = fillHash(_uiState.value.normalizedEmail)
+        }
         _uiState.update {
             it.copy(
                 esse3Password = value,
@@ -219,7 +231,7 @@ class OnboardingViewModel @Inject constructor(
                     // The step advances from finishEsse3SignIn, once the sheet has offered to save
                     // the credentials the fields still hold. A password the manager filled in is
                     // already saved there, so the step moves on without asking again.
-                    val offerSave = !esse3PasswordAutofilled
+                    val offerSave = !matchesFill(email, password)
                     _uiState.update { current ->
                         val connected = current.copy(
                             esse3State = ServiceConnectionState.Connected,
@@ -674,7 +686,22 @@ class OnboardingViewModel @Inject constructor(
 
     private fun clearStagedState() {
         verifiedEsse3 = null
+        filledEmailHash = null
+        filledPasswordHash = null
         clearDownstreamSessions()
+    }
+
+    private fun fillHash(value: String): ByteArray =
+        MessageDigest.getInstance("SHA-256").run {
+            update(fillSalt)
+            digest(value.toByteArray(Charsets.UTF_8))
+        }
+
+    private fun matchesFill(email: String, password: String): Boolean {
+        val emailHash = filledEmailHash ?: return false
+        val passwordHash = filledPasswordHash ?: return false
+        return MessageDigest.isEqual(emailHash, fillHash(email)) &&
+            MessageDigest.isEqual(passwordHash, fillHash(password))
     }
 
     override fun onCleared() {
@@ -699,5 +726,12 @@ class OnboardingViewModel @Inject constructor(
     }
 }
 
-/** Shortest one-step change into an empty password field that counts as a password-manager fill. */
+/** Fewest characters one change must insert to count as a password-manager fill. */
 private const val AUTOFILL_MIN_LENGTH = 4
+
+/** How many characters [new] inserts over [old], ignoring the prefix and suffix they share. */
+internal fun insertedLength(old: String, new: String): Int {
+    val prefix = old.commonPrefixWith(new).length
+    val suffix = old.drop(prefix).commonSuffixWith(new.drop(prefix)).length
+    return new.length - prefix - suffix
+}

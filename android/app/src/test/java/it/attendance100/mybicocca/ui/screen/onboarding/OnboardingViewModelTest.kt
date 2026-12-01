@@ -542,6 +542,51 @@ class OnboardingViewModelTest {
     }
 
     @Test
+    fun `retyping exactly the filled password skips the save offer`() = runTest(dispatcher) {
+        val (vm, _) = createViewModel()
+        runCurrent()
+        vm.nextStep() // Theme
+        vm.nextStep() // Esse3
+        vm.setEmail("m.rossi@campus.unimib.it")
+        vm.setEsse3Password("secret")
+        vm.setEsse3Password("secre")
+        vm.setEsse3Password("secret")
+        vm.connectEsse3()
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.esse3AwaitingSave).isFalse()
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Elearning)
+    }
+
+    @Test
+    fun `a filled password with a different email still offers to save`() = runTest(dispatcher) {
+        coEvery { verifyEsse3SignIn("l.bianchi@campus.unimib.it", "secret") } returns
+            Esse3VerificationResult.Success(verifiedEsse3)
+        val (vm, _) = createViewModel()
+        runCurrent()
+        vm.nextStep() // Theme
+        vm.nextStep() // Esse3
+        vm.setEmail("m.rossi@campus.unimib.it")
+        vm.setEsse3Password("secret")
+        vm.setEmail("")
+        "l.bianchi".indices.forEach { vm.setEmail("l.bianchi".substring(0, it + 1)) }
+        vm.connectEsse3()
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.esse3AwaitingSave).isTrue()
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Esse3)
+    }
+
+    @Test
+    fun `insertedLength tells a fill from typing`() {
+        assertThat(insertedLength("", "secret")).isEqualTo(6)
+        assertThat(insertedLength("secre", "secret")).isEqualTo(1)
+        assertThat(insertedLength("secret", "secre")).isEqualTo(0)
+        assertThat(insertedLength("old-password", "new-password")).isEqualTo(3)
+        assertThat(insertedLength("m.rossi", "l.bianchi@campus.unimib.it")).isAtLeast(4)
+    }
+
+    @Test
     fun `esse3 outage shows the error screen and retry repeats the sign-in`() = runTest(dispatcher) {
         coEvery { verifyEsse3SignIn("m.rossi@campus.unimib.it", "secret") } returnsMany listOf(
             Esse3VerificationResult.Failure(SignInFailure.NoConnection),
