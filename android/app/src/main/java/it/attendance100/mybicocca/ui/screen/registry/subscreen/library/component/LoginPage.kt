@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AlternateEmail
@@ -37,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -56,6 +59,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -92,6 +97,8 @@ internal fun LoginPage(
     onFeedbackDismiss: () -> Unit,
     onResume: () -> Unit = {},
     modifier: Modifier = Modifier,
+    emailEditable: Boolean = false,
+    onEmailChange: (String) -> Unit = {},
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val latestOnResume by rememberUpdatedState(onResume)
@@ -117,6 +124,8 @@ internal fun LoginPage(
         } else {
             LoginForm(
                 email = email,
+                emailEditable = emailEditable,
+                onEmailChange = onEmailChange,
                 phase = phase,
                 onSendEmail = onSendEmail,
                 onResendEmail = onResendEmail,
@@ -130,6 +139,8 @@ internal fun LoginPage(
 @Composable
 private fun LoginForm(
     email: String,
+    emailEditable: Boolean,
+    onEmailChange: (String) -> Unit,
     phase: LibraryLoginPhase,
     onSendEmail: () -> Unit,
     onResendEmail: () -> Unit,
@@ -139,6 +150,7 @@ private fun LoginForm(
     val dark = LocalDarkTheme.current
     val awaiting = phase == LibraryLoginPhase.AwaitingClick || phase == LibraryLoginPhase.Verifying
     val busy = phase == LibraryLoginPhase.Sending || phase == LibraryLoginPhase.Verifying
+    val emailValid = if (emailEditable) isLoginEmailValid(email) else email.isNotBlank()
 
     val brandContainer = if (dark) scheme.primaryContainer else scheme.primary
     val brandContent = if (dark) scheme.onPrimaryContainer else scheme.onPrimary
@@ -181,21 +193,48 @@ private fun LoginForm(
                 textAlign = TextAlign.Center,
             )
 
-            Surface(shape = MaterialTheme.shapes.large, color = scheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Icon(Icons.Outlined.AlternateEmail, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-                    Text(
-                        text = email.ifBlank { "—" },
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Medium,
-                        color = scheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+            if (emailEditable && !awaiting) {
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = onEmailChange,
+                    label = { Text(stringResource(R.string.library_login_email_label)) },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Outlined.AlternateEmail,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    },
+                    singleLine = true,
+                    enabled = !busy,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Email,
+                        imeAction = ImeAction.Done,
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = { if (!busy && emailValid) onSendEmail() },
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(LibraryTestTags.LOGIN_EMAIL_FIELD),
+                )
+            } else {
+                Surface(shape = MaterialTheme.shapes.large, color = scheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(Icons.Outlined.AlternateEmail, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                        Text(
+                            text = email.ifBlank { "—" },
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
+                            color = scheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
 
@@ -220,7 +259,7 @@ private fun LoginForm(
                     haptic.tap()
                     if (awaiting) onVerify() else onSendEmail()
                 },
-                enabled = !busy && email.isNotBlank(),
+                enabled = !busy && emailValid,
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -429,6 +468,16 @@ private fun LoginSuccessLightPreview() {
     }
 }
 
+private fun isLoginEmailValid(raw: String): Boolean {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty() || trimmed.any(Char::isWhitespace)) return false
+    val at = trimmed.indexOf('@')
+    if (at <= 0 || at != trimmed.lastIndexOf('@')) return false
+    val domain = trimmed.substring(at + 1)
+    val dot = domain.indexOf('.')
+    return dot > 0 && dot < domain.lastIndex
+}
+
 @Preview(
     name = "Login LinkNotOpened · Dark",
     showBackground = true,
@@ -442,6 +491,45 @@ private fun LoginNotOpenedDarkPreview() {
             email = LibraryPreviewDefaults.Email,
             phase = LibraryLoginPhase.AwaitingClick,
             feedback = LibraryLoginFeedback.LinkNotOpened,
+            onSendEmail = {},
+            onResendEmail = {},
+            onVerify = {},
+            onFeedbackDismiss = {},
+        )
+    }
+}
+
+@Preview(name = "Login Editable Email · Light", showBackground = true)
+@Composable
+private fun LoginEditableEmailLightPreview() {
+    LibraryPreview(dark = false) {
+        LoginPage(
+            email = "mario.rossi@example.com",
+            emailEditable = true,
+            phase = LibraryLoginPhase.EnterEmail,
+            feedback = null,
+            onSendEmail = {},
+            onResendEmail = {},
+            onVerify = {},
+            onFeedbackDismiss = {},
+        )
+    }
+}
+
+@Preview(
+    name = "Login Editable Email · Dark",
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+    backgroundColor = PreviewBgDark,
+)
+@Composable
+private fun LoginEditableEmailDarkPreview() {
+    LibraryPreview(dark = true) {
+        LoginPage(
+            email = "mario.rossi@example.com",
+            emailEditable = true,
+            phase = LibraryLoginPhase.EnterEmail,
+            feedback = null,
             onSendEmail = {},
             onResendEmail = {},
             onVerify = {},

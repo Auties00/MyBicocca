@@ -22,6 +22,7 @@ import it.attendance100.mybicocca.domain.model.library.LibraryActionKind
 import it.attendance100.mybicocca.domain.model.library.LibraryAgreement
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingConstraints
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingDraft
+import it.attendance100.mybicocca.domain.model.library.LibraryBookingOutcome
 import it.attendance100.mybicocca.domain.model.library.LibraryCampus
 import it.attendance100.mybicocca.domain.model.library.LibraryCatalog
 import it.attendance100.mybicocca.domain.model.library.LibraryCrowdingSlot
@@ -38,7 +39,10 @@ import it.attendance100.mybicocca.domain.model.library.LibrarySlot
 import it.attendance100.mybicocca.domain.model.library.LibraryWeekdayCrowding
 import it.attendance100.mybicocca.domain.model.library.LibraryZone
 import it.attendance100.mybicocca.domain.model.library.LibraryZoneColor
+import it.attendance100.mybicocca.domain.repository.LibraryEmailNotAllowedException
+import it.attendance100.mybicocca.domain.repository.LibraryNoReservationsException
 import it.attendance100.mybicocca.domain.repository.LibraryNotLoggedInException
+import it.attendance100.mybicocca.domain.repository.LibraryPhoneRequiredException
 import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
 import it.attendance100.mybicocca.domain.usecase.library.BookLibrarySeatUseCase
 import it.attendance100.mybicocca.domain.usecase.library.CancelLibraryBookingByTokenUseCase
@@ -203,6 +207,7 @@ class LibraryViewModelTest {
         id: Int,
         start: LocalTime = LocalTime.of(14, 0),
         placesBookable: Int = 1,
+        phoneRequired: Boolean = false,
     ) = LibrarySeat(
         resourceId = id,
         name = "Posto $id",
@@ -212,6 +217,7 @@ class LibraryViewModelTest {
         noteRequired = false,
         noteLabel = null,
         slots = listOf(LibrarySlot(start, 120, placesBookable)),
+        phoneRequired = phoneRequired,
     )
 
     private fun viewModel(
@@ -438,36 +444,122 @@ class LibraryViewModelTest {
     }
 
     @Test
-    fun `submit while signed out saves draft, opens Login fromBooking, and does not book`() = runTest {
+    fun `submit while signed out books anonymously and navigates to BookingEmailConfirm`() = runTest {
         val vm = viewModel(account = account(), linkedEmail = null, libraries = listOf(library()))
         advanceToConfirm(
             vm = vm,
             agreements = listOf(LibraryAgreement(1, "Regolamento", null, mandatory = true)),
         )
         vm.setNote("Mario Rossi")
-        vm.setConsent(false)
-
-        val savedDraft = slot<LibraryBookingDraft>()
-        coEvery { saveBookingDraft(capture(savedDraft)) } returns Unit
+        vm.setConsent(true)
+        coEvery {
+            bookSeat(any(), any(), any(), any(), any(), any(), any(), any(), any())
+        } returns LibraryBookingOutcome.AwaitingEmailConfirmation(
+            reservationId = "777",
+            email = "mario.rossi@campus.unimib.it",
+        )
 
         vm.submit()
 
-        assertThat(vm.backStack.value.last()).isEqualTo(LibraryPage.Login(fromBooking = true))
-        coVerify(exactly = 0) { bookSeat(any(), any(), any(), any(), any(), any(), any(), any()) }
-        coVerify(exactly = 1) { saveBookingDraft(any()) }
-        assertThat(savedDraft.captured.libraryId).isEqualTo("lib-1")
-        assertThat(savedDraft.captured.zoneId).isEqualTo(1)
-        assertThat(savedDraft.captured.seatResourceId).isEqualTo(10)
-        assertThat(savedDraft.captured.note).isEqualTo("Mario Rossi")
-        assertThat(savedDraft.captured.consentAccepted).isFalse()
-        assertThat(savedDraft.captured.savedAt).isEqualTo(fixedInstant)
+        assertThat(vm.backStack.value.last()).isEqualTo(
+            LibraryPage.BookingEmailConfirm("mario.rossi@campus.unimib.it"),
+        )
+        coVerify(exactly = 1) {
+            bookSeat(any(), any(), any(), any(), any(), any(), "mario.rossi@campus.unimib.it", "Mario Rossi", null)
+        }
+        coVerify(exactly = 1) { clearBookingDraft() }
+    }
+
+    @Test
+    fun `submit while signed out requires mandatory consent before booking`() = runTest {
+        val vm = viewModel(account = account(), linkedEmail = null, libraries = listOf(library()))
+        advanceToConfirm(
+            vm = vm,
+            agreements = listOf(LibraryAgreement(1, "Regolamento", null, mandatory = true)),
+        )
+        vm.setConsent(false)
+
+        vm.submit()
+
+        assertThat(vm.backStack.value.last()).isEqualTo(LibraryPage.Confirm)
+        coVerify(exactly = 0) { bookSeat(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `startPostBookingLink requests link, keeps afterFirstBooking on not_found, and lands on Bookings when linked`() = runTest {
+        val vm = viewModel(account = account(), linkedEmail = null, libraries = listOf(library()))
+        coEvery { requestEmailValidation("mario.rossi@campus.unimib.it") } throws
+            LibraryNoReservationsException("mario.rossi@campus.unimib.it") andThen "uuid-after-confirm"
+        coEvery { confirmEmailValidation("mario.rossi@campus.unimib.it", "uuid-after-confirm") } returns true
+
+        vm.events.test {
+            vm.startPostBookingLink("mario.rossi@campus.unimib.it")
+            val failed = awaitItem()
+            assertThat(failed).isInstanceOf(LibraryEvent.LoginRequestFailed::class.java)
+            assertThat((failed as LibraryEvent.LoginRequestFailed).cause)
+                .isInstanceOf(LibraryNoReservationsException::class.java)
+            assertThat(vm.backStack.value.last()).isEqualTo(
+                LibraryPage.Login(fromBooking = false, afterFirstBooking = true),
+            )
+
+            vm.sendLoginEmail()
+            assertThat(awaitItem()).isInstanceOf(LibraryEvent.LoginEmailSent::class.java)
+            cancelAndIgnoreRemainingEvents()
+        }
+
+        vm.verifyLogin()
+        assertThat(vm.loginFeedback.value).isEqualTo(LibraryLoginFeedback.LoggedIn)
+        vm.dismissLoginFeedback()
+        assertThat(vm.backStack.value).containsExactly(LibraryPage.Home, LibraryPage.Bookings).inOrder()
+    }
+
+    @Test
+    fun `carrel seat requires phone and maps server phone_required and email domain errors`() = runTest {
+        val vm = viewModel(account = account(), linkedEmail = null, libraries = listOf(library()))
+        val carrelSeat = seat(16163, LocalTime.of(14, 0), phoneRequired = true)
+        advanceToConfirm(vm, selectedSeat = carrelSeat)
+
+        vm.submit()
+        coVerify(exactly = 0) { bookSeat(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+
+        vm.setPhone("+39 333 1234567")
+        coEvery {
+            bookSeat(any(), any(), any(), any(), any(), any(), any(), any(), "+39 333 1234567")
+        } returns LibraryBookingOutcome.AwaitingEmailConfirmation("99", "mario.rossi@campus.unimib.it")
+
+        vm.submit()
+        assertThat(vm.backStack.value.last()).isEqualTo(
+            LibraryPage.BookingEmailConfirm("mario.rossi@campus.unimib.it"),
+        )
+    }
+
+    @Test
+    fun `server phone_required exposes phone field and email_not_allowed emits BookingFailed`() = runTest {
+        val vm = viewModel(account = account(), linkedEmail = null, libraries = listOf(library()))
+        advanceToConfirm(vm, selectedSeat = seat(16163, LocalTime.of(14, 0), phoneRequired = false))
+        coEvery {
+            bookSeat(any(), any(), any(), any(), any(), any(), any(), any(), any())
+        } throws LibraryPhoneRequiredException() andThenThrows LibraryEmailNotAllowedException("personal@gmail.com")
+
+        vm.events.test {
+            vm.submit()
+            assertThat((awaitItem() as LibraryEvent.BookingFailed).cause)
+                .isInstanceOf(LibraryPhoneRequiredException::class.java)
+            assertThat(vm.phoneRequiredByServer.value).isTrue()
+
+            vm.setPhone("+39 333 1234567")
+            vm.submit()
+            assertThat((awaitItem() as LibraryEvent.BookingFailed).cause)
+                .isInstanceOf(LibraryEmailNotAllowedException::class.java)
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 
     @Test
     fun `submit opening Login fromBooking when data layer throws LibraryNotLoggedInException`() = runTest {
         val vm = viewModel(account = account(), linkedEmail = "mario.rossi@campus.unimib.it", libraries = listOf(library()))
         advanceToConfirm(vm)
-        coEvery { bookSeat(any(), any(), any(), any(), any(), any(), any(), any()) } throws LibraryNotLoggedInException()
+        coEvery { bookSeat(any(), any(), any(), any(), any(), any(), any(), any(), any()) } throws LibraryNotLoggedInException()
 
         vm.submit()
 
@@ -479,8 +571,9 @@ class LibraryViewModelTest {
     fun `post-verification outcome 1 stays on Confirm when chosen seat is still bookable and never submits`() = runTest {
         coEvery { requestEmailValidation(any()) } returns "uuid-1"
         coEvery { confirmEmailValidation(any(), "uuid-1") } returns true
-        val vm = viewModel(account = account(), linkedEmail = null, libraries = listOf(library()))
+        val vm = viewModel(account = account(), linkedEmail = "mario.rossi@campus.unimib.it", libraries = listOf(library()))
         advanceToConfirm(vm, selectedSeat = seat(10, LocalTime.of(14, 0), placesBookable = 1))
+        coEvery { bookSeat(any(), any(), any(), any(), any(), any(), any(), any(), any()) } throws LibraryNotLoggedInException()
 
         vm.submit()
         vm.sendLoginEmail()
@@ -490,15 +583,16 @@ class LibraryViewModelTest {
         assertThat(vm.backStack.value.last()).isEqualTo(LibraryPage.Confirm)
         assertThat(vm.selectedSeat.value?.resourceId).isEqualTo(10)
         coVerify(exactly = 1) { clearBookingDraft() }
-        coVerify(exactly = 0) { bookSeat(any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) { bookSeat(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
     fun `post-verification outcome 2 emits SeatNoLongerAvailable and cuts to Seats when another seat is free`() = runTest {
         coEvery { requestEmailValidation(any()) } returns "uuid-1"
         coEvery { confirmEmailValidation(any(), "uuid-1") } returns true
-        val vm = viewModel(account = account(), linkedEmail = null, libraries = listOf(library()))
+        val vm = viewModel(account = account(), linkedEmail = "mario.rossi@campus.unimib.it", libraries = listOf(library()))
         advanceToConfirm(vm, selectedSeat = seat(10, LocalTime.of(14, 0), placesBookable = 1))
+        coEvery { bookSeat(any(), any(), any(), any(), any(), any(), any(), any(), any()) } throws LibraryNotLoggedInException()
 
         vm.submit()
         vm.sendLoginEmail()
@@ -520,15 +614,15 @@ class LibraryViewModelTest {
         assertThat(vm.selectedSeat.value).isNull()
         assertThat(vm.selectedStartTime.value).isEqualTo(LocalTime.of(14, 0))
         coVerify(exactly = 1) { clearBookingDraft() }
-        coVerify(exactly = 0) { bookSeat(any(), any(), any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
     fun `post-verification outcome 3 cuts to DateTime and clears start time when no seat is bookable at that time`() = runTest {
         coEvery { requestEmailValidation(any()) } returns "uuid-1"
         coEvery { confirmEmailValidation(any(), "uuid-1") } returns true
-        val vm = viewModel(account = account(), linkedEmail = null, libraries = listOf(library()))
+        val vm = viewModel(account = account(), linkedEmail = "mario.rossi@campus.unimib.it", libraries = listOf(library()))
         advanceToConfirm(vm, selectedSeat = seat(10, LocalTime.of(14, 0), placesBookable = 1))
+        coEvery { bookSeat(any(), any(), any(), any(), any(), any(), any(), any(), any()) } throws LibraryNotLoggedInException()
 
         vm.submit()
         vm.sendLoginEmail()
@@ -544,15 +638,15 @@ class LibraryViewModelTest {
         assertThat(vm.selectedStartTime.value).isNull()
         assertThat(vm.selectedSeat.value).isNull()
         coVerify(exactly = 1) { clearBookingDraft() }
-        coVerify(exactly = 0) { bookSeat(any(), any(), any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
     fun `post-verification outcome 4 stays on Confirm when availability reload fails`() = runTest {
         coEvery { requestEmailValidation(any()) } returns "uuid-1"
         coEvery { confirmEmailValidation(any(), "uuid-1") } returns true
-        val vm = viewModel(account = account(), linkedEmail = null, libraries = listOf(library()))
+        val vm = viewModel(account = account(), linkedEmail = "mario.rossi@campus.unimib.it", libraries = listOf(library()))
         advanceToConfirm(vm, selectedSeat = seat(10, LocalTime.of(14, 0), placesBookable = 1))
+        coEvery { bookSeat(any(), any(), any(), any(), any(), any(), any(), any(), any()) } throws LibraryNotLoggedInException()
 
         vm.submit()
         vm.sendLoginEmail()
@@ -570,7 +664,6 @@ class LibraryViewModelTest {
         assertThat(vm.backStack.value.last()).isEqualTo(LibraryPage.Confirm)
         assertThat(vm.selectedSeat.value?.resourceId).isEqualTo(10)
         coVerify(exactly = 1) { clearBookingDraft() }
-        coVerify(exactly = 0) { bookSeat(any(), any(), any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -739,8 +832,9 @@ class LibraryViewModelTest {
 
     @Test
     fun `backing out of Login fromBooking clears draft`() = runTest {
-        val vm = viewModel(account = account(), linkedEmail = null, libraries = listOf(library()))
+        val vm = viewModel(account = account(), linkedEmail = "mario.rossi@campus.unimib.it", libraries = listOf(library()))
         advanceToConfirm(vm)
+        coEvery { bookSeat(any(), any(), any(), any(), any(), any(), any(), any(), any()) } throws LibraryNotLoggedInException()
         vm.submit()
 
         vm.back()
@@ -882,9 +976,10 @@ class LibraryViewModelTest {
     }
 
     @Test
-    fun `double tap submit while signed out saves draft once and pushes only one Login`() = runTest {
-        val vm = viewModel(account = account(), linkedEmail = null, libraries = listOf(library()))
+    fun `double tap submit when session expires saves draft once and pushes only one Login`() = runTest {
+        val vm = viewModel(account = account(), linkedEmail = "mario.rossi@campus.unimib.it", libraries = listOf(library()))
         advanceToConfirm(vm)
+        coEvery { bookSeat(any(), any(), any(), any(), any(), any(), any(), any(), any()) } throws LibraryNotLoggedInException()
         val saveGate = CompletableDeferred<Unit>()
         coEvery { saveBookingDraft(any()) } coAnswers { saveGate.await() }
 
@@ -899,8 +994,9 @@ class LibraryViewModelTest {
 
     @Test
     fun `backing out during draft save does not push Login over another page`() = runTest {
-        val vm = viewModel(account = account(), linkedEmail = null, libraries = listOf(library()))
+        val vm = viewModel(account = account(), linkedEmail = "mario.rossi@campus.unimib.it", libraries = listOf(library()))
         advanceToConfirm(vm)
+        coEvery { bookSeat(any(), any(), any(), any(), any(), any(), any(), any(), any()) } throws LibraryNotLoggedInException()
         val saveGate = CompletableDeferred<Unit>()
         coEvery { saveBookingDraft(any()) } coAnswers { saveGate.await() }
 
