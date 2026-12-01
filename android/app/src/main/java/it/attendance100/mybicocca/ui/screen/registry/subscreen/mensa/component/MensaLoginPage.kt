@@ -1,8 +1,11 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,15 +31,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentType
@@ -52,6 +58,7 @@ import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.ui.component.input.PasswordTextField
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaTestTags
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
+import kotlinx.coroutines.delay
 
 /**
  * Sign in to the canteen account, or create one. The sheet's header says what this is, so the page
@@ -68,6 +75,8 @@ internal fun MensaLoginPage(
     onCreateAccount: () -> Unit,
     modifier: Modifier = Modifier,
     initialEmail: String? = null,
+    onForgotPassword: (currentEmail: String) -> Unit = {},
+    emphasizeForgotPasswordKey: Int = 0,
 ) {
     val scheme = MaterialTheme.colorScheme
     val dark = LocalDarkTheme.current
@@ -78,8 +87,26 @@ internal fun MensaLoginPage(
     var email by rememberSaveable { mutableStateOf(initialEmail.orEmpty()) }
     var password by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(initialEmail) {
-        if (!initialEmail.isNullOrBlank() && email.isBlank()) email = initialEmail
+        if (!initialEmail.isNullOrBlank()) email = initialEmail
     }
+    var forgotEmphasized by remember { mutableStateOf(emphasizeForgotPasswordKey > 0) }
+    LaunchedEffect(emphasizeForgotPasswordKey) {
+        if (emphasizeForgotPasswordKey > 0) {
+            forgotEmphasized = true
+            delay(2_600L)
+            forgotEmphasized = false
+        }
+    }
+    val forgotContainer by animateColorAsState(
+        targetValue = if (forgotEmphasized) scheme.primaryContainer else Color.Transparent,
+        animationSpec = tween(durationMillis = 350),
+        label = "mensa_forgot_container",
+    )
+    val forgotContent by animateColorAsState(
+        targetValue = if (forgotEmphasized) scheme.onPrimaryContainer else scheme.primary,
+        animationSpec = tween(durationMillis = 350),
+        label = "mensa_forgot_content",
+    )
     val canSubmit = !submitting && email.isNotBlank() && password.isNotBlank()
     val submit = {
         if (canSubmit) {
@@ -112,18 +139,43 @@ internal fun MensaLoginPage(
                 .fillMaxWidth()
                 .semantics { contentType = ContentType.Username + ContentType.EmailAddress },
         )
-        PasswordTextField(
-            shape = MensaFieldShape,
-            value = password,
-            onValueChange = { password = it },
-            enabled = !submitting,
-            labelRes = R.string.mensa_login_password,
-            leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
-            imeAction = ImeAction.Done,
-            onImeAction = submit,
+        Column(
             modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(4.dp))
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            PasswordTextField(
+                shape = MensaFieldShape,
+                value = password,
+                onValueChange = { password = it },
+                enabled = !submitting,
+                labelRes = R.string.mensa_login_password,
+                leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
+                imeAction = ImeAction.Done,
+                onImeAction = submit,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            TextButton(
+                onClick = {
+                    haptic.tap()
+                    onForgotPassword(email.trim())
+                },
+                enabled = !submitting,
+                colors = ButtonDefaults.textButtonColors(
+                    containerColor = forgotContainer,
+                    contentColor = forgotContent,
+                ),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier
+                    .align(Alignment.End)
+                    .testTag(MensaTestTags.LOGIN_FORGOT_PASSWORD),
+            ) {
+                Text(
+                    text = stringResource(R.string.mensa_login_forgot_password),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (forgotEmphasized) FontWeight.SemiBold else FontWeight.Medium,
+                )
+            }
+        }
         Button(
             onClick = submit,
             enabled = canSubmit,
@@ -205,6 +257,7 @@ private fun LoginPrefilledPreview(@PreviewParameter(MensaPreviewThemeProvider::c
             onLogin = { _, _ -> },
             onCreateAccount = {},
             initialEmail = "nome.cognome@campus.unimib.it",
+            emphasizeForgotPasswordKey = 1,
         )
     }
 }

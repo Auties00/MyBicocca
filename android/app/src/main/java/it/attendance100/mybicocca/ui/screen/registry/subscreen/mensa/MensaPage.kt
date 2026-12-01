@@ -98,6 +98,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.t
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaFoodCatalogPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaHubPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaLoginPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaPasswordResetRoute
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaSignUpRoute
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaMenuPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaOrderSummaryPage
@@ -206,6 +207,7 @@ fun MensaPage(
     val eligibility by viewModel.eligibility.collectAsStateWithLifecycle()
     val accountBusy by viewModel.accountBusy.collectAsStateWithLifecycle()
     val loginPrefillEmail by viewModel.loginPrefillEmail.collectAsStateWithLifecycle()
+    val forgotPasswordHighlightKey by viewModel.forgotPasswordHighlightKey.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
@@ -412,6 +414,7 @@ fun MensaPage(
                         MensaSubPage.AccountDelete -> stringResource(R.string.mensa_delete_action)
                         MensaSubPage.Login -> stringResource(R.string.mensa_login_title)
                         MensaSubPage.Register -> stringResource(R.string.mensa_register_title)
+                        MensaSubPage.PasswordReset -> stringResource(R.string.mensa_reset_title)
                         MensaSubPage.OrderSummary -> stringResource(R.string.mensa_summary_title)
                         MensaSubPage.TakeawayOrder -> stringResource(R.string.mensa_takeaway_title)
                         MensaSubPage.Reservations -> stringResource(R.string.mensa_orders_title)
@@ -438,6 +441,7 @@ fun MensaPage(
                         is MensaSubPage.AccountEdit -> session?.email
                         MensaSubPage.Login -> stringResource(R.string.mensa_register_subtitle)
                         MensaSubPage.Register -> stringResource(R.string.mensa_register_subtitle)
+                        MensaSubPage.PasswordReset -> stringResource(R.string.mensa_register_subtitle)
                         MensaSubPage.OrderSummary -> stringResource(R.string.mensa_summary_subtitle)
                         MensaSubPage.TakeawayOrder -> stringResource(R.string.mensa_takeaway_subtitle)
                         MensaSubPage.Reservations -> stringResource(if (onPastOrders) R.string.mensa_orders_history_subtitle else R.string.mensa_orders_active_subtitle)
@@ -729,11 +733,22 @@ fun MensaPage(
                     onLogin = viewModel::login,
                     onCreateAccount = viewModel::openRegister,
                     initialEmail = loginPrefillEmail,
+                    onForgotPassword = viewModel::openPasswordReset,
+                    emphasizeForgotPasswordKey = forgotPasswordHighlightKey,
                 )
 
                 MensaSubPage.Register -> MensaSignUpRoute(
                     onActivated = viewModel::finishRegistration,
                     onDirtyChange = { signUpDirty = it },
+                    onLogInInstead = { email ->
+                        signUpDirty = false
+                        viewModel.switchFromSignUpToLogin(email)
+                    },
+                )
+
+                MensaSubPage.PasswordReset -> MensaPasswordResetRoute(
+                    initialEmail = loginPrefillEmail,
+                    onBackToLogin = viewModel::finishPasswordReset,
                 )
 
                 MensaSubPage.TakeawayOrder -> MensaTakeawayPage(
