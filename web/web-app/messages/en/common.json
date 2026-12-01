@@ -58,7 +58,7 @@
 	"common_error_unavailable": "The service is unavailable right now. Try again later.",
 	"common_error_session_expired": "Your session has expired. Please sign in again.",
 	"common_error_not_connected": "E-learning isn’t connected.",
-	"common_error_web_session": "Not available here: open it in e-learning, or try again in a few minutes.",
+	"common_error_web_session": "Not available here: open it in e-learning.",
 	"common_error_forbidden": "You don’t have access to this content.",
 	"common_error_not_found": "Not found.",
 	"common_error_rejected": "The service refused the request.",
