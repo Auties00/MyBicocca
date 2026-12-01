@@ -126,6 +126,8 @@ private fun RootNavDisplay(phase: RootPhase, viewModel: RootViewModel) {
                             onFinished = { account, requiresPick ->
                                 viewModel.onSignedIn(account.id, requiresPick)
                             },
+                            onHandoffStarted = viewModel::holdForOnboardingHandoff,
+                            onHandoffCancelled = viewModel::releaseHandoffHold,
                         )
                     }
                     entry<RootRoute.CareerPick> {

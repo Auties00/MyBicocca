@@ -108,6 +108,8 @@ import kotlinx.coroutines.launch
 fun OnboardingScreen(
     onFinished: (account: Account, requiresCareerPick: Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    onHandoffStarted: () -> Unit = {},
+    onHandoffCancelled: () -> Unit = {},
     viewModel: OnboardingViewModel = hiltViewModel(
         checkNotNull(LocalViewModelStoreOwner.current) {
             "No ViewModelStoreOwner was provided via LocalViewModelStoreOwner"
@@ -149,6 +151,8 @@ fun OnboardingScreen(
         callbacks = viewModel.toCallbacks(),
         readyToEnter = completion != null,
         onEnterApp = { completion?.let { onFinished(it.account, it.requiresCareerPick) } },
+        onHandoffStarted = onHandoffStarted,
+        onHandoffCancelled = onHandoffCancelled,
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface),
@@ -272,6 +276,8 @@ internal fun OnboardingContent(
     modifier: Modifier = Modifier,
     readyToEnter: Boolean = false,
     onEnterApp: () -> Unit = {},
+    onHandoffStarted: () -> Unit = {},
+    onHandoffCancelled: () -> Unit = {},
 ) {
     val deviceType = LocalDeviceType.current
     val isOnline = LocalIsOnline.current
@@ -303,6 +309,7 @@ internal fun OnboardingContent(
         if (state.error is OnboardingError.CommitFailed) {
             handoffJob?.cancel()
             handoffJob = null
+            onHandoffCancelled()
             if (zoomingToApp) {
                 zoomingToApp = false
                 zoomProgress.snapTo(0f)
@@ -359,6 +366,7 @@ internal fun OnboardingContent(
         val root = rootCoords
         val phone = completePhoneCoords
         val canZoom = root != null && phone != null && root.isAttached && phone.isAttached
+        onHandoffStarted()
         callbacks.onFinish()
         handoffJob = scope.launch {
             if (canZoom) {
