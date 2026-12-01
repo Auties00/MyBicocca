@@ -6,6 +6,7 @@ import it.attendance100.mybicocca.domain.model.mensa.MensaDaySchedule
 import it.attendance100.mybicocca.domain.model.mensa.MensaDish
 import it.attendance100.mybicocca.domain.model.mensa.MensaDishDetail
 import it.attendance100.mybicocca.domain.model.mensa.MensaMenuSummary
+import it.attendance100.mybicocca.domain.model.mensa.MensaPasswordResetResult
 import it.attendance100.mybicocca.domain.model.mensa.MensaReservation
 import it.attendance100.mybicocca.domain.model.mensa.MensaSession
 import it.attendance100.mybicocca.domain.model.mensa.MensaTakeawayService
@@ -40,6 +41,9 @@ interface MensaRepository {
 
     /** Signs in via email & password, fetches profile & wallet balance, and persists the session. */
     suspend fun login(email: String, password: String): MensaSession
+
+    /** Requests a password-reset link for the Fresh & Natural account associated with [email]. */
+    suspend fun requestPasswordReset(email: String): MensaPasswordResetResult
 
     /** Clears the persisted RistoCloud session. */
     suspend fun logout()
