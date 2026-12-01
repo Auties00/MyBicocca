@@ -717,7 +717,6 @@ fun MensaPage(
                     MensaAccountPage(
                         session = it,
                         onEdit = viewModel::openAccountEdit,
-                        onOpenOrders = viewModel::openReservations,
                         onLogout = { confirmSignOut = true },
                         onDeleteAccount = viewModel::openAccountDelete,
                     )
