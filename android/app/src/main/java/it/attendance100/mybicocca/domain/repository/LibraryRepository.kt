@@ -4,6 +4,7 @@ import it.attendance100.mybicocca.domain.model.library.Library
 import it.attendance100.mybicocca.domain.model.library.LibraryAgreement
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingConstraints
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingDraft
+import it.attendance100.mybicocca.domain.model.library.LibraryBookingOutcome
 import it.attendance100.mybicocca.domain.model.library.LibraryLiveStatus
 import it.attendance100.mybicocca.domain.model.library.LibraryPendingValidation
 import it.attendance100.mybicocca.domain.model.library.LibraryReservation
@@ -31,6 +32,15 @@ class LibraryNoReservationsException(val email: String) :
 /** Affluences answered with an error the app has no specific handling for. */
 class LibraryServiceException(val statusCode: Int, cause: Throwable) :
     Exception("Affluences request failed with status $statusCode", cause)
+
+/** The selected resource requires a phone number (e.g. Biblioteca Centrale carrels). */
+class LibraryPhoneRequiredException : Exception("A phone number is required for this resource")
+
+/** The booking email does not match the domains accepted by the selected resource. */
+class LibraryEmailNotAllowedException(
+    val email: String,
+    val serverMessage: String? = null,
+) : Exception("Email domain not allowed for this resource")
 
 /**
  * Library seat booking for the Bicocca libraries, backed by Affluences.
@@ -86,9 +96,9 @@ interface LibraryRepository {
     suspend fun getAgreements(libraryId: String): List<LibraryAgreement>
 
     /**
-     * Creates a booking authenticated with the logged-in session, so the server confirms it
-     * immediately with no e-mail step, then re-syncs the cached reservation list. Returns the new
-     * reservation's identifier, when the server issues one.
+     * Creates a booking, authenticated when a session exists or anonymously otherwise. Authenticated
+     * bookings confirm immediately and re-sync the cached list; anonymous bookings await email
+     * confirmation within 2 hours.
      */
     suspend fun bookSeat(
         library: Library,
@@ -99,7 +109,8 @@ interface LibraryRepository {
         durationMinutes: Int,
         email: String,
         note: String?,
-    ): String?
+        phone: String? = null,
+    ): LibraryBookingOutcome
 
     /** The validated e-mail, or `null` when not logged in. Hot — emits on login and logout. */
     fun observeLinkedEmail(): Flow<String?>
