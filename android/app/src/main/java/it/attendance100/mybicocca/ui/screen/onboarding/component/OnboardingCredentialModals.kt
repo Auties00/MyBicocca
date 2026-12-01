@@ -391,7 +391,12 @@ internal fun MensaLoginModalSheet(
                                 )
                             }
                         }
-                        Column(modifier = Modifier.weight(1f)) {
+                        // Centred over the login page's centred illustration; the sign-up form
+                        // below is left-aligned and has a back button, so it keeps a start header.
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = if (showSignUp) Alignment.Start else Alignment.CenterHorizontally,
+                        ) {
                             Text(
                                 text = if (showSignUp) {
                                     stringResource(R.string.mensa_login_new_account)

@@ -73,10 +73,8 @@
     <string name="onboarding_protection_lock_skip">Not now</string>
     <string name="onboarding_protection_timeout_title">When should it lock?</string>
     <string name="onboarding_protection_timeout_body">Choose how soon MyBicocca asks to unlock after you leave the app.</string>
-    <string name="onboarding_protection_timeout_now">Immediately</string>
-    <string name="onboarding_protection_timeout_1m">1 minute</string>
-    <string name="onboarding_protection_timeout_5m">5 minutes</string>
-    <string name="onboarding_protection_timeout_15m">15 minutes</string>
+    <string name="onboarding_protection_timeout_now_short">Now</string>
+    <string name="onboarding_protection_timeout_minutes_short">%1$d min</string>
     <string name="onboarding_protection_private_title">Hide in recent apps?</string>
     <string name="onboarding_protection_private_body">Conceal MyBicocca\'s preview in the app switcher and block screenshots.</string>
     <string name="onboarding_protection_private_enable">Enable</string>

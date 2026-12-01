@@ -206,7 +206,8 @@ private fun SegmentedStepProgressBar(
                     .weight(1f)
                     .fillMaxHeight()
                     .clip(CircleShape)
-                    .background(scheme.surfaceContainerHighest),
+                    // outlineVariant stays visible on the near-black dark surface.
+                    .background(scheme.outlineVariant.copy(alpha = 0.55f)),
             ) {
                 if (fill > 0.01f) {
                     Box(
@@ -242,6 +243,7 @@ internal fun OnboardingUnifiedStepLayout(
     bottomActions: @Composable ColumnScope.() -> Unit,
     modifier: Modifier = Modifier,
     wideCopyAlignment: Alignment.Horizontal = Alignment.CenterHorizontally,
+    centerCopyVertically: Boolean = true,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         if (maxWidth >= 600.dp) {
@@ -324,16 +326,24 @@ internal fun OnboardingUnifiedStepLayout(
                             content = hero,
                         )
                         Spacer(Modifier.height(14.dp))
-                        Column(
+                        // Centred in the space left over, so short copy doesn't leave an empty band
+                        // above the actions; long copy still scrolls.
+                        Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .fillMaxWidth()
-                                .padding(horizontal = 24.dp)
-                                .widthIn(max = 420.dp)
-                                .verticalScroll(rememberScrollState()),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            content = copy,
-                        )
+                                .fillMaxWidth(),
+                            contentAlignment = if (centerCopyVertically) Alignment.Center else Alignment.TopCenter,
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 24.dp)
+                                    .widthIn(max = 420.dp)
+                                    .verticalScroll(rememberScrollState()),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                content = copy,
+                            )
+                        }
                         Spacer(Modifier.height(4.dp))
                     }
                 }

@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -39,7 +38,6 @@ import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -100,6 +98,8 @@ import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import it.attendance100.mybicocca.ui.theme.PreviewBgDark
 import kotlinx.coroutines.delay
 
+private val TimeoutOptions = listOf(0, 1, 5, 15)
+
 // Share of the action row the left button takes on each stage; 0 hides it.
 private const val LockSkipFraction = 0.34f
 private const val PrivateChoiceFraction = 0.5f
@@ -148,6 +148,8 @@ internal fun AccountProtectionStepPage(
     OnboardingUnifiedStepLayout(
         applySystemBarPadding = applySystemBarPadding,
         modifier = modifier,
+        // Top-aligned so stages of different heights slide without the copy drifting vertically.
+        centerCopyVertically = false,
         hero = {
             if (biometric) {
                 LockProtectionDevicePreview(deviceType = deviceType)
@@ -256,28 +258,22 @@ private fun TimeoutCopy(
     StageTitle(stringResource(R.string.onboarding_protection_timeout_title))
     Spacer(Modifier.height(6.dp))
     StageBody(stringResource(R.string.onboarding_protection_timeout_body))
-    Spacer(Modifier.height(10.dp))
-    Column(
+    Spacer(Modifier.height(14.dp))
+    // One row, so the choices fit under the fixed device preview without scrolling.
+    Row(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        listOf(listOf(0, 1), listOf(5, 15)).forEach { row ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                row.forEach { minutes ->
-                    TimeoutGridTile(
-                        title = timeoutTitle(minutes),
-                        selected = selectedMinutes == minutes,
-                        onClick = {
-                            haptic.feather()
-                            onSelect(minutes)
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
+        TimeoutOptions.forEach { minutes ->
+            TimeoutGridTile(
+                title = timeoutShortTitle(minutes),
+                selected = selectedMinutes == minutes,
+                onClick = {
+                    haptic.feather()
+                    onSelect(minutes)
+                },
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
@@ -578,6 +574,7 @@ private fun lockNavBarLift(progress: Float): Dp {
     return -(5.dp * eased)
 }
 
+/** A compact timeout choice; four share one row, so the label is short and centred. */
 @Composable
 private fun TimeoutGridTile(
     title: String,
@@ -588,62 +585,41 @@ private fun TimeoutGridTile(
     val scheme = MaterialTheme.colorScheme
     val container by animateColorAsState(
         targetValue = if (selected) scheme.primaryContainer else scheme.surfaceContainerLow,
-        label = "timeout_grid_bg",
+        label = "timeout_tile_bg",
     )
-    val titleColor by animateColorAsState(
-        targetValue = if (selected) scheme.onPrimaryContainer else scheme.onSurface,
-        label = "timeout_grid_title",
+    val content by animateColorAsState(
+        targetValue = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+        label = "timeout_tile_content",
     )
 
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
+        selected = selected,
+        shape = RoundedCornerShape(16.dp),
         color = container,
-        modifier = modifier,
+        modifier = modifier.height(48.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        Box(contentAlignment = Alignment.Center) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = titleColor,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = content,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.padding(horizontal = 6.dp),
             )
-            Box(
-                modifier = Modifier
-                    .size(20.dp)
-                    .clip(CircleShape)
-                    .background(if (selected) scheme.primary else scheme.surfaceContainerHighest),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (selected) {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = null,
-                        tint = scheme.onPrimary,
-                        modifier = Modifier.size(13.dp),
-                    )
-                }
-            }
         }
     }
 }
 
 @Composable
-private fun timeoutTitle(minutes: Int): String = when (minutes) {
-    0 -> stringResource(R.string.onboarding_protection_timeout_now)
-    1 -> stringResource(R.string.onboarding_protection_timeout_1m)
-    5 -> stringResource(R.string.onboarding_protection_timeout_5m)
-    else -> stringResource(R.string.onboarding_protection_timeout_15m)
-}
+private fun timeoutShortTitle(minutes: Int): String =
+    if (minutes == 0) {
+        stringResource(R.string.onboarding_protection_timeout_now_short)
+    } else {
+        stringResource(R.string.onboarding_protection_timeout_minutes_short, minutes)
+    }
 
 @Composable
 private fun ProtectionPreviewFrame(content: @Composable () -> Unit) {

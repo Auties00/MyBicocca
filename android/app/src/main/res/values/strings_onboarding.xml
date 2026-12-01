@@ -69,14 +69,12 @@
     <string name="onboarding_protection_lock_body_password">Il telefono non ha lo sblocco con impronta o volto, quindi MyBicocca chiederà la password dell\'università ogni volta che la apri.</string>
     <string name="onboarding_protection_prompt_title">Attiva il blocco app</string>
     <string name="onboarding_protection_prompt_subtitle">Conferma con impronta o volto</string>
-    <string name="onboarding_protection_lock_enable">Attiva protezione</string>
+    <string name="onboarding_protection_lock_enable">Attiva blocco</string>
     <string name="onboarding_protection_lock_skip">Non ora</string>
     <string name="onboarding_protection_timeout_title">Dopo quanto tempo bloccare?</string>
     <string name="onboarding_protection_timeout_body">Scegli quando richiedere nuovamente lo sblocco dopo aver lasciato l\'app.</string>
-    <string name="onboarding_protection_timeout_now">Subito</string>
-    <string name="onboarding_protection_timeout_1m">1 minuto</string>
-    <string name="onboarding_protection_timeout_5m">5 minuti</string>
-    <string name="onboarding_protection_timeout_15m">15 minuti</string>
+    <string name="onboarding_protection_timeout_now_short">Subito</string>
+    <string name="onboarding_protection_timeout_minutes_short">%1$d min</string>
     <string name="onboarding_protection_private_title">Nascondi nelle app recenti?</string>
     <string name="onboarding_protection_private_body">Oscura l\'anteprima di MyBicocca nel selettore app e impedisce gli screenshot.</string>
     <string name="onboarding_protection_private_enable">Attiva</string>
