@@ -63,6 +63,8 @@ data class OnboardingUiState(
     val mensaEmailInput: String = "",
     val mensaPassword: String = "",
     val mensaState: ServiceConnectionState = ServiceConnectionState.Idle,
+    /** Verified, still on the Mensa sheet while the password manager offers to save. */
+    val mensaAwaitingSave: Boolean = false,
     val committing: Boolean = false,
     val completed: Boolean = false,
     val navigatingForward: Boolean = true,
@@ -116,6 +118,7 @@ data class OnboardingUiState(
             elearningState == ServiceConnectionState.Loading ||
             affluencesState == ServiceConnectionState.Loading ||
             mensaState == ServiceConnectionState.Loading ||
+            mensaAwaitingSave ||
             committing
 
     companion object {

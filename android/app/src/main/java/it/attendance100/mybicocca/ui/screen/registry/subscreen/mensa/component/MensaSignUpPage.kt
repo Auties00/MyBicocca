@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Login
 import androidx.compose.material.icons.outlined.AlternateEmail
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CloudOff
@@ -89,13 +90,16 @@ import it.attendance100.mybicocca.ui.component.input.ConsentCheckboxCard
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.mensa.MensaEmailCheck
 import it.attendance100.mybicocca.domain.model.mensa.MensaPasswordRule
+import it.attendance100.mybicocca.domain.model.mensa.isEmailAlreadyUsedMessage
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.input.PasswordTextField
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaSignUpState
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaSignUpStep
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaSignUpViewModel
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaTestTags
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
+import androidx.compose.ui.platform.testTag
 
 private const val PRIVACY_URL = "https://unibicocca.compasscloud.it/privacy"
 
@@ -110,6 +114,7 @@ internal fun MensaSignUpRoute(
     modifier: Modifier = Modifier,
     initialEmail: String? = null,
     onDirtyChange: (Boolean) -> Unit = {},
+    onLogInInstead: (email: String) -> Unit = {},
 ) {
     val viewModel: MensaSignUpViewModel = hiltViewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -140,6 +145,7 @@ internal fun MensaSignUpRoute(
             onActivate = viewModel::activate,
             onEditForm = viewModel::editForm,
             onRetry = viewModel::start,
+            onLogInInstead = { onLogInInstead(state.email.trim()) },
             modifier = modifier,
         )
     }
@@ -162,9 +168,10 @@ internal fun MensaSignUpPage(
     onEditForm: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    onLogInInstead: () -> Unit = {},
 ) {
     when (state.step) {
-        MensaSignUpStep.STARTING -> Box(modifier.fillMaxWidth().height(320.dp), contentAlignment = Alignment.Center) {
+        MensaSignUpStep.STARTING -> Box(modifier = modifier.fillMaxWidth().height(320.dp), contentAlignment = Alignment.Center) {
             SheetLoadingIndicator(label = stringResource(R.string.mensa_signup_opening))
         }
         MensaSignUpStep.OFFLINE -> Column(
@@ -185,7 +192,7 @@ internal fun MensaSignUpPage(
         // The web form is drawn by the route; the form stands in for it in previews.
         MensaSignUpStep.FORM, MensaSignUpStep.WEB_FORM -> FormStep(
             state, onFirstName, onLastName, onEmail, onPassword, onPasswordConfirm, onCaptcha,
-            onRefreshCaptcha, onPrivacy, onSubmit, modifier,
+            onRefreshCaptcha, onPrivacy, onSubmit, onLogInInstead, modifier,
         )
     }
 }
@@ -203,10 +210,13 @@ private fun FormStep(
     onRefreshCaptcha: () -> Unit,
     onPrivacy: (Boolean) -> Unit,
     onSubmit: () -> Unit,
+    onLogInInstead: () -> Unit,
     modifier: Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val haptic = rememberHapticManager()
     val emailRefused = state.emailCheck as? MensaEmailCheck.Refused
+    val emailAlreadyUsed = emailRefused?.isAlreadyUsed == true
     val broken = state.brokenPasswordRules
 
     Column(
@@ -237,28 +247,47 @@ private fun FormStep(
             )
         }
 
-        OutlinedTextField(
-
-            shape = MensaFieldShape,
-            value = state.email,
-            onValueChange = onEmail,
-            singleLine = true,
-            label = { Text(stringResource(R.string.mensa_login_email)) },
-            leadingIcon = { Icon(Icons.Outlined.AlternateEmail, contentDescription = null) },
-            trailingIcon = {
-                when {
-                    state.emailChecking -> CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                    emailRefused != null -> Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = scheme.error)
-                    state.emailCheck == MensaEmailCheck.Usable -> Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = scheme.primary)
+        Column(modifier = Modifier.fillMaxWidth()) {
+            OutlinedTextField(
+                shape = MensaFieldShape,
+                value = state.email,
+                onValueChange = onEmail,
+                singleLine = true,
+                label = { Text(stringResource(R.string.mensa_login_email)) },
+                leadingIcon = { Icon(Icons.Outlined.AlternateEmail, contentDescription = null) },
+                trailingIcon = {
+                    when {
+                        state.emailChecking -> CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        emailRefused != null -> Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = scheme.error)
+                        state.emailCheck == MensaEmailCheck.Usable -> Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = scheme.primary)
+                    }
+                },
+                isError = emailRefused != null,
+                supportingText = emailRefused?.let { { Text(it.message) } },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { contentType = ContentType.NewUsername + ContentType.EmailAddress },
+            )
+            if (emailAlreadyUsed) {
+                TextButton(
+                    onClick = { haptic.tap(); onLogInInstead() },
+                    modifier = Modifier.testTag(MensaTestTags.SIGNUP_LOGIN_INSTEAD),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.Login,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.mensa_signup_login_instead),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
-            },
-            isError = emailRefused != null,
-            supportingText = emailRefused?.let { { Text(it.message) } },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics { contentType = ContentType.NewUsername + ContentType.EmailAddress },
-        )
+            }
+        }
 
         // A new password: password managers offer to generate one here.
         PasswordTextField(
@@ -299,7 +328,27 @@ private fun FormStep(
             },
         )
 
-        state.refusal?.let { reasons -> RefusalCard(reasons) }
+        state.refusal?.let { reasons ->
+            RefusalCard(reasons)
+            if (!emailAlreadyUsed && reasons.any(::isEmailAlreadyUsedMessage)) {
+                TextButton(
+                    onClick = { haptic.tap(); onLogInInstead() },
+                    modifier = Modifier.testTag(MensaTestTags.SIGNUP_LOGIN_INSTEAD),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.Login,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.mensa_signup_login_instead),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
         if (state.connectionError) {
             Text(
                 text = stringResource(R.string.mensa_signup_connection),
@@ -580,5 +629,23 @@ private fun SignUpFormPreview(@PreviewParameter(MensaPreviewThemeProvider::class
 private fun SignUpCodePreview(@PreviewParameter(MensaPreviewThemeProvider::class) theme: MensaPreviewTheme) {
     MensaPreviewHost(theme) {
         PreviewPage(MensaSignUpState(step = MensaSignUpStep.CODE, codeEmail = "giulia.demo@example.com", code = "1234", codeError = "Il codice non è corretto."))
+    }
+}
+
+@Preview(name = "Sign-up email already used", widthDp = MENSA_PREVIEW_WIDTH, heightDp = 760)
+@Composable
+private fun SignUpEmailTakenPreview(@PreviewParameter(MensaPreviewThemeProvider::class) theme: MensaPreviewTheme) {
+    MensaPreviewHost(theme) {
+        PreviewPage(
+            MensaSignUpState(
+                step = MensaSignUpStep.FORM,
+                firstName = "Giulia",
+                lastName = "Demo",
+                email = "giulia.demo@campus.unimib.it",
+                emailCheck = MensaEmailCheck.Refused(
+                    "La mail specificata è già stata utilizzata per registrare un altro account.",
+                ),
+            ),
+        )
     }
 }

@@ -60,6 +60,11 @@ sealed interface MensaSubPage {
         override val key: String = "register"
     }
 
+    /** Password recovery for a Fresh & Natural account, opened from the login page. */
+    data object PasswordReset : MensaSubPage {
+        override val key: String = "password_reset"
+    }
+
     data object OrderSummary : MensaSubPage {
         override val key: String = "order_summary"
     }

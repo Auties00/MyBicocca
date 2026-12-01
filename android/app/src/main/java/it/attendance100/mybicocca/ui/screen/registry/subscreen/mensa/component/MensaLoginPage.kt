@@ -1,8 +1,12 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,15 +32,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentType
@@ -52,6 +60,7 @@ import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.ui.component.input.PasswordTextField
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaTestTags
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
+import kotlinx.coroutines.delay
 
 /**
  * Sign in to the canteen account, or create one. The sheet's header says what this is, so the page
@@ -68,6 +77,7 @@ internal fun MensaLoginPage(
     onCreateAccount: () -> Unit,
     modifier: Modifier = Modifier,
     initialEmail: String? = null,
+    onEmailChange: (String) -> Unit = {},
 ) {
     val scheme = MaterialTheme.colorScheme
     val dark = LocalDarkTheme.current
@@ -78,7 +88,10 @@ internal fun MensaLoginPage(
     var email by rememberSaveable { mutableStateOf(initialEmail.orEmpty()) }
     var password by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(initialEmail) {
-        if (!initialEmail.isNullOrBlank() && email.isBlank()) email = initialEmail
+        if (!initialEmail.isNullOrBlank()) {
+            email = initialEmail
+            onEmailChange(initialEmail)
+        }
     }
     val canSubmit = !submitting && email.isNotBlank() && password.isNotBlank()
     val submit = {
@@ -102,7 +115,10 @@ internal fun MensaLoginPage(
         OutlinedTextField(
             shape = MensaFieldShape,
             value = email,
-            onValueChange = { email = it },
+            onValueChange = {
+                email = it
+                onEmailChange(it)
+            },
             enabled = !submitting,
             singleLine = true,
             label = { Text(stringResource(R.string.mensa_login_email)) },
@@ -176,6 +192,62 @@ internal fun MensaLoginPage(
     }
 }
 
+/**
+ * Plain header text action for password recovery. Briefly tints to primary and pulses scale when
+ * [emphasizeKey] increments (e.g. after returning from sign-up for an existing account).
+ */
+@Composable
+internal fun MensaForgotPasswordHeaderAction(
+    enabled: Boolean,
+    emphasizeKey: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val haptic = rememberHapticManager()
+    var emphasized by remember { mutableStateOf(emphasizeKey > 0) }
+    val scale = remember { Animatable(1f) }
+    LaunchedEffect(emphasizeKey) {
+        if (emphasizeKey > 0) {
+            emphasized = true
+            scale.animateTo(1.08f, animationSpec = tween(durationMillis = 200))
+            scale.animateTo(1f, animationSpec = tween(durationMillis = 260))
+            delay(1_800L)
+            emphasized = false
+        }
+    }
+    val contentColor by animateColorAsState(
+        targetValue = if (emphasized) scheme.primary else scheme.onSurfaceVariant,
+        animationSpec = tween(durationMillis = 320),
+        label = "mensa_forgot_header_color",
+    )
+    TextButton(
+        onClick = {
+            haptic.tap()
+            onClick()
+        },
+        enabled = enabled,
+        colors = ButtonDefaults.textButtonColors(
+            containerColor = Color.Transparent,
+            contentColor = contentColor,
+        ),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale.value
+                scaleY = scale.value
+            }
+            .testTag(MensaTestTags.LOGIN_FORGOT_PASSWORD),
+    ) {
+        Text(
+            text = stringResource(R.string.mensa_login_forgot_password),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+        )
+    }
+}
+
 /** Three plates spread above the form, the same art as the hub's menu card. */
 @Composable
 private fun LoginPlates() {
@@ -206,5 +278,19 @@ private fun LoginPrefilledPreview(@PreviewParameter(MensaPreviewThemeProvider::c
             onCreateAccount = {},
             initialEmail = "nome.cognome@campus.unimib.it",
         )
+    }
+}
+
+@Preview(name = "Header action, resting & emphasized", widthDp = MENSA_PREVIEW_WIDTH, heightDp = 120)
+@Composable
+private fun ForgotPasswordHeaderActionPreview(@PreviewParameter(MensaPreviewThemeProvider::class) theme: MensaPreviewTheme) {
+    MensaPreviewHost(theme) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            MensaForgotPasswordHeaderAction(enabled = true, emphasizeKey = 0, onClick = {})
+            MensaForgotPasswordHeaderAction(enabled = true, emphasizeKey = 1, onClick = {})
+        }
     }
 }

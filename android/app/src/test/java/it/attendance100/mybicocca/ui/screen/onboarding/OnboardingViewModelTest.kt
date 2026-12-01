@@ -396,6 +396,12 @@ class OnboardingViewModelTest {
         vm.connectMensa("m.rossi", "goodpass")
         advanceUntilIdle()
         assertThat(vm.uiState.value.mensaState).isEqualTo(ServiceConnectionState.Connected)
+        assertThat(vm.uiState.value.mensaAwaitingSave).isTrue()
+        assertThat(vm.uiState.value.mensaPassword).isEqualTo("goodpass")
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Mensa)
+
+        vm.finishMensaSignIn()
+        assertThat(vm.uiState.value.mensaAwaitingSave).isFalse()
         assertThat(vm.uiState.value.mensaPassword).isEmpty()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.AccountProtection)
     }

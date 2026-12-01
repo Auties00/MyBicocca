@@ -540,6 +540,7 @@ class OnboardingViewModel @Inject constructor(
     ) {
         val state = _uiState.value
         if (state.mensaState == ServiceConnectionState.Loading ||
+            state.mensaAwaitingSave ||
             email.isBlank() ||
             password.isBlank()
         ) {
@@ -549,17 +550,25 @@ class OnboardingViewModel @Inject constructor(
             _uiState.update {
                 it.copy(
                     mensaEmailInput = email,
+                    mensaPassword = password,
                     mensaState = ServiceConnectionState.Loading,
                 )
             }
             try {
                 mensaRepository.login(email.asMensaLoginEmail(), password)
                 _uiState.update { current ->
-                    val connected = current.copy(
-                        mensaState = ServiceConnectionState.Connected,
-                        mensaPassword = "",
-                    )
-                    if (connected.currentStep == OnboardingStep.Mensa) advanceStep(connected) else connected
+                    if (current.currentStep == OnboardingStep.Mensa) {
+                        // Advance from finishMensaSignIn once the sheet has offered to save the credentials.
+                        current.copy(
+                            mensaState = ServiceConnectionState.Connected,
+                            mensaAwaitingSave = true,
+                        )
+                    } else {
+                        current.copy(
+                            mensaState = ServiceConnectionState.Connected,
+                            mensaPassword = "",
+                        )
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -567,6 +576,15 @@ class OnboardingViewModel @Inject constructor(
                 _uiState.update { it.copy(mensaState = ServiceConnectionState.Idle) }
                 _uiState.update { it.copy(error = OnboardingError.MensaLoginFailed(e)) }
             }
+        }
+    }
+
+    /** Clears the Mensa password and leaves the Mensa step once the save-password prompt closes. */
+    fun finishMensaSignIn() {
+        _uiState.update { current ->
+            if (!current.mensaAwaitingSave) return@update current
+            val updated = current.copy(mensaAwaitingSave = false, mensaPassword = "")
+            if (updated.currentStep == OnboardingStep.Mensa) advanceStep(updated) else updated
         }
     }
 
