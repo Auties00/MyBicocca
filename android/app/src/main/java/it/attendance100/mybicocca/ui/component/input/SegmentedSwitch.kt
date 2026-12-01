@@ -2,6 +2,8 @@ package it.attendance100.mybicocca.ui.component.input
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.ripple
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,6 +43,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.core.os.rememberHapticManager
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -58,6 +62,7 @@ fun <T> SegmentedSwitch(
     label: @Composable (T) -> String,
     modifier: Modifier = Modifier,
     borderColor: Color = Color.Unspecified,
+    rippleEnabled: Boolean = true,
 ) {
     require(options.isNotEmpty()) { "SegmentedSwitch needs at least one option" }
 
@@ -113,6 +118,13 @@ fun <T> SegmentedSwitch(
                         offsetXAnimatable.animateTo(target * segmentWidthPx, tween(200))
                         val option = options[target]
                         if (option != currentSelected) currentOnSelected(option)
+                        // The host may refuse the change (e.g. throttled); if the selection hasn't followed
+                        // by now, glide back to what is actually selected.
+                        delay(250)
+                        if (!isDragging) {
+                            val idx = options.indexOf(currentSelected).coerceAtLeast(0)
+                            offsetXAnimatable.animateTo(idx * segmentWidthPx, tween(200))
+                        }
                     }
                 },
                 onDragCancel = {
@@ -153,16 +165,24 @@ fun <T> SegmentedSwitch(
 
             Row(modifier = Modifier.fillMaxSize()) {
                 options.forEach { option ->
+                    val segmentShape = RoundedCornerShape(cornerRadius)
+                    val interactionSource = remember(option) { MutableInteractionSource() }
+                    // Click and ripple are explicit (not Surface's onClick) so the ripple can be switched off.
                     Surface(
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxHeight(),
+                            .fillMaxHeight()
+                            .clip(segmentShape)
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = if (rippleEnabled) ripple() else null,
+                                onClick = {
+                                    currentOnSelected(option)
+                                    haptic.tap()
+                                },
+                            ),
                         color = Color.Transparent,
-                        shape = RoundedCornerShape(cornerRadius),
-                        onClick = {
-                            currentOnSelected(option)
-                            haptic.tap()
-                        },
+                        shape = segmentShape,
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
