@@ -243,7 +243,8 @@ private fun MensaPickToggle(
                 contentDescription = if (picked) remove else add
             }
             .clickable(interactionSource = interactionSource, indication = ripple()) {
-                if (picked) { haptic.tap(); onUnpick() } else { haptic.spring(); onPick() }
+                haptic.tap()
+                if (picked) { onUnpick() } else { onPick() }
             },
     ) {
         AnimatedContent(

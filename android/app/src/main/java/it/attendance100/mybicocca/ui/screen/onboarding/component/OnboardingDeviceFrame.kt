@@ -75,8 +75,7 @@ internal fun rememberOnboardingDeviceSpec(
         containerSize.width > 0 && containerSize.height > 0 ->
             containerSize.width.toFloat() / containerSize.height.toFloat()
 
-        config.screenWidthDp > 0 && config.screenHeightDp > 0 ->
-            config.screenWidthDp.toFloat() / config.screenHeightDp.toFloat()
+        config.screenWidthDp > 0 && config.screenHeightDp > 0 -> config.screenWidthDp.toFloat() / config.screenHeightDp.toFloat()
 
         else -> when (deviceType) {
             DeviceType.Phone -> 9f / 20f
@@ -89,8 +88,8 @@ internal fun rememberOnboardingDeviceSpec(
         DeviceType.Phone -> OnboardingDeviceSpec(
             aspectRatio = rawAspect.coerceIn(0.42f, 0.56f),
             virtualWidth = 390.dp,
-            outerCornerRadius = 30.dp,
-            innerCornerRadius = 25.dp,
+            outerCornerRadius = 25.dp,
+            innerCornerRadius = 20.dp,
             bezelPadding = 5.dp,
         )
 

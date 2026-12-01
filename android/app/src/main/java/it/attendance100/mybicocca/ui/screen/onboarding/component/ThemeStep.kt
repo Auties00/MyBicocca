@@ -71,7 +71,8 @@ internal fun ThemeStep(
 
 /**
  * Palettes fill the hero slot as the same live mockups Settings shows, and the light/dark switch
- * sits under the copy. Changes play the app's circular theme reveal from the tapped control.
+ * sits in the bottom dock directly above the Continue button. Changes play the app's circular theme
+ * reveal from the tapped control.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -101,6 +102,8 @@ internal fun ThemeStepPage(
 
     OnboardingUnifiedStepLayout(
         applySystemBarPadding = applySystemBarPadding,
+        heroHeightFraction = 0.78f,
+        bottomActionsSpacing = 8.dp,
         hero = {
             Column(
                 modifier = Modifier
@@ -153,7 +156,8 @@ internal fun ThemeStepPage(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.widthIn(max = 360.dp),
             )
-            Spacer(Modifier.height(14.dp))
+        },
+        bottomActions = {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -182,8 +186,6 @@ internal fun ThemeStepPage(
                     rippleEnabled = reveal?.throttled != true,
                 )
             }
-        },
-        bottomActions = {
             OnboardingSegmentedActionRow(
                 primaryText = stringResource(R.string.onboarding_continue),
                 primaryLeadingIcon = Icons.AutoMirrored.Rounded.ArrowForward,

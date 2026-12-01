@@ -331,7 +331,7 @@ internal fun MensaFavouriteButton(
     }
     IconButton(
         onClick = {
-            if (isFavourite) haptic.tap() else haptic.spring()
+            haptic.tap()
             onToggle()
             toggled++
         },

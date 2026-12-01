@@ -42,7 +42,6 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Close
@@ -58,7 +57,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -71,6 +69,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.attendance100.mybicocca.R
@@ -254,6 +253,8 @@ internal fun OnboardingUnifiedStepLayout(
     modifier: Modifier = Modifier,
     wideCopyAlignment: Alignment.Horizontal = Alignment.CenterHorizontally,
     centerCopyVertically: Boolean = true,
+    heroHeightFraction: Float = 0.72f,
+    bottomActionsSpacing: Dp = 4.dp,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         if (maxWidth >= 600.dp) {
@@ -306,6 +307,7 @@ internal fun OnboardingUnifiedStepLayout(
                     }
                     OnboardingBottomActionDock(
                         applySystemBarPadding = applySystemBarPadding,
+                        verticalSpacing = bottomActionsSpacing,
                         modifier = Modifier.widthIn(max = 440.dp),
                         content = bottomActions,
                     )
@@ -321,7 +323,7 @@ internal fun OnboardingUnifiedStepLayout(
                         .weight(1f)
                         .fillMaxWidth(),
                 ) {
-                    val heroSlotHeight = (maxHeight * 0.72f).coerceIn(250.dp, 620.dp)
+                    val heroSlotHeight = (maxHeight * heroHeightFraction).coerceIn(250.dp, 620.dp)
 
                     Column(
                         modifier = Modifier.fillMaxSize(),
@@ -360,6 +362,7 @@ internal fun OnboardingUnifiedStepLayout(
 
                 OnboardingBottomActionDock(
                     applySystemBarPadding = applySystemBarPadding,
+                    verticalSpacing = bottomActionsSpacing,
                     modifier = Modifier.widthIn(max = 460.dp),
                     content = bottomActions,
                 )
@@ -372,6 +375,7 @@ internal fun OnboardingUnifiedStepLayout(
 internal fun OnboardingBottomActionDock(
     applySystemBarPadding: Boolean,
     modifier: Modifier = Modifier,
+    verticalSpacing: Dp = 4.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -381,7 +385,7 @@ internal fun OnboardingBottomActionDock(
             .imePadding()
             .padding(horizontal = 24.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(verticalSpacing),
         content = content,
     )
 }
@@ -441,6 +445,7 @@ internal fun OnboardingSegmentedActionRow(
                     .then(if (secondaryTestTag != null) Modifier.testTag(secondaryTestTag) else Modifier),
             ) {
                 Text(
+                    modifier = Modifier.padding(start = 3.dp),
                     text = secondaryText.orEmpty(),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,

@@ -78,6 +78,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 fun OnboardingScreen(
@@ -350,13 +351,15 @@ internal fun OnboardingContent(
                 zoomStartBounds = root.localBoundingBoxOf(phone, clipBounds = false)
                 zoomRootSize = root.size
                 zoomingToApp = true
-                haptic.spring()
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                    haptic.spring()
+                }
                 zoomProgress.snapTo(0f)
                 zoomProgress.animateTo(
                     targetValue = 1f,
                     animationSpec = tween(durationMillis = 680, easing = FastOutSlowInEasing),
                 )
-                delay(HANDOFF_HOLD_MS)
+                delay(HANDOFF_HOLD_MS.milliseconds)
             }
             snapshotFlow { latestReadyToEnter }.first { it }
             latestOnEnterApp()
