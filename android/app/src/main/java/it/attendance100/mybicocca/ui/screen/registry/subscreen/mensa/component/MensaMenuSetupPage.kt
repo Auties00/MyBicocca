@@ -70,6 +70,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.res.painterResource
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.artwork.MENSA_MENU_CARD_ASPECT
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.artwork.mensaMenuCardArt
+import androidx.compose.material3.LoadingIndicator
 
 private val DateChipFormatter: DateTimeFormatter
     @Composable
@@ -198,6 +199,9 @@ internal fun MensaMenuSetupPage(
                     }
                 }
 
+                // A picked menu whose bookable days are still loading: the button waits with a
+                // loading shape in its brand color instead of looking disabled.
+                val scheduleLoading = selectedMenuId != null && schedule is Loadable.NotYetLoaded
                 Button(
                     onClick = { haptic.tap(); onConfirm() },
                     enabled = selectedMenuId != null && selectedDate != null && schedule is Loadable.Loaded,
@@ -207,13 +211,26 @@ internal fun MensaMenuSetupPage(
                         .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp)
                         .heightIn(min = ButtonDefaults.MediumContainerHeight)
                         .testTag(MensaTestTags.MENU_SETUP_CONFIRM),
-                    colors = ButtonDefaults.buttonColors(containerColor = brandBg, contentColor = brandFg),
+                    colors = if (scheduleLoading) {
+                        ButtonDefaults.buttonColors(
+                            containerColor = brandBg,
+                            contentColor = brandFg,
+                            disabledContainerColor = brandBg,
+                            disabledContentColor = brandFg,
+                        )
+                    } else {
+                        ButtonDefaults.buttonColors(containerColor = brandBg, contentColor = brandFg)
+                    },
                 ) {
-                    Text(
-                        text = stringResource(R.string.mensa_setup_confirm),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    if (scheduleLoading) {
+                        LoadingIndicator(modifier = Modifier.size(28.dp), color = brandFg)
+                    } else {
+                        Text(
+                            text = stringResource(R.string.mensa_setup_confirm),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                 }
             }
         }
@@ -384,6 +401,29 @@ private fun MenuSetupPreview(@PreviewParameter(MensaPreviewThemeProvider::class)
             selectedMealTypeId = 3,
             schedule = MensaPreviewData.schedule,
             bookableDates = setOf(MensaPreviewData.today),
+            onChangePlace = {},
+            onChangeMenu = {},
+            onSelectDate = {},
+            onSelectMealType = {},
+            onConfirm = {},
+            onRetryMenus = {},
+        )
+    }
+}
+
+@Preview(name = "Menu setup, days loading", widthDp = MENSA_PREVIEW_WIDTH, heightDp = 640)
+@Composable
+private fun MenuSetupLoadingPreview(@PreviewParameter(MensaPreviewThemeProvider::class) theme: MensaPreviewTheme) {
+    MensaPreviewHost(theme) {
+        MensaMenuSetupPage(
+            menus = Loadable.Loaded(MensaPreviewData.menus),
+            menusStatus = SyncStatus.Idle,
+            selectedPlace = MensaPlace.CANTEEN_U12,
+            selectedMenuId = 400,
+            selectedDate = null,
+            selectedMealTypeId = null,
+            schedule = Loadable.NotYetLoaded,
+            bookableDates = emptySet(),
             onChangePlace = {},
             onChangeMenu = {},
             onSelectDate = {},
