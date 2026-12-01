@@ -1,8 +1,38 @@
 package it.attendance100.mybicocca.ui.screen.onboarding
 
 import com.google.common.truth.Truth.assertThat
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.mockk
 import it.attendance100.mybicocca.data.auth.ElearningAuthenticator
 import it.attendance100.mybicocca.data.auth.MoodleAuthCallback
+import it.attendance100.mybicocca.domain.model.account.AcademicIdentity
+import it.attendance100.mybicocca.domain.model.account.Account
+import it.attendance100.mybicocca.domain.model.account.AccountId
+import it.attendance100.mybicocca.domain.model.account.ElearningVerificationResult
+import it.attendance100.mybicocca.domain.model.account.Esse3VerificationResult
+import it.attendance100.mybicocca.domain.model.account.LearningIdentity
+import it.attendance100.mybicocca.domain.model.account.SignInFailure
+import it.attendance100.mybicocca.domain.model.account.SignInResult
+import it.attendance100.mybicocca.domain.model.account.VerifiedElearningSession
+import it.attendance100.mybicocca.domain.model.account.VerifiedEsse3Session
+import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.library.LibraryPendingValidation
+import it.attendance100.mybicocca.domain.model.mensa.MensaSession
+import it.attendance100.mybicocca.domain.repository.MensaInvalidCredentialsException
+import it.attendance100.mybicocca.domain.repository.MensaRepository
+import it.attendance100.mybicocca.domain.usecase.account.CompleteSignInUseCase
+import it.attendance100.mybicocca.domain.usecase.account.VerifyElearningSignInUseCase
+import it.attendance100.mybicocca.domain.usecase.account.VerifyEsse3SignInUseCase
+import it.attendance100.mybicocca.domain.usecase.library.ConfirmLibraryEmailValidationUseCase
+import it.attendance100.mybicocca.domain.usecase.library.GetLibraryPendingStateUseCase
+import it.attendance100.mybicocca.domain.usecase.library.RequestLibraryEmailValidationUseCase
+import it.attendance100.mybicocca.domain.usecase.security.SetAppLockEnabledUseCase
+import it.attendance100.mybicocca.domain.usecase.security.SetLockTimeoutUseCase
+import it.attendance100.mybicocca.domain.usecase.security.SetSecureScreenUseCase
+import it.attendance100.mybicocca.domain.usecase.security.UnlockAppUseCase
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.LibraryLoginFeedback
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.LibraryLoginPhase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -15,6 +45,8 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import java.io.IOException
+import java.time.Instant
 import kotlin.io.encoding.Base64
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -22,9 +54,83 @@ class OnboardingViewModelTest {
 
     private val dispatcher = StandardTestDispatcher()
 
+    private val academic = AcademicIdentity(
+        recordUserId = "rec-1",
+        personId = 10L,
+        fiscalCode = null,
+        careers = emptyList(),
+        selectedCareerId = CareerId(1L),
+    )
+
+    private val learning = LearningIdentity(
+        lmsUserId = 42,
+        lmsUsername = "m.rossi@campus.unimib.it",
+        locale = "it",
+        isSiteAdmin = false,
+        maxUploadFileSizeBytes = 0L,
+        storageQuotaBytes = 0L,
+    )
+
+    private val sampleAccount = Account(
+        id = AccountId("acc-1"),
+        username = "m.rossi@campus.unimib.it",
+        displayName = "Mario Rossi",
+        academic = academic,
+        learning = learning,
+        createdAt = Instant.EPOCH,
+        lastUsedAt = Instant.EPOCH,
+        lastSyncedAt = Instant.EPOCH,
+    )
+
+    private val verifiedEsse3 = VerifiedEsse3Session(
+        username = "m.rossi@campus.unimib.it",
+        password = "secret",
+        displayName = "Mario Rossi",
+        academic = academic,
+        jwt = "jwt-1",
+    )
+
+    private val verifiedElearning = VerifiedElearningSession(
+        wsToken = "ws-tok",
+        privateToken = "priv-tok",
+        learning = learning,
+    )
+
+    private lateinit var verifyEsse3SignIn: VerifyEsse3SignInUseCase
+    private lateinit var verifyElearningSignIn: VerifyElearningSignInUseCase
+    private lateinit var completeSignIn: CompleteSignInUseCase
+    private lateinit var requestLibraryEmailValidation: RequestLibraryEmailValidationUseCase
+    private lateinit var confirmLibraryEmailValidation: ConfirmLibraryEmailValidationUseCase
+    private lateinit var getLibraryPendingState: GetLibraryPendingStateUseCase
+    private lateinit var mensaRepository: MensaRepository
+    private lateinit var setAppLockEnabled: SetAppLockEnabledUseCase
+    private lateinit var setLockTimeoutMinutes: SetLockTimeoutUseCase
+    private lateinit var setSecureScreenEnabled: SetSecureScreenUseCase
+    private lateinit var unlockApp: UnlockAppUseCase
+
     @Before
     fun setUp() {
         Dispatchers.setMain(dispatcher)
+        verifyEsse3SignIn = mockk()
+        verifyElearningSignIn = mockk()
+        completeSignIn = mockk()
+        requestLibraryEmailValidation = mockk()
+        confirmLibraryEmailValidation = mockk()
+        getLibraryPendingState = mockk {
+            coEvery { pendingValidation() } returns null
+        }
+        mensaRepository = mockk()
+        setAppLockEnabled = mockk(relaxed = true)
+        setLockTimeoutMinutes = mockk(relaxed = true)
+        setSecureScreenEnabled = mockk(relaxed = true)
+        unlockApp = mockk(relaxed = true)
+
+        coEvery { verifyEsse3SignIn("m.rossi@campus.unimib.it", "secret") } returns
+            Esse3VerificationResult.Success(verifiedEsse3)
+        coEvery { verifyElearningSignIn("ws-tok", "priv-tok") } returns
+            ElearningVerificationResult.Success(verifiedElearning)
+        coEvery { completeSignIn(verifiedEsse3, verifiedElearning) } returns
+            SignInResult.Success(sampleAccount, requiresCareerPick = false)
     }
 
     @After
@@ -35,8 +141,26 @@ class OnboardingViewModelTest {
     private fun createViewModel(): Pair<OnboardingViewModel, MoodleAuthCallback> {
         val authenticator = ElearningAuthenticator()
         val callback = MoodleAuthCallback(authenticator)
-        return OnboardingViewModel(authenticator, callback) to callback
+        val vm = OnboardingViewModel(
+            elearningAuthenticator = authenticator,
+            moodleAuthCallback = callback,
+            verifyEsse3SignIn = verifyEsse3SignIn,
+            verifyElearningSignIn = verifyElearningSignIn,
+            completeSignIn = completeSignIn,
+            requestLibraryEmailValidation = requestLibraryEmailValidation,
+            confirmLibraryEmailValidation = confirmLibraryEmailValidation,
+            getLibraryPendingState = getLibraryPendingState,
+            mensaRepository = mensaRepository,
+            setAppLockEnabled = setAppLockEnabled,
+            setLockTimeoutMinutes = setLockTimeoutMinutes,
+            setSecureScreenEnabled = setSecureScreenEnabled,
+            unlockApp = unlockApp,
+        )
+        return vm to callback
     }
+
+    private fun encodedMoodleToken(ws: String = "ws-tok", priv: String = "priv-tok"): String =
+        Base64.encode("sig:::$ws:::$priv".encodeToByteArray())
 
     @Test
     fun `first launch flow follows welcome, esse3, elearning, affluences, mensa, protection, complete order`() = runTest(dispatcher) {
@@ -55,7 +179,10 @@ class OnboardingViewModelTest {
     }
 
     @Test
-    fun `esse3 login normalizes bare campus username, rejects malformed email, and advances to elearning`() = runTest(dispatcher) {
+    fun `esse3 rejects invalid email, surfaces backend bad credentials, and advances on verified login`() = runTest(dispatcher) {
+        coEvery { verifyEsse3SignIn("m.rossi@campus.unimib.it", "wrong") } returns
+            Esse3VerificationResult.Failure(SignInFailure.BadCredentials)
+
         val (vm, callback) = createViewModel()
         runCurrent()
 
@@ -63,95 +190,226 @@ class OnboardingViewModelTest {
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Esse3)
 
         vm.setEmail("mario@invalid")
-        vm.setEsse3Password("secret")
+        vm.setEsse3Password("wrong")
         vm.connectEsse3()
         advanceUntilIdle()
         assertThat(vm.uiState.value.emailError).isTrue()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Esse3)
+        coVerify(exactly = 0) { verifyEsse3SignIn(any(), any()) }
 
         vm.setEmail("m.rossi")
         vm.connectEsse3()
         advanceUntilIdle()
-        assertThat(vm.uiState.value.emailError).isFalse()
-        assertThat(vm.uiState.value.normalizedEmail).isEqualTo("m.rossi@campus.unimib.it")
+        assertThat(vm.uiState.value.esse3Error).isEqualTo(SignInFailure.BadCredentials)
+        assertThat(vm.uiState.value.esse3CredentialsRejected).isTrue()
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Esse3)
+
+        vm.setEsse3Password("secret")
+        assertThat(vm.uiState.value.esse3Error).isNull()
+        assertThat(vm.uiState.value.esse3CredentialsRejected).isFalse()
+
+        vm.connectEsse3()
+        advanceUntilIdle()
         assertThat(vm.uiState.value.esse3State).isEqualTo(ServiceConnectionState.Connected)
+        assertThat(vm.uiState.value.esse3Password).isEmpty()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Elearning)
+        assertThat(vm.events.first()).isEqualTo(OnboardingEvent.Esse3SignedIn)
 
         vm.launchElearningBrowserLogin()
-        val event = vm.events.first()
-        assertThat(event).isInstanceOf(OnboardingEvent.OpenCustomTab::class.java)
-        assertThat((event as OnboardingEvent.OpenCustomTab).url).contains("urlscheme=mybicocca")
+        val tabEvent = vm.events.first()
+        assertThat(tabEvent).isInstanceOf(OnboardingEvent.OpenCustomTab::class.java)
+        assertThat((tabEvent as OnboardingEvent.OpenCustomTab).url).contains("urlscheme=mybicocca")
 
-        val token = Base64.encode("sig:::ws-tok:::priv-tok".encodeToByteArray())
-        assertThat(callback.deliverCallbackUri("mybicocca://token=$token")).isTrue()
+        assertThat(callback.deliverCallbackUri("mybicocca://token=${encodedMoodleToken()}")).isTrue()
         advanceUntilIdle()
 
         assertThat(vm.uiState.value.elearningState).isEqualTo(ServiceConnectionState.Connected)
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Affluences)
+        coVerify(exactly = 1) { verifyElearningSignIn("ws-tok", "priv-tok") }
     }
 
     @Test
-    fun `skipping optional affluences, mensa, and protection reaches complete step and finishes on okay`() = runTest(dispatcher) {
-        val (vm, _) = createViewModel()
+    fun `elearning verification failure resets state and emits error event`() = runTest(dispatcher) {
+        coEvery { verifyElearningSignIn("bad-ws", "priv-tok") } returns
+            ElearningVerificationResult.Failure(SignInFailure.NoConnection)
+
+        val (vm, callback) = createViewModel()
+        runCurrent()
+
         vm.nextStep() // Esse3
-        vm.nextStep() // Elearning
-        vm.nextStep() // Affluences
+        vm.setEmail("m.rossi")
+        vm.setEsse3Password("secret")
+        vm.connectEsse3()
+        advanceUntilIdle()
+        assertThat(vm.events.first()).isEqualTo(OnboardingEvent.Esse3SignedIn)
+
+        vm.launchElearningBrowserLogin()
+        vm.events.first() // OpenCustomTab
+
+        callback.deliverCallbackUri("mybicocca://token=${encodedMoodleToken(ws = "bad-ws")}")
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.elearningState).isEqualTo(ServiceConnectionState.Idle)
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Elearning)
+        assertThat(vm.events.first()).isEqualTo(
+            OnboardingEvent.ShowError(OnboardingError.ElearningFailed(SignInFailure.NoConnection)),
+        )
+    }
+
+    @Test
+    fun `affluences sends validation, handles link not opened, verifies silently on resume, and advances on dismiss`() = runTest(dispatcher) {
+        coEvery { requestLibraryEmailValidation("m.rossi@campus.unimib.it") } returns "req-123"
+        coEvery { confirmLibraryEmailValidation("m.rossi@campus.unimib.it", "req-123") } returnsMany listOf(false, true)
+
+        val (vm, callback) = createViewModel()
+        runCurrent()
+
+        vm.nextStep()
+        vm.setEmail("m.rossi")
+        vm.setEsse3Password("secret")
+        vm.connectEsse3()
+        advanceUntilIdle()
+        vm.events.first()
+
+        callback.deliverCallbackUri("mybicocca://token=${encodedMoodleToken()}")
+        advanceUntilIdle()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Affluences)
 
+        vm.sendAffluencesVerification()
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.affluencesState).isEqualTo(ServiceConnectionState.AwaitingAction)
+        assertThat(vm.uiState.value.affluencesPhase).isEqualTo(LibraryLoginPhase.AwaitingClick)
+
+        vm.verifyAffluencesLink()
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.affluencesFeedback).isEqualTo(LibraryLoginFeedback.LinkNotOpened)
+        vm.dismissAffluencesFeedback()
+        assertThat(vm.uiState.value.affluencesFeedback).isNull()
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Affluences)
+
+        vm.checkAffluencesSilently()
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.affluencesState).isEqualTo(ServiceConnectionState.Connected)
+        assertThat(vm.uiState.value.affluencesFeedback).isEqualTo(LibraryLoginFeedback.LoggedIn)
+
+        vm.dismissAffluencesFeedback()
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Mensa)
+    }
+
+    @Test
+    fun `prepareAffluencesModal restores pending validation for matching email`() = runTest(dispatcher) {
+        coEvery { getLibraryPendingState.pendingValidation() } returns LibraryPendingValidation(
+            email = "m.rossi@campus.unimib.it",
+            requestUuid = "pending-uuid",
+            createdAt = Instant.EPOCH,
+        )
+
+        val (vm, _) = createViewModel()
+        vm.setEmail("m.rossi")
+        vm.prepareAffluencesModal()
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.affluencesState).isEqualTo(ServiceConnectionState.AwaitingAction)
+        assertThat(vm.uiState.value.affluencesPhase).isEqualTo(LibraryLoginPhase.AwaitingClick)
+    }
+
+    @Test
+    fun `mensa login handles invalid credentials and succeeds with normalized email`() = runTest(dispatcher) {
+        val badCreds = MensaInvalidCredentialsException()
+        coEvery { mensaRepository.login("m.rossi@campus.unimib.it", "wrong") } throws badCreds
+        coEvery { mensaRepository.login("m.rossi@campus.unimib.it", "goodpass") } returns MensaSession(
+            email = "m.rossi@campus.unimib.it",
+            userName = "Mario Rossi",
+            barcode = "U-1",
+            walletBalance = null,
+        )
+
+        val (vm, callback) = createViewModel()
+        runCurrent()
+
+        vm.nextStep()
+        vm.setEmail("m.rossi")
+        vm.setEsse3Password("secret")
+        vm.connectEsse3()
+        advanceUntilIdle()
+        vm.events.first()
+
+        callback.deliverCallbackUri("mybicocca://token=${encodedMoodleToken()}")
+        advanceUntilIdle()
         vm.skipAffluences()
-        assertThat(vm.uiState.value.affluencesState).isEqualTo(ServiceConnectionState.Skipped)
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Mensa)
 
-        vm.skipMensa()
-        assertThat(vm.uiState.value.mensaState).isEqualTo(ServiceConnectionState.Skipped)
+        vm.connectMensa("m.rossi", "wrong")
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.mensaState).isEqualTo(ServiceConnectionState.Idle)
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Mensa)
+        assertThat(vm.events.first()).isEqualTo(
+            OnboardingEvent.ShowError(OnboardingError.MensaLoginFailed(badCreds)),
+        )
+
+        vm.connectMensa("m.rossi", "goodpass")
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.mensaState).isEqualTo(ServiceConnectionState.Connected)
+        assertThat(vm.uiState.value.mensaPassword).isEmpty()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.AccountProtection)
-        assertThat(vm.uiState.value.currentSegmentFill).isWithin(0.01f).of(1f / 3f)
-
-        vm.skipProtection()
-        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Complete)
-        assertThat(vm.uiState.value.currentSegmentFill).isWithin(0.01f).of(1f)
-
-        vm.finishOnboarding()
-        assertThat(vm.events.first()).isEqualTo(OnboardingEvent.Completed)
     }
 
     @Test
-    fun `account protection progresses through lock, timeout, private screen with partial fill and advances to complete`() = runTest(dispatcher) {
-        val (vm, _) = createViewModel()
-        vm.nextStep()
-        vm.nextStep()
-        vm.nextStep()
+    fun `first launch finish persists protection settings, disarms app lock, and commits account`() = runTest(dispatcher) {
+        coEvery { completeSignIn(verifiedEsse3, verifiedElearning) } returns
+            SignInResult.Success(sampleAccount, requiresCareerPick = true)
+
+        val (vm, callback) = createViewModel()
+        runCurrent()
+
+        vm.nextStep() // Esse3
+        vm.setEmail("m.rossi")
+        vm.setEsse3Password("secret")
+        vm.connectEsse3()
+        advanceUntilIdle()
+        vm.events.first() // Esse3SignedIn
+
+        callback.deliverCallbackUri("mybicocca://token=${encodedMoodleToken()}")
+        advanceUntilIdle()
+
         vm.skipAffluences()
         vm.skipMensa()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.AccountProtection)
-        assertThat(vm.uiState.value.currentSegmentFill).isWithin(0.01f).of(1f / 3f)
 
         vm.enableProtection()
-        assertThat(vm.uiState.value.protectionStage).isEqualTo(ProtectionStage.AskTimeout)
-        assertThat(vm.uiState.value.currentSegmentFill).isWithin(0.01f).of(2f / 3f)
-
         vm.selectProtectionTimeout(1)
         vm.confirmProtectionTimeout()
-        assertThat(vm.uiState.value.protectionStage).isEqualTo(ProtectionStage.AskPrivateScreen)
-        assertThat(vm.uiState.value.currentSegmentFill).isWithin(0.01f).of(1f)
-
-        vm.previousStep()
-        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.AccountProtection)
-        assertThat(vm.uiState.value.protectionStage).isEqualTo(ProtectionStage.AskTimeout)
-        assertThat(vm.uiState.value.currentSegmentFill).isWithin(0.01f).of(2f / 3f)
-
-        vm.confirmProtectionTimeout()
         vm.completeProtection(secureScreen = true)
-
-        assertThat(vm.uiState.value.protection).isEqualTo(
-            AccountProtectionDraft(lockEnabled = true, timeoutMinutes = 1, secureScreen = true),
-        )
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Complete)
+
+        // Calling configure with the same mode mid-flow must not reset progress.
+        vm.configure(OnboardingMode.FirstLaunch)
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Complete)
+
+        vm.finishOnboarding()
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { setLockTimeoutMinutes(1) }
+        coVerify(exactly = 1) { setSecureScreenEnabled(true) }
+        coVerify(exactly = 1) { setAppLockEnabled(true) }
+        coVerify(exactly = 1) { unlockApp() }
+        coVerify(exactly = 1) { completeSignIn(verifiedEsse3, verifiedElearning) }
+
+        assertThat(vm.events.first()).isEqualTo(
+            OnboardingEvent.Completed(sampleAccount, requiresCareerPick = true),
+        )
+        assertThat(vm.uiState.value.completed).isTrue()
+
+        // Re-entering FirstLaunch after completion starts fresh at Welcome.
+        vm.configure(OnboardingMode.FirstLaunch)
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Welcome)
+        assertThat(vm.uiState.value.completed).isFalse()
     }
 
     @Test
-    fun `add account mode uses streamlined three-step flow starting from esse3`() = runTest(dispatcher) {
-        val (vm, _) = createViewModel()
+    fun `add account mode commits account without overwriting device protection settings`() = runTest(dispatcher) {
+        val (vm, callback) = createViewModel()
+        runCurrent()
         vm.configure(OnboardingMode.AddAccount)
 
         assertThat(vm.uiState.value.steps).containsExactly(
@@ -160,5 +418,45 @@ class OnboardingViewModelTest {
             OnboardingStep.OptionalServices,
         ).inOrder()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Esse3)
+
+        vm.setEmail("m.rossi")
+        vm.setEsse3Password("secret")
+        vm.connectEsse3()
+        advanceUntilIdle()
+        vm.events.first()
+
+        callback.deliverCallbackUri("mybicocca://token=${encodedMoodleToken()}")
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.OptionalServices)
+
+        vm.finishOnboarding()
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { setAppLockEnabled(any()) }
+        coVerify(exactly = 0) { setLockTimeoutMinutes(any()) }
+        coVerify(exactly = 0) { setSecureScreenEnabled(any()) }
+        coVerify(exactly = 0) { unlockApp() }
+        coVerify(exactly = 1) { completeSignIn(verifiedEsse3, verifiedElearning) }
+
+        assertThat(vm.events.first()).isEqualTo(
+            OnboardingEvent.Completed(sampleAccount, requiresCareerPick = false),
+        )
+    }
+
+    @Test
+    fun `affluences send failure preserves idle state and reports error`() = runTest(dispatcher) {
+        val ioError = IOException("no internet")
+        coEvery { requestLibraryEmailValidation("m.rossi@campus.unimib.it") } throws ioError
+
+        val (vm, _) = createViewModel()
+        vm.setEmail("m.rossi")
+        vm.sendAffluencesVerification()
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.affluencesState).isEqualTo(ServiceConnectionState.Idle)
+        assertThat(vm.uiState.value.affluencesPhase).isEqualTo(LibraryLoginPhase.EnterEmail)
+        assertThat(vm.events.first()).isEqualTo(
+            OnboardingEvent.ShowError(OnboardingError.AffluencesSendFailed(ioError)),
+        )
     }
 }

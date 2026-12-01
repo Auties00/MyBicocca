@@ -108,6 +108,7 @@ private const val PRIVACY_URL = "https://unibicocca.compasscloud.it/privacy"
 internal fun MensaSignUpRoute(
     onActivated: (MensaNewAccount?) -> Unit,
     modifier: Modifier = Modifier,
+    initialEmail: String? = null,
     onDirtyChange: (Boolean) -> Unit = {},
 ) {
     val viewModel: MensaSignUpViewModel = hiltViewModel()
@@ -117,8 +118,8 @@ internal fun MensaSignUpRoute(
     // The sheet asks before leaving a form with something in it.
     LaunchedEffect(state.isDirty) { currentOnDirtyChange(state.isDirty) }
     DisposableEffect(Unit) { onDispose { currentOnDirtyChange(false) } }
-    LaunchedEffect(viewModel) {
-        viewModel.ensureStarted()
+    LaunchedEffect(viewModel, initialEmail) {
+        viewModel.ensureStarted(initialEmail)
         viewModel.activated.collect { currentOnActivated(it) }
     }
     if (state.step == MensaSignUpStep.WEB_FORM) {

@@ -39,8 +39,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,6 +56,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.ui.component.input.PasswordTextField
@@ -61,6 +66,7 @@ import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingStep
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingUiState
 import it.attendance100.mybicocca.ui.screen.onboarding.ServiceConnectionState
+import it.attendance100.mybicocca.ui.theme.LocalIsOnline
 
 private val FieldShape = RoundedCornerShape(16.dp)
 
@@ -185,16 +191,29 @@ internal fun MensaStepCopy(
 @Composable
 internal fun OptionalServicesStepBody(
     state: OnboardingUiState,
+    onPrepareAffluences: () -> Unit,
     onSendAffluences: () -> Unit,
     onVerifyAffluences: () -> Unit,
+    onCheckAffluencesSilently: () -> Unit,
     onMensaEmailChange: (String) -> Unit,
     onMensaPasswordChange: (String) -> Unit,
     onConnectMensa: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val isOnline = LocalIsOnline.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val latestSilentCheck by rememberUpdatedState(onCheckAffluencesSilently)
     var expandAffluences by rememberSaveable { mutableStateOf(false) }
     var expandMensa by rememberSaveable { mutableStateOf(false) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) latestSilentCheck()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -212,7 +231,11 @@ internal fun OptionalServicesStepBody(
             subtitle = stringResource(R.string.onboarding_affluences_eyebrow),
             status = state.affluencesState,
             expanded = expandAffluences,
-            onToggleExpand = { expandAffluences = !expandAffluences },
+            onToggleExpand = {
+                val next = !expandAffluences
+                expandAffluences = next
+                if (next) onPrepareAffluences()
+            },
         ) {
             val awaiting = state.affluencesState == ServiceConnectionState.AwaitingAction
             val loading = state.affluencesState == ServiceConnectionState.Loading
@@ -229,6 +252,7 @@ internal fun OptionalServicesStepBody(
                     } else {
                         stringResource(R.string.onboarding_affluences_send_cta)
                     },
+                    enabled = isOnline && state.normalizedEmail.isNotBlank(),
                     loading = loading,
                     onClick = if (awaiting) onVerifyAffluences else onSendAffluences,
                 )
@@ -266,7 +290,7 @@ internal fun OptionalServicesStepBody(
                 )
                 OnboardingPrimaryButton(
                     text = stringResource(R.string.onboarding_mensa_cta),
-                    enabled = state.effectiveMensaEmail.isNotBlank() && state.mensaPassword.isNotBlank(),
+                    enabled = isOnline && state.effectiveMensaEmail.isNotBlank() && state.mensaPassword.isNotBlank(),
                     loading = loading,
                     onClick = onConnectMensa,
                 )
@@ -360,6 +384,9 @@ private fun ExpandableOptionalServiceCard(
 @Composable
 internal fun StepBottomActions(
     step: OnboardingStep,
+    elearningLoading: Boolean,
+    committing: Boolean,
+    isOnline: Boolean,
     onStart: () -> Unit,
     onOpenEsse3Modal: () -> Unit,
     onLaunchElearning: () -> Unit,
@@ -392,6 +419,8 @@ internal fun StepBottomActions(
             OnboardingSegmentedActionRow(
                 primaryText = stringResource(R.string.onboarding_elearning_cta),
                 primaryLeadingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
+                primaryEnabled = isOnline,
+                primaryLoading = elearningLoading,
                 primaryTestTag = OnboardingTestTags.ELEARNING_LOGIN,
                 onPrimaryClick = onLaunchElearning,
             )
@@ -429,6 +458,7 @@ internal fun StepBottomActions(
             OnboardingSegmentedActionRow(
                 primaryText = stringResource(R.string.onboarding_optional_finish_cta),
                 primaryLeadingIcon = Icons.Rounded.Check,
+                primaryLoading = committing,
                 primaryTestTag = OnboardingTestTags.OPTIONAL_FINISH,
                 onPrimaryClick = onFinish,
             )

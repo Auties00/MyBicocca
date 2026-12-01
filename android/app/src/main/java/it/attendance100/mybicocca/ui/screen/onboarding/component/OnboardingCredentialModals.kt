@@ -2,9 +2,12 @@ package it.attendance100.mybicocca.ui.screen.onboarding.component
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +26,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AlternateEmail
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -31,10 +35,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -56,6 +60,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
+import it.attendance100.mybicocca.domain.model.account.SignInFailure
+import it.attendance100.mybicocca.ui.component.feedback.AppSnackbarController
+import it.attendance100.mybicocca.ui.component.feedback.AppSnackbarHost
 import it.attendance100.mybicocca.ui.component.input.PasswordTextField
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
@@ -63,9 +70,11 @@ import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingUiState
 import it.attendance100.mybicocca.ui.screen.onboarding.ServiceConnectionState
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.LoginPage as LibraryLoginPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.LibraryLoginFeedback
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.LibraryLoginPhase
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaLoginPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaSignUpRoute
+import it.attendance100.mybicocca.ui.theme.LocalIsOnline
 
 private val ModalFieldShape = RoundedCornerShape(16.dp)
 
@@ -74,6 +83,8 @@ private val ModalFieldShape = RoundedCornerShape(16.dp)
 internal fun Esse3LoginModalSheet(
     emailInput: String,
     emailError: Boolean,
+    esse3Error: SignInFailure?,
+    credentialsRejected: Boolean,
     password: String,
     connectionState: ServiceConnectionState,
     controller: ModalSheetController,
@@ -84,8 +95,10 @@ internal fun Esse3LoginModalSheet(
 ) {
     val scheme = MaterialTheme.colorScheme
     val keyboard = LocalSoftwareKeyboardController.current
+    val isOnline = LocalIsOnline.current
     val loading = connectionState == ServiceConnectionState.Loading
     val showDefaultSuffix = '@' !in emailInput
+    val canSubmit = isOnline && emailInput.isNotBlank() && password.isNotBlank()
 
     PredictiveModalBottomSheet(
         onDismiss = onDismiss,
@@ -113,7 +126,7 @@ internal fun Esse3LoginModalSheet(
                 onValueChange = onEmailChange,
                 enabled = !loading,
                 singleLine = true,
-                isError = emailError,
+                isError = emailError || credentialsRejected,
                 shape = ModalFieldShape,
                 label = { Text(stringResource(R.string.onboarding_esse3_email_label)) },
                 placeholder = { Text(stringResource(R.string.onboarding_esse3_email_placeholder)) },
@@ -140,19 +153,20 @@ internal fun Esse3LoginModalSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag(OnboardingTestTags.ESSE3_EMAIL)
-                    .semantics { contentType = ContentType.EmailAddress },
+                    .semantics { contentType = ContentType.Username + ContentType.EmailAddress },
             )
 
             PasswordTextField(
                 value = password,
                 onValueChange = onPasswordChange,
                 enabled = !loading,
+                isError = credentialsRejected,
                 shape = ModalFieldShape,
                 labelRes = R.string.onboarding_esse3_password_label,
                 leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
                 imeAction = ImeAction.Done,
                 onImeAction = {
-                    if (emailInput.isNotBlank() && password.isNotBlank()) {
+                    if (canSubmit) {
                         keyboard?.hide()
                         onConnect()
                     }
@@ -162,11 +176,44 @@ internal fun Esse3LoginModalSheet(
                     .testTag(OnboardingTestTags.ESSE3_PASSWORD),
             )
 
+            AnimatedVisibility(
+                visible = esse3Error != null,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                val messageRes = esse3Error?.toEsse3StringRes() ?: R.string.auth_error_unknown
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = scheme.errorContainer,
+                    contentColor = scheme.onErrorContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ErrorOutline,
+                            contentDescription = null,
+                            tint = scheme.error,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Text(
+                            text = stringResource(messageRes),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = scheme.onErrorContainer,
+                        )
+                    }
+                }
+            }
+
             Spacer(Modifier.height(4.dp))
 
             OnboardingPrimaryButton(
                 text = stringResource(R.string.onboarding_esse3_cta),
-                enabled = emailInput.isNotBlank() && password.isNotBlank(),
+                enabled = canSubmit,
                 loading = loading,
                 onClick = {
                     keyboard?.hide()
@@ -181,29 +228,25 @@ internal fun Esse3LoginModalSheet(
 @Composable
 internal fun AffluencesLoginModalSheet(
     email: String,
-    connectionState: ServiceConnectionState,
+    phase: LibraryLoginPhase,
+    feedback: LibraryLoginFeedback?,
+    snackbarController: AppSnackbarController,
     controller: ModalSheetController,
     onSendVerification: () -> Unit,
     onVerifyLink: () -> Unit,
+    onDismissFeedback: () -> Unit,
+    onResume: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val loading = connectionState == ServiceConnectionState.Loading
-    var linkSent by rememberSaveable { mutableStateOf(connectionState == ServiceConnectionState.AwaitingAction) }
-    LaunchedEffect(connectionState) {
-        if (connectionState == ServiceConnectionState.AwaitingAction) linkSent = true
-    }
-
-    val phase = when (connectionState) {
-        ServiceConnectionState.Loading -> if (linkSent) LibraryLoginPhase.Verifying else LibraryLoginPhase.Sending
-        ServiceConnectionState.AwaitingAction -> LibraryLoginPhase.AwaitingClick
-        else -> LibraryLoginPhase.EnterEmail
-    }
+    val locked = phase == LibraryLoginPhase.Sending ||
+        phase == LibraryLoginPhase.Verifying ||
+        feedback == LibraryLoginFeedback.LoggedIn
 
     PredictiveModalBottomSheet(
         onDismiss = onDismiss,
         controller = controller,
-        gesturesEnabled = !loading,
-        confirmDismiss = { !loading },
+        gesturesEnabled = !locked,
+        confirmDismiss = { !locked },
     ) {
         Box(
             modifier = Modifier
@@ -214,11 +257,16 @@ internal fun AffluencesLoginModalSheet(
             LibraryLoginPage(
                 email = email,
                 phase = phase,
-                feedback = null,
+                feedback = feedback,
                 onSendEmail = onSendVerification,
                 onResendEmail = onSendVerification,
                 onVerify = onVerifyLink,
-                onFeedbackDismiss = {},
+                onFeedbackDismiss = onDismissFeedback,
+                onResume = onResume,
+            )
+            AppSnackbarHost(
+                controller = snackbarController,
+                modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
     }
@@ -229,6 +277,7 @@ internal fun AffluencesLoginModalSheet(
 internal fun MensaLoginModalSheet(
     initialEmail: String,
     connectionState: ServiceConnectionState,
+    snackbarController: AppSnackbarController,
     controller: ModalSheetController,
     onLogin: (email: String, password: String) -> Unit,
     onDismiss: () -> Unit,
@@ -249,86 +298,101 @@ internal fun MensaLoginModalSheet(
             showSignUp = false
         }
 
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .imePadding(),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        start = if (showSignUp) 10.dp else 24.dp,
-                        end = 24.dp,
-                        top = 4.dp,
-                        bottom = 12.dp,
-                    ),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (showSignUp) {
-                    IconButton(
-                        onClick = {
-                            haptic.tap()
-                            showSignUp = false
-                        },
-                        enabled = !loading,
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                            contentDescription = stringResource(R.string.onboarding_back),
-                            tint = scheme.onSurface,
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = if (showSignUp) 10.dp else 24.dp,
+                            end = 24.dp,
+                            top = 4.dp,
+                            bottom = 12.dp,
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (showSignUp) {
+                        IconButton(
+                            onClick = {
+                                haptic.tap()
+                                showSignUp = false
+                            },
+                            enabled = !loading,
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                                contentDescription = stringResource(R.string.onboarding_back),
+                                tint = scheme.onSurface,
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (showSignUp) {
+                                stringResource(R.string.mensa_login_new_account)
+                            } else {
+                                stringResource(R.string.mensa_login_title)
+                            },
+                            style = MaterialTheme.typography.titleLargeEmphasized,
+                            fontWeight = FontWeight.Bold,
+                            color = scheme.onSurface,
+                        )
+                        Text(
+                            text = stringResource(R.string.mensa_register_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
                         )
                     }
                 }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (showSignUp) {
-                            stringResource(R.string.mensa_login_new_account)
-                        } else {
-                            stringResource(R.string.mensa_login_title)
-                        },
-                        style = MaterialTheme.typography.titleLargeEmphasized,
-                        fontWeight = FontWeight.Bold,
-                        color = scheme.onSurface,
-                    )
-                    Text(
-                        text = stringResource(R.string.mensa_register_subtitle),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant,
-                    )
+
+                AnimatedContent(
+                    targetState = showSignUp,
+                    transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },
+                    label = "mensa_modal_mode",
+                ) { signingUp ->
+                    if (signingUp) {
+                        MensaSignUpRoute(
+                            initialEmail = prefillEmail,
+                            onActivated = { account ->
+                                if (account != null) {
+                                    prefillEmail = account.email
+                                    showSignUp = false
+                                    onLogin(account.email, account.password)
+                                } else {
+                                    showSignUp = false
+                                }
+                            },
+                        )
+                    } else {
+                        MensaLoginPage(
+                            submitting = loading,
+                            onLogin = onLogin,
+                            onCreateAccount = { showSignUp = true },
+                            initialEmail = prefillEmail,
+                        )
+                    }
                 }
             }
 
-            AnimatedContent(
-                targetState = showSignUp,
-                transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },
-                label = "mensa_modal_mode",
-            ) { signingUp ->
-                if (signingUp) {
-                    MensaSignUpRoute(
-                        onActivated = { account ->
-                            if (account != null) {
-                                prefillEmail = account.email
-                                showSignUp = false
-                                onLogin(account.email, account.password)
-                            } else {
-                                showSignUp = false
-                            }
-                        },
-                    )
-                } else {
-                    MensaLoginPage(
-                        submitting = loading,
-                        onLogin = onLogin,
-                        onCreateAccount = { showSignUp = true },
-                        initialEmail = prefillEmail,
-                    )
-                }
-            }
+            AppSnackbarHost(
+                controller = snackbarController,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         }
     }
+}
+
+internal fun SignInFailure.toEsse3StringRes(): Int = when (this) {
+    SignInFailure.BadCredentials -> R.string.auth_error_bad_credentials
+    SignInFailure.NoConnection -> R.string.auth_error_no_connection
+    SignInFailure.AlreadySignedIn -> R.string.auth_error_already_signed_in
+    SignInFailure.Unknown -> R.string.auth_error_unknown
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

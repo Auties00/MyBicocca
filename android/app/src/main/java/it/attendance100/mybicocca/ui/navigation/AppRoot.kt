@@ -113,7 +113,11 @@ private fun RootNavDisplay(phase: RootPhase, viewModel: RootViewModel) {
                 predictivePopTransitionSpec = { fadeIn(tween(500)) togetherWith fadeOut(tween(500)) },
                 entryProvider = entryProvider {
                     entry<RootRoute.Login> {
-                        OnboardingScreen(onFinished = {})
+                        OnboardingScreen(
+                            onFinished = { account, requiresPick ->
+                                viewModel.onSignedIn(account.id, requiresPick)
+                            },
+                        )
                     }
                     entry<RootRoute.CareerPick> {
                         careerPickAccount?.let { account ->

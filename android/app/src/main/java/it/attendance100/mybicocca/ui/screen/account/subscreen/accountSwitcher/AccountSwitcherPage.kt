@@ -208,7 +208,11 @@ fun AccountSwitcherPage(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(screenHeight - topWindowInset - AccountSwitcherHandleHeight),
-                    onFinished = { isAddingAccount = false },
+                    onFinished = { account, requiresCareerPick ->
+                        isAddingAccount = false
+                        // The app's career picker takes over the whole screen, as after a first sign-in.
+                        if (requiresCareerPick) onCareerPickRequired(account)
+                    },
                     onCancel = { isAddingAccount = false },
                     viewModel = onboardingViewModel,
                 )

@@ -1,5 +1,9 @@
 package it.attendance100.mybicocca.ui.screen.onboarding
 
+import it.attendance100.mybicocca.domain.model.account.SignInFailure
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.LibraryLoginFeedback
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.LibraryLoginPhase
+
 enum class OnboardingMode {
     FirstLaunch,
     AddAccount,
@@ -41,6 +45,8 @@ data class OnboardingUiState(
     val stepIndex: Int = 0,
     val emailInput: String = "",
     val emailError: Boolean = false,
+    val esse3Error: SignInFailure? = null,
+    val esse3CredentialsRejected: Boolean = false,
     val protection: AccountProtectionDraft = AccountProtectionDraft(),
     val protectionStage: ProtectionStage = ProtectionStage.AskLock,
     val protectionStageForward: Boolean = true,
@@ -48,9 +54,13 @@ data class OnboardingUiState(
     val esse3State: ServiceConnectionState = ServiceConnectionState.Idle,
     val elearningState: ServiceConnectionState = ServiceConnectionState.Idle,
     val affluencesState: ServiceConnectionState = ServiceConnectionState.Idle,
+    val affluencesPhase: LibraryLoginPhase = LibraryLoginPhase.EnterEmail,
+    val affluencesFeedback: LibraryLoginFeedback? = null,
     val mensaEmailInput: String = "",
     val mensaPassword: String = "",
     val mensaState: ServiceConnectionState = ServiceConnectionState.Idle,
+    val committing: Boolean = false,
+    val completed: Boolean = false,
     val navigatingForward: Boolean = true,
 ) {
     val steps: List<OnboardingStep>
@@ -94,8 +104,10 @@ data class OnboardingUiState(
 
     val hasInFlightWork: Boolean
         get() = esse3State == ServiceConnectionState.Loading ||
+            elearningState == ServiceConnectionState.Loading ||
             affluencesState == ServiceConnectionState.Loading ||
-            mensaState == ServiceConnectionState.Loading
+            mensaState == ServiceConnectionState.Loading ||
+            committing
 
     companion object {
         const val CAMPUS_DOMAIN = "campus.unimib.it"

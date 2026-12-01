@@ -27,6 +27,8 @@
     <string name="onboarding_elearning_title">Collega E-Learning</string>
     <string name="onboarding_elearning_body">Accedi tramite il tuo browser preferito su UniMiB: puoi usare sessioni già salvate, SPID o CIE senza condividere la password con l\'app.</string>
     <string name="onboarding_elearning_cta">Accedi con UniMiB</string>
+    <string name="onboarding_elearning_browser_error">Impossibile aprire il browser. Controlla di avere un browser installato e riprova.</string>
+    <string name="onboarding_elearning_error_invalid">Sessione E-Learning non valida o scaduta. Riprova ad accedere.</string>
 
     <!-- Affluences (Biblioteca) -->
     <string name="onboarding_affluences_eyebrow">Biblioteche &amp; Sale studio</string>

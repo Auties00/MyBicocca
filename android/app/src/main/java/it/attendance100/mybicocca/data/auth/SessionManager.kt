@@ -7,10 +7,14 @@ import it.attendance100.mybicocca.data.local.account.AccountWithCareers
 import it.attendance100.mybicocca.data.local.credentials.AccountCredentials
 import it.attendance100.mybicocca.data.local.credentials.CredentialsStore
 import it.attendance100.mybicocca.data.local.settings.ActiveAccountStore
+import it.attendance100.mybicocca.data.local.settings.CareerPickStore
 import it.attendance100.mybicocca.data.mapper.account.buildAcademicIdentity
 import it.attendance100.mybicocca.data.mapper.account.composeDisplayName
 import it.attendance100.mybicocca.data.mapper.account.toDomain
 import it.attendance100.mybicocca.data.mapper.account.toEntity
+import it.attendance100.mybicocca.data.mapper.account.toLearningIdentity
+import it.attendance100.mybicocca.data.remote.elearning.dto.MoodleTokenAuth
+import it.attendance100.mybicocca.data.remote.elearning.exception.MoodleException
 import it.attendance100.mybicocca.data.remote.esse3.api.Esse3Api
 import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3CacheInfo
 import it.attendance100.mybicocca.data.remote.esse3.exception.Esse3Exception
@@ -18,9 +22,12 @@ import it.attendance100.mybicocca.di.ApplicationScope
 import it.attendance100.mybicocca.domain.model.account.Account
 import it.attendance100.mybicocca.domain.model.account.AccountEvent
 import it.attendance100.mybicocca.domain.model.account.AccountId
-import it.attendance100.mybicocca.domain.model.account.LearningIdentity
+import it.attendance100.mybicocca.domain.model.account.ElearningVerificationResult
+import it.attendance100.mybicocca.domain.model.account.Esse3VerificationResult
 import it.attendance100.mybicocca.domain.model.account.SignInFailure
 import it.attendance100.mybicocca.domain.model.account.SignInResult
+import it.attendance100.mybicocca.domain.model.account.VerifiedElearningSession
+import it.attendance100.mybicocca.domain.model.account.VerifiedEsse3Session
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.career.isOpen
 import kotlinx.coroutines.CancellationException
@@ -29,7 +36,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -57,6 +63,7 @@ import javax.inject.Singleton
 class SessionManager @Inject constructor(
     private val accountDao: AccountDao,
     private val activeAccountStore: ActiveAccountStore,
+    private val careerPickStore: CareerPickStore,
     private val credentialsStore: CredentialsStore,
     private val sessionCache: SessionCache,
     private val esse3Factory: Esse3ApiFactory,
@@ -103,50 +110,93 @@ class SessionManager @Inject constructor(
         }
     }
 
-    suspend fun signIn(username: String, password: String): SignInResult = coroutineScope {
+    suspend fun verifyEsse3(username: String, password: String): Esse3VerificationResult {
         if (username.isBlank() || password.isBlank()) {
-            return@coroutineScope SignInResult.Failure(SignInFailure.BadCredentials)
+            return Esse3VerificationResult.Failure(SignInFailure.BadCredentials)
         }
 
         val normalizedUsername = normalizeUsername(username)
         val tempCredentials = AccountCredentials(normalizedUsername, password)
-        val accountIdDeferred = CompletableDeferred<AccountId>()
-        val esse3 = buildEsse3Api(accountIdDeferred, tempCredentials)
-
-        val esse3Result = runCatching {
-            val session = esse3.auth.login()
-            val careersDto = esse3.careers.getCareers()
-            Triple(session, careersDto, courseTypeCodes(esse3))
+        val esse3 = buildEsse3Api(CompletableDeferred(), tempCredentials)
+        val esse3Result = try {
+            runCatching {
+                val session = esse3.auth.login()
+                val careersDto = esse3.careers.getCareers()
+                Triple(session, careersDto, courseTypeCodes(esse3))
+            }
+        } finally {
+            esse3.close()
         }
 
         if (esse3Result.isFailure) {
-            esse3.close()
-            return@coroutineScope SignInResult.Failure(
-                classifySignInFailure(esse3Result.exceptionOrNull()),
-            )
+            val cause = esse3Result.exceptionOrNull()
+            if (cause is CancellationException) throw cause
+            return Esse3VerificationResult.Failure(classifySignInFailure(cause))
         }
 
         val (esse3Session, esse3Careers, esse3CourseTypes) = esse3Result.getOrThrow()
         val academic = buildAcademicIdentity(esse3Session, esse3Careers, esse3CourseTypes)
+        if (accountDao.findByRecordUserId(academic.recordUserId) != null) {
+            return Esse3VerificationResult.Failure(SignInFailure.AlreadySignedIn)
+        }
+
+        return Esse3VerificationResult.Success(
+            VerifiedEsse3Session(
+                username = normalizedUsername,
+                password = password,
+                displayName = composeDisplayName(esse3Session),
+                academic = academic,
+                jwt = esse3Session.jwt,
+            ),
+        )
+    }
+
+    suspend fun verifyElearning(
+        wsToken: String,
+        privateToken: String?,
+    ): ElearningVerificationResult {
+        if (wsToken.isBlank()) {
+            return ElearningVerificationResult.Failure(SignInFailure.BadCredentials)
+        }
+
+        val api = elearningApiFactory.create()
+        val siteInfoResult = try {
+            runCatching { api.moodle.site.getSiteInfo(auth = MoodleTokenAuth(wsToken)) }
+        } finally {
+            api.close()
+        }
+
+        if (siteInfoResult.isFailure) {
+            val cause = siteInfoResult.exceptionOrNull()
+            if (cause is CancellationException) throw cause
+            return ElearningVerificationResult.Failure(classifyElearningFailure(cause))
+        }
+
+        val siteInfo = siteInfoResult.getOrThrow()
+        return ElearningVerificationResult.Success(
+            VerifiedElearningSession(
+                wsToken = wsToken,
+                privateToken = privateToken,
+                learning = siteInfo.toLearningIdentity(),
+            ),
+        )
+    }
+
+    suspend fun completeSignIn(
+        esse3: VerifiedEsse3Session,
+        elearning: VerifiedElearningSession,
+    ): SignInResult {
         val now = Instant.now(clock)
-        val existing = accountDao.findByRecordUserId(academic.recordUserId)
+        val existing = accountDao.findByRecordUserId(esse3.academic.recordUserId)
         val accountId = existing?.let { AccountId(it.account.id) } ?: AccountId(UUID.randomUUID().toString())
         val createdAt = existing?.let { Instant.ofEpochMilli(it.account.createdAtEpochMillis) } ?: now
-        val learning = existing?.toDomain()?.learning ?: LearningIdentity(
-            lmsUserId = 0,
-            lmsUsername = normalizedUsername,
-            locale = "it",
-            isSiteAdmin = false,
-            maxUploadFileSizeBytes = 0L,
-            storageQuotaBytes = 0L,
-        )
 
         val account = Account(
             id = accountId,
-            username = normalizedUsername,
-            displayName = composeDisplayName(esse3Session),
-            academic = academic,
-            learning = learning,
+            username = esse3.username,
+            displayName = esse3.displayName,
+            academic = esse3.academic,
+            learning = elearning.learning,
             createdAt = createdAt,
             lastUsedAt = now,
             lastSyncedAt = now,
@@ -155,22 +205,38 @@ class SessionManager @Inject constructor(
         accountDao.upsertAccount(account.toEntity())
         accountDao.replaceCareers(
             accountId.value,
-            academic.careers.map { it.toEntity(accountId) },
+            esse3.academic.careers.map { it.toEntity(accountId) },
         )
-        credentialsStore.save(accountId, tempCredentials)
+        credentialsStore.save(accountId, AccountCredentials(esse3.username, esse3.password))
         sessionCache.update(accountId) {
-            copy(jwt = esse3Session.jwt)
+            copy(
+                jwt = esse3.jwt,
+                wsToken = elearning.wsToken,
+                elearningPrivateToken = elearning.privateToken,
+                moodleSessionCookie = null,
+            )
         }
 
-        accountIdDeferred.complete(accountId)
         esse3Mutex.withLock {
             esse3Apis.remove(accountId)?.close()
-            esse3Apis[accountId] = esse3
+        }
+        elearningApiMutex.withLock {
+            elearningApi?.close()
+            elearningApi = null
+            elearningApiAccountId = null
+            elearningWebVersions.remove(accountId)
+            elearningAutologinCooldownUntil.remove(accountId)
+        }
+
+        val requiresPick = esse3.academic.careers.count { it.status.isOpen } > 1
+        // Mark the career pick before activating the account so RootViewModel resolves straight
+        // to NeedsCareerPick without a transient frame of MainShell.
+        if (requiresPick) {
+            careerPickStore.setPending(accountId.value, true)
         }
         activeAccountStore.set(accountId)
 
-        val requiresPick = academic.careers.count { it.status.isOpen } > 1
-        SignInResult.Success(account, requiresCareerPick = requiresPick)
+        return SignInResult.Success(account, requiresCareerPick = requiresPick)
     }
 
     suspend fun signOut(accountId: AccountId) {
@@ -466,7 +532,7 @@ class SessionManager @Inject constructor(
         const val COURSE_TYPE_FIELD = "tipoCorsoCod"
 
         fun normalizeUsername(raw: String): String {
-            val trimmed = raw.trim()
+            val trimmed = raw.trim().lowercase()
             return if (trimmed.contains('@')) trimmed else "$trimmed@$DEFAULT_USERNAME_DOMAIN"
         }
 
@@ -476,10 +542,32 @@ class SessionManager @Inject constructor(
             return SignInFailure.Unknown
         }
 
+        fun classifyElearningFailure(elearning: Throwable?): SignInFailure {
+            if (looksLikeBadElearningToken(elearning)) return SignInFailure.BadCredentials
+            if (looksLikeNetworkFailure(elearning)) return SignInFailure.NoConnection
+            return SignInFailure.Unknown
+        }
+
         private fun looksLikeBadCredentials(t: Throwable?): Boolean {
             var cur: Throwable? = t
             while (cur != null) {
                 if (cur is Esse3Exception && (cur.statusCode == 401 || "credenziali" in cur.errorMessage.lowercase())) {
+                    return true
+                }
+                cur = cur.cause
+            }
+            return false
+        }
+
+        private fun looksLikeBadElearningToken(t: Throwable?): Boolean {
+            var cur: Throwable? = t
+            while (cur != null) {
+                if (cur is MoodleException && (
+                        cur.errorCode == MoodleException.INVALID_TOKEN ||
+                            cur.errorCode == MoodleException.ACCESS_EXCEPTION ||
+                            cur.statusCode == 401
+                        )
+                ) {
                     return true
                 }
                 cur = cur.cause

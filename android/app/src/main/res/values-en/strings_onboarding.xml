@@ -27,6 +27,8 @@
     <string name="onboarding_elearning_title">Connect E-Learning</string>
     <string name="onboarding_elearning_body">Sign in through your preferred browser on UniMiB: saved sessions, SPID and CIE work seamlessly without sharing your password with the app.</string>
     <string name="onboarding_elearning_cta">Sign in with UniMiB</string>
+    <string name="onboarding_elearning_browser_error">Couldn\'t open a browser. Make sure a browser app is installed and try again.</string>
+    <string name="onboarding_elearning_error_invalid">Invalid or expired E-Learning session. Please try signing in again.</string>
 
     <!-- Affluences (Libraries) -->
     <string name="onboarding_affluences_eyebrow">Libraries &amp; Study Rooms</string>

@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.ui.screen.onboarding
 
+import android.content.Context
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
@@ -50,6 +52,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalAutofillManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.Preview
@@ -59,11 +62,19 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.DeviceType
 import it.attendance100.mybicocca.core.os.LocalDeviceType
 import it.attendance100.mybicocca.core.os.ProvideHapticManager
 import it.attendance100.mybicocca.core.os.launchCustomTab
 import it.attendance100.mybicocca.core.os.rememberHapticManager
+import it.attendance100.mybicocca.domain.model.account.Account
+import it.attendance100.mybicocca.domain.model.account.SignInFailure
+import it.attendance100.mybicocca.domain.repository.MensaInvalidCredentialsException
+import it.attendance100.mybicocca.domain.repository.MensaServerMessageException
+import it.attendance100.mybicocca.ui.component.feedback.AppSnackbarController
+import it.attendance100.mybicocca.ui.component.feedback.AppSnackbarHost
+import it.attendance100.mybicocca.ui.component.feedback.rememberAppSnackbarController
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.screen.onboarding.component.AccountProtectionStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.AffluencesLoginModalSheet
@@ -87,13 +98,18 @@ import it.attendance100.mybicocca.ui.screen.onboarding.component.ServiceIconHero
 import it.attendance100.mybicocca.ui.screen.onboarding.component.StepBottomActions
 import it.attendance100.mybicocca.ui.screen.onboarding.component.WelcomePreviewScene
 import it.attendance100.mybicocca.ui.screen.onboarding.component.WelcomeStepCopy
+import it.attendance100.mybicocca.ui.screen.onboarding.component.toEsse3StringRes
 import it.attendance100.mybicocca.ui.theme.BicoccaTheme
+import it.attendance100.mybicocca.ui.theme.LocalIsOnline
 import it.attendance100.mybicocca.ui.theme.PreviewBgDark
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 
 @Composable
 fun OnboardingScreen(
-    onFinished: () -> Unit,
+    onFinished: (account: Account, requiresCareerPick: Boolean) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: OnboardingViewModel = hiltViewModel(
         checkNotNull(LocalViewModelStoreOwner.current) {
@@ -104,7 +120,9 @@ fun OnboardingScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val autofillManager = LocalAutofillManager.current
     val toolbarColor = MaterialTheme.colorScheme.surface.toArgb()
+    val errorEvents = remember { MutableSharedFlow<OnboardingError>(extraBufferCapacity = 4) }
 
     LaunchedEffect(viewModel) {
         viewModel.configure(OnboardingMode.FirstLaunch)
@@ -113,8 +131,14 @@ fun OnboardingScreen(
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
-                is OnboardingEvent.OpenCustomTab -> context.launchCustomTab(event.url, toolbarColor)
-                OnboardingEvent.Completed -> onFinished()
+                is OnboardingEvent.OpenCustomTab -> {
+                    if (!context.launchCustomTab(event.url, toolbarColor)) {
+                        viewModel.onElearningBrowserUnavailable()
+                    }
+                }
+                OnboardingEvent.Esse3SignedIn -> autofillManager?.commit()
+                is OnboardingEvent.Completed -> onFinished(event.account, event.requiresCareerPick)
+                is OnboardingEvent.ShowError -> errorEvents.tryEmit(event.error)
             }
         }
     }
@@ -128,6 +152,7 @@ fun OnboardingScreen(
         applySystemBarPadding = true,
         onClose = null,
         callbacks = viewModel.toCallbacks(),
+        errorEvents = errorEvents,
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface),
@@ -136,14 +161,16 @@ fun OnboardingScreen(
 
 @Composable
 fun AddAccountOnboardingSheet(
-    onFinished: () -> Unit,
+    onFinished: (account: Account, requiresCareerPick: Boolean) -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: OnboardingViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val autofillManager = LocalAutofillManager.current
     val toolbarColor = MaterialTheme.colorScheme.surface.toArgb()
+    val errorEvents = remember { MutableSharedFlow<OnboardingError>(extraBufferCapacity = 4) }
 
     LaunchedEffect(viewModel) {
         viewModel.configure(OnboardingMode.AddAccount)
@@ -156,8 +183,14 @@ fun AddAccountOnboardingSheet(
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
-                is OnboardingEvent.OpenCustomTab -> context.launchCustomTab(event.url, toolbarColor)
-                OnboardingEvent.Completed -> onFinished()
+                is OnboardingEvent.OpenCustomTab -> {
+                    if (!context.launchCustomTab(event.url, toolbarColor)) {
+                        viewModel.onElearningBrowserUnavailable()
+                    }
+                }
+                OnboardingEvent.Esse3SignedIn -> autofillManager?.commit()
+                is OnboardingEvent.Completed -> onFinished(event.account, event.requiresCareerPick)
+                is OnboardingEvent.ShowError -> errorEvents.tryEmit(event.error)
             }
         }
     }
@@ -175,6 +208,7 @@ fun AddAccountOnboardingSheet(
         applySystemBarPadding = true,
         onClose = { if (!state.hasInFlightWork) onCancel() },
         callbacks = viewModel.toCallbacks(),
+        errorEvents = errorEvents,
         modifier = modifier,
     )
 }
@@ -186,8 +220,11 @@ internal class OnboardingCallbacks(
     val onEsse3PasswordChange: (String) -> Unit = {},
     val onConnectEsse3: () -> Unit = {},
     val onLaunchElearning: () -> Unit = {},
+    val onPrepareAffluences: () -> Unit = {},
     val onSendAffluences: () -> Unit = {},
     val onVerifyAffluences: () -> Unit = {},
+    val onCheckAffluencesSilently: () -> Unit = {},
+    val onDismissAffluencesFeedback: () -> Unit = {},
     val onSkipAffluences: () -> Unit = {},
     val onMensaEmailChange: (String) -> Unit = {},
     val onMensaPasswordChange: (String) -> Unit = {},
@@ -209,8 +246,11 @@ private fun OnboardingViewModel.toCallbacks(): OnboardingCallbacks = OnboardingC
     onEsse3PasswordChange = ::setEsse3Password,
     onConnectEsse3 = ::connectEsse3,
     onLaunchElearning = ::launchElearningBrowserLogin,
+    onPrepareAffluences = ::prepareAffluencesModal,
     onSendAffluences = ::sendAffluencesVerification,
     onVerifyAffluences = ::verifyAffluencesLink,
+    onCheckAffluencesSilently = ::checkAffluencesSilently,
+    onDismissAffluencesFeedback = ::dismissAffluencesFeedback,
     onSkipAffluences = ::skipAffluences,
     onMensaEmailChange = ::setMensaEmail,
     onMensaPasswordChange = ::setMensaPassword,
@@ -233,8 +273,11 @@ internal fun OnboardingContent(
     onClose: (() -> Unit)?,
     callbacks: OnboardingCallbacks,
     modifier: Modifier = Modifier,
+    errorEvents: Flow<OnboardingError> = emptyFlow(),
 ) {
+    val context = LocalContext.current
     val deviceType = LocalDeviceType.current
+    val isOnline = LocalIsOnline.current
     val haptic = rememberHapticManager()
     val scope = rememberCoroutineScope()
     val step = state.currentStep
@@ -247,6 +290,10 @@ internal fun OnboardingContent(
     val affluencesSheetController = remember { ModalSheetController() }
     val mensaSheetController = remember { ModalSheetController() }
 
+    val screenSnackbarController = rememberAppSnackbarController()
+    val affluencesSnackbarController = rememberAppSnackbarController()
+    val mensaSnackbarController = rememberAppSnackbarController()
+
     var rootCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var completePhoneCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var completePreviewDayIndex by remember { mutableIntStateOf(0) }
@@ -255,7 +302,28 @@ internal fun OnboardingContent(
     var zoomingToApp by remember { mutableStateOf(false) }
     val zoomProgress = remember { Animatable(0f) }
 
-    BackHandler(enabled = zoomingToApp) {
+    LaunchedEffect(errorEvents) {
+        errorEvents.collect { error ->
+            if (error is OnboardingError.CommitFailed && zoomingToApp) {
+                zoomingToApp = false
+                zoomProgress.snapTo(0f)
+                zoomStartBounds = null
+            }
+            val targetController = when (error) {
+                is OnboardingError.AffluencesSendFailed,
+                is OnboardingError.AffluencesVerifyFailed,
+                -> if (showAffluencesModal) affluencesSnackbarController else screenSnackbarController
+
+                is OnboardingError.MensaLoginFailed ->
+                    if (showMensaModal) mensaSnackbarController else screenSnackbarController
+
+                else -> screenSnackbarController
+            }
+            targetController.showOnboardingError(context, error)
+        }
+    }
+
+    BackHandler(enabled = zoomingToApp && !state.committing) {
         scope.launch {
             zoomProgress.animateTo(0f, tween(340, easing = FastOutSlowInEasing))
             zoomingToApp = false
@@ -285,7 +353,7 @@ internal fun OnboardingContent(
     val startPhoneZoomToApp: () -> Unit = {
         val root = rootCoords
         val phone = completePhoneCoords
-        if (!zoomingToApp && root != null && phone != null && root.isAttached && phone.isAttached) {
+        if (!zoomingToApp && !state.committing && root != null && phone != null && root.isAttached && phone.isAttached) {
             zoomStartBounds = root.localBoundingBoxOf(phone, clipBounds = false)
             zoomRootSize = root.size
             zoomingToApp = true
@@ -298,7 +366,7 @@ internal fun OnboardingContent(
                 )
                 callbacks.onFinish()
             }
-        } else if (!zoomingToApp) {
+        } else if (!zoomingToApp && !state.committing) {
             callbacks.onFinish()
         }
     }
@@ -344,10 +412,16 @@ internal fun OnboardingContent(
                 val bottomActions: @Composable ColumnScope.() -> Unit = {
                     StepBottomActions(
                         step = currentStep,
+                        elearningLoading = state.elearningState == ServiceConnectionState.Loading,
+                        committing = state.committing,
+                        isOnline = isOnline,
                         onStart = callbacks.onNext,
                         onOpenEsse3Modal = { showEsse3Modal = true },
                         onLaunchElearning = callbacks.onLaunchElearning,
-                        onOpenAffluencesModal = { showAffluencesModal = true },
+                        onOpenAffluencesModal = {
+                            callbacks.onPrepareAffluences()
+                            showAffluencesModal = true
+                        },
                         onSkipAffluences = callbacks.onSkipAffluences,
                         onOpenMensaModal = { showMensaModal = true },
                         onSkipMensa = callbacks.onSkipMensa,
@@ -467,8 +541,10 @@ internal fun OnboardingContent(
                         body = {
                             OptionalServicesStepBody(
                                 state = state,
+                                onPrepareAffluences = callbacks.onPrepareAffluences,
                                 onSendAffluences = callbacks.onSendAffluences,
                                 onVerifyAffluences = callbacks.onVerifyAffluences,
+                                onCheckAffluencesSilently = callbacks.onCheckAffluencesSilently,
                                 onMensaEmailChange = callbacks.onMensaEmailChange,
                                 onMensaPasswordChange = callbacks.onMensaPasswordChange,
                                 onConnectMensa = callbacks.onConnectMensa,
@@ -479,6 +555,14 @@ internal fun OnboardingContent(
                 }
             }
         }
+
+        AppSnackbarHost(
+            controller = screenSnackbarController,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .then(if (applySystemBarPadding) Modifier.navigationBarsPadding() else Modifier)
+                .padding(bottom = 84.dp),
+        )
 
         val bounds = zoomStartBounds
         if (zoomingToApp && bounds != null) {
@@ -495,6 +579,8 @@ internal fun OnboardingContent(
         Esse3LoginModalSheet(
             emailInput = state.emailInput,
             emailError = state.emailError,
+            esse3Error = state.esse3Error,
+            credentialsRejected = state.esse3CredentialsRejected,
             password = state.esse3Password,
             connectionState = state.esse3State,
             controller = esse3SheetController,
@@ -508,11 +594,18 @@ internal fun OnboardingContent(
     if (showAffluencesModal) {
         AffluencesLoginModalSheet(
             email = state.normalizedEmail,
-            connectionState = state.affluencesState,
+            phase = state.affluencesPhase,
+            feedback = state.affluencesFeedback,
+            snackbarController = affluencesSnackbarController,
             controller = affluencesSheetController,
             onSendVerification = callbacks.onSendAffluences,
             onVerifyLink = callbacks.onVerifyAffluences,
-            onDismiss = { showAffluencesModal = false },
+            onDismissFeedback = callbacks.onDismissAffluencesFeedback,
+            onResume = callbacks.onCheckAffluencesSilently,
+            onDismiss = {
+                showAffluencesModal = false
+                callbacks.onDismissAffluencesFeedback()
+            },
         )
     }
 
@@ -520,10 +613,54 @@ internal fun OnboardingContent(
         MensaLoginModalSheet(
             initialEmail = state.effectiveMensaEmail,
             connectionState = state.mensaState,
+            snackbarController = mensaSnackbarController,
             controller = mensaSheetController,
             onLogin = callbacks.onLoginMensa,
             onDismiss = { showMensaModal = false },
         )
+    }
+}
+
+private suspend fun AppSnackbarController.showOnboardingError(
+    context: Context,
+    error: OnboardingError,
+) {
+    when (error) {
+        is OnboardingError.ElearningFailed -> {
+            val res = when (error.reason) {
+                SignInFailure.BadCredentials -> R.string.onboarding_elearning_error_invalid
+                SignInFailure.NoConnection -> R.string.auth_error_no_connection
+                SignInFailure.AlreadySignedIn -> R.string.auth_error_already_signed_in
+                SignInFailure.Unknown -> R.string.auth_error_unknown
+            }
+            showError(context.getString(res))
+        }
+
+        OnboardingError.ElearningBrowserUnavailable ->
+            showError(context.getString(R.string.onboarding_elearning_browser_error))
+
+        is OnboardingError.AffluencesSendFailed ->
+            showError(context.getString(R.string.library_send_failed), error.cause)
+
+        is OnboardingError.AffluencesVerifyFailed ->
+            showError(context.getString(R.string.library_login_failed), error.cause)
+
+        OnboardingError.AffluencesLinkNotOpened ->
+            showError(context.getString(R.string.library_link_not_opened))
+
+        is OnboardingError.MensaLoginFailed -> when (val cause = error.cause) {
+            is MensaInvalidCredentialsException ->
+                showError(context.getString(R.string.auth_error_bad_credentials))
+
+            is MensaServerMessageException ->
+                showError(cause.serverMessage)
+
+            else ->
+                showError(context.getString(R.string.mensa_login_failed), cause)
+        }
+
+        is OnboardingError.CommitFailed ->
+            showError(context.getString(error.reason.toEsse3StringRes()))
     }
 }
 

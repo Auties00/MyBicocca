@@ -10,7 +10,11 @@ import it.attendance100.mybicocca.demo.DemoStudent
 import it.attendance100.mybicocca.domain.model.account.Account
 import it.attendance100.mybicocca.domain.model.account.AccountEvent
 import it.attendance100.mybicocca.domain.model.account.AccountId
+import it.attendance100.mybicocca.domain.model.account.ElearningVerificationResult
+import it.attendance100.mybicocca.domain.model.account.Esse3VerificationResult
 import it.attendance100.mybicocca.domain.model.account.SignInResult
+import it.attendance100.mybicocca.domain.model.account.VerifiedElearningSession
+import it.attendance100.mybicocca.domain.model.account.VerifiedEsse3Session
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.repository.AccountRepository
 import kotlinx.coroutines.Dispatchers
@@ -37,8 +41,32 @@ class DemoAccountRepository @Inject constructor(
 
     override fun observeEvents(): Flow<AccountEvent> = emptyFlow()
 
-    override suspend fun signIn(username: String, password: String): SignInResult =
-        SignInResult.Success(account.value, requiresCareerPick = false)
+    override suspend fun verifyEsse3(username: String, password: String): Esse3VerificationResult =
+        Esse3VerificationResult.Success(
+            VerifiedEsse3Session(
+                username = username.trim().lowercase().let { if ('@' in it) it else "$it@campus.unimib.it" },
+                password = password,
+                displayName = account.value.displayName,
+                academic = account.value.academic,
+                jwt = null,
+            ),
+        )
+
+    override suspend fun verifyElearning(
+        wsToken: String,
+        privateToken: String?,
+    ): ElearningVerificationResult = ElearningVerificationResult.Success(
+        VerifiedElearningSession(
+            wsToken = wsToken,
+            privateToken = privateToken,
+            learning = account.value.learning,
+        ),
+    )
+
+    override suspend fun completeSignIn(
+        esse3: VerifiedEsse3Session,
+        elearning: VerifiedElearningSession,
+    ): SignInResult = SignInResult.Success(account.value, requiresCareerPick = false)
 
     override suspend fun signOut(accountId: AccountId) = Unit
 

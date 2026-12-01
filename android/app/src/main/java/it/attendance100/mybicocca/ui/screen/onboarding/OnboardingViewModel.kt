@@ -4,9 +4,33 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import it.attendance100.mybicocca.data.auth.ElearningAuthenticator
+import it.attendance100.mybicocca.data.auth.ElearningLogin
 import it.attendance100.mybicocca.data.auth.MoodleAuthCallback
+import it.attendance100.mybicocca.domain.model.account.Account
+import it.attendance100.mybicocca.domain.model.account.ElearningVerificationResult
+import it.attendance100.mybicocca.domain.model.account.Esse3VerificationResult
+import it.attendance100.mybicocca.domain.model.account.SignInFailure
+import it.attendance100.mybicocca.domain.model.account.SignInResult
+import it.attendance100.mybicocca.domain.model.account.VerifiedElearningSession
+import it.attendance100.mybicocca.domain.model.account.VerifiedEsse3Session
+import it.attendance100.mybicocca.domain.model.mensa.asMensaLoginEmail
+import it.attendance100.mybicocca.domain.repository.MensaRepository
+import it.attendance100.mybicocca.domain.usecase.account.CompleteSignInUseCase
+import it.attendance100.mybicocca.domain.usecase.account.VerifyElearningSignInUseCase
+import it.attendance100.mybicocca.domain.usecase.account.VerifyEsse3SignInUseCase
+import it.attendance100.mybicocca.domain.usecase.library.ConfirmLibraryEmailValidationUseCase
+import it.attendance100.mybicocca.domain.usecase.library.GetLibraryPendingStateUseCase
+import it.attendance100.mybicocca.domain.usecase.library.RequestLibraryEmailValidationUseCase
+import it.attendance100.mybicocca.domain.usecase.security.SetAppLockEnabledUseCase
+import it.attendance100.mybicocca.domain.usecase.security.SetLockTimeoutUseCase
+import it.attendance100.mybicocca.domain.usecase.security.SetSecureScreenUseCase
+import it.attendance100.mybicocca.domain.usecase.security.UnlockAppUseCase
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.LibraryLoginFeedback
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.LibraryLoginPhase
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,15 +40,38 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+sealed interface OnboardingError {
+    data class ElearningFailed(val reason: SignInFailure) : OnboardingError
+    data object ElearningBrowserUnavailable : OnboardingError
+    data class AffluencesSendFailed(val cause: Throwable) : OnboardingError
+    data class AffluencesVerifyFailed(val cause: Throwable) : OnboardingError
+    data object AffluencesLinkNotOpened : OnboardingError
+    data class MensaLoginFailed(val cause: Throwable) : OnboardingError
+    data class CommitFailed(val reason: SignInFailure) : OnboardingError
+}
+
 sealed interface OnboardingEvent {
     data class OpenCustomTab(val url: String) : OnboardingEvent
-    data object Completed : OnboardingEvent
+    data object Esse3SignedIn : OnboardingEvent
+    data class Completed(val account: Account, val requiresCareerPick: Boolean) : OnboardingEvent
+    data class ShowError(val error: OnboardingError) : OnboardingEvent
 }
 
 @HiltViewModel
 class OnboardingViewModel @Inject constructor(
     private val elearningAuthenticator: ElearningAuthenticator,
     private val moodleAuthCallback: MoodleAuthCallback,
+    private val verifyEsse3SignIn: VerifyEsse3SignInUseCase,
+    private val verifyElearningSignIn: VerifyElearningSignInUseCase,
+    private val completeSignIn: CompleteSignInUseCase,
+    private val requestLibraryEmailValidation: RequestLibraryEmailValidationUseCase,
+    private val confirmLibraryEmailValidation: ConfirmLibraryEmailValidationUseCase,
+    private val getLibraryPendingState: GetLibraryPendingStateUseCase,
+    private val mensaRepository: MensaRepository,
+    private val setAppLockEnabled: SetAppLockEnabledUseCase,
+    private val setLockTimeoutMinutes: SetLockTimeoutUseCase,
+    private val setSecureScreenEnabled: SetSecureScreenUseCase,
+    private val unlockApp: UnlockAppUseCase,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(OnboardingUiState())
@@ -33,36 +80,55 @@ class OnboardingViewModel @Inject constructor(
     private val _events = Channel<OnboardingEvent>(Channel.BUFFERED)
     val events: Flow<OnboardingEvent> = _events.receiveAsFlow()
 
+    private var verifiedEsse3: VerifiedEsse3Session? = null
+    private var verifiedElearning: VerifiedElearningSession? = null
+    private var affluencesRequestUuid: String? = null
+    private var affluencesPendingEmail: String? = null
+    private var affluencesSilentCheckJob: Job? = null
+
     init {
         viewModelScope.launch {
-            moodleAuthCallback.results.collect {
-                _uiState.update { state ->
-                    val connected = state.copy(elearningState = ServiceConnectionState.Connected)
-                    if (connected.currentStep == OnboardingStep.Elearning && connected.stepIndex < connected.steps.lastIndex) {
-                        advanceStep(connected)
-                    } else {
-                        connected
-                    }
+            moodleAuthCallback.results.collect { login ->
+                val state = _uiState.value
+                if (state.currentStep == OnboardingStep.Elearning &&
+                    state.elearningState != ServiceConnectionState.Loading
+                ) {
+                    verifyElearningCallback(login)
                 }
             }
         }
     }
 
     fun configure(mode: OnboardingMode) {
-        if (_uiState.value.mode == mode && _uiState.value.stepIndex == 0) return
-        _uiState.value = OnboardingUiState(mode = mode)
+        val current = _uiState.value
+        if (current.mode == mode && !current.completed) return
+        reset(mode)
     }
 
     fun reset(mode: OnboardingMode = _uiState.value.mode) {
+        clearStagedState()
         _uiState.value = OnboardingUiState(mode = mode)
     }
 
     fun setEmail(value: String) {
-        _uiState.update { it.copy(emailInput = value, emailError = false) }
+        _uiState.update {
+            it.copy(
+                emailInput = value,
+                emailError = false,
+                esse3Error = null,
+                esse3CredentialsRejected = false,
+            )
+        }
     }
 
     fun setEsse3Password(value: String) {
-        _uiState.update { it.copy(esse3Password = value) }
+        _uiState.update {
+            it.copy(
+                esse3Password = value,
+                esse3Error = null,
+                esse3CredentialsRejected = false,
+            )
+        }
     }
 
     fun setMensaEmail(value: String) {
@@ -79,6 +145,7 @@ class OnboardingViewModel @Inject constructor(
 
     fun previousStep() {
         _uiState.update { state ->
+            if (state.hasInFlightWork) return@update state
             if (state.currentStep == OnboardingStep.AccountProtection) {
                 when (state.protectionStage) {
                     ProtectionStage.AskPrivateScreen -> return@update state.copy(
@@ -101,52 +168,289 @@ class OnboardingViewModel @Inject constructor(
         val state = _uiState.value
         if (state.esse3State == ServiceConnectionState.Loading || state.esse3Password.isBlank()) return
         if (!state.isEmailValid) {
-            _uiState.update { it.copy(emailError = true) }
+            _uiState.update { it.copy(emailError = true, esse3Error = null) }
             return
         }
+        val email = state.normalizedEmail
+        val password = state.esse3Password
         viewModelScope.launch {
-            _uiState.update { it.copy(esse3State = ServiceConnectionState.Loading, emailError = false) }
-            delay(UI_CONNECT_PREVIEW_DELAY_MS)
-            _uiState.update { current ->
-                val connected = current.copy(
-                    esse3State = ServiceConnectionState.Connected,
-                    esse3Password = "",
+            _uiState.update {
+                it.copy(
+                    esse3State = ServiceConnectionState.Loading,
+                    emailError = false,
+                    esse3Error = null,
+                    esse3CredentialsRejected = false,
                 )
-                if (connected.currentStep == OnboardingStep.Esse3) advanceStep(connected) else connected
+            }
+            when (val result = verifyEsse3SignIn(email, password)) {
+                is Esse3VerificationResult.Success -> {
+                    val identityChanged = verifiedEsse3?.username != result.session.username
+                    verifiedEsse3 = result.session
+                    if (identityChanged) {
+                        clearDownstreamSessions()
+                    }
+                    _uiState.update { current ->
+                        val updated = current.copy(
+                            esse3State = ServiceConnectionState.Connected,
+                            esse3Password = "",
+                            esse3Error = null,
+                            esse3CredentialsRejected = false,
+                            elearningState = if (identityChanged) ServiceConnectionState.Idle else current.elearningState,
+                            affluencesState = if (identityChanged) ServiceConnectionState.Idle else current.affluencesState,
+                            affluencesPhase = if (identityChanged) LibraryLoginPhase.EnterEmail else current.affluencesPhase,
+                            affluencesFeedback = if (identityChanged) null else current.affluencesFeedback,
+                        )
+                        if (updated.currentStep == OnboardingStep.Esse3) advanceStep(updated) else updated
+                    }
+                    _events.send(OnboardingEvent.Esse3SignedIn)
+                }
+
+                is Esse3VerificationResult.Failure -> {
+                    _uiState.update {
+                        it.copy(
+                            esse3State = ServiceConnectionState.Idle,
+                            esse3Error = result.reason,
+                            esse3CredentialsRejected = result.reason is SignInFailure.BadCredentials,
+                        )
+                    }
+                }
             }
         }
     }
 
     fun launchElearningBrowserLogin() {
+        if (_uiState.value.elearningState == ServiceConnectionState.Loading) return
+        moodleAuthCallback.clearPending()
         val url = elearningAuthenticator.createBrowserLoginUrl()
         _uiState.update { it.copy(elearningState = ServiceConnectionState.AwaitingAction) }
         _events.trySend(OnboardingEvent.OpenCustomTab(url))
     }
 
-    fun sendAffluencesVerification() {
-        if (_uiState.value.affluencesState == ServiceConnectionState.Loading) return
+    fun onElearningBrowserUnavailable() {
+        _uiState.update { it.copy(elearningState = ServiceConnectionState.Idle) }
+        _events.trySend(OnboardingEvent.ShowError(OnboardingError.ElearningBrowserUnavailable))
+    }
+
+    private fun verifyElearningCallback(login: ElearningLogin) {
         viewModelScope.launch {
-            _uiState.update { it.copy(affluencesState = ServiceConnectionState.Loading) }
-            delay(UI_CONNECT_PREVIEW_DELAY_MS)
-            _uiState.update { it.copy(affluencesState = ServiceConnectionState.AwaitingAction) }
+            _uiState.update { it.copy(elearningState = ServiceConnectionState.Loading) }
+            when (val result = verifyElearningSignIn(login.wsToken, login.privateToken)) {
+                is ElearningVerificationResult.Success -> {
+                    verifiedElearning = result.session
+                    _uiState.update { current ->
+                        val connected = current.copy(elearningState = ServiceConnectionState.Connected)
+                        if (connected.currentStep == OnboardingStep.Elearning &&
+                            connected.stepIndex < connected.steps.lastIndex
+                        ) {
+                            advanceStep(connected)
+                        } else {
+                            connected
+                        }
+                    }
+                }
+
+                is ElearningVerificationResult.Failure -> {
+                    _uiState.update { it.copy(elearningState = ServiceConnectionState.Idle) }
+                    _events.send(OnboardingEvent.ShowError(OnboardingError.ElearningFailed(result.reason)))
+                }
+            }
+        }
+    }
+
+    fun prepareAffluencesModal() {
+        val email = _uiState.value.normalizedEmail
+        if (email.isBlank()) return
+        if (_uiState.value.affluencesState == ServiceConnectionState.Loading ||
+            _uiState.value.affluencesState == ServiceConnectionState.Connected
+        ) {
+            return
+        }
+        viewModelScope.launch {
+            val pending = runCatching { getLibraryPendingState.pendingValidation() }.getOrNull() ?: return@launch
+            if (pending.email.equals(email, ignoreCase = true) &&
+                _uiState.value.affluencesState == ServiceConnectionState.Idle
+            ) {
+                affluencesRequestUuid = pending.requestUuid
+                affluencesPendingEmail = pending.email
+                _uiState.update {
+                    it.copy(
+                        affluencesState = ServiceConnectionState.AwaitingAction,
+                        affluencesPhase = LibraryLoginPhase.AwaitingClick,
+                        affluencesFeedback = null,
+                    )
+                }
+            }
+        }
+    }
+
+    fun sendAffluencesVerification() {
+        val email = _uiState.value.normalizedEmail
+        if (email.isBlank()) return
+        if (_uiState.value.affluencesState == ServiceConnectionState.Loading ||
+            _uiState.value.affluencesFeedback == LibraryLoginFeedback.LoggedIn
+        ) {
+            return
+        }
+        val previousUuid = affluencesRequestUuid
+        _uiState.update {
+            it.copy(
+                affluencesState = ServiceConnectionState.Loading,
+                affluencesPhase = LibraryLoginPhase.Sending,
+                affluencesFeedback = null,
+            )
+        }
+        viewModelScope.launch {
+            affluencesSilentCheckJob?.cancelAndJoin()
+            affluencesSilentCheckJob = null
+            if (_uiState.value.affluencesFeedback == LibraryLoginFeedback.LoggedIn) return@launch
+            try {
+                val uuid = requestLibraryEmailValidation(email)
+                affluencesRequestUuid = uuid
+                affluencesPendingEmail = email
+                _uiState.update {
+                    it.copy(
+                        affluencesState = ServiceConnectionState.AwaitingAction,
+                        affluencesPhase = LibraryLoginPhase.AwaitingClick,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                _uiState.update {
+                    it.copy(
+                        affluencesState = if (previousUuid != null) {
+                            ServiceConnectionState.AwaitingAction
+                        } else {
+                            ServiceConnectionState.Idle
+                        },
+                        affluencesPhase = if (previousUuid != null) {
+                            LibraryLoginPhase.AwaitingClick
+                        } else {
+                            LibraryLoginPhase.EnterEmail
+                        },
+                    )
+                }
+                _events.send(OnboardingEvent.ShowError(OnboardingError.AffluencesSendFailed(e)))
+            }
         }
     }
 
     fun verifyAffluencesLink() {
-        if (_uiState.value.affluencesState == ServiceConnectionState.Loading) return
+        val email = (affluencesPendingEmail ?: _uiState.value.normalizedEmail).trim()
+        val uuid = affluencesRequestUuid ?: return
+        if (email.isBlank()) return
+        if (_uiState.value.affluencesState == ServiceConnectionState.Loading ||
+            _uiState.value.affluencesFeedback == LibraryLoginFeedback.LoggedIn
+        ) {
+            return
+        }
+        _uiState.update {
+            it.copy(
+                affluencesState = ServiceConnectionState.Loading,
+                affluencesPhase = LibraryLoginPhase.Verifying,
+                affluencesFeedback = null,
+            )
+        }
         viewModelScope.launch {
-            _uiState.update { it.copy(affluencesState = ServiceConnectionState.Loading) }
-            delay(UI_CONNECT_PREVIEW_DELAY_MS)
-            _uiState.update { current ->
-                val connected = current.copy(affluencesState = ServiceConnectionState.Connected)
-                if (connected.currentStep == OnboardingStep.Affluences) advanceStep(connected) else connected
+            affluencesSilentCheckJob?.cancelAndJoin()
+            affluencesSilentCheckJob = null
+            if (_uiState.value.affluencesFeedback == LibraryLoginFeedback.LoggedIn) return@launch
+            try {
+                val validated = confirmLibraryEmailValidation(email, uuid)
+                if (validated) {
+                    onAffluencesValidated()
+                } else {
+                    val onModalStep = _uiState.value.currentStep == OnboardingStep.Affluences
+                    _uiState.update {
+                        it.copy(
+                            affluencesState = ServiceConnectionState.AwaitingAction,
+                            affluencesPhase = LibraryLoginPhase.AwaitingClick,
+                            affluencesFeedback = if (onModalStep) LibraryLoginFeedback.LinkNotOpened else null,
+                        )
+                    }
+                    if (!onModalStep) {
+                        _events.send(OnboardingEvent.ShowError(OnboardingError.AffluencesLinkNotOpened))
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                _uiState.update {
+                    it.copy(
+                        affluencesState = ServiceConnectionState.AwaitingAction,
+                        affluencesPhase = LibraryLoginPhase.AwaitingClick,
+                    )
+                }
+                _events.send(OnboardingEvent.ShowError(OnboardingError.AffluencesVerifyFailed(e)))
+            }
+        }
+    }
+
+    fun checkAffluencesSilently() {
+        val state = _uiState.value
+        if (state.currentStep != OnboardingStep.Affluences &&
+            state.currentStep != OnboardingStep.OptionalServices
+        ) {
+            return
+        }
+        if (state.affluencesPhase != LibraryLoginPhase.AwaitingClick) return
+        if (state.affluencesFeedback != null) return
+        if (affluencesSilentCheckJob?.isActive == true) return
+        val email = (affluencesPendingEmail ?: state.normalizedEmail).trim()
+        val uuid = affluencesRequestUuid ?: return
+        if (email.isBlank()) return
+
+        affluencesSilentCheckJob = viewModelScope.launch {
+            try {
+                val validated = confirmLibraryEmailValidation(email, uuid)
+                if (validated) {
+                    onAffluencesValidated()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Silent ON_RESUME poll never flashes errors or spinners.
+            } finally {
+                affluencesSilentCheckJob = null
+            }
+        }
+    }
+
+    private fun onAffluencesValidated() {
+        affluencesRequestUuid = null
+        affluencesPendingEmail = null
+        _uiState.update { current ->
+            val onModalStep = current.currentStep == OnboardingStep.Affluences
+            current.copy(
+                affluencesState = ServiceConnectionState.Connected,
+                affluencesPhase = LibraryLoginPhase.AwaitingClick,
+                affluencesFeedback = if (onModalStep) LibraryLoginFeedback.LoggedIn else null,
+            )
+        }
+    }
+
+    fun dismissAffluencesFeedback() {
+        val feedback = _uiState.value.affluencesFeedback ?: return
+        _uiState.update { current ->
+            val cleared = current.copy(affluencesFeedback = null)
+            if (feedback == LibraryLoginFeedback.LoggedIn &&
+                cleared.currentStep == OnboardingStep.Affluences
+            ) {
+                advanceStep(cleared)
+            } else {
+                cleared
             }
         }
     }
 
     fun skipAffluences() {
+        affluencesSilentCheckJob?.cancel()
+        affluencesSilentCheckJob = null
         _uiState.update { current ->
-            val skipped = current.copy(affluencesState = ServiceConnectionState.Skipped)
+            val skipped = current.copy(
+                affluencesState = ServiceConnectionState.Skipped,
+                affluencesFeedback = null,
+            )
             if (skipped.currentStep == OnboardingStep.Affluences) advanceStep(skipped) else skipped
         }
     }
@@ -159,7 +463,9 @@ class OnboardingViewModel @Inject constructor(
         if (state.mensaState == ServiceConnectionState.Loading ||
             email.isBlank() ||
             password.isBlank()
-        ) return
+        ) {
+            return
+        }
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
@@ -167,13 +473,20 @@ class OnboardingViewModel @Inject constructor(
                     mensaState = ServiceConnectionState.Loading,
                 )
             }
-            delay(UI_CONNECT_PREVIEW_DELAY_MS)
-            _uiState.update { current ->
-                val connected = current.copy(
-                    mensaState = ServiceConnectionState.Connected,
-                    mensaPassword = "",
-                )
-                if (connected.currentStep == OnboardingStep.Mensa) advanceStep(connected) else connected
+            try {
+                mensaRepository.login(email.asMensaLoginEmail(), password)
+                _uiState.update { current ->
+                    val connected = current.copy(
+                        mensaState = ServiceConnectionState.Connected,
+                        mensaPassword = "",
+                    )
+                    if (connected.currentStep == OnboardingStep.Mensa) advanceStep(connected) else connected
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                _uiState.update { it.copy(mensaState = ServiceConnectionState.Idle) }
+                _events.send(OnboardingEvent.ShowError(OnboardingError.MensaLoginFailed(e)))
             }
         }
     }
@@ -230,7 +543,75 @@ class OnboardingViewModel @Inject constructor(
     }
 
     fun finishOnboarding() {
-        _events.trySend(OnboardingEvent.Completed)
+        val state = _uiState.value
+        if (state.committing || state.completed) return
+        val esse3 = verifiedEsse3
+        if (esse3 == null) {
+            jumpToStep(OnboardingStep.Esse3)
+            return
+        }
+        val elearning = verifiedElearning
+        if (elearning == null) {
+            jumpToStep(OnboardingStep.Elearning)
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(committing = true) }
+            try {
+                if (state.mode == OnboardingMode.FirstLaunch) {
+                    val protection = _uiState.value.protection
+                    setLockTimeoutMinutes(protection.timeoutMinutes)
+                    setSecureScreenEnabled(protection.lockEnabled && protection.secureScreen)
+                    setAppLockEnabled(protection.lockEnabled)
+                    // Disarm AppLockManager so returning from the E-Learning Custom Tab never
+                    // triggers an immediate lock prompt on entry.
+                    unlockApp()
+                }
+                when (val result = completeSignIn(esse3, elearning)) {
+                    is SignInResult.Success -> {
+                        clearStagedState()
+                        _uiState.update { it.copy(committing = false, completed = true) }
+                        _events.send(OnboardingEvent.Completed(result.account, result.requiresCareerPick))
+                    }
+
+                    is SignInResult.Failure -> {
+                        _uiState.update { it.copy(committing = false) }
+                        _events.send(OnboardingEvent.ShowError(OnboardingError.CommitFailed(result.reason)))
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                _uiState.update { it.copy(committing = false) }
+                _events.send(OnboardingEvent.ShowError(OnboardingError.CommitFailed(SignInFailure.Unknown)))
+            }
+        }
+    }
+
+    private fun jumpToStep(target: OnboardingStep) {
+        _uiState.update { state ->
+            val idx = state.steps.indexOf(target)
+            if (idx < 0) state else state.copy(stepIndex = idx, navigatingForward = false)
+        }
+    }
+
+    private fun clearDownstreamSessions() {
+        verifiedElearning = null
+        affluencesSilentCheckJob?.cancel()
+        affluencesSilentCheckJob = null
+        affluencesRequestUuid = null
+        affluencesPendingEmail = null
+        moodleAuthCallback.clearPending()
+    }
+
+    private fun clearStagedState() {
+        verifiedEsse3 = null
+        clearDownstreamSessions()
+    }
+
+    override fun onCleared() {
+        clearStagedState()
     }
 
     private fun advanceStep(state: OnboardingUiState): OnboardingUiState {
@@ -248,9 +629,5 @@ class OnboardingViewModel @Inject constructor(
         } else {
             next
         }
-    }
-
-    private companion object {
-        const val UI_CONNECT_PREVIEW_DELAY_MS = 450L
     }
 }

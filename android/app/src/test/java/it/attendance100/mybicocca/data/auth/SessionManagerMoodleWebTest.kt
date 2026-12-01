@@ -21,8 +21,22 @@ import it.attendance100.mybicocca.data.local.account.CareerEntity
 import it.attendance100.mybicocca.data.local.credentials.AccountCredentials
 import it.attendance100.mybicocca.data.local.credentials.CredentialsStore
 import it.attendance100.mybicocca.data.local.settings.ActiveAccountStore
+import it.attendance100.mybicocca.data.local.settings.CareerPickStore
+import it.attendance100.mybicocca.data.remote.elearning.dto.MoodleSiteInfo
+import it.attendance100.mybicocca.data.remote.elearning.exception.MoodleException
+import it.attendance100.mybicocca.domain.model.account.AcademicIdentity
 import it.attendance100.mybicocca.domain.model.account.AccountEvent
 import it.attendance100.mybicocca.domain.model.account.AccountId
+import it.attendance100.mybicocca.domain.model.account.ElearningVerificationResult
+import it.attendance100.mybicocca.domain.model.account.LearningIdentity
+import it.attendance100.mybicocca.domain.model.account.SignInFailure
+import it.attendance100.mybicocca.domain.model.account.SignInResult
+import it.attendance100.mybicocca.domain.model.account.VerifiedElearningSession
+import it.attendance100.mybicocca.domain.model.account.VerifiedEsse3Session
+import it.attendance100.mybicocca.domain.model.career.Career
+import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.career.CareerStatus
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -152,6 +166,7 @@ class SessionManagerMoodleWebTest {
                 mutablePreferencesOf(stringPreferencesKey("active_account_id") to initialActiveId.value),
             ),
         )
+        val careerPickStore = CareerPickStore(InMemoryPreferencesDataStore())
         val credentialsStore: CredentialsStore = mockk(relaxed = true) {
             coEvery { read(any()) } returns AccountCredentials("student@campus.unimib.it", "secret")
         }
@@ -177,6 +192,7 @@ class SessionManagerMoodleWebTest {
         val sessionManager = SessionManager(
             accountDao = accountDao,
             activeAccountStore = activeAccountStore,
+            careerPickStore = careerPickStore,
             credentialsStore = credentialsStore,
             sessionCache = sessionCache,
             esse3Factory = esse3Factory,
@@ -434,6 +450,127 @@ class SessionManagerMoodleWebTest {
         job.join()
 
         assertThat(caught).isInstanceOf(CancellationException::class.java)
+    }
+
+    @Test
+    fun `verifyElearning fetches site info, closes temp client, and maps errors`() = runTest {
+        val h = Harness(this)
+        val okApi = mockk<ElearningApi>(relaxed = true)
+        coEvery { okApi.moodle.site.getSiteInfo(auth = any()) } returns MoodleSiteInfo(
+            siteName = "eLearning UniMiB",
+            username = "m.rossi@campus.unimib.it",
+            firstName = "Mario",
+            lastName = "Rossi",
+            fullName = "Mario Rossi",
+            lang = "it",
+            userId = 4242,
+            siteUrl = "https://elearning.unimib.it",
+            userPictureUrl = "",
+            userIsSiteAdmin = false,
+            userMaxUploadFileSize = 1024L,
+            userQuota = 2048,
+        )
+        every { h.elearningApiFactory.create(null) } returns okApi
+
+        val ok = h.sessionManager.verifyElearning("ws-ok", "priv-ok")
+        assertThat(ok).isInstanceOf(ElearningVerificationResult.Success::class.java)
+        val session = (ok as ElearningVerificationResult.Success).session
+        assertThat(session.wsToken).isEqualTo("ws-ok")
+        assertThat(session.privateToken).isEqualTo("priv-ok")
+        assertThat(session.learning.lmsUserId).isEqualTo(4242)
+        verify(exactly = 1) { okApi.close() }
+
+        val badTokenApi = mockk<ElearningApi>(relaxed = true)
+        coEvery { badTokenApi.moodle.site.getSiteInfo(auth = any()) } throws MoodleException(
+            statusCode = 200,
+            errorCode = MoodleException.INVALID_TOKEN,
+            errorMessage = "Invalid token",
+        )
+        every { h.elearningApiFactory.create(null) } returns badTokenApi
+        assertThat(h.sessionManager.verifyElearning("ws-bad", null))
+            .isEqualTo(ElearningVerificationResult.Failure(SignInFailure.BadCredentials))
+        verify(exactly = 1) { badTokenApi.close() }
+
+        val offlineApi = mockk<ElearningApi>(relaxed = true)
+        coEvery { offlineApi.moodle.site.getSiteInfo(auth = any()) } throws IOException("offline")
+        every { h.elearningApiFactory.create(null) } returns offlineApi
+        assertThat(h.sessionManager.verifyElearning("ws-net", null))
+            .isEqualTo(ElearningVerificationResult.Failure(SignInFailure.NoConnection))
+        verify(exactly = 1) { offlineApi.close() }
+    }
+
+    @Test
+    fun `completeSignIn saves tokens, activates account, and marks multi-career pick pending`() = runTest {
+        val h = Harness(this)
+        val esse3 = VerifiedEsse3Session(
+            username = "m.rossi@campus.unimib.it",
+            password = "secret",
+            displayName = "Mario Rossi",
+            academic = AcademicIdentity(
+                recordUserId = "rec-new",
+                personId = 99L,
+                fiscalCode = null,
+                careers = listOf(
+                    Career(
+                        id = CareerId(1L),
+                        enrollmentTraitId = 1L,
+                        programId = 1L,
+                        easyStaffProgramCode = "E31",
+                        academicYearEnrollmentId = 1L,
+                        studentNumber = "900001",
+                        description = "Informatica",
+                        academicYear = 2024,
+                        status = CareerStatus.ACTIVE,
+                    ),
+                    Career(
+                        id = CareerId(2L),
+                        enrollmentTraitId = 2L,
+                        programId = 2L,
+                        easyStaffProgramCode = "F18",
+                        academicYearEnrollmentId = 2L,
+                        studentNumber = "900002",
+                        description = "Informatica Magistrale",
+                        academicYear = 2026,
+                        status = CareerStatus.PROVISIONAL,
+                    ),
+                ),
+                selectedCareerId = CareerId(1L),
+            ),
+            jwt = "jwt-new",
+        )
+        val elearning = VerifiedElearningSession(
+            wsToken = "ws-new",
+            privateToken = "priv-new",
+            learning = LearningIdentity(
+                lmsUserId = 4242,
+                lmsUsername = "m.rossi@campus.unimib.it",
+                locale = "it",
+                isSiteAdmin = false,
+                maxUploadFileSizeBytes = 1024L,
+                storageQuotaBytes = 2048L,
+            ),
+        )
+
+        val result = h.sessionManager.completeSignIn(esse3, elearning)
+        advanceUntilIdle()
+
+        assertThat(result).isInstanceOf(SignInResult.Success::class.java)
+        val success = result as SignInResult.Success
+        assertThat(success.requiresCareerPick).isTrue()
+        assertThat(success.account.learning.lmsUserId).isEqualTo(4242)
+        assertThat(h.activeAccountStore.activeAccountId.first()).isEqualTo(success.account.id)
+        assertThat(h.careerPickStore.pendingAccountIds.first()).contains(success.account.id.value)
+
+        val cached = h.sessionCache.read(success.account.id)
+        assertThat(cached.jwt).isEqualTo("jwt-new")
+        assertThat(cached.wsToken).isEqualTo("ws-new")
+        assertThat(cached.elearningPrivateToken).isEqualTo("priv-new")
+        coVerify {
+            h.credentialsStore.save(
+                success.account.id,
+                AccountCredentials("m.rossi@campus.unimib.it", "secret"),
+            )
+        }
     }
 
     private companion object {
