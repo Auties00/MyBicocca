@@ -45,6 +45,12 @@ interface MensaRepository {
     /** Requests a password-reset link for the Fresh & Natural account associated with [email]. */
     suspend fun requestPasswordReset(email: String): MensaPasswordResetResult
 
+    /**
+     * True, once, when [email] signs in after a reset was sent to it in this run: Compass e-mails
+     * a temporary password, so the caller offers to replace it.
+     */
+    fun consumePendingPasswordReset(email: String): Boolean
+
     /** Clears the persisted RistoCloud session. */
     suspend fun logout()
 

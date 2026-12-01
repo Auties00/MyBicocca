@@ -2328,6 +2328,11 @@
     <string name="mensa_login_forgot_password">Password dimenticata?</string>
     <string name="mensa_signup_login_instead">Accedi invece</string>
     <string name="mensa_reset_title">Recupera password</string>
+    <string name="mensa_temporary_password_title">Scegli una nuova password</string>
+    <string name="mensa_temporary_password_body">Hai effettuato l\'accesso con la password temporanea ricevuta via email. Sostituiscila ora con una tua.</string>
+    <string name="mensa_temporary_password_change">Cambia password</string>
+    <string name="mensa_temporary_password_keep">Non ora</string>
+    <string name="mensa_temporary_password_failed">Non siamo riusciti a cambiare la password. Riprova.</string>
     <string name="mensa_reset_body">Inserisci l\'email del tuo account Fresh &amp; Natural: ti manderemo un link per impostare una nuova password.</string>
     <string name="mensa_reset_submit">Invia link di recupero</string>
     <string name="mensa_reset_sent_title">Controlla la tua email</string>

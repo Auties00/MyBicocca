@@ -59,6 +59,10 @@ class MensaRepositoryImpl internal constructor(
     private val resetClientFactory: () -> CompassPasswordResetClient,
 ) : MensaRepository {
 
+    /** The address a reset was last sent to; in memory only, consumed by its next sign-in. */
+    @Volatile
+    private var pendingResetEmail: String? = null
+
     @Inject
     constructor(
         api: CompassApi,
@@ -115,10 +119,17 @@ class MensaRepositoryImpl internal constructor(
         ).also { sessionFlow.value = it }
     }
 
+    override fun consumePendingPasswordReset(email: String): Boolean {
+        val pending = pendingResetEmail ?: return false
+        if (!pending.equals(email.trim(), ignoreCase = true)) return false
+        pendingResetEmail = null
+        return true
+    }
+
     override suspend fun requestPasswordReset(email: String): MensaPasswordResetResult = withContext(Dispatchers.IO) {
         try {
             val reply = resetClientFactory().use { it.requestPasswordReset(email.trim()) }
-            reply.toDomain()
+            reply.toDomain().also { if (it is MensaPasswordResetResult.Sent) pendingResetEmail = email.trim() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: CompassPasswordResetUnavailable) {

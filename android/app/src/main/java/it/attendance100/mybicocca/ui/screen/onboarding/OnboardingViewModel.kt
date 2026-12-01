@@ -622,8 +622,15 @@ class OnboardingViewModel @Inject constructor(
             }
             try {
                 mensaRepository.login(email.asMensaLoginEmail(), password)
+                val temporary = mensaRepository.consumePendingPasswordReset(email.asMensaLoginEmail())
                 _uiState.update { current ->
-                    if (current.currentStep == OnboardingStep.Mensa && offerSave) {
+                    if (current.currentStep == OnboardingStep.Mensa && temporary) {
+                        // The e-mailed temporary password: offer to replace it before saving anything.
+                        current.copy(
+                            mensaState = ServiceConnectionState.Connected,
+                            mensaTemporaryPassword = true,
+                        )
+                    } else if (current.currentStep == OnboardingStep.Mensa && offerSave) {
                         // Advance from finishMensaSignIn once the sheet has offered to save the credentials.
                         current.copy(
                             mensaState = ServiceConnectionState.Connected,
@@ -649,6 +656,39 @@ class OnboardingViewModel @Inject constructor(
                 _uiState.update { it.copy(mensaState = ServiceConnectionState.Idle) }
                 _uiState.update { it.copy(error = OnboardingError.MensaLoginFailed(e)) }
             }
+        }
+    }
+
+    /** Replaces the temporary password with [newPassword], then offers to save the new one. */
+    fun changeMensaPassword(newPassword: String) {
+        val state = _uiState.value
+        if (!state.mensaTemporaryPassword || state.mensaPasswordChanging || newPassword.isBlank()) return
+        val temporary = state.mensaPassword
+        _uiState.update { it.copy(mensaPasswordChanging = true, mensaPasswordChangeFailed = false) }
+        viewModelScope.launch {
+            try {
+                mensaRepository.changePassword(temporary, newPassword)
+                _uiState.update {
+                    it.copy(
+                        mensaPassword = newPassword,
+                        mensaPasswordChanging = false,
+                        mensaTemporaryPassword = false,
+                        mensaAwaitingSave = true,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                _uiState.update { it.copy(mensaPasswordChanging = false, mensaPasswordChangeFailed = true) }
+            }
+        }
+    }
+
+    /** Keeps the temporary password for now and offers to save it, so the next sign-in fills it. */
+    fun keepTemporaryMensaPassword() {
+        _uiState.update {
+            if (!it.mensaTemporaryPassword) it
+            else it.copy(mensaTemporaryPassword = false, mensaPasswordChangeFailed = false, mensaAwaitingSave = true)
         }
     }
 

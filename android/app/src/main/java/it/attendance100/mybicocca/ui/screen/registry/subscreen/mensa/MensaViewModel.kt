@@ -646,7 +646,18 @@ class MensaViewModel @Inject constructor(
     }
 
     fun openAccountEdit(field: MensaAccountField) {
+        _prefillOldPassword.value = null
         push(MensaSubPage.AccountEdit(field))
+    }
+
+    /** The temporary password a reset e-mailed, filled in as the old one when replacing it. */
+    private val _prefillOldPassword = MutableStateFlow<String?>(null)
+    val prefillOldPassword: StateFlow<String?> = _prefillOldPassword.asStateFlow()
+
+    /** Opens the password editor to replace the temporary password the user just signed in with. */
+    fun replaceTemporaryPassword(temporaryPassword: String) {
+        push(MensaSubPage.AccountEdit(MensaAccountField.PASSWORD))
+        _prefillOldPassword.value = temporaryPassword
     }
 
     fun updateProfile(name: String, phone: String) = runAccountUpdate(MensaAccountField.PROFILE) {
@@ -659,6 +670,8 @@ class MensaViewModel @Inject constructor(
 
     fun changePassword(oldPassword: String, newPassword: String) = runAccountUpdate(MensaAccountField.PASSWORD) {
         repository.changePassword(oldPassword, newPassword)
+        _prefillOldPassword.value = null
+        session.value?.email?.let { _events.send(MensaEvent.PasswordChanged(it, newPassword)) }
     }
 
     private fun runAccountUpdate(field: MensaAccountField, block: suspend () -> Unit) {
@@ -790,7 +803,12 @@ class MensaViewModel @Inject constructor(
                     if (_backStack.value.lastOrNull() == MensaSubPage.Login) {
                         _backStack.value = _backStack.value.dropLast(1)
                     }
-                    _events.send(MensaEvent.LoginSucceeded(email.asMensaLoginEmail(), password, offerSave = !alreadySaved))
+                    val loginEmail = email.asMensaLoginEmail()
+                    // After a reset the password is the temporary one from the e-mail: offer to
+                    // replace it first and save whichever password the user ends up keeping.
+                    val temporary = repository.consumePendingPasswordReset(loginEmail)
+                    _events.send(MensaEvent.LoginSucceeded(loginEmail, password, offerSave = !alreadySaved && !temporary))
+                    if (temporary) _events.send(MensaEvent.TemporaryPasswordUsed(loginEmail, password))
                     runCatching { fetchTakeawayServicesInternal() }
                     runCatching { fetchReservationsInternal() }
                     when (pendingAfterLogin) {

@@ -43,6 +43,15 @@ class DemoMensaRepository @Inject constructor() : MensaRepository {
     override suspend fun login(email: String, password: String): MensaSession =
         DemoMensa.session.copy(email = email.trim()).also { session.value = it }
 
+    private var pendingResetEmail: String? = null
+
+    override fun consumePendingPasswordReset(email: String): Boolean {
+        val pending = pendingResetEmail ?: return false
+        if (!pending.equals(email.trim(), ignoreCase = true)) return false
+        pendingResetEmail = null
+        return true
+    }
+
     override suspend fun requestPasswordReset(email: String): MensaPasswordResetResult {
         delay(350)
         val trimmed = email.trim()
@@ -57,7 +66,7 @@ class DemoMensaRepository @Inject constructor() : MensaRepository {
                 )
             else -> MensaPasswordResetResult.Sent(
                 "La richiesta di recupero password è stata eseguita correttamente. Se l'account esiste, riceverai il link tramite il metodo configurato.",
-            )
+            ).also { pendingResetEmail = trimmed }
         }
     }
 

@@ -129,6 +129,7 @@ class OnboardingViewModelTest {
             coEvery { pendingValidation() } returns null
         }
         mensaRepository = mockk()
+        every { mensaRepository.consumePendingPasswordReset(any()) } returns false
         setAppLockEnabled = mockk(relaxed = true)
         setLockTimeoutMinutes = mockk(relaxed = true)
         setSecureScreenEnabled = mockk(relaxed = true)
@@ -681,6 +682,59 @@ class OnboardingViewModelTest {
 
         vm.dismissAffluencesFeedback()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Mensa)
+    }
+
+    private fun kotlinx.coroutines.test.TestScope.signInToMensaAfterReset(vm: OnboardingViewModel, callback: MoodleAuthCallback) {
+        coEvery { mensaRepository.login("m.rossi@campus.unimib.it", "TempPw1!") } returns MensaSession(
+            email = "m.rossi@campus.unimib.it",
+            userName = "Mario Rossi",
+            barcode = "U-1",
+            walletBalance = null,
+        )
+        every { mensaRepository.consumePendingPasswordReset("m.rossi@campus.unimib.it") } returns true
+        runCurrent()
+        vm.nextStep() // Theme
+        vm.nextStep() // Esse3
+        vm.setEmail("m.rossi")
+        vm.setEsse3Password("secret")
+        vm.connectEsse3()
+        advanceUntilIdle()
+        callback.deliverCallbackUri("mybicocca://token=${encodedMoodleToken()}")
+        advanceUntilIdle()
+        vm.skipAffluences()
+        vm.connectMensa("m.rossi", "TempPw1!")
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `signing in with a reset's temporary password offers to replace it`() = runTest(dispatcher) {
+        coEvery { mensaRepository.changePassword("TempPw1!", "MyNewPw1!") } returns Unit
+        val (vm, callback) = createViewModel()
+        signInToMensaAfterReset(vm, callback)
+
+        assertThat(vm.uiState.value.mensaTemporaryPassword).isTrue()
+        assertThat(vm.uiState.value.mensaAwaitingSave).isFalse()
+
+        vm.changeMensaPassword("MyNewPw1!")
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { mensaRepository.changePassword("TempPw1!", "MyNewPw1!") }
+        assertThat(vm.uiState.value.mensaTemporaryPassword).isFalse()
+        assertThat(vm.uiState.value.mensaPassword).isEqualTo("MyNewPw1!")
+        assertThat(vm.uiState.value.mensaAwaitingSave).isTrue()
+    }
+
+    @Test
+    fun `keeping the temporary password offers to save it`() = runTest(dispatcher) {
+        val (vm, callback) = createViewModel()
+        signInToMensaAfterReset(vm, callback)
+
+        vm.keepTemporaryMensaPassword()
+
+        assertThat(vm.uiState.value.mensaTemporaryPassword).isFalse()
+        assertThat(vm.uiState.value.mensaPassword).isEqualTo("TempPw1!")
+        assertThat(vm.uiState.value.mensaAwaitingSave).isTrue()
+        coVerify(exactly = 0) { mensaRepository.changePassword(any(), any()) }
     }
 
     @Test

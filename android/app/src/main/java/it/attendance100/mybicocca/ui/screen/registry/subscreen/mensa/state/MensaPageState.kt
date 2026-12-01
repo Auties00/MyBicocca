@@ -113,6 +113,12 @@ sealed interface MensaEvent {
     /** Signed in; [offerSave] is false when the password manager filled exactly these credentials. */
     data class LoginSucceeded(val email: String, val password: String, val offerSave: Boolean) : MensaEvent
 
+    /** Signed in with the temporary password a reset e-mailed; the page offers to replace it. */
+    data class TemporaryPasswordUsed(val email: String, val password: String) : MensaEvent
+
+    /** The password was changed; the page offers to save the new one. */
+    data class PasswordChanged(val email: String, val password: String) : MensaEvent
+
     /** A new account was created and signed in to; the page offers to save its password. */
     data class SignedUp(val email: String, val password: String) : MensaEvent
 

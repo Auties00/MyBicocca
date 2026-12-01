@@ -64,6 +64,11 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.toShape
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import it.attendance100.mybicocca.ui.component.input.PasswordTextField
 
 /**
  * Connects the Fresh & Natural canteen account; sign-in and sign-up happen in [MensaLoginModalSheet]. The first launch shows the tour mockup; adding an account shows just the service icon.
@@ -179,14 +184,21 @@ internal fun MensaLoginModalSheet(
     password: String = "",
     awaitingSave: Boolean = false,
     onSaveHandled: () -> Unit = {},
+    temporaryPassword: Boolean = false,
+    passwordChanging: Boolean = false,
+    passwordChangeFailed: Boolean = false,
+    onChangePassword: (String) -> Unit = {},
+    onKeepTemporaryPassword: () -> Unit = {},
 ) {
-    val loading = connectionState == ServiceConnectionState.Loading || awaitingSave
+    val loading = connectionState == ServiceConnectionState.Loading || awaitingSave || passwordChanging
+    // The new-password page is left through its buttons: the save step only runs in this sheet.
+    val locked = loading || temporaryPassword
 
     PredictiveModalBottomSheet(
         onDismiss = onDismiss,
         controller = controller,
-        gesturesEnabled = !loading,
-        confirmDismiss = { !loading },
+        gesturesEnabled = !locked,
+        confirmDismiss = { !locked },
     ) {
         SavePasswordPromptEffect(
             awaitingSave = awaitingSave,
@@ -195,13 +207,98 @@ internal fun MensaLoginModalSheet(
             onHandled = onSaveHandled,
         )
 
-        FormOrError(
-            error = error,
-            onDismissError = onDismissError,
-            onRetry = onDismissError,
-        ) {
-            MensaLoginSheetBody(initialEmail = initialEmail, loading = loading, onLogin = onLogin)
+        if (temporaryPassword) {
+            MensaNewPasswordPage(
+                changing = passwordChanging,
+                failed = passwordChangeFailed,
+                onChange = onChangePassword,
+                onKeep = onKeepTemporaryPassword,
+            )
+        } else {
+            FormOrError(
+                error = error,
+                onDismissError = onDismissError,
+                onRetry = onDismissError,
+            ) {
+                MensaLoginSheetBody(initialEmail = initialEmail, loading = loading, onLogin = onLogin)
+            }
         }
+    }
+}
+
+/**
+ * Shown after signing in with the temporary password a reset e-mailed: it is meant to be replaced,
+ * so the sheet asks for a new one, or lets the user keep it for now.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun MensaNewPasswordPage(
+    changing: Boolean,
+    failed: Boolean,
+    onChange: (String) -> Unit,
+    onKeep: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    var newPassword by rememberSaveable { mutableStateOf("") }
+    var repeatPassword by rememberSaveable { mutableStateOf("") }
+    val mismatch = repeatPassword.isNotEmpty() && newPassword != repeatPassword
+    val canChange = !changing && newPassword.isNotBlank() && newPassword == repeatPassword
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .imePadding()
+            .padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.mensa_temporary_password_title),
+            style = MaterialTheme.typography.titleLargeEmphasized,
+            fontWeight = FontWeight.Bold,
+            color = scheme.onSurface,
+        )
+        Text(
+            text = stringResource(R.string.mensa_temporary_password_body),
+            style = MaterialTheme.typography.bodyMedium,
+            color = scheme.onSurfaceVariant,
+        )
+        PasswordTextField(
+            value = newPassword,
+            onValueChange = { newPassword = it },
+            enabled = !changing,
+            labelRes = R.string.mensa_account_new_password,
+            imeAction = ImeAction.Next,
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { contentType = ContentType.NewPassword },
+        )
+        PasswordTextField(
+            value = repeatPassword,
+            onValueChange = { repeatPassword = it },
+            enabled = !changing,
+            labelRes = R.string.mensa_account_repeat_password,
+            isError = mismatch || failed,
+            errorText = when {
+                mismatch -> stringResource(R.string.mensa_account_password_mismatch)
+                failed -> stringResource(R.string.mensa_temporary_password_failed)
+                else -> null
+            },
+            imeAction = ImeAction.Done,
+            onImeAction = { if (canChange) onChange(newPassword) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { contentType = ContentType.NewPassword },
+        )
+        Spacer(Modifier.height(4.dp))
+        OnboardingSegmentedActionRow(
+            primaryText = stringResource(R.string.mensa_temporary_password_change),
+            primaryEnabled = canChange,
+            primaryLoading = changing,
+            onPrimaryClick = { onChange(newPassword) },
+            secondaryText = stringResource(R.string.mensa_temporary_password_keep),
+            onSecondaryClick = onKeep,
+        )
     }
 }
 
@@ -370,4 +467,10 @@ private fun MensaStepPageAddAccountPreview() {
     OnboardingPreviewTheme {
         MensaStepPage(applySystemBarPadding = false, showTourMedia = false, onSignIn = {}, onSkip = {})
     }
+}
+
+@OnboardingPartPreviews
+@Composable
+private fun MensaNewPasswordPagePreview() = OnboardingSheetPreview {
+    MensaNewPasswordPage(changing = false, failed = false, onChange = {}, onKeep = {})
 }

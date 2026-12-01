@@ -37,6 +37,7 @@ import it.attendance100.mybicocca.domain.repository.MensaRepository
 import it.attendance100.mybicocca.testing.MainDispatcherRule
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaDeletionCheck
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaDishDetailState
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaAccountField
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaEvent
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaOrderAvailability
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaSubPage
@@ -643,6 +644,26 @@ class MensaViewModelTest {
             assertThat(awaitItem()).isEqualTo(MensaEvent.LoginSucceeded("a@b.it", "pw", offerSave = false))
             cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    @Test
+    fun `signing in after a reset offers to replace the temporary password before saving`() = runTest {
+        val vm = createViewModel()
+        advanceUntilIdle()
+        coEvery { repository.login("a@b.it", "TempPw1!") } returns MensaSession("a@b.it", "A", "U-1", 0.0)
+        every { repository.consumePendingPasswordReset("a@b.it") } returns true
+
+        vm.events.test {
+            vm.login("a@b.it", "TempPw1!")
+            advanceUntilIdle()
+            assertThat(awaitItem()).isEqualTo(MensaEvent.LoginSucceeded("a@b.it", "TempPw1!", offerSave = false))
+            assertThat(awaitItem()).isEqualTo(MensaEvent.TemporaryPasswordUsed("a@b.it", "TempPw1!"))
+            cancelAndIgnoreRemainingEvents()
+        }
+
+        vm.replaceTemporaryPassword("TempPw1!")
+        assertThat(vm.prefillOldPassword.value).isEqualTo("TempPw1!")
+        assertThat(vm.backStack.value.last()).isEqualTo(MensaSubPage.AccountEdit(MensaAccountField.PASSWORD))
     }
 
     @Test

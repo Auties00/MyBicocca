@@ -207,6 +207,7 @@ internal fun MensaAccountEditPage(
     onSaveEmail: (String) -> Unit,
     onSavePassword: (oldPassword: String, newPassword: String) -> Unit,
     modifier: Modifier = Modifier,
+    initialOldPassword: String = "",
 ) {
     val scheme = MaterialTheme.colorScheme
     val dark = LocalDarkTheme.current
@@ -217,7 +218,7 @@ internal fun MensaAccountEditPage(
     var name by rememberSaveable { mutableStateOf(session.userName.orEmpty()) }
     var phone by rememberSaveable { mutableStateOf(session.phone.orEmpty()) }
     var email by rememberSaveable { mutableStateOf(session.email) }
-    var oldPassword by rememberSaveable { mutableStateOf("") }
+    var oldPassword by rememberSaveable(initialOldPassword) { mutableStateOf(initialOldPassword) }
     var newPassword by rememberSaveable { mutableStateOf("") }
     var repeatPassword by rememberSaveable { mutableStateOf("") }
     var showPasswords by rememberSaveable { mutableStateOf(false) }

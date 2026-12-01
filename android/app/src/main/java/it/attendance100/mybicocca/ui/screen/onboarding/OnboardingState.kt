@@ -69,6 +69,10 @@ data class OnboardingUiState(
     val mensaState: ServiceConnectionState = ServiceConnectionState.Idle,
     /** Verified, still on the Mensa sheet while the password manager offers to save. */
     val mensaAwaitingSave: Boolean = false,
+    /** Signed in with the temporary password a reset e-mailed: the sheet offers to replace it. */
+    val mensaTemporaryPassword: Boolean = false,
+    val mensaPasswordChanging: Boolean = false,
+    val mensaPasswordChangeFailed: Boolean = false,
     val committing: Boolean = false,
     val completed: Boolean = false,
     val navigatingForward: Boolean = true,
@@ -126,6 +130,7 @@ data class OnboardingUiState(
             affluencesState == ServiceConnectionState.Loading ||
             mensaState == ServiceConnectionState.Loading ||
             mensaAwaitingSave ||
+            mensaPasswordChanging ||
             committing
 
     companion object {

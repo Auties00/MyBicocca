@@ -2323,6 +2323,11 @@
     <string name="mensa_login_forgot_password">Forgot password?</string>
     <string name="mensa_signup_login_instead">Log me in instead</string>
     <string name="mensa_reset_title">Reset password</string>
+    <string name="mensa_temporary_password_title">Choose a new password</string>
+    <string name="mensa_temporary_password_body">You signed in with the temporary password from the email. Replace it with your own now.</string>
+    <string name="mensa_temporary_password_change">Change password</string>
+    <string name="mensa_temporary_password_keep">Not now</string>
+    <string name="mensa_temporary_password_failed">Couldn\'t change the password. Try again.</string>
     <string name="mensa_reset_body">Enter the email of your Fresh &amp; Natural account: we\'ll send you a link to set a new password.</string>
     <string name="mensa_reset_submit">Send reset link</string>
     <string name="mensa_reset_sent_title">Check your inbox</string>
