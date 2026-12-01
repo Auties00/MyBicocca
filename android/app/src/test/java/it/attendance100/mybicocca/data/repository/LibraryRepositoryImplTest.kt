@@ -42,7 +42,9 @@ import it.attendance100.mybicocca.domain.model.library.LibrarySeat
 import it.attendance100.mybicocca.domain.model.library.LibraryServiceType
 import it.attendance100.mybicocca.domain.model.library.LibraryZone
 import it.attendance100.mybicocca.domain.model.library.LibraryZoneColor
+import it.attendance100.mybicocca.domain.repository.LibraryNoReservationsException
 import it.attendance100.mybicocca.domain.repository.LibraryNotLoggedInException
+import it.attendance100.mybicocca.domain.repository.LibraryServiceException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
@@ -145,6 +147,33 @@ class LibraryRepositoryImplTest {
                 ),
             )
         }
+    }
+
+    @Test
+    fun `requestEmailValidation reports an address Affluences has no bookings for`() = runTest {
+        coEvery { accountStore.apiKey() } returns "key"
+        coEvery { api.account.requestEmailValidation(AffluencesEmailTokenRequest("mario@campus.unimib.it"), AffluencesDeviceAuth("key")) } throws
+            AffluencesException(404, "not_found", "This address does not seem to be associated with any existing reservation.")
+
+        val error = assertThrows(LibraryNoReservationsException::class.java) {
+            runBlocking { repository.requestEmailValidation("mario@campus.unimib.it") }
+        }
+
+        assertThat(error.email).isEqualTo("mario@campus.unimib.it")
+        coVerify(exactly = 0) { accountStore.setPendingValidation(any()) }
+    }
+
+    @Test
+    fun `requestEmailValidation wraps other Affluences errors with their status`() = runTest {
+        coEvery { accountStore.apiKey() } returns "key"
+        coEvery { api.account.requestEmailValidation(AffluencesEmailTokenRequest("mario@campus.unimib.it"), AffluencesDeviceAuth("key")) } throws
+            AffluencesException(503, null, "Service unavailable")
+
+        val error = assertThrows(LibraryServiceException::class.java) {
+            runBlocking { repository.requestEmailValidation("mario@campus.unimib.it") }
+        }
+
+        assertThat(error.statusCode).isEqualTo(503)
     }
 
     @Test

@@ -717,6 +717,13 @@
     <string name="library_account">Account</string>
     <string name="library_send_failed">Invio non riuscito</string>
     <string name="library_login_failed">Accesso non riuscito</string>
+    <string name="library_error_no_reservations_title">Nessuna prenotazione per questo indirizzo</string>
+    <string name="library_error_no_reservations_body">Affluences invia il link di accesso solo agli indirizzi che hanno prenotato almeno una volta. Prenota un posto con %1$s dall\'app o dal sito di Affluences, poi collegalo da Biblioteca.</string>
+    <string name="library_error_rate_limited_title">Troppi tentativi</string>
+    <string name="library_error_rate_limited_body">Affluences sta limitando le richieste. Aspetta un minuto e riprova.</string>
+    <string name="library_error_server_down_title">Affluences non risponde</string>
+    <string name="library_error_server_down_body">I loro server hanno problemi al momento. Riprova tra qualche minuto.</string>
+    <string name="library_error_refused_body">Affluences ha rifiutato la richiesta (errore %1$d). Riprova più tardi.</string>
     <string name="library_sync_failed">Sincronizzazione non riuscita</string>
     <string name="library_presence_verified">Presenza registrata.</string>
     <string name="library_invalid_code">Codice non valido</string>

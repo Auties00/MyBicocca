@@ -280,9 +280,11 @@ internal fun PhoneZoomToAppOverlay(
                     .background(scheme.surface),
                 contentAlignment = Alignment.Center,
             ) {
+                // Flies into the app bar as the app fades in.
                 MyBicoccaWordmark(
                     fontSize = 34.sp,
                     fontWeight = FontWeight.Bold,
+                    sharedElement = true,
                 )
             }
         }

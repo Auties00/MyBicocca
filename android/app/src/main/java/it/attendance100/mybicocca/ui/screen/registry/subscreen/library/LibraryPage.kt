@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -39,6 +40,7 @@ import it.attendance100.mybicocca.ui.navigation.ShellCommand
 import it.attendance100.mybicocca.ui.navigation.ShellCommands
 import it.attendance100.mybicocca.ui.navigation.route.ShellTab
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.subscreen.rilevaPresenza.component.QrScannerScreen
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.ext.libraryLinkOutcome
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.AccountPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.AddressChooserSheet
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.BookingsPage
@@ -90,6 +92,7 @@ fun LibraryPage(
     val strLibraryLoginFailed = stringResource(R.string.library_login_failed)
     val strLibraryInvalidCodeBody = stringResource(R.string.library_invalid_code_body)
     val strLibrarySendFailed = stringResource(R.string.library_send_failed)
+    val context = LocalContext.current
     val strLibrarySeatUnavailable = stringResource(R.string.library_seat_unavailable)
     val strLibrarySeatUnavailableBody = stringResource(R.string.library_seat_unavailable_body)
 
@@ -194,11 +197,11 @@ fun LibraryPage(
                     is LibraryEvent.LoginEmailSent -> Unit
                     is LibraryEvent.LoginRequestFailed -> {
                         outcomeKind = LibraryOutcomeKind.Login
-                        outcome = SheetOutcome.Error(strLibrarySendFailed, event.cause)
+                        outcome = event.cause.libraryLinkOutcome(context, strLibrarySendFailed)
                     }
                     is LibraryEvent.LoginFailed -> {
                         outcomeKind = LibraryOutcomeKind.Login
-                        outcome = SheetOutcome.Error(strLibraryLoginFailed, event.cause)
+                        outcome = event.cause.libraryLinkOutcome(context, strLibraryLoginFailed)
                     }
                     is LibraryEvent.SyncFailed -> {
                         outcomeKind = LibraryOutcomeKind.Sync

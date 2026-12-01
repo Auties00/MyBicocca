@@ -22,6 +22,17 @@ import java.time.LocalTime
 class LibraryNotLoggedInException : Exception("Not logged in to Affluences")
 
 /**
+ * Affluences only e-mails a sign-in link to an address that has booked at least once; any other
+ * address is refused and no e-mail is sent.
+ */
+class LibraryNoReservationsException(val email: String) :
+    Exception("No Affluences reservations for this address")
+
+/** Affluences answered with an error the app has no specific handling for. */
+class LibraryServiceException(val statusCode: Int, cause: Throwable) :
+    Exception("Affluences request failed with status $statusCode", cause)
+
+/**
  * Library seat booking for the Bicocca libraries, backed by Affluences.
  *
  * Catalog and availability data (libraries, status, hours, zones, constraints, seats,

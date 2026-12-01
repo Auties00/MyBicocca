@@ -29,7 +29,7 @@ interface AccountRepository {
     fun observeEvents(): Flow<AccountEvent>
 
     /**
-     * Verifies credentials against ESSE3 and loads the student's careers without persisting or
+     * Verifies credentials against Esse3 and loads the student's careers without persisting or
      * activating the account yet. Failures return as [Esse3VerificationResult.Failure].
      */
     suspend fun verifyEsse3(username: String, password: String): Esse3VerificationResult
@@ -41,7 +41,7 @@ interface AccountRepository {
     suspend fun verifyElearning(wsToken: String, privateToken: String?): ElearningVerificationResult
 
     /**
-     * Persists credentials, tokens, account metadata, and careers for a verified ESSE3 +
+     * Persists credentials, tokens, account metadata, and careers for a verified Esse3 +
      * E-Learning pair and switches the active account to it.
      */
     suspend fun completeSignIn(

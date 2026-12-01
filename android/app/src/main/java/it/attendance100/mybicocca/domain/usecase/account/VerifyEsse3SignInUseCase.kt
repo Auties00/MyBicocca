@@ -7,10 +7,10 @@ import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
 /**
- * Verifies ESSE3 credentials without persisting or activating an account yet.
+ * Verifies Esse3 credentials without persisting or activating an account yet.
  *
  * Rejects an account that is already stored on this device before any network call by comparing
- * the normalized local part against both stored identities (ESSE3 and Moodle usernames).
+ * the normalized local part against both stored identities (Esse3 and Moodle usernames).
  */
 class VerifyEsse3SignInUseCase @Inject constructor(
     private val accountRepository: AccountRepository,

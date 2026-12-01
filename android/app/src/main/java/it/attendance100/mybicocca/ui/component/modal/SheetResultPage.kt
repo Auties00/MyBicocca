@@ -45,6 +45,8 @@ import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
  *
  * @param retryInProgress while true the "Riprova" button shows a spinner and both actions
  * disable — the caller is performing (or deliberately holding a loading beat over) the retry.
+ * @param dismissText replaces "Chiudi", e.g. "Indietro" when dismissing returns to a form.
+ * @param retryText replaces "Riprova" when the brand action is something other than a retry.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -54,6 +56,8 @@ fun SheetResultPage(
     modifier: Modifier = Modifier,
     onRetry: (() -> Unit)? = null,
     retryInProgress: Boolean = false,
+    dismissText: String? = null,
+    retryText: String? = null,
 ) {
     val haptic = rememberHapticManager()
     val scheme = MaterialTheme.colorScheme
@@ -118,7 +122,7 @@ fun SheetResultPage(
                         contentColor = scheme.onSurface,
                     ),
                 ) {
-                    Text(stringResource(R.string.common_close), fontWeight = FontWeight.SemiBold)
+                    Text(dismissText ?: stringResource(R.string.common_close), fontWeight = FontWeight.SemiBold)
                 }
                 Button(
                     onClick = { haptic.tap(); onRetry.invoke() },
@@ -138,7 +142,7 @@ fun SheetResultPage(
                         LoadingIndicator(modifier = Modifier.size(24.dp), color = brandFg)
                     } else {
                         Text(
-                            stringResource(R.string.common_retry),
+                            retryText ?: stringResource(R.string.common_retry),
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -146,7 +150,7 @@ fun SheetResultPage(
             }
         } else {
             PrimaryActionButton(
-                text = if (outcome is SheetOutcome.Error) stringResource(R.string.common_close) else stringResource(
+                text = dismissText ?: if (outcome is SheetOutcome.Error) stringResource(R.string.common_close) else stringResource(
                     R.string.common_done
                 ),
                 onClick = onDismiss,

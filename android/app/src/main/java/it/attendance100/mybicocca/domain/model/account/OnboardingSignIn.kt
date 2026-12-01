@@ -1,7 +1,7 @@
 package it.attendance100.mybicocca.domain.model.account
 
 /**
- * Verified ESSE3 sign-in snapshot held in memory until E-Learning completes and the full account
+ * Verified Esse3 sign-in snapshot held in memory until E-Learning completes and the full account
  * is committed. Sensitive fields are redacted from [toString].
  */
 class VerifiedEsse3Session(
@@ -62,7 +62,7 @@ class VerifiedElearningSession(
         "VerifiedElearningSession(lmsUserId=${learning.lmsUserId}, lmsUsername=${learning.lmsUsername})"
 }
 
-/** Outcome of verifying ESSE3 credentials before committing an account. */
+/** Outcome of verifying Esse3 credentials before committing an account. */
 sealed interface Esse3VerificationResult {
     data class Success(val session: VerifiedEsse3Session) : Esse3VerificationResult
     data class Failure(val reason: SignInFailure) : Esse3VerificationResult

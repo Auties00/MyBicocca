@@ -41,6 +41,8 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 sealed interface OnboardingError {
+    /** An Esse3 failure the user can't fix by retyping; wrong credentials stay inline. */
+    data class Esse3Failed(val reason: SignInFailure) : OnboardingError
     data class ElearningFailed(val reason: SignInFailure) : OnboardingError
     data object ElearningBrowserUnavailable : OnboardingError
     data class AffluencesSendFailed(val cause: Throwable) : OnboardingError
@@ -52,9 +54,7 @@ sealed interface OnboardingError {
 
 sealed interface OnboardingEvent {
     data class OpenCustomTab(val url: String) : OnboardingEvent
-    data object Esse3SignedIn : OnboardingEvent
     data class Completed(val account: Account, val requiresCareerPick: Boolean) : OnboardingEvent
-    data class ShowError(val error: OnboardingError) : OnboardingEvent
 }
 
 @HiltViewModel
@@ -189,10 +189,12 @@ class OnboardingViewModel @Inject constructor(
                     if (identityChanged) {
                         clearDownstreamSessions()
                     }
+                    // The step advances from finishEsse3SignIn, once the sheet has offered to save
+                    // the credentials the fields still hold.
                     _uiState.update { current ->
-                        val updated = current.copy(
+                        current.copy(
                             esse3State = ServiceConnectionState.Connected,
-                            esse3Password = "",
+                            esse3AwaitingSave = true,
                             esse3Error = null,
                             esse3CredentialsRejected = false,
                             elearningState = if (identityChanged) ServiceConnectionState.Idle else current.elearningState,
@@ -200,21 +202,52 @@ class OnboardingViewModel @Inject constructor(
                             affluencesPhase = if (identityChanged) LibraryLoginPhase.EnterEmail else current.affluencesPhase,
                             affluencesFeedback = if (identityChanged) null else current.affluencesFeedback,
                         )
-                        if (updated.currentStep == OnboardingStep.Esse3) advanceStep(updated) else updated
                     }
-                    _events.send(OnboardingEvent.Esse3SignedIn)
                 }
 
                 is Esse3VerificationResult.Failure -> {
+                    val rejected = result.reason is SignInFailure.BadCredentials
                     _uiState.update {
                         it.copy(
                             esse3State = ServiceConnectionState.Idle,
-                            esse3Error = result.reason,
-                            esse3CredentialsRejected = result.reason is SignInFailure.BadCredentials,
+                            esse3Error = if (rejected) result.reason else null,
+                            esse3CredentialsRejected = rejected,
+                            error = if (rejected) it.error else OnboardingError.Esse3Failed(result.reason),
                         )
                     }
                 }
             }
+        }
+    }
+
+    /** Clears the password and leaves the Esse3 step once the save-password prompt is over. */
+    fun finishEsse3SignIn() {
+        _uiState.update { current ->
+            if (!current.esse3AwaitingSave) return@update current
+            val updated = current.copy(esse3AwaitingSave = false, esse3Password = "")
+            if (updated.currentStep == OnboardingStep.Esse3) advanceStep(updated) else updated
+        }
+    }
+
+    fun dismissError() {
+        _uiState.update { it.copy(error = null) }
+    }
+
+    /** Repeats whatever failed; errors that need new input just return to their form. */
+    fun retryError() {
+        val error = _uiState.value.error ?: return
+        dismissError()
+        when (error) {
+            is OnboardingError.Esse3Failed -> connectEsse3()
+            is OnboardingError.ElearningFailed -> launchElearningBrowserLogin()
+            is OnboardingError.AffluencesSendFailed -> sendAffluencesVerification()
+            is OnboardingError.AffluencesVerifyFailed,
+            OnboardingError.AffluencesLinkNotOpened,
+            -> verifyAffluencesLink()
+            is OnboardingError.CommitFailed -> finishOnboarding()
+            OnboardingError.ElearningBrowserUnavailable,
+            is OnboardingError.MensaLoginFailed,
+            -> Unit
         }
     }
 
@@ -228,7 +261,7 @@ class OnboardingViewModel @Inject constructor(
 
     fun onElearningBrowserUnavailable() {
         _uiState.update { it.copy(elearningState = ServiceConnectionState.Idle) }
-        _events.trySend(OnboardingEvent.ShowError(OnboardingError.ElearningBrowserUnavailable))
+        _uiState.update { it.copy(error = OnboardingError.ElearningBrowserUnavailable) }
     }
 
     private fun verifyElearningCallback(login: ElearningLogin) {
@@ -251,7 +284,7 @@ class OnboardingViewModel @Inject constructor(
 
                 is ElearningVerificationResult.Failure -> {
                     _uiState.update { it.copy(elearningState = ServiceConnectionState.Idle) }
-                    _events.send(OnboardingEvent.ShowError(OnboardingError.ElearningFailed(result.reason)))
+                    _uiState.update { it.copy(error = OnboardingError.ElearningFailed(result.reason)) }
                 }
             }
         }
@@ -330,7 +363,7 @@ class OnboardingViewModel @Inject constructor(
                         },
                     )
                 }
-                _events.send(OnboardingEvent.ShowError(OnboardingError.AffluencesSendFailed(e)))
+                _uiState.update { it.copy(error = OnboardingError.AffluencesSendFailed(e)) }
             }
         }
     }
@@ -369,7 +402,7 @@ class OnboardingViewModel @Inject constructor(
                         )
                     }
                     if (!onModalStep) {
-                        _events.send(OnboardingEvent.ShowError(OnboardingError.AffluencesLinkNotOpened))
+                        _uiState.update { it.copy(error = OnboardingError.AffluencesLinkNotOpened) }
                     }
                 }
             } catch (e: CancellationException) {
@@ -381,7 +414,7 @@ class OnboardingViewModel @Inject constructor(
                         affluencesPhase = LibraryLoginPhase.AwaitingClick,
                     )
                 }
-                _events.send(OnboardingEvent.ShowError(OnboardingError.AffluencesVerifyFailed(e)))
+                _uiState.update { it.copy(error = OnboardingError.AffluencesVerifyFailed(e)) }
             }
         }
     }
@@ -486,7 +519,7 @@ class OnboardingViewModel @Inject constructor(
                 throw e
             } catch (e: Throwable) {
                 _uiState.update { it.copy(mensaState = ServiceConnectionState.Idle) }
-                _events.send(OnboardingEvent.ShowError(OnboardingError.MensaLoginFailed(e)))
+                _uiState.update { it.copy(error = OnboardingError.MensaLoginFailed(e)) }
             }
         }
     }
@@ -577,14 +610,14 @@ class OnboardingViewModel @Inject constructor(
 
                     is SignInResult.Failure -> {
                         _uiState.update { it.copy(committing = false) }
-                        _events.send(OnboardingEvent.ShowError(OnboardingError.CommitFailed(result.reason)))
+                        _uiState.update { it.copy(error = OnboardingError.CommitFailed(result.reason)) }
                     }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {
                 _uiState.update { it.copy(committing = false) }
-                _events.send(OnboardingEvent.ShowError(OnboardingError.CommitFailed(SignInFailure.Unknown)))
+                _uiState.update { it.copy(error = OnboardingError.CommitFailed(SignInFailure.Unknown)) }
             }
         }
     }

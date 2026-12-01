@@ -210,10 +210,16 @@ class OnboardingViewModelTest {
 
         vm.connectEsse3()
         advanceUntilIdle()
+        // Holds on Esse3 with the password intact until the save-password prompt is over.
         assertThat(vm.uiState.value.esse3State).isEqualTo(ServiceConnectionState.Connected)
+        assertThat(vm.uiState.value.esse3AwaitingSave).isTrue()
+        assertThat(vm.uiState.value.esse3Password).isEqualTo("secret")
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Esse3)
+
+        vm.finishEsse3SignIn()
+        assertThat(vm.uiState.value.esse3AwaitingSave).isFalse()
         assertThat(vm.uiState.value.esse3Password).isEmpty()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Elearning)
-        assertThat(vm.events.first()).isEqualTo(OnboardingEvent.Esse3SignedIn)
 
         vm.launchElearningBrowserLogin()
         val tabEvent = vm.events.first()
@@ -241,7 +247,7 @@ class OnboardingViewModelTest {
         vm.setEsse3Password("secret")
         vm.connectEsse3()
         advanceUntilIdle()
-        assertThat(vm.events.first()).isEqualTo(OnboardingEvent.Esse3SignedIn)
+        vm.finishEsse3SignIn()
 
         vm.launchElearningBrowserLogin()
         vm.events.first() // OpenCustomTab
@@ -251,9 +257,7 @@ class OnboardingViewModelTest {
 
         assertThat(vm.uiState.value.elearningState).isEqualTo(ServiceConnectionState.Idle)
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Elearning)
-        assertThat(vm.events.first()).isEqualTo(
-            OnboardingEvent.ShowError(OnboardingError.ElearningFailed(SignInFailure.NoConnection)),
-        )
+        assertThat(vm.uiState.value.error).isEqualTo(OnboardingError.ElearningFailed(SignInFailure.NoConnection))
     }
 
     @Test
@@ -269,7 +273,7 @@ class OnboardingViewModelTest {
         vm.setEsse3Password("secret")
         vm.connectEsse3()
         advanceUntilIdle()
-        vm.events.first()
+        vm.finishEsse3SignIn()
 
         callback.deliverCallbackUri("mybicocca://token=${encodedMoodleToken()}")
         advanceUntilIdle()
@@ -332,7 +336,7 @@ class OnboardingViewModelTest {
         vm.setEsse3Password("secret")
         vm.connectEsse3()
         advanceUntilIdle()
-        vm.events.first()
+        vm.finishEsse3SignIn()
 
         callback.deliverCallbackUri("mybicocca://token=${encodedMoodleToken()}")
         advanceUntilIdle()
@@ -343,9 +347,8 @@ class OnboardingViewModelTest {
         advanceUntilIdle()
         assertThat(vm.uiState.value.mensaState).isEqualTo(ServiceConnectionState.Idle)
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Mensa)
-        assertThat(vm.events.first()).isEqualTo(
-            OnboardingEvent.ShowError(OnboardingError.MensaLoginFailed(badCreds)),
-        )
+        assertThat(vm.uiState.value.error).isEqualTo(OnboardingError.MensaLoginFailed(badCreds))
+        vm.dismissError()
 
         vm.connectMensa("m.rossi", "goodpass")
         advanceUntilIdle()
@@ -367,7 +370,7 @@ class OnboardingViewModelTest {
         vm.setEsse3Password("secret")
         vm.connectEsse3()
         advanceUntilIdle()
-        vm.events.first() // Esse3SignedIn
+        vm.finishEsse3SignIn()
 
         callback.deliverCallbackUri("mybicocca://token=${encodedMoodleToken()}")
         advanceUntilIdle()
@@ -423,7 +426,7 @@ class OnboardingViewModelTest {
         vm.setEsse3Password("secret")
         vm.connectEsse3()
         advanceUntilIdle()
-        vm.events.first()
+        vm.finishEsse3SignIn()
 
         callback.deliverCallbackUri("mybicocca://token=${encodedMoodleToken()}")
         advanceUntilIdle()
@@ -455,8 +458,32 @@ class OnboardingViewModelTest {
 
         assertThat(vm.uiState.value.affluencesState).isEqualTo(ServiceConnectionState.Idle)
         assertThat(vm.uiState.value.affluencesPhase).isEqualTo(LibraryLoginPhase.EnterEmail)
-        assertThat(vm.events.first()).isEqualTo(
-            OnboardingEvent.ShowError(OnboardingError.AffluencesSendFailed(ioError)),
+        assertThat(vm.uiState.value.error).isEqualTo(OnboardingError.AffluencesSendFailed(ioError))
+    }
+
+    @Test
+    fun `esse3 outage shows the error screen and retry repeats the sign-in`() = runTest(dispatcher) {
+        coEvery { verifyEsse3SignIn("m.rossi@campus.unimib.it", "secret") } returnsMany listOf(
+            Esse3VerificationResult.Failure(SignInFailure.NoConnection),
+            Esse3VerificationResult.Success(verifiedEsse3),
         )
+
+        val (vm, _) = createViewModel()
+        runCurrent()
+        vm.nextStep()
+        vm.setEmail("m.rossi")
+        vm.setEsse3Password("secret")
+        vm.connectEsse3()
+        advanceUntilIdle()
+
+        // Only wrong credentials stay inline under the fields.
+        assertThat(vm.uiState.value.esse3Error).isNull()
+        assertThat(vm.uiState.value.esse3CredentialsRejected).isFalse()
+        assertThat(vm.uiState.value.error).isEqualTo(OnboardingError.Esse3Failed(SignInFailure.NoConnection))
+
+        vm.retryError()
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.error).isNull()
+        assertThat(vm.uiState.value.esse3State).isEqualTo(ServiceConnectionState.Connected)
     }
 }

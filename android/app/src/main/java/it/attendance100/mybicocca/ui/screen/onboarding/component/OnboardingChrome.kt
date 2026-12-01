@@ -68,11 +68,11 @@ import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 
-private val ActionBarHeight = 56.dp
-private val ActionPillRadius = 28.dp
-private val ActionConnectedRadius = 8.dp
+internal val ActionBarHeight = 56.dp
+internal val ActionPillRadius = 28.dp
+internal val ActionConnectedRadius = 8.dp
 
-// Always occupies fixed height across all steps so Welcome -> ESSE3 transitions never resize.
+// Always occupies fixed height across all steps so Welcome -> Esse3 transitions never resize.
 @Composable
 internal fun OnboardingTopBar(
     visible: Boolean,

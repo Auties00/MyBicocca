@@ -11,17 +11,17 @@
     <string name="onboarding_welcome_body">Timetable, transcript, e-learning, libraries and canteens brought together in one fast, tailored experience.</string>
     <string name="onboarding_welcome_cta">Get started</string>
 
-    <!-- ESSE3 -->
-    <string name="onboarding_esse3_title">Connect ESSE3</string>
+    <!-- Esse3 -->
+    <string name="onboarding_esse3_title">Connect Esse3</string>
     <string name="onboarding_esse3_body">Track your GPA, credits, exam sessions, tuition fees and study plan with live updates.</string>
-    <string name="onboarding_esse3_open_cta">Sign in to ESSE3</string>
-    <string name="onboarding_esse3_modal_title">Sign in to ESSE3</string>
+    <string name="onboarding_esse3_open_cta">Sign in to Esse3</string>
+    <string name="onboarding_esse3_modal_title">Sign in to Esse3</string>
     <string name="onboarding_esse3_modal_subtitle">Enter your university account credentials.</string>
     <string name="onboarding_esse3_email_label">University email</string>
     <string name="onboarding_esse3_email_placeholder">n.surname</string>
     <string name="onboarding_esse3_email_error">Enter a valid username or email address.</string>
-    <string name="onboarding_esse3_password_label">ESSE3 password</string>
-    <string name="onboarding_esse3_cta">Connect ESSE3</string>
+    <string name="onboarding_esse3_password_label">Esse3 password</string>
+    <string name="onboarding_esse3_cta">Connect Esse3</string>
 
     <!-- E-Learning -->
     <string name="onboarding_elearning_title">Connect E-Learning</string>
@@ -29,6 +29,18 @@
     <string name="onboarding_elearning_cta">Sign in with UniMiB</string>
     <string name="onboarding_elearning_browser_error">Couldn\'t open a browser. Make sure a browser app is installed and try again.</string>
     <string name="onboarding_elearning_error_invalid">Invalid or expired E-Learning session. Please try signing in again.</string>
+    <!-- Error screens -->
+    <string name="onboarding_error_skip">Skip for now</string>
+    <string name="onboarding_error_check_again">Check again</string>
+    <string name="onboarding_error_esse3_title">Esse3 sign-in failed</string>
+    <string name="onboarding_error_esse3_unknown">Esse3 answered in an unexpected way. It may be under maintenance: try again in a few minutes.</string>
+    <string name="onboarding_error_elearning_title">E-Learning sign-in failed</string>
+    <string name="onboarding_error_elearning_unknown">E-Learning didn\'t confirm the sign-in. Try again; if it keeps failing, the service may be down.</string>
+    <string name="onboarding_error_browser_title">No browser available</string>
+    <string name="onboarding_error_link_not_opened_body">Open the link in the email from Affluences, then come back here and check again.</string>
+    <string name="onboarding_error_mensa_credentials_title">Wrong email or password</string>
+    <string name="onboarding_error_mensa_credentials_body">Fresh &amp; Natural didn\'t recognize these credentials. Check them and try again.</string>
+    <string name="onboarding_error_commit_title">Couldn\'t finish setup</string>
 
     <!-- Affluences (Libraries) -->
     <string name="onboarding_affluences_eyebrow">Libraries &amp; Study Rooms</string>
@@ -48,8 +60,11 @@
     <string name="onboarding_mensa_cta">Connect Fresh &amp; Natural</string>
 
     <!-- Account protection (progressive step) -->
-    <string name="onboarding_protection_lock_title">Protect your account?</string>
-    <string name="onboarding_protection_lock_body">Require biometric or device unlock whenever you open MyBicocca.</string>
+    <string name="onboarding_protection_lock_title">Lock MyBicocca?</string>
+    <string name="onboarding_protection_lock_body">Ask for your fingerprint or face whenever you open MyBicocca.</string>
+    <string name="onboarding_protection_lock_body_password">Your phone has no fingerprint or face unlock, so MyBicocca will ask for your university password whenever you open it.</string>
+    <string name="onboarding_protection_prompt_title">Turn on the app lock</string>
+    <string name="onboarding_protection_prompt_subtitle">Confirm with your fingerprint or face</string>
     <string name="onboarding_protection_lock_enable">Enable lock</string>
     <string name="onboarding_protection_lock_skip">Not now</string>
     <string name="onboarding_protection_timeout_title">When should it lock?</string>

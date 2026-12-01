@@ -52,6 +52,8 @@ data class OnboardingUiState(
     val protectionStageForward: Boolean = true,
     val esse3Password: String = "",
     val esse3State: ServiceConnectionState = ServiceConnectionState.Idle,
+    /** Verified, still on the Esse3 sheet while the password manager offers to save. */
+    val esse3AwaitingSave: Boolean = false,
     val elearningState: ServiceConnectionState = ServiceConnectionState.Idle,
     val affluencesState: ServiceConnectionState = ServiceConnectionState.Idle,
     val affluencesPhase: LibraryLoginPhase = LibraryLoginPhase.EnterEmail,
@@ -62,6 +64,7 @@ data class OnboardingUiState(
     val committing: Boolean = false,
     val completed: Boolean = false,
     val navigatingForward: Boolean = true,
+    val error: OnboardingError? = null,
 ) {
     val steps: List<OnboardingStep>
         get() = when (mode) {
@@ -104,6 +107,7 @@ data class OnboardingUiState(
 
     val hasInFlightWork: Boolean
         get() = esse3State == ServiceConnectionState.Loading ||
+            esse3AwaitingSave ||
             elearningState == ServiceConnectionState.Loading ||
             affluencesState == ServiceConnectionState.Loading ||
             mensaState == ServiceConnectionState.Loading ||

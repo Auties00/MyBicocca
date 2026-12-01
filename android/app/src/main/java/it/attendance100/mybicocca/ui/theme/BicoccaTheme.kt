@@ -1,9 +1,11 @@
 package it.attendance100.mybicocca.ui.theme
 
+import androidx.compose.foundation.text.LocalAutofillHighlightBrush
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.SolidColor
 import it.attendance100.mybicocca.domain.model.settings.AppTheme
 
 /**
@@ -21,10 +23,18 @@ fun BicoccaTheme(
 ) {
     // Provided here, not only by the activity, so everything drawn inside the theme reads the same flag.
     CompositionLocalProvider(LocalDarkTheme provides dark) {
+        val colorScheme = appTheme.colorScheme(dark)
         MaterialExpressiveTheme(
-            colorScheme = appTheme.colorScheme(dark),
+            colorScheme = colorScheme,
             motionScheme = MotionScheme.standard(),
-            content = content,
-        )
+        ) {
+            // Brand tint instead of the platform's yellow behind fields a password manager filled.
+            CompositionLocalProvider(
+                LocalAutofillHighlightBrush provides SolidColor(colorScheme.primary.copy(alpha = AUTOFILL_HIGHLIGHT_ALPHA)),
+                content = content,
+            )
+        }
     }
 }
+
+private const val AUTOFILL_HIGHLIGHT_ALPHA = 0.22f

@@ -38,7 +38,9 @@ import it.attendance100.mybicocca.domain.model.library.LibraryServiceType
 import it.attendance100.mybicocca.domain.model.library.LibraryWeekHours
 import it.attendance100.mybicocca.domain.model.library.LibraryZone
 import it.attendance100.mybicocca.domain.model.library.isBookableAt
+import it.attendance100.mybicocca.domain.repository.LibraryNoReservationsException
 import it.attendance100.mybicocca.domain.repository.LibraryNotLoggedInException
+import it.attendance100.mybicocca.domain.repository.LibraryServiceException
 import it.attendance100.mybicocca.domain.repository.LibraryRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -52,6 +54,9 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/** The not_found answer (HTTP 404) to a link request for an address that never booked. */
+private const val NO_RESERVATIONS_ERROR = "not_found"
 
 /**
  * Affluences-backed implementation of the library repository.
@@ -168,7 +173,12 @@ class LibraryRepositoryImpl @Inject constructor(
 
     override suspend fun requestEmailValidation(email: String): String {
         val apiKey = ensureApiKey()
-        val request = api.account.requestEmailValidation(AffluencesEmailTokenRequest(email), AffluencesDeviceAuth(apiKey))
+        val request = try {
+            api.account.requestEmailValidation(AffluencesEmailTokenRequest(email), AffluencesDeviceAuth(apiKey))
+        } catch (cause: AffluencesException) {
+            if (cause.errorCode == NO_RESERVATIONS_ERROR) throw LibraryNoReservationsException(email)
+            throw LibraryServiceException(cause.statusCode, cause)
+        }
         val uuid = request.requestUuid ?: error("Missing request_uuid from validation request")
         accountStore.setPendingValidation(
             LibraryPendingValidation(
@@ -190,7 +200,11 @@ class LibraryRepositoryImpl @Inject constructor(
         val token = try {
             api.account.pollEmailValidation(requestUuid, AffluencesDeviceAuth(apiKey)).authToken
         } catch (cause: Exception) {
-            if (cause.isNotValidatedYet()) return false else throw cause
+            when {
+                cause.isNotValidatedYet() -> return false
+                cause is AffluencesException -> throw LibraryServiceException(cause.statusCode, cause)
+                else -> throw cause
+            }
         }
         if (token.isNullOrBlank()) return false
         accountStore.setSession(email, token)
