@@ -46,12 +46,16 @@ import it.attendance100.mybicocca.domain.repository.LibraryNotLoggedInException
 import it.attendance100.mybicocca.domain.repository.LibraryPhoneRequiredException
 import it.attendance100.mybicocca.domain.repository.LibraryRepository
 import it.attendance100.mybicocca.domain.repository.LibraryServiceException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -62,6 +66,7 @@ import javax.inject.Singleton
 private const val RESERVATION_CONFIRMED_SUCCESS = "reservation_confirmed_send"
 private const val RESERVATION_PENDING_SUCCESS = "reservation_confirm_request_send"
 private const val DEFAULT_APP_VERSION = "202605190"
+private val CHECKIN_INTERVAL: Duration = Duration.ofDays(1)
 
 /**
  * Affluences-backed implementation of the library repository.
@@ -80,32 +85,42 @@ class LibraryRepositoryImpl @Inject constructor(
     private val reservationDao: LibraryReservationDao,
     private val accountStore: LibraryAccountStore,
     private val preferencesStore: LibraryPreferencesStore,
-    @ApplicationScope appScope: CoroutineScope,
+    @ApplicationScope private val appScope: CoroutineScope,
 ) : LibraryRepository {
 
     private val defaultAppVersion: String = api.appVersion.takeIf { it.isNotBlank() } ?: DEFAULT_APP_VERSION
     private val linkedEmail = MutableStateFlow<String?>(null)
+    private val checkInMutex = Mutex()
+    @Volatile
+    private var activeAppVersion: String = defaultAppVersion
+    @Volatile
+    private var lastCheckinAtCache: Instant? = null
 
     init {
         appScope.launch {
             linkedEmail.value = accountStore.email()
             syncAppVersion()
+            if (accountStore.apiKey() != null) {
+                runDailyCheckInIfDue()
+            }
         }
     }
 
     override suspend fun getLibraries(): List<Library> =
-        api.sites.getChildren(LIBRARY_ROOT_ID).map { it.toLibrary() }.filter { it.bookable }
+        withAppVersionRetry { api.sites.getChildren(LIBRARY_ROOT_ID) }
+            .map { it.toLibrary() }
+            .filter { it.bookable }
 
     override suspend fun getLibrary(libraryId: String): Library =
-        api.sites.getSite(libraryId).toLibrary(liveStatus = null)
+        withAppVersionRetry { api.sites.getSite(libraryId) }.toLibrary(liveStatus = null)
 
     override suspend fun getLibraryServices(libraryId: String): List<LibraryService> =
-        api.sites.getDetails(libraryId).services
+        withAppVersionRetry { api.sites.getDetails(libraryId) }.services
             .map { it.toService() }
             .filterNot { it.type == LibraryServiceType.Other && it.name.isBlank() }
 
     override suspend fun getLiveStatus(libraryId: String): LibraryLiveStatus =
-        api.sites.getLiveData(libraryId).toLiveStatus()
+        withAppVersionRetry { api.sites.getLiveData(libraryId) }.toLiveStatus()
 
     override suspend fun lastUsedLibraryId(): String? = preferencesStore.lastUsedLibraryId()
 
@@ -113,13 +128,13 @@ class LibraryRepositoryImpl @Inject constructor(
         preferencesStore.setLastUsedLibraryId(libraryId)
 
     override suspend fun getWeekHours(libraryId: String, weekOffset: Int): LibraryWeekHours =
-        api.sites.getWeekTimetable(libraryId, weekOffset).toWeekHours()
+        withAppVersionRetry { api.sites.getWeekTimetable(libraryId, weekOffset) }.toWeekHours()
 
     override suspend fun getZones(libraryId: String): List<LibraryZone> =
-        api.reservations.getReservationInfo(libraryId).types.map { it.toZone() }
+        withAppVersionRetry { api.reservations.getReservationInfo(libraryId) }.types.map { it.toZone() }
 
     override suspend fun getBookingConstraints(libraryId: String, zoneId: Int, date: LocalDate): LibraryBookingConstraints =
-        api.reservations.getResourceTypeFilters(libraryId, zoneId, date).toConstraints()
+        withAppVersionRetry { api.reservations.getResourceTypeFilters(libraryId, zoneId, date) }.toConstraints()
 
     override suspend fun getAvailableSeats(
         libraryId: String,
@@ -128,17 +143,19 @@ class LibraryRepositoryImpl @Inject constructor(
         durationMinutes: Int,
         startTime: LocalTime?,
     ): List<LibrarySeat> =
-        api.reservations.getAvailableResources(
-            siteIdentifier = libraryId,
-            date = date,
-            resourceTypeId = zoneId,
-            durationMinutes = durationMinutes,
-        )
+        withAppVersionRetry {
+            api.reservations.getAvailableResources(
+                siteIdentifier = libraryId,
+                date = date,
+                resourceTypeId = zoneId,
+                durationMinutes = durationMinutes,
+            )
+        }
             .map { it.toSeat() }
             .filter { seat -> if (startTime != null) seat.isBookableAt(startTime) else seat.slots.isNotEmpty() }
 
     override suspend fun getAgreements(libraryId: String): List<LibraryAgreement> =
-        api.reservations.getAgreements(libraryId).map { it.toAgreement() }
+        withAppVersionRetry { api.reservations.getAgreements(libraryId) }.map { it.toAgreement() }
 
     /**
      * Creates a reservation authenticated when a session exists, or anonymously otherwise so
@@ -156,24 +173,25 @@ class LibraryRepositoryImpl @Inject constructor(
         note: String?,
         phone: String?,
     ): LibraryBookingOutcome {
-        syncAppVersion()
         val auth = accountAuth()
         val endTime = LocalDateTime.of(date, startTime).plusMinutes(durationMinutes.toLong()).toLocalTime()
         val trimmedPhone = phone?.trim()?.takeIf { it.isNotEmpty() }
         val result = try {
-            api.reservations.createReservation(
-                resourceId = seat.resourceId,
-                body = AffluencesReservationRequest(
-                    email = email,
-                    date = date,
-                    startTime = startTime,
-                    endTime = endTime,
-                    personCount = 1,
-                    note = note,
-                    userPhone = trimmedPhone,
-                ),
-                auth = auth,
-            )
+            withAppVersionRetry {
+                api.reservations.createReservation(
+                    resourceId = seat.resourceId,
+                    body = AffluencesReservationRequest(
+                        email = email,
+                        date = date,
+                        startTime = startTime,
+                        endTime = endTime,
+                        personCount = 1,
+                        note = note,
+                        userPhone = trimmedPhone,
+                    ),
+                    auth = auth,
+                )
+            }
         } catch (cause: AffluencesException) {
             when {
                 cause.errorCode == AffluencesException.PHONE_REQUIRED -> throw LibraryPhoneRequiredException()
@@ -234,7 +252,9 @@ class LibraryRepositoryImpl @Inject constructor(
     override suspend fun requestEmailValidation(email: String): String {
         val apiKey = ensureApiKey()
         val request = try {
-            api.account.requestEmailValidation(AffluencesEmailTokenRequest(email), AffluencesDeviceAuth(apiKey))
+            withAppVersionRetry {
+                api.account.requestEmailValidation(AffluencesEmailTokenRequest(email), AffluencesDeviceAuth(apiKey))
+            }
         } catch (cause: AffluencesException) {
             if (cause.errorCode == AffluencesException.NOT_FOUND) throw LibraryNoReservationsException(email)
             throw LibraryServiceException(cause.statusCode, cause)
@@ -258,7 +278,9 @@ class LibraryRepositoryImpl @Inject constructor(
     override suspend fun confirmEmailValidation(email: String, requestUuid: String): Boolean {
         val apiKey = ensureApiKey()
         val token = try {
-            api.account.pollEmailValidation(requestUuid, AffluencesDeviceAuth(apiKey)).authToken
+            withAppVersionRetry {
+                api.account.pollEmailValidation(requestUuid, AffluencesDeviceAuth(apiKey))
+            }.authToken
         } catch (cause: Exception) {
             when {
                 cause.isNotValidatedYet() -> return false
@@ -304,7 +326,7 @@ class LibraryRepositoryImpl @Inject constructor(
     override suspend fun refreshReservations() {
         val auth = accountAuth() ?: throw LibraryNotLoggedInException()
         val list = try {
-            api.account.getMyReservations(auth)
+            withAppVersionRetry { api.account.getMyReservations(auth) }
         } catch (cause: Exception) {
             if (cause.isSessionExpired()) {
                 logout()
@@ -327,7 +349,7 @@ class LibraryRepositoryImpl @Inject constructor(
      */
     override suspend fun cancelReservation(reservation: LibraryReservation) {
         val token = reservation.cancellationToken ?: return
-        runCatching { api.reservations.cancelReservation(token) }
+        runCatching { withAppVersionRetry { api.reservations.cancelReservation(token) } }
             .onFailure { if (!it.isReservationGone()) throw it }
         runCatching { refreshReservations() }
     }
@@ -339,7 +361,9 @@ class LibraryRepositoryImpl @Inject constructor(
     override suspend fun verifyPresence(code: String): Boolean {
         val email = accountStore.email() ?: throw LibraryNotLoggedInException()
         return try {
-            api.reservations.validateReservation(AffluencesValidateReservationRequest(validationCode = code, email = email))
+            withAppVersionRetry {
+                api.reservations.validateReservation(AffluencesValidateReservationRequest(validationCode = code, email = email))
+            }
             runCatching { refreshReservations() }
             true
         } catch (cause: Exception) {
@@ -352,7 +376,7 @@ class LibraryRepositoryImpl @Inject constructor(
      * reservation already gone server-side counts as cancelled.
      */
     override suspend fun cancelByToken(token: String) {
-        runCatching { api.reservations.cancelReservation(token) }
+        runCatching { withAppVersionRetry { api.reservations.cancelReservation(token) } }
             .onFailure { if (!it.isReservationGone()) throw it }
         runCatching { refreshReservations() }
     }
@@ -360,33 +384,133 @@ class LibraryRepositoryImpl @Inject constructor(
     /** Returns the stored device api key, registering the device via check-in once to mint it. */
     private suspend fun ensureApiKey(): String {
         syncAppVersion()
-        return accountStore.apiKey() ?: run {
-            val checkin = performCheckIn(accountStore.deviceId())
-            val key = checkin.apiKey ?: error("Check-in did not return an api key")
-            accountStore.setApiKey(key)
-            key
+        accountStore.apiKey()?.let { return it }
+        return checkInMutex.withLock {
+            accountStore.apiKey() ?: run {
+                val checkin = performCheckIn(accountStore.deviceId())
+                val key = checkin.apiKey ?: error("Check-in did not return an api key")
+                accountStore.setApiKey(key)
+                key
+            }
         }
     }
 
     /**
-     * Calls check-in with the active `x-app-version` code, retries once with the code derived from
-     * the last seen `latestBuild` on `error_invalid_version`, and rolls the stored code forward
-     * when Affluences flags the current code as outdated or expired.
+     * Runs an Affluences call with the active `x-app-version` header. If Affluences rejects the
+     * version code with `error_invalid_version`, runs a fallback check-in once (without replacing
+     * the stored API key) and repeats [block]. After a successful call, triggers a non-blocking
+     * daily check-in when due so the code rolls forward before expiring.
      */
-    internal suspend fun performCheckIn(deviceId: String): AffluencesCheckin {
+    private suspend fun <T> withAppVersionRetry(block: suspend () -> T): T {
+        val attemptedVersion = syncAppVersion()
+        val result = try {
+            block()
+        } catch (cause: AffluencesException) {
+            if (cause.errorCode != AffluencesException.INVALID_VERSION) throw cause
+            if (!recoverFromInvalidVersion(attemptedVersion)) throw cause
+            block()
+        }
+        scheduleDailyCheckInIfDue()
+        return result
+    }
+
+    /**
+     * Recovers from `error_invalid_version` by checking in once with a fallback code (derived
+     * from `lastSeenLatestBuild`, or the built-in default if different). Keeps any stored API key
+     * untouched because the linked session is bound to it as `user-identifier`.
+     */
+    private suspend fun recoverFromInvalidVersion(rejectedVersion: String): Boolean =
+        checkInMutex.withLock {
+            if (activeAppVersion != rejectedVersion) {
+                api.appVersion = activeAppVersion
+                return@withLock true
+            }
+            val fallback = versionCodeFromLatestBuild(accountStore.lastSeenLatestBuild())
+                ?.takeIf { it != rejectedVersion }
+                ?: defaultAppVersion.takeIf { it != rejectedVersion }
+                ?: return@withLock false
+            try {
+                performCheckIn(
+                    deviceId = accountStore.deviceId(),
+                    initialVersionOverride = fallback,
+                )
+            } catch (cause: CancellationException) {
+                throw cause
+            } catch (_: Exception) {
+                return@withLock false
+            }
+            activeAppVersion != rejectedVersion
+        }
+
+    /** Schedules a non-blocking background check-in at most once per 24 hours. */
+    private fun scheduleDailyCheckInIfDue() {
+        val cached = lastCheckinAtCache
+        if (cached != null && Instant.now(AppClock.clock).isBefore(cached.plus(CHECKIN_INTERVAL))) {
+            return
+        }
+        appScope.launch {
+            runDailyCheckInIfDue()
+        }
+    }
+
+    /**
+     * Performs a version-only check-in if at least 24 hours have passed since the last check-in.
+     * Preserves the stored API key so existing `myreservations` sessions remain valid.
+     */
+    private suspend fun runDailyCheckInIfDue() {
+        if (!checkInMutex.tryLock()) return
+        try {
+            if (!isCheckInDue()) return
+            performCheckIn(accountStore.deviceId())
+        } catch (cause: CancellationException) {
+            throw cause
+        } catch (_: Exception) {
+            // Background check-in is best-effort; retry on the next session or entry point.
+        } finally {
+            checkInMutex.unlock()
+        }
+    }
+
+    private suspend fun isCheckInDue(): Boolean {
+        val now = Instant.now(AppClock.clock)
+        val cached = lastCheckinAtCache
+        if (cached != null && now.isBefore(cached.plus(CHECKIN_INTERVAL))) return false
+        val stored = accountStore.lastCheckinAt() ?: return true
+        if (now.isBefore(stored.plus(CHECKIN_INTERVAL))) {
+            lastCheckinAtCache = stored
+            return false
+        }
+        return true
+    }
+
+    /**
+     * Calls check-in with the active `x-app-version` code (or [initialVersionOverride] when
+     * recovering from a rejected code), retries once with the code derived from the last seen
+     * `latestBuild` on `error_invalid_version`, rolls the stored code forward when Affluences
+     * flags the current code as outdated or expired, and records the check-in timestamp. Does
+     * not overwrite a stored API key.
+     */
+    internal suspend fun performCheckIn(
+        deviceId: String,
+        initialVersionOverride: String? = null,
+    ): AffluencesCheckin {
         val storedVersion = accountStore.appVersion()?.takeIf { it.isNotBlank() }
-        var usedVersion = storedVersion ?: defaultAppVersion
+        var usedVersion = initialVersionOverride ?: storedVersion ?: defaultAppVersion
+        activeAppVersion = usedVersion
         api.appVersion = usedVersion
 
         val request = AffluencesCheckinRequest(deviceId = deviceId, deviceLang = "it")
         val checkin = try {
             api.account.checkIn(request)
         } catch (cause: AffluencesException) {
-            if (cause.errorCode != AffluencesException.INVALID_VERSION) throw cause
+            if (initialVersionOverride != null || cause.errorCode != AffluencesException.INVALID_VERSION) {
+                throw cause
+            }
             val fallback = versionCodeFromLatestBuild(accountStore.lastSeenLatestBuild())
                 ?.takeIf { it != usedVersion }
                 ?: throw cause
             usedVersion = fallback
+            activeAppVersion = usedVersion
             api.appVersion = usedVersion
             api.account.checkIn(request)
         }
@@ -405,13 +529,19 @@ class LibraryRepositoryImpl @Inject constructor(
         if (versionToPersist != storedVersion) {
             accountStore.setAppVersion(versionToPersist)
         }
+        activeAppVersion = versionToPersist
         api.appVersion = versionToPersist
+        val now = Instant.now(AppClock.clock)
+        lastCheckinAtCache = now
+        accountStore.setLastCheckinAt(now)
         return checkin
     }
 
-    private suspend fun syncAppVersion() {
+    private suspend fun syncAppVersion(): String {
         val active = accountStore.appVersion()?.takeIf { it.isNotBlank() } ?: defaultAppVersion
+        activeAppVersion = active
         api.appVersion = active
+        return active
     }
 
     /** The account credentials, once the e-mail validation has stored a session token. */

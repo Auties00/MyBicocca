@@ -88,6 +88,10 @@ class LibraryRepositoryImplTest {
     fun setUp() {
         AppClock.clock = Clock.fixed(Instant.parse("2026-06-15T10:00:00Z"), ZoneOffset.UTC)
         coEvery { accountStore.email() } returns null
+        // No key yet and a check-in just now, so the daily check-in stays out of tests that don't
+        // stub these themselves (the relaxed store would answer "" and run it before their stubs).
+        coEvery { accountStore.apiKey() } returns null
+        coEvery { accountStore.lastCheckinAt() } returns Instant.parse("2026-06-15T10:00:00Z")
         repository = LibraryRepositoryImpl(api, reservationDao, accountStore, preferencesStore, appScope)
     }
 
@@ -363,6 +367,176 @@ class LibraryRepositoryImplTest {
         }
 
         coVerify(exactly = 1) { api.account.checkIn(AffluencesCheckinRequest("dev-1", "it")) }
+    }
+
+    @Test
+    fun `daily re-check-in on init rolls outdated version forward without replacing stored api key`() = runTest {
+        coEvery { accountStore.apiKey() } returns "stored-key"
+        coEvery { accountStore.deviceId() } returns "dev-1"
+        coEvery { accountStore.appVersion() } returns "202512010"
+        coEvery { accountStore.lastCheckinAt() } returns Instant.parse("2026-06-14T09:00:00Z")
+        coEvery { api.account.checkIn(AffluencesCheckinRequest("dev-1", "it")) } returns AffluencesCheckin(
+            apiKey = "replacement-key-ignored",
+            latestVersion = "5.19.0",
+            latestBuild = "20251217",
+            buildExpired = false,
+            buildOutdated = true,
+        )
+
+        LibraryRepositoryImpl(api, reservationDao, accountStore, preferencesStore, appScope)
+
+        coVerify(exactly = 1) { api.account.checkIn(AffluencesCheckinRequest("dev-1", "it")) }
+        coVerify(exactly = 1) { accountStore.setLastSeenLatestBuild("20251217") }
+        coVerify(exactly = 1) { accountStore.setAppVersion("202512170") }
+        coVerify(exactly = 1) { accountStore.setLastCheckinAt(Instant.parse("2026-06-15T10:00:00Z")) }
+        verify { api.appVersion = "202512170" }
+        coVerify(exactly = 0) { accountStore.setApiKey(any()) }
+    }
+
+    @Test
+    fun `daily re-check-in runs at most once per day and triggers after 24 hours`() = runTest {
+        coEvery { accountStore.apiKey() } returns "stored-key"
+        coEvery { accountStore.deviceId() } returns "dev-1"
+        coEvery { accountStore.appVersion() } returns "202512010"
+        coEvery { accountStore.lastCheckinAt() } returns Instant.parse("2026-06-15T00:00:00Z")
+        coEvery { api.sites.getChildren(any()) } returns emptyList()
+        coEvery { api.account.checkIn(AffluencesCheckinRequest("dev-1", "it")) } returns AffluencesCheckin(
+            apiKey = "replacement-key-ignored",
+            latestVersion = "5.19.0",
+            latestBuild = "20251217",
+            buildOutdated = true,
+        )
+
+        val repo = LibraryRepositoryImpl(api, reservationDao, accountStore, preferencesStore, appScope)
+        repo.getLibraries()
+        coVerify(exactly = 0) { api.account.checkIn(any()) }
+
+        AppClock.clock = Clock.fixed(Instant.parse("2026-06-16T00:00:00Z"), ZoneOffset.UTC)
+        repo.getLibraries()
+        coVerify(exactly = 1) { api.account.checkIn(AffluencesCheckinRequest("dev-1", "it")) }
+        coVerify(exactly = 1) { accountStore.setAppVersion("202512170") }
+        coVerify(exactly = 0) { accountStore.setApiKey(any()) }
+
+        AppClock.clock = Clock.fixed(Instant.parse("2026-06-16T01:00:00Z"), ZoneOffset.UTC)
+        repo.getLibraries()
+        coVerify(exactly = 1) { api.account.checkIn(any()) }
+    }
+
+    @Test
+    fun `bookSeat recovers from error_invalid_version with one fallback check-in without replacing api key`() = runTest {
+        coEvery { accountStore.apiKey() } returns "stored-key"
+        coEvery { accountStore.authToken() } returns "auth"
+        coEvery { accountStore.deviceId() } returns "dev-1"
+        coEvery { accountStore.appVersion() } returns "202512010"
+        coEvery { accountStore.lastSeenLatestBuild() } returns "20251217"
+        coEvery { accountStore.lastCheckinAt() } returns Instant.parse("2026-06-15T09:00:00Z")
+        val versionsUsed = mutableListOf<String>()
+        every { api.appVersion = capture(versionsUsed) } just Runs
+        coEvery {
+            api.reservations.createReservation(10, any(), AffluencesAccountAuth("stored-key", "auth"))
+        } throws AffluencesException(400, AffluencesException.INVALID_VERSION, "Invalid app version") andThen
+            AffluencesReservationResult(
+                reservationId = 900,
+                userValidation = false,
+                success = "reservation_confirmed_send",
+                reservationToken = "CODE90",
+            )
+        coEvery { api.account.checkIn(AffluencesCheckinRequest("dev-1", "it")) } returns AffluencesCheckin(
+            apiKey = "replacement-key-ignored",
+            latestVersion = "5.19.0",
+            latestBuild = "20251217",
+            buildOutdated = false,
+        )
+        coEvery { api.account.getMyReservations(any()) } returns AffluencesMyReservations(results = emptyList())
+
+        val outcome = repository.bookSeat(
+            library = library(),
+            zone = zone(),
+            seat = seat(),
+            date = LocalDate.of(2026, 6, 16),
+            startTime = LocalTime.of(10, 0),
+            durationMinutes = 60,
+            email = "student@campus.unimib.it",
+            note = null,
+        )
+
+        assertThat(outcome).isEqualTo(
+            LibraryBookingOutcome.Confirmed(
+                reservationId = "900",
+                reservationToken = "CODE90",
+                cancellationToken = null,
+            ),
+        )
+        assertThat(versionsUsed).containsAtLeast("202512010", "202512170").inOrder()
+        // Verified on the sub-APIs: counting through api.account also counts every getter call.
+        val accountApi = api.account
+        val reservationsApi = api.reservations
+        coVerify(exactly = 2) { reservationsApi.createReservation(10, any(), AffluencesAccountAuth("stored-key", "auth")) }
+        coVerify(exactly = 1) { accountApi.checkIn(AffluencesCheckinRequest("dev-1", "it")) }
+        coVerify(exactly = 1) { accountStore.setAppVersion("202512170") }
+        coVerify(exactly = 0) { accountStore.setApiKey(any()) }
+    }
+
+    @Test
+    fun `refreshReservations recovers from error_invalid_version with one retry without replacing api key`() = runTest {
+        coEvery { accountStore.apiKey() } returns "stored-key"
+        coEvery { accountStore.authToken() } returns "auth"
+        coEvery { accountStore.deviceId() } returns "dev-1"
+        coEvery { accountStore.appVersion() } returns "202512010"
+        coEvery { accountStore.lastSeenLatestBuild() } returns "20251217"
+        coEvery { accountStore.lastCheckinAt() } returns Instant.parse("2026-06-15T09:00:00Z")
+        val upcoming = myReservation(1, AffluencesReservationState.Upcoming)
+        coEvery { api.account.getMyReservations(AffluencesAccountAuth("stored-key", "auth")) } throws
+            AffluencesException(400, AffluencesException.INVALID_VERSION, "Invalid app version") andThen
+            AffluencesMyReservations(results = listOf(upcoming))
+        coEvery { api.account.checkIn(AffluencesCheckinRequest("dev-1", "it")) } returns AffluencesCheckin(
+            apiKey = "replacement-key-ignored",
+            latestBuild = "20251217",
+            buildOutdated = false,
+        )
+        coEvery { reservationDao.syncWithServer(any(), any(), any()) } just Runs
+
+        repository.refreshReservations()
+
+        // Verified on the sub-APIs: counting through api.account also counts every getter call.
+        val accountApi = api.account
+        coVerify(exactly = 2) { accountApi.getMyReservations(AffluencesAccountAuth("stored-key", "auth")) }
+        coVerify(exactly = 1) { accountApi.checkIn(AffluencesCheckinRequest("dev-1", "it")) }
+        coVerify(exactly = 1) { accountStore.setAppVersion("202512170") }
+        coVerify(exactly = 0) { accountStore.setApiKey(any()) }
+        coVerify(exactly = 0) { accountStore.clearSession() }
+        coVerify(exactly = 1) { reservationDao.syncWithServer(any(), any(), any()) }
+    }
+
+    @Test
+    fun `confirmEmailValidation recovers from error_invalid_version with one retry without replacing api key`() = runTest {
+        coEvery { accountStore.apiKey() } returns "stored-key"
+        coEvery { accountStore.deviceId() } returns "dev-1"
+        coEvery { accountStore.appVersion() } returns "202512010"
+        coEvery { accountStore.lastSeenLatestBuild() } returns "20251217"
+        coEvery { accountStore.lastCheckinAt() } returns Instant.parse("2026-06-15T09:00:00Z")
+        coEvery { api.account.pollEmailValidation("req", AffluencesDeviceAuth("stored-key")) } throws
+            AffluencesException(400, AffluencesException.INVALID_VERSION, "Invalid app version") andThen
+            AffluencesEmailValidation(authToken = "auth")
+        coEvery { api.account.checkIn(AffluencesCheckinRequest("dev-1", "it")) } returns AffluencesCheckin(
+            apiKey = "replacement-key-ignored",
+            latestBuild = "20251217",
+            buildOutdated = false,
+        )
+        coEvery { accountStore.setSession("m@x.it", "auth") } just Runs
+        coEvery { accountStore.authToken() } returns "auth"
+        coEvery { api.account.getMyReservations(AffluencesAccountAuth("stored-key", "auth")) } returns
+            AffluencesMyReservations(results = emptyList())
+        coEvery { reservationDao.syncWithServer(any(), any(), any()) } just Runs
+
+        val confirmed = repository.confirmEmailValidation("m@x.it", "req")
+
+        assertThat(confirmed).isTrue()
+        // Verified on the sub-APIs: counting through api.account also counts every getter call.
+        val accountApi = api.account
+        coVerify(exactly = 2) { accountApi.pollEmailValidation("req", AffluencesDeviceAuth("stored-key")) }
+        coVerify(exactly = 1) { accountApi.checkIn(AffluencesCheckinRequest("dev-1", "it")) }
+        coVerify(exactly = 0) { accountStore.setApiKey(any()) }
     }
 
     @Test

@@ -297,16 +297,19 @@ private fun ConsentRow(
     val scheme = MaterialTheme.colorScheme
     val linkStyles = TextLinkStyles(SpanStyle(color = scheme.primary, fontWeight = FontWeight.SemiBold))
 
+    val label = agreement.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.library_terms)
+    val fullText = stringResource(R.string.library_accept, label)
     val statement = buildAnnotatedString {
-        append(stringResource(R.string.library_accept) + " ")
         val url = agreement.url
-        val label = agreement.name ?: stringResource(R.string.library_terms)
-        if (url != null) {
+        val linkStart = fullText.indexOf(label)
+        if (url != null && linkStart >= 0) {
+            append(fullText.substring(0, linkStart))
             withLink(LinkAnnotation.Clickable("agreement", linkStyles) {
                 CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, url.toUri())
             }) { append(label) }
+            append(fullText.substring(linkStart + label.length))
         } else {
-            append(label)
+            append(fullText)
         }
     }
 

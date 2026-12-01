@@ -59,15 +59,19 @@ class LibraryAccountStoreTest {
     }
 
     @Test
-    fun `appVersion and lastSeenLatestBuild round-trip cleanly`() = runTest {
+    fun `appVersion, lastSeenLatestBuild, and lastCheckinAt round-trip cleanly`() = runTest {
         assertThat(store.appVersion()).isNull()
         assertThat(store.lastSeenLatestBuild()).isNull()
+        assertThat(store.lastCheckinAt()).isNull()
 
+        val checkinTime = Instant.parse("2026-06-15T10:00:00Z")
         store.setAppVersion("202605190")
         store.setLastSeenLatestBuild("20251217")
+        store.setLastCheckinAt(checkinTime)
 
         assertThat(store.appVersion()).isEqualTo("202605190")
         assertThat(store.lastSeenLatestBuild()).isEqualTo("20251217")
+        assertThat(store.lastCheckinAt()).isEqualTo(checkinTime)
     }
 
     @Test

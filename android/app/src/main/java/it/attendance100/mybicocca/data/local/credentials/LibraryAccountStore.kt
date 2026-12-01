@@ -58,6 +58,17 @@ class LibraryAccountStore @Inject constructor(
         prefs.get().edit { putString(KEY_LATEST_BUILD, value) }
     }
 
+    /** Timestamp of the last successful check-in, used to throttle daily version checks. */
+    suspend fun lastCheckinAt(): Instant? = withContext(Dispatchers.IO) {
+        val store = prefs.get()
+        if (!store.contains(KEY_LAST_CHECKIN_AT)) null
+        else Instant.ofEpochMilli(store.getLong(KEY_LAST_CHECKIN_AT, 0L))
+    }
+
+    suspend fun setLastCheckinAt(value: Instant): Unit = withContext(Dispatchers.IO) {
+        prefs.get().edit { putLong(KEY_LAST_CHECKIN_AT, value.toEpochMilli()) }
+    }
+
     suspend fun authToken(): String? = withContext(Dispatchers.IO) { prefs.get().getString(KEY_AUTH_TOKEN, null) }
 
     suspend fun email(): String? = withContext(Dispatchers.IO) { prefs.get().getString(KEY_EMAIL, null) }
@@ -170,6 +181,7 @@ class LibraryAccountStore @Inject constructor(
         const val KEY_API_KEY = "affluences:api_key"
         const val KEY_APP_VERSION = "affluences:app_version"
         const val KEY_LATEST_BUILD = "affluences:latest_build"
+        const val KEY_LAST_CHECKIN_AT = "affluences:last_checkin_at"
         const val KEY_AUTH_TOKEN = "affluences:auth_token"
         const val KEY_EMAIL = "affluences:email"
         const val KEY_PENDING_VALIDATION = "affluences:pending_validation"

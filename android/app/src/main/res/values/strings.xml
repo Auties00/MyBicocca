@@ -749,8 +749,8 @@
     <string name="library_when">QUANDO</string>
     <string name="library_book_as">PRENOTI COME</string>
     <string name="library_power_outlet">presa elettrica</string>
-    <string name="library_accept">Accetto le</string>
-    <string name="library_terms">condizioni d\'uso</string>
+    <string name="library_accept">Ho letto e accetto: %1$s</string>
+    <string name="library_terms">Condizioni d\'uso</string>
     <string name="library_availability_loading_failed">Non è stato possibile caricare le disponibilità.</string>
     <string name="library_availability_loading">Caricamento disponibilità…</string>
     <string name="library_day">Giorno</string>

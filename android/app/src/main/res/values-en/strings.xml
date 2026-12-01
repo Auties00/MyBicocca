@@ -748,8 +748,8 @@
     <string name="library_when">WHEN</string>
     <string name="library_book_as">BOOKED AS</string>
     <string name="library_power_outlet">power outlet</string>
-    <string name="library_accept">I accept the</string>
-    <string name="library_terms">terms of use</string>
+    <string name="library_accept">I have read and accept: %1$s</string>
+    <string name="library_terms">Terms of use</string>
     <string name="library_availability_loading_failed">Unable to load availability.</string>
     <string name="library_availability_loading">Loading availability…</string>
     <string name="library_day">Day</string>
