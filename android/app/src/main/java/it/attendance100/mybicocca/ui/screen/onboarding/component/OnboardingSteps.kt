@@ -454,6 +454,7 @@ internal fun StepBottomActions(
         }
 
         OnboardingStep.AccountProtection,
+        OnboardingStep.Notifications,
         OnboardingStep.Complete,
         -> Unit
 

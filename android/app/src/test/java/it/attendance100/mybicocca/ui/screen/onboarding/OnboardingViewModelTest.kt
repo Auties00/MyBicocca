@@ -3,9 +3,12 @@ package it.attendance100.mybicocca.ui.screen.onboarding
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import it.attendance100.mybicocca.data.auth.ElearningAuthenticator
 import it.attendance100.mybicocca.data.auth.MoodleAuthCallback
+import it.attendance100.mybicocca.data.local.settings.NotificationSettingsStore
+import it.attendance100.mybicocca.data.notification.NotificationPermissions
 import it.attendance100.mybicocca.domain.model.account.AcademicIdentity
 import it.attendance100.mybicocca.domain.model.account.Account
 import it.attendance100.mybicocca.domain.model.account.AccountId
@@ -107,6 +110,8 @@ class OnboardingViewModelTest {
     private lateinit var setLockTimeoutMinutes: SetLockTimeoutUseCase
     private lateinit var setSecureScreenEnabled: SetSecureScreenUseCase
     private lateinit var unlockApp: UnlockAppUseCase
+    private lateinit var notificationPermissions: NotificationPermissions
+    private lateinit var notificationSettings: NotificationSettingsStore
 
     @Before
     fun setUp() {
@@ -124,6 +129,8 @@ class OnboardingViewModelTest {
         setLockTimeoutMinutes = mockk(relaxed = true)
         setSecureScreenEnabled = mockk(relaxed = true)
         unlockApp = mockk(relaxed = true)
+        notificationPermissions = mockk { every { needsPermissionRequest() } returns true }
+        notificationSettings = mockk(relaxed = true)
 
         coEvery { verifyEsse3SignIn("m.rossi@campus.unimib.it", "secret") } returns
             Esse3VerificationResult.Success(verifiedEsse3)
@@ -155,6 +162,8 @@ class OnboardingViewModelTest {
             setLockTimeoutMinutes = setLockTimeoutMinutes,
             setSecureScreenEnabled = setSecureScreenEnabled,
             unlockApp = unlockApp,
+            notificationPermissions = notificationPermissions,
+            notificationSettings = notificationSettings,
         )
         return vm to callback
     }
@@ -173,10 +182,33 @@ class OnboardingViewModelTest {
             OnboardingStep.Affluences,
             OnboardingStep.Mensa,
             OnboardingStep.AccountProtection,
+            OnboardingStep.Notifications,
             OnboardingStep.Complete,
         ).inOrder()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Welcome)
-        assertThat(vm.uiState.value.trackedStepTotal).isEqualTo(7)
+        assertThat(vm.uiState.value.trackedStepTotal).isEqualTo(8)
+    }
+
+    @Test
+    fun `notifications step is left out where the permission is not needed`() = runTest(dispatcher) {
+        every { notificationPermissions.needsPermissionRequest() } returns false
+        val (vm, _) = createViewModel()
+        assertThat(vm.uiState.value.steps).doesNotContain(OnboardingStep.Notifications)
+    }
+
+    @Test
+    fun `answering the notifications step records the ask and advances`() = runTest(dispatcher) {
+        val (vm, _) = createViewModel()
+        val state = vm.uiState.value
+        vm.configure(OnboardingMode.FirstLaunch)
+        repeat(state.steps.indexOf(OnboardingStep.Notifications)) { vm.nextStep() }
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Notifications)
+
+        vm.finishNotificationsStep()
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Complete)
+        coVerify(exactly = 1) { notificationSettings.setPermissionAsked() }
     }
 
     @Test
@@ -394,6 +426,8 @@ class OnboardingViewModelTest {
         vm.selectProtectionTimeout(1)
         vm.confirmProtectionTimeout()
         vm.completeProtection(secureScreen = true)
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Notifications)
+        vm.finishNotificationsStep()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Complete)
 
         // Calling configure with the same mode mid-flow must not reset progress.

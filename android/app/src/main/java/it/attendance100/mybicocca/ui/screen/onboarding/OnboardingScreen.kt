@@ -83,6 +83,7 @@ import it.attendance100.mybicocca.ui.screen.onboarding.component.Esse3StepCopy
 import it.attendance100.mybicocca.ui.screen.onboarding.component.MensaLoginModalSheet
 import it.attendance100.mybicocca.ui.screen.onboarding.component.MensaPreviewScene
 import it.attendance100.mybicocca.ui.screen.onboarding.component.MensaStepCopy
+import it.attendance100.mybicocca.ui.screen.onboarding.component.NotificationsStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingBottomActionDock
 import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingErrorHome
 import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingErrorModalSheet
@@ -234,6 +235,7 @@ internal class OnboardingCallbacks(
     val onSelectProtectionTimeout: (Int) -> Unit = {},
     val onConfirmProtectionTimeout: () -> Unit = {},
     val onCompleteProtection: (Boolean) -> Unit = {},
+    val onFinishNotifications: () -> Unit = {},
     val onFinish: () -> Unit = {},
 )
 
@@ -263,6 +265,7 @@ private fun OnboardingViewModel.toCallbacks(): OnboardingCallbacks = OnboardingC
     onSelectProtectionTimeout = ::selectProtectionTimeout,
     onConfirmProtectionTimeout = ::confirmProtectionTimeout,
     onCompleteProtection = ::completeProtection,
+    onFinishNotifications = ::finishNotificationsStep,
     onFinish = ::finishOnboarding,
 )
 
@@ -545,6 +548,11 @@ internal fun OnboardingContent(
                         onSelectTimeout = callbacks.onSelectProtectionTimeout,
                         onConfirmTimeout = callbacks.onConfirmProtectionTimeout,
                         onCompletePrivateScreen = callbacks.onCompleteProtection,
+                    )
+
+                    OnboardingStep.Notifications -> NotificationsStepPage(
+                        applySystemBarPadding = applySystemBarPadding,
+                        onDone = callbacks.onFinishNotifications,
                     )
 
                     OnboardingStep.Complete -> CompleteStepPage(

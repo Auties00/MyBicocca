@@ -17,6 +17,7 @@ enum class OnboardingStep {
     Affluences,
     Mensa,
     AccountProtection,
+    Notifications,
     Complete,
     OptionalServices,
 }
@@ -66,10 +67,13 @@ data class OnboardingUiState(
     val completed: Boolean = false,
     val navigatingForward: Boolean = true,
     val error: OnboardingError? = null,
+    /** Set once when the flow starts: the step is pointless where the permission is held or absent. */
+    val askNotifications: Boolean = true,
 ) {
     val steps: List<OnboardingStep>
         get() = when (mode) {
-            OnboardingMode.FirstLaunch -> FIRST_LAUNCH_STEPS
+            OnboardingMode.FirstLaunch ->
+                if (askNotifications) FIRST_LAUNCH_STEPS else FIRST_LAUNCH_STEPS - OnboardingStep.Notifications
             OnboardingMode.AddAccount -> ADD_ACCOUNT_STEPS
         }
 
@@ -125,6 +129,7 @@ data class OnboardingUiState(
             OnboardingStep.Affluences,
             OnboardingStep.Mensa,
             OnboardingStep.AccountProtection,
+            OnboardingStep.Notifications,
             OnboardingStep.Complete,
         )
 

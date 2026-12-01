@@ -6,6 +6,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import it.attendance100.mybicocca.data.auth.ElearningAuthenticator
 import it.attendance100.mybicocca.data.auth.ElearningLogin
 import it.attendance100.mybicocca.data.auth.MoodleAuthCallback
+import it.attendance100.mybicocca.data.local.settings.NotificationSettingsStore
+import it.attendance100.mybicocca.data.notification.NotificationPermissions
 import it.attendance100.mybicocca.domain.model.account.Account
 import it.attendance100.mybicocca.domain.model.account.ElearningVerificationResult
 import it.attendance100.mybicocca.domain.model.account.Esse3VerificationResult
@@ -72,9 +74,11 @@ class OnboardingViewModel @Inject constructor(
     private val setLockTimeoutMinutes: SetLockTimeoutUseCase,
     private val setSecureScreenEnabled: SetSecureScreenUseCase,
     private val unlockApp: UnlockAppUseCase,
+    private val notificationPermissions: NotificationPermissions,
+    private val notificationSettings: NotificationSettingsStore,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(OnboardingUiState())
+    private val _uiState = MutableStateFlow(freshState(OnboardingMode.FirstLaunch))
     val uiState: StateFlow<OnboardingUiState> = _uiState.asStateFlow()
 
     private val _events = Channel<OnboardingEvent>(Channel.BUFFERED)
@@ -107,7 +111,23 @@ class OnboardingViewModel @Inject constructor(
 
     fun reset(mode: OnboardingMode = _uiState.value.mode) {
         clearStagedState()
-        _uiState.value = OnboardingUiState(mode = mode)
+        _uiState.value = freshState(mode)
+    }
+
+    private fun freshState(mode: OnboardingMode) = OnboardingUiState(
+        mode = mode,
+        askNotifications = notificationPermissions.needsPermissionRequest(),
+    )
+
+    /**
+     * Records the notification answer, whichever it was, and moves on. Recording it also keeps the
+     * app's own permission dialog from asking again once the user is in.
+     */
+    fun finishNotificationsStep() {
+        viewModelScope.launch { notificationSettings.setPermissionAsked() }
+        _uiState.update { state ->
+            if (state.currentStep == OnboardingStep.Notifications) advanceStep(state) else state
+        }
     }
 
     fun setEmail(value: String) {
