@@ -16,11 +16,7 @@ export class AffluencesAccountApi {
       {
         method: "POST",
         path: "/apps/checkin",
-        headers: [
-          ["x-app-version", "202605190"],
-          ["x-device-type", "android"],
-          ["x-service-name", "mobile_app"],
-        ],
+        headers: [["x-device-type", "android"], ["x-service-name", "mobile_app"]],
         body: encodeAffluencesCheckinRequest(body),
         server: AffluencesServer.AppV4,
         envelope: ["data"],

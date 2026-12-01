@@ -16,11 +16,7 @@ public struct AffluencesAccountApi: Sendable {
             RestRequest(
                 method: .post,
                 path: "/apps/checkin",
-                headers: [
-                    ("x-app-version", "202605190"),
-                    ("x-device-type", "android"),
-                    ("x-service-name", "mobile_app")
-                ],
+                headers: [("x-device-type", "android"), ("x-service-name", "mobile_app")],
                 body: body,
                 server: AffluencesServer.appV4.rawValue,
                 envelope: ["data"]

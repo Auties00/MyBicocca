@@ -12,11 +12,17 @@ public final class AffluencesClient: Sendable {
     )
 
     public let configuration: RestConfiguration
+    /// Build code sent in the x-app-version header; checked against Affluences' allowlist during device check-in.
+    public let appVersion: String
     private let rest: RestClient
 
     /// - Parameter configuration: Where to send requests; set an `Authorization` header to call operations that need a logged-in user.
-    public init(configuration: RestConfiguration = AffluencesClient.defaultConfiguration) {
+    public init(
+        configuration: RestConfiguration = AffluencesClient.defaultConfiguration,
+        appVersion: String = "202605190"
+    ) {
         self.configuration = configuration
+        self.appVersion = appVersion
         rest = RestClient(configuration: configuration, policy: AffluencesClient.policy)
     }
 
@@ -53,6 +59,10 @@ public final class AffluencesClient: Sendable {
     }
 
     private func execute(_ request: RestRequest, readsJSON: Bool, allowEmpty: Bool = false, stores: Bool = true) async throws -> RestResponse? {
+        var request = request
+        request.headers += [
+            QueryItem(name: "x-app-version", value: appVersion)
+        ]
         do {
             return try await rest.execute(request, readsJSON: readsJSON, allowEmpty: allowEmpty, stores: stores)
         } catch let failure as ApiFailure {
@@ -62,7 +72,10 @@ public final class AffluencesClient: Sendable {
 }
 
 extension AffluencesApi {
-    public init(configuration: RestConfiguration = AffluencesClient.defaultConfiguration) {
-        self.init(client: AffluencesClient(configuration: configuration))
+    public init(
+        configuration: RestConfiguration = AffluencesClient.defaultConfiguration,
+        appVersion: String = "202605190"
+    ) {
+        self.init(client: AffluencesClient(configuration: configuration, appVersion: appVersion))
     }
 }
