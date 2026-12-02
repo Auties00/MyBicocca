@@ -34,6 +34,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.Lib
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.LibraryLoginPhase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -43,6 +44,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import javax.inject.Inject
 
 sealed interface OnboardingError {
@@ -56,6 +58,9 @@ sealed interface OnboardingError {
     data class MensaLoginFailed(val cause: Throwable) : OnboardingError
     data class CommitFailed(val reason: SignInFailure) : OnboardingError
 }
+
+/** How long the Library step waits for Affluences before offering the usual sign-in. */
+internal const val AFFLUENCES_CHECK_TIMEOUT_MS = 8_000L
 
 sealed interface OnboardingEvent {
     data class OpenCustomTab(val url: String) : OnboardingEvent
@@ -250,6 +255,8 @@ class OnboardingViewModel @Inject constructor(
                             affluencesEmailInput = if (identityChanged) "" else current.affluencesEmailInput,
                             affluencesEditingEmail = if (identityChanged) false else current.affluencesEditingEmail,
                             affluencesNoBookingsEmail = if (identityChanged) null else current.affluencesNoBookingsEmail,
+                            affluencesBookings = if (identityChanged) AffluencesBookings.Unchecked else current.affluencesBookings,
+                            affluencesCheckedEmail = if (identityChanged) "" else current.affluencesCheckedEmail,
                         )
                         when {
                             offerSave -> connected
@@ -406,6 +413,52 @@ class OnboardingViewModel @Inject constructor(
                         affluencesFeedback = null,
                     )
                 }
+            }
+        }
+    }
+
+    /**
+     * Asks Affluences for the sign-in link as the Library step opens, once per address. Most
+     * students have never booked, so the step learns up front whether there is anything to link,
+     * and those who have booked find the link already in their inbox.
+     */
+    fun checkAffluencesBookings() {
+        val state = _uiState.value
+        if (state.currentStep != OnboardingStep.Affluences) return
+        if (state.affluencesBookings != AffluencesBookings.Unchecked) return
+        if (affluencesLinkedEmail != null || state.affluencesState != ServiceConnectionState.Idle) return
+        val email = state.effectiveAffluencesEmail.trim()
+        if (email.isBlank()) return
+        _uiState.update { it.copy(affluencesBookings = AffluencesBookings.Checking, affluencesCheckedEmail = email) }
+        viewModelScope.launch {
+            val bookings = try {
+                // Both step buttons wait on the answer, so a slow network falls back to the usual sign-in.
+                withTimeout(AFFLUENCES_CHECK_TIMEOUT_MS) {
+                    // A link already sent to this address is still good, so it is not sent again.
+                    val pending = runCatching { getLibraryPendingState.pendingValidation() }.getOrNull()
+                        ?.takeIf { it.email.equals(email, ignoreCase = true) }
+                    val uuid = pending?.requestUuid ?: requestLibraryEmailValidation(email)
+                    affluencesRequestUuid = uuid
+                    affluencesPendingEmail = pending?.email ?: email
+                    AffluencesBookings.LinkSent
+                }
+            } catch (_: TimeoutCancellationException) {
+                AffluencesBookings.Unknown
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: LibraryNoReservationsException) {
+                AffluencesBookings.None
+            } catch (_: Throwable) {
+                AffluencesBookings.Unknown
+            }
+            _uiState.update { current ->
+                val sent = bookings == AffluencesBookings.LinkSent &&
+                    current.affluencesState == ServiceConnectionState.Idle
+                current.copy(
+                    affluencesBookings = bookings,
+                    affluencesState = if (sent) ServiceConnectionState.AwaitingAction else current.affluencesState,
+                    affluencesPhase = if (sent) LibraryLoginPhase.AwaitingClick else current.affluencesPhase,
+                )
             }
         }
     }

@@ -14,12 +14,30 @@ enum class OnboardingStep {
     Theme,
     Esse3,
     Elearning,
-    Affluences,
     Mensa,
+    Affluences,
     AccountProtection,
     Notifications,
     Complete,
     OptionalServices,
+}
+
+/**
+ * What Affluences answered when the Library step opened. Asking is the only way to learn whether
+ * an address has bookings, and it e-mails the sign-in link to those that do.
+ */
+enum class AffluencesBookings {
+    Unchecked,
+    Checking,
+
+    /** The address has bookings and the sign-in link is on its way. */
+    LinkSent,
+
+    /** Nothing to link yet: the step only explains how linking will happen later. */
+    None,
+
+    /** The check itself failed, so the step offers the usual sign-in. */
+    Unknown,
 }
 
 enum class ProtectionStage {
@@ -64,6 +82,9 @@ data class OnboardingUiState(
     val affluencesEditingEmail: Boolean = false,
     /** Non-null when Affluences answered `not_found`: shown as a friendly first-time state, not an error. */
     val affluencesNoBookingsEmail: String? = null,
+    val affluencesBookings: AffluencesBookings = AffluencesBookings.Unchecked,
+    /** The address [affluencesBookings] is about, which stays put while another one is typed. */
+    val affluencesCheckedEmail: String = "",
     val mensaEmailInput: String = "",
     val mensaPassword: String = "",
     val mensaState: ServiceConnectionState = ServiceConnectionState.Idle,
@@ -141,8 +162,8 @@ data class OnboardingUiState(
             OnboardingStep.Theme,
             OnboardingStep.Esse3,
             OnboardingStep.Elearning,
-            OnboardingStep.Affluences,
             OnboardingStep.Mensa,
+            OnboardingStep.Affluences,
             OnboardingStep.AccountProtection,
             OnboardingStep.Notifications,
             OnboardingStep.Complete,

@@ -195,6 +195,7 @@ internal class OnboardingCallbacks(
     val onRetryError: () -> Unit = {},
     val onLaunchElearning: () -> Unit = {},
     val onPrepareAffluences: () -> Unit = {},
+    val onCheckAffluencesBookings: () -> Unit = {},
     val onAffluencesEmailChange: (String) -> Unit = {},
     val onUseAnotherAffluencesEmail: () -> Unit = {},
     val onClearAffluencesNoBookings: () -> Unit = {},
@@ -231,6 +232,7 @@ private fun OnboardingViewModel.toCallbacks(): OnboardingCallbacks = OnboardingC
     onRetryError = ::retryError,
     onLaunchElearning = ::launchElearningBrowserLogin,
     onPrepareAffluences = ::prepareAffluencesModal,
+    onCheckAffluencesBookings = ::checkAffluencesBookings,
     onAffluencesEmailChange = ::setAffluencesEmail,
     onUseAnotherAffluencesEmail = ::useAnotherAffluencesEmail,
     onClearAffluencesNoBookings = ::clearAffluencesNoBookings,
@@ -339,6 +341,7 @@ internal fun OnboardingContent(
             affluencesSheetController.hide()
             showAffluencesModal = false
         }
+        if (step == OnboardingStep.Affluences) callbacks.onCheckAffluencesBookings()
         if (step != OnboardingStep.Mensa && showMensaModal) {
             mensaSheetController.hide()
             showMensaModal = false
@@ -346,6 +349,13 @@ internal fun OnboardingContent(
         if (step != OnboardingStep.Complete && zoomingToApp) {
             zoomingToApp = false
             zoomProgress.snapTo(0f)
+        }
+    }
+
+    // The link went out as the step opened, so the sheet comes up on its "open the e-mail" page.
+    LaunchedEffect(state.affluencesBookings) {
+        if (state.affluencesBookings == AffluencesBookings.LinkSent && step == OnboardingStep.Affluences) {
+            showAffluencesModal = true
         }
     }
 
@@ -443,11 +453,17 @@ internal fun OnboardingContent(
                     OnboardingStep.Affluences -> AffluencesStepPage(
                         applySystemBarPadding = applySystemBarPadding,
                         showTourMedia = showTourMedia,
+                        bookings = state.affluencesBookings,
+                        email = state.affluencesCheckedEmail,
                         onSignIn = {
                             callbacks.onPrepareAffluences()
                             showAffluencesModal = true
                         },
                         onSkip = callbacks.onSkipAffluences,
+                        onUseAnotherEmail = {
+                            callbacks.onUseAnotherAffluencesEmail()
+                            showAffluencesModal = true
+                        },
                     )
 
                     OnboardingStep.Mensa -> MensaStepPage(

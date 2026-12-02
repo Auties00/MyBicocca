@@ -56,6 +56,8 @@
     <string name="onboarding_affluences_no_bookings_title">No bookings yet</string>
     <string name="onboarding_affluences_no_bookings_body">There are no bookings yet for %1$s. Book your first seat from Library in MyBicocca, then link it there.</string>
     <string name="onboarding_affluences_use_another_email">Use another email</string>
+    <string name="onboarding_affluences_nothing_to_link">Affluences links your account through your bookings, and %1$s has none yet. When you book your first seat from Library, the app will send you the link to connect it.</string>
+    <string name="onboarding_affluences_booked_elsewhere">Booked with another email?</string>
 
     <!-- Mensa (Fresh & Natural) -->
     <string name="onboarding_mensa_eyebrow">Canteens &amp; Takeaway</string>

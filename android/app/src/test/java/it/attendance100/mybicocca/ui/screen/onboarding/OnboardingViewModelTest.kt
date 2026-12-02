@@ -44,6 +44,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -178,15 +180,15 @@ class OnboardingViewModelTest {
         Base64.encode("sig:::$ws:::$priv".encodeToByteArray())
 
     @Test
-    fun `first launch flow follows welcome, theme, esse3, elearning, affluences, mensa, protection, complete order`() = runTest(dispatcher) {
+    fun `first launch flow follows welcome, theme, esse3, elearning, mensa, affluences, protection, complete order`() = runTest(dispatcher) {
         val (vm, _) = createViewModel()
         assertThat(vm.uiState.value.steps).containsExactly(
             OnboardingStep.Welcome,
             OnboardingStep.Theme,
             OnboardingStep.Esse3,
             OnboardingStep.Elearning,
-            OnboardingStep.Affluences,
             OnboardingStep.Mensa,
+            OnboardingStep.Affluences,
             OnboardingStep.AccountProtection,
             OnboardingStep.Notifications,
             OnboardingStep.Complete,
@@ -273,7 +275,7 @@ class OnboardingViewModelTest {
         advanceUntilIdle()
 
         assertThat(vm.uiState.value.elearningState).isEqualTo(ServiceConnectionState.Connected)
-        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Affluences)
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Mensa)
         coVerify(exactly = 1) { verifyElearningSignIn("ws-tok", "priv-tok") }
     }
 
@@ -324,6 +326,7 @@ class OnboardingViewModelTest {
 
         callback.deliverCallbackUri("mybicocca://token=${encodedMoodleToken()}")
         advanceUntilIdle()
+        vm.skipMensa()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Affluences)
 
         vm.sendAffluencesVerification()
@@ -344,7 +347,7 @@ class OnboardingViewModelTest {
         assertThat(vm.uiState.value.affluencesFeedback).isEqualTo(LibraryLoginFeedback.LoggedIn)
 
         vm.dismissAffluencesFeedback()
-        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Mensa)
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.AccountProtection)
     }
 
     @Test
@@ -389,7 +392,6 @@ class OnboardingViewModelTest {
 
         callback.deliverCallbackUri("mybicocca://token=${encodedMoodleToken()}")
         advanceUntilIdle()
-        vm.skipAffluences()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Mensa)
 
         vm.connectMensa("m.rossi", "wrong")
@@ -409,7 +411,7 @@ class OnboardingViewModelTest {
         vm.finishMensaSignIn()
         assertThat(vm.uiState.value.mensaAwaitingSave).isFalse()
         assertThat(vm.uiState.value.mensaPassword).isEmpty()
-        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.AccountProtection)
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Affluences)
     }
 
     @Test
@@ -430,14 +432,13 @@ class OnboardingViewModelTest {
         advanceUntilIdle()
         callback.deliverCallbackUri("mybicocca://token=${encodedMoodleToken()}")
         advanceUntilIdle()
-        vm.skipAffluences()
 
         vm.connectMensa("m.rossi", "goodpass", offerSave = false)
         advanceUntilIdle()
 
         assertThat(vm.uiState.value.mensaAwaitingSave).isFalse()
         assertThat(vm.uiState.value.mensaPassword).isEmpty()
-        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.AccountProtection)
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Affluences)
     }
 
     @Test
@@ -460,8 +461,8 @@ class OnboardingViewModelTest {
         callback.deliverCallbackUri("mybicocca://token=${encodedMoodleToken()}")
         advanceUntilIdle()
 
-        vm.skipAffluences()
         vm.skipMensa()
+        vm.skipAffluences()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.AccountProtection)
 
         vm.enableProtection()
@@ -636,6 +637,7 @@ class OnboardingViewModelTest {
         vm.finishEsse3SignIn()
         callback.deliverCallbackUri("mybicocca://token=${encodedMoodleToken()}")
         advanceUntilIdle()
+        vm.skipMensa()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Affluences)
 
         vm.sendAffluencesVerification()
@@ -672,6 +674,7 @@ class OnboardingViewModelTest {
         advanceUntilIdle()
         callback.deliverCallbackUri("mybicocca://token=${encodedMoodleToken()}")
         advanceUntilIdle()
+        vm.skipMensa()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Affluences)
 
         vm.prepareAffluencesModal()
@@ -681,7 +684,7 @@ class OnboardingViewModelTest {
         coVerify(exactly = 0) { requestLibraryEmailValidation(any()) }
 
         vm.dismissAffluencesFeedback()
-        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Mensa)
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.AccountProtection)
     }
 
     private fun kotlinx.coroutines.test.TestScope.signInToMensaAfterReset(vm: OnboardingViewModel, callback: MoodleAuthCallback) {
@@ -701,7 +704,6 @@ class OnboardingViewModelTest {
         advanceUntilIdle()
         callback.deliverCallbackUri("mybicocca://token=${encodedMoodleToken()}")
         advanceUntilIdle()
-        vm.skipAffluences()
         vm.connectMensa("m.rossi", "TempPw1!")
         advanceUntilIdle()
     }
@@ -735,6 +737,133 @@ class OnboardingViewModelTest {
         assertThat(vm.uiState.value.mensaPassword).isEqualTo("TempPw1!")
         assertThat(vm.uiState.value.mensaAwaitingSave).isTrue()
         coVerify(exactly = 0) { mensaRepository.changePassword(any(), any()) }
+    }
+
+    private fun kotlinx.coroutines.test.TestScope.reachLibraryStep(vm: OnboardingViewModel, callback: MoodleAuthCallback) {
+        runCurrent()
+        vm.nextStep() // Theme
+        vm.nextStep() // Esse3
+        vm.setEmail("m.rossi")
+        vm.setEsse3Password("secret")
+        vm.connectEsse3()
+        advanceUntilIdle()
+        vm.finishEsse3SignIn()
+        callback.deliverCallbackUri("mybicocca://token=${encodedMoodleToken()}")
+        advanceUntilIdle()
+        vm.skipMensa()
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Affluences)
+    }
+
+    @Test
+    fun `mensa comes before the library step`() = runTest(dispatcher) {
+        val (vm, _) = createViewModel()
+        val steps = vm.uiState.value.steps
+        assertThat(steps.indexOf(OnboardingStep.Mensa)).isLessThan(steps.indexOf(OnboardingStep.Affluences))
+    }
+
+    @Test
+    fun `opening the library step with no bookings leaves only continue`() = runTest(dispatcher) {
+        coEvery { requestLibraryEmailValidation("m.rossi@campus.unimib.it") } throws
+            LibraryNoReservationsException("m.rossi@campus.unimib.it")
+        val (vm, callback) = createViewModel()
+        reachLibraryStep(vm, callback)
+
+        vm.checkAffluencesBookings()
+        assertThat(vm.uiState.value.affluencesBookings).isEqualTo(AffluencesBookings.Checking)
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.affluencesBookings).isEqualTo(AffluencesBookings.None)
+        assertThat(vm.uiState.value.affluencesState).isEqualTo(ServiceConnectionState.Idle)
+        assertThat(vm.uiState.value.error).isNull()
+
+        // Coming back to the step does not ask again.
+        vm.previousStep()
+        vm.nextStep()
+        vm.checkAffluencesBookings()
+        advanceUntilIdle()
+        coVerify(exactly = 1) { requestLibraryEmailValidation(any()) }
+
+        vm.skipAffluences()
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.AccountProtection)
+    }
+
+    @Test
+    fun `opening the library step with bookings sends the link and waits for it`() = runTest(dispatcher) {
+        coEvery { requestLibraryEmailValidation("m.rossi@campus.unimib.it") } returns "req-1"
+        coEvery { confirmLibraryEmailValidation("m.rossi@campus.unimib.it", "req-1") } returns true
+        val (vm, callback) = createViewModel()
+        reachLibraryStep(vm, callback)
+
+        vm.checkAffluencesBookings()
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.affluencesBookings).isEqualTo(AffluencesBookings.LinkSent)
+        assertThat(vm.uiState.value.affluencesState).isEqualTo(ServiceConnectionState.AwaitingAction)
+        assertThat(vm.uiState.value.affluencesPhase).isEqualTo(LibraryLoginPhase.AwaitingClick)
+
+        vm.verifyAffluencesLink()
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.affluencesState).isEqualTo(ServiceConnectionState.Connected)
+    }
+
+    @Test
+    fun `a link already pending for the address is not sent again`() = runTest(dispatcher) {
+        coEvery { getLibraryPendingState.pendingValidation() } returns LibraryPendingValidation(
+            email = "m.rossi@campus.unimib.it",
+            requestUuid = "pending-uuid",
+            createdAt = Instant.EPOCH,
+        )
+        val (vm, callback) = createViewModel()
+        reachLibraryStep(vm, callback)
+
+        vm.checkAffluencesBookings()
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.affluencesBookings).isEqualTo(AffluencesBookings.LinkSent)
+        coVerify(exactly = 0) { requestLibraryEmailValidation(any()) }
+    }
+
+    @Test
+    fun `a failed bookings check falls back to the usual sign-in`() = runTest(dispatcher) {
+        coEvery { requestLibraryEmailValidation(any()) } throws IOException("no internet")
+        val (vm, callback) = createViewModel()
+        reachLibraryStep(vm, callback)
+
+        vm.checkAffluencesBookings()
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.affluencesBookings).isEqualTo(AffluencesBookings.Unknown)
+        assertThat(vm.uiState.value.affluencesState).isEqualTo(ServiceConnectionState.Idle)
+        assertThat(vm.uiState.value.error).isNull()
+    }
+
+    @Test
+    fun `a bookings check that takes too long falls back to the usual sign-in`() = runTest(dispatcher) {
+        coEvery { requestLibraryEmailValidation(any()) } coAnswers { awaitCancellation() }
+        val (vm, callback) = createViewModel()
+        reachLibraryStep(vm, callback)
+
+        vm.checkAffluencesBookings()
+        advanceTimeBy(AFFLUENCES_CHECK_TIMEOUT_MS - 1)
+        assertThat(vm.uiState.value.affluencesBookings).isEqualTo(AffluencesBookings.Checking)
+        advanceTimeBy(2)
+        runCurrent()
+
+        assertThat(vm.uiState.value.affluencesBookings).isEqualTo(AffluencesBookings.Unknown)
+        assertThat(vm.uiState.value.affluencesState).isEqualTo(ServiceConnectionState.Idle)
+    }
+
+    @Test
+    fun `an install already linked to Affluences is not checked again`() = runTest(dispatcher) {
+        linkedLibraryEmail.value = "m.rossi@campus.unimib.it"
+        val (vm, callback) = createViewModel()
+        reachLibraryStep(vm, callback)
+
+        vm.checkAffluencesBookings()
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.affluencesBookings).isEqualTo(AffluencesBookings.Unchecked)
+        coVerify(exactly = 0) { requestLibraryEmailValidation(any()) }
     }
 
     @Test

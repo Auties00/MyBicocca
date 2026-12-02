@@ -11,6 +11,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import it.attendance100.mybicocca.testing.setBicoccaContent
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryTestTags
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.LibraryLoginPhase
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -71,6 +72,41 @@ class OnboardingAffluencesTest {
         compose.onNodeWithTag(OnboardingTestTags.AFFLUENCES_NO_BOOKINGS_OTHER_EMAIL).performClick()
         compose.waitForIdle()
 
+        compose.onNodeWithTag(LibraryTestTags.LOGIN_EMAIL_FIELD).assertIsDisplayed()
+    }
+
+    @Test
+    fun step_without_bookings_offers_only_continue_and_another_email() {
+        var skipped = false
+        var state by mutableStateOf(
+            OnboardingUiState(
+                mode = OnboardingMode.FirstLaunch,
+                stepIndex = OnboardingUiState.FIRST_LAUNCH_STEPS.indexOf(OnboardingStep.Affluences),
+                emailInput = "m.rossi@campus.unimib.it",
+                affluencesBookings = AffluencesBookings.None,
+            ),
+        )
+
+        compose.setBicoccaContent {
+            OnboardingContent(
+                state = state,
+                applySystemBarPadding = true,
+                onClose = null,
+                callbacks = OnboardingCallbacks(
+                    onUseAnotherAffluencesEmail = { state = state.copy(affluencesEditingEmail = true) },
+                    onSkipAffluences = { skipped = true },
+                ),
+            )
+        }
+
+        compose.onNodeWithTag(OnboardingTestTags.AFFLUENCES_NOTHING_TO_LINK).assertIsDisplayed()
+        compose.onNodeWithTag(OnboardingTestTags.AFFLUENCES_OPEN_MODAL).assertDoesNotExist()
+        compose.onNodeWithTag(OnboardingTestTags.AFFLUENCES_STEP_CONTINUE).performClick()
+        compose.waitForIdle()
+        assertTrue(skipped)
+
+        compose.onNodeWithTag(OnboardingTestTags.AFFLUENCES_STEP_OTHER_EMAIL).performClick()
+        compose.waitForIdle()
         compose.onNodeWithTag(LibraryTestTags.LOGIN_EMAIL_FIELD).assertIsDisplayed()
     }
 }

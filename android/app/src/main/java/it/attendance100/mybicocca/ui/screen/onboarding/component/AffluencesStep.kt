@@ -1,6 +1,17 @@
 package it.attendance100.mybicocca.ui.screen.onboarding.component
 
 import androidx.compose.animation.AnimatedContent
+import it.attendance100.mybicocca.ui.screen.onboarding.AffluencesBookings
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -70,10 +81,14 @@ import kotlinx.coroutines.delay
 internal fun AffluencesStepPage(
     applySystemBarPadding: Boolean,
     showTourMedia: Boolean,
+    bookings: AffluencesBookings,
     onSignIn: () -> Unit,
     onSkip: () -> Unit,
+    onUseAnotherEmail: () -> Unit,
     modifier: Modifier = Modifier,
+    email: String = "",
 ) {
+    val nothingToLink = bookings == AffluencesBookings.None
     OnboardingUnifiedStepLayout(
         applySystemBarPadding = applySystemBarPadding,
         modifier = modifier,
@@ -84,15 +99,32 @@ internal fun AffluencesStepPage(
                 ServiceIconHero(icon = Icons.Outlined.LocalLibrary, shape = MaterialShapes.SoftBurst.toShape())
             }
         },
-        copy = { AffluencesStepCopy() },
+        copy = {
+            AffluencesStepCopy()
+            AnimatedVisibility(visible = nothingToLink, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                AffluencesNothingToLinkNote(
+                    email = email,
+                    onUseAnotherEmail = onUseAnotherEmail,
+                    modifier = Modifier.padding(top = 16.dp),
+                )
+            }
+        },
         bottomActions = {
+            // Without bookings there is nothing to sign in to yet, so the step only moves on.
             OnboardingSegmentedActionRow(
-                primaryText = stringResource(R.string.onboarding_affluences_open_cta),
-                primaryLeadingIcon = Icons.Outlined.LocalLibrary,
-                primaryTestTag = OnboardingTestTags.AFFLUENCES_OPEN_MODAL,
-                onPrimaryClick = onSignIn,
-                secondaryText = stringResource(R.string.onboarding_maybe_later),
-                onSecondaryClick = onSkip,
+                primaryText = stringResource(
+                    if (nothingToLink) R.string.onboarding_continue else R.string.onboarding_affluences_open_cta,
+                ),
+                primaryLeadingIcon = Icons.Outlined.LocalLibrary.takeUnless { nothingToLink },
+                primaryLoading = bookings == AffluencesBookings.Checking,
+                primaryTestTag = if (nothingToLink) {
+                    OnboardingTestTags.AFFLUENCES_STEP_CONTINUE
+                } else {
+                    OnboardingTestTags.AFFLUENCES_OPEN_MODAL
+                },
+                onPrimaryClick = if (nothingToLink) onSkip else onSignIn,
+                secondaryText = stringResource(R.string.onboarding_maybe_later).takeUnless { nothingToLink },
+                onSecondaryClick = onSkip.takeUnless { nothingToLink },
                 secondaryTestTag = OnboardingTestTags.AFFLUENCES_SKIP,
             )
         },
@@ -108,6 +140,60 @@ internal fun AffluencesStepCopy(
         body = stringResource(R.string.onboarding_affluences_body),
         modifier = modifier,
     )
+}
+
+/** Why there is nothing to link yet, and how the first booking will link the account later. */
+@Composable
+private fun AffluencesNothingToLinkNote(
+    email: String,
+    onUseAnotherEmail: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val haptic = rememberHapticManager()
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = scheme.surfaceContainerHigh,
+        contentColor = scheme.onSurface,
+        modifier = modifier
+            .fillMaxWidth()
+            .widthIn(max = 420.dp)
+            .testTag(OnboardingTestTags.AFFLUENCES_NOTHING_TO_LINK),
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Info,
+                contentDescription = null,
+                tint = scheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+            Column {
+                Text(
+                    text = stringResource(R.string.onboarding_affluences_nothing_to_link, email),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant,
+                )
+                TextButton(
+                    onClick = {
+                        haptic.tap()
+                        onUseAnotherEmail()
+                    },
+                    contentPadding = PaddingValues(horizontal = 0.dp),
+                    modifier = Modifier
+                        .heightIn(min = 40.dp)
+                        .testTag(OnboardingTestTags.AFFLUENCES_STEP_OTHER_EMAIL),
+                ) {
+                    Text(
+                        text = stringResource(R.string.onboarding_affluences_booked_elsewhere),
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -391,7 +477,47 @@ private fun AffluencesSheetAwaitingClickPreview() = OnboardingSheetPreview {
 @Composable
 private fun AffluencesStepPagePreview() {
     OnboardingPreviewTheme {
-        AffluencesStepPage(applySystemBarPadding = false, showTourMedia = true, onSignIn = {}, onSkip = {})
+        AffluencesStepPage(
+            applySystemBarPadding = false,
+            showTourMedia = true,
+            bookings = AffluencesBookings.Unknown,
+            onSignIn = {},
+            onSkip = {},
+            onUseAnotherEmail = {},
+        )
+    }
+}
+
+/** While Affluences is asked whether the address has bookings. */
+@OnboardingScreenPreviews
+@Composable
+private fun AffluencesStepPageCheckingPreview() {
+    OnboardingPreviewTheme {
+        AffluencesStepPage(
+            applySystemBarPadding = false,
+            showTourMedia = true,
+            bookings = AffluencesBookings.Checking,
+            onSignIn = {},
+            onSkip = {},
+            onUseAnotherEmail = {},
+        )
+    }
+}
+
+/** Most students: no bookings yet, so only Continue and the note on how linking happens later. */
+@OnboardingScreenPreviews
+@Composable
+private fun AffluencesStepPageNothingToLinkPreview() {
+    OnboardingPreviewTheme {
+        AffluencesStepPage(
+            applySystemBarPadding = false,
+            showTourMedia = true,
+            bookings = AffluencesBookings.None,
+            email = "m.rossi@campus.unimib.it",
+            onSignIn = {},
+            onSkip = {},
+            onUseAnotherEmail = {},
+        )
     }
 }
 
@@ -400,6 +526,13 @@ private fun AffluencesStepPagePreview() {
 @Composable
 private fun AffluencesStepPageAddAccountPreview() {
     OnboardingPreviewTheme {
-        AffluencesStepPage(applySystemBarPadding = false, showTourMedia = false, onSignIn = {}, onSkip = {})
+        AffluencesStepPage(
+            applySystemBarPadding = false,
+            showTourMedia = false,
+            bookings = AffluencesBookings.Unknown,
+            onSignIn = {},
+            onSkip = {},
+            onUseAnotherEmail = {},
+        )
     }
 }
