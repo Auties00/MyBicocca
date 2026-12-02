@@ -1,6 +1,7 @@
 package it.attendance100.mybicocca.ui.theme
 
 import android.animation.ValueAnimator
+import android.annotation.TargetApi
 import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
@@ -16,7 +17,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import android.view.animation.PathInterpolator
-import androidx.annotation.RequiresApi
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
@@ -350,7 +350,7 @@ class ThemeRevealController internal constructor(
 }
 
 /** Draws the frozen old frame, clipped out by a circle that grows with [progress]. */
-@RequiresApi(Build.VERSION_CODES.O)
+@TargetApi(Build.VERSION_CODES.O)
 private class RevealView(
     context: Context,
     private var bitmap: Bitmap?,
@@ -387,6 +387,7 @@ private class RevealView(
     }
 
     override fun onDraw(canvas: Canvas) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val bmp = bitmap ?: return
         val radius = maxRadius * progress
         if (radius > 0f) {

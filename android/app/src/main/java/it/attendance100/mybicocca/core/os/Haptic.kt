@@ -1,6 +1,7 @@
 package it.attendance100.mybicocca.core.os
 
 import android.annotation.SuppressLint
+import android.annotation.TargetApi
 import android.content.Context
 import android.os.Build
 import android.os.VibrationEffect
@@ -8,7 +9,6 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.view.HapticFeedbackConstants
 import android.view.View
-import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -56,38 +56,44 @@ class HapticManager(
         ifEnabled(force) { view?.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP) }
 
     /** Success: two crisp ticks; devices without the click primitive get a double-pulse waveform. */
-    @RequiresApi(Build.VERSION_CODES.R)
-    fun success(force: Boolean = false) = ifEnabled(force) {
-        if (!hasVibrator()) return@ifEnabled
+    @TargetApi(Build.VERSION_CODES.R)
+    fun success(force: Boolean = false) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        ifEnabled(force) {
+            if (!hasVibrator()) return@ifEnabled
 
-        if (arePrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_CLICK)) {
-            val effect = VibrationEffect.startComposition()
-                .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.8f)
-                .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.6f, 50)
-                .compose()
-            vibrator.vibrate(effect)
-        } else {
-            val timings = longArrayOf(0, 20, 50, 20)
-            val amplitudes = intArrayOf(0, 150, 0, 100)
-            safeWaveformVibrate(timings, amplitudes)
+            if (arePrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_CLICK)) {
+                val effect = VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.8f)
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.6f, 50)
+                    .compose()
+                vibrator.vibrate(effect)
+            } else {
+                val timings = longArrayOf(0, 20, 50, 20)
+                val amplitudes = intArrayOf(0, 150, 0, 100)
+                safeWaveformVibrate(timings, amplitudes)
+            }
         }
     }
 
     /** Error/warning: rapid heavy thuds; devices without the thud primitive get a double buzz. */
-    @RequiresApi(Build.VERSION_CODES.S)
-    fun error(force: Boolean = false) = ifEnabled(force) {
-        if (!hasVibrator()) return@ifEnabled
+    @TargetApi(Build.VERSION_CODES.S)
+    fun error(force: Boolean = false) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        ifEnabled(force) {
+            if (!hasVibrator()) return@ifEnabled
 
-        if (arePrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_THUD)) {
-            val effect = VibrationEffect.startComposition()
-                .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 1.0f)
-                .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 1.0f, 100)
-                .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 0.8f, 100)
-                .compose()
-            vibrator.vibrate(effect)
-        } else {
-            @Suppress("DEPRECATION")
-            vibrator.vibrate(longArrayOf(0, 50, 100, 100), -1)
+            if (arePrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_THUD)) {
+                val effect = VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 1.0f)
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 1.0f, 100)
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 0.8f, 100)
+                    .compose()
+                vibrator.vibrate(effect)
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(longArrayOf(0, 50, 100, 100), -1)
+            }
         }
     }
 
@@ -95,51 +101,57 @@ class HapticManager(
      * A spring settle: a thud (plus low tick where supported) followed by a delayed softer
      * rebound, with [scale] driving the intensity. Devices without primitives get a short buzz.
      */
-    @RequiresApi(Build.VERSION_CODES.S)
-    fun spring(scale: Float = 1f, force: Boolean = false) = ifEnabled(force) {
-        if (!hasVibrator()) return@ifEnabled
+    @TargetApi(Build.VERSION_CODES.S)
+    fun spring(scale: Float = 1f, force: Boolean = false) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        ifEnabled(force) {
+            if (!hasVibrator()) return@ifEnabled
 
-        if (arePrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_THUD)) {
-            val delayMs = 200L
-            val composition = VibrationEffect.startComposition()
-                .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, scale)
+            if (arePrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_THUD)) {
+                val delayMs = 200L
+                val composition = VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, scale)
 
-            if (arePrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_LOW_TICK))
-                composition.addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, scale)
+                if (arePrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_LOW_TICK))
+                    composition.addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, scale)
 
-            vibrator.vibrate(composition.compose())
+                vibrator.vibrate(composition.compose())
 
-            view?.postDelayed({
-                if (!force && !enabled()) return@postDelayed
-                vibrator.vibrate(
-                    VibrationEffect.startComposition()
-                        .addPrimitive(
-                            VibrationEffect.Composition.PRIMITIVE_THUD,
-                            (scale - 0.7f).coerceAtLeast(0f) + 0.1f
-                        )
-                        .compose()
-                )
-            }, delayMs)
+                view?.postDelayed({
+                    if (!force && !enabled()) return@postDelayed
+                    vibrator.vibrate(
+                        VibrationEffect.startComposition()
+                            .addPrimitive(
+                                VibrationEffect.Composition.PRIMITIVE_THUD,
+                                (scale - 0.7f).coerceAtLeast(0f) + 0.1f
+                            )
+                            .compose()
+                    )
+                }, delayMs)
 
-        } else {
-            safeOneShotVibrate(40, 180)
+            } else {
+                safeOneShotVibrate(40, 180)
+            }
         }
     }
 
     /** A wobble: three quick spins of varying strength; devices without the spin primitive get a soft pulse. */
-    @RequiresApi(Build.VERSION_CODES.S)
-    fun wobble(force: Boolean = false) = ifEnabled(force) {
-        if (!hasVibrator()) return@ifEnabled
+    @TargetApi(Build.VERSION_CODES.S)
+    fun wobble(force: Boolean = false) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        ifEnabled(force) {
+            if (!hasVibrator()) return@ifEnabled
 
-        if (arePrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_SPIN)) {
-            val effect = VibrationEffect.startComposition()
-                .addPrimitive(VibrationEffect.Composition.PRIMITIVE_SPIN, 0.5f)
-                .addPrimitive(VibrationEffect.Composition.PRIMITIVE_SPIN, 0.7f, 50)
-                .addPrimitive(VibrationEffect.Composition.PRIMITIVE_SPIN, 0.5f, 50)
-                .compose()
-            vibrator.vibrate(effect)
-        } else {
-            safeOneShotVibrate(150, 100)
+            if (arePrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_SPIN)) {
+                val effect = VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_SPIN, 0.5f)
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_SPIN, 0.7f, 50)
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_SPIN, 0.5f, 50)
+                    .compose()
+                vibrator.vibrate(effect)
+            } else {
+                safeOneShotVibrate(150, 100)
+            }
         }
     }
 
@@ -187,9 +199,10 @@ class HapticManager(
     private fun hasVibrator(): Boolean = vibrator.hasVibrator()
 
     /** Treats any failure from the platform query as unsupported; some implementations throw rather than return false. */
-    @RequiresApi(Build.VERSION_CODES.R)
+    @TargetApi(Build.VERSION_CODES.R)
     @SuppressLint("WrongConstant")
     private fun arePrimitivesSupported(vararg primitiveIds: Int): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
         return try {
             vibrator.areAllPrimitivesSupported(*primitiveIds)
         } catch (_: Exception) {

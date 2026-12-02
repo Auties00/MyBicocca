@@ -1,12 +1,12 @@
 package it.attendance100.mybicocca.ui.screen.elearning.subscreen.fileViewer
 
+import android.annotation.TargetApi
 import android.content.ContentValues
 import android.content.Context
 import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
-import androidx.annotation.RequiresApi
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
@@ -21,23 +21,18 @@ class FileMediaSaver @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
     suspend fun saveToDownloads(source: File, fileName: String, mimeType: String?): File {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            saveToDownloadsQ(source, fileName, mimeType)
-        } else {
-            saveToDownloadsLegacy(source, fileName)
-        }
+        return saveToDownloadsQ(source, fileName, mimeType)
     }
 
     suspend fun saveToGallery(source: File, fileName: String, mimeType: String?): File {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            saveToGalleryQ(source, fileName, mimeType)
-        } else {
-            saveToGalleryLegacy(source, fileName)
-        }
+        return saveToGalleryQ(source, fileName, mimeType)
     }
 
-    @RequiresApi(Build.VERSION_CODES.Q)
+    @TargetApi(Build.VERSION_CODES.Q)
     private fun saveToDownloadsQ(source: File, fileName: String, mimeType: String?): File {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return saveToDownloadsLegacy(source, fileName)
+        }
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, fileName)
             mimeType?.let { put(MediaStore.Downloads.MIME_TYPE, it) }
@@ -69,8 +64,11 @@ class FileMediaSaver @Inject constructor(
         return target
     }
 
-    @RequiresApi(Build.VERSION_CODES.Q)
+    @TargetApi(Build.VERSION_CODES.Q)
     private fun saveToGalleryQ(source: File, fileName: String, mimeType: String?): File {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return saveToGalleryLegacy(source, fileName)
+        }
         val isVideo =
             mimeType?.startsWith("video/") == true || fileName.endsWith(".mp4", ignoreCase = true)
         val collection = if (isVideo) MediaStore.Video.Media.EXTERNAL_CONTENT_URI
