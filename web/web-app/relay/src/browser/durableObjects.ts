@@ -433,9 +433,9 @@ export class MoodleBrowserWorker {
 }
 
 async function openCloudflareBrowserSocket(binding: CfBrowserBinding): Promise<CdpSocket> {
-	// Preferred 2026 typed Browser Run binding API: launch({ keep_alive }) -> webSocket.fetch(...)
+	// Preferred 2026 typed Browser Run binding API: launch({ keepAlive }) -> webSocket.fetch(...)
 	if (typeof binding.launch === 'function') {
-		const conn = await binding.launch({ keep_alive: 30_000 });
+		const conn = await binding.launch({ keepAlive: 60_000 });
 		const res = await conn.webSocket.fetch('https://browser-binding.invalid', {
 			headers: { Upgrade: 'websocket' }
 		});

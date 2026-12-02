@@ -26,7 +26,7 @@ export interface CfBrowserConnection {
 }
 
 export interface CfBrowserBinding {
-	launch?(options?: { keep_alive?: number }): Promise<CfBrowserConnection>;
+	launch?(options?: { keepAlive?: number }): Promise<CfBrowserConnection>;
 	fetch(input: RequestInfo | URL, init?: RequestInit): Promise<CfWebSocketResponse>;
 }
 
