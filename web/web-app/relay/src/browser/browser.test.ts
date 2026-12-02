@@ -813,12 +813,16 @@ describe('MoodleBrowserWorker (Cloudflare Containers lifecycle)', () => {
 		expect(startCalls).toBe(1);
 		expect(alarmTime).not.toBeNull();
 
-		// Repeated wake while running is a fast no-op.
+		// Repeated wake while running does not restart the container and refreshes the idle alarm.
+		const firstAlarm = alarmTime;
+		await new Promise((r) => setTimeout(r, 10));
 		const res2 = await worker.fetch(
 			new Request('https://worker.internal/wake?browserId=browser-1', { method: 'POST' })
 		);
 		expect(res2.status).toBe(200);
 		expect(startCalls).toBe(1);
+		expect(alarmTime).not.toBeNull();
+		expect(alarmTime!).toBeGreaterThanOrEqual(firstAlarm!);
 
 		// Unused pre-warmed container scales cleanly back to zero on idle alarm.
 		await worker.alarm();

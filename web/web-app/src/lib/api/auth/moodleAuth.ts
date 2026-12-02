@@ -164,22 +164,17 @@ export function markMoodleProtocolHandlerConfirmed(): void {
 }
 
 /**
- * Opens Moodle's mobile SSO launch URL in a centered popup window (falling back to a new tab if
- * popups are constrained). Call synchronously inside a click handler to avoid popup blockers.
+ * Opens Moodle's mobile SSO launch URL in a new browser tab. Call synchronously inside a click
+ * handler to avoid popup blockers.
  */
 export function openLocalMoodleLoginPopup(
 	url: string = createMoodleBrowserLoginUrl()
 ): Window | null {
 	if (typeof window === 'undefined') return null;
-	const width = 560;
-	const height = 720;
-	const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - width) / 2));
-	const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - height) / 2));
-	const features = `popup=yes,width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes`;
-	return window.open(url, 'mybicocca-moodle-login', features) ?? window.open(url, '_blank');
+	return window.open(url, '_blank');
 }
 
-const PREWARM_THROTTLE_MS = 10_000;
+const PREWARM_THROTTLE_MS = 25_000;
 let lastPrewarmAt = 0;
 
 /**
@@ -204,22 +199,12 @@ export function prewarmRemoteMoodleBrowser(origin?: string): void {
 }
 
 /**
- * Opens our dedicated remote DOM-mirroring sign-in tab (`/login/moodle-remote`) in a separate
- * popup window (or new tab on mobile). Call synchronously inside a click handler to avoid popup blockers.
+ * Opens our dedicated remote DOM-mirroring sign-in tab (`/login/moodle-remote`) in a new browser
+ * tab. Call synchronously inside a click handler to avoid popup blockers.
  */
 export function openRemoteMoodleLoginPopup(origin?: string): Window | null {
 	if (typeof window === 'undefined') return null;
 	prewarmRemoteMoodleBrowser(origin);
 	const base = origin ?? window.location.origin;
-	const url = `${base}${MOODLE_REMOTE_PATH}`;
-	const isCompact = window.innerWidth < 600;
-	if (isCompact) {
-		return window.open(url, '_blank');
-	}
-	const width = 620;
-	const height = 780;
-	const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - width) / 2));
-	const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - height) / 2));
-	const features = `popup=yes,width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes`;
-	return window.open(url, 'mybicocca-moodle-remote', features) ?? window.open(url, '_blank');
+	return window.open(`${base}${MOODLE_REMOTE_PATH}`, '_blank');
 }

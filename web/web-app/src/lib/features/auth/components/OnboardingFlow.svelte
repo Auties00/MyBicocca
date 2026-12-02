@@ -11,10 +11,7 @@
 	import IconSignIn from '~icons/ph/sign-in';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import {
-		prewarmRemoteMoodleBrowser,
-		supportsLocalMoodleProtocolHandler
-	} from '#lib/api/auth/moodleAuth.ts';
+	import { prewarmRemoteMoodleBrowser } from '#lib/api/auth/moodleAuth.ts';
 	import { modeLabels, paletteNames } from '#lib/features/settings/labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
@@ -53,10 +50,16 @@
 	let handoffActive = $state(false);
 	let expandedOptional = $state<'affluences' | 'mensa' | null>('affluences');
 
-	// Once a student reaches the E-learning step on mobile/Safari (where the remote Chromium
-	// container is required), pre-warm the container while they read the step so login feels instant.
+	// Start warming the remote Chromium container as soon as onboarding begins and keep it warm
+	// across steps until E-learning sign-in completes (throttled client-side to once per 25s).
 	$effect(() => {
-		if (flow.step === 'elearning' && online && !supportsLocalMoodleProtocolHandler()) {
+		const needsElearning =
+			flow.elearningStatus !== 'connected' &&
+			(flow.step === 'welcome' ||
+				flow.step === 'theme' ||
+				flow.step === 'esse3' ||
+				flow.step === 'elearning');
+		if (online && needsElearning) {
 			prewarmRemoteMoodleBrowser();
 		}
 	});

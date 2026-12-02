@@ -8,15 +8,11 @@
 		type CreateBrowserSessionResponse,
 		type ServerBrowserMessage
 	} from '@mybicocca/relay/browser-protocol';
-	import IconArrowLeft from '~icons/ph/arrow-left';
 	import IconArrowsClockwise from '~icons/ph/arrows-clockwise';
-	import IconGlobe from '~icons/ph/globe';
-	import IconLockSimple from '~icons/ph/lock-simple';
 	import IconShieldWarning from '~icons/ph/shield-warning';
 	import type { MoodleTokens } from '#lib/api/auth/moodleAuth.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
-	import IconButton from '#lib/ui/IconButton.svelte';
 	import Spinner from '#lib/ui/Spinner.svelte';
 	import { DomMirrorController } from '../domMirrorClient.ts';
 
@@ -114,9 +110,6 @@
 	let phase = $state<BrowserSessionPhase>('starting');
 	let queuePosition = $state(0);
 	let estimatedWaitSec = $state(0);
-	let currentHost = $state('elearning.unimib.it');
-	let externalIdp = $state(false);
-	let canGoBack = $state(false);
 	let hasPainted = $state(false);
 	let errorMessage = $state<string | null>(null);
 
@@ -135,8 +128,7 @@
 	function measureViewport(): { width: number; height: number; dpr: number } {
 		const rect = stageEl?.getBoundingClientRect();
 		const width = rect && rect.width >= 240 ? Math.floor(rect.width) : window.innerWidth;
-		const height =
-			rect && rect.height >= 300 ? Math.floor(rect.height) : Math.max(360, window.innerHeight - 52);
+		const height = rect && rect.height >= 300 ? Math.floor(rect.height) : window.innerHeight;
 		return clampViewport({
 			width,
 			height,
@@ -183,9 +175,6 @@
 		phase = 'starting';
 		queuePosition = 0;
 		estimatedWaitSec = 0;
-		currentHost = 'elearning.unimib.it';
-		externalIdp = false;
-		canGoBack = false;
 
 		await new Promise((r) => requestAnimationFrame(() => r(undefined)));
 		if (runId !== activeRun || destroyed || !mirrorHostEl) return;
@@ -286,9 +275,6 @@
 				break;
 
 			case 'nav':
-				currentHost = msg.host;
-				externalIdp = msg.externalIdp;
-				canGoBack = msg.canGoBack;
 				break;
 
 			case 'ps_message':
@@ -444,34 +430,6 @@
 <svelte:window onresize={syncResize} />
 
 <div class="remote-browser">
-	<header class="toolbar">
-		<IconButton
-			icon={IconArrowLeft}
-			label={m.ui_back()}
-			disabled={!canGoBack || !hasPainted}
-			onclick={() => sendCommand({ type: 'nav_back' })}
-		/>
-
-		<div class={['domain-bar', { external: externalIdp }]}>
-			{#if externalIdp}
-				<IconGlobe aria-hidden="true" />
-			{:else}
-				<IconLockSimple aria-hidden="true" />
-			{/if}
-			<span class="host" translate="no">{currentHost}</span>
-			{#if externalIdp}
-				<span class="badge">{m.onboarding_elearning_external_idp()}</span>
-			{/if}
-		</div>
-
-		<IconButton
-			icon={IconArrowsClockwise}
-			label={m.onboarding_error_retry()}
-			onclick={() =>
-				hasPainted && !errorMessage ? sendCommand({ type: 'nav_reload' }) : void startSession()}
-		/>
-	</header>
-
 	<div class="stage" bind:this={stageEl}>
 		<div
 			class={['mirror-host', { visible: hasPainted && !errorMessage }]}
@@ -502,68 +460,13 @@
 <style>
 	.remote-browser {
 		display: grid;
-		grid-template-rows: auto minmax(0, 1fr);
+		grid-template-rows: minmax(0, 1fr);
 		block-size: var(--vv-height, 100dvh);
 		inline-size: 100%;
+		padding-block-start: var(--safe-top);
 		padding-block-end: calc(var(--vv-bottom) + var(--sheet-safe-bottom));
 		background: var(--bg);
 		overflow: hidden;
-	}
-
-	.toolbar {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		padding: calc(8px + var(--safe-top)) calc(12px + var(--safe-right)) 8px
-			calc(12px + var(--safe-left));
-		background: var(--surface);
-		box-shadow: inset 0 -1px 0 var(--hairline);
-		min-inline-size: 0;
-	}
-
-	.domain-bar {
-		flex: 1;
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		min-inline-size: 0;
-		min-block-size: var(--control-h-sm);
-		padding: 6px 12px;
-		border-radius: var(--r-pill);
-		background: var(--surface-sunken);
-		box-shadow: inset 0 0 0 1px var(--hairline);
-		color: var(--text-muted);
-		font: var(--type-meta);
-	}
-
-	.domain-bar :global(svg) {
-		flex-shrink: 0;
-		inline-size: 15px;
-		block-size: 15px;
-		color: var(--success);
-	}
-
-	.domain-bar.external :global(svg) {
-		color: var(--info);
-	}
-
-	.host {
-		overflow: hidden;
-		color: var(--text);
-		font-weight: 550;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	.badge {
-		margin-inline-start: auto;
-		padding: 2px 8px;
-		border-radius: var(--r-pill);
-		background: var(--info-container);
-		color: var(--on-info-container);
-		font-size: 0.7rem;
-		font-weight: 600;
-		white-space: nowrap;
 	}
 
 	.stage {

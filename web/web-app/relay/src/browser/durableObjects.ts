@@ -473,9 +473,11 @@ export class MoodleBrowserWorker {
 					container.setInactivityTimeout(this.#containerInactivityMs).catch(() => {})
 				);
 			}
-			if (this.#activeSessions === 0) {
-				await this.#state.storage.setAlarm(Date.now() + this.#idleCloseMs).catch(() => {});
-			}
+		}
+		// Keep a pre-warmed idle container alive while the user progresses through onboarding,
+		// while still scaling back to $0 once idle for `idleCloseMs`.
+		if (this.#activeSessions === 0) {
+			await this.#state.storage.setAlarm(Date.now() + this.#idleCloseMs).catch(() => {});
 		}
 		return new Response('ok');
 	}
