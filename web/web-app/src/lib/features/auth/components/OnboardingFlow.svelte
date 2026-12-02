@@ -292,10 +292,7 @@
 							primaryTrailingIcon: IconArrowRight,
 							primaryDisabled: !online,
 							primaryLoading: flow.elearningStatus === 'loading',
-							onprimary: () => {
-								flow.elearningError = null;
-								flow.moodleModalOpen = true;
-							}
+							onprimary: () => flow.openMoodleAuth()
 						}}
 					/>
 				{/if}
@@ -440,10 +437,7 @@
 									primaryTrailingIcon: IconArrowRight,
 									primaryDisabled: !online,
 									primaryLoading: flow.elearningStatus === 'loading',
-									onprimary: () => {
-										flow.elearningError = null;
-										flow.moodleModalOpen = true;
-									}
+									onprimary: () => flow.openMoodleAuth()
 								}}
 							/>
 						{:else if flow.step === 'affluences'}

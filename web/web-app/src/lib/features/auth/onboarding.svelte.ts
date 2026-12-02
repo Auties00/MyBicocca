@@ -1,6 +1,12 @@
 import { CompassBearerAuthAuth, CompassError } from '@mybicocca/data-api/compass';
 import { AffluencesError } from '@mybicocca/data-api/affluences';
-import type { MoodleTokens } from '#lib/api/auth/moodleAuth.ts';
+import {
+	isMoodleProtocolHandlerConfirmed,
+	openLocalMoodleLoginPopup,
+	registerMoodleProtocolHandler,
+	supportsLocalMoodleProtocolHandler,
+	type MoodleTokens
+} from '#lib/api/auth/moodleAuth.ts';
 import { deviceClients } from '#lib/api/clients.ts';
 import { liveTransport } from '#lib/api/transport.ts';
 import { normalizeUsername } from '#lib/data/account.ts';
@@ -115,6 +121,8 @@ export class OnboardingController {
 	// Active modal sheets
 	esse3ModalOpen = $state(false);
 	moodleModalOpen = $state(false);
+	/** Popup launched synchronously on user click when local protocol login is already confirmed. */
+	moodlePopup: Window | null = null;
 	affluencesModalOpen = $state(false);
 	mensaModalOpen = $state(false);
 	mensaSignUpOpen = $state(false);
@@ -230,7 +238,25 @@ export class OnboardingController {
 		return true;
 	}
 
+	/**
+	 * Opens E-Learning authentication from a user click: on browsers supporting `web+` protocol
+	 * handlers, registers `web+mybicocca` synchronously on the click gesture (and launches the login
+	 * popup immediately if the handler was already confirmed).
+	 */
+	openMoodleAuth(): void {
+		this.elearningError = null;
+		this.moodlePopup = null;
+		if (supportsLocalMoodleProtocolHandler()) {
+			registerMoodleProtocolHandler();
+			if (isMoodleProtocolHandlerConfirmed()) {
+				this.moodlePopup = openLocalMoodleLoginPopup();
+			}
+		}
+		this.moodleModalOpen = true;
+	}
+
 	async completeElearning(tokens: MoodleTokens): Promise<boolean> {
+		this.moodlePopup = null;
 		this.elearningStatus = 'loading';
 		this.elearningError = null;
 		const result = await session.verifyElearning(tokens);

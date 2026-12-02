@@ -9,15 +9,25 @@
 	import Overlay from '#lib/ui/Overlay.svelte';
 	import PasswordField from '#lib/ui/PasswordField.svelte';
 	import Spinner from '#lib/ui/Spinner.svelte';
+	import { supportsLocalMoodleProtocolHandler } from '#lib/api/auth/moodleAuth.ts';
 	import { Reauth } from '../reauth.svelte.ts';
 	import ForgotPassword from './ForgotPassword.svelte';
-	import MoodleRemoteBrowser from './MoodleRemoteBrowser.svelte';
+	import MoodleAuthFlow from './MoodleAuthFlow.svelte';
 
 	const id = $props.id();
 	const reauth = new Reauth();
 	const finePointer = matchMedia('(pointer: fine)').matches;
 
 	let online = $state(navigator.onLine);
+	let moodleAuthMode = $state<'local' | 'remote'>(
+		supportsLocalMoodleProtocolHandler() ? 'local' : 'remote'
+	);
+
+	$effect(() => {
+		if (reauth.account === undefined) {
+			moodleAuthMode = supportsLocalMoodleProtocolHandler() ? 'local' : 'remote';
+		}
+	});
 
 	const account = $derived(reauth.shown);
 	const name = $derived.by(() => {
@@ -56,7 +66,7 @@
 <Overlay
 	open={reauth.account !== undefined}
 	title={m.auth_reauth_title()}
-	size={reauth.isMoodle ? 'xl' : 'sm'}
+	size={reauth.isMoodle && moodleAuthMode === 'remote' ? 'xl' : 'sm'}
 	dismissible={!reauth.pending}
 	onclose={reauth.later}
 >
@@ -78,7 +88,10 @@
 						<span>{m.onboarding_elearning_completing()}</span>
 					</div>
 				{:else if online}
-					<MoodleRemoteBrowser onauthenticated={reauth.completeMoodle} />
+					<MoodleAuthFlow
+						onmodechange={(mode) => (moodleAuthMode = mode)}
+						onauthenticated={reauth.completeMoodle}
+					/>
 				{:else}
 					<Banner
 						tone="warning"
