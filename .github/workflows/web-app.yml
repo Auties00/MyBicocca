@@ -190,7 +190,7 @@ jobs:
           | **Deployment ID** | \`${DEPLOYMENT_ID}\` |
           | **Commit** | \`${SHORT_SHA}\` |
 
-          Smoke checks passed against the isolated Cloudflare Worker Preview (HTML shell, immutable JS chunk, service worker, SPA fallback, and \`/relay/*\` worker with isolated Durable Objects).
+          Smoke checks passed against the isolated Cloudflare Worker Preview (HTML shell, immutable JS chunk, service worker, SPA fallback, and \`/relay/*\` worker with isolated Durable Objects & Chromium Containers).
           EOF
           )
           COMMENT_ID=$(gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" --paginate --jq ".[] | select(.body | contains(\"${MARKER}\")) | .id" | head -n 1 || true)
@@ -229,7 +229,7 @@ jobs:
         run: npx wrangler preview delete --name "pr-${PR_NUMBER}" --skip-confirmation || true
 
   release:
-    name: Upload, verify & promote to web.mybicocca.it
+    name: Deploy & verify web.mybicocca.it
     needs: check
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
@@ -261,6 +261,19 @@ jobs:
           name: web-app-build
           path: web/web-app/build
 
+      - name: Deploy Worker & Chromium Container
+        working-directory: web/web-app
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TURNSTILE_SITE_KEY: ${{ secrets.TURNSTILE_SITE_KEY || vars.TURNSTILE_SITE_KEY }}
+        run: |
+          EXTRA_ARGS=()
+          if [ -n "$TURNSTILE_SITE_KEY" ]; then
+            EXTRA_ARGS+=(--var "TURNSTILE_SITE_KEY:${TURNSTILE_SITE_KEY}")
+          fi
+          npx wrangler deploy "${EXTRA_ARGS[@]}"
+
       - name: Sync Turnstile secret (if configured)
         if: env.HAS_TURNSTILE_SECRET == 'true'
         working-directory: web/web-app
@@ -268,116 +281,13 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           TURNSTILE_SECRET: ${{ secrets.TURNSTILE_SECRET }}
-        run: |
-          LOG_FILE="$RUNNER_TEMP/wrangler-secret.log"
-          rm -f "$LOG_FILE"
-          set +e
-          printf '%s' "$TURNSTILE_SECRET" | npx wrangler versions secret put TURNSTILE_SECRET \
-            --message "Sync TURNSTILE_SECRET (run ${GITHUB_RUN_ID})" 2>&1 | tee "$LOG_FILE"
-          SECRET_STATUS=${PIPESTATUS[1]}
-          set -e
-          if [ "$SECRET_STATUS" -ne 0 ]; then
-            if grep -qE "pending Durable Object migration|code: 10211" "$LOG_FILE"; then
-              echo "::notice::Deferring TURNSTILE_SECRET sync until after Durable Object migration deploy."
-              exit 0
-            fi
-            exit "$SECRET_STATUS"
-          fi
-
-      - name: Upload immutable version (0% traffic)
-        id: upload
-        working-directory: web/web-app
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          TURNSTILE_SITE_KEY: ${{ secrets.TURNSTILE_SITE_KEY || vars.TURNSTILE_SITE_KEY }}
-        run: |
-          SHORT_SHA="${GITHUB_SHA::7}"
-          OUTPUT_FILE="$RUNNER_TEMP/wrangler-upload.ndjson"
-          LOG_FILE="$RUNNER_TEMP/wrangler-upload.log"
-          rm -f "$OUTPUT_FILE" "$LOG_FILE"
-          EXTRA_ARGS=()
-          if [ -n "$TURNSTILE_SITE_KEY" ]; then
-            EXTRA_ARGS+=(--var "TURNSTILE_SITE_KEY:${TURNSTILE_SITE_KEY}")
-          fi
-          set +e
-          WRANGLER_OUTPUT_FILE_PATH="$OUTPUT_FILE" npx wrangler versions upload \
-            --tag "sha-${SHORT_SHA}" \
-            --message "Release ${SHORT_SHA} (run ${GITHUB_RUN_ID})" \
-            "${EXTRA_ARGS[@]}" 2>&1 | tee "$LOG_FILE"
-          UPLOAD_STATUS=${PIPESTATUS[0]}
-          set -e
-          if [ "$UPLOAD_STATUS" -ne 0 ]; then
-            if grep -qE "pending Durable Object migration|code: 10211" "$LOG_FILE"; then
-              echo "::notice::Pending Durable Object migration detected — applying via wrangler deploy."
-              npx wrangler deploy "${EXTRA_ARGS[@]}"
-              echo "used_direct_deploy=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            exit "$UPLOAD_STATUS"
-          fi
-          echo "used_direct_deploy=false" >> "$GITHUB_OUTPUT"
-          node -e '
-            const fs = require("node:fs");
-            const lines = fs.readFileSync(process.argv[1], "utf8").trim().split(/\r?\n/).filter(Boolean);
-            const entry = lines.map((line) => JSON.parse(line)).find((item) => item.type === "version-upload");
-            if (!entry?.version_id) throw new Error("Missing version_id in Wrangler output");
-            const out = process.env.GITHUB_OUTPUT;
-            fs.appendFileSync(out, `version_id=${entry.version_id}\n`);
-            fs.appendFileSync(out, `preview_url=${entry.preview_url ?? ""}\n`);
-          ' "$OUTPUT_FILE"
-
-      - name: Sync Turnstile secret after migration deploy
-        if: steps.upload.outputs.used_direct_deploy == 'true' && env.HAS_TURNSTILE_SECRET == 'true'
-        working-directory: web/web-app
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          TURNSTILE_SECRET: ${{ secrets.TURNSTILE_SECRET }}
         run: printf '%s' "$TURNSTILE_SECRET" | npx wrangler secret put TURNSTILE_SECRET
-
-      - name: Smoke-test immutable version before promoting
-        if: steps.upload.outputs.used_direct_deploy != 'true'
-        working-directory: web/web-app
-        env:
-          PREVIEW_URL: ${{ steps.upload.outputs.preview_url }}
-        run: |
-          if [ -z "$PREVIEW_URL" ]; then
-            echo "Version URL unavailable. Claim a workers.dev subdomain in Cloudflare Dashboard to enable pre-promotion smoke checks."
-            exit 1
-          fi
-          node scripts/smoke.ts "$PREVIEW_URL"
-
-      - name: Promote immutable version to 100%
-        if: steps.upload.outputs.used_direct_deploy != 'true'
-        working-directory: web/web-app
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          VERSION_ID: ${{ steps.upload.outputs.version_id }}
-        run: |
-          SHORT_SHA="${GITHUB_SHA::7}"
-          npx wrangler versions deploy "${VERSION_ID}@100%" \
-            --yes \
-            --message "Promote ${SHORT_SHA} after smoke checks"
-
-      - name: Sync custom domain triggers
-        if: steps.upload.outputs.used_direct_deploy != 'true'
-        working-directory: web/web-app
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx wrangler triggers deploy
 
       - name: Verify production origin
         working-directory: web/web-app
         run: node scripts/smoke.ts https://web.mybicocca.it
 
       - name: Write release summary
-        env:
-          USED_DIRECT_DEPLOY: ${{ steps.upload.outputs.used_direct_deploy }}
-          VERSION_ID: ${{ steps.upload.outputs.version_id }}
-          PREVIEW_URL: ${{ steps.upload.outputs.preview_url }}
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
           {
@@ -386,11 +296,6 @@ jobs:
             echo "| Field | Value |"
             echo "| --- | --- |"
             echo "| **Commit** | \`${SHORT_SHA}\` |"
-            if [ "$USED_DIRECT_DEPLOY" = "true" ]; then
-              echo "| **Mode** | Direct \`wrangler deploy\` (applied Durable Object migration) |"
-            else
-              echo "| **Version ID** | \`${VERSION_ID}\` |"
-              echo "| **Immutable Version URL** | ${PREVIEW_URL} |"
-            fi
+            echo "| **Mode** | \`wrangler deploy\` (Worker + Durable Objects + Chromium Container) |"
             echo "| **Rollback** | Run **Actions → Web App Rollback** or \`npx wrangler rollback\` |"
           } >> "$GITHUB_STEP_SUMMARY"

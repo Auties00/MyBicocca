@@ -17,9 +17,15 @@
 		"not_found_handling": "single-page-application",
 		"run_worker_first": ["/relay/*"]
 	},
-	"browser": {
-		"binding": "BROWSER"
-	},
+	"containers": [
+		{
+			"class_name": "MoodleBrowserWorker",
+			"image": "./relay/container/Dockerfile",
+			"image_build_context": "./relay",
+			"instance_type": "standard-1",
+			"max_instances": 320
+		}
+	],
 	"durable_objects": {
 		"bindings": [
 			{
@@ -39,15 +45,21 @@
 		}
 	],
 	"vars": {
-		"MOODLE_MAX_BROWSERS": "10",
-		"MOODLE_MAX_CONTEXTS_PER_BROWSER": "8",
-		"MOODLE_IDLE_BROWSER_CLOSE_MS": "25000",
+		"MOODLE_MAX_BROWSERS": "320",
+		"MOODLE_MAX_CONTEXTS_PER_BROWSER": "32",
+		"MOODLE_IDLE_BROWSER_CLOSE_MS": "30000",
 		"MOODLE_SESSION_TTL_MS": "240000"
 	},
 	"previews": {
-		"browser": {
-			"binding": "BROWSER"
-		},
+		"containers": [
+			{
+				"class_name": "MoodleBrowserWorker",
+				"image": "./relay/container/Dockerfile",
+				"image_build_context": "./relay",
+				"instance_type": "standard-1",
+				"max_instances": 10
+			}
+		],
 		"durable_objects": {
 			"bindings": [
 				{
@@ -62,8 +74,8 @@
 		},
 		"vars": {
 			"MOODLE_MAX_BROWSERS": "10",
-			"MOODLE_MAX_CONTEXTS_PER_BROWSER": "8",
-			"MOODLE_IDLE_BROWSER_CLOSE_MS": "25000",
+			"MOODLE_MAX_CONTEXTS_PER_BROWSER": "32",
+			"MOODLE_IDLE_BROWSER_CLOSE_MS": "30000",
 			"MOODLE_SESSION_TTL_MS": "240000"
 		}
 	}

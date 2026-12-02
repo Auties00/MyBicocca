@@ -1,7 +1,7 @@
 /**
- * Minimal ambient interfaces for Cloudflare Workers bindings (`BROWSER`, Durable Objects,
- * `WebSocketPair`) so `relay` typechecks cleanly under `tsc -p relay` without adding external
- * type packages, while remaining 100% compatible with the Cloudflare Workers runtime.
+ * Minimal ambient interfaces for Cloudflare Workers & Containers bindings (Durable Objects,
+ * `ctx.container`, `WebSocketPair`) so `relay` typechecks cleanly under `tsc -p relay` without
+ * extra type packages while matching the Cloudflare Workers runtime.
  */
 
 export interface CfWebSocket {
@@ -10,7 +10,10 @@ export interface CfWebSocket {
 	send(message: string | ArrayBuffer | ArrayBufferView): void;
 	close(code?: number, reason?: string): void;
 	addEventListener(type: 'message', listener: (ev: { data: unknown }) => void): void;
-	addEventListener(type: 'close', listener: () => void): void;
+	addEventListener(
+		type: 'close',
+		listener: (ev?: { code?: number; reason?: string }) => void
+	): void;
 	addEventListener(type: 'error', listener: (ev: unknown) => void): void;
 }
 
@@ -18,16 +21,23 @@ export interface CfWebSocketResponse extends Response {
 	readonly webSocket: CfWebSocket | null;
 }
 
-export interface CfBrowserConnection {
-	readonly sessionId?: string;
-	readonly webSocket: {
-		fetch(input: RequestInfo | URL, init?: RequestInit): Promise<CfWebSocketResponse>;
-	};
+export interface CfContainerTcpPort {
+	fetch(input: RequestInfo | URL, init?: RequestInit): Promise<CfWebSocketResponse>;
 }
 
-export interface CfBrowserBinding {
-	launch?(options?: { keepAlive?: number }): Promise<CfBrowserConnection>;
-	fetch(input: RequestInfo | URL, init?: RequestInit): Promise<CfWebSocketResponse>;
+export interface CfContainerStartOptions {
+	enableInternet?: boolean;
+	env?: Record<string, string>;
+	entrypoint?: string[];
+}
+
+export interface CfContainer {
+	readonly running: boolean;
+	start(options?: CfContainerStartOptions): void;
+	getTcpPort(port: number): CfContainerTcpPort;
+	destroy(error?: unknown): Promise<void>;
+	monitor(): Promise<void>;
+	setInactivityTimeout?(durationMs: number): Promise<void>;
 }
 
 export interface CfDurableObjectId {
@@ -51,11 +61,12 @@ export interface CfDurableObjectStorage {
 export interface CfDurableObjectState {
 	readonly id: CfDurableObjectId;
 	readonly storage: CfDurableObjectStorage;
+	readonly container?: CfContainer;
 	waitUntil(promise: Promise<unknown>): void;
+	blockConcurrencyWhile?<T>(callback: () => Promise<T>): Promise<T>;
 }
 
 export interface WorkerEnv {
-	BROWSER?: CfBrowserBinding;
 	MOODLE_POOL?: CfDurableObjectNamespace;
 	MOODLE_BROWSER?: CfDurableObjectNamespace;
 	MOODLE_MAX_BROWSERS?: string;

@@ -1,4 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import type {
+	CfContainer,
+	CfDurableObjectState,
+	CfWebSocket,
+	CfWebSocketResponse,
+	WorkerEnv
+} from './cfTypes.ts';
+import { MoodleBrowserWorker } from './durableObjects.ts';
 import {
 	RR_EVENT_FULL_SNAPSHOT,
 	RR_EVENT_INCREMENTAL_SNAPSHOT,
@@ -10,7 +18,7 @@ import {
 	sanitizeAndRewriteRrwebEvent
 } from './domMirrorTransform.ts';
 import { md5Hex, verifyAndParseLaunchToken } from './md5.ts';
-import { BrowserPoolState } from './pool.ts';
+import { BrowserPoolState, DEFAULT_POOL_CONFIG } from './pool.ts';
 import {
 	MIRROR_ASSET_PREFIX,
 	clampViewport,
@@ -409,5 +417,241 @@ describe('BrowserPoolState', () => {
 		expect(pool.acquire('9.9.9.9', vp, 'unimib', 2000, 'b').ok).toBe(true);
 		const third = pool.acquire('9.9.9.9', vp, 'unimib', 3000, 'c');
 		expect(third).toEqual({ ok: false, reason: 'rate_limited' });
+	});
+
+	it('defaults to 10,240 simultaneous capacity across Cloudflare Containers', () => {
+		expect(DEFAULT_POOL_CONFIG.maxBrowsers * DEFAULT_POOL_CONFIG.maxContextsPerBrowser).toBe(
+			10_240
+		);
+	});
+});
+
+interface MockSocket extends CfWebSocket {
+	readonly sent: Array<string | ArrayBuffer | ArrayBufferView>;
+	emitMessage(data: string | ArrayBuffer | ArrayBufferView): void;
+	emitClose(code?: number, reason?: string): void;
+}
+
+function createMockSocketPair(): [MockSocket, MockSocket] {
+	const makeEnd = (): MockSocket & { peer?: MockSocket } => {
+		let readyState = 1;
+		const listeners: Record<string, Array<(ev: unknown) => void>> = {
+			message: [],
+			close: [],
+			error: []
+		};
+		const end: MockSocket & { peer?: MockSocket } = {
+			sent: [],
+			get readyState() {
+				return readyState;
+			},
+			accept() {},
+			send(msg) {
+				this.sent.push(msg);
+				this.peer?.emitMessage(msg);
+			},
+			close(code = 1000, reason = '') {
+				if (readyState === 3) return;
+				readyState = 3;
+				for (const fn of listeners.close) fn({ code, reason });
+				this.peer?.emitClose(code, reason);
+			},
+			addEventListener(type, listener) {
+				listeners[type]?.push(listener as (ev: unknown) => void);
+			},
+			emitMessage(data) {
+				if (readyState !== 1) return;
+				for (const fn of listeners.message) fn({ data });
+			},
+			emitClose(code = 1000, reason = '') {
+				if (readyState === 3) return;
+				readyState = 3;
+				for (const fn of listeners.close) fn({ code, reason });
+			}
+		};
+		return end;
+	};
+
+	const a = makeEnd();
+	const b = makeEnd();
+	a.peer = b;
+	b.peer = a;
+	return [a, b];
+}
+
+describe('MoodleBrowserWorker (Cloudflare Containers lifecycle)', () => {
+	it('cold-starts container with internet enabled, buffers pre-connect frames, bridges WS, and destroys on idle alarm', async () => {
+		const prevPair = globalThis.WebSocketPair;
+		const createdPairs: Array<[MockSocket, MockSocket]> = [];
+		globalThis.WebSocketPair = class {
+			0: CfWebSocket;
+			1: CfWebSocket;
+			constructor() {
+				const pair = createMockSocketPair();
+				createdPairs.push(pair);
+				this[0] = pair[0];
+				this[1] = pair[1];
+			}
+		} as typeof globalThis.WebSocketPair;
+
+		let running = false;
+		let startCalls = 0;
+		let lastStartOpts: Record<string, unknown> | undefined;
+		let destroyCalls = 0;
+		let healthAttempts = 0;
+		let inactivityTimeoutMs = 0;
+		let alarmTime: number | null = null;
+		const coordinatorReleases: Array<Record<string, unknown>> = [];
+		const waitUntilPromises: Array<Promise<unknown>> = [];
+		let resolveMonitor!: () => void;
+		const monitorPromise = new Promise<void>((r) => {
+			resolveMonitor = r;
+		});
+
+		const [upstreamClient, upstreamServer] = createMockSocketPair();
+		const upstreamUrls: string[] = [];
+
+		const container: CfContainer = {
+			get running() {
+				return running;
+			},
+			start(opts) {
+				startCalls++;
+				lastStartOpts = opts as Record<string, unknown>;
+				running = true;
+			},
+			async setInactivityTimeout(ms) {
+				inactivityTimeoutMs = ms;
+			},
+			async destroy() {
+				destroyCalls++;
+				running = false;
+				resolveMonitor();
+			},
+			monitor() {
+				return monitorPromise;
+			},
+			getTcpPort(port) {
+				expect(port).toBe(8080);
+				return {
+					async fetch(input) {
+						const url =
+							typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+						if (url.endsWith('/health')) {
+							healthAttempts++;
+							if (healthAttempts === 1) throw new Error('ECONNREFUSED');
+							return new Response(JSON.stringify({ ok: true }), {
+								status: 200
+							}) as CfWebSocketResponse;
+						}
+						upstreamUrls.push(url);
+						return {
+							ok: true,
+							status: 101,
+							webSocket: upstreamClient
+						} as unknown as CfWebSocketResponse;
+					}
+				};
+			}
+		};
+
+		const state: CfDurableObjectState = {
+			id: { toString: () => 'browser-1' },
+			container,
+			storage: {
+				async setAlarm(t) {
+					alarmTime = typeof t === 'number' ? t : t.getTime();
+				},
+				async deleteAlarm() {
+					alarmTime = null;
+				}
+			},
+			waitUntil(p) {
+				waitUntilPromises.push(p);
+			}
+		};
+
+		const env: WorkerEnv = {
+			MOODLE_IDLE_BROWSER_CLOSE_MS: '30000',
+			MOODLE_SESSION_TTL_MS: '180000',
+			MOODLE_POOL: {
+				idFromName: (name) => ({ toString: () => name }),
+				get: () => ({
+					async fetch(req) {
+						const body = (await (req as Request).json()) as Record<string, unknown>;
+						coordinatorReleases.push(body);
+						return new Response('ok');
+					}
+				})
+			}
+		};
+
+		try {
+			const worker = new MoodleBrowserWorker(state, env);
+			const req = new Request(
+				'https://web.mybicocca.it/relay/x/moodle-browser/ws?ticket=tk-1&browserId=browser-1&w=1280&h=800&dpr=2&mode=unimib',
+				{ headers: { Upgrade: 'websocket' } }
+			);
+			// Node's global `Response` rejects status 101, so assert via WebSocketPair side-effects
+			// after stubbing `Response` or catching the Node-only 101 constructor check.
+			const OrigResponse = globalThis.Response;
+			globalThis.Response = class extends OrigResponse {
+				constructor(body?: BodyInit | null, init?: ResponseInit) {
+					super(body, init?.status === 101 ? { ...init, status: 200 } : init);
+				}
+			} as typeof Response;
+			try {
+				await worker.fetch(req);
+			} finally {
+				globalThis.Response = OrigResponse;
+			}
+
+			const [clientEnd] = createdPairs[0];
+			// Immediately sends `starting` before container health finishes.
+			expect(clientEnd.sent.length).toBe(0);
+			// Client sends a resize before container finishes booting -> buffered and flushed!
+			clientEnd.send(JSON.stringify({ type: 'resize', width: 1024, height: 768, dpr: 2 }));
+
+			// Wait for the container health poll (~250ms) and WS bridge setup.
+			await new Promise((r) => setTimeout(r, 350));
+
+			expect(startCalls).toBe(1);
+			expect(lastStartOpts).toMatchObject({
+				enableInternet: true,
+				env: { SESSION_TTL_MS: '180000' }
+			});
+			expect(inactivityTimeoutMs).toBeGreaterThanOrEqual(90_000);
+			expect(healthAttempts).toBeGreaterThanOrEqual(2);
+			expect(upstreamUrls).toHaveLength(1);
+			expect(upstreamUrls[0]).toContain('http://container/session?w=1280&h=800&dpr=2&mode=unimib');
+
+			// Pre-connect resize message was flushed to upstream container socket!
+			const upstreamReceived: Array<unknown> = [];
+			upstreamServer.addEventListener('message', (ev) => upstreamReceived.push(ev.data));
+			clientEnd.send(JSON.stringify({ type: 'ping' }));
+			expect(upstreamReceived).toContain(JSON.stringify({ type: 'ping' }));
+
+			// Binary asset frames stream cleanly from container -> client.
+			const clientReceived: Array<unknown> = [];
+			clientEnd.addEventListener('message', (ev) => clientReceived.push(ev.data));
+			const bin = new Uint8Array([1, 2, 3, 4]).buffer;
+			upstreamServer.send(bin);
+			expect(clientReceived).toContain(bin);
+
+			// Client disconnects -> releases ticket and schedules idle alarm.
+			clientEnd.close(1000, 'done');
+			await new Promise((r) => setTimeout(r, 20));
+			expect(alarmTime).not.toBeNull();
+			expect(coordinatorReleases).toContainEqual({ ticket: 'tk-1', browserClosed: undefined });
+
+			// Idle alarm fires -> destroys container and notifies coordinator `browserClosed`.
+			await worker.alarm();
+			expect(destroyCalls).toBe(1);
+			expect(running).toBe(false);
+			expect(coordinatorReleases).toContainEqual({ ticket: undefined, browserClosed: 'browser-1' });
+			await Promise.allSettled(waitUntilPromises);
+		} finally {
+			globalThis.WebSocketPair = prevPair;
+		}
 	});
 });

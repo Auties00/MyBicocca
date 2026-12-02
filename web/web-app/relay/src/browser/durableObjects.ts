@@ -1,5 +1,4 @@
-import { CdpMux, type CdpSocket } from './cdp.ts';
-import type { CfBrowserBinding, CfDurableObjectState, CfWebSocket, WorkerEnv } from './cfTypes.ts';
+import type { CfContainer, CfDurableObjectState, CfWebSocket, WorkerEnv } from './cfTypes.ts';
 import { BrowserPoolState, type IssuedTicket } from './pool.ts';
 import {
 	MOODLE_BROWSER_CONFIG_PATH,
@@ -13,7 +12,10 @@ import {
 	type MoodleLoginMode,
 	type ViewportSpec
 } from './protocol.ts';
-import { MoodleRemoteSession } from './sessionController.ts';
+
+const CONTAINER_PORT = 8080;
+const HEALTH_POLL_INTERVAL_MS = 250;
+const HEALTH_POLL_MAX_ATTEMPTS = 120; // up to ~30 s for cold container image pull + boot
 
 function parsePositiveInt(raw: string | undefined, fallback: number): number {
 	const n = Number(raw);
@@ -23,7 +25,8 @@ function parsePositiveInt(raw: string | undefined, fallback: number): number {
 /**
  * Entry point in the Cloudflare Worker for `/relay/x/moodle-browser/*`.
  * Enforces same-origin, delegates session creation & queue coordination to the singleton
- * `MoodlePoolCoordinator` DO, and routes active WebSockets to the assigned `MoodleBrowserWorker` DO.
+ * `MoodlePoolCoordinator` DO, and routes active WebSockets to the assigned container-backed
+ * `MoodleBrowserWorker` DO.
  */
 export async function handleMoodleBrowserWorker(
 	request: Request,
@@ -36,11 +39,11 @@ export async function handleMoodleBrowserWorker(
 			{ status: 403 }
 		);
 	}
-	if (!env.MOODLE_POOL || !env.MOODLE_BROWSER || !env.BROWSER) {
+	if (!env.MOODLE_POOL || !env.MOODLE_BROWSER) {
 		return Response.json(
 			{
 				error: 'browser_unavailable',
-				message: 'Cloudflare Browser Run bindings are not configured on this worker'
+				message: 'Remote browser container bindings are not configured on this worker'
 			},
 			{ status: 503 }
 		);
@@ -72,7 +75,7 @@ export async function handleMoodleBrowserWorker(
 		const ticket = url.searchParams.get('ticket') ?? '';
 		if (!ticket) return new Response('Missing ticket', { status: 400 });
 
-		// Ask coordinator whether this ticket already has a browser assigned or must wait in queue.
+		// Ask coordinator whether this ticket already has a container assigned or must wait in queue.
 		const lookupRes = await coordinator.fetch(
 			new Request(`https://pool.internal/lookup?ticket=${encodeURIComponent(ticket)}`)
 		);
@@ -89,7 +92,7 @@ export async function handleMoodleBrowserWorker(
 			return coordinator.fetch(request);
 		}
 
-		// Route directly to the assigned pooled BrowserWorker DO.
+		// Route directly to the assigned pooled container-backed BrowserWorker DO.
 		const workerStub = env.MOODLE_BROWSER.get(env.MOODLE_BROWSER.idFromName(info.browserId));
 		const forwardUrl = new URL(request.url);
 		forwardUrl.searchParams.set('browserId', info.browserId);
@@ -104,8 +107,8 @@ export async function handleMoodleBrowserWorker(
 }
 
 /**
- * Singleton Durable Object managing best-fit Chromium pooling, hard concurrency caps (default 10
- * browsers × 8 contexts = 80 concurrent users at $0 extra concurrency), FIFO queuing, IP rate
+ * Singleton Durable Object managing best-fit container pooling (default 320 `standard-1`
+ * containers × 32 isolated contexts = 10,240 simultaneous logins), FIFO queuing, IP rate
  * limiting, and optional Cloudflare Turnstile verification.
  */
 export class MoodlePoolCoordinator {
@@ -116,8 +119,8 @@ export class MoodlePoolCoordinator {
 	constructor(_state: CfDurableObjectState, env: WorkerEnv) {
 		this.#env = env;
 		this.#pool = new BrowserPoolState({
-			maxBrowsers: parsePositiveInt(env.MOODLE_MAX_BROWSERS, 10),
-			maxContextsPerBrowser: parsePositiveInt(env.MOODLE_MAX_CONTEXTS_PER_BROWSER, 8)
+			maxBrowsers: parsePositiveInt(env.MOODLE_MAX_BROWSERS, 320),
+			maxContextsPerBrowser: parsePositiveInt(env.MOODLE_MAX_CONTEXTS_PER_BROWSER, 32)
 		});
 	}
 
@@ -280,27 +283,46 @@ export class MoodlePoolCoordinator {
 }
 
 /**
- * Per-Chromium Durable Object hosting up to `MOODLE_MAX_CONTEXTS_PER_BROWSER` concurrent isolated
- * `MoodleRemoteSession` instances on ONE Cloudflare Browser Run Chromium session.
- * Scales to zero via a Durable Object Alarm 15 seconds after the last user leaves.
+ * Container-backed Durable Object managing ONE Cloudflare Container running headless Chromium and
+ * `MoodleRemoteSession` (port 8080).
+ *
+ * - Coalesces cold starts across all concurrent sessions assigned to this container.
+ * - Bridges client WebSockets bidirectionally to the container's `/session` endpoint (so heavy
+ *   DOM mirroring, CDP >1 MiB stylesheet fetches, and asset streaming stay inside the container's
+ *   4 GiB RAM while keeping every outbound frame < 900 KB).
+ * - Scales cleanly to $0/hr via a Durable Object Alarm `MOODLE_IDLE_BROWSER_CLOSE_MS` (default 30s)
+ *   after the last active user disconnects.
  */
 export class MoodleBrowserWorker {
 	readonly #state: CfDurableObjectState;
 	readonly #env: WorkerEnv;
 	readonly #idleCloseMs: number;
 	readonly #sessionTtlMs: number;
+	readonly #containerInactivityMs: number;
 
-	#cdp: CdpMux | undefined;
-	#launching: Promise<CdpMux> | undefined;
+	#starting: Promise<CfContainer> | undefined;
+	#monitoring = false;
 	#browserId: string | undefined;
 	#activeSessions = 0;
-	readonly #waitingSockets = new Set<CfWebSocket>();
 
 	constructor(state: CfDurableObjectState, env: WorkerEnv) {
 		this.#state = state;
 		this.#env = env;
-		this.#idleCloseMs = parsePositiveInt(env.MOODLE_IDLE_BROWSER_CLOSE_MS, 25_000);
+		this.#idleCloseMs = parsePositiveInt(env.MOODLE_IDLE_BROWSER_CLOSE_MS, 30_000);
 		this.#sessionTtlMs = parsePositiveInt(env.MOODLE_SESSION_TTL_MS, 240_000);
+		// Safety net if DO restarts while container is running without an alarm firing.
+		this.#containerInactivityMs = Math.max(this.#idleCloseMs + 60_000, 120_000);
+
+		const container = state.container;
+		if (container?.running && typeof container.setInactivityTimeout === 'function') {
+			const applyTimeout = () =>
+				container.setInactivityTimeout!(this.#containerInactivityMs).catch(() => {});
+			if (typeof state.blockConcurrencyWhile === 'function') {
+				void state.blockConcurrencyWhile(applyTimeout);
+			} else {
+				void applyTimeout();
+			}
+		}
 	}
 
 	async fetch(request: Request): Promise<Response> {
@@ -328,31 +350,32 @@ export class MoodleBrowserWorker {
 		this.#activeSessions++;
 		await this.#state.storage.deleteAlarm().catch(() => {});
 
-		this.#state.waitUntil(this.#runSession(server, ticket, browserId, viewport, mode));
+		this.#state.waitUntil(this.#bridgeSession(server, ticket, viewport, mode));
 
 		return new Response(null, { status: 101, webSocket: client } as ResponseInit);
 	}
 
-	/** Scales this browser instance cleanly to zero once idle for `IDLE_BROWSER_CLOSE_MS`. */
+	/** Scales the companion Cloudflare Container cleanly to zero once idle for `idleCloseMs`. */
 	async alarm(): Promise<void> {
 		if (this.#activeSessions > 0) return;
-		await this.#shutdownBrowser();
+		await this.#shutdownContainer();
 	}
 
-	async #runSession(
-		serverWs: CfWebSocket,
+	async #bridgeSession(
+		clientWs: CfWebSocket,
 		ticket: string,
-		_browserId: string,
 		viewport: ViewportSpec,
 		mode: MoodleLoginMode
 	): Promise<void> {
 		let released = false;
-		let sessionStarted = false;
-		let clientClosed = serverWs.readyState !== 1;
+		let clientClosed = clientWs.readyState !== 1;
+		let containerWs: CfWebSocket | null = null;
+		const preConnectQueue: Array<string | ArrayBuffer | ArrayBufferView> = [];
+
 		const release = () => {
 			if (released) return;
 			released = true;
-			this.#waitingSockets.delete(serverWs);
+			preConnectQueue.length = 0;
 			this.#activeSessions = Math.max(0, this.#activeSessions - 1);
 			if (this.#activeSessions === 0) {
 				void this.#state.storage.setAlarm(Date.now() + this.#idleCloseMs);
@@ -360,10 +383,47 @@ export class MoodleBrowserWorker {
 			void this.#notifyCoordinatorRelease(ticket);
 		};
 
-		serverWs.addEventListener('close', () => {
+		const closePair = (code = 1000, reason = 'closed') => {
+			try {
+				if (containerWs && containerWs.readyState === 1) containerWs.close(code, reason);
+			} catch {
+				// Ignore closing socket.
+			}
+			try {
+				if (clientWs.readyState === 1) clientWs.close(code, reason);
+			} catch {
+				// Ignore closing socket.
+			}
+			release();
+		};
+
+		clientWs.addEventListener('message', (ev) => {
+			if (
+				typeof ev.data !== 'string' &&
+				!(ev.data instanceof ArrayBuffer) &&
+				!ArrayBuffer.isView(ev.data)
+			) {
+				return;
+			}
+			if (!containerWs) {
+				if (preConnectQueue.length < 16) preConnectQueue.push(ev.data);
+				return;
+			}
+			if (containerWs.readyState !== 1) return;
+			try {
+				containerWs.send(ev.data);
+			} catch {
+				closePair(1011, 'upstream_send_failed');
+			}
+		});
+
+		clientWs.addEventListener('close', () => {
 			clientClosed = true;
-			this.#waitingSockets.delete(serverWs);
-			if (!sessionStarted) release();
+			closePair(1000, 'client_closed');
+		});
+		clientWs.addEventListener('error', () => {
+			clientClosed = true;
+			closePair(1011, 'client_error');
 		});
 
 		if (clientClosed) {
@@ -371,91 +431,155 @@ export class MoodleBrowserWorker {
 			return;
 		}
 
-		this.#waitingSockets.add(serverWs);
+		// Notify client immediately so it shows the starting state during container cold boot.
 		try {
-			const cdp = await this.#ensureBrowser();
-			this.#waitingSockets.delete(serverWs);
-			if (clientClosed || serverWs.readyState !== 1) {
+			clientWs.send(JSON.stringify({ type: 'status', phase: 'starting' }));
+		} catch {
+			release();
+			return;
+		}
+
+		try {
+			const container = await this.#ensureContainerReady();
+			if (clientClosed || clientWs.readyState !== 1) {
 				release();
 				return;
 			}
-			sessionStarted = true;
-			const session = new MoodleRemoteSession({
-				cdp,
-				client: serverWs,
-				viewport,
-				mode,
-				sessionTtlMs: this.#sessionTtlMs,
-				onClosed: release
+
+			const sessionUrl = new URL('http://container/session');
+			sessionUrl.searchParams.set('w', String(viewport.width));
+			sessionUrl.searchParams.set('h', String(viewport.height));
+			sessionUrl.searchParams.set('dpr', String(viewport.dpr));
+			sessionUrl.searchParams.set('mode', mode);
+
+			const upstreamRes = await container
+				.getTcpPort(CONTAINER_PORT)
+				.fetch(new Request(sessionUrl.toString(), { headers: { Upgrade: 'websocket' } }));
+
+			if (!upstreamRes.webSocket) {
+				await upstreamRes.body?.cancel().catch(() => {});
+				throw new Error(`Remote browser container rejected WebSocket (${upstreamRes.status})`);
+			}
+
+			containerWs = upstreamRes.webSocket;
+			containerWs.accept();
+
+			if (clientClosed || clientWs.readyState !== 1) {
+				closePair(1000, 'client_closed');
+				return;
+			}
+
+			for (const queued of preConnectQueue.splice(0)) {
+				if (containerWs.readyState === 1) containerWs.send(queued);
+			}
+
+			containerWs.addEventListener('message', (ev) => {
+				if (clientWs.readyState !== 1) return;
+				if (
+					typeof ev.data === 'string' ||
+					ev.data instanceof ArrayBuffer ||
+					ArrayBuffer.isView(ev.data)
+				) {
+					try {
+						clientWs.send(ev.data);
+					} catch {
+						closePair(1011, 'client_send_failed');
+					}
+				}
 			});
-			await session.start();
+
+			containerWs.addEventListener('close', (ev) => {
+				const code =
+					typeof ev?.code === 'number' && ev.code >= 1000 && ev.code < 5000 ? ev.code : 1000;
+				closePair(code, ev?.reason ?? 'upstream_closed');
+			});
+
+			containerWs.addEventListener('error', () => {
+				closePair(1011, 'upstream_error');
+			});
 		} catch (err) {
-			this.#waitingSockets.delete(serverWs);
-			if (!clientClosed && serverWs.readyState === 1) {
-				const isRateLimit = isRateLimitError(err);
+			if (!clientClosed && clientWs.readyState === 1) {
 				try {
-					serverWs.send(
+					clientWs.send(
 						JSON.stringify({
 							type: 'error',
-							code: isRateLimit ? 'rate_limited' : 'browser_unavailable',
-							message: err instanceof Error ? err.message : 'Unable to launch remote browser.'
+							code: 'browser_unavailable',
+							message:
+								err instanceof Error ? err.message : 'Unable to start remote browser container.'
 						})
 					);
-					serverWs.close(1011, 'browser_error');
 				} catch {
 					// Ignore.
 				}
 			}
-			release();
+			closePair(1011, 'container_error');
 		}
 	}
 
-	async #ensureBrowser(): Promise<CdpMux> {
-		if (this.#cdp && !this.#cdp.closed) return this.#cdp;
-		this.#launching ??= this.#launchBrowser().finally(() => {
-			this.#launching = undefined;
+	async #ensureContainerReady(): Promise<CfContainer> {
+		const container = this.#state.container;
+		if (!container) {
+			throw new Error('Cloudflare Container binding is not enabled on MoodleBrowserWorker.');
+		}
+		this.#starting ??= this.#startAndWaitForHealth(container).finally(() => {
+			this.#starting = undefined;
 		});
-		return this.#launching;
+		return this.#starting;
 	}
 
-	async #launchBrowser(): Promise<CdpMux> {
-		const binding = this.#env.BROWSER;
-		if (!binding) throw new Error('BROWSER binding missing');
-
-		const socket = await openCloudflareBrowserSocket(binding, {
-			shouldContinue: () => this.#activeSessions > 0,
-			onRateLimitWait: (delayMs) => {
-				const payload = JSON.stringify({
-					type: 'status',
-					phase: 'queued',
-					position: 1,
-					estimatedWaitSec: Math.max(2, Math.ceil(delayMs / 1000))
-				});
-				for (const ws of this.#waitingSockets) {
-					if (ws.readyState === 1) {
-						try {
-							ws.send(payload);
-						} catch {
-							// Ignore closing socket.
-						}
-					}
+	async #startAndWaitForHealth(container: CfContainer): Promise<CfContainer> {
+		if (!container.running) {
+			container.start({
+				enableInternet: true,
+				env: {
+					SESSION_TTL_MS: String(this.#sessionTtlMs)
 				}
+			});
+			this.#observeContainerExit(container);
+		}
+		if (typeof container.setInactivityTimeout === 'function') {
+			await container.setInactivityTimeout(this.#containerInactivityMs).catch(() => {});
+		}
+
+		const port = container.getTcpPort(CONTAINER_PORT);
+		let lastError: unknown;
+		for (let attempt = 0; attempt < HEALTH_POLL_MAX_ATTEMPTS; attempt++) {
+			if (this.#activeSessions <= 0) {
+				throw new Error('All clients disconnected while remote browser container was starting.');
 			}
-		});
-		const mux = new CdpMux(socket);
-		mux.onClose(() => {
-			if (this.#cdp === mux) this.#cdp = undefined;
-		});
-		this.#cdp = mux;
-		return mux;
+			try {
+				const res = await port.fetch('http://container/health');
+				await res.body?.cancel().catch(() => {});
+				if (res.ok) return container;
+				lastError = new Error(`Container health check returned HTTP ${res.status}`);
+			} catch (err) {
+				lastError = err;
+			}
+			await new Promise((resolve) => setTimeout(resolve, HEALTH_POLL_INTERVAL_MS));
+		}
+		throw new Error('Remote browser container did not become ready in time.', { cause: lastError });
 	}
 
-	async #shutdownBrowser(): Promise<void> {
-		const cdp = this.#cdp;
-		this.#cdp = undefined;
-		if (cdp && !cdp.closed) {
-			await cdp.send('Browser.close').catch(() => {});
-			cdp.close();
+	#observeContainerExit(container: CfContainer): void {
+		if (this.#monitoring) return;
+		this.#monitoring = true;
+		this.#state.waitUntil(
+			container
+				.monitor()
+				.catch(() => {})
+				.finally(() => {
+					this.#monitoring = false;
+					if (this.#activeSessions === 0 && this.#browserId) {
+						void this.#notifyCoordinatorRelease(undefined, this.#browserId);
+					}
+				})
+		);
+	}
+
+	async #shutdownContainer(): Promise<void> {
+		const container = this.#state.container;
+		if (container?.running) {
+			await container.destroy().catch(() => {});
 		}
 		if (this.#browserId) {
 			await this.#notifyCoordinatorRelease(undefined, this.#browserId);
@@ -475,81 +599,6 @@ export class MoodleBrowserWorker {
 			)
 			.catch(() => {});
 	}
-}
-
-const LAUNCH_RETRY_BACKOFF_MS = [4_000, 7_000, 10_000] as const;
-
-function isRateLimitError(err: unknown): boolean {
-	if (!err || typeof err !== 'object') return false;
-	const status = (err as { status?: unknown }).status;
-	if (status === 429) return true;
-	const msg = err instanceof Error ? err.message : String(err);
-	return /\b429\b|rate limit/i.test(msg);
-}
-
-function isDailyTimeLimitError(err: unknown): boolean {
-	const msg = err instanceof Error ? err.message : String(err);
-	return /time limit/i.test(msg);
-}
-
-function readRetryAfterMs(err: unknown): number | null {
-	if (!err || typeof err !== 'object') return null;
-	const headers = (err as { headers?: { get?: (name: string) => string | null } }).headers;
-	const raw = headers?.get?.('retry-after') ?? headers?.get?.('Retry-After');
-	if (!raw) return null;
-	const sec = Number(raw);
-	if (Number.isFinite(sec) && sec > 0 && sec <= 25) return Math.ceil(sec * 1000);
-	return null;
-}
-
-async function openCloudflareBrowserSocket(
-	binding: CfBrowserBinding,
-	options: {
-		shouldContinue: () => boolean;
-		onRateLimitWait?: (delayMs: number) => void;
-	}
-): Promise<CdpSocket> {
-	// Preferred 2026 typed Browser Run binding API: launch({ keepAlive }) -> webSocket.fetch(...)
-	if (typeof binding.launch === 'function') {
-		for (let attempt = 0; ; attempt++) {
-			try {
-				const conn = await binding.launch({ keepAlive: 60_000 });
-				const res = await conn.webSocket.fetch('https://browser-binding.invalid', {
-					headers: { Upgrade: 'websocket' }
-				});
-				if (!res.webSocket) throw new Error('Cloudflare Browser Run did not return a WebSocket');
-				res.webSocket.accept();
-				return res.webSocket;
-			} catch (err) {
-				if (
-					attempt >= LAUNCH_RETRY_BACKOFF_MS.length ||
-					!isRateLimitError(err) ||
-					isDailyTimeLimitError(err) ||
-					!options.shouldContinue()
-				) {
-					throw err;
-				}
-				const delayMs = readRetryAfterMs(err) ?? LAUNCH_RETRY_BACKOFF_MS[attempt];
-				options.onRateLimitWait?.(delayMs);
-				await new Promise((resolve) => setTimeout(resolve, delayMs));
-				if (!options.shouldContinue()) {
-					throw new Error('Client disconnected while waiting for remote browser.', { cause: err });
-				}
-			}
-		}
-	}
-
-	// Legacy fallback: acquire session + connectDevtools
-	const acq = await binding.fetch('http://fake.host/v1/acquire?keep_alive=30000');
-	if (!acq.ok) throw new Error(`Browser acquire failed (${acq.status})`);
-	const { sessionId } = (await acq.json()) as { sessionId: string };
-	const res = await binding.fetch(
-		`http://fake.host/v1/connectDevtools?browser_session=${encodeURIComponent(sessionId)}`,
-		{ headers: { Upgrade: 'websocket' } }
-	);
-	if (!res.webSocket) throw new Error('Browser connectDevtools did not return a WebSocket');
-	res.webSocket.accept();
-	return res.webSocket;
 }
 
 async function verifyTurnstile(secret: string, token: string, ip: string): Promise<boolean> {

@@ -1,9 +1,9 @@
 import type { MoodleLoginMode, ViewportSpec } from './protocol.ts';
 
 export interface PoolConfig {
-	/** Hard cap on concurrent Cloudflare Browser Run Chromium instances (default 10 = $0 extra concurrency). */
+	/** Hard cap on concurrent Cloudflare Container instances (default 320 `standard-1` containers). */
 	maxBrowsers: number;
-	/** Isolated `BrowserContext`s per Chromium instance (default 8 -> 80 simultaneous logins across 10 browsers). */
+	/** Isolated `BrowserContext`s per container instance (default 32 -> 10,240 simultaneous logins). */
 	maxContextsPerBrowser: number;
 	/** Max queued tickets waiting for a slot before returning `pool_full`. */
 	maxQueueSize: number;
@@ -15,10 +15,10 @@ export interface PoolConfig {
 }
 
 export const DEFAULT_POOL_CONFIG: PoolConfig = {
-	maxBrowsers: 10,
-	maxContextsPerBrowser: 8,
-	maxQueueSize: 200,
-	rateLimitPerIp: 8,
+	maxBrowsers: 320,
+	maxContextsPerBrowser: 32,
+	maxQueueSize: 2000,
+	rateLimitPerIp: 30,
 	rateLimitWindowMs: 10 * 60_000,
 	ticketTtlMs: 30_000
 };
