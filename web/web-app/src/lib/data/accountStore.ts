@@ -22,7 +22,7 @@ export interface Secrets {
 }
 
 /** The cookie jars an account keeps across reloads; Esse3's REST jar stays in memory. */
-export type JarName = 'esse3Web' | 'moodleWeb';
+export type JarName = 'moodleWeb';
 
 const prefix = (accountId: string) => `acct/${accountId}/`;
 const ACCOUNT = 'account';

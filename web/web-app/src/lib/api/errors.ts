@@ -1,7 +1,7 @@
 import type { RelayErrorBody, RelayErrorCode } from '@mybicocca/relay/protocol';
 
 /** The services a session signs into. */
-export type AuthService = 'esse3' | 'esse3Web' | 'moodle' | 'moodleWeb';
+export type AuthService = 'esse3' | 'moodle' | 'moodleWeb';
 
 /** The relay refused or failed a request itself; the upstream server never answered it. */
 export class RelayError extends Error {

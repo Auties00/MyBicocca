@@ -321,12 +321,12 @@
 				{#snippet trailing()}<StatusChip status="accent" label="Esame" size="sm" />{/snippet}
 			</ListRow>
 			<ListRow
-				title="Certificato di iscrizione"
+				title="Iscrizione annuale"
 				titleLang="it"
 				description="Azioni accanto al link, fuori da esso"
 				icon={IconCertificate}
 				iconTone="accent"
-				href={shellHref('services/certificates')}
+				href={shellHref('services/enrollments')}
 			>
 				{#snippet actions()}
 					<IconButton icon={IconShare} label="Condividi" />

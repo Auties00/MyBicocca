@@ -1,9 +1,5 @@
-import type {
-	Esse3AnnualEnrollment,
-	Esse3Certificate,
-	Esse3PersonTitles
-} from '@mybicocca/data-api/esse3';
-import { accountKey, careerKey } from '#lib/data/keys.ts';
+import type { Esse3AnnualEnrollment, Esse3PersonTitles } from '@mybicocca/data-api/esse3';
+import { careerKey } from '#lib/data/keys.ts';
 import { policies, type QueryOptions } from '#lib/data/query.svelte.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
 
@@ -35,22 +31,6 @@ export function titlesQuery(scope: SessionScope): QueryOptions<Esse3PersonTitles
 		key: careerKey(scope, 'esse3.personalData.getTitles', personId, studentId),
 		load: () =>
 			scope.api.esse3.personalData.getTitles(personId, { studentId, optionalFields: 'ALL' }),
-		policy: policies.live
-	};
-}
-
-/**
- * The self-certifications the portal lists, scraped with the portal's SSO session; they belong
- * to the person, whatever the career.
- */
-export function certificatesQuery(scope: SessionScope): QueryOptions<Esse3Certificate[]> {
-	return {
-		key: accountKey(scope.account, 'esse3.certificates.getCertificates'),
-		load: () =>
-			scope.api.esse3Web(async (portal) => {
-				const page = await portal.certificates.getCertificates();
-				return page.sessionExpired ? null : page.certificates;
-			}),
 		policy: policies.live
 	};
 }

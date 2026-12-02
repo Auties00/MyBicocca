@@ -18,7 +18,7 @@
 		actions?: Snippet;
 		/** Presentation from 600 px up: a centred dialog, or a pane docked to the right edge. */
 		wide?: 'dialog' | 'side';
-		size?: 'sm' | 'md' | 'lg';
+		size?: 'sm' | 'md' | 'lg' | 'xl';
 		/** Shows a back arrow, for a page pushed inside the overlay. */
 		onback?: () => void;
 		dismissible?: boolean;
@@ -219,6 +219,10 @@
 		--w: 760px;
 	}
 
+	.xl {
+		--w: 980px;
+	}
+
 	.head {
 		position: relative;
 		display: flex;
@@ -356,6 +360,10 @@
 				transform 140ms var(--ease-out),
 				overlay var(--dur-slow) allow-discrete,
 				display var(--dur-slow) allow-discrete;
+		}
+
+		.wide-dialog.xl {
+			max-block-size: calc(100dvh - 40px);
 		}
 
 		.wide-dialog[open] {

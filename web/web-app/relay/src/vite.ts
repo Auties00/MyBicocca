@@ -1,24 +1,46 @@
-import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import type { Plugin } from 'vite';
+import { LocalMoodleBrowserBridge } from './browser/localDev.ts';
 import { relayError } from './errors.ts';
 import { relay } from './handler.ts';
-import { RELAY_PREFIX } from './protocol.ts';
+import { MOODLE_BROWSER_PREFIX, RELAY_PREFIX } from './protocol.ts';
 
-/** Serves the relay from the Vite dev and preview servers, as the Worker does in production. */
+/** Serves the relay and local Moodle browser bridge from Vite dev/preview servers, as the Worker does in production. */
 export function relayPlugin(): Plugin {
+	const bridge = new LocalMoodleBrowserBridge();
+
 	const middleware = (request: IncomingMessage, response: ServerResponse, next: () => void) => {
+		if (request.url?.startsWith(`${MOODLE_BROWSER_PREFIX}/`)) {
+			void bridge
+				.handleHttp(request, response)
+				.then((handled) => {
+					if (!handled) next();
+				})
+				.catch(() => {
+					response.statusCode = 502;
+					response.end('Browser bridge error');
+				});
+			return;
+		}
 		if (!isRelayed(request.url)) return next();
 		relay(toRequest(request))
 			.catch(() => relayError(502, 'upstream_unreachable', 'The relay failed'))
 			.then((relayed) => send(relayed, response));
 	};
+
 	return {
 		name: 'mybicocca-relay',
-		configureServer: (server) => void server.middlewares.use(middleware),
-		configurePreviewServer: (server) => void server.middlewares.use(middleware)
+		configureServer: (server) => {
+			server.middlewares.use(middleware);
+			if (server.httpServer) bridge.attachUpgrade(server.httpServer as Server);
+		},
+		configurePreviewServer: (server) => {
+			server.middlewares.use(middleware);
+			if (server.httpServer) bridge.attachUpgrade(server.httpServer as Server);
+		}
 	};
 }
 

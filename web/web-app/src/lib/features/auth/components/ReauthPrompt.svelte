@@ -5,25 +5,37 @@
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
+	import Checkbox from '#lib/ui/Checkbox.svelte';
 	import Overlay from '#lib/ui/Overlay.svelte';
 	import PasswordField from '#lib/ui/PasswordField.svelte';
+	import Spinner from '#lib/ui/Spinner.svelte';
 	import { Reauth } from '../reauth.svelte.ts';
 	import ForgotPassword from './ForgotPassword.svelte';
-	import RememberToggle from './RememberToggle.svelte';
-	import SignInAlert from './SignInAlert.svelte';
+	import MoodleRemoteBrowser from './MoodleRemoteBrowser.svelte';
 
 	const id = $props.id();
 	const reauth = new Reauth();
-	/* With a keyboard the password field takes focus; on touch the keyboard would hide the prompt. */
 	const finePointer = matchMedia('(pointer: fine)').matches;
 
 	let online = $state(navigator.onLine);
 
 	const account = $derived(reauth.shown);
-	/* Esse3 sends names in capitals; a name typed in mixed case is kept as it is. */
 	const name = $derived.by(() => {
 		const raw = account?.displayName ?? '';
 		return raw === raw.toLocaleUpperCase('it') ? personName(raw) : raw;
+	});
+
+	const failureMessage = $derived.by(() => {
+		switch (reauth.failure) {
+			case 'no_connection':
+				return m.common_error_offline();
+			case 'timeout':
+				return m.auth_error_timeout();
+			case 'unknown':
+				return m.onboarding_error_esse3_unknown();
+			default:
+				return undefined;
+		}
 	});
 
 	async function submit(event?: SubmitEvent) {
@@ -44,7 +56,7 @@
 <Overlay
 	open={reauth.account !== undefined}
 	title={m.auth_reauth_title()}
-	size="sm"
+	size={reauth.isMoodle ? 'xl' : 'sm'}
 	dismissible={!reauth.pending}
 	onclose={reauth.later}
 >
@@ -58,45 +70,70 @@
 				</div>
 			</div>
 
-			<p class="message">
-				{m.auth_reauth_body()}
-			</p>
-
-			<form id="{id}-form" class="form" novalidate onsubmit={submit}>
-				<!-- Password managers match the saved password by this username. -->
-				<input
-					class="sr-only"
-					type="email"
-					name="username"
-					autocomplete="username"
-					value={account.username}
-					readonly
-					tabindex="-1"
-					aria-hidden="true"
-				/>
-				<div class="password">
-					<PasswordField
-						id="{id}-password"
-						label={m.common_password()}
-						name="password"
-						enterkeyhint="go"
-						readonly={reauth.pending}
-						data-autofocus={finePointer || undefined}
-						error={reauth.failure === 'bad_credentials'
-							? m.auth_error_bad_credentials()
-							: undefined}
-						bind:value={reauth.password}
-						oninput={reauth.edited}
-					/>
-					<ForgotPassword />
-				</div>
-				<RememberToggle bind:checked={reauth.remember} disabled={reauth.pending} />
-				{#if online}
-					<SignInAlert failure={reauth.failure} onretry={() => void submit()} />
+			{#if reauth.isMoodle}
+				<p class="message">{m.auth_reauth_moodle_body()}</p>
+				{#if reauth.pending}
+					<div class="moodle-loading" role="status">
+						<Spinner size={24} />
+						<span>{m.onboarding_elearning_completing()}</span>
+					</div>
+				{:else if online}
+					<MoodleRemoteBrowser onauthenticated={reauth.completeMoodle} />
 				{:else}
-					<Banner tone="warning" icon={IconWifiSlash} message={m.auth_offline()} role="status" />
+					<Banner
+						tone="warning"
+						icon={IconWifiSlash}
+						message={m.common_error_offline()}
+						role="status"
+					/>
 				{/if}
-			</form>
+			{:else}
+				<p class="message">{m.auth_reauth_body()}</p>
+
+				<form id="{id}-form" class="form" novalidate onsubmit={submit}>
+					<input
+						class="sr-only"
+						type="email"
+						name="username"
+						autocomplete="username"
+						value={account.username}
+						readonly
+						tabindex="-1"
+						aria-hidden="true"
+					/>
+					<div class="password">
+						<PasswordField
+							id="{id}-password"
+							label={m.common_password()}
+							name="password"
+							enterkeyhint="go"
+							readonly={reauth.pending}
+							data-autofocus={finePointer || undefined}
+							error={reauth.failure === 'bad_credentials'
+								? m.auth_error_bad_credentials()
+								: undefined}
+							bind:value={reauth.password}
+							oninput={reauth.edited}
+						/>
+						<ForgotPassword />
+					</div>
+					<Checkbox
+						bind:checked={reauth.remember}
+						label={m.onboarding_esse3_remember()}
+						disabled={reauth.pending}
+					/>
+					{#if !online}
+						<Banner
+							tone="warning"
+							icon={IconWifiSlash}
+							message={m.common_error_offline()}
+							role="status"
+						/>
+					{:else if failureMessage}
+						<Banner tone="danger" message={failureMessage} role="alert" />
+					{/if}
+				</form>
+			{/if}
 		</div>
 	{/if}
 
@@ -104,15 +141,17 @@
 		<Button variant="ghost" disabled={reauth.pending} onclick={reauth.later}>
 			{m.auth_reauth_later()}
 		</Button>
-		<Button
-			type="submit"
-			form="{id}-form"
-			variant="solid"
-			loading={reauth.pending}
-			disabled={!online || (!reauth.pending && !reauth.canSubmit)}
-		>
-			{m.auth_sign_in_button()}
-		</Button>
+		{#if !reauth.isMoodle}
+			<Button
+				type="submit"
+				form="{id}-form"
+				variant="solid"
+				loading={reauth.pending}
+				disabled={!online || (!reauth.pending && !reauth.canSubmit)}
+			>
+				{m.auth_sign_in_button()}
+			</Button>
+		{/if}
 	{/snippet}
 </Overlay>
 
@@ -149,10 +188,20 @@
 	}
 
 	.message {
+		margin: 0;
 		color: var(--text-muted);
 		font: var(--type-ui);
 		font-weight: 400;
 		text-wrap: pretty;
+	}
+
+	.moodle-loading {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 10px;
+		padding: 32px 12px;
+		color: var(--text-muted);
 	}
 
 	.form {

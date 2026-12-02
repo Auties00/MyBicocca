@@ -10,7 +10,6 @@ import { LoginError, NetworkError, ReauthRequiredError, RelayError } from '#lib/
 
 export type Service =
 	| 'esse3'
-	| 'esse3Web'
 	| 'moodle'
 	| 'moodleWeb'
 	| 'kaltura'
