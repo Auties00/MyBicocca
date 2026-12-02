@@ -7,8 +7,8 @@ on:
       - 'web/web-app/**'
       - 'android/app/src/main/assets/map/**'
       - '.github/workflows/web-app.yml'
+  # Every PR, whatever its base: stacked PRs (based on another feature branch) need CI too.
   pull_request:
-    branches: [main]
     paths:
       - 'web/web-app/**'
       - 'android/app/src/main/assets/map/**'
@@ -84,6 +84,9 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
+    # secrets.* can't be read in a step's if:, so its presence is exposed through the job env.
+    env:
+      HAS_TURNSTILE_SECRET: ${{ secrets.TURNSTILE_SECRET != '' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -106,7 +109,7 @@ jobs:
           path: web/web-app/build
 
       - name: Sync Turnstile secret (if configured)
-        if: ${{ secrets.TURNSTILE_SECRET != '' }}
+        if: env.HAS_TURNSTILE_SECRET == 'true'
         working-directory: web/web-app
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -202,6 +205,9 @@ jobs:
     environment:
       name: production
       url: https://web.mybicocca.it
+    # secrets.* can't be read in a step's if:, so its presence is exposed through the job env.
+    env:
+      HAS_TURNSTILE_SECRET: ${{ secrets.TURNSTILE_SECRET != '' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -224,7 +230,7 @@ jobs:
           path: web/web-app/build
 
       - name: Sync Turnstile secret (if configured)
-        if: ${{ secrets.TURNSTILE_SECRET != '' }}
+        if: env.HAS_TURNSTILE_SECRET == 'true'
         working-directory: web/web-app
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

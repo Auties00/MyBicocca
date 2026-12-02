@@ -12,8 +12,8 @@ on:
       - 'web/web-app/package-lock.json'
       - 'web/web-app/tsconfig.base.json'
       - '.github/workflows/codegen.yml'
+  # Every PR, whatever its base: stacked PRs (based on another feature branch) need CI too.
   pull_request:
-    branches: [main]
     paths:
       - 'common/**'
       - 'android/data-api/**'
