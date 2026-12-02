@@ -131,16 +131,29 @@ jobs:
         run: |
           SHORT_SHA="${HEAD_SHA::7}"
           OUTPUT_FILE="$RUNNER_TEMP/wrangler-upload.ndjson"
-          rm -f "$OUTPUT_FILE"
+          LOG_FILE="$RUNNER_TEMP/wrangler-upload.log"
+          rm -f "$OUTPUT_FILE" "$LOG_FILE"
           EXTRA_ARGS=()
           if [ -n "$TURNSTILE_SITE_KEY" ]; then
             EXTRA_ARGS+=(--var "TURNSTILE_SITE_KEY:${TURNSTILE_SITE_KEY}")
           fi
+          set +e
           WRANGLER_OUTPUT_FILE_PATH="$OUTPUT_FILE" npx wrangler versions upload \
             --preview-alias "pr-${PR_NUMBER}" \
             --tag "pr-${PR_NUMBER}-${SHORT_SHA}" \
             --message "PR #${PR_NUMBER} (${SHORT_SHA})" \
-            "${EXTRA_ARGS[@]}"
+            "${EXTRA_ARGS[@]}" 2>&1 | tee "$LOG_FILE"
+          UPLOAD_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$UPLOAD_STATUS" -ne 0 ]; then
+            if grep -qE "pending Durable Object migration|code: 10211" "$LOG_FILE"; then
+              echo "::notice::Skipping PR preview upload because this PR introduces a pending Durable Object migration (Cloudflare requires wrangler deploy on main to apply migrations)."
+              echo "skipped_migration=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            exit "$UPLOAD_STATUS"
+          fi
+          echo "skipped_migration=false" >> "$GITHUB_OUTPUT"
           node -e '
             const fs = require("node:fs");
             const lines = fs.readFileSync(process.argv[1], "utf8").trim().split(/\r?\n/).filter(Boolean);
@@ -153,6 +166,7 @@ jobs:
           ' "$OUTPUT_FILE"
 
       - name: Smoke-test live preview
+        if: steps.upload.outputs.skipped_migration != 'true'
         working-directory: web/web-app
         env:
           SMOKE_URL: ${{ steps.upload.outputs.preview_alias_url || steps.upload.outputs.preview_url }}
@@ -169,13 +183,28 @@ jobs:
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          SKIPPED_MIGRATION: ${{ steps.upload.outputs.skipped_migration }}
           VERSION_ID: ${{ steps.upload.outputs.version_id }}
           PREVIEW_URL: ${{ steps.upload.outputs.preview_url }}
           PREVIEW_ALIAS_URL: ${{ steps.upload.outputs.preview_alias_url }}
         run: |
           MARKER="<!-- mybicocca-web-preview -->"
           SHORT_SHA="${HEAD_SHA::7}"
-          BODY=$(cat <<EOF
+          if [ "$SKIPPED_MIGRATION" = "true" ]; then
+            BODY=$(cat <<EOF
+          ${MARKER}
+          ### Web App Preview Deferred (Pending Durable Object Migration)
+
+          | | |
+          | --- | --- |
+          | **Commit** | \`${SHORT_SHA}\` |
+          | **Checks** | Lint, typecheck, unit tests, production build, and \`wrangler versions upload --dry-run\` passed |
+
+          Cloudflare Workers does not allow \`wrangler versions upload\` while a new Durable Object migration is pending on \`mybicocca-web\`. Merging into \`main\` will apply the migration via \`wrangler deploy\` and re-enable live immutable PR previews.
+          EOF
+          )
+          else
+            BODY=$(cat <<EOF
           ${MARKER}
           ### Web App Preview Ready
 
@@ -189,6 +218,7 @@ jobs:
           Smoke checks passed against the live Cloudflare Workers preview (HTML shell, immutable JS chunk, service worker, SPA fallback, and \`/relay/*\` worker).
           EOF
           )
+          fi
           COMMENT_ID=$(gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" --paginate --jq ".[] | select(.body | contains(\"${MARKER}\")) | .id" | head -n 1 || true)
           if [ -n "$COMMENT_ID" ]; then
             gh api -X PATCH "repos/${REPO}/issues/comments/${COMMENT_ID}" -f body="$BODY" >/dev/null
@@ -250,15 +280,29 @@ jobs:
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
           OUTPUT_FILE="$RUNNER_TEMP/wrangler-upload.ndjson"
-          rm -f "$OUTPUT_FILE"
+          LOG_FILE="$RUNNER_TEMP/wrangler-upload.log"
+          rm -f "$OUTPUT_FILE" "$LOG_FILE"
           EXTRA_ARGS=()
           if [ -n "$TURNSTILE_SITE_KEY" ]; then
             EXTRA_ARGS+=(--var "TURNSTILE_SITE_KEY:${TURNSTILE_SITE_KEY}")
           fi
+          set +e
           WRANGLER_OUTPUT_FILE_PATH="$OUTPUT_FILE" npx wrangler versions upload \
             --tag "sha-${SHORT_SHA}" \
             --message "Release ${SHORT_SHA} (run ${GITHUB_RUN_ID})" \
-            "${EXTRA_ARGS[@]}"
+            "${EXTRA_ARGS[@]}" 2>&1 | tee "$LOG_FILE"
+          UPLOAD_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$UPLOAD_STATUS" -ne 0 ]; then
+            if grep -qE "pending Durable Object migration|code: 10211" "$LOG_FILE"; then
+              echo "::notice::Pending Durable Object migration detected — applying via wrangler deploy."
+              npx wrangler deploy "${EXTRA_ARGS[@]}"
+              echo "used_direct_deploy=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            exit "$UPLOAD_STATUS"
+          fi
+          echo "used_direct_deploy=false" >> "$GITHUB_OUTPUT"
           node -e '
             const fs = require("node:fs");
             const lines = fs.readFileSync(process.argv[1], "utf8").trim().split(/\r?\n/).filter(Boolean);
@@ -270,6 +314,7 @@ jobs:
           ' "$OUTPUT_FILE"
 
       - name: Smoke-test immutable version before promoting
+        if: steps.upload.outputs.used_direct_deploy != 'true'
         working-directory: web/web-app
         env:
           PREVIEW_URL: ${{ steps.upload.outputs.preview_url }}
@@ -281,6 +326,7 @@ jobs:
           node scripts/smoke.ts "$PREVIEW_URL"
 
       - name: Promote immutable version to 100%
+        if: steps.upload.outputs.used_direct_deploy != 'true'
         working-directory: web/web-app
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -293,6 +339,7 @@ jobs:
             --message "Promote ${SHORT_SHA} after smoke checks"
 
       - name: Sync custom domain triggers
+        if: steps.upload.outputs.used_direct_deploy != 'true'
         working-directory: web/web-app
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -305,6 +352,7 @@ jobs:
 
       - name: Write release summary
         env:
+          USED_DIRECT_DEPLOY: ${{ steps.upload.outputs.used_direct_deploy }}
           VERSION_ID: ${{ steps.upload.outputs.version_id }}
           PREVIEW_URL: ${{ steps.upload.outputs.preview_url }}
         run: |
@@ -315,7 +363,11 @@ jobs:
             echo "| Field | Value |"
             echo "| --- | --- |"
             echo "| **Commit** | \`${SHORT_SHA}\` |"
-            echo "| **Version ID** | \`${VERSION_ID}\` |"
-            echo "| **Immutable Version URL** | ${PREVIEW_URL} |"
+            if [ "$USED_DIRECT_DEPLOY" = "true" ]; then
+              echo "| **Mode** | Direct \`wrangler deploy\` (applied Durable Object migration) |"
+            else
+              echo "| **Version ID** | \`${VERSION_ID}\` |"
+              echo "| **Immutable Version URL** | ${PREVIEW_URL} |"
+            fi
             echo "| **Rollback** | Run **Actions → Web App Rollback** or \`npx wrangler rollback\` |"
           } >> "$GITHUB_STEP_SUMMARY"
