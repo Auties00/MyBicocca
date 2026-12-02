@@ -119,6 +119,22 @@
 				return m.onboarding_error_esse3_unknown();
 		}
 	});
+	const elearningErrorCopy = $derived.by(() => {
+		switch (flow.elearningError) {
+			case null:
+			case '':
+			case 'unknown':
+			case 'bad_credentials':
+			case 'already_signed_in':
+				return m.onboarding_error_elearning_unknown();
+			case 'timeout':
+				return m.auth_error_timeout();
+			case 'no_connection':
+				return m.common_error_offline();
+			default:
+				return flow.elearningError;
+		}
+	});
 </script>
 
 <svelte:document onvisibilitychange={handleVisibilityChange} />
@@ -252,12 +268,12 @@
 			<div class="error-sheet" role="alert">
 				<span class="error-badge"><IconShieldWarning aria-hidden="true" /></span>
 				<h3>{m.onboarding_error_elearning_title()}</h3>
-				<p>{m.onboarding_error_elearning_unknown()}</p>
+				<p>{elearningErrorCopy}</p>
 				<div class="error-actions">
 					<Button variant="tonal" onclick={() => (flow.moodleModalOpen = false)}>
 						{m.onboarding_close()}
 					</Button>
-					<Button variant="solid" onclick={() => (flow.elearningError = null)}>
+					<Button variant="solid" onclick={() => flow.openMoodleAuth()}>
 						{m.onboarding_error_retry()}
 					</Button>
 				</div>
@@ -267,6 +283,10 @@
 				initialPopup={flow.moodlePopup}
 				onauthenticated={async (tokens) => {
 					await flow.completeElearning(tokens);
+				}}
+				onerror={(message) => {
+					flow.moodlePopup = null;
+					flow.elearningError = message;
 				}}
 			/>
 		{/if}

@@ -10,47 +10,54 @@
 	import MoodleRemoteBrowser from '#lib/features/auth/components/MoodleRemoteBrowser.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
-	import Spinner from '#lib/ui/Spinner.svelte';
 	import Wordmark from '#lib/ui/Wordmark.svelte';
 
-	type TabPhase = 'browsing' | 'delivering' | 'delivered' | 'no_opener';
+	type TabPhase = 'browsing' | 'closing' | 'delivered' | 'no_opener';
 
 	let phase = $state<TabPhase>('browsing');
 
 	let channel: BroadcastChannel | null = null;
 	let retryTimer: ReturnType<typeof setTimeout> | undefined;
 	let timeoutTimer: ReturnType<typeof setTimeout> | undefined;
+	let closeFallbackTimer: ReturnType<typeof setTimeout> | undefined;
+	let detachWindowListener: (() => void) | null = null;
 
 	function cleanupDelivery(): void {
 		clearTimeout(retryTimer);
 		clearTimeout(timeoutTimer);
+		clearTimeout(closeFallbackTimer);
 		retryTimer = undefined;
 		timeoutTimer = undefined;
+		closeFallbackTimer = undefined;
+		detachWindowListener?.();
+		detachWindowListener = null;
 		channel?.close();
 		channel = null;
 	}
 
-	function handleAuthenticated(tokens: MoodleTokens): void {
-		phase = 'delivering';
-		const payload: MoodleAuthChannelMessage = { type: 'tokens', tokens };
-
-		const markDelivered = () => {
-			if (phase === 'delivered') return;
-			phase = 'delivered';
+	function sendToOpener(
+		payload: MoodleAuthChannelMessage,
+		onAck: () => void,
+		onTimeout: () => void,
+		timeoutMs: number
+	): void {
+		cleanupDelivery();
+		let done = false;
+		const finishAck = () => {
+			if (done) return;
+			done = true;
 			cleanupDelivery();
-			window.close();
+			onAck();
 		};
 
 		// Same-origin window.opener fallback for browsers where BroadcastChannel is constrained.
 		const onWindowMessage = (ev: MessageEvent<unknown>) => {
 			if (ev.origin !== window.location.origin) return;
 			const msg = ev.data as MoodleAuthChannelMessage | null;
-			if (msg?.type === 'ack') {
-				window.removeEventListener('message', onWindowMessage);
-				markDelivered();
-			}
+			if (msg?.type === 'ack') finishAck();
 		};
 		window.addEventListener('message', onWindowMessage);
+		detachWindowListener = () => window.removeEventListener('message', onWindowMessage);
 
 		const dispatch = () => {
 			channel?.postMessage(payload);
@@ -68,24 +75,54 @@
 			channel = bc;
 			bc.onmessage = (event: MessageEvent<unknown>) => {
 				const msg = event.data as MoodleAuthChannelMessage | null;
-				if (msg?.type === 'ack') {
-					window.removeEventListener('message', onWindowMessage);
-					markDelivered();
-				}
+				if (msg?.type === 'ack') finishAck();
 			};
 		}
 
 		dispatch();
 		retryTimer = setTimeout(() => {
-			if (phase === 'delivering') dispatch();
-		}, 200);
+			if (!done) dispatch();
+		}, 150);
 		timeoutTimer = setTimeout(() => {
-			if (phase === 'delivering') {
-				window.removeEventListener('message', onWindowMessage);
+			if (done) return;
+			done = true;
+			cleanupDelivery();
+			onTimeout();
+		}, timeoutMs);
+	}
+
+	function handleAuthenticated(tokens: MoodleTokens): void {
+		phase = 'closing';
+		sendToOpener(
+			{ type: 'tokens', tokens },
+			() => {
+				window.close();
+				closeFallbackTimer = setTimeout(() => {
+					phase = 'delivered';
+				}, 200);
+			},
+			() => {
 				phase = 'no_opener';
-				cleanupDelivery();
-			}
-		}, 1_400);
+			},
+			1_400
+		);
+	}
+
+	function redirectToAppWithError(message: string): void {
+		const target = new URL(resolve('login'), window.location.origin);
+		target.searchParams.set('elearning_error', message);
+		window.location.replace(target.toString());
+	}
+
+	function handleError(message: string): void {
+		phase = 'closing';
+		const closeOrRedirect = () => {
+			window.close();
+			closeFallbackTimer = setTimeout(() => {
+				redirectToAppWithError(message);
+			}, 150);
+		};
+		sendToOpener({ type: 'error', message }, closeOrRedirect, closeOrRedirect, 350);
 	}
 
 	onDestroy(cleanupDelivery);
@@ -97,8 +134,10 @@
 
 {#if phase === 'browsing'}
 	<main id="main" class="remote-tab" data-page-fill="viewport">
-		<MoodleRemoteBrowser onauthenticated={handleAuthenticated} />
+		<MoodleRemoteBrowser onauthenticated={handleAuthenticated} onerror={handleError} />
 	</main>
+{:else if phase === 'closing'}
+	<main id="main" class="remote-tab" data-page-fill="viewport"></main>
 {:else}
 	<main id="main" class="callback-page">
 		<div class="callback-card" role="status">
@@ -106,10 +145,7 @@
 				<Wordmark size={24} />
 			</div>
 
-			{#if phase === 'delivering'}
-				<Spinner size={28} />
-				<h1>{m.onboarding_elearning_completing()}</h1>
-			{:else if phase === 'delivered'}
+			{#if phase === 'delivered'}
 				<span class="badge ok"><IconCheck aria-hidden="true" /></span>
 				<h1>{m.onboarding_elearning_callback_title()}</h1>
 				<p>{m.onboarding_elearning_callback_body()}</p>
@@ -133,7 +169,7 @@
 		inline-size: 100%;
 		block-size: var(--vv-height, 100dvh);
 		overflow: hidden;
-		background: var(--bg);
+		background: #fff;
 	}
 
 	.callback-page {

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import IconArrowRight from '~icons/ph/arrow-right';
 	import IconBookOpen from '~icons/ph/book-open-text';
@@ -49,6 +49,18 @@
 	let online = $state(typeof navigator === 'undefined' ? true : navigator.onLine);
 	let handoffActive = $state(false);
 	let expandedOptional = $state<'affluences' | 'mensa' | null>('affluences');
+
+	// Surface an error redirected back from `/login/moodle-remote` when a browser could not close the tab.
+	onMount(() => {
+		const url = new URL(window.location.href);
+		const redirectedError = url.searchParams.get('elearning_error');
+		if (redirectedError) {
+			url.searchParams.delete('elearning_error');
+			history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+			flow.elearningError = redirectedError;
+			flow.moodleModalOpen = true;
+		}
+	});
 
 	// Start warming the remote Chromium container as soon as onboarding begins and keep it warm
 	// across steps until E-learning sign-in completes (throttled client-side to once per 25s).

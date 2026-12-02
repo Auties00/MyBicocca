@@ -44,17 +44,21 @@ export interface ClientSocket {
 
 export interface MoodleRemoteSessionOptions {
 	cdp: CdpMux;
-	client: ClientSocket;
+	/** Connected client WebSocket, or omitted to boot in pre-navigated standby mode until `attachClient()` is called. */
+	client?: ClientSocket;
 	viewport: ViewportSpec;
 	mode: MoodleLoginMode;
 	sessionTtlMs?: number;
 	idleTimeoutMs?: number;
+	standbyTtlMs?: number;
 	onClosed: () => void;
 }
 
 const DEFAULT_SESSION_TTL_MS = 240_000;
 const DEFAULT_IDLE_TIMEOUT_MS = 75_000;
+const DEFAULT_STANDBY_TTL_MS = 90_000;
 const READY_FALLBACK_MS = 3_000;
+const MAX_STANDBY_MUTATIONS = 64;
 
 /**
  * Injected into the page's main world so SPID/CIE/IDEM popups (`window.open` and
@@ -530,13 +534,16 @@ interface TrackedStylesheet {
  */
 export class MoodleRemoteSession {
 	readonly #cdp: CdpMux;
-	readonly #client: ClientSocket;
 	readonly #onClosed: () => void;
 	readonly #passport: string;
 	readonly #sessionTtlMs: number;
 	readonly #idleTimeoutMs: number;
+	readonly #standbyTtlMs: number;
 
+	#client: ClientSocket | undefined;
+	#onAttachedClosed: (() => void) | undefined;
 	#viewport: ViewportSpec;
+	#cdpReady = false;
 	#browserContextId: string | undefined;
 	#targetId: string | undefined;
 	#sessionId: string | undefined;
@@ -549,6 +556,7 @@ export class MoodleRemoteSession {
 	#lastActivity = Date.now();
 	#ttlTimer: ReturnType<typeof setTimeout> | undefined;
 	#idleInterval: ReturnType<typeof setInterval> | undefined;
+	#standbyTimer: ReturnType<typeof setTimeout> | undefined;
 	#readyFallbackTimer: ReturnType<typeof setTimeout> | undefined;
 	#unsubCdpClose: (() => void) | undefined;
 
@@ -557,6 +565,21 @@ export class MoodleRemoteSession {
 	readonly #sentAssetUrls = new Set<string>();
 	readonly #fetchingAssetUrls = new Set<string>();
 	#totalAssetBytes = 0;
+
+	// Standby pre-navigation buffers (flushed once and cleared immediately when a client attaches).
+	#standbyStatus: Extract<ServerBrowserMessage, { type: 'status' }>['phase'] = 'starting';
+	#standbyNav: Extract<ServerBrowserMessage, { type: 'nav' }> | null = null;
+	readonly #standbyStylesheets = new Map<
+		string,
+		Extract<ServerBrowserMessage, { type: 'dom_stylesheet' }>
+	>();
+	readonly #standbyCanvases = new Map<
+		string,
+		Extract<ServerBrowserMessage, { type: 'dom_canvas' }>
+	>();
+	readonly #standbyAssets: Uint8Array[] = [];
+	#standbySnapshot: Extract<ServerBrowserMessage, { type: 'ps_message' }> | null = null;
+	readonly #standbyPostSnapshot: Array<Extract<ServerBrowserMessage, { type: 'ps_message' }>> = [];
 
 	// Per-document stylesheet & password-node sanitization state.
 	readonly #sheetsById = new Map<string, TrackedStylesheet>();
@@ -576,30 +599,35 @@ export class MoodleRemoteSession {
 		this.#viewport = clampViewport(options.viewport);
 		this.#sessionTtlMs = options.sessionTtlMs ?? DEFAULT_SESSION_TTL_MS;
 		this.#idleTimeoutMs = options.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS;
+		this.#standbyTtlMs = options.standbyTtlMs ?? DEFAULT_STANDBY_TTL_MS;
 		this.#onClosed = options.onClosed;
 		this.#passport = randomHex(16);
 	}
 
+	get closed(): boolean {
+		return this.#closed;
+	}
+
+	get claimed(): boolean {
+		return this.#client !== undefined;
+	}
+
+	get ready(): boolean {
+		return this.#readySent;
+	}
+
 	async start(): Promise<void> {
-		this.#client.addEventListener('message', (ev) => void this.#onClientMessage(ev.data));
-		this.#client.addEventListener('close', () => void this.dispose());
-		this.#client.addEventListener('error', () => void this.dispose());
+		if (this.#client) {
+			this.#bindClientLifecycle(this.#client);
+		} else {
+			this.#standbyTimer = setTimeout(() => {
+				void this.dispose();
+			}, this.#standbyTtlMs);
+		}
 		this.#unsubCdpClose = this.#cdp.onClose(() => {
 			this.#sendError('browser_unavailable', 'The remote browser disconnected.');
 			void this.dispose();
 		});
-
-		this.#ttlTimer = setTimeout(() => {
-			this.#sendError('session_timeout', 'The sign-in session timed out.');
-			void this.dispose();
-		}, this.#sessionTtlMs);
-
-		this.#idleInterval = setInterval(() => {
-			if (Date.now() - this.#lastActivity > this.#idleTimeoutMs) {
-				this.#sendError('idle_timeout', 'The sign-in session closed due to inactivity.');
-				void this.dispose();
-			}
-		}, 10_000);
 
 		try {
 			this.#sendJson({ type: 'status', phase: 'starting' });
@@ -666,6 +694,7 @@ export class MoodleRemoteSession {
 					patterns: [{ urlPattern: `${LAUNCH_URL_PREFIX}*`, requestStage: 'Response' }]
 				})
 			]);
+			this.#cdpReady = true;
 
 			const frameTree = await this.#tab<{ frameTree?: { frame?: { id?: string } } }>(
 				'Page.getFrameTree'
@@ -694,13 +723,93 @@ export class MoodleRemoteSession {
 		}
 	}
 
+	/**
+	 * Exclusively claims a pre-navigated standby session for one connecting user, immediately
+	 * flushing all buffered assets, stylesheets, and DOM snapshot over the WebSocket while
+	 * adapting the remote tab's viewport to match the client.
+	 */
+	attachClient(client: ClientSocket, viewport: ViewportSpec, onClosed?: () => void): boolean {
+		if (this.#closed || this.#client !== undefined) return false;
+		if (client.readyState !== 1) return false;
+
+		clearTimeout(this.#standbyTimer);
+		this.#standbyTimer = undefined;
+		this.#client = client;
+		this.#onAttachedClosed = onClosed;
+		this.#bindClientLifecycle(client);
+
+		const nextViewport = clampViewport(viewport);
+		const crossedMobileBreakpoint = nextViewport.width < 600 !== this.#viewport.width < 600;
+		const needsResize =
+			nextViewport.width !== this.#viewport.width ||
+			nextViewport.height !== this.#viewport.height ||
+			nextViewport.dpr !== this.#viewport.dpr;
+		// Update immediately so an in-flight `start()` applies the real client viewport/UA if not yet set.
+		this.#viewport = nextViewport;
+
+		// Flush buffered standby state immediately and release buffers so zero extra RAM is retained.
+		const nav = this.#standbyNav;
+		const assets = this.#standbyAssets.splice(0);
+		const sheets = [...this.#standbyStylesheets.values()];
+		const snapshot = this.#standbySnapshot;
+		const postMutations = this.#standbyPostSnapshot.splice(0);
+		const canvases = [...this.#standbyCanvases.values()];
+		this.#clearStandbyBuffers();
+
+		if (nav) this.#sendJson(nav);
+		for (const frame of assets) {
+			if (this.#client?.readyState === 1) {
+				try {
+					this.#client.send(frame);
+				} catch {
+					// Ignore closing socket.
+				}
+			}
+		}
+		for (const sheet of sheets) this.#sendJson(sheet);
+
+		if (snapshot) {
+			this.#sendJson({ type: 'status', phase: 'ready' });
+			const patchedSnapshot: Extract<ServerBrowserMessage, { type: 'ps_message' }> = {
+				...snapshot,
+				payload: {
+					...snapshot.payload,
+					viewportWidth: nextViewport.width,
+					viewportHeight: nextViewport.height
+				}
+			};
+			this.#sendJson(patchedSnapshot);
+			for (const mut of postMutations) this.#sendJson(mut);
+			for (const canvas of canvases) this.#sendJson(canvas);
+		} else {
+			this.#sendJson({ type: 'status', phase: this.#standbyStatus });
+		}
+
+		if (needsResize && this.#cdpReady) {
+			this.#enqueueAction(async () => {
+				if (!this.#sessionId || this.#closed) return;
+				if (crossedMobileBreakpoint) {
+					await this.#applyUserAgent().catch(() => {});
+				}
+				await this.#applyViewport().catch(() => {});
+				await this.#tab('Runtime.evaluate', {
+					expression: 'window.dispatchEvent(new Event("resize"))'
+				}).catch(() => {});
+			});
+		}
+
+		return true;
+	}
+
 	async dispose(): Promise<void> {
 		if (this.#closed) return;
 		this.#closed = true;
 		clearTimeout(this.#ttlTimer);
 		clearInterval(this.#idleInterval);
+		clearTimeout(this.#standbyTimer);
 		clearTimeout(this.#readyFallbackTimer);
 		this.#unsubCdpClose?.();
+		this.#clearStandbyBuffers();
 
 		for (const childSid of this.#childSessionIds) {
 			this.#cdp.clearSession(childSid);
@@ -719,11 +828,40 @@ export class MoodleRemoteSession {
 				.catch(() => {});
 		}
 		try {
-			this.#client.close(1000, 'session_closed');
+			this.#client?.close(1000, 'session_closed');
 		} catch {
 			// Ignore close errors.
 		}
 		this.#onClosed();
+		this.#onAttachedClosed?.();
+	}
+
+	#bindClientLifecycle(client: ClientSocket): void {
+		this.#lastActivity = Date.now();
+		client.addEventListener('message', (ev) => void this.#onClientMessage(ev.data));
+		client.addEventListener('close', () => void this.dispose());
+		client.addEventListener('error', () => void this.dispose());
+
+		this.#ttlTimer = setTimeout(() => {
+			this.#sendError('session_timeout', 'The sign-in session timed out.');
+			void this.dispose();
+		}, this.#sessionTtlMs);
+
+		this.#idleInterval = setInterval(() => {
+			if (Date.now() - this.#lastActivity > this.#idleTimeoutMs) {
+				this.#sendError('idle_timeout', 'The sign-in session closed due to inactivity.');
+				void this.dispose();
+			}
+		}, 10_000);
+	}
+
+	#clearStandbyBuffers(): void {
+		this.#standbyNav = null;
+		this.#standbyStylesheets.clear();
+		this.#standbyCanvases.clear();
+		this.#standbyAssets.length = 0;
+		this.#standbySnapshot = null;
+		this.#standbyPostSnapshot.length = 0;
 	}
 
 	#wireCdpEvents(): void {
@@ -963,15 +1101,21 @@ export class MoodleRemoteSession {
 	}
 
 	#sendAssetBytes(urls: string[], mime: string, bytes: Uint8Array): void {
-		if (this.#closed || this.#client.readyState !== 1) return;
+		if (this.#closed) return;
+		if (this.#client && this.#client.readyState !== 1) return;
 		if (bytes.byteLength === 0 || bytes.byteLength > MAX_SINGLE_ASSET_BYTES) return;
 		if (this.#totalAssetBytes + bytes.byteLength > MAX_SESSION_ASSET_BYTES) return;
 		const freshUrls = urls.filter((u) => !this.#sentAssetUrls.has(u));
 		if (freshUrls.length === 0) return;
 		this.#totalAssetBytes += bytes.byteLength;
 		for (const u of urls) this.#sentAssetUrls.add(u);
+		const frame = packAssetFrame({ urls, mime: mime || 'application/octet-stream' }, bytes);
+		if (!this.#client) {
+			this.#standbyAssets.push(frame);
+			return;
+		}
 		try {
-			this.#client.send(packAssetFrame({ urls, mime: mime || 'application/octet-stream' }, bytes));
+			this.#client.send(frame);
 		} catch {
 			// Ignore closing socket.
 		}
@@ -1199,6 +1343,12 @@ export class MoodleRemoteSession {
 			this.#sheetsById.clear();
 			this.#sheetsByHref.clear();
 			this.#passwordNodeIds.clear();
+			if (!this.#client) {
+				this.#standbyStylesheets.clear();
+				this.#standbyCanvases.clear();
+				this.#standbySnapshot = null;
+				this.#standbyPostSnapshot.length = 0;
+			}
 
 			let canGoBack = false;
 			try {
@@ -1592,6 +1742,10 @@ export class MoodleRemoteSession {
 	#chunkSeq = 0;
 
 	#sendJson(payload: ServerBrowserMessage): void {
+		if (!this.#client) {
+			this.#bufferStandbyMessage(payload);
+			return;
+		}
 		if (this.#client.readyState !== 1) return;
 		try {
 			const encoded = JSON.stringify(payload);
@@ -1610,6 +1764,35 @@ export class MoodleRemoteSession {
 			}
 		} catch {
 			// Ignore send races on closing socket.
+		}
+	}
+
+	#bufferStandbyMessage(payload: ServerBrowserMessage): void {
+		switch (payload.type) {
+			case 'status':
+				this.#standbyStatus = payload.phase;
+				break;
+			case 'nav':
+				this.#standbyNav = payload;
+				break;
+			case 'dom_stylesheet':
+				this.#standbyStylesheets.set(payload.sheetId, payload);
+				break;
+			case 'dom_canvas':
+				this.#standbyCanvases.set(payload.nodeId, payload);
+				break;
+			case 'ps_message':
+				if (payload.psType === PS_STREAM.SNAPSHOT) {
+					this.#standbySnapshot = payload;
+					this.#standbyPostSnapshot.length = 0;
+				} else if (
+					this.#standbySnapshot &&
+					payload.docSeq === this.#standbySnapshot.docSeq &&
+					this.#standbyPostSnapshot.length < MAX_STANDBY_MUTATIONS
+				) {
+					this.#standbyPostSnapshot.push(payload);
+				}
+				break;
 		}
 	}
 

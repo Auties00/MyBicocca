@@ -460,7 +460,8 @@ export class MoodleBrowserWorker {
 		const container = this.#state.container;
 		if (!container) return new Response('ok');
 
-		if (!container.running) {
+		const wasRunning = container.running;
+		if (!wasRunning) {
 			container.start({
 				enableInternet: true,
 				env: {
@@ -473,6 +474,16 @@ export class MoodleBrowserWorker {
 					container.setInactivityTimeout(this.#containerInactivityMs).catch(() => {})
 				);
 			}
+		} else {
+			// Container is already up (a prior user may have claimed its initial standby tab);
+			// ask it to ensure one pre-navigated elearning.unimib.it standby context is ready.
+			this.#state.waitUntil(
+				container
+					.getTcpPort(CONTAINER_PORT)
+					.fetch(new Request('http://container/prewarm', { method: 'POST' }))
+					.then((res) => res.body?.cancel().catch(() => {}))
+					.catch(() => {})
+			);
 		}
 		// Keep a pre-warmed idle container alive while the user progresses through onboarding,
 		// while still scaling back to $0 once idle for `idleCloseMs`.

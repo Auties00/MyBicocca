@@ -109,6 +109,8 @@ export class LocalMoodleBrowserBridge {
 	#chromeProc: ChildProcess | undefined;
 	#cdp: CdpMux | undefined;
 	#launching: Promise<CdpMux> | undefined;
+	#standby: MoodleRemoteSession | null = null;
+	#standbyWarming = false;
 	#idleTimer: ReturnType<typeof setTimeout> | undefined;
 	#active = 0;
 
@@ -128,7 +130,7 @@ export class LocalMoodleBrowserBridge {
 				res.end('Method not allowed');
 				return true;
 			}
-			void this.#ensureBrowser().catch(() => {});
+			this.#prewarmStandby();
 			res.statusCode = 204;
 			res.setHeader('cache-control', 'no-store');
 			res.end();
@@ -209,6 +211,20 @@ export class LocalMoodleBrowserBridge {
 					}
 				};
 
+				if (
+					ticket.mode === 'unimib' &&
+					this.#standby &&
+					!this.#standby.closed &&
+					!this.#standby.claimed
+				) {
+					const claimed = this.#standby;
+					this.#standby = null;
+					if (claimed.attachClient(adapted, ticket.viewport, release)) {
+						return;
+					}
+					void claimed.dispose();
+				}
+
 				void this.#ensureBrowser()
 					.then((cdp) => {
 						const session = new MoodleRemoteSession({
@@ -243,6 +259,11 @@ export class LocalMoodleBrowserBridge {
 
 	shutdown(): void {
 		clearTimeout(this.#idleTimer);
+		if (this.#standby) {
+			const s = this.#standby;
+			this.#standby = null;
+			void s.dispose();
+		}
 		this.#cdp?.close();
 		this.#cdp = undefined;
 		if (this.#chromeProc) {
@@ -253,6 +274,34 @@ export class LocalMoodleBrowserBridge {
 			}
 			this.#chromeProc = undefined;
 		}
+	}
+
+	#prewarmStandby(): void {
+		if (this.#standbyWarming) return;
+		if (this.#standby && !this.#standby.closed && !this.#standby.claimed) return;
+		this.#standbyWarming = true;
+		clearTimeout(this.#idleTimer);
+		void this.#ensureBrowser()
+			.then((cdp) => {
+				if (this.#standby && !this.#standby.closed && !this.#standby.claimed) return;
+				const session = new MoodleRemoteSession({
+					cdp,
+					viewport: { width: 420, height: 740, dpr: 2 },
+					mode: 'unimib',
+					onClosed: () => {
+						if (this.#standby === session) this.#standby = null;
+					}
+				});
+				this.#standby = session;
+				void session.start();
+				if (this.#active === 0) {
+					this.#idleTimer = setTimeout(() => this.shutdown(), 60_000);
+				}
+			})
+			.catch(() => {})
+			.finally(() => {
+				this.#standbyWarming = false;
+			});
 	}
 
 	async #ensureBrowser(): Promise<CdpMux> {

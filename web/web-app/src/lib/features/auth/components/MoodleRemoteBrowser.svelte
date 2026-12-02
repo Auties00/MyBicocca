@@ -8,20 +8,18 @@
 		type CreateBrowserSessionResponse,
 		type ServerBrowserMessage
 	} from '@mybicocca/relay/browser-protocol';
-	import IconArrowsClockwise from '~icons/ph/arrows-clockwise';
-	import IconShieldWarning from '~icons/ph/shield-warning';
 	import type { MoodleTokens } from '#lib/api/auth/moodleAuth.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import Button from '#lib/ui/Button.svelte';
-	import Spinner from '#lib/ui/Spinner.svelte';
 	import { DomMirrorController } from '../domMirrorClient.ts';
 
 	interface Props {
 		/** Called once the remote browser intercepts and verifies the Moodle mobile token. */
 		onauthenticated: (tokens: MoodleTokens) => void | Promise<void>;
+		/** Called when starting or maintaining the remote browser session fails. */
+		onerror?: (message: string) => void;
 	}
 
-	let { onauthenticated }: Props = $props();
+	let { onauthenticated, onerror }: Props = $props();
 
 	let stageEl = $state<HTMLDivElement>();
 	let mirrorHostEl = $state<HTMLDivElement>();
@@ -108,10 +106,7 @@
 	}
 
 	let phase = $state<BrowserSessionPhase>('starting');
-	let queuePosition = $state(0);
-	let estimatedWaitSec = $state(0);
 	let hasPainted = $state(false);
-	let errorMessage = $state<string | null>(null);
 
 	let remoteWidth = 420;
 	let remoteHeight = 640;
@@ -123,6 +118,7 @@
 	let resizeTimer: ReturnType<typeof setTimeout> | undefined;
 	let activeRun = 0;
 	let destroyed = false;
+	let failed = false;
 	let pendingChunks: Record<string, { parts: string[]; received: number }> = Object.create(null);
 
 	function measureViewport(): { width: number; height: number; dpr: number } {
@@ -166,15 +162,22 @@
 		}
 	}
 
+	function reportError(message: string): void {
+		if (failed || destroyed || phase === 'completing') return;
+		failed = true;
+		clearTurnstile();
+		closeSocket();
+		destroyMirror();
+		onerror?.(message || m.onboarding_elearning_error_invalid());
+	}
+
 	async function startSession(): Promise<void> {
 		const runId = ++activeRun;
 		closeSocket();
 		destroyMirror();
-		errorMessage = null;
+		failed = false;
 		hasPainted = false;
 		phase = 'starting';
-		queuePosition = 0;
-		estimatedWaitSec = 0;
 
 		await new Promise((r) => requestAnimationFrame(() => r(undefined)));
 		if (runId !== activeRun || destroyed || !mirrorHostEl) return;
@@ -218,14 +221,14 @@
 					res = await postSession(token);
 					if (runId !== activeRun || destroyed) return;
 				} else {
-					errorMessage = err.message ?? m.onboarding_elearning_error_invalid();
+					reportError(err.message ?? m.onboarding_elearning_error_invalid());
 					return;
 				}
 			}
 
 			if (!res.ok) {
 				const err = (await res.json().catch(() => ({}))) as { message?: string };
-				errorMessage = err.message ?? m.onboarding_elearning_error_invalid();
+				reportError(err.message ?? m.onboarding_elearning_error_invalid());
 				return;
 			}
 			const created = (await res.json()) as CreateBrowserSessionResponse;
@@ -233,14 +236,14 @@
 
 			if (created.queuePosition > 0) {
 				phase = 'queued';
-				queuePosition = created.queuePosition;
-				estimatedWaitSec = created.estimatedWaitSec;
 			}
 
 			connectWs(created.wsPath, runId);
-		} catch {
+		} catch (err) {
 			if (runId === activeRun && !destroyed) {
-				errorMessage = m.onboarding_elearning_error_invalid();
+				reportError(
+					err instanceof Error && err.message ? err.message : m.onboarding_elearning_error_invalid()
+				);
 			}
 		}
 	}
@@ -270,8 +273,6 @@
 
 			case 'status':
 				phase = msg.phase;
-				if (typeof msg.position === 'number') queuePosition = msg.position;
-				if (typeof msg.estimatedWaitSec === 'number') estimatedWaitSec = msg.estimatedWaitSec;
 				break;
 
 			case 'nav':
@@ -300,8 +301,7 @@
 				break;
 
 			case 'error':
-				errorMessage = msg.message || m.onboarding_elearning_error_invalid();
-				closeSocket();
+				reportError(msg.message || m.onboarding_elearning_error_invalid());
 				break;
 		}
 	}
@@ -348,8 +348,8 @@
 		};
 
 		socket.onerror = () => {
-			if (runId === activeRun && !destroyed && !errorMessage && phase !== 'completing') {
-				errorMessage = m.onboarding_elearning_error_invalid();
+			if (runId === activeRun && !destroyed) {
+				reportError(m.onboarding_elearning_error_invalid());
 			}
 		};
 
@@ -359,13 +359,10 @@
 			if (runId !== activeRun || destroyed) return;
 			if (ev.code === 4001) {
 				phase = 'starting';
-				queuePosition = 0;
 				connectWs(wsPath, runId);
 				return;
 			}
-			if (!errorMessage && phase !== 'completing') {
-				errorMessage = m.onboarding_elearning_error_invalid();
-			}
+			reportError(m.onboarding_elearning_error_invalid());
 		};
 	}
 
@@ -407,51 +404,17 @@
 		closeSocket();
 		destroyMirror();
 	});
-
-	const statusText = $derived.by(() => {
-		switch (phase) {
-			case 'queued':
-				return m.onboarding_elearning_queued({
-					position: queuePosition,
-					seconds: Math.max(2, estimatedWaitSec)
-				});
-			case 'starting':
-				return m.onboarding_elearning_connecting();
-			case 'navigating':
-				return m.onboarding_elearning_navigating();
-			case 'completing':
-				return m.onboarding_elearning_completing();
-			default:
-				return '';
-		}
-	});
 </script>
 
 <svelte:window onresize={syncResize} />
 
 <div class="remote-browser">
 	<div class="stage" bind:this={stageEl}>
-		<div
-			class={['mirror-host', { visible: hasPainted && !errorMessage }]}
-			bind:this={mirrorHostEl}
-		></div>
+		<div class={['mirror-host', { visible: hasPainted }]} bind:this={mirrorHostEl}></div>
 
-		{#if errorMessage}
-			<div class="overlay-state" role="alert">
-				<span class="state-icon danger"><IconShieldWarning aria-hidden="true" /></span>
-				<p class="state-text">{errorMessage}</p>
-				<Button variant="solid" icon={IconArrowsClockwise} onclick={() => void startSession()}>
-					{m.onboarding_error_retry()}
-				</Button>
-			</div>
-		{:else if awaitingTurnstile}
-			<div class="overlay-state" role="status">
+		{#if awaitingTurnstile}
+			<div class="turnstile-layer" role="status">
 				<div bind:this={turnstileEl}></div>
-			</div>
-		{:else if !hasPainted || phase === 'completing' || phase === 'queued'}
-			<div class="overlay-state" role="status">
-				<Spinner size={28} />
-				<p class="state-text">{statusText}</p>
 			</div>
 		{/if}
 	</div>
@@ -465,7 +428,7 @@
 		inline-size: 100%;
 		padding-block-start: var(--safe-top);
 		padding-block-end: calc(var(--vv-bottom) + var(--sheet-safe-bottom));
-		background: var(--bg);
+		background: #fff;
 		overflow: hidden;
 	}
 
@@ -505,38 +468,12 @@
 		background: #fff;
 	}
 
-	.overlay-state {
+	.turnstile-layer {
 		position: absolute;
 		inset: 0;
 		display: grid;
-		align-content: center;
-		justify-items: center;
-		gap: 14px;
-		padding: 24px;
-		background: color-mix(in oklch, var(--surface) 92%, transparent);
-		backdrop-filter: blur(8px);
-		text-align: center;
-	}
-
-	.state-icon {
-		display: grid;
 		place-items: center;
-		inline-size: 48px;
-		block-size: 48px;
-		border-radius: var(--r-md);
-		background: var(--danger-container);
-		color: var(--on-danger-container);
-	}
-
-	.state-icon :global(svg) {
-		inline-size: 24px;
-		block-size: 24px;
-	}
-
-	.state-text {
-		max-inline-size: 36ch;
-		color: var(--text-muted);
-		font: var(--type-ui);
-		text-wrap: pretty;
+		padding: 24px;
+		background: #fff;
 	}
 </style>

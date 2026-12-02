@@ -17,16 +17,19 @@
 	interface Props {
 		/** Called once Moodle mobile tokens arrive from the remote sign-in tab. */
 		onauthenticated: (tokens: MoodleTokens) => void | Promise<void>;
+		/** Optional callback when the remote sign-in tab closes due to an error. */
+		onerror?: (message: string) => void;
 		/** Tab already opened synchronously inside the opener's click handler, if any. */
 		initialPopup?: Window | null;
 	}
 
-	let { onauthenticated, initialPopup = null }: Props = $props();
+	let { onauthenticated, onerror, initialPopup = null }: Props = $props();
 
 	const launchedOnOpen = untrack(() => initialPopup);
 
 	let stage = $state<'ready' | 'waiting'>(launchedOnOpen ? 'waiting' : 'ready');
 	let popupClosedEarly = $state(false);
+	let authError = $state<string | null>(null);
 
 	let activePopup: Window | null = launchedOnOpen;
 	let channel: BroadcastChannel | null = null;
@@ -66,6 +69,7 @@
 
 	function launchRemote(): void {
 		popupClosedEarly = false;
+		authError = null;
 		stage = 'waiting';
 		const win = openRemoteMoodleLoginPopup();
 		watchPopup(win);
@@ -84,6 +88,26 @@
 		void onauthenticated(tokens);
 	}
 
+	function handleRemoteError(message: string, replyAck: () => void): void {
+		if (handled) return;
+		stopWatchingPopup();
+		replyAck();
+		try {
+			activePopup?.close();
+		} catch {
+			// Ignore cross-origin close restrictions.
+		}
+		activePopup = null;
+		popupClosedEarly = false;
+		if (onerror) {
+			handled = true;
+			onerror(message);
+		} else {
+			authError = message;
+			stage = 'ready';
+		}
+	}
+
 	onMount(() => {
 		if (!activePopup) {
 			prewarmRemoteMoodleBrowser();
@@ -95,18 +119,19 @@
 			channel = bc;
 			bc.onmessage = (event: MessageEvent<unknown>) => {
 				const msg = event.data as MoodleAuthChannelMessage | null;
-				if (msg?.type !== 'tokens') return;
-				completeTokens(msg.tokens, () =>
-					bc?.postMessage({ type: 'ack' } satisfies MoodleAuthChannelMessage)
-				);
+				const replyAck = () => bc?.postMessage({ type: 'ack' } satisfies MoodleAuthChannelMessage);
+				if (msg?.type === 'tokens') {
+					completeTokens(msg.tokens, replyAck);
+				} else if (msg?.type === 'error') {
+					handleRemoteError(msg.message, replyAck);
+				}
 			};
 		}
 
 		const onWindowMessage = (event: MessageEvent<unknown>) => {
 			if (event.origin !== window.location.origin) return;
 			const msg = event.data as MoodleAuthChannelMessage | null;
-			if (msg?.type !== 'tokens') return;
-			completeTokens(msg.tokens, () => {
+			const replyAck = () => {
 				try {
 					(event.source as Window | null)?.postMessage(
 						{ type: 'ack' } satisfies MoodleAuthChannelMessage,
@@ -115,7 +140,12 @@
 				} catch {
 					// Ignore closed source window.
 				}
-			});
+			};
+			if (msg?.type === 'tokens') {
+				completeTokens(msg.tokens, replyAck);
+			} else if (msg?.type === 'error') {
+				handleRemoteError(msg.message, replyAck);
+			}
 		};
 		window.addEventListener('message', onWindowMessage);
 
@@ -155,6 +185,10 @@
 			<span class="icon-badge"><IconBrowser aria-hidden="true" /></span>
 			<p class="intro-copy">{m.onboarding_elearning_body()}</p>
 		</div>
+
+		{#if authError}
+			<Banner tone="danger" role="alert" message={authError} />
+		{/if}
 
 		<div class="actions">
 			<Button variant="solid" size="lg" full icon={IconArrowSquareOut} onclick={launchRemote}>

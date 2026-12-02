@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CdpMux } from './cdp.ts';
 import type {
 	CfContainer,
 	CfDurableObjectState,
@@ -30,6 +31,7 @@ import {
 	parseClientMessage,
 	unpackAssetFrame
 } from './protocol.ts';
+import { MoodleRemoteSession } from './sessionController.ts';
 
 describe('md5Hex & verifyAndParseLaunchToken', () => {
 	it('computes standard RFC 1321 MD5 digests', () => {
@@ -767,6 +769,7 @@ describe('MoodleBrowserWorker (Cloudflare Containers lifecycle)', () => {
 			resolveMonitor = r;
 		});
 
+		const prewarmFetches: string[] = [];
 		const container: CfContainer = {
 			get running() {
 				return running;
@@ -784,8 +787,16 @@ describe('MoodleBrowserWorker (Cloudflare Containers lifecycle)', () => {
 			monitor() {
 				return monitorPromise;
 			},
-			getTcpPort() {
-				throw new Error('Unexpected TCP port fetch during wake');
+			getTcpPort(port) {
+				expect(port).toBe(8080);
+				return {
+					async fetch(input) {
+						const u =
+							typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+						prewarmFetches.push(u);
+						return new Response(null, { status: 204 }) as CfWebSocketResponse;
+					}
+				};
 			}
 		};
 
@@ -811,9 +822,11 @@ describe('MoodleBrowserWorker (Cloudflare Containers lifecycle)', () => {
 		);
 		expect(res1.status).toBe(200);
 		expect(startCalls).toBe(1);
+		expect(prewarmFetches).toEqual([]);
 		expect(alarmTime).not.toBeNull();
 
-		// Repeated wake while running does not restart the container and refreshes the idle alarm.
+		// Repeated wake while running does not restart the container, forwards POST /prewarm to
+		// replenish standby navigation, and refreshes the idle alarm.
 		const firstAlarm = alarmTime;
 		await new Promise((r) => setTimeout(r, 10));
 		const res2 = await worker.fetch(
@@ -829,6 +842,155 @@ describe('MoodleBrowserWorker (Cloudflare Containers lifecycle)', () => {
 		expect(destroyCalls).toBe(1);
 		expect(running).toBe(false);
 		await Promise.allSettled(waitUntilPromises);
+		expect(prewarmFetches).toEqual(['http://container/prewarm']);
+	});
+});
+
+describe('MoodleRemoteSession standby pre-navigation & exclusive claim', () => {
+	it('buffers nav, assets, stylesheets, and snapshot in standby and flushes them exclusively on attachClient', async () => {
+		const [cdpClient, cdpServer] = createMockSocketPair();
+		const cdpCommands: Array<{ method: string; params?: Record<string, unknown> }> = [];
+		cdpServer.addEventListener('message', (ev) => {
+			const msg = JSON.parse(String(ev.data)) as {
+				id: number;
+				method: string;
+				params?: Record<string, unknown>;
+			};
+			cdpCommands.push({ method: msg.method, params: msg.params });
+			let result: Record<string, unknown> = {};
+			if (msg.method === 'Target.createBrowserContext') result = { browserContextId: 'ctx-1' };
+			else if (msg.method === 'Target.createTarget') result = { targetId: 'tgt-1' };
+			else if (msg.method === 'Target.attachToTarget') result = { sessionId: 'sid-1' };
+			else if (msg.method === 'Page.getFrameTree') result = { frameTree: { frame: { id: 'f-1' } } };
+			else if (msg.method === 'Page.getNavigationHistory')
+				result = { currentIndex: 0, entries: [] };
+			else if (msg.method === 'CSS.getStyleSheetText') {
+				result = { text: 'body { background: url("/logo.png"); }' };
+			} else if (msg.method === 'Network.getResponseBody') {
+				result = { body: btoa('PNGDATA'), base64Encoded: true };
+			}
+			cdpServer.send(JSON.stringify({ id: msg.id, result }));
+		});
+
+		const mux = new CdpMux(cdpClient);
+		let ctorClosed = 0;
+		let attachedClosed = 0;
+		const session = new MoodleRemoteSession({
+			cdp: mux,
+			viewport: { width: 420, height: 740, dpr: 2 },
+			mode: 'unimib',
+			standbyTtlMs: 60_000,
+			onClosed: () => {
+				ctorClosed++;
+			}
+		});
+
+		await session.start();
+		expect(session.claimed).toBe(false);
+		expect(session.closed).toBe(false);
+
+		// Simulate UniMiB redirect, stylesheet load, binary image load, and PhantomStream snapshot while in standby.
+		const emitCdp = (method: string, params: Record<string, unknown>) => {
+			cdpServer.send(JSON.stringify({ method, params, sessionId: 'sid-1' }));
+		};
+		emitCdp('Page.frameNavigated', {
+			frame: { id: 'f-1', url: 'https://elearning.unimib.it/login/index.php' }
+		});
+		await new Promise((r) => setTimeout(r, 15));
+
+		emitCdp('CSS.styleSheetAdded', {
+			header: {
+				styleSheetId: 'sh-1',
+				origin: 'regular',
+				sourceURL: 'https://elearning.unimib.it/styles.css',
+				isInline: false
+			}
+		});
+		emitCdp('Network.requestWillBeSent', {
+			requestId: 'r-1',
+			request: { url: 'https://elearning.unimib.it/logo.png' }
+		});
+		emitCdp('Network.responseReceived', {
+			requestId: 'r-1',
+			type: 'Image',
+			response: {
+				url: 'https://elearning.unimib.it/logo.png',
+				mimeType: 'image/png',
+				status: 200
+			}
+		});
+		emitCdp('Network.loadingFinished', { requestId: 'r-1' });
+		emitCdp('Runtime.bindingCalled', {
+			name: '__mbPsEmit',
+			payload: JSON.stringify({
+				type: PS_STREAM.SNAPSHOT,
+				payload: {
+					streamSessionId: 'st-1',
+					snapshotId: 1,
+					viewportWidth: 420,
+					viewportHeight: 740,
+					html: '<img src="/logo.png">',
+					nodeIds: ['1']
+				}
+			})
+		});
+		await new Promise((r) => setTimeout(r, 25));
+		expect(session.ready).toBe(true);
+
+		// Claim exclusively with desktop client 1; a second client must be rejected.
+		const [client1Peer, client1Server] = createMockSocketPair();
+		const [client2Peer, client2Server] = createMockSocketPair();
+		const received1: Array<string | ArrayBuffer | ArrayBufferView> = [];
+		client1Peer.addEventListener('message', (ev) =>
+			received1.push(ev.data as string | ArrayBuffer | ArrayBufferView)
+		);
+
+		expect(
+			session.attachClient(client1Server, { width: 1280, height: 800, dpr: 1 }, () => {
+				attachedClosed++;
+			})
+		).toBe(true);
+		expect(session.claimed).toBe(true);
+		expect(session.attachClient(client2Server, { width: 420, height: 740, dpr: 2 })).toBe(false);
+
+		const textMsgs = received1
+			.filter((x): x is string => typeof x === 'string')
+			.map((s) => JSON.parse(s) as Record<string, unknown>);
+		const binaryFrames = received1.filter((x) => x instanceof Uint8Array);
+
+		expect(binaryFrames).toHaveLength(1);
+		expect(unpackAssetFrame(binaryFrames[0] as Uint8Array)?.header.urls).toEqual([
+			'https://elearning.unimib.it/logo.png'
+		]);
+		expect(textMsgs.some((m) => m.type === 'nav' && m.host === 'elearning.unimib.it')).toBe(true);
+		expect(textMsgs.some((m) => m.type === 'dom_stylesheet' && m.sheetId === 'sh-1')).toBe(true);
+		expect(textMsgs.some((m) => m.type === 'status' && m.phase === 'ready')).toBe(true);
+		const snap = textMsgs.find(
+			(m) => m.type === 'ps_message' && m.psType === PS_STREAM.SNAPSHOT
+		) as { payload: { viewportWidth: number; viewportHeight: number } } | undefined;
+		expect(snap?.payload.viewportWidth).toBe(1280);
+		expect(snap?.payload.viewportHeight).toBe(800);
+
+		// Wait for queued viewport resize CDP command to fire.
+		await new Promise((r) => setTimeout(r, 25));
+		expect(
+			cdpCommands.some(
+				(c) =>
+					c.method === 'Emulation.setDeviceMetricsOverride' &&
+					c.params?.width === 1280 &&
+					c.params?.height === 800
+			)
+		).toBe(true);
+
+		// Closing client 1 disposes the BrowserContext and triggers both close hooks.
+		client1Peer.close(1000, 'done');
+		await new Promise((r) => setTimeout(r, 25));
+		expect(session.closed).toBe(true);
+		expect(ctorClosed).toBe(1);
+		expect(attachedClosed).toBe(1);
+		expect(cdpCommands.some((c) => c.method === 'Target.disposeBrowserContext')).toBe(true);
+		client2Peer.close();
+		mux.close();
 	});
 });
 

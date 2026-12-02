@@ -100,12 +100,21 @@ interface ChromeInstance {
 	readonly cdp: CdpMux;
 	readonly userDataDir: string;
 	activeSessions: number;
+	standbySessions: number;
 	idleTimer: ReturnType<typeof setTimeout> | undefined;
 }
 
 const DEFAULT_MAX_CONTEXTS_PER_CHROME = 24;
 const DEFAULT_MAX_CHROMES = 3;
 const EXTRA_CHROME_IDLE_MS = 15_000;
+const STANDBY_MIN_INTERVAL_MS = 2_000;
+const DEFAULT_STANDBY_VIEWPORT = { width: 420, height: 740, dpr: 2 } as const;
+
+interface ChromeLease {
+	readonly instance: ChromeInstance;
+	promoteToActive: () => void;
+	release: () => void;
+}
 
 /**
  * In-container Chromium manager hosting up to `maxContextsPerChrome` isolated `BrowserContext`s
@@ -127,10 +136,14 @@ class LocalChromiumPool {
 		this.#maxChromes = maxChromes;
 	}
 
-	stats(): { browsers: number; activeSessions: number } {
+	stats(): { browsers: number; activeSessions: number; standbySessions: number } {
 		let activeSessions = 0;
-		for (const inst of this.#instances) activeSessions += inst.activeSessions;
-		return { browsers: this.#instances.length, activeSessions };
+		let standbySessions = 0;
+		for (const inst of this.#instances) {
+			activeSessions += inst.activeSessions;
+			standbySessions += inst.standbySessions;
+		}
+		return { browsers: this.#instances.length, activeSessions, standbySessions };
 	}
 
 	/** Pre-warms a single Chromium instance on startup so the first user connects without extra wait. */
@@ -141,17 +154,16 @@ class LocalChromiumPool {
 		});
 	}
 
-	async acquire(): Promise<{ instance: ChromeInstance; release: () => void }> {
+	async acquire(asStandby = false): Promise<ChromeLease> {
 		if (this.#shuttingDown) throw new Error('Container is shutting down.');
 
 		// Best-fit bin packing: pick the fullest live Chromium with remaining capacity.
 		let best: ChromeInstance | undefined;
 		for (const inst of this.#instances) {
 			if (inst.cdp.closed) continue;
-			if (
-				inst.activeSessions < this.#maxContextsPerChrome &&
-				(!best || inst.activeSessions > best.activeSessions)
-			) {
+			const load = inst.activeSessions + inst.standbySessions;
+			const bestLoad = best ? best.activeSessions + best.standbySessions : -1;
+			if (load < this.#maxContextsPerChrome && load > bestLoad) {
 				best = inst;
 			}
 		}
@@ -163,7 +175,9 @@ class LocalChromiumPool {
 				// Over soft limit: fall back to the least-loaded live instance rather than rejecting.
 				best = this.#instances
 					.filter((i) => !i.cdp.closed)
-					.sort((a, b) => a.activeSessions - b.activeSessions)[0];
+					.sort(
+						(a, b) => a.activeSessions + a.standbySessions - (b.activeSessions + b.standbySessions)
+					)[0];
 				if (!best) best = await this.#spawnOnce();
 			}
 		}
@@ -172,20 +186,40 @@ class LocalChromiumPool {
 			clearTimeout(best.idleTimer);
 			best.idleTimer = undefined;
 		}
-		best.activeSessions++;
+
+		let isStandby = asStandby;
+		if (isStandby) {
+			best.standbySessions++;
+		} else {
+			best.activeSessions++;
+		}
 
 		let released = false;
 		const inst = best;
 		return {
 			instance: inst,
+			promoteToActive: () => {
+				if (released || !isStandby) return;
+				isStandby = false;
+				inst.standbySessions = Math.max(0, inst.standbySessions - 1);
+				inst.activeSessions++;
+			},
 			release: () => {
 				if (released) return;
 				released = true;
-				inst.activeSessions = Math.max(0, inst.activeSessions - 1);
+				if (isStandby) {
+					inst.standbySessions = Math.max(0, inst.standbySessions - 1);
+				} else {
+					inst.activeSessions = Math.max(0, inst.activeSessions - 1);
+				}
 				// Reclaim extra burst Chromium processes once idle; keep 1 warm while container lives.
-				if (inst.activeSessions === 0 && this.#instances.length > 1) {
+				if (inst.activeSessions === 0 && inst.standbySessions === 0 && this.#instances.length > 1) {
 					inst.idleTimer = setTimeout(() => {
-						if (inst.activeSessions === 0 && this.#instances.length > 1) {
+						if (
+							inst.activeSessions === 0 &&
+							inst.standbySessions === 0 &&
+							this.#instances.length > 1
+						) {
 							this.#teardownInstance(inst);
 						}
 					}, EXTRA_CHROME_IDLE_MS);
@@ -305,6 +339,7 @@ class LocalChromiumPool {
 			cdp,
 			userDataDir,
 			activeSessions: 0,
+			standbySessions: 0,
 			idleTimer: undefined
 		};
 
@@ -394,6 +429,52 @@ export function createContainerServer(options: ContainerServerOptions = {}): {
 
 	const pool = new LocalChromiumPool(wsMod, maxContextsPerChrome, maxChromes);
 
+	// Single exclusively-claimable pre-navigated standby session per container so users clicking
+	// "Sign in with UniMiB" attach directly to an already-loaded elearning.unimib.it tab.
+	let standby: { session: MoodleRemoteSession; lease: ChromeLease } | null = null;
+	let standbyWarming = false;
+	let lastStandbyStartedAt = 0;
+	let closing = false;
+
+	const ensureStandby = (): void => {
+		if (closing || standbyWarming) return;
+		if (standby && !standby.session.closed && !standby.session.claimed) return;
+		const now = Date.now();
+		if (now - lastStandbyStartedAt < STANDBY_MIN_INTERVAL_MS) return;
+		standbyWarming = true;
+		lastStandbyStartedAt = now;
+
+		void (async () => {
+			let lease: ChromeLease | undefined;
+			try {
+				lease = await pool.acquire(true);
+				if (closing || (standby && !standby.session.closed && !standby.session.claimed)) {
+					lease.release();
+					return;
+				}
+				const entryLease = lease;
+				let entryRef: { session: MoodleRemoteSession; lease: ChromeLease } | null = null;
+				const session = new MoodleRemoteSession({
+					cdp: entryLease.instance.cdp,
+					viewport: DEFAULT_STANDBY_VIEWPORT,
+					mode: 'unimib',
+					sessionTtlMs,
+					onClosed: () => {
+						if (standby === entryRef) standby = null;
+						entryLease.release();
+					}
+				});
+				entryRef = { session, lease: entryLease };
+				standby = entryRef;
+				void session.start();
+			} catch {
+				lease?.release();
+			} finally {
+				standbyWarming = false;
+			}
+		})();
+	};
+
 	const server = createServer((req: IncomingMessage, res: ServerResponse) => {
 		const url = new URL(req.url ?? '/', 'http://container');
 		if (url.pathname === '/health') {
@@ -402,6 +483,13 @@ export function createContainerServer(options: ContainerServerOptions = {}): {
 			res.setHeader('content-type', 'application/json');
 			res.setHeader('cache-control', 'no-store');
 			res.end(JSON.stringify({ ok: true, ...stats }));
+			return;
+		}
+		if (url.pathname === '/prewarm' && req.method === 'POST') {
+			ensureStandby();
+			res.statusCode = 204;
+			res.setHeader('cache-control', 'no-store');
+			res.end();
 			return;
 		}
 		res.statusCode = 404;
@@ -432,9 +520,21 @@ export function createContainerServer(options: ContainerServerOptions = {}): {
 			});
 
 			void (async () => {
-				let lease: { instance: ChromeInstance; release: () => void } | undefined;
+				// Fast path: exclusively claim the pre-navigated standby session if available.
+				if (mode === 'unimib' && standby && !standby.session.closed && !standby.session.claimed) {
+					const claimed = standby;
+					standby = null;
+					claimed.lease.promoteToActive();
+					if (!clientClosed && claimed.session.attachClient(adaptNodeWs(ws), viewport)) {
+						return;
+					}
+					void claimed.session.dispose();
+					if (clientClosed || ws.readyState !== 1) return;
+				}
+
+				let lease: ChromeLease | undefined;
 				try {
-					lease = await pool.acquire();
+					lease = await pool.acquire(false);
 					if (clientClosed || ws.readyState !== 1) {
 						lease.release();
 						return;
@@ -472,10 +572,16 @@ export function createContainerServer(options: ContainerServerOptions = {}): {
 	});
 
 	if (options.prewarm !== false) {
-		pool.prewarm();
+		ensureStandby();
 	}
 
 	const close = async (): Promise<void> => {
+		closing = true;
+		if (standby) {
+			const s = standby;
+			standby = null;
+			await s.session.dispose().catch(() => {});
+		}
 		await pool.shutdown();
 		await new Promise<void>((resolve) => server.close(() => resolve()));
 	};

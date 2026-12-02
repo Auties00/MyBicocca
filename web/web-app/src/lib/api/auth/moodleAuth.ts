@@ -25,7 +25,8 @@ export interface MoodleTokens {
 	privateToken: string | null;
 }
 
-export type MoodleAuthChannelMessage = { type: 'tokens'; tokens: MoodleTokens } | { type: 'ack' };
+export type MoodleAuthChannelMessage =
+	{ type: 'tokens'; tokens: MoodleTokens } | { type: 'error'; message: string } | { type: 'ack' };
 
 /** Generates a cryptographically random 128-bit hex passport for Moodle's `launch.php`. */
 export function generateMoodlePassport(): string {
