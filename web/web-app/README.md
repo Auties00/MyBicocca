@@ -69,13 +69,13 @@ an API, edit its spec and regenerate; don't edit the TypeScript files.
 
 The package mirrors the Android SDK: one subpackage per service, each split the same way.
 
-| Import                           | Android package | What's in it                                   |
-| -------------------------------- | --------------- | ---------------------------------------------- |
-| `@mybicocca/data-api/esse3`      | `esse3`         | Esse3: careers, exams, fees, self-declarations |
-| `@mybicocca/data-api/elearning`  | `elearning`     | Moodle, Moodle's pages and Kaltura             |
-| `@mybicocca/data-api/easystaff`  | `easystaff`     | Agenda Web, EasyBadge and Portale Planning     |
-| `@mybicocca/data-api/affluences` | `affluences`    | Affluences: library study rooms                |
-| `@mybicocca/data-api/runtime`    | `runtime`       | What the generated code builds on              |
+| Import                           | Android package | What's in it                               |
+| -------------------------------- | --------------- | ------------------------------------------ |
+| `@mybicocca/data-api/esse3`      | `esse3`         | Esse3: careers, exams, fees, study plan    |
+| `@mybicocca/data-api/elearning`  | `elearning`     | Moodle, Moodle's pages and Kaltura         |
+| `@mybicocca/data-api/easystaff`  | `easystaff`     | Agenda Web, EasyBadge and Portale Planning |
+| `@mybicocca/data-api/affluences` | `affluences`    | Affluences: library study rooms            |
+| `@mybicocca/data-api/runtime`    | `runtime`       | What the generated code builds on          |
 
 Inside each subpackage:
 
