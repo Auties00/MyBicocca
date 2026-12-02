@@ -6,8 +6,8 @@ on:
     paths:
       - 'web/landing-page/**'
       - '.github/workflows/landing-page.yml'
+  # Every PR, whatever its base: stacked PRs (based on another feature branch) need CI too.
   pull_request:
-    branches: [main]
     paths:
       - 'web/landing-page/**'
       - '.github/workflows/landing-page.yml'
