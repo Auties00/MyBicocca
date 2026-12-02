@@ -167,7 +167,7 @@ internal fun MensaMenuTrayCard(
                     Text(
                         text = stringResource(R.string.mensa_hub_menu_title),
                         style = MaterialTheme.typography.titleLarge,
-                        fontSize = 20.sp,
+                        fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -190,7 +190,7 @@ internal fun MensaMenuTrayCard(
                             contentColor = scheme.primaryContainer,
                         ),
                         contentPadding = PaddingValues(start = 16.dp, end = 12.dp),
-                        modifier = Modifier.height(40.dp).width(166.dp),
+                        modifier = Modifier.height(40.dp).width(176.dp),
                     ) {
                         Text(
                             text = stringResource(R.string.mensa_hub_menu_browse),
