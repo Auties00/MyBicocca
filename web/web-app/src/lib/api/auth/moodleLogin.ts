@@ -1,4 +1,3 @@
-import type { Cookie } from '../cookies.ts';
 import { LoginError } from '../errors.ts';
 import { postForm, readPage } from './forms.ts';
 import { idpLogin } from './idp.ts';
@@ -8,7 +7,7 @@ const AJAX_URL = 'https://elearning.unimib.it/lib/ajax/service.php';
 const PUBLIC_CONFIG_REQUEST =
 	'[{"index":0,"methodname":"tool_mobile_get_public_config","args":{}}]';
 
-/** The tokens a Moodle login yields; the `MoodleSession` cookie stays in the login's jar. */
+/** The mobile tokens a Moodle login yields (`MoodleSession` is minted separately via autologin). */
 export interface MoodleTokens {
 	/** Web service token carried by every Moodle web service call. */
 	wsToken: string;
@@ -16,18 +15,11 @@ export interface MoodleTokens {
 	privateToken: string | null;
 }
 
-/** A Moodle sign-in: the tokens, and the session cookies Moodle's pages take. */
-export interface MoodleSignIn {
-	tokens: MoodleTokens;
-	/** The logged-in `MoodleSession` and its companions. */
-	cookies: Cookie[];
-}
-
 /**
  * Logs into Moodle the way the official mobile app does: the mobile launch page hands off to the
  * UniMiB IdP, the SAML response goes back to Moodle, and Moodle finally redirects to
- * `moodlemobile://token=…` carrying the web service token. `send` must follow redirects by default
- * and carry a fresh cookie jar, which ends up holding the logged-in `MoodleSession`.
+ * `moodlemobile://token=…` carrying the mobile tokens. `send` must follow redirects by default and
+ * carry a scratch cookie jar whose session cookies are discarded after the hand-off.
  *
  * @throws LoginError
  */

@@ -27,6 +27,7 @@ import it.attendance100.mybicocca.domain.model.account.SignInFailure
 import it.attendance100.mybicocca.domain.model.account.SignInResult
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.career.isOpen
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -49,6 +50,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.IOException
+import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 import javax.inject.Inject
@@ -82,12 +85,33 @@ class SessionManager @Inject constructor(
     private val elearningApiMutex = Mutex()
 
     /**
-     * Single cached Moodle client. The `MoodleSession` cookie is baked into ElearningApi at
-     * construction, so each account switch builds a fresh instance — reusing one across
-     * accounts would leak one account's cookie into another's calls.
+     * Single cached Moodle client for the active account. Its `MoodleSession` cookie is swapped
+     * atomically in place on renewal so concurrent WS/CDN requests are never aborted, while an
+     * account switch or sign-out closes the instance and builds a fresh one so cookies can never
+     * cross between accounts.
      */
     private var elearningApi: ElearningApi? = null
     private var elearningApiAccountId: AccountId? = null
+
+    /**
+     * Monotonic per-account generation counter bumped whenever `MoodleSession` is minted or
+     * renewed, used to deduplicate concurrent [reauthElearning] callers without recreating
+     * [elearningApi]. Guarded by [elearningApiMutex].
+     */
+    private val elearningWebVersions = mutableMapOf<AccountId, Long>()
+
+    /**
+     * Earliest instant Moodle will accept the next `tool_mobile_get_autologin_key` request for
+     * each account (6-minute server cooldown). Guarded by [elearningApiMutex].
+     */
+    private val elearningAutologinCooldownUntil = mutableMapOf<AccountId, Instant>()
+
+    /**
+     * System clock used for session bookkeeping and autologin cooldowns (intentionally independent
+     * of the UI-pinned `AppClock` so demo builds never freeze cooldowns). Overridable in tests.
+     */
+    @Volatile
+    internal var clock: Clock = Clock.systemUTC()
 
     private val esse3Apis = mutableMapOf<AccountId, Esse3Api>()
     private val esse3Mutex = Mutex()
@@ -162,14 +186,14 @@ class SessionManager @Inject constructor(
         val elearningDeferred = async {
             runCatching {
                 val login = elearningAuthenticator.login(normalizedUsername, password)
-                val api = elearningApiFactory.create(login.moodleSessionCookie)
+                val api = elearningApiFactory.create()
                 val siteInfo = try {
                     api.moodle.site.getSiteInfo(auth = MoodleTokenAuth(login.wsToken))
                 } catch (t: Throwable) {
                     api.close()
                     throw t
                 }
-                ElearningLoginOutcome(api, login.wsToken, login.privateToken, login.moodleSessionCookie, siteInfo)
+                ElearningLoginOutcome(api, login.wsToken, login.privateToken, siteInfo)
             }
         }
 
@@ -193,7 +217,7 @@ class SessionManager @Inject constructor(
 
         val academic = buildAcademicIdentity(esse3Session, esse3Careers, esse3CourseTypes)
         val learning = siteInfo.toLearningIdentity()
-        val now = Instant.now()
+        val now = Instant.now(clock)
         val existing = accountDao.findByRecordUserId(academic.recordUserId)
         val accountId = existing?.let { AccountId(it.account.id) } ?: AccountId(UUID.randomUUID().toString())
         val createdAt = existing?.let { Instant.ofEpochMilli(it.account.createdAtEpochMillis) } ?: now
@@ -219,18 +243,20 @@ class SessionManager @Inject constructor(
             copy(
                 wsToken = elearning.wsToken,
                 elearningPrivateToken = elearning.privateToken,
-                moodleSessionCookie = elearning.moodleSessionCookie,
+                moodleSessionCookie = null,
                 jwt = esse3Session.jwt,
             )
         }
-        activeAccountStore.set(accountId)
 
         accountIdDeferred.complete(accountId)
         esse3Mutex.withLock {
             esse3Apis.remove(accountId)?.close()
             esse3Apis[accountId] = esse3
         }
-        adoptElearningApi(accountId, elearning.api)
+        // Adopt the new client before activating the account so warmupElearningSilently cannot
+        // race to build a duplicate ElearningApi for the same account.
+        adoptElearningApi(accountId, elearning.api, resetWebSessionState = true)
+        activeAccountStore.set(accountId)
 
         val requiresPick = academic.careers.count { it.status.isOpen } > 1
         SignInResult.Success(account, requiresCareerPick = requiresPick)
@@ -249,6 +275,15 @@ class SessionManager @Inject constructor(
             }
             esse3WebMutex.withLock {
                 esse3WebApis.remove(accountId)?.close()
+            }
+            elearningApiMutex.withLock {
+                if (elearningApiAccountId == accountId) {
+                    elearningApi?.close()
+                    elearningApi = null
+                    elearningApiAccountId = null
+                }
+                elearningWebVersions.remove(accountId)
+                elearningAutologinCooldownUntil.remove(accountId)
             }
             credentialsStore.delete(accountId)
             sessionCache.delete(accountId)
@@ -276,8 +311,15 @@ class SessionManager @Inject constructor(
             toClose.values.forEach { it.close() }
             esse3WebApis.keys.removeAll(toClose.keys)
         }
+        elearningApiMutex.withLock {
+            if (elearningApiAccountId != null && elearningApiAccountId != accountId) {
+                elearningApi?.close()
+                elearningApi = null
+                elearningApiAccountId = null
+            }
+        }
         activeAccountStore.set(accountId)
-        accountDao.updateLastUsed(accountId.value, System.currentTimeMillis())
+        accountDao.updateLastUsed(accountId.value, clock.millis())
     }
 
     suspend fun selectCareer(accountId: AccountId, careerId: CareerId) {
@@ -370,8 +412,9 @@ class SessionManager @Inject constructor(
     }
 
     /**
-     * Moodle session for the active account: cached tokens are reused when present, otherwise
-     * a fresh login mints them.
+     * Moodle session for the active account: cached web-service tokens are reused when present,
+     * otherwise a fresh login mints them. Does not eagerly mint a `MoodleSession` browser cookie;
+     * callers that need browser-session pages should call [elearningWebSession].
      */
     suspend fun elearning(): ElearningSession {
         val active = activeAccount.value ?: error("No active account.")
@@ -381,68 +424,81 @@ class SessionManager @Inject constructor(
         } else {
             refreshElearningTokens(active.id)
         }
-        val api = ensureElearningApiForAccount(active.id, tokens.moodleSessionCookie)
-        return ElearningSession(api, tokens.wsToken)
+        val (api, version) = ensureElearningApiForAccount(active.id, tokens.moodleSessionCookie)
+        return ElearningSession(api, tokens.wsToken, version)
     }
 
     /**
-     * Replaces the active account's expired `MoodleSession` cookie. Use after an
-     * [it.attendance100.mybicocca.data.elearning.ElearningKalturaEntryIdResponse.RequiresReauth]
-     * (or equivalent) signal.
+     * Moodle session guaranteed to carry a `MoodleSession` browser cookie, for the non-WS pages
+     * (Kaltura video resolution and `mod_attendance` `view.php`).
      *
-     * The cookie is first renewed through Moodle's mobile autologin, which keeps the web service
-     * token and needs no credentials. Only if that fails (no private token cached, or Moodle
-     * refusing the key, which it hands out once every 6 minutes) does a full SAML login mint new
-     * tokens and a new cookie.
-     *
-     * Single-flighted per account: callers that hit the same expired session together wait on
-     * one renewal. Passing the [stale] client the expired session was seen on lets a caller that
-     * waited behind another's renewal take the client it produced, instead of asking for another
-     * autologin key (and, refused, falling back to SAML) and closing that client under the
-     * requests now using it. The cached tokens, the private token included, are kept until the
-     * new login succeeds, so a failed login leaves the next caller something to retry with.
-     *
-     * @param stale The client whose browser session expired, or null to always renew
+     * Reuses a cached cookie immediately without taking the per-account auth lock. When no cookie
+     * has been minted yet (e.g. after sign-in), single-flights a single mobile autologin request
+     * (`tool_mobile_get_autologin_key` → `autologin.php`) per account instead of letting every
+     * caller bounce off Moodle as a guest first.
      */
-    suspend fun reauthElearning(stale: ElearningApi? = null): ElearningSession {
+    suspend fun elearningWebSession(): ElearningSession {
         val active = activeAccount.value ?: error("No active account.")
-        val tokens = authMutexes.withLock(active.id) {
-            val cached = sessionCache.read(active.id)
-            val current = elearningApiMutex.withLock {
-                elearningApi.takeIf { elearningApiAccountId == active.id }
-            }
-            if (stale != null && current != null && current !== stale && cached.wsToken != null) {
-                return@withLock ElearningTokens(cached.wsToken, cached.moodleSessionCookie)
-            }
-
-            val wsToken = cached.wsToken
-            val privateToken = cached.elearningPrivateToken
-            if (wsToken != null && privateToken != null) {
-                val cookie = runCatching {
-                    elearningAuthenticator.renewSession(wsToken, privateToken, active.learning.lmsUserId)
-                }.getOrNull()
-                if (cookie != null) {
-                    sessionCache.update(active.id) { copy(moodleSessionCookie = cookie) }
-                    adoptElearningApi(active.id, elearningApiFactory.create(cookie))
-                    return@withLock ElearningTokens(wsToken, cookie)
-                }
-            }
-
-            val creds = credentialsStore.read(active.id)
-                ?: error("No stored credentials for ${active.id.value}.")
-            val login = elearningAuthenticator.login(creds.username, creds.password)
-            sessionCache.update(active.id) {
-                copy(
-                    wsToken = login.wsToken,
-                    elearningPrivateToken = login.privateToken,
-                    moodleSessionCookie = login.moodleSessionCookie,
-                )
-            }
-            adoptElearningApi(active.id, elearningApiFactory.create(login.moodleSessionCookie))
-            ElearningTokens(login.wsToken, login.moodleSessionCookie)
+        val cached = sessionCache.read(active.id)
+        if (cached.wsToken != null && cached.moodleSessionCookie != null) {
+            val (api, version) = ensureElearningApiForAccount(active.id, cached.moodleSessionCookie)
+            return ElearningSession(api, cached.wsToken, version)
         }
-        val api = ensureElearningApiForAccount(active.id, tokens.moodleSessionCookie)
-        return ElearningSession(api, tokens.wsToken)
+        return authMutexes.withLock(active.id) {
+            accountDao.getById(active.id.value) ?: error("Account ${active.id.value} not found.")
+            val latest = sessionCache.read(active.id)
+            if (latest.wsToken != null && latest.moodleSessionCookie != null) {
+                val (api, version) = ensureElearningApiForAccount(active.id, latest.moodleSessionCookie)
+                return@withLock ElearningSession(api, latest.wsToken, version)
+            }
+            val (wsToken, privateToken) = if (latest.wsToken != null) {
+                latest.wsToken to latest.elearningPrivateToken
+            } else {
+                refreshElearningTokensLocked(active.id)
+            }
+            mintMoodleSessionLocked(active, wsToken, privateToken)
+        }
+    }
+
+    /**
+     * Replaces the active account's expired `MoodleSession` cookie exclusively through Moodle's
+     * mobile autologin (`tool_mobile_get_autologin_key` → `autologin.php`), with no SAML fallback
+     * and without closing the shared [ElearningApi] under concurrent WS/CDN callers.
+     *
+     * Single-flighted per account: callers that hit the same expired cookie together wait on one
+     * renewal. Passing the [stale] session lets waiting callers detect that [ElearningSession.webSessionVersion]
+     * has already advanced and reuse the freshly renewed cookie immediately, instead of issuing a
+     * duplicate autologin request that would trip Moodle's 6-minute rate limit.
+     *
+     * Respects Moodle's 6-minute per-user autologin cooldown ([ElearningAuthenticator.AUTOLOGIN_COOLDOWN]):
+     * calls within the lockout window fail fast with [ElearningSessionRenewalException.RateLimited]
+     * rather than hammering the server. When the private token is missing or Moodle rejects the
+     * tokens, emits [AccountEvent.RequireReauth] and rethrows the typed exception.
+     *
+     * @param stale The session whose browser cookie expired, or null to force a renewal.
+     */
+    suspend fun reauthElearning(stale: ElearningSession? = null): ElearningSession {
+        val active = activeAccount.value ?: error("No active account.")
+        return authMutexes.withLock(active.id) {
+            accountDao.getById(active.id.value) ?: error("Account ${active.id.value} not found.")
+            val cached = sessionCache.read(active.id)
+            val currentVersion = elearningApiMutex.withLock { elearningWebVersions[active.id] ?: 0L }
+            if (stale != null &&
+                cached.wsToken != null &&
+                cached.moodleSessionCookie != null &&
+                currentVersion != stale.webSessionVersion
+            ) {
+                val (api, version) = ensureElearningApiForAccount(active.id, cached.moodleSessionCookie)
+                return@withLock ElearningSession(api, cached.wsToken, version)
+            }
+
+            val (wsToken, privateToken) = if (cached.wsToken != null) {
+                cached.wsToken to cached.elearningPrivateToken
+            } else {
+                refreshElearningTokensLocked(active.id)
+            }
+            mintMoodleSessionLocked(active, wsToken, privateToken)
+        }
     }
 
     /**
@@ -521,62 +577,155 @@ class SessionManager @Inject constructor(
 
     private fun <T> Deferred<T>.takeIfCompleted(): T? = if (isCompleted) getCompleted() else null
 
+    /**
+     * Mints a fresh `MoodleSession` via mobile autologin while holding `authMutexes` for
+     * [account]. Updates the cached cookie and swaps it in place on [elearningApi] without
+     * closing concurrent clients.
+     */
+    private suspend fun mintMoodleSessionLocked(
+        account: Account,
+        wsToken: String,
+        privateToken: String?,
+    ): ElearningSession {
+        if (privateToken.isNullOrBlank()) {
+            val error = ElearningSessionRenewalException.MissingPrivateToken(
+                "No Moodle private token cached for ${account.id.value}.",
+            )
+            _events.trySend(AccountEvent.RequireReauth(account.id, error))
+            throw error
+        }
+
+        val now = Instant.now(clock)
+        val cooldownUntil = elearningApiMutex.withLock { elearningAutologinCooldownUntil[account.id] }
+        if (cooldownUntil != null && now.isBefore(cooldownUntil)) {
+            val remaining = Duration.between(now, cooldownUntil)
+            throw ElearningSessionRenewalException.RateLimited(
+                message = "Moodle autologin cooldown active (${remaining.seconds}s remaining).",
+                retryAfter = remaining,
+            )
+        }
+
+        val cookie = try {
+            elearningAuthenticator.renewSession(wsToken, privateToken, account.learning.lmsUserId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ElearningSessionRenewalException.RateLimited) {
+            val lockoutUntil = Instant.now(clock).plus(e.retryAfter)
+            elearningApiMutex.withLock { elearningAutologinCooldownUntil[account.id] = lockoutUntil }
+            throw e
+        } catch (e: ElearningSessionRenewalException.InvalidToken) {
+            _events.trySend(AccountEvent.RequireReauth(account.id, e))
+            throw e
+        }
+
+        sessionCache.update(account.id) { copy(moodleSessionCookie = cookie) }
+        val (api, version) = elearningApiMutex.withLock {
+            elearningAutologinCooldownUntil[account.id] =
+                Instant.now(clock).plus(ElearningAuthenticator.AUTOLOGIN_COOLDOWN)
+            val nextVersion = (elearningWebVersions[account.id] ?: 0L) + 1L
+            elearningWebVersions[account.id] = nextVersion
+
+            if (activeAccount.value?.id != account.id) {
+                throw IllegalStateException("Active account changed during Moodle session renewal.")
+            }
+
+            val existing = elearningApi
+            val targetApi = if (existing != null && elearningApiAccountId == account.id) {
+                existing.updateMoodleSessionCookie(cookie)
+                existing
+            } else {
+                existing?.close()
+                elearningApiFactory.create(cookie).also {
+                    elearningApi = it
+                    elearningApiAccountId = account.id
+                }
+            }
+            targetApi to nextVersion
+        }
+        return ElearningSession(api, wsToken, version)
+    }
+
     private suspend fun refreshElearningTokens(accountId: AccountId): ElearningTokens =
         authMutexes.withLock(accountId) {
             val cached = sessionCache.read(accountId)
             if (cached.wsToken != null) {
                 return@withLock ElearningTokens(cached.wsToken, cached.moodleSessionCookie)
             }
-            val creds = credentialsStore.read(accountId)
-                ?: error("No stored credentials for ${accountId.value}.")
-            val login = elearningAuthenticator.login(creds.username, creds.password)
-            sessionCache.update(accountId) {
-                copy(
-                    wsToken = login.wsToken,
-                    elearningPrivateToken = login.privateToken,
-                    moodleSessionCookie = login.moodleSessionCookie,
-                )
-            }
-            adoptElearningApi(accountId, elearningApiFactory.create(login.moodleSessionCookie))
-            ElearningTokens(login.wsToken, login.moodleSessionCookie)
+            val (wsToken, _) = refreshElearningTokensLocked(accountId)
+            ElearningTokens(wsToken, moodleSessionCookie = null)
         }
 
+    private suspend fun refreshElearningTokensLocked(accountId: AccountId): Pair<String, String?> {
+        val creds = credentialsStore.read(accountId)
+            ?: error("No stored credentials for ${accountId.value}.")
+        val login = elearningAuthenticator.login(creds.username, creds.password)
+        sessionCache.update(accountId) {
+            copy(
+                wsToken = login.wsToken,
+                elearningPrivateToken = login.privateToken,
+                moodleSessionCookie = null,
+            )
+        }
+        elearningApiMutex.withLock {
+            if (elearningApiAccountId == accountId) {
+                elearningApi?.updateMoodleSessionCookie(null)
+            }
+        }
+        return login.wsToken to login.privateToken
+    }
+
     private suspend fun warmupElearningSilently(accountId: AccountId) {
-        runCatching {
+        try {
             val cached = sessionCache.read(accountId)
             if (cached.wsToken == null) {
                 refreshElearningTokens(accountId)
             } else {
                 ensureElearningApiForAccount(accountId, cached.moodleSessionCookie)
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            // Best-effort warm-up: failures surface when a feature explicitly opens E-learning.
         }
     }
 
     private suspend fun ensureElearningApiForAccount(
         accountId: AccountId,
         cookie: String?,
-    ): ElearningApi = elearningApiMutex.withLock {
+    ): Pair<ElearningApi, Long> = elearningApiMutex.withLock {
+        val version = elearningWebVersions[accountId] ?: 0L
         val existing = elearningApi
-        if (existing != null && elearningApiAccountId == accountId) return@withLock existing
+        if (existing != null && elearningApiAccountId == accountId) {
+            if (cookie != null && existing.moodleSessionCookie == null) {
+                existing.updateMoodleSessionCookie(cookie)
+            }
+            return@withLock existing to version
+        }
         existing?.close()
         val newApi = elearningApiFactory.create(cookie)
         elearningApi = newApi
         elearningApiAccountId = accountId
-        newApi
+        newApi to version
     }
 
-    private suspend fun adoptElearningApi(accountId: AccountId, api: ElearningApi) =
-        elearningApiMutex.withLock {
-            if (elearningApi !== api) elearningApi?.close()
-            elearningApi = api
-            elearningApiAccountId = accountId
+    private suspend fun adoptElearningApi(
+        accountId: AccountId,
+        api: ElearningApi,
+        resetWebSessionState: Boolean = false,
+    ) = elearningApiMutex.withLock {
+        if (elearningApi !== api) elearningApi?.close()
+        elearningApi = api
+        elearningApiAccountId = accountId
+        if (resetWebSessionState) {
+            elearningWebVersions.remove(accountId)
+            elearningAutologinCooldownUntil.remove(accountId)
         }
+    }
 
     private data class ElearningLoginOutcome(
         val api: ElearningApi,
         val wsToken: String,
         val privateToken: String?,
-        val moodleSessionCookie: String?,
         val siteInfo: MoodleSiteInfo,
     )
 
@@ -678,8 +827,14 @@ class SessionManager @Inject constructor(
     }
 }
 
-/** A ready-to-use Moodle client paired with the wstoken its web-service calls must carry. */
+/**
+ * A ready-to-use Moodle client paired with the wstoken its web-service calls must carry and the
+ * [webSessionVersion] generation of the `MoodleSession` cookie observed when the session was
+ * obtained. Passing this instance back to [SessionManager.reauthElearning] lets concurrent
+ * callers share a single autologin renewal.
+ */
 data class ElearningSession(
     val api: ElearningApi,
     val wsToken: String,
+    val webSessionVersion: Long = 0L,
 )

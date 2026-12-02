@@ -6,7 +6,7 @@ import {
 	withEsse3Auth,
 	type Esse3Jwt
 } from '#lib/api/auth/esse3Token.ts';
-import type { MoodleSignIn } from '#lib/api/auth/moodleLogin.ts';
+import type { MoodleTokens } from '#lib/api/auth/moodleLogin.ts';
 import { CookieJar } from '#lib/api/cookies.ts';
 import { LoginError } from '#lib/api/errors.ts';
 import type { Transport } from '#lib/api/transport.ts';
@@ -22,8 +22,9 @@ const ESSE3_DEADLINE_MS = 90_000;
 /** The longest the Moodle half may take: about a dozen relayed hops. */
 const MOODLE_DEADLINE_MS = 60_000;
 
-/** A Moodle sign-in: the tokens, the session cookies for the Moodle pages, the user. */
-export interface MoodleCredentials extends MoodleSignIn {
+/** A Moodle sign-in: the mobile tokens and the Moodle user (`MoodleSession` is minted via autologin). */
+export interface MoodleCredentials {
+	tokens: MoodleTokens;
 	learning: LearningIdentity;
 }
 
@@ -65,13 +66,13 @@ export async function authenticate(
 			return { user: session.user, careers: toCareers(careers, segments) };
 		})(),
 		(async (): Promise<MoodleCredentials> => {
-			const signIn = await transport.moodleSignIn(username, password, moodleDeadline);
+			const tokens = await transport.moodleSignIn(username, password, moodleDeadline);
 			const api = createMoodleApi(
 				{ fetch: transport.fetch({ timeoutMs: 30_000, signal: moodleDeadline }) },
 				getLocale() === 'it' ? 'it' : 'en'
 			);
-			const site = await api.site.getSiteInfo(new MoodleTokenAuth(signIn.tokens.wsToken));
-			return { ...signIn, learning: learningIdentity(site) };
+			const site = await api.site.getSiteInfo(new MoodleTokenAuth(tokens.wsToken));
+			return { tokens, learning: learningIdentity(site) };
 		})()
 	]);
 

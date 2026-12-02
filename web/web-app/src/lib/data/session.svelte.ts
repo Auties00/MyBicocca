@@ -307,7 +307,8 @@ class Session {
 			wsToken: learnt?.tokens.wsToken ?? current.wsToken,
 			privateToken: learnt === undefined ? current.privateToken : learnt.tokens.privateToken
 		}));
-		if (learnt !== undefined) await accountStore.saveJar(id, 'moodleWeb', learnt.cookies);
+		// MoodleSession is minted lazily via mobile autologin on first web-session use, never coupled to SAML login.
+		if (learnt !== undefined) await accountStore.saveJar(id, 'moodleWeb', []);
 		await accountStore.saveJar(id, 'esse3Web', []);
 		if (remember) delete this.#passwords[id];
 		else this.#passwords[id] = password;

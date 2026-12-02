@@ -67,6 +67,7 @@ export const ALLOWLIST: Readonly<Record<string, readonly Rule[]>> = {
 	'elearning.unimib.it': [
 		{ methods: ['POST'], path: /^\/lib\/ajax\/service\.php$/ },
 		{ methods: ['GET'], path: /^\/admin\/tool\/mobile\/launch\.php$/ },
+		// Also reached when an expired MoodleSession redirects from kalvidres/attendance view.php.
 		{ methods: ['GET'], path: /^\/login\/index\.php$/ },
 		{ methods: ['GET', 'POST'], path: /^\/auth\/unimibsaml\// },
 		{ methods: ['GET'], path: /^\/mod\/kalvidres\/view\.php$/ },

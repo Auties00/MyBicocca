@@ -1,0 +1,475 @@
+package it.attendance100.mybicocca.data.auth
+
+import android.content.SharedPreferences
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.mutablePreferencesOf
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.google.common.truth.Truth.assertThat
+import dagger.Lazy
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
+import it.attendance100.mybicocca.data.elearning.ElearningApi
+import it.attendance100.mybicocca.data.local.account.AccountDao
+import it.attendance100.mybicocca.data.local.account.AccountEntity
+import it.attendance100.mybicocca.data.local.account.AccountWithCareers
+import it.attendance100.mybicocca.data.local.account.CareerEntity
+import it.attendance100.mybicocca.data.local.credentials.AccountCredentials
+import it.attendance100.mybicocca.data.local.credentials.CredentialsStore
+import it.attendance100.mybicocca.data.local.settings.ActiveAccountStore
+import it.attendance100.mybicocca.domain.model.account.AccountEvent
+import it.attendance100.mybicocca.domain.model.account.AccountId
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneOffset
+
+/**
+ * Concurrency, rate-limit, and lifecycle coverage for autologin-only `MoodleSession` management
+ * in [SessionManager] over real [ActiveAccountStore], [SessionCache], and [AccountKeyedMutexes]:
+ * - lazy single-flight minting via [SessionManager.elearningWebSession],
+ * - single-flight renewal via [SessionManager.reauthElearning] with in-place cookie rotation
+ *   (never closing the shared [ElearningApi] under concurrent callers),
+ * - no SAML scraping fallback when autologin fails or is rate-limited,
+ * - per-account 6-minute autologin cooldown enforcement and recovery,
+ * - [AccountEvent.RequireReauth] emission on missing/invalid tokens,
+ * - clean client closure on [SessionManager.signOut] / [SessionManager.switchAccount],
+ * - account-switch isolation during an in-flight renewal, and
+ * - [CancellationException] propagation.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class SessionManagerMoodleWebTest {
+
+    private val accountA = AccountId("acc-a")
+    private val accountB = AccountId("acc-b")
+
+    private class InMemoryPreferencesDataStore(
+        initial: Preferences = emptyPreferences(),
+    ) : DataStore<Preferences> {
+        private val state = MutableStateFlow(initial)
+        override val data: Flow<Preferences> = state
+        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
+            val updated = transform(state.value)
+            state.value = updated
+            return updated
+        }
+    }
+
+    private class InMemorySharedPreferences : SharedPreferences {
+        private val values = mutableMapOf<String, Any?>()
+
+        override fun getAll(): MutableMap<String, *> = values.toMutableMap()
+        override fun getString(key: String?, defValue: String?): String? = values[key] as? String ?: defValue
+        override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? = defValues
+        override fun getInt(key: String?, defValue: Int): Int = values[key] as? Int ?: defValue
+        override fun getLong(key: String?, defValue: Long): Long = values[key] as? Long ?: defValue
+        override fun getFloat(key: String?, defValue: Float): Float = values[key] as? Float ?: defValue
+        override fun getBoolean(key: String?, defValue: Boolean): Boolean = values[key] as? Boolean ?: defValue
+        override fun contains(key: String?): Boolean = values.containsKey(key)
+        override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
+        override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
+
+        override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor {
+            private val pending = mutableMapOf<String, Any?>()
+            private var clearAll = false
+
+            override fun putString(key: String?, value: String?) = apply { if (key != null) pending[key] = value }
+            override fun putStringSet(key: String?, values: MutableSet<String>?) = this
+            override fun putInt(key: String?, value: Int) = apply { if (key != null) pending[key] = value }
+            override fun putLong(key: String?, value: Long) = apply { if (key != null) pending[key] = value }
+            override fun putFloat(key: String?, value: Float) = apply { if (key != null) pending[key] = value }
+            override fun putBoolean(key: String?, value: Boolean) = apply { if (key != null) pending[key] = value }
+            override fun remove(key: String?) = apply { if (key != null) pending[key] = null }
+            override fun clear() = apply { clearAll = true }
+            override fun commit(): Boolean {
+                apply()
+                return true
+            }
+
+            override fun apply() {
+                if (clearAll) values.clear()
+                pending.forEach { (k, v) -> if (v == null) values.remove(k) else values[k] = v }
+            }
+        }
+    }
+
+    private class FakeAccountDao(
+        initial: List<AccountWithCareers>,
+    ) : AccountDao {
+        private val rows = MutableStateFlow(initial.associateBy { it.account.id })
+
+        override fun observeAll(): Flow<List<AccountWithCareers>> = rows.map { it.values.toList() }
+        override fun observeById(id: String): Flow<AccountWithCareers?> = rows.map { it[id] }
+        override suspend fun getById(id: String): AccountWithCareers? = rows.value[id]
+        override suspend fun findByRecordUserId(recordUserId: String): AccountWithCareers? =
+            rows.value.values.firstOrNull { it.account.recordUserId == recordUserId }
+        override suspend fun upsertAccount(account: AccountEntity) {
+            rows.update { it + (account.id to AccountWithCareers(account, it[account.id]?.careers.orEmpty())) }
+        }
+        override suspend fun upsertCareers(careers: List<CareerEntity>) = Unit
+        override suspend fun deleteCareersFor(accountId: String) = Unit
+        override suspend fun updateSelectedCareer(accountId: String, careerId: Long, timestamp: Long) = Unit
+        override suspend fun updateLastUsed(accountId: String, timestamp: Long) = Unit
+        override suspend fun updateLastSynced(accountId: String, timestamp: Long) = Unit
+        override suspend fun delete(accountId: String) {
+            rows.update { it - accountId }
+        }
+    }
+
+    private class Harness(
+        testScope: TestScope,
+        initialActiveId: AccountId = AccountId("acc-a"),
+    ) {
+        val prefs = InMemorySharedPreferences()
+        val sessionCache = SessionCache(Lazy { prefs })
+        val accountDao = FakeAccountDao(
+            listOf(
+                accountRow(AccountId("acc-a"), lmsUserId = 101),
+                accountRow(AccountId("acc-b"), lmsUserId = 202),
+            ),
+        )
+        val activeAccountStore = ActiveAccountStore(
+            InMemoryPreferencesDataStore(
+                mutablePreferencesOf(stringPreferencesKey("active_account_id") to initialActiveId.value),
+            ),
+        )
+        val credentialsStore: CredentialsStore = mockk(relaxed = true) {
+            coEvery { read(any()) } returns AccountCredentials("student@campus.unimib.it", "secret")
+        }
+
+        val esse3Factory: Esse3ApiFactory = mockk(relaxed = true)
+        val esse3WebApiFactory: Esse3WebApiFactory = mockk(relaxed = true)
+        val esse3WebAuthenticator: Esse3WebAuthenticator = mockk(relaxed = true)
+        val elearningAuthenticator: ElearningAuthenticator = mockk(relaxed = true)
+        val careerReconciler: CareerReconciler = mockk(relaxed = true)
+        val accountWiper: AccountWiper = mockk(relaxed = true)
+
+        val elearningApiFactory: ElearningApiFactory = mockk {
+            every { create(any()) } answers {
+                val initialCookie = firstArg<String?>()
+                var currentCookie = initialCookie
+                mockk<ElearningApi>(relaxed = true) {
+                    every { moodleSessionCookie } answers { currentCookie }
+                    every { updateMoodleSessionCookie(any()) } answers {
+                        currentCookie = firstArg()
+                    }
+                }
+            }
+        }
+
+        val sessionManager = SessionManager(
+            accountDao = accountDao,
+            activeAccountStore = activeAccountStore,
+            credentialsStore = credentialsStore,
+            sessionCache = sessionCache,
+            esse3Factory = esse3Factory,
+            esse3WebApiFactory = esse3WebApiFactory,
+            esse3WebAuthenticator = esse3WebAuthenticator,
+            elearningApiFactory = elearningApiFactory,
+            elearningAuthenticator = elearningAuthenticator,
+            authMutexes = AccountKeyedMutexes(),
+            careerReconciler = careerReconciler,
+            accountWiper = accountWiper,
+            scope = testScope.backgroundScope,
+        )
+
+        var now: Instant = Instant.parse("2026-11-30T10:00:00Z")
+            set(value) {
+                field = value
+                sessionManager.clock = Clock.fixed(value, ZoneOffset.UTC)
+            }
+
+        init {
+            sessionManager.clock = Clock.fixed(now, ZoneOffset.UTC)
+        }
+
+        suspend fun seedTokens(
+            accountId: AccountId,
+            wsToken: String? = "w".repeat(32),
+            privateToken: String? = "priv-a",
+            moodleSessionCookie: String? = null,
+        ) {
+            sessionCache.update(accountId) {
+                copy(
+                    wsToken = wsToken,
+                    elearningPrivateToken = privateToken,
+                    moodleSessionCookie = moodleSessionCookie,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `elearning does not eagerly mint MoodleSession when cookie is null`() = runTest {
+        val h = Harness(this)
+        h.seedTokens(accountA)
+        h.sessionManager.activeAccount.first { it?.id == accountA }
+
+        val session = h.sessionManager.elearning()
+
+        assertThat(session.wsToken).isEqualTo("w".repeat(32))
+        assertThat(session.api.moodleSessionCookie).isNull()
+        coVerify(exactly = 0) { h.elearningAuthenticator.renewSession(any(), any(), any()) }
+        coVerify(exactly = 0) { h.elearningAuthenticator.login(any(), any()) }
+    }
+
+    @Test
+    fun `concurrent elearningWebSession calls single-flight a single autologin and rotate cookie in place`() = runTest {
+        val h = Harness(this)
+        h.seedTokens(accountA)
+        h.sessionManager.activeAccount.first { it?.id == accountA }
+
+        // Pre-warm WS client so we verify its instance is reused and never closed.
+        val initialWsSession = h.sessionManager.elearning()
+        val gate = CompletableDeferred<String>()
+        coEvery { h.elearningAuthenticator.renewSession("w".repeat(32), "priv-a", 101) } coAnswers {
+            gate.await()
+        }
+
+        val waiters = List(10) { async { h.sessionManager.elearningWebSession() } }
+        advanceUntilIdle()
+        gate.complete("fresh-moodle-cookie")
+        val results = waiters.awaitAll()
+
+        coVerify(exactly = 1) { h.elearningAuthenticator.renewSession("w".repeat(32), "priv-a", 101) }
+        coVerify(exactly = 0) { h.elearningAuthenticator.login(any(), any()) }
+        assertThat(results.map { it.webSessionVersion }.distinct()).containsExactly(1L)
+        assertThat(results.map { it.api }.distinct()).containsExactly(initialWsSession.api)
+        assertThat(initialWsSession.api.moodleSessionCookie).isEqualTo("fresh-moodle-cookie")
+        verify(exactly = 0) { initialWsSession.api.close() }
+        assertThat(h.sessionCache.read(accountA).moodleSessionCookie).isEqualTo("fresh-moodle-cookie")
+    }
+
+    @Test
+    fun `concurrent reauthElearning callers share one renewal without closing ElearningApi or falling back to SAML`() = runTest {
+        val h = Harness(this)
+        h.seedTokens(accountA, moodleSessionCookie = "expired-cookie")
+        h.sessionManager.activeAccount.first { it?.id == accountA }
+
+        val staleSession = h.sessionManager.elearningWebSession()
+        val gate = CompletableDeferred<String>()
+        coEvery { h.elearningAuthenticator.renewSession("w".repeat(32), "priv-a", 101) } coAnswers {
+            gate.await()
+        }
+
+        val waiters = List(8) { async { h.sessionManager.reauthElearning(stale = staleSession) } }
+        advanceUntilIdle()
+        gate.complete("renewed-cookie")
+        val results = waiters.awaitAll()
+
+        coVerify(exactly = 1) { h.elearningAuthenticator.renewSession("w".repeat(32), "priv-a", 101) }
+        coVerify(exactly = 0) { h.elearningAuthenticator.login(any(), any()) }
+        assertThat(results.map { it.webSessionVersion }.distinct()).containsExactly(1L)
+        assertThat(results.map { it.api }.distinct()).containsExactly(staleSession.api)
+        assertThat(staleSession.api.moodleSessionCookie).isEqualTo("renewed-cookie")
+        verify(exactly = 0) { staleSession.api.close() }
+    }
+
+    @Test
+    fun `reauthElearning enforces 6-minute cooldown locally and allows renewal once cooldown expires`() = runTest {
+        val h = Harness(this)
+        h.seedTokens(accountA)
+        h.sessionManager.activeAccount.first { it?.id == accountA }
+        coEvery { h.elearningAuthenticator.renewSession("w".repeat(32), "priv-a", 101) } returnsMany listOf(
+            "cookie-1",
+            "cookie-2",
+        )
+
+        val first = h.sessionManager.elearningWebSession()
+        assertThat(first.api.moodleSessionCookie).isEqualTo("cookie-1")
+
+        // 2 minutes later: still inside the 6-minute Moodle cooldown -> fail fast without network call or SAML fallback.
+        h.now = h.now.plus(Duration.ofMinutes(2))
+        val rateLimited = runCatching { h.sessionManager.reauthElearning(stale = first) }.exceptionOrNull()
+        assertThat(rateLimited).isInstanceOf(ElearningSessionRenewalException.RateLimited::class.java)
+        assertThat((rateLimited as ElearningSessionRenewalException.RateLimited).retryAfter)
+            .isEqualTo(Duration.ofMinutes(4))
+        coVerify(exactly = 1) { h.elearningAuthenticator.renewSession(any(), any(), any()) }
+        coVerify(exactly = 0) { h.elearningAuthenticator.login(any(), any()) }
+
+        // After 6 minutes total: cooldown cleared -> next renewal succeeds cleanly.
+        h.now = h.now.plus(Duration.ofMinutes(4))
+        val second = h.sessionManager.reauthElearning(stale = first)
+        assertThat(second.api.moodleSessionCookie).isEqualTo("cookie-2")
+        assertThat(second.webSessionVersion).isEqualTo(2L)
+        coVerify(exactly = 2) { h.elearningAuthenticator.renewSession(any(), any(), any()) }
+        coVerify(exactly = 0) { h.elearningAuthenticator.login(any(), any()) }
+    }
+
+    @Test
+    fun `server-reported RateLimited arms local cooldown without SAML fallback`() = runTest {
+        val h = Harness(this)
+        h.seedTokens(accountA)
+        h.sessionManager.activeAccount.first { it?.id == accountA }
+        coEvery { h.elearningAuthenticator.renewSession("w".repeat(32), "priv-a", 101) } throws
+            ElearningSessionRenewalException.RateLimited("lockout", Duration.ofMinutes(6))
+
+        val firstError = runCatching { h.sessionManager.elearningWebSession() }.exceptionOrNull()
+        assertThat(firstError).isInstanceOf(ElearningSessionRenewalException.RateLimited::class.java)
+
+        h.now = h.now.plus(Duration.ofMinutes(1))
+        val secondError = runCatching { h.sessionManager.elearningWebSession() }.exceptionOrNull()
+        assertThat(secondError).isInstanceOf(ElearningSessionRenewalException.RateLimited::class.java)
+        assertThat((secondError as ElearningSessionRenewalException.RateLimited).retryAfter)
+            .isEqualTo(Duration.ofMinutes(5))
+
+        // Only the first call hit the server; the second short-circuited locally, and SAML was never called.
+        coVerify(exactly = 1) { h.elearningAuthenticator.renewSession(any(), any(), any()) }
+        coVerify(exactly = 0) { h.elearningAuthenticator.login(any(), any()) }
+    }
+
+    @Test
+    fun `missing private token throws MissingPrivateToken, emits RequireReauth, and never falls back to SAML`() = runTest {
+        val h = Harness(this)
+        h.seedTokens(accountA, privateToken = null, moodleSessionCookie = null)
+        h.sessionManager.activeAccount.first { it?.id == accountA }
+
+        val thrown = runCatching { h.sessionManager.elearningWebSession() }.exceptionOrNull()
+
+        assertThat(thrown).isInstanceOf(ElearningSessionRenewalException.MissingPrivateToken::class.java)
+        val event = h.sessionManager.events.first()
+        assertThat(event).isInstanceOf(AccountEvent.RequireReauth::class.java)
+        assertThat((event as AccountEvent.RequireReauth).accountId).isEqualTo(accountA)
+        coVerify(exactly = 0) { h.elearningAuthenticator.renewSession(any(), any(), any()) }
+        coVerify(exactly = 0) { h.elearningAuthenticator.login(any(), any()) }
+    }
+
+    @Test
+    fun `InvalidToken from autologin emits RequireReauth and never falls back to SAML`() = runTest {
+        val h = Harness(this)
+        h.seedTokens(accountA)
+        h.sessionManager.activeAccount.first { it?.id == accountA }
+        coEvery { h.elearningAuthenticator.renewSession("w".repeat(32), "priv-a", 101) } throws
+            ElearningSessionRenewalException.InvalidToken("invalidtoken")
+
+        val thrown = runCatching { h.sessionManager.elearningWebSession() }.exceptionOrNull()
+
+        assertThat(thrown).isInstanceOf(ElearningSessionRenewalException.InvalidToken::class.java)
+        val event = h.sessionManager.events.first()
+        assertThat(event).isInstanceOf(AccountEvent.RequireReauth::class.java)
+        assertThat((event as AccountEvent.RequireReauth).accountId).isEqualTo(accountA)
+        coVerify(exactly = 0) { h.elearningAuthenticator.login(any(), any()) }
+    }
+
+    @Test
+    fun `signOut and switchAccount close cached ElearningApi and clear account state`() = runTest {
+        val h = Harness(this)
+        h.seedTokens(accountA, wsToken = "a".repeat(32), privateToken = "priv-a")
+        h.seedTokens(accountB, wsToken = "b".repeat(32), privateToken = "priv-b")
+        h.sessionManager.activeAccount.first { it?.id == accountA }
+
+        val apiA = h.sessionManager.elearning().api
+
+        h.sessionManager.switchAccount(accountB)
+        h.sessionManager.activeAccount.first { it?.id == accountB }
+        verify(exactly = 1) { apiA.close() }
+
+        val apiB = h.sessionManager.elearning().api
+        assertThat(apiB).isNotSameInstanceAs(apiA)
+
+        h.sessionManager.signOut(accountB)
+        verify(exactly = 1) { apiB.close() }
+    }
+
+    @Test
+    fun `switching account mid-renewal does not overwrite the newly active account's ElearningApi`() = runTest {
+        val h = Harness(this)
+        h.seedTokens(accountA, wsToken = "a".repeat(32), privateToken = "priv-a")
+        h.seedTokens(accountB, wsToken = "b".repeat(32), privateToken = "priv-b", moodleSessionCookie = "cookie-b")
+        h.sessionManager.activeAccount.first { it?.id == accountA }
+
+        val gate = CompletableDeferred<String>()
+        coEvery { h.elearningAuthenticator.renewSession("a".repeat(32), "priv-a", 101) } coAnswers {
+            gate.await()
+        }
+
+        val renewalDeferred = async { runCatching { h.sessionManager.elearningWebSession() } }
+        advanceUntilIdle()
+
+        // Switch to account B and build its client while account A's autologin is still suspended.
+        h.sessionManager.switchAccount(accountB)
+        h.sessionManager.activeAccount.first { it?.id == accountB }
+        val sessionB = h.sessionManager.elearningWebSession()
+        assertThat(sessionB.api.moodleSessionCookie).isEqualTo("cookie-b")
+
+        // Now complete account A's renewal: it must NOT overwrite account B's client cookie.
+        gate.complete("cookie-a")
+        val resultA = renewalDeferred.await()
+        assertThat(resultA.isFailure).isTrue()
+        assertThat(sessionB.api.moodleSessionCookie).isEqualTo("cookie-b")
+        verify(exactly = 0) { sessionB.api.close() }
+    }
+
+    @Test
+    fun `cancelling coroutine during renewSession propagates CancellationException`() = runTest {
+        val h = Harness(this)
+        h.seedTokens(accountA)
+        h.sessionManager.activeAccount.first { it?.id == accountA }
+
+        val started = CompletableDeferred<Unit>()
+        val never = CompletableDeferred<String>()
+        coEvery { h.elearningAuthenticator.renewSession("w".repeat(32), "priv-a", 101) } coAnswers {
+            started.complete(Unit)
+            never.await()
+        }
+
+        var caught: Throwable? = null
+        val job = launch {
+            try {
+                h.sessionManager.elearningWebSession()
+            } catch (t: Throwable) {
+                caught = t
+                throw t
+            }
+        }
+        started.await()
+        job.cancel()
+        job.join()
+
+        assertThat(caught).isInstanceOf(CancellationException::class.java)
+        coVerify(exactly = 0) { h.elearningAuthenticator.login(any(), any()) }
+    }
+
+    private companion object {
+        fun accountRow(id: AccountId, lmsUserId: Int): AccountWithCareers = AccountWithCareers(
+            account = AccountEntity(
+                id = id.value,
+                username = "${id.value}@campus.unimib.it",
+                displayName = "Student ${id.value}",
+                recordUserId = "rec-${id.value}",
+                personId = 1L,
+                fiscalCode = null,
+                selectedCareerId = 1L,
+                lmsUserId = lmsUserId,
+                lmsUsername = "${id.value}@campus.unimib.it",
+                lmsLocale = "it",
+                lmsIsSiteAdmin = false,
+                lmsMaxUploadBytes = 0L,
+                lmsStorageQuotaBytes = 0L,
+                createdAtEpochMillis = 0L,
+                lastUsedAtEpochMillis = 0L,
+                lastSyncedAtEpochMillis = 0L,
+            ),
+            careers = emptyList(),
+        )
+    }
+}
