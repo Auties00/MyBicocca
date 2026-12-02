@@ -1,9 +1,9 @@
 import type { MoodleLoginMode, ViewportSpec } from './protocol.ts';
 
 export interface PoolConfig {
-	/** Hard cap on concurrent Cloudflare Container instances (default 320 `standard-1` containers). */
+	/** Hard cap on concurrent Cloudflare Container instances (default 215 `standard-2` containers). */
 	maxBrowsers: number;
-	/** Isolated `BrowserContext`s per container instance (default 32 -> 10,240 simultaneous logins). */
+	/** Isolated `BrowserContext`s per container instance (default 48 -> 10,320 simultaneous logins). */
 	maxContextsPerBrowser: number;
 	/** Max queued tickets waiting for a slot before returning `pool_full`. */
 	maxQueueSize: number;
@@ -15,8 +15,8 @@ export interface PoolConfig {
 }
 
 export const DEFAULT_POOL_CONFIG: PoolConfig = {
-	maxBrowsers: 320,
-	maxContextsPerBrowser: 32,
+	maxBrowsers: 215,
+	maxContextsPerBrowser: 48,
 	maxQueueSize: 2000,
 	rateLimitPerIp: 30,
 	rateLimitWindowMs: 10 * 60_000,
@@ -62,7 +62,6 @@ export class BrowserPoolState {
 	readonly #tickets = new Map<string, IssuedTicket>();
 	readonly #queue: string[] = [];
 	readonly #ipHits = new Map<string, number[]>();
-	#browserSeq = 1;
 
 	constructor(config: Partial<PoolConfig> = {}) {
 		this.#config = { ...DEFAULT_POOL_CONFIG, ...config };
@@ -204,7 +203,24 @@ export class BrowserPoolState {
 		this.#browsers.delete(browserId);
 	}
 
-	/** Best-fit bin packing: pick the fullest warm browser with free capacity, else spawn a new one up to cap. */
+	/**
+	 * Predicts the exact container ID the next `acquire()` will assign (fullest warm container with
+	 * remaining capacity, else the lowest unused `browser-<n>` slot) without mutating pool state.
+	 */
+	peekWarmTarget(): string | null {
+		let bestId: string | null = null;
+		let bestLoad = -1;
+		for (const [id, load] of this.#browsers) {
+			if (load < this.#config.maxContextsPerBrowser && load > bestLoad) {
+				bestId = id;
+				bestLoad = load;
+			}
+		}
+		if (bestId !== null) return bestId;
+		return this.#nextFreeBrowserId();
+	}
+
+	/** Best-fit bin packing: pick the fullest warm browser with free capacity, else allocate lowest unused slot. */
 	#pickOrAllocateBrowser(): string | null {
 		let bestId: string | null = null;
 		let bestLoad = -1;
@@ -218,10 +234,19 @@ export class BrowserPoolState {
 			this.#browsers.set(bestId, bestLoad + 1);
 			return bestId;
 		}
-		if (this.#browsers.size < this.#config.maxBrowsers) {
-			const id = `browser-${this.#browserSeq++}`;
+		const id = this.#nextFreeBrowserId();
+		if (id !== null) {
 			this.#browsers.set(id, 1);
 			return id;
+		}
+		return null;
+	}
+
+	#nextFreeBrowserId(): string | null {
+		if (this.#browsers.size >= this.#config.maxBrowsers) return null;
+		for (let i = 1; i <= this.#config.maxBrowsers; i++) {
+			const id = `browser-${i}`;
+			if (!this.#browsers.has(id)) return id;
 		}
 		return null;
 	}

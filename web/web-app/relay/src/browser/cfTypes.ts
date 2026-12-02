@@ -6,6 +6,7 @@
 
 export interface CfWebSocket {
 	readonly readyState: number;
+	binaryType?: 'blob' | 'arraybuffer';
 	accept(): void;
 	send(message: string | ArrayBuffer | ArrayBufferView): void;
 	close(code?: number, reason?: string): void;
@@ -64,6 +65,10 @@ export interface CfDurableObjectState {
 	readonly container?: CfContainer;
 	waitUntil(promise: Promise<unknown>): void;
 	blockConcurrencyWhile?<T>(callback: () => Promise<T>): Promise<T>;
+}
+
+export interface CfExecutionContext {
+	waitUntil(promise: Promise<unknown>): void;
 }
 
 export interface WorkerEnv {

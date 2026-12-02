@@ -1,6 +1,7 @@
 import { MOODLE_BROWSER_PREFIX } from '../protocol.ts';
 
 export const MOODLE_BROWSER_CONFIG_PATH = `${MOODLE_BROWSER_PREFIX}/config`;
+export const MOODLE_BROWSER_PREWARM_PATH = `${MOODLE_BROWSER_PREFIX}/prewarm`;
 export const MOODLE_BROWSER_SESSION_PATH = `${MOODLE_BROWSER_PREFIX}/session`;
 export const MOODLE_BROWSER_WS_PATH = `${MOODLE_BROWSER_PREFIX}/ws`;
 

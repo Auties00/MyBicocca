@@ -1,7 +1,14 @@
-import type { CfContainer, CfDurableObjectState, CfWebSocket, WorkerEnv } from './cfTypes.ts';
+import type {
+	CfContainer,
+	CfDurableObjectState,
+	CfExecutionContext,
+	CfWebSocket,
+	WorkerEnv
+} from './cfTypes.ts';
 import { BrowserPoolState, type IssuedTicket } from './pool.ts';
 import {
 	MOODLE_BROWSER_CONFIG_PATH,
+	MOODLE_BROWSER_PREWARM_PATH,
 	MOODLE_BROWSER_SESSION_PATH,
 	MOODLE_BROWSER_WS_PATH,
 	clampViewport,
@@ -14,8 +21,11 @@ import {
 } from './protocol.ts';
 
 const CONTAINER_PORT = 8080;
-const HEALTH_POLL_INTERVAL_MS = 250;
-const HEALTH_POLL_MAX_ATTEMPTS = 120; // up to ~30 s for cold container image pull + boot
+const HEALTH_POLL_FAST_ATTEMPTS = 40; // first 2 s polled every 50 ms
+const HEALTH_POLL_FAST_INTERVAL_MS = 50;
+const HEALTH_POLL_SLOW_INTERVAL_MS = 150;
+const HEALTH_POLL_MAX_ATTEMPTS = 220; // up to ~29 s total for cold container image pull + boot
+const PREWARM_DEBOUNCE_MS = 5_000;
 
 function parsePositiveInt(raw: string | undefined, fallback: number): number {
 	const n = Number(raw);
@@ -24,13 +34,14 @@ function parsePositiveInt(raw: string | undefined, fallback: number): number {
 
 /**
  * Entry point in the Cloudflare Worker for `/relay/x/moodle-browser/*`.
- * Enforces same-origin, delegates session creation & queue coordination to the singleton
- * `MoodlePoolCoordinator` DO, and routes active WebSockets to the assigned container-backed
- * `MoodleBrowserWorker` DO.
+ * Enforces same-origin, delegates session creation, pre-warming & queue coordination to the
+ * singleton `MoodlePoolCoordinator` DO, and routes active WebSockets to the assigned
+ * container-backed `MoodleBrowserWorker` DO.
  */
 export async function handleMoodleBrowserWorker(
 	request: Request,
-	env: WorkerEnv
+	env: WorkerEnv,
+	ctx?: CfExecutionContext
 ): Promise<Response> {
 	const site = request.headers.get('sec-fetch-site');
 	if (site !== null && site !== 'same-origin') {
@@ -63,6 +74,21 @@ export async function handleMoodleBrowserWorker(
 	}
 
 	const coordinator = env.MOODLE_POOL.get(env.MOODLE_POOL.idFromName('global'));
+
+	if (url.pathname === MOODLE_BROWSER_PREWARM_PATH) {
+		if (request.method !== 'POST') {
+			return Response.json({ error: 'method_not_allowed' }, { status: 405 });
+		}
+		const wakePromise = coordinator
+			.fetch(new Request('https://pool.internal/prewarm', { method: 'POST' }))
+			.catch(() => {});
+		if (ctx) {
+			ctx.waitUntil(wakePromise);
+		} else {
+			await wakePromise;
+		}
+		return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
+	}
 
 	if (url.pathname === MOODLE_BROWSER_SESSION_PATH) {
 		if (request.method !== 'POST') {
@@ -107,20 +133,23 @@ export async function handleMoodleBrowserWorker(
 }
 
 /**
- * Singleton Durable Object managing best-fit container pooling (default 320 `standard-1`
- * containers × 32 isolated contexts = 10,240 simultaneous logins), FIFO queuing, IP rate
- * limiting, and optional Cloudflare Turnstile verification.
+ * Singleton Durable Object managing best-fit container pooling (default 215 `standard-2`
+ * containers × 48 isolated contexts = 10,320 simultaneous logins), proactive pre-warming, FIFO
+ * queuing, IP rate limiting, and optional Cloudflare Turnstile verification.
  */
 export class MoodlePoolCoordinator {
+	readonly #state: CfDurableObjectState;
 	readonly #env: WorkerEnv;
 	readonly #pool: BrowserPoolState;
 	readonly #queuedSockets = new Map<string, CfWebSocket>();
+	readonly #lastWakeAt = new Map<string, number>();
 
-	constructor(_state: CfDurableObjectState, env: WorkerEnv) {
+	constructor(state: CfDurableObjectState, env: WorkerEnv) {
+		this.#state = state;
 		this.#env = env;
 		this.#pool = new BrowserPoolState({
-			maxBrowsers: parsePositiveInt(env.MOODLE_MAX_BROWSERS, 320),
-			maxContextsPerBrowser: parsePositiveInt(env.MOODLE_MAX_CONTEXTS_PER_BROWSER, 32)
+			maxBrowsers: parsePositiveInt(env.MOODLE_MAX_BROWSERS, 215),
+			maxContextsPerBrowser: parsePositiveInt(env.MOODLE_MAX_CONTEXTS_PER_BROWSER, 48)
 		});
 	}
 
@@ -140,12 +169,20 @@ export class MoodlePoolCoordinator {
 			});
 		}
 
+		if (url.pathname === '/prewarm' && request.method === 'POST') {
+			this.#wakeBrowser(this.#pool.peekWarmTarget(), false);
+			return new Response(null, { status: 204 });
+		}
+
 		if (url.pathname === '/release' && request.method === 'POST') {
 			const { ticket, browserClosed } = (await request.json().catch(() => ({}))) as {
 				ticket?: string;
 				browserClosed?: string;
 			};
-			if (browserClosed) this.#pool.removeBrowser(browserClosed);
+			if (browserClosed) {
+				this.#pool.removeBrowser(browserClosed);
+				this.#lastWakeAt.delete(browserClosed);
+			}
 			if (ticket) {
 				const promoted = this.#pool.release(ticket, Date.now());
 				this.#notifyPromoted(promoted);
@@ -169,12 +206,28 @@ export class MoodlePoolCoordinator {
 		const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
 
 		if (this.#env.TURNSTILE_SECRET && this.#env.TURNSTILE_SITE_KEY) {
-			const token = typeof body.turnstileToken === 'string' ? body.turnstileToken : '';
+			const token = typeof body.turnstileToken === 'string' ? body.turnstileToken.trim() : '';
+			if (!token) {
+				// Start booting the target container while the user completes Turnstile verification.
+				this.#wakeBrowser(this.#pool.peekWarmTarget(), false);
+				return Response.json(
+					{
+						error: 'turnstile_required',
+						turnstileSiteKey: this.#env.TURNSTILE_SITE_KEY,
+						message: 'Verification required.'
+					},
+					{ status: 403, headers: { 'cache-control': 'no-store' } }
+				);
+			}
 			const ok = await verifyTurnstile(this.#env.TURNSTILE_SECRET, token, ip);
 			if (!ok) {
 				return Response.json(
-					{ error: 'turnstile_failed', message: 'Verification failed. Please try again.' },
-					{ status: 403 }
+					{
+						error: 'turnstile_failed',
+						turnstileSiteKey: this.#env.TURNSTILE_SITE_KEY,
+						message: 'Verification failed. Please try again.'
+					},
+					{ status: 403, headers: { 'cache-control': 'no-store' } }
 				);
 			}
 		}
@@ -198,6 +251,11 @@ export class MoodlePoolCoordinator {
 			);
 		}
 
+		// Kick off container cold-boot immediately so it overlaps with the client's WS upgrade.
+		if (outcome.ticket.browserId !== null) {
+			this.#wakeBrowser(outcome.ticket.browserId, true);
+		}
+
 		const response: CreateBrowserSessionResponse = {
 			ticket: ticketId,
 			wsPath: `${MOODLE_BROWSER_WS_PATH}?ticket=${encodeURIComponent(ticketId)}`,
@@ -216,6 +274,7 @@ export class MoodlePoolCoordinator {
 		const pair = new WebSocketPair();
 		const client = pair[0];
 		const server = pair[1];
+		server.binaryType = 'arraybuffer';
 		server.accept();
 
 		if (info.ticket.browserId !== null) {
@@ -251,6 +310,9 @@ export class MoodlePoolCoordinator {
 
 	#notifyPromoted(promoted: IssuedTicket[]): void {
 		for (const ticket of promoted) {
+			if (ticket.browserId !== null) {
+				this.#wakeBrowser(ticket.browserId, true);
+			}
 			const ws = this.#queuedSockets.get(ticket.ticket);
 			if (!ws) continue;
 			this.#queuedSockets.delete(ticket.ticket);
@@ -280,6 +342,25 @@ export class MoodlePoolCoordinator {
 			}
 		}
 	}
+
+	#wakeBrowser(browserId: string | null, force: boolean): void {
+		if (!browserId || !this.#env.MOODLE_BROWSER) return;
+		const now = Date.now();
+		if (!force && now - (this.#lastWakeAt.get(browserId) ?? 0) < PREWARM_DEBOUNCE_MS) {
+			return;
+		}
+		this.#lastWakeAt.set(browserId, now);
+		const stub = this.#env.MOODLE_BROWSER.get(this.#env.MOODLE_BROWSER.idFromName(browserId));
+		this.#state.waitUntil(
+			stub
+				.fetch(
+					new Request(`https://worker.internal/wake?browserId=${encodeURIComponent(browserId)}`, {
+						method: 'POST'
+					})
+				)
+				.catch(() => {})
+		);
+	}
 }
 
 /**
@@ -287,11 +368,13 @@ export class MoodlePoolCoordinator {
  * `MoodleRemoteSession` (port 8080).
  *
  * - Coalesces cold starts across all concurrent sessions assigned to this container.
+ * - Accepts non-blocking `POST /wake` pre-warm hints so the container boots while the user reads
+ *   the E-learning step, solves Turnstile, or opens the remote sign-in tab.
  * - Bridges client WebSockets bidirectionally to the container's `/session` endpoint (so heavy
  *   DOM mirroring, CDP >1 MiB stylesheet fetches, and asset streaming stay inside the container's
- *   4 GiB RAM while keeping every outbound frame < 900 KB).
- * - Scales cleanly to $0/hr via a Durable Object Alarm `MOODLE_IDLE_BROWSER_CLOSE_MS` (default 30s)
- *   after the last active user disconnects.
+ *   6 GiB RAM while keeping every outbound frame < 900 KB).
+ * - Scales cleanly to $0/hr via a Durable Object Alarm `MOODLE_IDLE_BROWSER_CLOSE_MS` (default 60s)
+ *   after the last active user disconnects (or if a pre-warmed container goes unused).
  */
 export class MoodleBrowserWorker {
 	readonly #state: CfDurableObjectState;
@@ -308,7 +391,7 @@ export class MoodleBrowserWorker {
 	constructor(state: CfDurableObjectState, env: WorkerEnv) {
 		this.#state = state;
 		this.#env = env;
-		this.#idleCloseMs = parsePositiveInt(env.MOODLE_IDLE_BROWSER_CLOSE_MS, 30_000);
+		this.#idleCloseMs = parsePositiveInt(env.MOODLE_IDLE_BROWSER_CLOSE_MS, 60_000);
 		this.#sessionTtlMs = parsePositiveInt(env.MOODLE_SESSION_TTL_MS, 240_000);
 		// Safety net if DO restarts while container is running without an alarm firing.
 		this.#containerInactivityMs = Math.max(this.#idleCloseMs + 60_000, 120_000);
@@ -326,11 +409,15 @@ export class MoodleBrowserWorker {
 	}
 
 	async fetch(request: Request): Promise<Response> {
+		const url = new URL(request.url);
+		if (url.pathname === '/wake' && request.method === 'POST') {
+			return this.#handleWake(url);
+		}
+
 		if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') {
 			return new Response('Expected WebSocket upgrade', { status: 426 });
 		}
 
-		const url = new URL(request.url);
 		const ticket = url.searchParams.get('ticket') ?? '';
 		const browserId = url.searchParams.get('browserId') ?? this.#state.id.toString();
 		this.#browserId = browserId;
@@ -345,6 +432,7 @@ export class MoodleBrowserWorker {
 		const pair = new WebSocketPair();
 		const client = pair[0];
 		const server = pair[1];
+		server.binaryType = 'arraybuffer';
 		server.accept();
 
 		this.#activeSessions++;
@@ -359,6 +447,37 @@ export class MoodleBrowserWorker {
 	async alarm(): Promise<void> {
 		if (this.#activeSessions > 0) return;
 		await this.#shutdownContainer();
+	}
+
+	/**
+	 * Non-blocking container pre-warm triggered before the WebSocket connects. Starts the
+	 * companion container if stopped and schedules the idle alarm so unused wakes still scale to $0.
+	 */
+	async #handleWake(url: URL): Promise<Response> {
+		const browserId = url.searchParams.get('browserId');
+		if (browserId) this.#browserId = browserId;
+
+		const container = this.#state.container;
+		if (!container) return new Response('ok');
+
+		if (!container.running) {
+			container.start({
+				enableInternet: true,
+				env: {
+					SESSION_TTL_MS: String(this.#sessionTtlMs)
+				}
+			});
+			this.#observeContainerExit(container);
+			if (typeof container.setInactivityTimeout === 'function') {
+				this.#state.waitUntil(
+					container.setInactivityTimeout(this.#containerInactivityMs).catch(() => {})
+				);
+			}
+			if (this.#activeSessions === 0) {
+				await this.#state.storage.setAlarm(Date.now() + this.#idleCloseMs).catch(() => {});
+			}
+		}
+		return new Response('ok');
 	}
 
 	async #bridgeSession(
@@ -397,24 +516,47 @@ export class MoodleBrowserWorker {
 			release();
 		};
 
-		clientWs.addEventListener('message', (ev) => {
-			if (
-				typeof ev.data !== 'string' &&
-				!(ev.data instanceof ArrayBuffer) &&
-				!ArrayBuffer.isView(ev.data)
-			) {
-				return;
+		const sendToClient = (payload: string | ArrayBuffer | ArrayBufferView) => {
+			if (clientWs.readyState !== 1) return;
+			try {
+				clientWs.send(payload);
+			} catch {
+				closePair(1011, 'client_send_failed');
 			}
+		};
+
+		const sendToContainer = (payload: string | ArrayBuffer | ArrayBufferView) => {
 			if (!containerWs) {
-				if (preConnectQueue.length < 16) preConnectQueue.push(ev.data);
+				if (preConnectQueue.length < 16) preConnectQueue.push(payload);
 				return;
 			}
 			if (containerWs.readyState !== 1) return;
 			try {
-				containerWs.send(ev.data);
+				containerWs.send(payload);
 			} catch {
 				closePair(1011, 'upstream_send_failed');
 			}
+		};
+
+		const dispatchFrame = (
+			data: unknown,
+			deliver: (payload: string | ArrayBuffer | ArrayBufferView) => void
+		) => {
+			if (typeof data === 'string' || data instanceof ArrayBuffer || ArrayBuffer.isView(data)) {
+				deliver(data);
+				return;
+			}
+			// Cloudflare Workers compatibility_date >= 2026-03-17 defaults WebSocket binary frames to Blob.
+			if (typeof Blob !== 'undefined' && data instanceof Blob) {
+				void data
+					.arrayBuffer()
+					.then((buf) => deliver(buf))
+					.catch(() => {});
+			}
+		};
+
+		clientWs.addEventListener('message', (ev) => {
+			dispatchFrame(ev.data, sendToContainer);
 		});
 
 		clientWs.addEventListener('close', () => {
@@ -462,6 +604,9 @@ export class MoodleBrowserWorker {
 			}
 
 			containerWs = upstreamRes.webSocket;
+			// Explicitly opt into ArrayBuffer frames (Cloudflare compatibility_date >= 2026-03-17
+			// otherwise delivers binary asset frames as Blob).
+			containerWs.binaryType = 'arraybuffer';
 			containerWs.accept();
 
 			if (clientClosed || clientWs.readyState !== 1) {
@@ -475,17 +620,7 @@ export class MoodleBrowserWorker {
 
 			containerWs.addEventListener('message', (ev) => {
 				if (clientWs.readyState !== 1) return;
-				if (
-					typeof ev.data === 'string' ||
-					ev.data instanceof ArrayBuffer ||
-					ArrayBuffer.isView(ev.data)
-				) {
-					try {
-						clientWs.send(ev.data);
-					} catch {
-						closePair(1011, 'client_send_failed');
-					}
-				}
+				dispatchFrame(ev.data, sendToClient);
 			});
 
 			containerWs.addEventListener('close', (ev) => {
@@ -555,7 +690,11 @@ export class MoodleBrowserWorker {
 			} catch (err) {
 				lastError = err;
 			}
-			await new Promise((resolve) => setTimeout(resolve, HEALTH_POLL_INTERVAL_MS));
+			const intervalMs =
+				attempt < HEALTH_POLL_FAST_ATTEMPTS
+					? HEALTH_POLL_FAST_INTERVAL_MS
+					: HEALTH_POLL_SLOW_INTERVAL_MS;
+			await new Promise((resolve) => setTimeout(resolve, intervalMs));
 		}
 		throw new Error('Remote browser container did not become ready in time.', { cause: lastError });
 	}

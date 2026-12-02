@@ -1,4 +1,4 @@
-import type { WorkerEnv } from './browser/cfTypes.ts';
+import type { CfExecutionContext, WorkerEnv } from './browser/cfTypes.ts';
 import {
 	MoodleBrowserWorker,
 	MoodlePoolCoordinator,
@@ -14,10 +14,10 @@ export { MoodleBrowserWorker, MoodlePoolCoordinator };
  * static SvelteKit app is served from the same origin as its assets.
  */
 export default {
-	fetch(request: Request, env: WorkerEnv): Promise<Response> {
+	fetch(request: Request, env: WorkerEnv, ctx?: CfExecutionContext): Promise<Response> {
 		const pathname = new URL(request.url).pathname;
 		if (pathname.startsWith(`${MOODLE_BROWSER_PREFIX}/`)) {
-			return handleMoodleBrowserWorker(request, env);
+			return handleMoodleBrowserWorker(request, env, ctx);
 		}
 		return relay(request);
 	}

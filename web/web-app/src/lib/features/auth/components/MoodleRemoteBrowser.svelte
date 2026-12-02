@@ -1,10 +1,8 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import {
-		MOODLE_BROWSER_CONFIG_PATH,
 		MOODLE_BROWSER_SESSION_PATH,
 		clampViewport,
-		type BrowserConfigResponse,
 		type BrowserSessionPhase,
 		type ClientBrowserMessage,
 		type CreateBrowserSessionResponse,
@@ -206,26 +204,35 @@
 		});
 
 		try {
-			let turnstileToken: string | undefined;
-			const cfgRes = await fetch(MOODLE_BROWSER_CONFIG_PATH);
+			const postSession = (turnstileToken?: string) =>
+				fetch(MOODLE_BROWSER_SESSION_PATH, {
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({
+						viewport: vp,
+						...(turnstileToken ? { turnstileToken } : {})
+					})
+				});
+
+			let res = await postSession();
 			if (runId !== activeRun || destroyed) return;
-			if (cfgRes.ok) {
-				const cfg = (await cfgRes.json()) as BrowserConfigResponse;
-				if (cfg.turnstileSiteKey) {
-					turnstileToken = await obtainTurnstileToken(cfg.turnstileSiteKey);
+
+			if (!res.ok) {
+				const err = (await res.json().catch(() => ({}))) as {
+					error?: string;
+					message?: string;
+					turnstileSiteKey?: string;
+				};
+				if (res.status === 403 && err.error === 'turnstile_required' && err.turnstileSiteKey) {
+					const token = await obtainTurnstileToken(err.turnstileSiteKey);
 					if (runId !== activeRun || destroyed) return;
+					res = await postSession(token);
+					if (runId !== activeRun || destroyed) return;
+				} else {
+					errorMessage = err.message ?? m.onboarding_elearning_error_invalid();
+					return;
 				}
 			}
-
-			const res = await fetch(MOODLE_BROWSER_SESSION_PATH, {
-				method: 'POST',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({
-					viewport: vp,
-					...(turnstileToken ? { turnstileToken } : {})
-				})
-			});
-			if (runId !== activeRun || destroyed) return;
 
 			if (!res.ok) {
 				const err = (await res.json().catch(() => ({}))) as { message?: string };

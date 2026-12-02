@@ -6,7 +6,11 @@ import type {
 	CfWebSocketResponse,
 	WorkerEnv
 } from './cfTypes.ts';
-import { MoodleBrowserWorker } from './durableObjects.ts';
+import {
+	MoodleBrowserWorker,
+	MoodlePoolCoordinator,
+	handleMoodleBrowserWorker
+} from './durableObjects.ts';
 import {
 	PS_CONTROL,
 	PS_DIFF_OP,
@@ -19,6 +23,8 @@ import { md5Hex, verifyAndParseLaunchToken } from './md5.ts';
 import { BrowserPoolState, DEFAULT_POOL_CONFIG } from './pool.ts';
 import {
 	MIRROR_ASSET_PREFIX,
+	MOODLE_BROWSER_PREWARM_PATH,
+	MOODLE_BROWSER_SESSION_PATH,
 	clampViewport,
 	packAssetFrame,
 	parseClientMessage,
@@ -480,9 +486,29 @@ describe('BrowserPoolState', () => {
 		expect(third).toEqual({ ok: false, reason: 'rate_limited' });
 	});
 
-	it('defaults to 10,240 simultaneous capacity across Cloudflare Containers', () => {
+	it('reuses lowest freed container slot and predicts the exact next target via peekWarmTarget', () => {
+		const pool = new BrowserPoolState({
+			maxBrowsers: 3,
+			maxContextsPerBrowser: 1,
+			rateLimitPerIp: 20
+		});
+		expect(pool.peekWarmTarget()).toBe('browser-1');
+		const t1 = pool.acquire('1.1.1.1', vp, 'unimib', 1000, 't1');
+		expect(t1.ok && t1.ticket.browserId).toBe('browser-1');
+		expect(pool.peekWarmTarget()).toBe('browser-2');
+		const t2 = pool.acquire('1.1.1.2', vp, 'unimib', 1000, 't2');
+		expect(t2.ok && t2.ticket.browserId).toBe('browser-2');
+
+		pool.release('t1', 2000);
+		pool.removeBrowser('browser-1');
+		expect(pool.peekWarmTarget()).toBe('browser-1');
+		const t3 = pool.acquire('1.1.1.3', vp, 'unimib', 2000, 't3');
+		expect(t3.ok && t3.ticket.browserId).toBe('browser-1');
+	});
+
+	it('defaults to 10,320 simultaneous capacity across Cloudflare Containers', () => {
 		expect(DEFAULT_POOL_CONFIG.maxBrowsers * DEFAULT_POOL_CONFIG.maxContextsPerBrowser).toBe(
-			10_240
+			10_320
 		);
 	});
 });
@@ -692,12 +718,26 @@ describe('MoodleBrowserWorker (Cloudflare Containers lifecycle)', () => {
 			clientEnd.send(JSON.stringify({ type: 'ping' }));
 			expect(upstreamReceived).toContain(JSON.stringify({ type: 'ping' }));
 
-			// Binary asset frames stream cleanly from container -> client.
+			// Binary asset frames stream cleanly from container -> client (both ArrayBuffer and Blob
+			// frames from Cloudflare Workers compatibility_date >= 2026-03-17).
+			expect(upstreamClient.binaryType).toBe('arraybuffer');
 			const clientReceived: Array<unknown> = [];
 			clientEnd.addEventListener('message', (ev) => clientReceived.push(ev.data));
 			const bin = new Uint8Array([1, 2, 3, 4]).buffer;
 			upstreamServer.send(bin);
 			expect(clientReceived).toContain(bin);
+
+			const blobBytes = new Uint8Array([9, 8, 7, 6]);
+			upstreamClient.emitMessage(new Blob([blobBytes]) as unknown as ArrayBuffer);
+			await new Promise((r) => setTimeout(r, 20));
+			const forwardedBlob = clientReceived.find(
+				(x) =>
+					x instanceof ArrayBuffer &&
+					x.byteLength === 4 &&
+					new Uint8Array(x)[0] === 9 &&
+					new Uint8Array(x)[3] === 6
+			);
+			expect(forwardedBlob).toBeDefined();
 
 			// Client disconnects -> releases ticket and schedules idle alarm.
 			clientEnd.close(1000, 'done');
@@ -714,5 +754,185 @@ describe('MoodleBrowserWorker (Cloudflare Containers lifecycle)', () => {
 		} finally {
 			globalThis.WebSocketPair = prevPair;
 		}
+	});
+
+	it('pre-warms stopped container on POST /wake, is idempotent while running, and shuts down via idle alarm if unused', async () => {
+		let running = false;
+		let startCalls = 0;
+		let destroyCalls = 0;
+		let alarmTime: number | null = null;
+		const waitUntilPromises: Array<Promise<unknown>> = [];
+		let resolveMonitor!: () => void;
+		const monitorPromise = new Promise<void>((r) => {
+			resolveMonitor = r;
+		});
+
+		const container: CfContainer = {
+			get running() {
+				return running;
+			},
+			start() {
+				startCalls++;
+				running = true;
+			},
+			async setInactivityTimeout() {},
+			async destroy() {
+				destroyCalls++;
+				running = false;
+				resolveMonitor();
+			},
+			monitor() {
+				return monitorPromise;
+			},
+			getTcpPort() {
+				throw new Error('Unexpected TCP port fetch during wake');
+			}
+		};
+
+		const state: CfDurableObjectState = {
+			id: { toString: () => 'browser-1' },
+			container,
+			storage: {
+				async setAlarm(t) {
+					alarmTime = typeof t === 'number' ? t : t.getTime();
+				},
+				async deleteAlarm() {
+					alarmTime = null;
+				}
+			},
+			waitUntil(p) {
+				waitUntilPromises.push(p);
+			}
+		};
+
+		const worker = new MoodleBrowserWorker(state, { MOODLE_IDLE_BROWSER_CLOSE_MS: '60000' });
+		const res1 = await worker.fetch(
+			new Request('https://worker.internal/wake?browserId=browser-1', { method: 'POST' })
+		);
+		expect(res1.status).toBe(200);
+		expect(startCalls).toBe(1);
+		expect(alarmTime).not.toBeNull();
+
+		// Repeated wake while running is a fast no-op.
+		const res2 = await worker.fetch(
+			new Request('https://worker.internal/wake?browserId=browser-1', { method: 'POST' })
+		);
+		expect(res2.status).toBe(200);
+		expect(startCalls).toBe(1);
+
+		// Unused pre-warmed container scales cleanly back to zero on idle alarm.
+		await worker.alarm();
+		expect(destroyCalls).toBe(1);
+		expect(running).toBe(false);
+		await Promise.allSettled(waitUntilPromises);
+	});
+});
+
+describe('MoodlePoolCoordinator pre-warming & Turnstile single-RTT flow', () => {
+	it('wakes the predicted container on /prewarm, /session, and turnstile_required responses', async () => {
+		const woken: string[] = [];
+		const waitUntilPromises: Array<Promise<unknown>> = [];
+		const state: CfDurableObjectState = {
+			id: { toString: () => 'global' },
+			storage: {
+				async setAlarm() {},
+				async deleteAlarm() {}
+			},
+			waitUntil(p) {
+				waitUntilPromises.push(p);
+			}
+		};
+
+		const env: WorkerEnv = {
+			MOODLE_MAX_BROWSERS: '4',
+			MOODLE_MAX_CONTEXTS_PER_BROWSER: '2',
+			MOODLE_BROWSER: {
+				idFromName: (name) => ({ toString: () => name }),
+				get: (id) => ({
+					async fetch(req) {
+						const url = new URL(typeof req === 'string' ? req : (req as Request).url);
+						if (url.pathname === '/wake') woken.push(id.toString());
+						return new Response('ok');
+					}
+				})
+			}
+		};
+
+		const coordinator = new MoodlePoolCoordinator(state, env);
+		env.MOODLE_POOL = {
+			idFromName: (name) => ({ toString: () => name }),
+			get: () => ({ fetch: (req) => coordinator.fetch(req as Request) })
+		};
+
+		// 1. Worker /prewarm returns 204 immediately and wakes browser-1.
+		const ctxPromises: Array<Promise<unknown>> = [];
+		const prewarmRes = await handleMoodleBrowserWorker(
+			new Request(`https://web.mybicocca.it${MOODLE_BROWSER_PREWARM_PATH}`, {
+				method: 'POST',
+				headers: { 'sec-fetch-site': 'same-origin' }
+			}),
+			env,
+			{
+				waitUntil(p) {
+					ctxPromises.push(p);
+				}
+			}
+		);
+		expect(prewarmRes.status).toBe(204);
+		await Promise.allSettled([...ctxPromises, ...waitUntilPromises]);
+		expect(woken).toEqual(['browser-1']);
+
+		// 2. Direct /session wakes the assigned container immediately before returning ticket.
+		const sessionRes = await handleMoodleBrowserWorker(
+			new Request(`https://web.mybicocca.it${MOODLE_BROWSER_SESSION_PATH}`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' },
+				body: JSON.stringify({ viewport: { width: 420, height: 640, dpr: 2 } })
+			}),
+			env
+		);
+		expect(sessionRes.status).toBe(200);
+		await Promise.allSettled(waitUntilPromises);
+		expect(woken).toEqual(['browser-1', 'browser-1']);
+
+		// 3. With Turnstile enabled and no token yet, returns 403 turnstile_required + site key and pre-wakes target.
+		const tsWoken: string[] = [];
+		const tsWaitUntil: Array<Promise<unknown>> = [];
+		const tsCoordinator = new MoodlePoolCoordinator(
+			{
+				...state,
+				waitUntil(p) {
+					tsWaitUntil.push(p);
+				}
+			},
+			{
+				...env,
+				TURNSTILE_SECRET: 'secret-key',
+				TURNSTILE_SITE_KEY: 'site-key-123',
+				MOODLE_BROWSER: {
+					idFromName: (name) => ({ toString: () => name }),
+					get: (id) => ({
+						async fetch() {
+							tsWoken.push(id.toString());
+							return new Response('ok');
+						}
+					})
+				}
+			}
+		);
+		const challengeRes = await tsCoordinator.fetch(
+			new Request(`https://web.mybicocca.it${MOODLE_BROWSER_SESSION_PATH}`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ viewport: { width: 420, height: 640, dpr: 1 } })
+			})
+		);
+		expect(challengeRes.status).toBe(403);
+		expect(await challengeRes.json()).toMatchObject({
+			error: 'turnstile_required',
+			turnstileSiteKey: 'site-key-123'
+		});
+		await Promise.allSettled(tsWaitUntil);
+		expect(tsWoken).toEqual(['browser-1']);
 	});
 });

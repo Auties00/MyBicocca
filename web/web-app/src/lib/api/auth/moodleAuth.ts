@@ -1,3 +1,5 @@
+import { MOODLE_BROWSER_PREWARM_PATH } from '@mybicocca/relay/browser-protocol';
+
 export const MOODLE_URL = 'https://elearning.unimib.it';
 
 const MOODLE_MOBILE_LAUNCH_URL = `${MOODLE_URL}/admin/tool/mobile/launch.php`;
@@ -177,12 +179,37 @@ export function openLocalMoodleLoginPopup(
 	return window.open(url, 'mybicocca-moodle-login', features) ?? window.open(url, '_blank');
 }
 
+const PREWARM_THROTTLE_MS = 10_000;
+let lastPrewarmAt = 0;
+
+/**
+ * Fires a non-blocking, throttled wake hint so the remote Chromium container starts booting
+ * before the user opens or connects to `/login/moodle-remote`.
+ */
+export function prewarmRemoteMoodleBrowser(origin?: string): void {
+	if (typeof window === 'undefined' || typeof fetch !== 'function') return;
+	const now = Date.now();
+	if (now - lastPrewarmAt < PREWARM_THROTTLE_MS) return;
+	const base = origin ?? window.location?.origin ?? '';
+	if (!/^https?:\/\//i.test(base)) return;
+	lastPrewarmAt = now;
+	try {
+		void fetch(`${base}${MOODLE_BROWSER_PREWARM_PATH}`, {
+			method: 'POST',
+			keepalive: true
+		}).catch(() => {});
+	} catch {
+		// Ignore non-browser or offline pre-warm errors.
+	}
+}
+
 /**
  * Opens our dedicated remote DOM-mirroring sign-in tab (`/login/moodle-remote`) in a separate
  * popup window (or new tab on mobile). Call synchronously inside a click handler to avoid popup blockers.
  */
 export function openRemoteMoodleLoginPopup(origin?: string): Window | null {
 	if (typeof window === 'undefined') return null;
+	prewarmRemoteMoodleBrowser(origin);
 	const base = origin ?? window.location.origin;
 	const url = `${base}${MOODLE_REMOTE_PATH}`;
 	const isCompact = window.innerWidth < 600;

@@ -7,6 +7,7 @@ import { CdpMux, type CdpSocket } from './cdp.ts';
 import { BrowserPoolState } from './pool.ts';
 import {
 	MOODLE_BROWSER_CONFIG_PATH,
+	MOODLE_BROWSER_PREWARM_PATH,
 	MOODLE_BROWSER_SESSION_PATH,
 	MOODLE_BROWSER_WS_PATH,
 	clampViewport,
@@ -121,6 +122,18 @@ export class LocalMoodleBrowserBridge {
 			res.end(JSON.stringify(payload));
 			return true;
 		}
+		if (url.pathname === MOODLE_BROWSER_PREWARM_PATH) {
+			if (req.method !== 'POST') {
+				res.statusCode = 405;
+				res.end('Method not allowed');
+				return true;
+			}
+			void this.#ensureBrowser().catch(() => {});
+			res.statusCode = 204;
+			res.setHeader('cache-control', 'no-store');
+			res.end();
+			return true;
+		}
 		if (url.pathname !== MOODLE_BROWSER_SESSION_PATH) return false;
 		if (req.method !== 'POST') {
 			res.statusCode = 405;
@@ -148,6 +161,8 @@ export class LocalMoodleBrowserBridge {
 			res.end(JSON.stringify({ error: outcome.reason }));
 			return true;
 		}
+
+		void this.#ensureBrowser().catch(() => {});
 
 		const payload: CreateBrowserSessionResponse = {
 			ticket: ticketId,

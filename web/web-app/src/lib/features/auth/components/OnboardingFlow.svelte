@@ -11,6 +11,10 @@
 	import IconSignIn from '~icons/ph/sign-in';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import {
+		prewarmRemoteMoodleBrowser,
+		supportsLocalMoodleProtocolHandler
+	} from '#lib/api/auth/moodleAuth.ts';
 	import { modeLabels, paletteNames } from '#lib/features/settings/labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
@@ -48,6 +52,14 @@
 	let online = $state(typeof navigator === 'undefined' ? true : navigator.onLine);
 	let handoffActive = $state(false);
 	let expandedOptional = $state<'affluences' | 'mensa' | null>('affluences');
+
+	// Once a student reaches the E-learning step on mobile/Safari (where the remote Chromium
+	// container is required), pre-warm the container while they read the step so login feels instant.
+	$effect(() => {
+		if (flow.step === 'elearning' && online && !supportsLocalMoodleProtocolHandler()) {
+			prewarmRemoteMoodleBrowser();
+		}
+	});
 
 	const splitMedia = new MediaQuery(
 		'(width >= 1024px), ((width >= 760px) and (orientation: landscape) and (height < 760px))',

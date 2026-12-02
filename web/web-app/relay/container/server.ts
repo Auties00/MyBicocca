@@ -78,6 +78,8 @@ function adaptNodeWs(ws: NodeWsLike): CdpSocket & ClientSocket {
 export function findChromeExecutable(): string | undefined {
 	const candidates = [
 		process.env.CHROME_PATH,
+		'/headless-shell/headless-shell',
+		'/opt/chrome-headless-shell/chrome-headless-shell',
 		'/usr/bin/chromium',
 		'/usr/bin/chromium-browser',
 		'/usr/bin/google-chrome',
@@ -101,7 +103,7 @@ interface ChromeInstance {
 	idleTimer: ReturnType<typeof setTimeout> | undefined;
 }
 
-const DEFAULT_MAX_CONTEXTS_PER_CHROME = 16;
+const DEFAULT_MAX_CONTEXTS_PER_CHROME = 24;
 const DEFAULT_MAX_CHROMES = 3;
 const EXTRA_CHROME_IDLE_MS = 15_000;
 
@@ -215,8 +217,9 @@ class LocalChromiumPool {
 		}
 
 		const userDataDir = mkdtempSync(join(tmpdir(), 'mb-chrome-'));
+		const isHeadlessShell = /headless[-_]shell/i.test(exe);
 		const args = [
-			'--headless=new',
+			...(isHeadlessShell ? [] : ['--headless=new']),
 			'--no-sandbox',
 			'--disable-setuid-sandbox',
 			'--disable-dev-shm-usage',
@@ -225,10 +228,23 @@ class LocalChromiumPool {
 			'--no-first-run',
 			'--no-default-browser-check',
 			'--disable-background-networking',
-			'--disable-sync',
+			'--disable-background-timer-throttling',
+			'--disable-backgrounding-occluded-windows',
+			'--disable-breakpad',
+			'--disable-component-update',
+			'--disable-crash-reporter',
+			'--disable-default-apps',
+			'--disable-domain-reliability',
 			'--disable-extensions',
-			'--disable-translate',
+			'--disable-features=Translate,BackForwardCache,AcceptCHFrame,MediaRouter,OptimizationHints,AudioServiceOutOfProcess',
+			'--disable-hang-monitor',
+			'--disable-ipc-flooding-protection',
+			'--disable-renderer-backgrounding',
+			'--disable-sync',
+			'--metrics-recording-only',
 			'--mute-audio',
+			'--password-store=basic',
+			'--use-mock-keychain',
 			'--remote-debugging-address=127.0.0.1',
 			'--remote-debugging-port=0',
 			`--user-data-dir=${userDataDir}`,

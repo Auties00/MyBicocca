@@ -22,8 +22,8 @@
 			"class_name": "MoodleBrowserWorker",
 			"image": "./relay/container/Dockerfile",
 			"image_build_context": "./relay",
-			"instance_type": "standard-1",
-			"max_instances": 320
+			"instance_type": "standard-2",
+			"max_instances": 215
 		}
 	],
 	"durable_objects": {
@@ -45,9 +45,9 @@
 		}
 	],
 	"vars": {
-		"MOODLE_MAX_BROWSERS": "320",
-		"MOODLE_MAX_CONTEXTS_PER_BROWSER": "32",
-		"MOODLE_IDLE_BROWSER_CLOSE_MS": "30000",
+		"MOODLE_MAX_BROWSERS": "215",
+		"MOODLE_MAX_CONTEXTS_PER_BROWSER": "48",
+		"MOODLE_IDLE_BROWSER_CLOSE_MS": "60000",
 		"MOODLE_SESSION_TTL_MS": "240000"
 	},
 	"previews": {
@@ -56,7 +56,7 @@
 				"class_name": "MoodleBrowserWorker",
 				"image": "./relay/container/Dockerfile",
 				"image_build_context": "./relay",
-				"instance_type": "standard-1",
+				"instance_type": "standard-2",
 				"max_instances": 10
 			}
 		],
@@ -74,8 +74,8 @@
 		},
 		"vars": {
 			"MOODLE_MAX_BROWSERS": "10",
-			"MOODLE_MAX_CONTEXTS_PER_BROWSER": "32",
-			"MOODLE_IDLE_BROWSER_CLOSE_MS": "30000",
+			"MOODLE_MAX_CONTEXTS_PER_BROWSER": "48",
+			"MOODLE_IDLE_BROWSER_CLOSE_MS": "60000",
 			"MOODLE_SESSION_TTL_MS": "240000"
 		}
 	}
