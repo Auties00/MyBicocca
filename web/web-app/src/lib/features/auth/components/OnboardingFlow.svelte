@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import IconArrowRight from '~icons/ph/arrow-right';
 	import IconBookOpen from '~icons/ph/book-open-text';
 	import IconCaretDown from '~icons/ph/caret-down';
@@ -10,8 +11,6 @@
 	import IconSignIn from '~icons/ph/sign-in';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import ChoiceCard from '#lib/features/settings/components/ChoiceCard.svelte';
-	import ThemePreview from '#lib/features/settings/components/appearance/ThemePreview.svelte';
 	import { modeLabels, paletteNames } from '#lib/features/settings/labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
@@ -35,7 +34,7 @@
 	} from '../onboarding.svelte.ts';
 	import OnboardingChrome from './OnboardingChrome.svelte';
 	import OnboardingModals from './OnboardingModals.svelte';
-	import OnboardingPreviewScenes from './OnboardingPreviewScenes.svelte';
+	import OnboardingPreviewScenes, { type PreviewSceneKind } from './OnboardingPreviewScenes.svelte';
 
 	interface Props {
 		mode: OnboardingMode;
@@ -50,9 +49,19 @@
 	let handoffActive = $state(false);
 	let expandedOptional = $state<'affluences' | 'mensa' | null>('affluences');
 
+	const splitMedia = new MediaQuery(
+		'(width >= 1024px), ((width >= 760px) and (orientation: landscape) and (height < 760px))',
+		false
+	);
+
 	const segmentFills = $derived(flow.trackedSteps.map((_, idx) => flow.segmentFill(idx)));
 	const isTourMode = $derived(mode === 'first_launch');
+	const isDesktopSplit = $derived(isTourMode && splitMedia.current);
 	const showTopBar = $derived(flow.step !== 'welcome' || Boolean(onclose));
+
+	const activeScene = $derived<PreviewSceneKind>(
+		flow.step === 'optional_services' ? 'affluences' : flow.step
+	);
 
 	const themeModeOptions = $derived(
 		themeModes.map((value) => ({ value, label: modeLabels[value]() }))
@@ -66,6 +75,13 @@
 					? m.onboarding_protection_timeout_now()
 					: m.onboarding_protection_timeout_minutes({ minutes })
 		}))
+	);
+
+	const activeTimeoutLabel = $derived(
+		flow.step === 'protection' && flow.protectionStage === 'ask_timeout'
+			? (timeoutOptions.find((opt) => opt.value === String(flow.protectionTimeout))?.label ??
+					undefined)
+			: undefined
 	);
 
 	function pickPalette(palette: Palette, el: HTMLElement) {
@@ -102,7 +118,7 @@
 
 <svelte:window bind:online />
 
-<main id="main" class={['onboarding', { 'is-add': !isTourMode }]}>
+{#snippet topBar(embedded: boolean)}
 	<OnboardingChrome
 		variant="topbar"
 		topbar={{
@@ -112,10 +128,22 @@
 			showLanguage: flow.step === 'welcome',
 			segmentFills,
 			disabled: flow.hasInFlightWork || handoffActive,
+			embedded,
+			narrow: !isTourMode,
 			onback: () => flow.back(),
 			onclose
 		}}
 	/>
+{/snippet}
+
+<main
+	id="main"
+	class={['onboarding', { 'is-add': !isTourMode, 'is-split': isDesktopSplit }]}
+	data-page-fill={isTourMode ? 'viewport' : undefined}
+>
+	{#if !isDesktopSplit}
+		{@render topBar(false)}
+	{/if}
 
 	<div class="stage">
 		{#if flow.step === 'optional_services'}
@@ -298,210 +326,225 @@
 				{/if}
 			</section>
 		{:else}
-			<!-- First-Launch Editorial Carta Layout (Adaptive across Mobile, Tablet, Desktop) -->
+			<!-- First-Launch Adaptive Layout: Mobile Flow / Tablet Editorial / Full-Viewport Desktop Split -->
 			<div class={['editorial-step', { 'is-theme': flow.step === 'theme' }]}>
 				<div class="preview-pane">
-					{#if flow.step === 'theme'}
-						<div class="palette-cards" role="radiogroup" aria-label={m.shell_palette_colors()}>
-							{#each palettes as palette (palette)}
-								<ChoiceCard
-									name="onboarding-palette"
-									value={palette}
-									checked={theme.palette === palette}
-									label={paletteNames[palette]}
-									translateLabel={false}
-									onselect={(value, card) => pickPalette(value, card)}
-								>
-									{#snippet preview()}
-										<ThemePreview {palette} scheme={theme.resolved} />
-									{/snippet}
-								</ChoiceCard>
-							{/each}
-						</div>
-					{:else if flow.step === 'welcome'}
-						<OnboardingPreviewScenes scene="welcome" />
-					{:else if flow.step === 'esse3'}
-						<OnboardingPreviewScenes scene="esse3" />
-					{:else if flow.step === 'elearning'}
-						<OnboardingPreviewScenes scene="elearning" />
-					{:else if flow.step === 'affluences'}
-						<OnboardingPreviewScenes scene="affluences" />
-					{:else if flow.step === 'mensa'}
-						<OnboardingPreviewScenes scene="mensa" />
-					{:else if flow.step === 'protection'}
-						<OnboardingPreviewScenes scene="protection" />
-					{:else if flow.step === 'complete'}
-						<OnboardingPreviewScenes scene="complete" />
-					{/if}
+					<div class="showcase-canvas">
+						<OnboardingPreviewScenes scene={activeScene} timeoutLabel={activeTimeoutLabel} />
+					</div>
 				</div>
 
 				<div class="copy-pane">
-					<div class="copy-stack">
-						{#if flow.step === 'welcome'}
-							<h1 class="display-title" tabindex="-1">{m.onboarding_welcome_headline()}</h1>
-							<p class="step-body">{m.onboarding_welcome_body()}</p>
-						{:else if flow.step === 'theme'}
-							<h1 class="step-title" tabindex="-1">{m.onboarding_theme_title()}</h1>
-							<p class="step-body">{m.onboarding_theme_body()}</p>
-							<div class="inline-control">
-								<SegmentedControl
-									label={m.shell_theme_label()}
-									options={themeModeOptions}
-									value={theme.mode}
-									full
-									onchange={(value, event) => pickMode(value, event)}
-								/>
-							</div>
-						{:else if flow.step === 'esse3'}
-							<h1 class="step-title" tabindex="-1">{m.onboarding_esse3_title()}</h1>
-							<p class="step-body">{m.onboarding_esse3_body()}</p>
-						{:else if flow.step === 'elearning'}
-							<h1 class="step-title" tabindex="-1">{m.onboarding_elearning_title()}</h1>
-							<p class="step-body">{m.onboarding_elearning_body()}</p>
-							{#if !online}
-								<Banner tone="warning" message={m.common_error_offline()} />
-							{/if}
-						{:else if flow.step === 'affluences'}
-							<h1 class="step-title" tabindex="-1">{m.onboarding_affluences_title()}</h1>
-							<p class="step-body">{m.onboarding_affluences_body()}</p>
-						{:else if flow.step === 'mensa'}
-							<h1 class="step-title" tabindex="-1">{m.onboarding_mensa_title()}</h1>
-							<p class="step-body">{m.onboarding_mensa_body()}</p>
-						{:else if flow.step === 'protection'}
-							{#if flow.protectionStage === 'ask_lock'}
-								<h1 class="step-title" tabindex="-1">{m.onboarding_protection_lock_title()}</h1>
-								<p class="step-body">{m.onboarding_protection_lock_body()}</p>
-							{:else}
-								<h1 class="step-title" tabindex="-1">{m.onboarding_protection_timeout_title()}</h1>
-								<p class="step-body">{m.onboarding_protection_timeout_body()}</p>
-								<div class="inline-control">
-									<SegmentedControl
-										label={m.onboarding_protection_timeout_title()}
-										options={timeoutOptions}
-										value={String(flow.protectionTimeout)}
-										full
-										onchange={(value) => {
-											const picked = PROTECTION_TIMEOUT_OPTIONS.find(
-												(minutes) => String(minutes) === value
-											);
-											if (picked !== undefined) flow.protectionTimeout = picked;
-										}}
-									/>
-								</div>
-							{/if}
-						{:else if flow.step === 'complete'}
-							<h1 class="step-title" tabindex="-1">{m.onboarding_complete_title()}</h1>
-							<p class="step-body">{m.onboarding_complete_feedback_note()}</p>
-							{#if flow.commitError}
-								<Banner tone="danger" role="alert" message={flow.commitError} />
-							{/if}
-						{/if}
-					</div>
+					{#if isDesktopSplit}
+						<div class="rail-header">
+							{@render topBar(true)}
+						</div>
+					{/if}
 
-					<div class="dock-wrap">
-						{#if flow.step === 'welcome'}
-							<OnboardingChrome
-								variant="dock"
-								dock={{
-									primaryLabel: m.onboarding_welcome_cta(),
-									primaryTrailingIcon: IconArrowRight,
-									onprimary: () => flow.next()
-								}}
-							/>
-						{:else if flow.step === 'theme'}
-							<OnboardingChrome
-								variant="dock"
-								dock={{
-									primaryLabel: m.onboarding_continue(),
-									primaryTrailingIcon: IconArrowRight,
-									onprimary: () => flow.next()
-								}}
-							/>
-						{:else if flow.step === 'esse3'}
-							<OnboardingChrome
-								variant="dock"
-								dock={{
-									primaryLabel: m.onboarding_esse3_open_cta(),
-									primaryIcon: IconGraduationCap,
-									onprimary: () => {
-										flow.esse3Failure = null;
-										flow.esse3ModalOpen = true;
-									}
-								}}
-							/>
-						{:else if flow.step === 'elearning'}
-							<OnboardingChrome
-								variant="dock"
-								dock={{
-									primaryLabel: m.onboarding_elearning_cta(),
-									primaryTrailingIcon: IconArrowRight,
-									primaryDisabled: !online,
-									primaryLoading: flow.elearningStatus === 'loading',
-									onprimary: () => flow.openMoodleAuth()
-								}}
-							/>
-						{:else if flow.step === 'affluences'}
-							<OnboardingChrome
-								variant="dock"
-								dock={{
-									primaryLabel: m.onboarding_affluences_open_cta(),
-									primaryIcon: IconBookOpen,
-									onprimary: () => {
-										flow.affluencesError = null;
-										flow.affluencesModalOpen = true;
-									},
-									secondaryLabel: m.onboarding_maybe_later(),
-									onsecondary: () => flow.skipAffluences()
-								}}
-							/>
-						{:else if flow.step === 'mensa'}
-							<OnboardingChrome
-								variant="dock"
-								dock={{
-									primaryLabel: m.onboarding_mensa_open_cta(),
-									primaryIcon: IconForkKnife,
-									onprimary: () => {
-										flow.mensaError = null;
-										flow.mensaBadCredentials = false;
-										flow.mensaModalOpen = true;
-									},
-									secondaryLabel: m.onboarding_maybe_later(),
-									onsecondary: () => flow.skipMensa()
-								}}
-							/>
-						{:else if flow.step === 'protection'}
-							{#if flow.protectionStage === 'ask_lock'}
+					<div class="rail-body">
+						<div class="copy-stack">
+							{#if flow.step === 'welcome'}
+								<h1 class="display-title" tabindex="-1">{m.onboarding_welcome_headline()}</h1>
+								<p class="step-body">{m.onboarding_welcome_body()}</p>
+							{:else if flow.step === 'theme'}
+								<h1 class="step-title" tabindex="-1">{m.onboarding_theme_title()}</h1>
+								<p class="step-body">{m.onboarding_theme_body()}</p>
+								<div class="theme-controls">
+									<div
+										class="palette-picker"
+										role="radiogroup"
+										aria-label={m.shell_palette_colors()}
+									>
+										{#each palettes as palette (palette)}
+											{@const selected = theme.palette === palette}
+											<button
+												type="button"
+												role="radio"
+												aria-checked={selected}
+												class={['palette-chip', { selected }]}
+												onclick={(e) => pickPalette(palette, e.currentTarget)}
+											>
+												<span
+													class="swatch-ring"
+													data-palette={palette}
+													data-theme={theme.resolved}
+													aria-hidden="true"
+												>
+													<span class="swatch-accent"></span>
+													<span class="swatch-container"></span>
+												</span>
+												<span class="palette-name" translate="no">{paletteNames[palette]}</span>
+												{#if selected}
+													<span class="palette-check" aria-hidden="true">
+														<IconCheck />
+													</span>
+												{/if}
+											</button>
+										{/each}
+									</div>
+									<div class="mode-control">
+										<SegmentedControl
+											label={m.shell_theme_label()}
+											options={themeModeOptions}
+											value={theme.mode}
+											full
+											onchange={(value, event) => pickMode(value, event)}
+										/>
+									</div>
+								</div>
+							{:else if flow.step === 'esse3'}
+								<h1 class="step-title" tabindex="-1">{m.onboarding_esse3_title()}</h1>
+								<p class="step-body">{m.onboarding_esse3_body()}</p>
+							{:else if flow.step === 'elearning'}
+								<h1 class="step-title" tabindex="-1">{m.onboarding_elearning_title()}</h1>
+								<p class="step-body">{m.onboarding_elearning_body()}</p>
+								{#if !online}
+									<Banner tone="warning" message={m.common_error_offline()} />
+								{/if}
+							{:else if flow.step === 'affluences'}
+								<h1 class="step-title" tabindex="-1">{m.onboarding_affluences_title()}</h1>
+								<p class="step-body">{m.onboarding_affluences_body()}</p>
+							{:else if flow.step === 'mensa'}
+								<h1 class="step-title" tabindex="-1">{m.onboarding_mensa_title()}</h1>
+								<p class="step-body">{m.onboarding_mensa_body()}</p>
+							{:else if flow.step === 'protection'}
+								{#if flow.protectionStage === 'ask_lock'}
+									<h1 class="step-title" tabindex="-1">{m.onboarding_protection_lock_title()}</h1>
+									<p class="step-body">{m.onboarding_protection_lock_body()}</p>
+								{:else}
+									<h1 class="step-title" tabindex="-1">
+										{m.onboarding_protection_timeout_title()}
+									</h1>
+									<p class="step-body">{m.onboarding_protection_timeout_body()}</p>
+									<div class="inline-control">
+										<SegmentedControl
+											label={m.onboarding_protection_timeout_title()}
+											options={timeoutOptions}
+											value={String(flow.protectionTimeout)}
+											full
+											onchange={(value) => {
+												const picked = PROTECTION_TIMEOUT_OPTIONS.find(
+													(minutes) => String(minutes) === value
+												);
+												if (picked !== undefined) flow.protectionTimeout = picked;
+											}}
+										/>
+									</div>
+								{/if}
+							{:else if flow.step === 'complete'}
+								<h1 class="step-title" tabindex="-1">{m.onboarding_complete_title()}</h1>
+								<p class="step-body">{m.onboarding_complete_feedback_note()}</p>
+								{#if flow.commitError}
+									<Banner tone="danger" role="alert" message={flow.commitError} />
+								{/if}
+							{/if}
+						</div>
+
+						<div class="dock-wrap">
+							{#if flow.step === 'welcome'}
 								<OnboardingChrome
 									variant="dock"
 									dock={{
-										primaryLabel: m.onboarding_protection_lock_enable(),
-										primaryIcon: IconLockKey,
-										onprimary: () => (flow.pinModalOpen = true),
-										secondaryLabel: m.onboarding_protection_lock_skip(),
-										onsecondary: () => flow.skipProtection()
+										primaryLabel: m.onboarding_welcome_cta(),
+										primaryTrailingIcon: IconArrowRight,
+										onprimary: () => flow.next()
 									}}
 								/>
-							{:else}
+							{:else if flow.step === 'theme'}
 								<OnboardingChrome
 									variant="dock"
 									dock={{
 										primaryLabel: m.onboarding_continue(),
 										primaryTrailingIcon: IconArrowRight,
-										onprimary: () => flow.finishProtectionTimeout()
+										onprimary: () => flow.next()
+									}}
+								/>
+							{:else if flow.step === 'esse3'}
+								<OnboardingChrome
+									variant="dock"
+									dock={{
+										primaryLabel: m.onboarding_esse3_open_cta(),
+										primaryIcon: IconGraduationCap,
+										onprimary: () => {
+											flow.esse3Failure = null;
+											flow.esse3ModalOpen = true;
+										}
+									}}
+								/>
+							{:else if flow.step === 'elearning'}
+								<OnboardingChrome
+									variant="dock"
+									dock={{
+										primaryLabel: m.onboarding_elearning_cta(),
+										primaryTrailingIcon: IconArrowRight,
+										primaryDisabled: !online,
+										primaryLoading: flow.elearningStatus === 'loading',
+										onprimary: () => flow.openMoodleAuth()
+									}}
+								/>
+							{:else if flow.step === 'affluences'}
+								<OnboardingChrome
+									variant="dock"
+									dock={{
+										primaryLabel: m.onboarding_affluences_open_cta(),
+										primaryIcon: IconBookOpen,
+										onprimary: () => {
+											flow.affluencesError = null;
+											flow.affluencesModalOpen = true;
+										},
+										secondaryLabel: m.onboarding_maybe_later(),
+										onsecondary: () => flow.skipAffluences()
+									}}
+								/>
+							{:else if flow.step === 'mensa'}
+								<OnboardingChrome
+									variant="dock"
+									dock={{
+										primaryLabel: m.onboarding_mensa_open_cta(),
+										primaryIcon: IconForkKnife,
+										onprimary: () => {
+											flow.mensaError = null;
+											flow.mensaBadCredentials = false;
+											flow.mensaModalOpen = true;
+										},
+										secondaryLabel: m.onboarding_maybe_later(),
+										onsecondary: () => flow.skipMensa()
+									}}
+								/>
+							{:else if flow.step === 'protection'}
+								{#if flow.protectionStage === 'ask_lock'}
+									<OnboardingChrome
+										variant="dock"
+										dock={{
+											primaryLabel: m.onboarding_protection_lock_enable(),
+											primaryIcon: IconLockKey,
+											onprimary: () => (flow.pinModalOpen = true),
+											secondaryLabel: m.onboarding_protection_lock_skip(),
+											onsecondary: () => flow.skipProtection()
+										}}
+									/>
+								{:else}
+									<OnboardingChrome
+										variant="dock"
+										dock={{
+											primaryLabel: m.onboarding_continue(),
+											primaryTrailingIcon: IconArrowRight,
+											onprimary: () => flow.finishProtectionTimeout()
+										}}
+									/>
+								{/if}
+							{:else if flow.step === 'complete'}
+								<OnboardingChrome
+									variant="dock"
+									dock={{
+										primaryLabel: m.onboarding_complete_cta(),
+										primaryIcon: IconSignIn,
+										primaryLoading: flow.committing,
+										onprimary: () => void enterApp()
 									}}
 								/>
 							{/if}
-						{:else if flow.step === 'complete'}
-							<OnboardingChrome
-								variant="dock"
-								dock={{
-									primaryLabel: m.onboarding_complete_cta(),
-									primaryIcon: IconSignIn,
-									primaryLoading: flow.committing,
-									onprimary: () => void enterApp()
-								}}
-							/>
-						{/if}
+						</div>
 					</div>
 				</div>
 			</div>
@@ -523,46 +566,85 @@
 	.onboarding {
 		display: flex;
 		flex-direction: column;
+		block-size: 100dvh;
 		min-block-size: 100dvh;
 		background: var(--bg);
 		color: var(--text);
 		padding-block-start: var(--safe-top);
+		overflow: hidden;
+	}
+
+	.onboarding.is-add {
+		block-size: auto;
+		overflow: visible;
 	}
 
 	.stage {
 		flex: 1;
-		display: grid;
-		align-items: center;
+		display: flex;
+		flex-direction: column;
+		min-block-size: 0;
 		inline-size: 100%;
-		padding: 12px var(--gutter) calc(20px + var(--safe-bottom));
+		padding: 4px var(--gutter) calc(16px + var(--safe-bottom));
 	}
 
-	/* Mobile (< 600px): vertical Carta flow with mobile web preview on top, copy + actions below */
+	.onboarding.is-add .stage {
+		display: grid;
+		align-items: center;
+		padding-block: 16px calc(24px + var(--safe-bottom));
+	}
+
+	/* --- Mobile (< 600px): full-height vertical flow with real phone preview + thumb-zone actions --- */
 	.editorial-step {
+		flex: 1;
 		display: grid;
 		grid-template-rows: minmax(0, 1fr) auto;
-		gap: 20px;
+		gap: 16px;
 		inline-size: 100%;
 		max-inline-size: 460px;
+		min-block-size: 0;
 		margin-inline: auto;
 	}
 
 	.preview-pane {
+		display: flex;
+		min-inline-size: 0;
+		min-block-size: 170px;
+	}
+
+	.showcase-canvas {
+		flex: 1;
 		display: grid;
 		place-items: center;
 		min-inline-size: 0;
 		min-block-size: 0;
+		padding: 12px;
+		border-radius: var(--r-xl);
+		background:
+			radial-gradient(
+				85% 65% at 50% 0%,
+				color-mix(in oklch, var(--container) 50%, transparent),
+				transparent 72%
+			),
+			var(--surface-sunken);
+		box-shadow: inset 0 0 0 1px var(--hairline);
 	}
 
 	.copy-pane {
+		display: flex;
+		flex-direction: column;
+		min-inline-size: 0;
+	}
+
+	.rail-body {
 		display: grid;
-		gap: 20px;
+		gap: 16px;
 		align-content: start;
 	}
 
 	.copy-stack {
 		display: grid;
-		gap: 10px;
+		gap: 8px;
 		justify-items: start;
 		text-align: start;
 	}
@@ -594,7 +676,7 @@
 
 	.inline-control {
 		inline-size: 100%;
-		max-inline-size: 380px;
+		max-inline-size: 400px;
 		margin-block-start: 6px;
 	}
 
@@ -602,16 +684,108 @@
 		inline-size: 100%;
 	}
 
-	/* Theme Step: ChoiceCard grid using real ThemePreview */
-	.palette-cards {
+	/* --- Theme Step Controls: Palette Swatch Cards + Appearance SegmentedControl --- */
+	.theme-controls {
+		display: grid;
+		gap: 10px;
+		inline-size: 100%;
+		margin-block-start: 4px;
+	}
+
+	.palette-picker {
 		display: grid;
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: 8px;
 		inline-size: 100%;
-		max-inline-size: 560px;
 	}
 
-	/* AddAccount Carta Surface Card (matches CareerPicker.svelte) */
+	.palette-chip {
+		position: relative;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 8px;
+		min-block-size: 44px;
+		padding: 8px 10px;
+		border-radius: var(--r-md);
+		background: var(--surface);
+		color: var(--text);
+		box-shadow: inset 0 0 0 1px var(--hairline-strong);
+		font: var(--type-ui);
+		cursor: pointer;
+		transition:
+			background-color var(--dur-fast) var(--ease-out),
+			box-shadow var(--dur-fast) var(--ease-out),
+			transform var(--dur-spring) var(--spring-pop);
+	}
+
+	.palette-chip.selected {
+		background: var(--container);
+		color: var(--on-container);
+		box-shadow:
+			inset 0 0 0 1.5px var(--accent),
+			var(--elev-1);
+		font-weight: 600;
+	}
+
+	@media (hover: hover) {
+		.palette-chip:not(.selected):hover {
+			background: var(--surface-hover);
+		}
+	}
+
+	.palette-chip:active {
+		transform: scale(0.97);
+	}
+
+	.palette-chip:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: 2px;
+	}
+
+	.swatch-ring {
+		position: relative;
+		display: inline-grid;
+		grid-template-columns: 1fr 1fr;
+		flex-shrink: 0;
+		inline-size: 18px;
+		block-size: 18px;
+		overflow: hidden;
+		border-radius: 50%;
+		box-shadow: 0 0 0 1px var(--hairline-strong);
+	}
+
+	.swatch-accent {
+		background: var(--accent);
+	}
+
+	.swatch-container {
+		background: var(--container-hover);
+	}
+
+	.palette-name {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.palette-check {
+		display: none;
+		place-items: center;
+		margin-inline-start: auto;
+		color: var(--accent-text);
+	}
+
+	.palette-check :global(svg) {
+		inline-size: 14px;
+		block-size: 14px;
+	}
+
+	.mode-control {
+		inline-size: 100%;
+	}
+
+	/* --- AddAccount Carta Surface Card --- */
 	.card-shell {
 		display: grid;
 		gap: 20px;
@@ -698,8 +872,12 @@
 		padding: 0 16px 16px;
 	}
 
-	/* Tablet (600px–959px): centered spacious editorial column with adaptive wide web window preview */
+	/* --- Tablet (600px–1023px): spacious editorial vertical layout with full tablet rail preview --- */
 	@media (width >= 600px) {
+		.stage {
+			padding: 8px var(--gutter) 28px;
+		}
+
 		.card-shell {
 			padding: 36px 32px 28px;
 			border-radius: var(--r-xl);
@@ -708,42 +886,144 @@
 		}
 
 		.editorial-step {
-			max-inline-size: 660px;
-			gap: 28px;
+			max-inline-size: 760px;
+			gap: 24px;
 		}
 
-		.palette-cards {
-			gap: 14px;
-			max-inline-size: 640px;
+		.showcase-canvas {
+			padding: 20px;
+		}
+
+		.rail-body {
+			gap: 20px;
+		}
+
+		.copy-stack {
+			gap: 10px;
+		}
+
+		.step-title {
+			font: 480 clamp(1.85rem, 1.5rem + 0.9vw, 2.25rem) / 1.12 var(--font-display);
+			letter-spacing: -0.02em;
+		}
+
+		.step-body {
+			max-inline-size: 56ch;
+		}
+
+		.theme-controls {
+			grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+			align-items: center;
+			gap: 12px;
+		}
+
+		.palette-chip {
+			justify-content: flex-start;
+			padding-inline: 12px;
+		}
+
+		.palette-check {
+			display: grid;
 		}
 	}
 
-	/* Desktop (>= 960px): editorial 2-column Carta layout (copy left, live web-window preview right) */
-	@media (width >= 960px) {
-		.editorial-step {
-			grid-template-rows: auto;
-			grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
-			align-items: center;
-			gap: clamp(36px, 5vw, 72px);
-			max-inline-size: 1120px;
+	/* --- Desktop (>= 1024px) & Landscape Tablet: Full-Viewport Asymmetric Editorial Split --- */
+	@media (width >= 1024px), ((width >= 760px) and (orientation: landscape) and (height < 760px)) {
+		.onboarding.is-split {
+			padding-block-start: 0;
 		}
 
-		.copy-pane {
-			order: 1;
-			gap: 26px;
+		.onboarding.is-split .stage {
+			padding: 0;
 		}
 
-		.preview-pane {
-			order: 2;
-		}
-
-		.is-theme {
-			grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.22fr);
-		}
-
-		.palette-cards {
+		.onboarding.is-split .editorial-step {
+			grid-template-rows: minmax(0, 1fr);
+			grid-template-columns: clamp(348px, 31vw, 448px) minmax(0, 1fr);
 			max-inline-size: none;
+			gap: 0;
+			block-size: 100%;
+		}
+
+		.onboarding.is-split .copy-pane {
+			order: 1;
+			block-size: 100%;
+			padding: 24px clamp(20px, 2.8vw, 42px) 32px;
+			overflow-y: auto;
+		}
+
+		.rail-header {
+			flex-shrink: 0;
+		}
+
+		.onboarding.is-split .rail-body {
+			flex: 1;
+			display: grid;
+			align-content: center;
+			gap: 28px;
+			padding-block: 16px 28px;
+		}
+
+		.onboarding.is-split .copy-stack {
 			gap: 12px;
+		}
+
+		.onboarding.is-split .display-title {
+			font: 450 clamp(2.25rem, 1.6rem + 1.5vw, 3.1rem) / 1.06 var(--font-display);
+			letter-spacing: -0.025em;
+		}
+
+		.onboarding.is-split .step-title {
+			font: 460 clamp(1.9rem, 1.45rem + 0.9vw, 2.45rem) / 1.1 var(--font-display);
+			letter-spacing: -0.02em;
+		}
+
+		.onboarding.is-split .step-body {
+			max-inline-size: 38ch;
+			line-height: 1.55;
+		}
+
+		.onboarding.is-split .theme-controls {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 12px;
+			margin-block-start: 8px;
+		}
+
+		.onboarding.is-split .palette-picker {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
+
+		.onboarding.is-split .palette-chip {
+			flex-direction: column;
+			align-items: flex-start;
+			gap: 10px;
+			padding: 12px;
+			min-block-size: 72px;
+		}
+
+		.onboarding.is-split .palette-check {
+			position: absolute;
+			inset-block-start: 10px;
+			inset-inline-end: 10px;
+		}
+
+		.onboarding.is-split .preview-pane {
+			order: 2;
+			block-size: 100%;
+			min-block-size: 0;
+			padding: 18px 18px 18px 0;
+		}
+
+		.onboarding.is-split .showcase-canvas {
+			padding: clamp(16px, 2vw, 28px);
+			border-radius: 24px;
+			background:
+				radial-gradient(
+					75% 55% at 50% 0%,
+					color-mix(in oklch, var(--container) 62%, transparent),
+					transparent 72%
+				),
+				var(--surface-sunken);
 		}
 	}
 

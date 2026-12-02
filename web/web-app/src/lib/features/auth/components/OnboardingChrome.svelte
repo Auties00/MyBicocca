@@ -4,6 +4,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
+	import { compact } from '#lib/ui/media.ts';
 	import type { Icon } from '#lib/ui/types.ts';
 	import Wordmark from '#lib/ui/Wordmark.svelte';
 	import LanguageSwitch from './LanguageSwitch.svelte';
@@ -15,6 +16,10 @@
 		showLanguage?: boolean;
 		segmentFills: readonly number[];
 		disabled?: boolean;
+		/** Rendered inside the desktop split rail rather than spanning the full viewport. */
+		embedded?: boolean;
+		/** Aligns the top bar to a narrower column (e.g. AddAccount card). */
+		narrow?: boolean;
 		onback: () => void;
 		onclose?: () => void;
 	}
@@ -41,9 +46,12 @@
 </script>
 
 {#if variant === 'topbar' && topbar}
-	<header class="topbar">
-		<div class="topbar-inner">
-			<div class="slot start">
+	{@const hasLeadingButton = topbar.visible && (topbar.canGoBack || Boolean(topbar.onclose))}
+	{@const hasTrailingSlot =
+		(topbar.visible && Boolean(topbar.onclose) && topbar.canGoBack) || Boolean(topbar.showLanguage)}
+	<header class={['topbar', { embedded: topbar.embedded, narrow: topbar.narrow }]}>
+		<div class={['topbar-inner', { 'no-end': topbar.embedded && !hasTrailingSlot }]}>
+			<div class={['slot', 'start', { 'flush-icon': hasLeadingButton }]}>
 				{#if topbar.visible && topbar.canGoBack}
 					<IconButton
 						icon={IconArrowLeft}
@@ -84,18 +92,26 @@
 				<div class="segments" aria-hidden="true"></div>
 			{/if}
 
-			<div class="slot end">
-				{#if topbar.visible && topbar.onclose && topbar.canGoBack}
-					<IconButton
-						icon={IconX}
-						label={m.onboarding_close()}
-						disabled={topbar.disabled}
-						onclick={topbar.onclose}
-					/>
-				{:else if topbar.showLanguage}
-					<LanguageSwitch />
-				{/if}
-			</div>
+			{#if !topbar.embedded || hasTrailingSlot}
+				<div
+					class={[
+						'slot',
+						'end',
+						{ 'flush-end': topbar.visible && Boolean(topbar.onclose) && topbar.canGoBack }
+					]}
+				>
+					{#if topbar.visible && topbar.onclose && topbar.canGoBack}
+						<IconButton
+							icon={IconX}
+							label={m.onboarding_close()}
+							disabled={topbar.disabled}
+							onclick={topbar.onclose}
+						/>
+					{:else if topbar.showLanguage}
+						<LanguageSwitch />
+					{/if}
+				</div>
+			{/if}
 		</div>
 	</header>
 {:else if variant === 'dock' && dock}
@@ -118,7 +134,7 @@
 		{#if hasSecondary}
 			<div class="secondary-wrap">
 				<Button
-					variant="ghost"
+					variant={compact.current ? 'ghost' : 'outline'}
 					size="lg"
 					full
 					disabled={dock.primaryLoading || dock.secondaryDisabled}
@@ -138,25 +154,51 @@
 		padding-inline: var(--gutter);
 	}
 
+	.topbar.embedded {
+		padding-inline: 0;
+	}
+
 	.topbar-inner {
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr) auto;
 		align-items: center;
 		gap: 12px;
 		inline-size: 100%;
-		max-inline-size: 1120px;
-		min-block-size: var(--topbar-h);
+		max-inline-size: 760px;
+		min-block-size: 52px;
 		margin-inline: auto;
+	}
+
+	.topbar.narrow .topbar-inner {
+		max-inline-size: 520px;
+	}
+
+	.topbar.embedded .topbar-inner {
+		max-inline-size: none;
+		min-block-size: 44px;
+	}
+
+	.topbar.embedded .topbar-inner.no-end {
+		grid-template-columns: auto minmax(0, 1fr);
+		gap: 14px;
 	}
 
 	.slot {
 		display: flex;
 		align-items: center;
-		min-inline-size: 40px;
+		min-inline-size: 36px;
+	}
+
+	.slot.flush-icon {
+		margin-inline-start: -8px;
 	}
 
 	.slot.end {
 		justify-content: flex-end;
+	}
+
+	.slot.flush-end {
+		margin-inline-end: -8px;
 	}
 
 	.segments {
@@ -164,8 +206,13 @@
 		align-items: center;
 		gap: 6px;
 		inline-size: 100%;
-		max-inline-size: 300px;
+		max-inline-size: 320px;
 		justify-self: center;
+	}
+
+	.topbar.embedded .segments {
+		max-inline-size: none;
+		justify-self: stretch;
 	}
 
 	.segment-track {
@@ -186,7 +233,7 @@
 		transition: transform 340ms var(--spring-standard);
 	}
 
-	/* Carta action row: clean full-width stack on phones, crisp inline pair on wide screens. */
+	/* Carta action row: thumb-friendly full-width stack on phones, inline pair on tablet & desktop. */
 	.actions-bar {
 		display: flex;
 		flex-direction: column;
