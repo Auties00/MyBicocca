@@ -7,8 +7,8 @@ on:
       - 'web/web-app/**'
       - 'android/app/src/main/assets/map/**'
       - '.github/workflows/web-app.yml'
+  # Every PR, whatever its base: stacked PRs (based on another feature branch) need CI too.
   pull_request:
-    branches: [main]
     paths:
       - 'web/web-app/**'
       - 'android/app/src/main/assets/map/**'
