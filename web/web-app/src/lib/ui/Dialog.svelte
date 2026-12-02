@@ -97,11 +97,14 @@
 	.dialog {
 		--w: 520px;
 		position: fixed;
-		inset: 0;
+		inset: var(--vv-top) 0 var(--vv-bottom);
 		margin: auto;
 		inline-size: min(100% - 32px, var(--w));
 		block-size: fit-content;
-		max-block-size: min(100dvh - 32px, 760px);
+		max-block-size: min(
+			var(--vv-height, 100dvh) - 32px - var(--safe-top) - var(--safe-bottom),
+			760px
+		);
 		border-radius: var(--r-xl);
 		background: var(--surface-raised);
 		color: var(--text);

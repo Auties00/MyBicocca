@@ -566,8 +566,8 @@
 	.onboarding {
 		display: flex;
 		flex-direction: column;
-		block-size: 100dvh;
-		min-block-size: 100dvh;
+		block-size: var(--vv-height, 100dvh);
+		min-block-size: var(--vv-height, 100dvh);
 		background: var(--bg);
 		color: var(--text);
 		padding-block-start: var(--safe-top);
@@ -585,13 +585,13 @@
 		flex-direction: column;
 		min-block-size: 0;
 		inline-size: 100%;
-		padding: 4px var(--gutter) calc(16px + var(--safe-bottom));
+		padding: 4px var(--gutter) calc(16px + var(--safe-bottom) + var(--chrome-bottom));
 	}
 
 	.onboarding.is-add .stage {
 		display: grid;
 		align-items: center;
-		padding-block: 16px calc(24px + var(--safe-bottom));
+		padding-block: 16px calc(24px + var(--safe-bottom) + var(--chrome-bottom));
 	}
 
 	/* --- Mobile (< 600px): full-height vertical flow with real phone preview + thumb-zone actions --- */

@@ -54,7 +54,7 @@
 	.tabbar {
 		position: fixed;
 		inset-inline: 0;
-		inset-block-end: max(10px, var(--safe-bottom));
+		inset-block-end: calc(var(--chrome-bottom) + max(10px, var(--safe-bottom)));
 		z-index: var(--z-nav);
 		display: grid;
 		grid-template-columns: repeat(var(--tab-count), minmax(0, 1fr));

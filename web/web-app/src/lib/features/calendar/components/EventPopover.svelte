@@ -132,7 +132,10 @@
 		inset: auto;
 		margin: 8px;
 		inline-size: min(380px, calc(100vw - 32px));
-		max-block-size: min(600px, calc(100dvh - 32px));
+		max-block-size: min(
+			600px,
+			calc(var(--vv-height, 100dvh) - 32px - var(--safe-top) - var(--safe-bottom))
+		);
 		overflow: hidden;
 		flex-direction: column;
 		padding: 0;

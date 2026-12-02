@@ -155,7 +155,7 @@
 	.presence {
 		position: fixed;
 		inset-inline: 0;
-		inset-block-end: 0;
+		inset-block-end: var(--chrome-bottom);
 		z-index: calc(var(--z-nav) - 1);
 		pointer-events: none;
 	}

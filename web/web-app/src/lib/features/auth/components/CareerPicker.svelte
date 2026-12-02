@@ -190,7 +190,7 @@
 		inset-block-end: 0;
 		z-index: var(--z-sticky);
 		margin-block: -8px;
-		padding-block: 8px calc(8px + var(--safe-bottom));
+		padding-block: 8px calc(8px + var(--safe-bottom) + var(--chrome-bottom));
 		background: var(--bar);
 	}
 
