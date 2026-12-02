@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM --platform=linux/amd64 node:24-bookworm-slim
+FROM node:24-bookworm-slim
 
 ENV DEBIAN_FRONTEND=noninteractive \
 	NODE_ENV=production \
@@ -30,7 +30,7 @@ COPY src/browser/cdp.ts ./src/browser/cdp.ts
 COPY src/browser/domMirrorTransform.ts ./src/browser/domMirrorTransform.ts
 COPY src/browser/md5.ts ./src/browser/md5.ts
 COPY src/browser/protocol.ts ./src/browser/protocol.ts
-COPY src/browser/rrwebRecordBundle.ts ./src/browser/rrwebRecordBundle.ts
+COPY src/browser/phantomStreamCaptureBundle.ts ./src/browser/phantomStreamCaptureBundle.ts
 COPY src/browser/sessionController.ts ./src/browser/sessionController.ts
 COPY container/server.ts ./container/server.ts
 

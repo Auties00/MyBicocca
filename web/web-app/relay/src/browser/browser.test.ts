@@ -8,14 +8,12 @@ import type {
 } from './cfTypes.ts';
 import { MoodleBrowserWorker } from './durableObjects.ts';
 import {
-	RR_EVENT_FULL_SNAPSHOT,
-	RR_EVENT_INCREMENTAL_SNAPSHOT,
-	RR_INC_INPUT,
-	RR_INC_MOUSE_MOVE,
-	RR_INC_MUTATION,
+	PS_CONTROL,
+	PS_DIFF_OP,
+	PS_STREAM,
 	rewriteCssUrls,
 	rewriteSrcset,
-	sanitizeAndRewriteRrwebEvent
+	transformPhantomStreamMessage
 } from './domMirrorTransform.ts';
 import { md5Hex, verifyAndParseLaunchToken } from './md5.ts';
 import { BrowserPoolState, DEFAULT_POOL_CONFIG } from './pool.ts';
@@ -60,15 +58,15 @@ describe('protocol validation & binary asset framing', () => {
 		});
 	});
 
-	it('accepts whitelisted DOM interactions and rejects raw CDP or oversized payloads', () => {
+	it('accepts whitelisted DOM interactions and PhantomStream controls while rejecting raw CDP or oversized payloads', () => {
 		expect(
 			parseClientMessage(
-				JSON.stringify({ type: 'dom_click', docSeq: 2, nodeId: 42, rx: 0.25, ry: 0.75 })
+				JSON.stringify({ type: 'dom_click', docSeq: 2, nodeId: '42', rx: 0.25, ry: 0.75 })
 			)
 		).toEqual({
 			type: 'dom_click',
 			docSeq: 2,
-			nodeId: 42,
+			nodeId: '42',
 			rx: 0.25,
 			ry: 0.75,
 			button: 'left',
@@ -76,32 +74,101 @@ describe('protocol validation & binary asset framing', () => {
 		});
 		expect(
 			parseClientMessage(
-				JSON.stringify({ type: 'dom_input', docSeq: 2, nodeId: 7, value: 'hello' })
+				JSON.stringify({ type: 'dom_input', docSeq: 2, nodeId: '7', value: 'hello' })
 			)
 		).toEqual({
 			type: 'dom_input',
 			docSeq: 2,
-			nodeId: 7,
+			nodeId: '7',
 			value: 'hello'
 		});
 		expect(
-			parseClientMessage(JSON.stringify({ type: 'dom_check', docSeq: 2, nodeId: 8, checked: true }))
+			parseClientMessage(
+				JSON.stringify({ type: 'dom_check', docSeq: 2, nodeId: '8', checked: true })
+			)
 		).toEqual({
 			type: 'dom_check',
 			docSeq: 2,
-			nodeId: 8,
+			nodeId: '8',
 			checked: true
 		});
 		expect(
 			parseClientMessage(
-				JSON.stringify({ type: 'dom_select', docSeq: 2, nodeId: 9, indices: [0, 2] })
+				JSON.stringify({ type: 'dom_select', docSeq: 2, nodeId: '9', indices: [0, 2] })
 			)
 		).toEqual({
 			type: 'dom_select',
 			docSeq: 2,
-			nodeId: 9,
+			nodeId: '9',
 			indices: [0, 2]
 		});
+		expect(
+			parseClientMessage(
+				JSON.stringify({
+					type: 'dom_scroll',
+					docSeq: 2,
+					nodeId: '0',
+					top: 240,
+					left: 0
+				})
+			)
+		).toEqual({
+			type: 'dom_scroll',
+			docSeq: 2,
+			nodeId: '0',
+			top: 240,
+			left: 0
+		});
+		expect(
+			parseClientMessage(
+				JSON.stringify({
+					type: 'ps_control',
+					docSeq: 2,
+					psType: PS_CONTROL.START,
+					payload: { reason: 'stale-mutation-parent' }
+				})
+			)
+		).toEqual({
+			type: 'ps_control',
+			docSeq: 2,
+			psType: PS_CONTROL.START,
+			payload: { trigger: 'preview-resync', reason: 'stale-mutation-parent' }
+		});
+		expect(
+			parseClientMessage(
+				JSON.stringify({
+					type: 'ps_control',
+					docSeq: 2,
+					psType: PS_CONTROL.SUBTREE_REQUEST,
+					payload: {
+						requestId: 'subtree_1',
+						nid: '15',
+						streamSessionId: 'stream_abc',
+						snapshotId: 12345
+					}
+				})
+			)
+		).toEqual({
+			type: 'ps_control',
+			docSeq: 2,
+			psType: PS_CONTROL.SUBTREE_REQUEST,
+			payload: {
+				requestId: 'subtree_1',
+				nid: '15',
+				streamSessionId: 'stream_abc',
+				snapshotId: 12345
+			}
+		});
+		expect(
+			parseClientMessage(
+				JSON.stringify({
+					type: 'ps_control',
+					docSeq: 2,
+					psType: 'dash:dom-stream-stop',
+					payload: {}
+				})
+			)
+		).toBeNull();
 		expect(
 			parseClientMessage(JSON.stringify({ type: 'dom_key', docSeq: 2, key: 'Enter' }))
 		).toMatchObject({ type: 'dom_key', docSeq: 2, key: 'Enter' });
@@ -113,7 +180,7 @@ describe('protocol validation & binary asset framing', () => {
 		).toBeNull();
 		expect(
 			parseClientMessage(
-				JSON.stringify({ type: 'dom_input', docSeq: 2, nodeId: 7, value: 'x'.repeat(600) })
+				JSON.stringify({ type: 'dom_input', docSeq: 2, nodeId: '7', value: 'x'.repeat(600) })
 			)
 		).toBeNull();
 	});
@@ -138,7 +205,7 @@ describe('protocol validation & binary asset framing', () => {
 	});
 });
 
-describe('DOM mirror CSS & rrweb sanitization', () => {
+describe('DOM mirror CSS & PhantomStream sanitization', () => {
 	it('rewrites relative CSS url(...) and inlines @import while preserving data:/#fragments', () => {
 		const css = `
 			@import url("sub/reset.css");
@@ -180,189 +247,183 @@ describe('DOM mirror CSS & rrweb sanitization', () => {
 		]);
 	});
 
-	it('strips scripts, inline handlers, form actions, password values, and defers external CSS to dom_stylesheet', () => {
-		const passwordIds = new Set<number>();
-		const styleTextIds = new Set<number>();
-		const fullSnapshot = {
-			type: RR_EVENT_FULL_SNAPSHOT,
-			timestamp: 1000,
-			data: {
-				node: {
-					id: 1,
-					type: 0,
-					childNodes: [
-						{
-							id: 2,
-							type: 2,
-							tagName: 'html',
-							attributes: {},
-							childNodes: [
-								{
-									id: 3,
-									type: 2,
-									tagName: 'head',
-									attributes: {},
-									childNodes: [
-										{ id: 4, type: 2, tagName: 'script', attributes: { src: '/evil.js' } },
-										{
-											id: 5,
-											type: 2,
-											tagName: 'link',
-											attributes: { rel: 'stylesheet', href: 'https://cdn.idp.it/theme.css' }
-										},
-										{
-											id: 6,
-											type: 2,
-											tagName: 'meta',
-											attributes: { 'http-equiv': 'refresh', content: '0;url=https://evil.test' }
-										}
-									]
-								},
-								{
-									id: 7,
-									type: 2,
-									tagName: 'body',
-									attributes: {},
-									childNodes: [
-										{
-											id: 8,
-											type: 2,
-											tagName: 'form',
-											attributes: {
-												action: 'https://idp-idm.unimib.it/post',
-												onsubmit: 'alert(1)'
-											},
-											childNodes: [
-												{
-													id: 9,
-													type: 2,
-													tagName: 'input',
-													attributes: { type: 'password', name: 'j_password', value: 'TOPSECRET' }
-												},
-												{
-													id: 10,
-													type: 2,
-													tagName: 'a',
-													attributes: { href: '/spid/login', onclick: 'hack()' }
-												},
-												{
-													id: 11,
-													type: 2,
-													tagName: 'img',
-													attributes: { src: '/qr.png', onerror: 'evil()' }
-												}
-											]
-										}
-									]
-								}
-							]
-						}
-					]
+	it('sanitizes PhantomStream snapshots, preserves 1:1 nodeIds, defers external CSS, and never leaks passwords', () => {
+		const passwordIds = new Set<string>();
+		const snapshotPayload = {
+			streamSessionId: 'stream_1',
+			snapshotId: 1000,
+			stylesheets: ['https://cdn.idp.it/theme.css'],
+			inlineStyles: ['body { background: url(/dup.png); }'],
+			styleSources: [
+				{
+					sourceId: 'document:0:link',
+					scope: { kind: 'document' },
+					ownerKind: 'link',
+					order: 0,
+					href: 'https://cdn.idp.it/theme.css',
+					media: '',
+					disabled: false,
+					cssText: ''
+				},
+				{
+					sourceId: 'document:1:style',
+					scope: { kind: 'document' },
+					ownerKind: 'style',
+					order: 1,
+					href: null,
+					media: '',
+					disabled: false,
+					cssText: '.hero { background-image: url("/hero.png"); }'
+				},
+				{
+					sourceId: 'document:2:fallback',
+					scope: { kind: 'document' },
+					ownerKind: 'fallback',
+					order: 2,
+					href: null,
+					media: '',
+					disabled: false,
+					cssText: '*{width:1280px;height:768px;background-color:rgb(255,255,255);}'
 				}
-			}
+			],
+			htmlAttrs: { lang: 'it', onclick: 'evil()' },
+			bodyAttrs: { class: 'login' },
+			htmlStyle: '',
+			bodyStyle: 'background-image: url("/bg.png")',
+			html: [
+				'<form action="https://idp-idm.unimib.it/post" onsubmit="alert(1)">',
+				'<input type="password" name="j_password" value="TOPSECRET" autofocus>',
+				'<a href="/spid/login" onclick="hack()" target="_blank">SPID</a>',
+				'<img alt="a > b" src="/qr.png?a=1&amp;b=2" onerror="evil()">',
+				'<img src="data:image/png;base64,AAAA" width="40" height="40">',
+				'</form>'
+			].join(''),
+			nodeIds: ['10', '11', '12', '13', '14']
 		};
 
-		const res = sanitizeAndRewriteRrwebEvent(fullSnapshot, {
+		const res = transformPhantomStreamMessage(PS_STREAM.SNAPSHOT, snapshotPayload, {
 			baseUrl: 'https://idp-idm.unimib.it/idp/login',
-			lookupStylesheet: (href) =>
-				href === 'https://cdn.idp.it/theme.css' ? 'body { background: url(bg.png); }' : undefined,
-			passwordNodeIds: passwordIds,
-			styleTextNodeIds: styleTextIds
+			lookupStylesheet: () => undefined,
+			passwordNodeIds: passwordIds
 		});
 
-		expect(res.event).not.toBeNull();
-		expect(passwordIds.has(9)).toBe(true);
-		expect(res.referencedUrls).toEqual(['https://idp-idm.unimib.it/qr.png']);
+		expect(res.payload).not.toBeNull();
+		expect(passwordIds.has('11')).toBe(true);
 		expect(res.missingStylesheetHrefs).toEqual(['https://cdn.idp.it/theme.css']);
-
-		const html = (
-			res.event!.data as {
-				node: {
-					childNodes: Array<{ childNodes: Array<{ childNodes: Array<Record<string, unknown>> }> }>;
-				};
-			}
-		).node.childNodes[0];
-		const headKids = html.childNodes[0].childNodes;
-		// Script and meta-refresh removed; external stylesheet link has `data-mb-sheet-href` and no `href`.
-		expect(headKids).toHaveLength(1);
-		expect((headKids[0].attributes as Record<string, unknown>)['data-mb-sheet-href']).toBe(
-			'https://cdn.idp.it/theme.css'
+		expect(res.referencedUrls).toEqual(
+			expect.arrayContaining([
+				'https://idp-idm.unimib.it/hero.png',
+				'https://idp-idm.unimib.it/bg.png',
+				'https://idp-idm.unimib.it/qr.png?a=1&b=2'
+			])
 		);
-		expect((headKids[0].attributes as Record<string, unknown>).href).toBeUndefined();
 
-		const form = html.childNodes[1].childNodes[0];
-		const formAttrs = form.attributes as Record<string, unknown>;
-		expect(formAttrs.action).toBeUndefined();
-		expect(formAttrs.onsubmit).toBeUndefined();
+		const out = res.payload!;
+		// External stylesheets cleared; inlineStyles cleared to avoid duplicating styleSources.
+		expect(out.stylesheets).toEqual([]);
+		expect(out.inlineStyles).toEqual([]);
+		const sources = out.styleSources as Array<Record<string, unknown>>;
+		expect(sources).toHaveLength(2);
+		expect(sources[0].href).toBeNull();
+		expect(sources[0].mbSheetHref).toBe('https://cdn.idp.it/theme.css');
+		expect(sources[1].cssText).toContain(
+			`${MIRROR_ASSET_PREFIX}https://idp-idm.unimib.it/hero.png`
+		);
+		expect(out.bodyStyle).toContain(`${MIRROR_ASSET_PREFIX}https://idp-idm.unimib.it/bg.png`);
+		expect((out.htmlAttrs as Record<string, unknown>).onclick).toBeUndefined();
 
-		const formKids = form.childNodes as Array<{ attributes: Record<string, unknown> }>;
-		// Password value stripped
-		expect(formKids[0].attributes.value).toBeUndefined();
-		// Link delegated to remote
-		expect(formKids[1].attributes.href).toBe('#');
-		expect(formKids[1].attributes['data-mb-href']).toBe('https://idp-idm.unimib.it/spid/login');
-		expect(formKids[1].attributes.onclick).toBeUndefined();
-		// Image rewritten to `data-mb-src` and `onerror` stripped
-		expect(formKids[2].attributes.src).toBeUndefined();
-		expect(formKids[2].attributes['data-mb-src']).toBe('https://idp-idm.unimib.it/qr.png');
-		expect(formKids[2].attributes.onerror).toBeUndefined();
+		const html = String(out.html);
+		expect(html).not.toContain('action=');
+		expect(html).not.toContain('onsubmit=');
+		expect(html).not.toContain('TOPSECRET');
+		expect(html).not.toContain('autofocus');
+		expect(html).not.toContain('onclick=');
+		expect(html).not.toContain('onerror=');
+		expect(html).toContain('href="#"');
+		expect(html).toContain('data-mb-href="https://idp-idm.unimib.it/spid/login"');
+		expect(html).toContain('data-mb-img="https://idp-idm.unimib.it/qr.png?a=1&amp;b=2"');
+		expect(html).toContain('data-mb-inline-img="data:image/png;base64,AAAA"');
+		expect(html).not.toMatch(/\ssrc="/);
 
-		// Subsequent incremental input mutation for password node is dropped completely.
-		const pwEcho = sanitizeAndRewriteRrwebEvent(
+		// Subsequent value mutation targeting password input is dropped completely.
+		const pwEcho = transformPhantomStreamMessage(
+			PS_STREAM.MUTATIONS,
 			{
-				type: RR_EVENT_INCREMENTAL_SNAPSHOT,
-				timestamp: 1001,
-				data: { source: RR_INC_INPUT, id: 9, text: 'secret' }
+				mutations: [{ op: PS_DIFF_OP.VALUE, nid: '11', value: '*********' }]
 			},
 			{
 				baseUrl: 'https://idp-idm.unimib.it/idp/login',
 				lookupStylesheet: () => undefined,
-				passwordNodeIds: passwordIds,
-				styleTextNodeIds: styleTextIds
+				passwordNodeIds: passwordIds
 			}
 		);
-		expect(pwEcho.event).toBeNull();
+		expect(pwEcho.payload).toBeNull();
 
-		// Mouse move noise is dropped.
-		const mouseNoise = sanitizeAndRewriteRrwebEvent(
-			{
-				type: RR_EVENT_INCREMENTAL_SNAPSHOT,
-				timestamp: 1002,
-				data: { source: RR_INC_MOUSE_MOVE, positions: [] }
-			},
+		// Unused overlay / ready side-channels are dropped.
+		const overlay = transformPhantomStreamMessage(
+			PS_STREAM.OVERLAY,
+			{ glow: null, progress: null },
 			{
 				baseUrl: 'https://idp-idm.unimib.it/idp/login',
 				lookupStylesheet: () => undefined,
-				passwordNodeIds: passwordIds,
-				styleTextNodeIds: styleTextIds
+				passwordNodeIds: passwordIds
 			}
 		);
-		expect(mouseNoise.event).toBeNull();
+		expect(overlay.payload).toBeNull();
 
 		// Attribute mutation strips inline handlers & rewrites img `src` to `data-mb-src`.
-		const attrMut = sanitizeAndRewriteRrwebEvent(
+		const attrMut = transformPhantomStreamMessage(
+			PS_STREAM.MUTATIONS,
 			{
-				type: RR_EVENT_INCREMENTAL_SNAPSHOT,
-				timestamp: 1003,
-				data: {
-					source: RR_INC_MUTATION,
-					attributes: [{ id: 11, attributes: { src: '/qr2.png', onload: 'evil()' } }]
-				}
+				mutations: [
+					{ op: PS_DIFF_OP.ATTR, nid: '13', attr: 'src', val: '/qr2.png' },
+					{ op: PS_DIFF_OP.ATTR, nid: '13', attr: 'onload', val: 'evil()' }
+				]
 			},
 			{
 				baseUrl: 'https://idp-idm.unimib.it/idp/login',
 				lookupStylesheet: () => undefined,
-				passwordNodeIds: passwordIds,
-				styleTextNodeIds: styleTextIds
+				passwordNodeIds: passwordIds
 			}
 		);
 		expect(attrMut.referencedUrls).toEqual(['https://idp-idm.unimib.it/qr2.png']);
-		const attrs = (
-			attrMut.event!.data as { attributes: Array<{ attributes: Record<string, unknown> }> }
-		).attributes[0].attributes;
-		expect(attrs.src).toBeUndefined();
-		expect(attrs.onload).toBeUndefined();
-		expect(attrs['data-mb-src']).toBe('https://idp-idm.unimib.it/qr2.png');
+		expect(attrMut.payload?.mutations).toEqual([
+			{
+				op: PS_DIFF_OP.ATTR,
+				nid: '13',
+				attr: 'data-mb-img',
+				val: 'https://idp-idm.unimib.it/qr2.png'
+			}
+		]);
+
+		// Style-source replacement for external <link> sheets is dropped so CDP stylesheets stay intact.
+		const linkStyleMut = transformPhantomStreamMessage(
+			PS_STREAM.MUTATIONS,
+			{
+				mutations: [
+					{
+						op: PS_DIFF_OP.STYLE_SOURCE,
+						action: 'replace',
+						sourceId: 'document:0:link',
+						scope: { kind: 'document' },
+						source: {
+							sourceId: 'document:0:link',
+							scope: { kind: 'document' },
+							ownerKind: 'link',
+							order: 0,
+							href: 'https://cdn.idp.it/theme.css',
+							cssText: ''
+						}
+					}
+				]
+			},
+			{
+				baseUrl: 'https://idp-idm.unimib.it/idp/login',
+				lookupStylesheet: () => undefined,
+				passwordNodeIds: passwordIds
+			}
+		);
+		expect(linkStyleMut.payload).toBeNull();
 	});
 });
 

@@ -1,46 +1,44 @@
 import { MIRROR_ASSET_PREFIX } from './protocol.ts';
 
-/** rrweb NodeType constants (matches `rrweb-snapshot`). */
-const RR_NODE_DOCUMENT = 0;
-const RR_NODE_ELEMENT = 2;
-const RR_NODE_TEXT = 3;
+/** PhantomStream wire message types (mirrors `@full-self-browsing/phantom-stream/protocol`). */
+export const PS_STREAM = {
+	SNAPSHOT: 'ext:dom-snapshot',
+	MUTATIONS: 'ext:dom-mutations',
+	SCROLL: 'ext:dom-scroll',
+	OVERLAY: 'ext:dom-overlay',
+	DIALOG: 'ext:dom-dialog',
+	READY: 'ext:dom-ready',
+	REQUEST_SNAPSHOT: 'ext:request-snapshot',
+	STATE: 'ext:stream-state',
+	SUBTREE_RESPONSE: 'ext:ps-subtree-response',
+	MEDIA: 'ext:dom-media',
+	MEDIA_HINT: 'ext:dom-media-hint'
+} as const;
 
-/** rrweb EventType & IncrementalSource constants (matches `@rrweb/types`). */
-export const RR_EVENT_FULL_SNAPSHOT = 2;
-export const RR_EVENT_INCREMENTAL_SNAPSHOT = 3;
-export const RR_INC_MUTATION = 0;
-export const RR_INC_MOUSE_MOVE = 1;
-export const RR_INC_MOUSE_INTERACTION = 2;
-export const RR_INC_INPUT = 5;
-export const RR_INC_TOUCH_MOVE = 6;
-export const RR_INC_STYLE_SHEET_RULE = 8;
-export const RR_INC_STYLE_DECLARATION = 13;
-export const RR_INC_ADOPTED_STYLE_SHEET = 14;
+export const PS_CONTROL = {
+	START: 'dash:dom-stream-start',
+	SUBTREE_REQUEST: 'dash:ps-subtree-request'
+} as const;
 
-const STRIPPED_TAGS: ReadonlySet<string> = new Set([
-	'script',
-	'noscript',
-	'object',
-	'embed',
-	'applet',
-	'base'
+export const PS_DIFF_OP = {
+	ADD: 'add',
+	REMOVE: 'rm',
+	ATTR: 'attr',
+	TEXT: 'text',
+	VALUE: 'value',
+	SHADOW_ROOT: 'shadow-root',
+	FRAME: 'frame',
+	STYLE_SOURCE: 'style-source'
+} as const;
+
+const DROPPED_STREAM_TYPES: ReadonlySet<string> = new Set([
+	PS_STREAM.OVERLAY,
+	PS_STREAM.READY,
+	PS_STREAM.MEDIA,
+	PS_STREAM.MEDIA_HINT
 ]);
 
-const SKIPPED_LINK_RELS: ReadonlySet<string> = new Set([
-	'preload',
-	'prefetch',
-	'modulepreload',
-	'dns-prefetch',
-	'preconnect',
-	'icon',
-	'shortcut icon',
-	'apple-touch-icon',
-	'manifest',
-	'canonical',
-	'alternate',
-	'pingback',
-	'search'
-]);
+const MAX_INLINE_CSS_ASSET_SCAN_BYTES = 64_000;
 
 /** Resolves `rawUrl` against `baseUrl`, returning an `http:`/`https:` URL or `null`. */
 export function resolveHttpUrl(rawUrl: string, baseUrl: string): string | null {
@@ -78,7 +76,7 @@ export function stripUrlFragment(url: string): { clean: string; fragment: string
 /**
  * Rewrites CSS `@import` rules (inlining already-captured stylesheets) and `url(...)` references
  * into `__mb_asset__:<canonicalUrl>` placeholders so the sandboxed client iframe never makes
- * external network requests and renders cookie-gated images/fonts from streamed binary blobs.
+ * external network requests and renders cookie-gated images/fonts from streamed binary assets.
  */
 export function rewriteCssUrls(
 	css: string,
@@ -144,12 +142,28 @@ export function rewriteSrcset(
 ): { entries: Array<{ url: string; descriptor: string }>; referencedUrls: string[] } {
 	const refs = new Set<string>();
 	const entries: Array<{ url: string; descriptor: string }> = [];
-	for (const part of srcset.split(',')) {
-		const trimmed = part.trim();
-		if (!trimmed) continue;
-		const spaceIdx = trimmed.search(/\s/);
-		const rawUrl = spaceIdx === -1 ? trimmed : trimmed.slice(0, spaceIdx);
-		const descriptor = spaceIdx === -1 ? '' : trimmed.slice(spaceIdx).trim();
+	let i = 0;
+	while (i < srcset.length) {
+		while (i < srcset.length && /[\s,]/.test(srcset.charAt(i))) i++;
+		if (i >= srcset.length) break;
+		const urlStart = i;
+		const isData = srcset.slice(i, i + 5).toLowerCase() === 'data:';
+		const isAbs = /^[a-z][a-z0-9+.-]*:\/\//i.test(srcset.slice(i));
+		while (
+			i < srcset.length &&
+			!/\s/.test(srcset.charAt(i)) &&
+			(isData || isAbs || srcset.charAt(i) !== ',')
+		) {
+			i++;
+		}
+		const rawUrl = srcset.slice(urlStart, i);
+		while (i < srcset.length && /\s/.test(srcset.charAt(i))) i++;
+		const descStart = i;
+		while (i < srcset.length && srcset.charAt(i) !== ',') i++;
+		const descriptor = srcset.slice(descStart, i).trim();
+		if (i < srcset.length && srcset.charAt(i) === ',') i++;
+		if (!rawUrl) continue;
+
 		const abs = resolveHttpUrl(rawUrl, baseUrl);
 		if (abs) {
 			const { clean } = stripUrlFragment(abs);
@@ -162,176 +176,259 @@ export function rewriteSrcset(
 	return { entries, referencedUrls: [...refs] };
 }
 
-export interface TransformRrwebOptions {
+export interface TransformPhantomStreamOptions {
 	baseUrl: string;
 	/** Lookup previously captured CDP stylesheet CSS text by absolute href. */
 	lookupStylesheet: (absHref: string) => string | undefined;
-	/** Set of rrweb node IDs known to be `<input type="password">` in the current document. */
-	passwordNodeIds: Set<number>;
-	/** Set of rrweb text node IDs living inside `<style>` elements (for CSS text mutations). */
-	styleTextNodeIds: Set<number>;
+	/** Set of PhantomStream `nid`s known to be `<input type="password">` in the current document. */
+	passwordNodeIds: Set<string>;
 }
 
-export interface TransformRrwebResult {
-	/** Sanitized event ready to send to the client, or `null` if the event should be dropped. */
-	event: Record<string, unknown> | null;
-	/** Asset URLs (images/fonts) referenced by this event that should be streamed as binary blobs. */
+export interface TransformPhantomStreamResult {
+	psType: string;
+	/** Sanitized payload ready to send to the client, or `null` if the message should be dropped. */
+	payload: Record<string, unknown> | null;
+	/** Asset URLs (images/fonts) referenced by this message that should be streamed as binary assets. */
 	referencedUrls: string[];
-	/** External stylesheet URLs missing from CDP cache (client will attach them once `dom_stylesheet` arrives). */
+	/** External stylesheet URLs deferred to CDP `dom_stylesheet`. */
 	missingStylesheetHrefs: string[];
 }
 
-interface SerializedNodeLike {
-	id?: number;
-	type?: number;
-	tagName?: string;
-	isSVG?: boolean;
-	textContent?: string;
-	attributes?: Record<string, unknown>;
-	childNodes?: SerializedNodeLike[];
-	rootId?: number;
-	isStyle?: boolean;
+interface TransformCtx {
+	baseUrl: string;
+	lookupStylesheet: (href: string) => string | undefined;
+	passwordNodeIds: Set<string>;
+	refs: Set<string>;
+	missingSheets: Set<string>;
+}
+
+interface ParsedAttr {
+	name: string;
+	lower: string;
+	value: string | null;
+}
+
+function stripLowChars(val: string): string {
+	let out = '';
+	for (let i = 0; i < val.length; i++) {
+		if (val.charCodeAt(i) > 0x20) out += val.charAt(i);
+	}
+	return out;
 }
 
 function isDangerousValue(val: string): boolean {
-	const trimmed = val.trim().toLowerCase();
+	const compact = stripLowChars(val).toLowerCase();
 	return (
-		trimmed.startsWith('javascript:') ||
-		trimmed.startsWith('vbscript:') ||
-		trimmed.startsWith('data:text/html')
+		compact.startsWith('javascript:') ||
+		compact.startsWith('vbscript:') ||
+		compact.startsWith('data:text/html')
 	);
 }
 
-function transformAttributes(
-	tag: string,
-	attrs: Record<string, unknown>,
-	nodeId: number | undefined,
-	ctx: {
-		baseUrl: string;
-		lookupStylesheet: (href: string) => string | undefined;
-		passwordNodeIds: Set<number>;
-		refs: Set<string>;
-		missingSheets: Set<string>;
-	}
-): boolean {
-	// Return false if this element should be completely removed (e.g. meta refresh / skipped link).
-	if (tag === 'meta') {
-		const httpEquiv = String(attrs['http-equiv'] ?? '').toLowerCase();
-		if (httpEquiv === 'refresh' || httpEquiv === 'content-security-policy') {
-			return false;
+function decodeHtmlEntities(input: string): string {
+	if (!input.includes('&')) return input;
+	return input.replace(
+		/&(?:#x([0-9a-fA-F]+)|#(\d+)|(amp|quot|apos|lt|gt));/g,
+		(full, hex, dec, named) => {
+			if (hex) {
+				const code = Number.parseInt(hex, 16);
+				return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : full;
+			}
+			if (dec) {
+				const code = Number.parseInt(dec, 10);
+				return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : full;
+			}
+			switch (named) {
+				case 'amp':
+					return '&';
+				case 'quot':
+					return '"';
+				case 'apos':
+					return "'";
+				case 'lt':
+					return '<';
+				case 'gt':
+					return '>';
+				default:
+					return full;
+			}
 		}
+	);
+}
+
+function escapeHtmlAttr(value: string): string {
+	return value
+		.replace(/&/g, '&amp;')
+		.replace(/"/g, '&quot;')
+		.replace(/</g, '&lt;')
+		.replace(/>/g, '&gt;');
+}
+
+function findStartTagEnd(html: string, from: number): number {
+	let quote: string | null = null;
+	for (let i = from; i < html.length; i++) {
+		const ch = html.charAt(i);
+		if (quote !== null) {
+			if (ch === quote) quote = null;
+			continue;
+		}
+		if (ch === '"' || ch === "'") {
+			quote = ch;
+			continue;
+		}
+		if (ch === '>') return i;
+	}
+	return -1;
+}
+
+function parseAttributes(blob: string): { attrs: ParsedAttr[]; selfClosing: boolean } {
+	let end = blob.length;
+	while (end > 0 && /\s/.test(blob.charAt(end - 1))) end--;
+	let selfClosing = false;
+	if (end > 0 && blob.charAt(end - 1) === '/') {
+		selfClosing = true;
+		end--;
 	}
 
-	if (tag === 'link') {
-		const rel = String(attrs.rel ?? '')
-			.trim()
-			.toLowerCase();
-		const isStylesheet = rel.split(/\s+/).includes('stylesheet');
-		if (!isStylesheet) {
-			if (SKIPPED_LINK_RELS.has(rel) || typeof attrs.href === 'string') {
-				return false;
-			}
-		} else {
-			const rawHref = typeof attrs.href === 'string' ? attrs.href : '';
-			const absHref = rawHref ? resolveHttpUrl(rawHref, ctx.baseUrl) : null;
-			if (typeof attrs._cssText === 'string') {
-				const rewritten = rewriteCssUrls(
-					attrs._cssText,
-					absHref ?? ctx.baseUrl,
-					ctx.lookupStylesheet
-				);
-				attrs._cssText = rewritten.css;
-			} else if (absHref) {
-				// External stylesheets are streamed once via `dom_stylesheet` and matched in-place
-				// via `data-mb-sheet-href` (and redirect `aliases`) so `FullSnapshot` stays compact
-				// and never duplicates multi-megabyte bundles or triggers unused CSS asset fetches.
-				ctx.missingSheets.add(absHref);
-			}
-			// Always remove external `href` so the sandboxed iframe never issues network requests.
-			if (absHref) attrs['data-mb-sheet-href'] = absHref;
-			delete attrs.href;
-			delete attrs.integrity;
-			delete attrs.crossorigin;
+	const attrs: ParsedAttr[] = [];
+	let i = 0;
+	while (i < end) {
+		while (i < end && /[\s/]/.test(blob.charAt(i))) i++;
+		if (i >= end) break;
+		const nameStart = i;
+		while (i < end && !/[\s=/>]/.test(blob.charAt(i))) i++;
+		const name = blob.slice(nameStart, i);
+		if (!name) {
+			i++;
+			continue;
 		}
+		while (i < end && /\s/.test(blob.charAt(i))) i++;
+		let value: string | null = null;
+		if (i < end && blob.charAt(i) === '=') {
+			i++;
+			while (i < end && /\s/.test(blob.charAt(i))) i++;
+			if (i < end) {
+				const q = blob.charAt(i);
+				if (q === '"' || q === "'") {
+					i++;
+					const valStart = i;
+					while (i < end && blob.charAt(i) !== q) i++;
+					value = decodeHtmlEntities(blob.slice(valStart, i));
+					if (i < end && blob.charAt(i) === q) i++;
+				} else {
+					const valStart = i;
+					while (i < end && !/\s/.test(blob.charAt(i))) i++;
+					value = decodeHtmlEntities(blob.slice(valStart, i));
+				}
+			} else {
+				value = '';
+			}
+		}
+		attrs.push({ name, lower: name.toLowerCase(), value });
+	}
+	return { attrs, selfClosing };
+}
+
+function rewriteStartTag(
+	rawTagName: string,
+	attrBlob: string,
+	nid: string | undefined,
+	ctx: TransformCtx
+): { markup: string; selfClosing: boolean } {
+	const tag = rawTagName.toLowerCase();
+	const { attrs, selfClosing } = parseAttributes(attrBlob);
+
+	const outMap = new Map<string, { name: string; value: string | null }>();
+	for (const a of attrs) {
+		outMap.set(a.lower, { name: a.name, value: a.value });
 	}
 
-	// Track password inputs so neither snapshot nor incremental input mutations ever leak values.
+	const setAttr = (name: string, value: string | null) => {
+		outMap.set(name.toLowerCase(), { name, value });
+	};
+	const delAttr = (name: string) => {
+		outMap.delete(name.toLowerCase());
+	};
+
+	// Track password inputs so neither snapshot nor incremental diffs ever leak password values.
 	if (tag === 'input') {
-		const inputType = String(attrs.type ?? 'text').toLowerCase();
+		const inputType = (outMap.get('type')?.value ?? 'text').toLowerCase();
 		if (inputType === 'password') {
-			if (typeof nodeId === 'number') ctx.passwordNodeIds.add(nodeId);
-			delete attrs.value;
-		} else if (typeof nodeId === 'number' && ctx.passwordNodeIds.has(nodeId) && 'type' in attrs) {
-			// Still keep tracked in passwordNodeIds if an input ever toggles show/hide password!
-			delete attrs.value;
+			if (nid) ctx.passwordNodeIds.add(nid);
+			delAttr('value');
+		} else if (nid && ctx.passwordNodeIds.has(nid)) {
+			delAttr('value');
 		}
-		delete attrs.formaction;
+		delAttr('formaction');
 	}
 
 	if (tag === 'form') {
-		delete attrs.action;
-		delete attrs.target;
+		delAttr('action');
+		delAttr('target');
 	}
 
 	if (tag === 'button') {
-		delete attrs.formaction;
-		delete attrs.formtarget;
+		delAttr('formaction');
+		delAttr('formtarget');
 	}
 
 	if (tag === 'iframe') {
-		// Prevent sandboxed child iframes from issuing direct network requests.
-		if (typeof attrs.src === 'string') {
-			const abs = resolveHttpUrl(attrs.src, ctx.baseUrl);
-			if (abs) attrs['data-mb-iframe-src'] = abs;
-			delete attrs.src;
+		const iframeSrc = outMap.get('src')?.value;
+		if (iframeSrc) {
+			const abs = resolveHttpUrl(iframeSrc, ctx.baseUrl);
+			if (abs) setAttr('data-mb-iframe-src', abs);
 		}
-		delete attrs.srcdoc;
+		delAttr('src');
+		delAttr('srcdoc');
 	}
 
-	for (const key of Object.keys(attrs)) {
-		const lowerKey = key.toLowerCase();
-		const rawVal = attrs[key];
+	// Promote PhantomStream's negotiated `data-ps-currentsrc` onto `src` before rewriting.
+	if (tag === 'img') {
+		const pinned = outMap.get('data-ps-currentsrc')?.value;
+		if (pinned) {
+			setAttr('src', pinned);
+			delAttr('srcset');
+			delAttr('sizes');
+			delAttr('data-ps-currentsrc');
+		}
+	}
 
-		// Strip inline JS handlers (`onclick`, `onerror`, `onload`, etc.) and `autofocus` (blocked in sandboxed frames).
+	for (const lowerKey of [...outMap.keys()]) {
+		const entry = outMap.get(lowerKey);
+		if (!entry) continue;
+		const val = entry.value;
+
+		// Strip inline JS handlers (`onclick`, `onerror`, `onload`, etc.) and `autofocus`.
 		if (lowerKey.startsWith('on') || lowerKey === 'autofocus') {
-			delete attrs[key];
+			delAttr(lowerKey);
 			continue;
 		}
 
-		if (typeof rawVal !== 'string') continue;
+		if (val === null) continue;
 
-		if (isDangerousValue(rawVal)) {
-			delete attrs[key];
+		if (isDangerousValue(val)) {
+			delAttr(lowerKey);
 			continue;
 		}
 
 		if (lowerKey === 'style') {
-			const rewritten = rewriteCssUrls(rawVal, ctx.baseUrl, ctx.lookupStylesheet);
-			attrs[key] = rewritten.css;
+			const rewritten = rewriteCssUrls(val, ctx.baseUrl, ctx.lookupStylesheet);
+			setAttr('style', rewritten.css);
 			for (const r of rewritten.referencedUrls) ctx.refs.add(r);
 			continue;
 		}
 
-		if (lowerKey === '_csstext') {
-			const rewritten = rewriteCssUrls(rawVal, ctx.baseUrl, ctx.lookupStylesheet);
-			attrs[key] = rewritten.css;
-			for (const r of rewritten.referencedUrls) ctx.refs.add(r);
-			continue;
-		}
-
-		// Delegate link navigation to the remote browser.
 		if ((tag === 'a' || tag === 'area') && lowerKey === 'href') {
-			if (!rawVal.trim().startsWith('#')) {
-				const abs = resolveHttpUrl(rawVal, ctx.baseUrl);
-				if (abs) attrs['data-mb-href'] = abs;
-				attrs[key] = '#';
+			if (!val.trim().startsWith('#')) {
+				const abs = resolveHttpUrl(val, ctx.baseUrl);
+				if (abs) setAttr('data-mb-href', abs);
+				setAttr('href', '#');
 			}
-			delete attrs.target;
-			delete attrs.ping;
+			delAttr('target');
+			delAttr('ping');
 			continue;
 		}
 
-		// Rewrite external media/image sources to `data-mb-src` (hydrated from streamed blobs).
 		if (
 			(tag === 'img' ||
 				tag === 'input' ||
@@ -340,297 +437,557 @@ function transformAttributes(
 				tag === 'audio') &&
 			(lowerKey === 'src' || lowerKey === 'poster')
 		) {
-			const abs = resolveHttpUrl(rawVal, ctx.baseUrl);
+			const abs = resolveHttpUrl(val, ctx.baseUrl);
 			if (abs) {
 				const { clean } = stripUrlFragment(abs);
 				ctx.refs.add(clean);
-				attrs['data-mb-src'] = clean;
-				delete attrs[key];
-			} else if (!rawVal.trim().toLowerCase().startsWith('data:image/')) {
-				delete attrs[key];
+				// Note: attribute names intentionally avoid `src`/`srcset`/`poster` substrings because
+				// PhantomStream's `gateSnapshotAssets` `readTagAttr` matches attribute names without
+				// a leading word boundary.
+				setAttr('data-mb-img', clean);
+				delAttr(lowerKey);
+			} else if (val.trim().toLowerCase().startsWith('data:image/')) {
+				// Route inline `data:image/*` (including canvas snapshots) through `data-mb-inline-img`
+				// so PhantomStream's `mediaMode: 'off'` fetch gate never replaces the `<img>` with a
+				// blocked-origin placeholder while keeping zero external network requests.
+				setAttr('data-mb-inline-img', val.trim());
+				delAttr(lowerKey);
+			} else {
+				delAttr(lowerKey);
 			}
 			continue;
 		}
 
 		if ((tag === 'img' || tag === 'source') && lowerKey === 'srcset') {
-			const parsed = rewriteSrcset(rawVal, ctx.baseUrl);
+			const parsed = rewriteSrcset(val, ctx.baseUrl);
 			for (const r of parsed.referencedUrls) ctx.refs.add(r);
 			if (parsed.entries.length > 0) {
-				attrs['data-mb-srcset'] = JSON.stringify(parsed.entries);
+				setAttr('data-mb-imgset', JSON.stringify(parsed.entries));
 			}
-			delete attrs[key];
+			delAttr(lowerKey);
 			continue;
 		}
 
-		// SVG `<image href=...>` / `<use href=...>` external references.
 		if ((tag === 'image' || tag === 'use') && (lowerKey === 'href' || lowerKey === 'xlink:href')) {
-			if (!rawVal.trim().startsWith('#')) {
-				const abs = resolveHttpUrl(rawVal, ctx.baseUrl);
+			if (!val.trim().startsWith('#')) {
+				const abs = resolveHttpUrl(val, ctx.baseUrl);
 				if (abs) {
 					const { clean, fragment } = stripUrlFragment(abs);
 					ctx.refs.add(clean);
-					attrs['data-mb-svg-href'] = `${clean}${fragment}`;
-					delete attrs[key];
-				} else if (!rawVal.trim().toLowerCase().startsWith('data:image/')) {
-					delete attrs[key];
+					setAttr('data-mb-svg-url', `${clean}${fragment}`);
+					delAttr(lowerKey);
+				} else if (val.trim().toLowerCase().startsWith('data:image/')) {
+					setAttr('data-mb-inline-svg-url', val.trim());
+					delAttr(lowerKey);
+				} else {
+					delAttr(lowerKey);
 				}
 			}
 		}
 	}
 
-	return true;
-}
-
-function transformNode(
-	node: SerializedNodeLike,
-	ctx: {
-		baseUrl: string;
-		lookupStylesheet: (href: string) => string | undefined;
-		passwordNodeIds: Set<number>;
-		styleTextNodeIds: Set<number>;
-		refs: Set<string>;
-		missingSheets: Set<string>;
-	}
-): SerializedNodeLike | null {
-	if (!node || typeof node !== 'object') return null;
-
-	if (node.type === RR_NODE_ELEMENT) {
-		const tag = String(node.tagName ?? '').toLowerCase();
-		if (STRIPPED_TAGS.has(tag)) return null;
-
-		if (node.attributes && typeof node.attributes === 'object') {
-			const keep = transformAttributes(tag, node.attributes, node.id, ctx);
-			if (!keep) return null;
-		}
-
-		if (tag === 'style' && Array.isArray(node.childNodes)) {
-			for (const child of node.childNodes) {
-				if (child.type === RR_NODE_TEXT && typeof child.textContent === 'string') {
-					if (typeof child.id === 'number') ctx.styleTextNodeIds.add(child.id);
-					const rewritten = rewriteCssUrls(child.textContent, ctx.baseUrl, ctx.lookupStylesheet);
-					child.textContent = rewritten.css;
-					for (const r of rewritten.referencedUrls) ctx.refs.add(r);
-				}
-			}
+	let serialized = `<${rawTagName}`;
+	for (const { name, value } of outMap.values()) {
+		if (value === null) {
+			serialized += ` ${name}`;
+		} else {
+			serialized += ` ${name}="${escapeHtmlAttr(value)}"`;
 		}
 	}
-
-	if (node.type === RR_NODE_TEXT && node.isStyle && typeof node.textContent === 'string') {
-		if (typeof node.id === 'number') ctx.styleTextNodeIds.add(node.id);
-		const rewritten = rewriteCssUrls(node.textContent, ctx.baseUrl, ctx.lookupStylesheet);
-		node.textContent = rewritten.css;
-		for (const r of rewritten.referencedUrls) ctx.refs.add(r);
-	}
-
-	if (Array.isArray(node.childNodes)) {
-		const nextKids: SerializedNodeLike[] = [];
-		for (const child of node.childNodes) {
-			const transformed = transformNode(child, ctx);
-			if (transformed) nextKids.push(transformed);
-		}
-		node.childNodes = nextKids;
-	}
-
-	if (node.type === RR_NODE_DOCUMENT && Array.isArray(node.childNodes)) {
-		return node;
-	}
-
-	return node;
+	serialized += selfClosing ? '/>' : '>';
+	return { markup: serialized, selfClosing };
 }
 
 /**
- * Sanitizes and rewrites a single `rrweb` event before streaming it over WebSocket to the client:
- * - Drops mouse-move / mouse-interaction replay noise
- * - Strips scripts, inline handlers, form actions, and external link targets
- * - Never leaks password input values
- * - Inlines CORS stylesheets via CDP cache and rewrites CSS/image URLs for binary blob hydration
+ * Quote-aware single-pass HTML attribute rewriter that NEVER adds or removes elements,
+ * preserving PhantomStream's 1:1 positional `nodeIds[]` alignment while ensuring the
+ * sandboxed mirror iframe issues zero external network requests.
  */
-export function sanitizeAndRewriteRrwebEvent(
-	rawEvent: Record<string, unknown>,
-	options: TransformRrwebOptions
-): TransformRrwebResult {
+export function rewriteHtmlForMirror(html: string, nodeIds: unknown, ctx: TransformCtx): string {
+	if (!html) return html;
+	const ids = Array.isArray(nodeIds) ? nodeIds : [];
+	let out = '';
+	let cursor = 0;
+	let elementIndex = 0;
+
+	while (cursor < html.length) {
+		const lt = html.indexOf('<', cursor);
+		if (lt === -1) {
+			out += html.slice(cursor);
+			break;
+		}
+		out += html.slice(cursor, lt);
+
+		if (html.startsWith('<!--', lt)) {
+			const commentEnd = html.indexOf('-->', lt + 4);
+			if (commentEnd === -1) {
+				out += html.slice(lt);
+				break;
+			}
+			out += html.slice(lt, commentEnd + 3);
+			cursor = commentEnd + 3;
+			continue;
+		}
+
+		const nextChar = html.charAt(lt + 1);
+		if (nextChar === '/' || nextChar === '!' || nextChar === '?') {
+			const gt = html.indexOf('>', lt + 2);
+			if (gt === -1) {
+				out += html.slice(lt);
+				break;
+			}
+			out += html.slice(lt, gt + 1);
+			cursor = gt + 1;
+			continue;
+		}
+
+		const tagMatch = /^<([a-zA-Z][a-zA-Z0-9:-]*)(?=[\s/>])/.exec(html.slice(lt));
+		if (!tagMatch) {
+			out += '<';
+			cursor = lt + 1;
+			continue;
+		}
+
+		const rawTagName = tagMatch[1];
+		const attrsStart = lt + 1 + rawTagName.length;
+		const tagEnd = findStartTagEnd(html, attrsStart);
+		if (tagEnd === -1) {
+			out += html.slice(lt);
+			break;
+		}
+
+		const nid =
+			elementIndex < ids.length && ids[elementIndex] != null
+				? String(ids[elementIndex])
+				: undefined;
+		elementIndex++;
+
+		const { markup, selfClosing } = rewriteStartTag(
+			rawTagName,
+			html.slice(attrsStart, tagEnd),
+			nid,
+			ctx
+		);
+		out += markup;
+		cursor = tagEnd + 1;
+
+		const lowerTag = rawTagName.toLowerCase();
+		if (!selfClosing && (lowerTag === 'style' || lowerTag === 'textarea' || lowerTag === 'title')) {
+			const closeRe = new RegExp(`</${lowerTag}\\s*>`, 'i');
+			const closeMatch = closeRe.exec(html.slice(cursor));
+			if (closeMatch) {
+				const body = html.slice(cursor, cursor + closeMatch.index);
+				if (lowerTag === 'style') {
+					const rewritten = rewriteCssUrls(body, ctx.baseUrl, ctx.lookupStylesheet);
+					out += rewritten.css;
+					if (body.length <= MAX_INLINE_CSS_ASSET_SCAN_BYTES) {
+						for (const r of rewritten.referencedUrls) ctx.refs.add(r);
+					}
+				} else {
+					out += body;
+				}
+				out += closeMatch[0];
+				cursor += closeMatch.index + closeMatch[0].length;
+			}
+		}
+	}
+
+	return out;
+}
+
+function transformStyleSources(
+	sources: unknown[],
+	ctx: TransformCtx
+): Array<Record<string, unknown>> {
+	const next: Array<Record<string, unknown>> = [];
+	for (const item of sources) {
+		if (!item || typeof item !== 'object') continue;
+		const src = { ...(item as Record<string, unknown>) };
+		const ownerKind = typeof src.ownerKind === 'string' ? src.ownerKind : '';
+		const rawHref = typeof src.href === 'string' ? src.href : '';
+
+		// Drop PhantomStream's synthetic `computed-fallback` (`* { width:...; height:... }`)
+		// generated whenever a page contains an empty `<style></style>` tag.
+		if (ownerKind === 'fallback') {
+			continue;
+		}
+
+		if (ownerKind === 'link' || rawHref) {
+			const absHref = rawHref ? resolveHttpUrl(rawHref, ctx.baseUrl) : null;
+			if (absHref) {
+				ctx.missingSheets.add(absHref);
+				src.mbSheetHref = absHref;
+			}
+			// Keep `href: null` and empty `cssText` so PhantomStream renders an empty `<style>` slot
+			// in exact cascade order with zero external `<link>` requests; CDP `dom_stylesheet` fills it.
+			src.href = null;
+			src.cssText = '';
+			next.push(src);
+			continue;
+		}
+
+		src.href = null;
+		if (typeof src.cssText === 'string' && src.cssText) {
+			const rewritten = rewriteCssUrls(src.cssText, ctx.baseUrl, ctx.lookupStylesheet);
+			src.cssText = rewritten.css;
+			if (rewritten.css.length <= MAX_INLINE_CSS_ASSET_SCAN_BYTES) {
+				for (const r of rewritten.referencedUrls) ctx.refs.add(r);
+			}
+		}
+		next.push(src);
+	}
+	return next;
+}
+
+function sanitizeShellAttrs(raw: unknown): Record<string, unknown> {
+	if (!raw || typeof raw !== 'object') return {};
+	const out: Record<string, unknown> = {};
+	for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+		const lower = k.toLowerCase();
+		if (lower.startsWith('on') || lower === 'autofocus') continue;
+		if (typeof v === 'string' && isDangerousValue(v)) continue;
+		out[k] = v;
+	}
+	return out;
+}
+
+function transformShadowRoots(shadowRoots: unknown, ctx: TransformCtx): unknown[] {
+	if (!Array.isArray(shadowRoots)) return [];
+	return shadowRoots.map((entry) => {
+		if (!entry || typeof entry !== 'object') return entry;
+		const sr = { ...(entry as Record<string, unknown>) };
+		if (typeof sr.html === 'string') {
+			sr.html = rewriteHtmlForMirror(sr.html, sr.nodeIds, ctx);
+		}
+		if (Array.isArray(sr.styleSources)) {
+			sr.styleSources = transformStyleSources(sr.styleSources, ctx);
+		}
+		return sr;
+	});
+}
+
+function transformFramePayload(
+	frame: Record<string, unknown>,
+	ctx: TransformCtx
+): Record<string, unknown> {
+	const next = { ...frame };
+	if (next.kind === 'same-origin') {
+		const frameBase =
+			typeof next.url === 'string' && /^https?:/i.test(next.url) ? next.url : ctx.baseUrl;
+		const frameCtx: TransformCtx = { ...ctx, baseUrl: frameBase };
+		return transformSnapshotLike(next, frameCtx);
+	}
+	if (typeof next.src === 'string' && isDangerousValue(next.src)) {
+		next.src = '';
+	}
+	return next;
+}
+
+function transformFrames(frames: unknown, ctx: TransformCtx): unknown[] {
+	if (!Array.isArray(frames)) return [];
+	return frames.map((entry) => {
+		if (!entry || typeof entry !== 'object') return entry;
+		return transformFramePayload(entry as Record<string, unknown>, ctx);
+	});
+}
+
+function transformSnapshotLike(
+	rawPayload: Record<string, unknown>,
+	ctx: TransformCtx
+): Record<string, unknown> {
+	const next: Record<string, unknown> = { ...rawPayload };
+
+	if (Array.isArray(next.stylesheets)) {
+		for (const rawHref of next.stylesheets) {
+			if (typeof rawHref === 'string') {
+				const abs = resolveHttpUrl(rawHref, ctx.baseUrl);
+				if (abs) ctx.missingSheets.add(abs);
+			}
+		}
+		// Never emit raw `<link rel="stylesheet" href="https://...">` into srcdoc.
+		next.stylesheets = [];
+	}
+
+	if (Array.isArray(next.styleSources) && next.styleSources.length > 0) {
+		next.styleSources = transformStyleSources(next.styleSources, ctx);
+		// Inline `<head> <style>` tags are already represented in `styleSources`; omit `inlineStyles`
+		// so `buildSnapshotHtml` does not duplicate them.
+		next.inlineStyles = [];
+	} else if (Array.isArray(next.inlineStyles)) {
+		next.inlineStyles = next.inlineStyles.map((css) => {
+			if (typeof css !== 'string') return '';
+			const rewritten = rewriteCssUrls(css, ctx.baseUrl, ctx.lookupStylesheet);
+			if (css.length <= MAX_INLINE_CSS_ASSET_SCAN_BYTES) {
+				for (const r of rewritten.referencedUrls) ctx.refs.add(r);
+			}
+			return rewritten.css;
+		});
+	}
+
+	if (typeof next.htmlStyle === 'string' && next.htmlStyle) {
+		const rewritten = rewriteCssUrls(next.htmlStyle, ctx.baseUrl, ctx.lookupStylesheet);
+		next.htmlStyle = rewritten.css;
+		for (const r of rewritten.referencedUrls) ctx.refs.add(r);
+	}
+	if (typeof next.bodyStyle === 'string' && next.bodyStyle) {
+		const rewritten = rewriteCssUrls(next.bodyStyle, ctx.baseUrl, ctx.lookupStylesheet);
+		next.bodyStyle = rewritten.css;
+		for (const r of rewritten.referencedUrls) ctx.refs.add(r);
+	}
+
+	next.htmlAttrs = sanitizeShellAttrs(next.htmlAttrs);
+	next.bodyAttrs = sanitizeShellAttrs(next.bodyAttrs);
+
+	if (typeof next.html === 'string') {
+		next.html = rewriteHtmlForMirror(next.html, next.nodeIds, ctx);
+	}
+
+	if (Array.isArray(next.shadowRoots)) {
+		next.shadowRoots = transformShadowRoots(next.shadowRoots, ctx);
+	}
+	if (Array.isArray(next.frames)) {
+		next.frames = transformFrames(next.frames, ctx);
+	}
+	return next;
+}
+
+/**
+ * Sanitizes and rewrites a PhantomStream message (`STREAM.SNAPSHOT`, `STREAM.MUTATIONS`,
+ * `STREAM.SUBTREE_RESPONSE`, `STREAM.SCROLL`, `STREAM.DIALOG`, `STREAM.STATE`) before
+ * forwarding it over WebSocket to the client:
+ * - Drops overlay/media/ready side-channels unused by UniMiB login mirroring
+ * - Defers external stylesheets to CDP `dom_stylesheet` while preserving exact `<head>` order
+ * - Rewrites all external image/SVG/CSS asset URLs into `__mb_asset__:` / `data-mb-*` tokens
+ *   so the sandboxed viewer issues ZERO external network requests
+ * - Routes inline `data:image/*` (including canvas snapshots) safely past `mediaMode: 'off'`
+ * - Never echoes password input values or `on*` handlers / `form action`s
+ */
+export function transformPhantomStreamMessage(
+	psType: string,
+	rawPayload: Record<string, unknown>,
+	options: TransformPhantomStreamOptions
+): TransformPhantomStreamResult {
+	if (DROPPED_STREAM_TYPES.has(psType)) {
+		return { psType, payload: null, referencedUrls: [], missingStylesheetHrefs: [] };
+	}
+
 	const refs = new Set<string>();
 	const missingSheets = new Set<string>();
-	const ctx = {
+	const ctx: TransformCtx = {
 		baseUrl: options.baseUrl,
 		lookupStylesheet: options.lookupStylesheet,
 		passwordNodeIds: options.passwordNodeIds,
-		styleTextNodeIds: options.styleTextNodeIds,
 		refs,
 		missingSheets
 	};
 
-	const eventType = rawEvent.type;
-	const data = rawEvent.data as Record<string, unknown> | undefined;
-
-	if (eventType === RR_EVENT_FULL_SNAPSHOT && data?.node && typeof data.node === 'object') {
-		transformNode(data.node as SerializedNodeLike, ctx);
+	if (psType === PS_STREAM.SNAPSHOT) {
+		const payload = transformSnapshotLike(rawPayload, ctx);
 		return {
-			event: rawEvent,
+			psType,
+			payload,
 			referencedUrls: [...refs],
 			missingStylesheetHrefs: [...missingSheets]
 		};
 	}
 
-	if (eventType === RR_EVENT_INCREMENTAL_SNAPSHOT && data) {
-		const source = data.source;
-
-		// Never stream remote ghost pointer movements or clicks back to the client.
-		if (
-			source === RR_INC_MOUSE_MOVE ||
-			source === RR_INC_MOUSE_INTERACTION ||
-			source === RR_INC_TOUCH_MOVE
-		) {
-			return { event: null, referencedUrls: [], missingStylesheetHrefs: [] };
+	if (psType === PS_STREAM.SUBTREE_RESPONSE) {
+		const next = { ...rawPayload };
+		if (next.status === 'ok') {
+			if (typeof next.html === 'string') {
+				next.html = rewriteHtmlForMirror(next.html, next.nodeIds, ctx);
+			}
+			if (Array.isArray(next.shadowRoots)) {
+				next.shadowRoots = transformShadowRoots(next.shadowRoots, ctx);
+			}
+			if (Array.isArray(next.frames)) {
+				next.frames = transformFrames(next.frames, ctx);
+			}
+			if (Array.isArray(next.styleSources)) {
+				next.styleSources = transformStyleSources(next.styleSources, ctx);
+			}
 		}
-
-		// Never echo password values over the wire.
-		if (source === RR_INC_INPUT) {
-			const id = typeof data.id === 'number' ? data.id : -1;
-			if (ctx.passwordNodeIds.has(id)) {
-				return { event: null, referencedUrls: [], missingStylesheetHrefs: [] };
-			}
-			return { event: rawEvent, referencedUrls: [], missingStylesheetHrefs: [] };
-		}
-
-		if (source === RR_INC_MUTATION) {
-			if (Array.isArray(data.texts)) {
-				for (const textMut of data.texts) {
-					const item = textMut as { id?: number; value?: string | null };
-					if (
-						typeof item?.id === 'number' &&
-						typeof item.value === 'string' &&
-						ctx.styleTextNodeIds.has(item.id)
-					) {
-						const rewritten = rewriteCssUrls(item.value, ctx.baseUrl, ctx.lookupStylesheet);
-						item.value = rewritten.css;
-						for (const r of rewritten.referencedUrls) ctx.refs.add(r);
-					}
-				}
-			}
-			if (Array.isArray(data.adds)) {
-				const filteredAdds: unknown[] = [];
-				for (const add of data.adds) {
-					const item = add as { node?: SerializedNodeLike };
-					if (!item?.node) continue;
-					const transformed = transformNode(item.node, ctx);
-					if (transformed) {
-						item.node = transformed;
-						filteredAdds.push(item);
-					}
-				}
-				data.adds = filteredAdds;
-			}
-			if (Array.isArray(data.attributes)) {
-				for (const attrMut of data.attributes) {
-					const item = attrMut as { id?: number; attributes?: Record<string, unknown> };
-					if (!item?.attributes || typeof item.attributes !== 'object') continue;
-					// Attribute mutations don't carry tagName; sanitize generically + enforce password rules.
-					const id = typeof item.id === 'number' ? item.id : undefined;
-					if (id !== undefined && ctx.passwordNodeIds.has(id)) {
-						delete item.attributes.value;
-					}
-					if (String(item.attributes.type ?? '').toLowerCase() === 'password' && id !== undefined) {
-						ctx.passwordNodeIds.add(id);
-						delete item.attributes.value;
-					}
-					for (const key of Object.keys(item.attributes)) {
-						const lower = key.toLowerCase();
-						const val = item.attributes[key];
-						if (lower.startsWith('on') || lower === 'action' || lower === 'formaction') {
-							delete item.attributes[key];
-							continue;
-						}
-						if (typeof val !== 'string') continue;
-						if (isDangerousValue(val)) {
-							delete item.attributes[key];
-							continue;
-						}
-						if (lower === 'style') {
-							const rewritten = rewriteCssUrls(val, ctx.baseUrl, ctx.lookupStylesheet);
-							item.attributes[key] = rewritten.css;
-							for (const r of rewritten.referencedUrls) ctx.refs.add(r);
-						} else if (lower === 'src' || lower === 'poster') {
-							const abs = resolveHttpUrl(val, ctx.baseUrl);
-							if (abs) {
-								const { clean } = stripUrlFragment(abs);
-								ctx.refs.add(clean);
-								item.attributes['data-mb-src'] = clean;
-								delete item.attributes[key];
-							} else if (!val.trim().toLowerCase().startsWith('data:image/')) {
-								delete item.attributes[key];
-							}
-						} else if (lower === 'srcset') {
-							const parsed = rewriteSrcset(val, ctx.baseUrl);
-							for (const r of parsed.referencedUrls) ctx.refs.add(r);
-							if (parsed.entries.length > 0) {
-								item.attributes['data-mb-srcset'] = JSON.stringify(parsed.entries);
-							}
-							delete item.attributes[key];
-						} else if (lower === 'href' && !val.trim().startsWith('#')) {
-							const abs = resolveHttpUrl(val, ctx.baseUrl);
-							if (abs) item.attributes['data-mb-href'] = abs;
-							item.attributes[key] = '#';
-						}
-					}
-				}
-			}
-			return {
-				event: rawEvent,
-				referencedUrls: [...refs],
-				missingStylesheetHrefs: [...missingSheets]
-			};
-		}
-
-		if (source === RR_INC_STYLE_SHEET_RULE && Array.isArray(data.adds)) {
-			for (const add of data.adds) {
-				const item = add as { rule?: string };
-				if (typeof item?.rule === 'string') {
-					const rewritten = rewriteCssUrls(item.rule, ctx.baseUrl, ctx.lookupStylesheet);
-					item.rule = rewritten.css;
-					for (const r of rewritten.referencedUrls) ctx.refs.add(r);
-				}
-			}
-			return {
-				event: rawEvent,
-				referencedUrls: [...refs],
-				missingStylesheetHrefs: [...missingSheets]
-			};
-		}
-
-		if (source === RR_INC_STYLE_DECLARATION && data.set && typeof data.set === 'object') {
-			const setObj = data.set as { value?: string };
-			if (typeof setObj.value === 'string') {
-				const rewritten = rewriteCssUrls(setObj.value, ctx.baseUrl, ctx.lookupStylesheet);
-				setObj.value = rewritten.css;
-				for (const r of rewritten.referencedUrls) ctx.refs.add(r);
-			}
-			return {
-				event: rawEvent,
-				referencedUrls: [...refs],
-				missingStylesheetHrefs: [...missingSheets]
-			};
-		}
-
-		if (source === RR_INC_ADOPTED_STYLE_SHEET && Array.isArray(data.styles)) {
-			for (const style of data.styles) {
-				const s = style as { rules?: Array<{ rule?: string }> };
-				if (!Array.isArray(s?.rules)) continue;
-				for (const r of s.rules) {
-					if (typeof r?.rule === 'string') {
-						const rewritten = rewriteCssUrls(r.rule, ctx.baseUrl, ctx.lookupStylesheet);
-						r.rule = rewritten.css;
-						for (const u of rewritten.referencedUrls) ctx.refs.add(u);
-					}
-				}
-			}
-			return {
-				event: rawEvent,
-				referencedUrls: [...refs],
-				missingStylesheetHrefs: [...missingSheets]
-			};
-		}
+		return {
+			psType,
+			payload: next,
+			referencedUrls: [...refs],
+			missingStylesheetHrefs: [...missingSheets]
+		};
 	}
 
-	return { event: rawEvent, referencedUrls: [], missingStylesheetHrefs: [] };
+	if (psType === PS_STREAM.MUTATIONS && Array.isArray(rawPayload.mutations)) {
+		const nextOps: Array<Record<string, unknown>> = [];
+
+		for (const item of rawPayload.mutations) {
+			if (!item || typeof item !== 'object') continue;
+			const op = { ...(item as Record<string, unknown>) };
+
+			switch (op.op) {
+				case PS_DIFF_OP.ADD: {
+					if (typeof op.html === 'string') {
+						op.html = rewriteHtmlForMirror(op.html, op.nodeIds, ctx);
+					}
+					if (Array.isArray(op.shadowRoots)) {
+						op.shadowRoots = transformShadowRoots(op.shadowRoots, ctx);
+					}
+					if (Array.isArray(op.frames)) {
+						op.frames = transformFrames(op.frames, ctx);
+					}
+					nextOps.push(op);
+					break;
+				}
+
+				case PS_DIFF_OP.SHADOW_ROOT: {
+					if (typeof op.html === 'string') {
+						op.html = rewriteHtmlForMirror(op.html, op.nodeIds, ctx);
+					}
+					if (Array.isArray(op.styleSources)) {
+						op.styleSources = transformStyleSources(op.styleSources, ctx);
+					}
+					nextOps.push(op);
+					break;
+				}
+
+				case PS_DIFF_OP.FRAME: {
+					if (op.frame && typeof op.frame === 'object') {
+						op.frame = transformFramePayload(op.frame as Record<string, unknown>, ctx);
+					}
+					nextOps.push(op);
+					break;
+				}
+
+				case PS_DIFF_OP.STYLE_SOURCE: {
+					if (op.action !== 'remove' && op.source && typeof op.source === 'object') {
+						const rawSource = op.source as Record<string, unknown>;
+						// External `<link>` stylesheets are owned by CDP `dom_stylesheet`; never let
+						// PhantomStream's `queueStyleScopeReplacement` overwrite them with empty `<style>` tags.
+						if (
+							rawSource.ownerKind === 'link' ||
+							rawSource.ownerKind === 'fallback' ||
+							(typeof rawSource.href === 'string' && rawSource.href.length > 0)
+						) {
+							break;
+						}
+						const [transformed] = transformStyleSources([op.source], ctx);
+						if (transformed) op.source = transformed;
+					}
+					nextOps.push(op);
+					break;
+				}
+
+				case PS_DIFF_OP.VALUE: {
+					const nid = op.nid != null ? String(op.nid) : '';
+					if (nid && ctx.passwordNodeIds.has(nid)) {
+						// Never echo password values (or mask asterisks) back into the user's password input.
+						break;
+					}
+					nextOps.push(op);
+					break;
+				}
+
+				case PS_DIFF_OP.ATTR: {
+					const nid = op.nid != null ? String(op.nid) : '';
+					const attrLower = typeof op.attr === 'string' ? op.attr.toLowerCase() : '';
+					if (
+						!attrLower ||
+						attrLower.startsWith('on') ||
+						attrLower === 'autofocus' ||
+						attrLower === 'action' ||
+						attrLower === 'formaction' ||
+						attrLower === 'formtarget' ||
+						attrLower === 'srcdoc' ||
+						attrLower === 'target' ||
+						attrLower === 'ping'
+					) {
+						break;
+					}
+
+					if (
+						attrLower === 'type' &&
+						typeof op.val === 'string' &&
+						op.val.toLowerCase() === 'password'
+					) {
+						if (nid) ctx.passwordNodeIds.add(nid);
+					}
+					if (attrLower === 'value' && nid && ctx.passwordNodeIds.has(nid)) {
+						break;
+					}
+
+					if (op.val === null) {
+						nextOps.push(op);
+						break;
+					}
+					if (typeof op.val !== 'string') {
+						nextOps.push(op);
+						break;
+					}
+					if (isDangerousValue(op.val)) {
+						break;
+					}
+
+					if (attrLower === 'style') {
+						const rewritten = rewriteCssUrls(op.val, ctx.baseUrl, ctx.lookupStylesheet);
+						op.val = rewritten.css;
+						for (const r of rewritten.referencedUrls) ctx.refs.add(r);
+						nextOps.push(op);
+					} else if (attrLower === 'src' || attrLower === 'poster') {
+						const abs = resolveHttpUrl(op.val, ctx.baseUrl);
+						if (abs) {
+							const { clean } = stripUrlFragment(abs);
+							ctx.refs.add(clean);
+							nextOps.push({ ...op, attr: 'data-mb-img', val: clean });
+						} else if (op.val.trim().toLowerCase().startsWith('data:image/')) {
+							nextOps.push({ ...op, attr: 'data-mb-inline-img', val: op.val.trim() });
+						} else {
+							nextOps.push({ ...op, val: null });
+						}
+					} else if (attrLower === 'srcset') {
+						const parsed = rewriteSrcset(op.val, ctx.baseUrl);
+						for (const r of parsed.referencedUrls) ctx.refs.add(r);
+						if (parsed.entries.length > 0) {
+							nextOps.push({ ...op, attr: 'data-mb-imgset', val: JSON.stringify(parsed.entries) });
+						} else {
+							nextOps.push({ ...op, val: null });
+						}
+					} else if (attrLower === 'href' && !op.val.trim().startsWith('#')) {
+						const abs = resolveHttpUrl(op.val, ctx.baseUrl);
+						if (abs) nextOps.push({ ...op, attr: 'data-mb-href', val: abs });
+						nextOps.push({ ...op, attr: 'href', val: '#' });
+					} else if (attrLower === 'xlink:href' && !op.val.trim().startsWith('#')) {
+						const abs = resolveHttpUrl(op.val, ctx.baseUrl);
+						if (abs) {
+							const { clean, fragment } = stripUrlFragment(abs);
+							ctx.refs.add(clean);
+							nextOps.push({ ...op, attr: 'data-mb-svg-url', val: `${clean}${fragment}` });
+						}
+					} else {
+						nextOps.push(op);
+					}
+					break;
+				}
+
+				default:
+					nextOps.push(op);
+					break;
+			}
+		}
+
+		if (nextOps.length === 0) {
+			return { psType, payload: null, referencedUrls: [], missingStylesheetHrefs: [] };
+		}
+
+		return {
+			psType,
+			payload: { ...rawPayload, mutations: nextOps },
+			referencedUrls: [...refs],
+			missingStylesheetHrefs: [...missingSheets]
+		};
+	}
+
+	return {
+		psType,
+		payload: rawPayload,
+		referencedUrls: [...refs],
+		missingStylesheetHrefs: [...missingSheets]
+	};
 }

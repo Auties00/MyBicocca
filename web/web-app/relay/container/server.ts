@@ -359,7 +359,7 @@ export interface ContainerServerOptions {
  * Starts the HTTP + WebSocket remote-browser container server (port 8080 by default).
  * - `GET /health` reports container readiness for Cloudflare Durable Object `getTcpPort(8080)`.
  * - `WS /session?w=...&h=...&dpr=...&mode=...` launches an isolated `BrowserContext` inside local
- *   headless Chromium and runs `MoodleRemoteSession` (Pure Option 2 `rrweb` DOM mirroring).
+ *   headless Chromium and runs `MoodleRemoteSession` (PhantomStream DOM mirroring).
  */
 export function createContainerServer(options: ContainerServerOptions = {}): {
 	server: Server;

@@ -16,8 +16,8 @@ vite.config.ts.timestamp-*
 src/lib/paraglide
 project.inlang/cache/
 
-# Generated rrweb browser bundle
-relay/src/browser/rrwebRecordBundle.ts
+# Generated PhantomStream capture bundle
+relay/src/browser/phantomStreamCaptureBundle.ts
 
 # Tests
 test-results/

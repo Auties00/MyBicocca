@@ -10,7 +10,7 @@ bun.lockb
 
 # Generated code
 /data-api/
-/relay/src/browser/rrwebRecordBundle.ts
+/relay/src/browser/phantomStreamCaptureBundle.ts
 
 # Written by the inlang tooling
 /project.inlang/.lix/

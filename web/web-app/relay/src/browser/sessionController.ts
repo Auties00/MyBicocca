@@ -1,11 +1,13 @@
 import { CdpMux } from './cdp.ts';
 import {
-	RR_EVENT_FULL_SNAPSHOT,
+	PS_CONTROL,
+	PS_STREAM,
 	rewriteCssUrls,
-	sanitizeAndRewriteRrwebEvent,
-	stripUrlFragment
+	stripUrlFragment,
+	transformPhantomStreamMessage
 } from './domMirrorTransform.ts';
 import { verifyAndParseLaunchToken } from './md5.ts';
+import { PHANTOM_STREAM_CAPTURE_SCRIPT } from './phantomStreamCaptureBundle.ts';
 import {
 	BLOCKED_ASSET_PATTERNS,
 	UNIMIB_LOGIN_HOSTS,
@@ -18,7 +20,6 @@ import {
 	type ServerBrowserMessage,
 	type ViewportSpec
 } from './protocol.ts';
-import { RRWEB_RECORD_SCRIPT } from './rrwebRecordBundle.ts';
 
 const MOODLE_SITE_URL = 'https://elearning.unimib.it';
 const CUSTOM_SCHEME = 'mybicocca';
@@ -77,52 +78,33 @@ const PAGE_BOOTSTRAP_SCRIPT = `(() => {
 })();`;
 
 /**
- * Builds the isolated-world DOM mirror agent powered by `@rrweb/record`:
- * - Wraps `RRWEB_RECORD_SCRIPT` with `define/exports/module` shadowed so Moodle's RequireJS
- *   or third-party AMD loaders can never hijack the UMD export.
- * - Streams sanitized DOM snapshots & incremental mutations via CDP `Runtime.addBinding` (`__mbEmit`).
+ * Builds the isolated-world DOM mirror agent powered by PhantomStream (`createCapture` in
+ * `styleMode: 'cssom'`):
+ * - Shadows `HTMLLinkElement.prototype.sheet` inside the isolated world ONLY so external
+ *   `<link rel="stylesheet">` bundles (e.g. Moodle's 1.87 MB `styles.php`) emit lightweight
+ *   ordered placeholders while CDP `CSS.styleSheetAdded` streams raw CSS out-of-band without
+ *   blowing PhantomStream's snapshot wire budget; inline `<style>` & `adoptedStyleSheets` still
+ *   use full live CSSOM capture.
+ * - Streams PhantomStream snapshots & incremental diffs via CDP `Runtime.addBinding` (`__mbPsEmit`).
  * - Periodically snapshots dynamic `<canvas>` elements (e.g. SPID/CIE QR codes) via `__mbCanvas`.
- * - Exposes `globalThis.__mbBridge` inside the isolated world so the DO can resolve rrweb node IDs
- *   to viewport coordinates for trusted CDP `Input.*` dispatch.
+ * - Exposes `globalThis.__mbBridge` inside the isolated world so the session controller resolves
+ *   PhantomStream `nid`s to viewport coordinates for trusted CDP `Input.*` dispatch.
  */
 function buildMirrorAgentScript(): string {
 	return `(() => {
 	if (globalThis.__mbMirrorInstalled) return;
 	globalThis.__mbMirrorInstalled = true;
 	if (!/^https?:$/i.test(location.protocol)) return;
+	if (window.top !== window) return;
 
-	let isTop = true;
-	let isCrossOriginChild = false;
+	// Isolated-world only: defer external <link> CSS text strictly to CDP CSS.getStyleSheetText
+	// so large same-origin stylesheets never bloat PhantomStream's 800 KB snapshot budget.
 	try {
-		isTop = window === window.top;
-		if (!isTop) {
-			void window.top.document;
-		}
-	} catch {
-		isTop = false;
-		isCrossOriginChild = true;
-	}
-	// Top-level rrweb already mirrors same-origin iframes automatically.
-	if (!isTop && !isCrossOriginChild) return;
-
-	const exports = undefined;
-	const module = undefined;
-	const define = undefined;
-	const holder = {};
-	(function() {
-		${RRWEB_RECORD_SCRIPT}
-	}).call(holder);
-
-	const rr = holder.rrwebRecord;
-	if (!rr || typeof rr.record !== 'function') return;
-
-	const emitEvent = (ev) => {
-		try {
-			if (typeof globalThis.__mbEmit === 'function') {
-				globalThis.__mbEmit(JSON.stringify(ev));
-			}
-		} catch {}
-	};
+		Object.defineProperty(HTMLLinkElement.prototype, 'sheet', {
+			configurable: true,
+			get() { return null; }
+		});
+	} catch {}
 
 	const emitCanvas = (payload) => {
 		try {
@@ -132,30 +114,62 @@ function buildMirrorAgentScript(): string {
 		} catch {}
 	};
 
-	const startRecord = () => {
-		rr.record({
-			emit: isTop ? emitEvent : undefined,
-			inlineStylesheet: false,
-			inlineImages: false,
-			collectFonts: false,
-			recordCanvas: false,
-			recordCrossOriginIframes: true,
-			maskInputOptions: { password: true },
-			maskInputFn: (text, el) => (el && el.type === 'password' ? '' : text),
-			sampling: {
-				mousemove: false,
-				mouseInteraction: false,
-				scroll: 150,
-				media: 800,
-				input: 'last'
-			},
-			recordAfter: 'DOMContentLoaded'
-		});
+	window.__phantomStreamBridge = function(msg) {
+		try {
+			if (typeof globalThis.__mbPsEmit === 'function') {
+				globalThis.__mbPsEmit(JSON.stringify(msg));
+			}
+		} catch {}
 	};
 
-	startRecord();
+	const nidCache = new Map();
 
-	if (!isTop) return;
+	const getTrackedNid = (el) => {
+		try {
+			return typeof window.__phantomStreamGetNodeId === 'function'
+				? window.__phantomStreamGetNodeId(el)
+				: null;
+		} catch {
+			return null;
+		}
+	};
+
+	const indexRoot = (root) => {
+		if (!root || typeof root.querySelectorAll !== 'function') return;
+		const els = root.querySelectorAll('*');
+		for (let i = 0; i < els.length; i++) {
+			const el = els[i];
+			const nid = getTrackedNid(el);
+			if (nid) nidCache.set(nid, el);
+			if (el.shadowRoot && el.shadowRoot.mode === 'open') {
+				indexRoot(el.shadowRoot);
+			}
+		}
+	};
+
+	const rebuildNidCache = () => {
+		nidCache.clear();
+		if (document.body) indexRoot(document.body);
+		try {
+			const frames = window.__phantomStreamCapture?.getObservedFrameDocuments?.();
+			if (Array.isArray(frames)) {
+				for (const f of frames) {
+					if (f?.document?.body) indexRoot(f.document.body);
+				}
+			}
+		} catch {}
+	};
+
+	const getElement = (nodeId) => {
+		const key = String(nodeId ?? '');
+		if (!key) return null;
+		const cached = nidCache.get(key);
+		if (cached && cached.isConnected && getTrackedNid(cached) === key) {
+			return cached;
+		}
+		rebuildNidCache();
+		return nidCache.get(key) || null;
+	};
 
 	const canvasCache = new Map();
 	const scanCanvases = () => {
@@ -166,8 +180,8 @@ function buildMirrorAgentScript(): string {
 			if (!canvas.width || !canvas.height) continue;
 			const rect = canvas.getBoundingClientRect();
 			if (rect.width < 4 || rect.height < 4) continue;
-			const nodeId = rr.record.mirror.getId(canvas);
-			if (typeof nodeId !== 'number' || nodeId <= 0) continue;
+			const nodeId = getTrackedNid(canvas);
+			if (!nodeId) continue;
 			seen.add(nodeId);
 			try {
 				const dataUrl = canvas.toDataURL('image/png');
@@ -185,15 +199,22 @@ function buildMirrorAgentScript(): string {
 		}
 	};
 
+	let captureBooted = false;
+	const bootCapture = () => {
+		if (captureBooted) return;
+		captureBooted = true;
+		${PHANTOM_STREAM_CAPTURE_SCRIPT}
+		setTimeout(scanCanvases, 150);
+	};
+
+	if (document.readyState === 'loading') {
+		document.addEventListener('DOMContentLoaded', bootCapture, { once: true });
+	} else {
+		bootCapture();
+	}
+
 	window.addEventListener('load', () => setTimeout(scanCanvases, 150));
 	setInterval(scanCanvases, 700);
-
-	const getElement = (nodeId) => {
-		const node = rr.record.mirror.getNode(nodeId);
-		if (!node) return null;
-		if (node.nodeType === 1) return node;
-		return node.parentElement || null;
-	};
 
 	const setNativeValue = (el, val) => {
 		const proto = el.tagName === 'TEXTAREA'
@@ -214,9 +235,19 @@ function buildMirrorAgentScript(): string {
 	const pointInElement = (el, rx, ry) => {
 		const r = el.getBoundingClientRect();
 		if (r.width <= 0 || r.height <= 0) return null;
-		const x = Math.max(1, Math.min(window.innerWidth - 1, r.left + r.width * rx));
-		const y = Math.max(1, Math.min(window.innerHeight - 1, r.top + r.height * ry));
-		const hit = document.elementFromPoint(x, y);
+		const ownerDoc = el.ownerDocument || document;
+		let offsetX = 0;
+		let offsetY = 0;
+		if (ownerDoc !== document && ownerDoc.defaultView && ownerDoc.defaultView.frameElement) {
+			const fr = ownerDoc.defaultView.frameElement.getBoundingClientRect();
+			offsetX = fr.left;
+			offsetY = fr.top;
+		}
+		const localX = r.left + r.width * rx;
+		const localY = r.top + r.height * ry;
+		const x = Math.max(1, Math.min(window.innerWidth - 1, offsetX + localX));
+		const y = Math.max(1, Math.min(window.innerHeight - 1, offsetY + localY));
+		const hit = ownerDoc.elementFromPoint(localX, localY);
 		const hitMatches = !hit || hit === el || el.contains(hit) || hit.contains(el);
 		return { x: Math.round(x), y: Math.round(y), width: r.width, height: r.height, hitMatches };
 	};
@@ -297,7 +328,7 @@ function buildMirrorAgentScript(): string {
 				: typeof el.value === 'string' && el.value.length > 0;
 			if (hadValue) {
 				try {
-					document.execCommand('selectAll', false);
+					(el.ownerDocument || document).execCommand('selectAll', false);
 				} catch {}
 			}
 			return { ok: true, useDirectSetter: false, hadValue };
@@ -333,7 +364,8 @@ function buildMirrorAgentScript(): string {
 			let pt = pointInElement(target, 0.5, 0.5);
 			if (!pt || !pt.hitMatches) {
 				const id = el.getAttribute('id');
-				const label = (id ? document.querySelector('label[for="' + CSS.escape(id) + '"]') : null) || el.closest('label');
+				const ownerDoc = el.ownerDocument || document;
+				const label = (id ? ownerDoc.querySelector('label[for="' + CSS.escape(id) + '"]') : null) || el.closest('label');
 				if (label) {
 					target = label;
 					try { target.scrollIntoView({ block: 'nearest', behavior: 'instant' }); } catch {}
@@ -398,7 +430,7 @@ function buildMirrorAgentScript(): string {
 		},
 
 		scrollNode(nodeId, top, left) {
-			if (nodeId === 0) {
+			if (String(nodeId) === '0') {
 				window.scrollTo(left, top);
 				return true;
 			}
@@ -444,9 +476,32 @@ function buildMirrorAgentScript(): string {
 
 		forceSnapshot() {
 			try {
-				rr.record.takeFullSnapshot(true);
+				if (!captureBooted) {
+					bootCapture();
+				} else if (typeof window.__phantomStreamStart === 'function') {
+					nidCache.clear();
+					window.__phantomStreamStart();
+				}
 				setTimeout(scanCanvases, 100);
 			} catch {}
+		},
+
+		handleControl(psType, payload) {
+			try {
+				if (psType === ${JSON.stringify(PS_CONTROL.START)}) {
+					nidCache.clear();
+					if (!captureBooted) bootCapture();
+					else if (typeof window.__phantomStreamStart === 'function') window.__phantomStreamStart();
+					return true;
+				}
+				if (typeof window.__phantomStreamHandleControl === 'function') {
+					window.__phantomStreamHandleControl(psType, payload || {});
+					return true;
+				}
+				return false;
+			} catch {
+				return false;
+			}
 		}
 	};
 })();`;
@@ -468,9 +523,10 @@ interface TrackedStylesheet {
 
 /**
  * Drives one isolated user's Moodle SSO session inside a dedicated incognito `BrowserContext`
- * over a shared Chromium `CdpMux`. Streams sanitized DOM snapshots & incremental mutations
- * (powered by `@rrweb/record`), CDP-extracted CSS stylesheets, and binary image/font blobs to
- * the client, while relaying whitelisted DOM interactions back via trusted CDP `Input.*`.
+ * over a shared Chromium `CdpMux`. Streams sanitized DOM snapshots & incremental diffs
+ * (powered by PhantomStream `createCapture`), CDP-extracted CSS stylesheets, and binary
+ * image/font assets to the client, while relaying whitelisted DOM interactions back via
+ * trusted CDP `Input.*`.
  */
 export class MoodleRemoteSession {
 	readonly #cdp: CdpMux;
@@ -496,18 +552,17 @@ export class MoodleRemoteSession {
 	#readyFallbackTimer: ReturnType<typeof setTimeout> | undefined;
 	#unsubCdpClose: (() => void) | undefined;
 
-	// Per-session asset streaming state (DO never retains binary buffers after send).
+	// Per-session asset streaming state (server never retains binary buffers after send).
 	readonly #pendingRequests = new Map<string, PendingAssetRequest>();
 	readonly #sentAssetUrls = new Set<string>();
 	readonly #fetchingAssetUrls = new Set<string>();
 	#totalAssetBytes = 0;
 
-	// Per-document stylesheet & node-sanitization state.
+	// Per-document stylesheet & password-node sanitization state.
 	readonly #sheetsById = new Map<string, TrackedStylesheet>();
 	readonly #sheetsByHref = new Map<string, string>();
 	readonly #urlRedirectAliases = new Map<string, Set<string>>();
-	readonly #passwordNodeIds = new Set<number>();
-	readonly #styleTextNodeIds = new Set<number>();
+	readonly #passwordNodeIds = new Set<string>();
 
 	// Attached cross-origin iframe (OOPIF) child session IDs.
 	readonly #childSessionIds = new Set<string>();
@@ -591,7 +646,7 @@ export class MoodleRemoteSession {
 				this.#tab('Network.setBlockedURLs', { urls: [...BLOCKED_ASSET_PATTERNS] }),
 				this.#tab('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_BOOTSTRAP_SCRIPT }),
 				this.#tab('Runtime.addBinding', {
-					name: '__mbEmit',
+					name: '__mbPsEmit',
 					executionContextName: MIRROR_WORLD_NAME
 				}),
 				this.#tab('Runtime.addBinding', {
@@ -617,7 +672,7 @@ export class MoodleRemoteSession {
 			);
 			this.#topFrameId = frameTree.frameTree?.frame?.id;
 
-			this.#wireCdpEvents(mirrorScript);
+			this.#wireCdpEvents();
 
 			this.#sendJson({ type: 'status', phase: 'navigating' });
 
@@ -671,7 +726,7 @@ export class MoodleRemoteSession {
 		this.#onClosed();
 	}
 
-	#wireCdpEvents(mirrorScript: string): void {
+	#wireCdpEvents(): void {
 		const sid = this.#sessionId!;
 
 		// 1. Intercept HTTP 302/303 Location: mybicocca://token=... on launch.php
@@ -725,13 +780,13 @@ export class MoodleRemoteSession {
 			this.#mirrorContextId = undefined;
 		});
 
-		// 5. Receive rrweb snapshots/mutations and live <canvas> QR snapshots via Runtime.bindingCalled
+		// 5. Receive PhantomStream snapshots/mutations and live <canvas> QR snapshots via Runtime.bindingCalled
 		this.#cdp.onEvent(sid, 'Runtime.bindingCalled', (ev) => {
 			const name = ev.name;
 			const payload = ev.payload;
 			if (typeof payload !== 'string') return;
-			if (name === '__mbEmit') {
-				this.#handleRrwebPayload(payload);
+			if (name === '__mbPsEmit') {
+				this.#handlePhantomStreamPayload(payload);
 			} else if (name === '__mbCanvas') {
 				this.#handleCanvasPayload(payload);
 			}
@@ -750,13 +805,13 @@ export class MoodleRemoteSession {
 		// 7. CDP Network capture for images & fonts (including cookie-gated QR codes & 301 redirects)
 		this.#wireAssetNetworkListeners(sid);
 
-		// 8. Auto-attach cross-origin iframes (OOPIFs) so rrweb & asset capture cover them too
+		// 8. Auto-attach cross-origin iframes (OOPIFs) so asset & CSS capture cover them too
 		this.#cdp.onEvent(sid, 'Target.attachedToTarget', (ev) => {
 			const childSid = typeof ev.sessionId === 'string' ? ev.sessionId : '';
 			const info = ev.targetInfo as { type?: string } | undefined;
 			if (!childSid || info?.type !== 'iframe') return;
 			this.#childSessionIds.add(childSid);
-			void this.#setupChildIframeSession(childSid, mirrorScript);
+			void this.#setupChildIframeSession(childSid);
 		});
 
 		this.#cdp.onEvent(sid, 'Target.detachedFromTarget', (ev) => {
@@ -767,20 +822,14 @@ export class MoodleRemoteSession {
 		});
 	}
 
-	async #setupChildIframeSession(childSid: string, mirrorScript: string): Promise<void> {
+	async #setupChildIframeSession(childSid: string): Promise<void> {
 		try {
 			await Promise.all([
 				this.#cdp.send('Page.enable', {}, childSid),
 				this.#cdp.send('Network.enable', {}, childSid),
-				this.#cdp.send('Runtime.enable', {}, childSid),
 				this.#cdp.send('DOM.enable', {}, childSid),
 				this.#cdp.send('CSS.enable', {}, childSid),
-				this.#cdp.send('Network.setBlockedURLs', { urls: [...BLOCKED_ASSET_PATTERNS] }, childSid),
-				this.#cdp.send(
-					'Page.addScriptToEvaluateOnNewDocument',
-					{ source: mirrorScript, worldName: MIRROR_WORLD_NAME },
-					childSid
-				)
+				this.#cdp.send('Network.setBlockedURLs', { urls: [...BLOCKED_ASSET_PATTERNS] }, childSid)
 			]);
 			this.#wireAssetNetworkListeners(childSid);
 			this.#cdp.onEvent(childSid, 'CSS.styleSheetAdded', (ev) => {
@@ -980,7 +1029,7 @@ export class MoodleRemoteSession {
 			| undefined;
 		if (!header || header.origin !== 'regular' || !header.styleSheetId) return;
 		const href = typeof header.sourceURL === 'string' ? header.sourceURL : '';
-		// Only fetch external stylesheets (or dynamic non-inline sheets); inline <style> is already in rrweb.
+		// Only fetch external stylesheets (or dynamic non-inline sheets); inline <style> travels in PhantomStream CSSOM.
 		if (header.isInline && !href) return;
 
 		try {
@@ -1004,9 +1053,8 @@ export class MoodleRemoteSession {
 				this.#sheetsByHref.get(u)
 			);
 
-			// Push stylesheet to client so cross-origin <link> sheets apply immediately even if rrweb skipped them.
-			// Note: we intentionally rely on passive `Network.loadingFinished` to stream only the CSS fonts
-			// and background images Chromium actually uses, rather than fetching every unused rule in huge bundles.
+			// Push stylesheet to client so external <link> sheets mount into PhantomStream's ordered
+			// `<style data-ps-style-source-id>` slots with zero external client fetches.
 			const aliasSet = href
 				? this.#urlRedirectAliases.get(stripUrlFragment(href).clean)
 				: undefined;
@@ -1028,14 +1076,15 @@ export class MoodleRemoteSession {
 	async #handleStyleSheetChanged(styleSheetId: string): Promise<void> {
 		if (this.#closed) return;
 		const tracked = this.#sheetsById.get(styleSheetId);
+		if (!tracked) return;
 		try {
 			const textRes = await this.#tab<{ text?: string }>('CSS.getStyleSheetText', {
 				styleSheetId
 			});
 			const rawCss = typeof textRes.text === 'string' ? textRes.text : '';
-			const href = tracked?.href ?? this.#currentUrl;
-			if (tracked) tracked.rawCss = rawCss;
-			if (tracked?.href) this.#sheetsByHref.set(tracked.href, rawCss);
+			const href = tracked.href || this.#currentUrl;
+			tracked.rawCss = rawCss;
+			if (tracked.href) this.#sheetsByHref.set(tracked.href, rawCss);
 
 			const rewritten = rewriteCssUrls(rawCss, href, (u) => this.#sheetsByHref.get(u));
 
@@ -1045,38 +1094,43 @@ export class MoodleRemoteSession {
 				sheetId: styleSheetId,
 				href,
 				css: rewritten.css,
-				disabled: tracked?.disabled ?? false
+				disabled: tracked.disabled ?? false
 			});
 		} catch {
 			// Ignore disposed stylesheets.
 		}
 	}
 
-	#handleRrwebPayload(rawPayload: string): void {
+	#handlePhantomStreamPayload(rawPayload: string): void {
 		if (this.#closed) return;
-		let parsed: Record<string, unknown>;
+		let parsed: { type?: unknown; payload?: unknown };
 		try {
-			parsed = JSON.parse(rawPayload) as Record<string, unknown>;
+			parsed = JSON.parse(rawPayload) as { type?: unknown; payload?: unknown };
 		} catch {
 			return;
 		}
-		if (parsed.type === RR_EVENT_FULL_SNAPSHOT) {
+		const psType = typeof parsed.type === 'string' ? parsed.type : '';
+		const payload =
+			parsed.payload && typeof parsed.payload === 'object'
+				? (parsed.payload as Record<string, unknown>)
+				: null;
+		if (!psType || !payload) return;
+
+		if (psType === PS_STREAM.SNAPSHOT) {
 			this.#passwordNodeIds.clear();
-			this.#styleTextNodeIds.clear();
 		}
 
-		const transformed = sanitizeAndRewriteRrwebEvent(parsed, {
+		const transformed = transformPhantomStreamMessage(psType, payload, {
 			baseUrl: this.#currentUrl,
 			lookupStylesheet: (href) => this.#sheetsByHref.get(href),
-			passwordNodeIds: this.#passwordNodeIds,
-			styleTextNodeIds: this.#styleTextNodeIds
+			passwordNodeIds: this.#passwordNodeIds
 		});
-		if (!transformed.event) return;
+		if (!transformed.payload) return;
 
 		this.#ensureAssetsSent(transformed.referencedUrls);
 
 		if (
-			parsed.type === RR_EVENT_FULL_SNAPSHOT &&
+			psType === PS_STREAM.SNAPSHOT &&
 			!this.#readySent &&
 			!this.#currentUrl.startsWith(LAUNCH_URL_PREFIX)
 		) {
@@ -1086,9 +1140,10 @@ export class MoodleRemoteSession {
 		}
 
 		this.#sendJson({
-			type: 'rrweb_event',
+			type: 'ps_message',
 			docSeq: this.#docSeq,
-			event: transformed.event
+			psType: transformed.psType,
+			payload: transformed.payload
 		});
 	}
 
@@ -1096,9 +1151,9 @@ export class MoodleRemoteSession {
 		if (this.#closed) return;
 		try {
 			const parsed = JSON.parse(rawPayload) as { nodeId?: unknown; dataUrl?: unknown };
+			const nodeId = typeof parsed.nodeId === 'string' ? parsed.nodeId : '';
 			if (
-				typeof parsed.nodeId === 'number' &&
-				parsed.nodeId > 0 &&
+				nodeId &&
 				typeof parsed.dataUrl === 'string' &&
 				parsed.dataUrl.startsWith('data:image/png;base64,') &&
 				parsed.dataUrl.length <= MAX_CANVAS_DATA_URL_LEN
@@ -1106,7 +1161,7 @@ export class MoodleRemoteSession {
 				this.#sendJson({
 					type: 'dom_canvas',
 					docSeq: this.#docSeq,
-					nodeId: parsed.nodeId,
+					nodeId,
 					dataUrl: parsed.dataUrl
 				});
 			}
@@ -1144,7 +1199,6 @@ export class MoodleRemoteSession {
 			this.#sheetsById.clear();
 			this.#sheetsByHref.clear();
 			this.#passwordNodeIds.clear();
-			this.#styleTextNodeIds.clear();
 
 			let canGoBack = false;
 			try {
@@ -1264,29 +1318,31 @@ export class MoodleRemoteSession {
 		switch (msg.type) {
 			case 'dom_click': {
 				if (msg.docSeq !== this.#docSeq) return;
+				const nidArg = JSON.stringify(msg.nodeId);
 				const res = await this.#evalInMirror<{
 					ok?: boolean;
 					visible?: boolean;
 					hitMatches?: boolean;
 					x?: number;
 					y?: number;
-				}>(`globalThis.__mbBridge?.resolveRect(${msg.nodeId}, ${msg.rx}, ${msg.ry})`);
+				}>(`globalThis.__mbBridge?.resolveRect(${nidArg}, ${msg.rx}, ${msg.ry})`);
 				if (!res?.ok) return;
 				if (res.visible && typeof res.x === 'number' && typeof res.y === 'number') {
 					await this.#dispatchTrustedClick(res.x, res.y, msg.button ?? 'left', msg.clickCount ?? 1);
 				} else {
-					await this.#evalInMirror(`globalThis.__mbBridge?.clickFallback(${msg.nodeId})`);
+					await this.#evalInMirror(`globalThis.__mbBridge?.clickFallback(${nidArg})`);
 				}
 				return;
 			}
 
 			case 'dom_input': {
 				if (msg.docSeq !== this.#docSeq) return;
+				const nidArg = JSON.stringify(msg.nodeId);
 				const prep = await this.#evalInMirror<{
 					ok?: boolean;
 					useDirectSetter?: boolean;
 					hadValue?: boolean;
-				}>(`globalThis.__mbBridge?.prepareInput(${msg.nodeId})`);
+				}>(`globalThis.__mbBridge?.prepareInput(${nidArg})`);
 				if (!prep?.ok) return;
 				if (prep.useDirectSetter) {
 					await this.#callMirrorBridge('applyDirectValue', [msg.nodeId, msg.value]);
@@ -1294,7 +1350,7 @@ export class MoodleRemoteSession {
 				}
 				if (prep.hadValue) {
 					await this.#dispatchKey('Backspace', 'Backspace', 8, 0);
-					await this.#evalInMirror(`globalThis.__mbBridge?.clearIfNotEmpty(${msg.nodeId})`);
+					await this.#evalInMirror(`globalThis.__mbBridge?.clearIfNotEmpty(${nidArg})`);
 				}
 				if (msg.value.length > 0) {
 					await this.#tab('Input.insertText', { text: msg.value }).catch(() => {});
@@ -1304,39 +1360,39 @@ export class MoodleRemoteSession {
 
 			case 'dom_check': {
 				if (msg.docSeq !== this.#docSeq) return;
+				const nidArg = JSON.stringify(msg.nodeId);
 				const prep = await this.#evalInMirror<{
 					ok?: boolean;
 					alreadyMatches?: boolean;
 					visible?: boolean;
 					x?: number;
 					y?: number;
-				}>(`globalThis.__mbBridge?.prepareCheck(${msg.nodeId}, ${msg.checked})`);
+				}>(`globalThis.__mbBridge?.prepareCheck(${nidArg}, ${msg.checked})`);
 				if (!prep?.ok || prep.alreadyMatches) return;
 				if (prep.visible && typeof prep.x === 'number' && typeof prep.y === 'number') {
 					await this.#dispatchTrustedClick(prep.x, prep.y, 'left', 1);
 				}
-				await this.#evalInMirror(
-					`globalThis.__mbBridge?.ensureChecked(${msg.nodeId}, ${msg.checked})`
-				);
+				await this.#evalInMirror(`globalThis.__mbBridge?.ensureChecked(${nidArg}, ${msg.checked})`);
 				return;
 			}
 
 			case 'dom_select': {
 				if (msg.docSeq !== this.#docSeq) return;
 				await this.#evalInMirror(
-					`globalThis.__mbBridge?.setSelect(${msg.nodeId}, ${JSON.stringify(msg.indices)})`
+					`globalThis.__mbBridge?.setSelect(${JSON.stringify(msg.nodeId)}, ${JSON.stringify(msg.indices)})`
 				);
 				return;
 			}
 
 			case 'dom_submit': {
 				if (msg.docSeq !== this.#docSeq) return;
-				const subArg = msg.submitterId ? String(msg.submitterId) : '0';
+				const nidArg = JSON.stringify(msg.nodeId);
+				const subArg = JSON.stringify(msg.submitterId ?? '');
 				const res = await this.#evalInMirror<{
 					ok?: boolean;
 					clickX?: number;
 					clickY?: number;
-				}>(`globalThis.__mbBridge?.prepareSubmit(${msg.nodeId}, ${subArg})`);
+				}>(`globalThis.__mbBridge?.prepareSubmit(${nidArg}, ${subArg})`);
 				if (res?.ok && typeof res.clickX === 'number' && typeof res.clickY === 'number') {
 					await this.#dispatchTrustedClick(res.clickX, res.clickY, 'left', 1);
 				}
@@ -1346,7 +1402,9 @@ export class MoodleRemoteSession {
 			case 'dom_key': {
 				if (msg.docSeq !== this.#docSeq) return;
 				if (msg.nodeId) {
-					await this.#evalInMirror(`globalThis.__mbBridge?.focusNode(${msg.nodeId})`);
+					await this.#evalInMirror(
+						`globalThis.__mbBridge?.focusNode(${JSON.stringify(msg.nodeId)})`
+					);
 				}
 				await this.#dispatchKey(
 					msg.key,
@@ -1359,13 +1417,13 @@ export class MoodleRemoteSession {
 
 			case 'dom_focus': {
 				if (msg.docSeq !== this.#docSeq) return;
-				await this.#evalInMirror(`globalThis.__mbBridge?.focusNode(${msg.nodeId})`);
+				await this.#evalInMirror(`globalThis.__mbBridge?.focusNode(${JSON.stringify(msg.nodeId)})`);
 				return;
 			}
 
 			case 'dom_blur': {
 				if (msg.docSeq !== this.#docSeq) return;
-				await this.#evalInMirror(`globalThis.__mbBridge?.blurNode(${msg.nodeId})`);
+				await this.#evalInMirror(`globalThis.__mbBridge?.blurNode(${JSON.stringify(msg.nodeId)})`);
 				return;
 			}
 
@@ -1376,7 +1434,7 @@ export class MoodleRemoteSession {
 					visible?: boolean;
 					x?: number;
 					y?: number;
-				}>(`globalThis.__mbBridge?.resolveRect(${msg.nodeId}, 0.5, 0.5)`);
+				}>(`globalThis.__mbBridge?.resolveRect(${JSON.stringify(msg.nodeId)}, 0.5, 0.5)`);
 				if (res?.ok && res.visible && typeof res.x === 'number' && typeof res.y === 'number') {
 					await this.#tab('Input.dispatchMouseEvent', {
 						type: 'mouseMoved',
@@ -1390,8 +1448,14 @@ export class MoodleRemoteSession {
 			case 'dom_scroll': {
 				if (msg.docSeq !== this.#docSeq) return;
 				await this.#evalInMirror(
-					`globalThis.__mbBridge?.scrollNode(${msg.nodeId}, ${msg.top}, ${msg.left})`
+					`globalThis.__mbBridge?.scrollNode(${JSON.stringify(msg.nodeId)}, ${msg.top}, ${msg.left})`
 				);
+				return;
+			}
+
+			case 'ps_control': {
+				if (msg.docSeq !== this.#docSeq) return;
+				await this.#callMirrorBridge('handleControl', [msg.psType, msg.payload]);
 				return;
 			}
 

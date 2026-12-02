@@ -284,8 +284,8 @@
 				canGoBack = msg.canGoBack;
 				break;
 
-			case 'rrweb_event':
-				mirror?.applyRrwebEvent(msg.docSeq, msg.event);
+			case 'ps_message':
+				mirror?.applyPhantomStreamMessage(msg.docSeq, msg.psType, msg.payload);
 				break;
 
 			case 'dom_stylesheet':
@@ -579,21 +579,18 @@
 		opacity: 1;
 	}
 
-	.mirror-host :global(.replayer-wrapper) {
+	.mirror-host :global([data-phantomstream-ui='viewer']) {
 		position: relative;
 		inline-size: 100%;
 		block-size: 100%;
 	}
 
-	.mirror-host :global(.replayer-mouse),
-	.mirror-host :global(.replayer-mouse-tail) {
-		display: none !important;
-	}
-
-	.mirror-host :global(iframe) {
+	.mirror-host :global([data-phantomstream-ui='viewer'] > iframe) {
 		display: block !important;
 		inline-size: 100% !important;
 		block-size: 100% !important;
+		inset: 0 !important;
+		transform: none !important;
 		border: 0;
 		background: #fff;
 	}
