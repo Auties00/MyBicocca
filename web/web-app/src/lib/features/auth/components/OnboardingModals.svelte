@@ -19,7 +19,6 @@
 	import PasswordField from '#lib/ui/PasswordField.svelte';
 	import Spinner from '#lib/ui/Spinner.svelte';
 	import TextField from '#lib/ui/TextField.svelte';
-	import { supportsLocalMoodleProtocolHandler } from '#lib/api/auth/moodleAuth.ts';
 	import type { OnboardingController } from '../onboarding.svelte.ts';
 	import ForgotPassword from './ForgotPassword.svelte';
 	import MoodleAuthFlow from './MoodleAuthFlow.svelte';
@@ -34,13 +33,9 @@
 	let pinConfirm = $state('');
 	let pinError = $state<string>();
 	let esse3EmailInput = $state<HTMLInputElement>();
-	let moodleAuthMode = $state<'local' | 'remote'>(
-		supportsLocalMoodleProtocolHandler() ? 'local' : 'remote'
-	);
 
 	$effect(() => {
 		if (!flow.moodleModalOpen) {
-			moodleAuthMode = supportsLocalMoodleProtocolHandler() ? 'local' : 'remote';
 			flow.moodlePopup = null;
 		}
 	});
@@ -240,11 +235,11 @@
 	{/if}
 </Overlay>
 
-<!-- 2. Moodle SSO Modal (Local web+mybicocca protocol handler with remote browser fallback) -->
+<!-- 2. Moodle SSO Modal (Dedicated separate-tab login: local web+mybicocca or remote DOM mirror) -->
 <Overlay
 	bind:open={flow.moodleModalOpen}
 	title={m.onboarding_elearning_modal_title()}
-	size={moodleAuthMode === 'remote' ? 'xl' : 'sm'}
+	size="sm"
 	dismissible={flow.elearningStatus !== 'loading'}
 >
 	{#if flow.moodleModalOpen}
@@ -270,7 +265,6 @@
 		{:else}
 			<MoodleAuthFlow
 				initialPopup={flow.moodlePopup}
-				onmodechange={(mode) => (moodleAuthMode = mode)}
 				onauthenticated={async (tokens) => {
 					await flow.completeElearning(tokens);
 				}}

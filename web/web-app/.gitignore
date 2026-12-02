@@ -16,5 +16,8 @@ vite.config.ts.timestamp-*
 src/lib/paraglide
 project.inlang/cache/
 
+# Generated rrweb browser bundle
+relay/src/browser/rrwebRecordBundle.ts
+
 # Tests
 test-results/

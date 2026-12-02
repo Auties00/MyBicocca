@@ -7,6 +7,7 @@
 		MOODLE_AUTH_CHANNEL,
 		isMoodleProtocolHandlerConfirmed,
 		openLocalMoodleLoginPopup,
+		openRemoteMoodleLoginPopup,
 		registerMoodleProtocolHandler,
 		supportsLocalMoodleProtocolHandler,
 		type MoodleAuthChannelMessage,
@@ -16,26 +17,23 @@
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Spinner from '#lib/ui/Spinner.svelte';
-	import MoodleRemoteBrowser from './MoodleRemoteBrowser.svelte';
 
 	interface Props {
-		/** Called once Moodle mobile tokens arrive (from local protocol handler or remote browser). */
+		/** Called once Moodle mobile tokens arrive from either the local or remote sign-in tab. */
 		onauthenticated: (tokens: MoodleTokens) => void | Promise<void>;
 		/** Popup already opened synchronously inside the opener's click handler, if any. */
 		initialPopup?: Window | null;
-		/** Notifies parent Overlay when switching between compact local login and xl remote browser. */
-		onmodechange?: (mode: 'local' | 'remote') => void;
 	}
 
-	let { onauthenticated, initialPopup = null, onmodechange }: Props = $props();
+	let { onauthenticated, initialPopup = null }: Props = $props();
 
 	const localSupported = supportsLocalMoodleProtocolHandler();
 	const confirmedBefore = localSupported && isMoodleProtocolHandlerConfirmed();
 	const launchedOnOpen = untrack(() => initialPopup);
 
 	let mode = $state<'local' | 'remote'>(localSupported ? 'local' : 'remote');
-	let localStage = $state<'setup' | 'ready' | 'waiting'>(
-		launchedOnOpen ? 'waiting' : confirmedBefore ? 'ready' : 'setup'
+	let stage = $state<'setup' | 'ready' | 'waiting'>(
+		launchedOnOpen ? 'waiting' : localSupported ? (confirmedBefore ? 'ready' : 'setup') : 'ready'
 	);
 	let popupClosedEarly = $state(false);
 
@@ -64,9 +62,9 @@
 			try {
 				if (win.closed) {
 					stopWatchingPopup();
-					// Brief grace window in case the browser closed the popup right as the callback tab opened.
+					// Brief grace window in case the browser closed the popup right as the callback finished.
 					closeGraceTimer = setTimeout(() => {
-						if (!handled && localStage === 'waiting') popupClosedEarly = true;
+						if (!handled && stage === 'waiting') popupClosedEarly = true;
 					}, 500);
 				}
 			} catch {
@@ -80,40 +78,71 @@
 	}
 
 	function launchLocal(): void {
+		mode = 'local';
 		registerMoodleProtocolHandler();
 		popupClosedEarly = false;
-		localStage = 'waiting';
+		stage = 'waiting';
 		const win = openLocalMoodleLoginPopup();
 		watchPopup(win);
 	}
 
-	function switchToRemote(): void {
-		stopWatchingPopup();
+	function launchRemote(): void {
 		mode = 'remote';
-		onmodechange?.('remote');
+		popupClosedEarly = false;
+		stage = 'waiting';
+		const win = openRemoteMoodleLoginPopup();
+		watchPopup(win);
+	}
+
+	function completeTokens(tokens: MoodleTokens, replyAck: () => void): void {
+		if (handled) return;
+		handled = true;
+		stopWatchingPopup();
+		replyAck();
+		try {
+			activePopup?.close();
+		} catch {
+			// Ignore cross-origin close restrictions.
+		}
+		void onauthenticated(tokens);
 	}
 
 	onMount(() => {
-		onmodechange?.(mode);
-		if (!localSupported) return;
+		let bc: BroadcastChannel | null = null;
+		if (typeof BroadcastChannel === 'function') {
+			bc = new BroadcastChannel(MOODLE_AUTH_CHANNEL);
+			channel = bc;
+			bc.onmessage = (event: MessageEvent<unknown>) => {
+				const msg = event.data as MoodleAuthChannelMessage | null;
+				if (msg?.type !== 'tokens') return;
+				completeTokens(msg.tokens, () =>
+					bc?.postMessage({ type: 'ack' } satisfies MoodleAuthChannelMessage)
+				);
+			};
+		}
 
-		const bc = new BroadcastChannel(MOODLE_AUTH_CHANNEL);
-		channel = bc;
-		bc.onmessage = (event: MessageEvent<unknown>) => {
+		const onWindowMessage = (event: MessageEvent<unknown>) => {
+			if (event.origin !== window.location.origin) return;
 			const msg = event.data as MoodleAuthChannelMessage | null;
-			if (msg?.type !== 'tokens' || handled) return;
-			handled = true;
-			stopWatchingPopup();
-			bc.postMessage({ type: 'ack' } satisfies MoodleAuthChannelMessage);
-			try {
-				activePopup?.close();
-			} catch {
-				// Ignore cross-origin close restrictions.
-			}
-			void onauthenticated(msg.tokens);
+			if (msg?.type !== 'tokens') return;
+			completeTokens(msg.tokens, () => {
+				try {
+					(event.source as Window | null)?.postMessage(
+						{ type: 'ack' } satisfies MoodleAuthChannelMessage,
+						window.location.origin
+					);
+				} catch {
+					// Ignore closed source window.
+				}
+			});
 		};
+		window.addEventListener('message', onWindowMessage);
 
 		if (activePopup) watchPopup(activePopup);
+
+		return () => {
+			window.removeEventListener('message', onWindowMessage);
+		};
 	});
 
 	onDestroy(() => {
@@ -123,67 +152,84 @@
 	});
 </script>
 
-{#if mode === 'remote'}
-	<MoodleRemoteBrowser {onauthenticated} />
-{:else}
-	<div class="local-auth">
-		{#if localStage === 'waiting'}
-			<div class="waiting-state" role="status">
-				<Spinner size={28} />
-				<h3>{m.onboarding_elearning_local_waiting_title()}</h3>
-				<p>{m.onboarding_elearning_local_waiting_body()}</p>
-			</div>
+<div class="auth-flow">
+	{#if stage === 'waiting'}
+		<div class="waiting-state" role="status">
+			<Spinner size={28} />
+			<h3>{m.onboarding_elearning_local_waiting_title()}</h3>
+			<p>{m.onboarding_elearning_local_waiting_body()}</p>
+		</div>
 
-			{#if popupClosedEarly}
-				<Banner tone="warning" message={m.onboarding_elearning_local_closed_hint()} />
-			{/if}
-
-			<div class="actions">
-				<Button variant="tonal" size="lg" full icon={IconArrowSquareOut} onclick={launchLocal}>
-					{m.onboarding_elearning_local_reopen_cta()}
-				</Button>
-				<Button variant="ghost" full icon={IconGlobe} onclick={switchToRemote}>
-					{m.onboarding_elearning_use_remote()}
-				</Button>
-			</div>
-		{:else}
-			<div class="intro-row">
-				<span class="icon-badge"><IconBrowser aria-hidden="true" /></span>
-				<p class="intro-copy">{m.onboarding_elearning_local_intro()}</p>
-			</div>
-
-			{#if localStage === 'setup'}
-				<ol class="steps">
-					<li>
-						<span class="step-num" aria-hidden="true">1</span>
-						<div class="step-copy">
-							<span>{m.onboarding_elearning_local_step_allow()}</span>
-							<button type="button" class="reprompt-link" onclick={requestPermission}>
-								{m.onboarding_elearning_local_request_again()}
-							</button>
-						</div>
-					</li>
-					<li>
-						<span class="step-num" aria-hidden="true">2</span>
-						<span class="step-copy">{m.onboarding_elearning_local_step_signin()}</span>
-					</li>
-				</ol>
-			{/if}
-
-			<div class="actions">
-				<Button variant="solid" size="lg" full icon={IconArrowSquareOut} onclick={launchLocal}>
-					{m.onboarding_elearning_local_open_cta()}
-				</Button>
-				<Button variant="ghost" full icon={IconGlobe} onclick={switchToRemote}>
-					{m.onboarding_elearning_use_remote()}
-				</Button>
-			</div>
+		{#if popupClosedEarly}
+			<Banner
+				tone="warning"
+				message={mode === 'local'
+					? m.onboarding_elearning_local_closed_hint()
+					: m.onboarding_elearning_remote_closed_hint()}
+			/>
 		{/if}
-	</div>
-{/if}
+
+		<div class="actions">
+			<Button
+				variant="tonal"
+				size="lg"
+				full
+				icon={IconArrowSquareOut}
+				onclick={mode === 'local' ? launchLocal : launchRemote}
+			>
+				{m.onboarding_elearning_local_reopen_cta()}
+			</Button>
+			{#if mode === 'local'}
+				<Button variant="ghost" full icon={IconGlobe} onclick={launchRemote}>
+					{m.onboarding_elearning_use_remote()}
+				</Button>
+			{/if}
+		</div>
+	{:else}
+		<div class="intro-row">
+			<span class="icon-badge"><IconBrowser aria-hidden="true" /></span>
+			<p class="intro-copy">{m.onboarding_elearning_local_intro()}</p>
+		</div>
+
+		{#if mode === 'local' && stage === 'setup'}
+			<ol class="steps">
+				<li>
+					<span class="step-num" aria-hidden="true">1</span>
+					<div class="step-copy">
+						<span>{m.onboarding_elearning_local_step_allow()}</span>
+						<button type="button" class="reprompt-link" onclick={requestPermission}>
+							{m.onboarding_elearning_local_request_again()}
+						</button>
+					</div>
+				</li>
+				<li>
+					<span class="step-num" aria-hidden="true">2</span>
+					<span class="step-copy">{m.onboarding_elearning_local_step_signin()}</span>
+				</li>
+			</ol>
+		{/if}
+
+		<div class="actions">
+			<Button
+				variant="solid"
+				size="lg"
+				full
+				icon={IconArrowSquareOut}
+				onclick={mode === 'local' ? launchLocal : launchRemote}
+			>
+				{m.onboarding_elearning_local_open_cta()}
+			</Button>
+			{#if mode === 'local'}
+				<Button variant="ghost" full icon={IconGlobe} onclick={launchRemote}>
+					{m.onboarding_elearning_use_remote()}
+				</Button>
+			{/if}
+		</div>
+	{/if}
+</div>
 
 <style>
-	.local-auth {
+	.auth-flow {
 		display: grid;
 		gap: 18px;
 	}

@@ -9,7 +9,10 @@ export const MOODLE_PROTOCOL_SCHEME = 'web+mybicocca';
 /** Same-origin route receiving Moodle's `web+mybicocca://token=...` redirect. */
 export const MOODLE_CALLBACK_PATH = '/login/moodle-callback';
 
-/** BroadcastChannel used by `/login/moodle-callback` to deliver tokens back to the opener tab. */
+/** Same-origin separate tab hosting the live DOM-mirrored remote Moodle sign-in session. */
+export const MOODLE_REMOTE_PATH = '/login/moodle-remote';
+
+/** BroadcastChannel used by `/login/moodle-callback` and `/login/moodle-remote` to deliver tokens back to the opener tab. */
 export const MOODLE_AUTH_CHANNEL = 'mybicocca-moodle-auth';
 
 const PROTOCOL_CONFIRMED_KEY = 'mybicocca.moodleProtocolReady';
@@ -172,4 +175,24 @@ export function openLocalMoodleLoginPopup(
 	const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - height) / 2));
 	const features = `popup=yes,width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes`;
 	return window.open(url, 'mybicocca-moodle-login', features) ?? window.open(url, '_blank');
+}
+
+/**
+ * Opens our dedicated remote DOM-mirroring sign-in tab (`/login/moodle-remote`) in a separate
+ * popup window (or new tab on mobile). Call synchronously inside a click handler to avoid popup blockers.
+ */
+export function openRemoteMoodleLoginPopup(origin?: string): Window | null {
+	if (typeof window === 'undefined') return null;
+	const base = origin ?? window.location.origin;
+	const url = `${base}${MOODLE_REMOTE_PATH}`;
+	const isCompact = window.innerWidth < 600;
+	if (isCompact) {
+		return window.open(url, '_blank');
+	}
+	const width = 620;
+	const height = 780;
+	const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - width) / 2));
+	const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - height) / 2));
+	const features = `popup=yes,width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes`;
+	return window.open(url, 'mybicocca-moodle-remote', features) ?? window.open(url, '_blank');
 }

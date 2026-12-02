@@ -4,6 +4,9 @@ export const MOODLE_BROWSER_CONFIG_PATH = `${MOODLE_BROWSER_PREFIX}/config`;
 export const MOODLE_BROWSER_SESSION_PATH = `${MOODLE_BROWSER_PREFIX}/session`;
 export const MOODLE_BROWSER_WS_PATH = `${MOODLE_BROWSER_PREFIX}/ws`;
 
+/** Placeholder scheme rewritten into mirrored CSS `url(...)` until the binary blob asset arrives. */
+export const MIRROR_ASSET_PREFIX = '__mb_asset__:';
+
 export interface BrowserConfigResponse {
 	/** Cloudflare Turnstile public site key when bot protection is enabled on this Worker. */
 	turnstileSiteKey: string | null;
@@ -43,6 +46,13 @@ export type BrowserErrorCode =
 	| 'rate_limited'
 	| 'turnstile_failed';
 
+export interface MirrorAssetFrameHeader {
+	/** Canonical remote URLs (including redirect aliases) satisfied by this binary asset. */
+	urls: string[];
+	/** MIME type used when constructing the client `Blob`. */
+	mime: string;
+}
+
 export type ServerBrowserMessage =
 	| {
 			type: 'status';
@@ -55,11 +65,35 @@ export type ServerBrowserMessage =
 			url: string;
 			host: string;
 			externalIdp: boolean;
+			canGoBack: boolean;
 	  }
 	| {
-			type: 'input_focus';
-			focused: boolean;
-			inputType?: string;
+			type: 'rrweb_event';
+			docSeq: number;
+			event: Record<string, unknown>;
+	  }
+	| {
+			type: 'dom_stylesheet';
+			docSeq: number;
+			sheetId: string;
+			href: string;
+			aliases?: string[];
+			css: string;
+			media?: string;
+			disabled?: boolean;
+	  }
+	| {
+			type: 'dom_canvas';
+			docSeq: number;
+			nodeId: number;
+			dataUrl: string;
+	  }
+	| {
+			type: 'chunk';
+			id: string;
+			index: number;
+			total: number;
+			data: string;
 	  }
 	| {
 			type: 'auth_success';
@@ -74,25 +108,74 @@ export type ServerBrowserMessage =
 
 export type ClientBrowserMessage =
 	| {
-			type: 'mouse';
-			action: 'mousePressed' | 'mouseReleased' | 'mouseWheel';
-			x: number;
-			y: number;
+			type: 'dom_click';
+			docSeq: number;
+			nodeId: number;
+			rx: number;
+			ry: number;
 			button?: 'left' | 'right' | 'middle';
 			clickCount?: number;
-			deltaX?: number;
-			deltaY?: number;
 	  }
 	| {
-			type: 'insertText';
-			text: string;
+			type: 'dom_input';
+			docSeq: number;
+			nodeId: number;
+			value: string;
 	  }
 	| {
-			type: 'key';
+			type: 'dom_check';
+			docSeq: number;
+			nodeId: number;
+			checked: boolean;
+	  }
+	| {
+			type: 'dom_select';
+			docSeq: number;
+			nodeId: number;
+			indices: number[];
+	  }
+	| {
+			type: 'dom_submit';
+			docSeq: number;
+			nodeId: number;
+			submitterId?: number;
+	  }
+	| {
+			type: 'dom_key';
+			docSeq: number;
+			nodeId?: number;
 			key: string;
 			code?: string;
 			keyCode?: number;
 			modifiers?: number;
+	  }
+	| {
+			type: 'dom_focus';
+			docSeq: number;
+			nodeId: number;
+	  }
+	| {
+			type: 'dom_blur';
+			docSeq: number;
+			nodeId: number;
+	  }
+	| {
+			type: 'dom_hover';
+			docSeq: number;
+			nodeId: number;
+	  }
+	| {
+			type: 'dom_scroll';
+			docSeq: number;
+			nodeId: number;
+			top: number;
+			left: number;
+	  }
+	| {
+			type: 'nav_back';
+	  }
+	| {
+			type: 'nav_reload';
 	  }
 	| {
 			type: 'resize';
@@ -110,14 +193,14 @@ export type ClientBrowserMessage =
 
 export const VIEWPORT_BOUNDS = {
 	minWidth: 320,
-	maxWidth: 1280,
+	maxWidth: 1920,
 	minHeight: 360,
-	maxHeight: 1080,
+	maxHeight: 1200,
 	minDpr: 1,
-	maxDpr: 1.5
+	maxDpr: 3
 } as const;
 
-/** Clamps a client viewport request to safe bounds so no session can request huge frames. */
+/** Clamps a client viewport request to safe bounds. */
 export function clampViewport(input: Partial<ViewportSpec> | undefined): ViewportSpec {
 	const rawW = typeof input?.width === 'number' && Number.isFinite(input.width) ? input.width : 420;
 	const rawH =
@@ -142,6 +225,7 @@ export const ALLOWED_CONTROL_KEYS: ReadonlySet<string> = new Set([
 	'Enter',
 	'Tab',
 	'Escape',
+	' ',
 	'ArrowLeft',
 	'ArrowRight',
 	'ArrowUp',
@@ -152,20 +236,23 @@ export const ALLOWED_CONTROL_KEYS: ReadonlySet<string> = new Set([
 	'PageDown'
 ]);
 
-const ALLOWED_MOUSE_ACTIONS: ReadonlySet<string> = new Set([
-	'mousePressed',
-	'mouseReleased',
-	'mouseWheel'
-]);
-
 const ALLOWED_BUTTONS: ReadonlySet<string> = new Set(['left', 'right', 'middle']);
+
+function asPositiveInt(v: unknown): number | null {
+	return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 10_000_000 ? v : null;
+}
+
+function asRatio(v: unknown, fallback = 0.5): number {
+	if (typeof v !== 'number' || !Number.isFinite(v)) return fallback;
+	return Math.max(0, Math.min(1, v));
+}
 
 /**
  * Parses and strictly validates an incoming client WebSocket command.
- * Clients never send raw CDP; only whitelisted UI interactions are accepted.
+ * Clients never send raw CDP or arbitrary JavaScript; only whitelisted DOM interactions are accepted.
  */
 export function parseClientMessage(raw: string): ClientBrowserMessage | null {
-	if (raw.length > 4096) return null;
+	if (raw.length > 8192) return null;
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(raw);
@@ -179,10 +266,16 @@ export function parseClientMessage(raw: string): ClientBrowserMessage | null {
 		case 'ping':
 			return { type: 'ping' };
 
-		case 'mouse': {
-			if (typeof msg.action !== 'string' || !ALLOWED_MOUSE_ACTIONS.has(msg.action)) return null;
-			if (typeof msg.x !== 'number' || !Number.isFinite(msg.x)) return null;
-			if (typeof msg.y !== 'number' || !Number.isFinite(msg.y)) return null;
+		case 'nav_back':
+			return { type: 'nav_back' };
+
+		case 'nav_reload':
+			return { type: 'nav_reload' };
+
+		case 'dom_click': {
+			const docSeq = asPositiveInt(msg.docSeq);
+			const nodeId = asPositiveInt(msg.nodeId);
+			if (docSeq === null || nodeId === null || nodeId === 0) return null;
 			const button =
 				typeof msg.button === 'string' && ALLOWED_BUTTONS.has(msg.button)
 					? (msg.button as 'left' | 'right' | 'middle')
@@ -191,35 +284,68 @@ export function parseClientMessage(raw: string): ClientBrowserMessage | null {
 				typeof msg.clickCount === 'number' && Number.isFinite(msg.clickCount)
 					? Math.max(1, Math.min(3, Math.round(msg.clickCount)))
 					: 1;
-			const deltaX =
-				typeof msg.deltaX === 'number' && Number.isFinite(msg.deltaX)
-					? Math.max(-2000, Math.min(2000, msg.deltaX))
-					: 0;
-			const deltaY =
-				typeof msg.deltaY === 'number' && Number.isFinite(msg.deltaY)
-					? Math.max(-2000, Math.min(2000, msg.deltaY))
-					: 0;
 			return {
-				type: 'mouse',
-				action: msg.action as 'mousePressed' | 'mouseReleased' | 'mouseWheel',
-				x: Math.max(0, Math.min(VIEWPORT_BOUNDS.maxWidth, Math.round(msg.x))),
-				y: Math.max(0, Math.min(VIEWPORT_BOUNDS.maxHeight, Math.round(msg.y))),
+				type: 'dom_click',
+				docSeq,
+				nodeId,
+				rx: asRatio(msg.rx, 0.5),
+				ry: asRatio(msg.ry, 0.5),
 				button,
-				clickCount,
-				deltaX,
-				deltaY
+				clickCount
 			};
 		}
 
-		case 'insertText': {
-			if (typeof msg.text !== 'string' || msg.text.length === 0 || msg.text.length > 128) {
-				return null;
-			}
-			return { type: 'insertText', text: msg.text };
+		case 'dom_input': {
+			const docSeq = asPositiveInt(msg.docSeq);
+			const nodeId = asPositiveInt(msg.nodeId);
+			if (docSeq === null || nodeId === null || nodeId === 0) return null;
+			if (typeof msg.value !== 'string' || msg.value.length > 512) return null;
+			return { type: 'dom_input', docSeq, nodeId, value: msg.value };
 		}
 
-		case 'key': {
+		case 'dom_check': {
+			const docSeq = asPositiveInt(msg.docSeq);
+			const nodeId = asPositiveInt(msg.nodeId);
+			if (docSeq === null || nodeId === null || nodeId === 0) return null;
+			if (typeof msg.checked !== 'boolean') return null;
+			return { type: 'dom_check', docSeq, nodeId, checked: msg.checked };
+		}
+
+		case 'dom_select': {
+			const docSeq = asPositiveInt(msg.docSeq);
+			const nodeId = asPositiveInt(msg.nodeId);
+			if (docSeq === null || nodeId === null || nodeId === 0) return null;
+			if (!Array.isArray(msg.indices) || msg.indices.length > 64) return null;
+			const indices: number[] = [];
+			for (const idx of msg.indices) {
+				if (typeof idx !== 'number' || !Number.isInteger(idx) || idx < 0 || idx > 10_000) {
+					return null;
+				}
+				indices.push(idx);
+			}
+			return { type: 'dom_select', docSeq, nodeId, indices };
+		}
+
+		case 'dom_submit': {
+			const docSeq = asPositiveInt(msg.docSeq);
+			const nodeId = asPositiveInt(msg.nodeId);
+			if (docSeq === null || nodeId === null || nodeId === 0) return null;
+			const submitterId =
+				msg.submitterId === undefined ? undefined : (asPositiveInt(msg.submitterId) ?? undefined);
+			return {
+				type: 'dom_submit',
+				docSeq,
+				nodeId,
+				...(submitterId !== undefined && submitterId > 0 ? { submitterId } : {})
+			};
+		}
+
+		case 'dom_key': {
+			const docSeq = asPositiveInt(msg.docSeq);
+			if (docSeq === null) return null;
 			if (typeof msg.key !== 'string' || !ALLOWED_CONTROL_KEYS.has(msg.key)) return null;
+			const nodeId =
+				msg.nodeId === undefined ? undefined : (asPositiveInt(msg.nodeId) ?? undefined);
 			const code = typeof msg.code === 'string' && msg.code.length <= 32 ? msg.code : undefined;
 			const keyCode =
 				typeof msg.keyCode === 'number' && Number.isInteger(msg.keyCode) && msg.keyCode >= 0
@@ -229,7 +355,51 @@ export function parseClientMessage(raw: string): ClientBrowserMessage | null {
 				typeof msg.modifiers === 'number' && Number.isInteger(msg.modifiers)
 					? msg.modifiers & 0x0f
 					: 0;
-			return { type: 'key', key: msg.key, code, keyCode, modifiers };
+			return {
+				type: 'dom_key',
+				docSeq,
+				...(nodeId !== undefined && nodeId > 0 ? { nodeId } : {}),
+				key: msg.key,
+				code,
+				keyCode,
+				modifiers
+			};
+		}
+
+		case 'dom_focus': {
+			const docSeq = asPositiveInt(msg.docSeq);
+			const nodeId = asPositiveInt(msg.nodeId);
+			if (docSeq === null || nodeId === null || nodeId === 0) return null;
+			return { type: 'dom_focus', docSeq, nodeId };
+		}
+
+		case 'dom_blur': {
+			const docSeq = asPositiveInt(msg.docSeq);
+			const nodeId = asPositiveInt(msg.nodeId);
+			if (docSeq === null || nodeId === null || nodeId === 0) return null;
+			return { type: 'dom_blur', docSeq, nodeId };
+		}
+
+		case 'dom_hover': {
+			const docSeq = asPositiveInt(msg.docSeq);
+			const nodeId = asPositiveInt(msg.nodeId);
+			if (docSeq === null || nodeId === null || nodeId === 0) return null;
+			return { type: 'dom_hover', docSeq, nodeId };
+		}
+
+		case 'dom_scroll': {
+			const docSeq = asPositiveInt(msg.docSeq);
+			const nodeId = asPositiveInt(msg.nodeId);
+			if (docSeq === null || nodeId === null) return null;
+			if (typeof msg.top !== 'number' || !Number.isFinite(msg.top)) return null;
+			if (typeof msg.left !== 'number' || !Number.isFinite(msg.left)) return null;
+			return {
+				type: 'dom_scroll',
+				docSeq,
+				nodeId,
+				top: Math.max(0, Math.min(200_000, Math.round(msg.top))),
+				left: Math.max(0, Math.min(50_000, Math.round(msg.left)))
+			};
 		}
 
 		case 'resize': {
@@ -251,8 +421,59 @@ export function parseClientMessage(raw: string): ClientBrowserMessage | null {
 	}
 }
 
+const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder();
+
 /**
- * Assets blocked via CDP `Network.setBlockedURLs` during login to cut ~90% of UniMiB/IdP bloat
+ * Encodes a binary asset WebSocket frame:
+ * `[uint32 big-endian headerLen][utf8 JSON MirrorAssetFrameHeader][raw asset bytes]`
+ */
+export function packAssetFrame(header: MirrorAssetFrameHeader, bytes: Uint8Array): Uint8Array {
+	const headerBytes = textEncoder.encode(JSON.stringify(header));
+	const out = new Uint8Array(4 + headerBytes.byteLength + bytes.byteLength);
+	const view = new DataView(out.buffer);
+	view.setUint32(0, headerBytes.byteLength, false);
+	out.set(headerBytes, 4);
+	out.set(bytes, 4 + headerBytes.byteLength);
+	return out;
+}
+
+/** Decodes a binary asset WebSocket frame produced by `packAssetFrame`. */
+export function unpackAssetFrame(
+	buffer: ArrayBuffer | Uint8Array
+): { header: MirrorAssetFrameHeader; bytes: Uint8Array } | null {
+	const view =
+		buffer instanceof Uint8Array
+			? new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength)
+			: new DataView(buffer);
+	if (view.byteLength < 6) return null;
+	const headerLen = view.getUint32(0, false);
+	if (headerLen === 0 || 4 + headerLen > view.byteLength) return null;
+	const raw = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+	try {
+		const parsed = JSON.parse(
+			textDecoder.decode(raw.subarray(4, 4 + headerLen))
+		) as Partial<MirrorAssetFrameHeader>;
+		if (
+			!Array.isArray(parsed.urls) ||
+			parsed.urls.length === 0 ||
+			!parsed.urls.every((u) => typeof u === 'string') ||
+			typeof parsed.mime !== 'string' ||
+			parsed.mime.length === 0
+		) {
+			return null;
+		}
+		return {
+			header: { urls: parsed.urls, mime: parsed.mime },
+			bytes: raw.subarray(4 + headerLen)
+		};
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Assets blocked via CDP `Network.setBlockedURLs` during login to cut UniMiB/IdP bloat
  * while keeping University, SPID, CIE, and IDEM/EduGAIN flows completely functional.
  */
 export const BLOCKED_ASSET_PATTERNS: readonly string[] = [

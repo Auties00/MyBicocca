@@ -3,6 +3,7 @@ import { AffluencesError } from '@mybicocca/data-api/affluences';
 import {
 	isMoodleProtocolHandlerConfirmed,
 	openLocalMoodleLoginPopup,
+	openRemoteMoodleLoginPopup,
 	registerMoodleProtocolHandler,
 	supportsLocalMoodleProtocolHandler,
 	type MoodleTokens
@@ -239,9 +240,11 @@ export class OnboardingController {
 	}
 
 	/**
-	 * Opens E-Learning authentication from a user click: on browsers supporting `web+` protocol
-	 * handlers, registers `web+mybicocca` synchronously on the click gesture (and launches the login
-	 * popup immediately if the handler was already confirmed).
+	 * Opens E-Learning authentication from a user click:
+	 * - On browsers supporting `web+` protocol handlers, registers `web+mybicocca` synchronously on
+	 *   the click gesture (and launches the local login popup immediately if already confirmed).
+	 * - Otherwise (Safari / iOS / Android), launches `/login/moodle-remote` synchronously in a
+	 *   separate tab/popup inside the same click gesture.
 	 */
 	openMoodleAuth(): void {
 		this.elearningError = null;
@@ -251,6 +254,8 @@ export class OnboardingController {
 			if (isMoodleProtocolHandlerConfirmed()) {
 				this.moodlePopup = openLocalMoodleLoginPopup();
 			}
+		} else {
+			this.moodlePopup = openRemoteMoodleLoginPopup();
 		}
 		this.moodleModalOpen = true;
 	}

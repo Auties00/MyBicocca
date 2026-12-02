@@ -8,20 +8,21 @@
 		"relay"
 	],
 	"scripts": {
-		"dev": "vite dev",
+		"dev": "npm run sync:rrweb && vite dev",
 		"dev:demo": "vite dev --mode demo",
-		"build": "vite build",
+		"build": "npm run sync:rrweb && vite build",
 		"build:demo": "vite build --mode demo",
 		"preview": "vite preview",
-		"prepare": "npm run i18n && svelte-kit sync || echo ''",
+		"prepare": "npm run sync:rrweb && npm run i18n && svelte-kit sync || echo ''",
+		"sync:rrweb": "node scripts/sync-rrweb.ts",
 		"i18n": "paraglide-js compile --project ./project.inlang --outdir ./src/lib/paraglide --strategy custom-language preferredLanguage baseLocale --output-structure locale-modules --emit-ts-declarations --silent",
 		"licences": "node scripts/licences.ts",
-		"check": "npm run i18n && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && tsc -p src/service-worker",
+		"check": "npm run sync:rrweb && npm run i18n && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && tsc -p src/service-worker",
 		"lint": "prettier --check . && eslint .",
 		"format": "prettier --write .",
-		"test": "vitest run",
+		"test": "npm run sync:rrweb && vitest run",
 		"screens": "node tools/screenshots/capture-screenshots.ts",
-		"typecheck": "tsc -p data-api && tsc -p data-api/test && tsc -p relay",
+		"typecheck": "npm run sync:rrweb && tsc -p data-api && tsc -p data-api/test && tsc -p relay",
 		"test:live": "npm run test:live -w data-api"
 	},
 	"imports": {
@@ -30,9 +31,13 @@
 	"dependencies": {
 		"@mybicocca/data-api": "*",
 		"@mybicocca/relay": "*",
+		"@rrweb/record": "^2.3.1",
+		"@rrweb/replay": "^2.3.1",
+		"@rrweb/types": "^2.3.1",
 		"hls.js": "^1.7.3",
 		"maplibre-gl": "^6.16.0",
-		"pdfjs-dist": "^6.4.299"
+		"pdfjs-dist": "^6.4.299",
+		"rrweb": "^2.3.1"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",

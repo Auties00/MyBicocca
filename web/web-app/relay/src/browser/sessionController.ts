@@ -1,20 +1,35 @@
 import { CdpMux } from './cdp.ts';
+import {
+	RR_EVENT_FULL_SNAPSHOT,
+	rewriteCssUrls,
+	sanitizeAndRewriteRrwebEvent,
+	stripUrlFragment
+} from './domMirrorTransform.ts';
 import { verifyAndParseLaunchToken } from './md5.ts';
 import {
 	BLOCKED_ASSET_PATTERNS,
 	UNIMIB_LOGIN_HOSTS,
 	clampViewport,
+	packAssetFrame,
 	parseClientMessage,
 	type BrowserErrorCode,
+	type ClientBrowserMessage,
 	type MoodleLoginMode,
 	type ServerBrowserMessage,
 	type ViewportSpec
 } from './protocol.ts';
+import { RRWEB_RECORD_SCRIPT } from './rrwebRecordBundle.ts';
 
 const MOODLE_SITE_URL = 'https://elearning.unimib.it';
 const CUSTOM_SCHEME = 'mybicocca';
 const LAUNCH_URL_PREFIX = `${MOODLE_SITE_URL}/admin/tool/mobile/launch.php`;
 const CALLBACK_PREFIX = `${CUSTOM_SCHEME}://token=`;
+
+const MIRROR_WORLD_NAME = '__mb_mirror__';
+const MAX_SINGLE_ASSET_BYTES = 900_000;
+const MAX_SESSION_ASSET_BYTES = 12_000_000;
+const MAX_CANVAS_DATA_URL_LEN = 500_000;
+const MAX_WS_TEXT_CHUNK_CHARS = 512_000;
 
 /** Minimal client WebSocket surface (works with Cloudflare `CfWebSocket` and Node `ws`). */
 export interface ClientSocket {
@@ -38,14 +53,11 @@ export interface MoodleRemoteSessionOptions {
 
 const DEFAULT_SESSION_TTL_MS = 240_000;
 const DEFAULT_IDLE_TIMEOUT_MS = 75_000;
-const SCREENCAST_FALLBACK_MS = 2_500;
+const READY_FALLBACK_MS = 3_000;
 
 /**
- * Injected into every page inside the isolated BrowserContext:
- * 1. Rewrites `window.open` / `target="_blank"` links into same-tab navigations so SPID/CIE/IDEM
- *    popups stay visible inside the streamed tab.
- * 2. Emits input-focus type notifications via console.debug (NEVER reads or transmits input values)
- *    so mobile SvelteKit clients can trigger the native virtual keyboard reliably.
+ * Injected into the page's main world so SPID/CIE/IDEM popups (`window.open` and
+ * `target="_blank"`) stay inside the mirrored tab instead of opening unreachable targets.
  */
 const PAGE_BOOTSTRAP_SCRIPT = `(() => {
 	const origOpen = window.open;
@@ -62,26 +74,403 @@ const PAGE_BOOTSTRAP_SCRIPT = `(() => {
 			a.removeAttribute('target');
 		}
 	}, true);
-	function emitFocus(focused, el) {
-		try {
-			const type = el && typeof el.type === 'string' ? el.type : 'text';
-			console.debug('__MB_FOCUS__:' + JSON.stringify({ focused, inputType: type }));
-		} catch {}
-	}
-	window.addEventListener('focusin', (e) => {
-		const el = e.target;
-		if (!el) return;
-		const tag = el.tagName;
-		if (tag === 'INPUT' || tag === 'TEXTAREA' || el.isContentEditable) {
-			emitFocus(true, el);
-		}
-	}, true);
-	window.addEventListener('focusout', () => emitFocus(false, null), true);
 })();`;
 
 /**
+ * Builds the isolated-world DOM mirror agent powered by `@rrweb/record`:
+ * - Wraps `RRWEB_RECORD_SCRIPT` with `define/exports/module` shadowed so Moodle's RequireJS
+ *   or third-party AMD loaders can never hijack the UMD export.
+ * - Streams sanitized DOM snapshots & incremental mutations via CDP `Runtime.addBinding` (`__mbEmit`).
+ * - Periodically snapshots dynamic `<canvas>` elements (e.g. SPID/CIE QR codes) via `__mbCanvas`.
+ * - Exposes `globalThis.__mbBridge` inside the isolated world so the DO can resolve rrweb node IDs
+ *   to viewport coordinates for trusted CDP `Input.*` dispatch.
+ */
+function buildMirrorAgentScript(): string {
+	return `(() => {
+	if (globalThis.__mbMirrorInstalled) return;
+	globalThis.__mbMirrorInstalled = true;
+	if (!/^https?:$/i.test(location.protocol)) return;
+
+	let isTop = true;
+	let isCrossOriginChild = false;
+	try {
+		isTop = window === window.top;
+		if (!isTop) {
+			void window.top.document;
+		}
+	} catch {
+		isTop = false;
+		isCrossOriginChild = true;
+	}
+	// Top-level rrweb already mirrors same-origin iframes automatically.
+	if (!isTop && !isCrossOriginChild) return;
+
+	const exports = undefined;
+	const module = undefined;
+	const define = undefined;
+	const holder = {};
+	(function() {
+		${RRWEB_RECORD_SCRIPT}
+	}).call(holder);
+
+	const rr = holder.rrwebRecord;
+	if (!rr || typeof rr.record !== 'function') return;
+
+	const emitEvent = (ev) => {
+		try {
+			if (typeof globalThis.__mbEmit === 'function') {
+				globalThis.__mbEmit(JSON.stringify(ev));
+			}
+		} catch {}
+	};
+
+	const emitCanvas = (payload) => {
+		try {
+			if (typeof globalThis.__mbCanvas === 'function') {
+				globalThis.__mbCanvas(JSON.stringify(payload));
+			}
+		} catch {}
+	};
+
+	const startRecord = () => {
+		rr.record({
+			emit: isTop ? emitEvent : undefined,
+			inlineStylesheet: false,
+			inlineImages: false,
+			collectFonts: false,
+			recordCanvas: false,
+			recordCrossOriginIframes: true,
+			maskInputOptions: { password: true },
+			maskInputFn: (text, el) => (el && el.type === 'password' ? '' : text),
+			sampling: {
+				mousemove: false,
+				mouseInteraction: false,
+				scroll: 150,
+				media: 800,
+				input: 'last'
+			},
+			recordAfter: 'DOMContentLoaded'
+		});
+	};
+
+	startRecord();
+
+	if (!isTop) return;
+
+	const canvasCache = new Map();
+	const scanCanvases = () => {
+		const canvases = document.querySelectorAll('canvas');
+		if (canvases.length === 0) return;
+		const seen = new Set();
+		for (const canvas of canvases) {
+			if (!canvas.width || !canvas.height) continue;
+			const rect = canvas.getBoundingClientRect();
+			if (rect.width < 4 || rect.height < 4) continue;
+			const nodeId = rr.record.mirror.getId(canvas);
+			if (typeof nodeId !== 'number' || nodeId <= 0) continue;
+			seen.add(nodeId);
+			try {
+				const dataUrl = canvas.toDataURL('image/png');
+				if (!dataUrl || dataUrl.length > ${MAX_CANVAS_DATA_URL_LEN}) continue;
+				if (canvasCache.get(nodeId) !== dataUrl) {
+					canvasCache.set(nodeId, dataUrl);
+					emitCanvas({ nodeId, dataUrl });
+				}
+			} catch {
+				// Tainted cross-origin canvas; skip silently.
+			}
+		}
+		for (const key of canvasCache.keys()) {
+			if (!seen.has(key)) canvasCache.delete(key);
+		}
+	};
+
+	window.addEventListener('load', () => setTimeout(scanCanvases, 150));
+	setInterval(scanCanvases, 700);
+
+	const getElement = (nodeId) => {
+		const node = rr.record.mirror.getNode(nodeId);
+		if (!node) return null;
+		if (node.nodeType === 1) return node;
+		return node.parentElement || null;
+	};
+
+	const setNativeValue = (el, val) => {
+		const proto = el.tagName === 'TEXTAREA'
+			? HTMLTextAreaElement.prototype
+			: HTMLInputElement.prototype;
+		const desc = Object.getOwnPropertyDescriptor(proto, 'value');
+		if (desc && typeof desc.set === 'function') {
+			desc.set.call(el, val);
+		} else {
+			el.value = val;
+		}
+		el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+		el.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+	};
+
+	const DIRECT_INPUT_TYPES = new Set(['date', 'time', 'datetime-local', 'month', 'week', 'range', 'color']);
+
+	const pointInElement = (el, rx, ry) => {
+		const r = el.getBoundingClientRect();
+		if (r.width <= 0 || r.height <= 0) return null;
+		const x = Math.max(1, Math.min(window.innerWidth - 1, r.left + r.width * rx));
+		const y = Math.max(1, Math.min(window.innerHeight - 1, r.top + r.height * ry));
+		const hit = document.elementFromPoint(x, y);
+		const hitMatches = !hit || hit === el || el.contains(hit) || hit.contains(el);
+		return { x: Math.round(x), y: Math.round(y), width: r.width, height: r.height, hitMatches };
+	};
+
+	globalThis.__mbBridge = {
+		resolveRect(nodeId, rx, ry) {
+			const el = getElement(nodeId);
+			if (!el) return { ok: false };
+			try {
+				el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+			} catch {}
+			let pt = pointInElement(el, rx, ry);
+			if (pt && !pt.hitMatches) {
+				try {
+					el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+				} catch {}
+				pt = pointInElement(el, rx, ry);
+			}
+			if (!pt) return { ok: true, visible: false, tag: el.tagName };
+			return {
+				ok: true,
+				visible: true,
+				hitMatches: pt.hitMatches,
+				x: pt.x,
+				y: pt.y,
+				tag: el.tagName,
+				type: typeof el.type === 'string' ? el.type : ''
+			};
+		},
+
+		clickFallback(nodeId) {
+			const el = getElement(nodeId);
+			if (!el) return false;
+			try {
+				el.click();
+				return true;
+			} catch {
+				return false;
+			}
+		},
+
+		focusNode(nodeId) {
+			const el = getElement(nodeId);
+			if (!el) return false;
+			try {
+				el.focus({ preventScroll: true });
+				return true;
+			} catch {
+				return false;
+			}
+		},
+
+		blurNode(nodeId) {
+			const el = getElement(nodeId);
+			if (!el) return false;
+			try {
+				el.blur();
+				return true;
+			} catch {
+				return false;
+			}
+		},
+
+		prepareInput(nodeId) {
+			const el = getElement(nodeId);
+			if (!el) return { ok: false };
+			try {
+				el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+				el.focus({ preventScroll: true });
+			} catch {}
+			const tag = el.tagName;
+			const inputType = typeof el.type === 'string' ? el.type.toLowerCase() : '';
+			if (tag === 'INPUT' && DIRECT_INPUT_TYPES.has(inputType)) {
+				return { ok: true, useDirectSetter: true, hadValue: false };
+			}
+			const hadValue = el.isContentEditable
+				? (el.textContent || '').length > 0
+				: typeof el.value === 'string' && el.value.length > 0;
+			if (hadValue) {
+				try {
+					document.execCommand('selectAll', false);
+				} catch {}
+			}
+			return { ok: true, useDirectSetter: false, hadValue };
+		},
+
+		clearIfNotEmpty(nodeId) {
+			const el = getElement(nodeId);
+			if (!el) return;
+			if (el.isContentEditable) {
+				if ((el.textContent || '').length > 0) {
+					el.textContent = '';
+					el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+				}
+				return;
+			}
+			if (typeof el.value === 'string' && el.value.length > 0) {
+				setNativeValue(el, '');
+			}
+		},
+
+		applyDirectValue(nodeId, value) {
+			const el = getElement(nodeId);
+			if (!el) return false;
+			setNativeValue(el, value);
+			return true;
+		},
+
+		prepareCheck(nodeId, checked) {
+			const el = getElement(nodeId);
+			if (!el) return { ok: false };
+			if (Boolean(el.checked) === checked) return { ok: true, alreadyMatches: true };
+			let target = el;
+			let pt = pointInElement(target, 0.5, 0.5);
+			if (!pt || !pt.hitMatches) {
+				const id = el.getAttribute('id');
+				const label = (id ? document.querySelector('label[for="' + CSS.escape(id) + '"]') : null) || el.closest('label');
+				if (label) {
+					target = label;
+					try { target.scrollIntoView({ block: 'nearest', behavior: 'instant' }); } catch {}
+					pt = pointInElement(target, 0.5, 0.5);
+				}
+			}
+			if (pt) return { ok: true, alreadyMatches: false, visible: true, x: pt.x, y: pt.y };
+			return { ok: true, alreadyMatches: false, visible: false };
+		},
+
+		ensureChecked(nodeId, checked) {
+			const el = getElement(nodeId);
+			if (!el || Boolean(el.checked) === checked) return;
+			const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'checked');
+			if (desc && typeof desc.set === 'function') {
+				desc.set.call(el, checked);
+			} else {
+				el.checked = checked;
+			}
+			el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+			el.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+		},
+
+		setSelect(nodeId, indices) {
+			const el = getElement(nodeId);
+			if (!el || el.tagName !== 'SELECT') return false;
+			const set = new Set(indices);
+			for (let i = 0; i < el.options.length; i++) {
+				el.options[i].selected = set.has(i);
+			}
+			el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+			el.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+			return true;
+		},
+
+		prepareSubmit(nodeId, submitterId) {
+			if (submitterId) {
+				const sub = getElement(submitterId);
+				if (sub) {
+					try { sub.scrollIntoView({ block: 'nearest', behavior: 'instant' }); } catch {}
+					const pt = pointInElement(sub, 0.5, 0.5);
+					if (pt) return { ok: true, clickX: pt.x, clickY: pt.y };
+				}
+			}
+			const el = getElement(nodeId);
+			if (!el) return { ok: false };
+			const form = el.tagName === 'FORM' ? el : el.form || el.closest('form');
+			if (!form) return { ok: false };
+			const defaultBtn = form.querySelector('button[type="submit"]:not([disabled]), input[type="submit"]:not([disabled]), button:not([type]):not([disabled])');
+			if (defaultBtn) {
+				try { defaultBtn.scrollIntoView({ block: 'nearest', behavior: 'instant' }); } catch {}
+				const pt = pointInElement(defaultBtn, 0.5, 0.5);
+				if (pt) return { ok: true, clickX: pt.x, clickY: pt.y };
+			}
+			try {
+				if (typeof form.requestSubmit === 'function') form.requestSubmit();
+				else form.submit();
+				return { ok: true, submitted: true };
+			} catch {
+				return { ok: false };
+			}
+		},
+
+		scrollNode(nodeId, top, left) {
+			if (nodeId === 0) {
+				window.scrollTo(left, top);
+				return true;
+			}
+			const el = getElement(nodeId);
+			if (!el) return false;
+			el.scrollTo(left, top);
+			return true;
+		},
+
+		async fetchAssetBase64(url) {
+			try {
+				let sameOrigin = false;
+				try {
+					sameOrigin = new URL(url, location.href).origin === location.origin;
+				} catch {}
+				let res = null;
+				if (sameOrigin) {
+					res = await fetch(url, { credentials: 'include' });
+				} else {
+					try {
+						res = await fetch(url, { credentials: 'omit' });
+					} catch {
+						res = null;
+					}
+					if (!res || !res.ok) {
+						res = await fetch(url, { credentials: 'include' });
+					}
+				}
+				if (!res || !res.ok) return null;
+				const buf = await res.arrayBuffer();
+				if (buf.byteLength === 0 || buf.byteLength > ${MAX_SINGLE_ASSET_BYTES}) return null;
+				const mime = (res.headers.get('content-type') || 'application/octet-stream').split(';')[0].trim();
+				const bytes = new Uint8Array(buf);
+				let bin = '';
+				for (let i = 0; i < bytes.length; i += 0x8000) {
+					bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+				}
+				return { mime, b64: btoa(bin) };
+			} catch {
+				return null;
+			}
+		},
+
+		forceSnapshot() {
+			try {
+				rr.record.takeFullSnapshot(true);
+				setTimeout(scanCanvases, 100);
+			} catch {}
+		}
+	};
+})();`;
+}
+
+interface PendingAssetRequest {
+	urls: Set<string>;
+	mime: string;
+	isAsset: boolean;
+}
+
+interface TrackedStylesheet {
+	id: string;
+	href: string;
+	media?: string;
+	disabled?: boolean;
+	rawCss: string;
+}
+
+/**
  * Drives one isolated user's Moodle SSO session inside a dedicated incognito `BrowserContext`
- * over a shared Chromium `CdpMux`. Never exposes CDP URLs, tokens, or other contexts to clients.
+ * over a shared Chromium `CdpMux`. Streams sanitized DOM snapshots & incremental mutations
+ * (powered by `@rrweb/record`), CDP-extracted CSS stylesheets, and binary image/font blobs to
+ * the client, while relaying whitelisted DOM interactions back via trusted CDP `Input.*`.
  */
 export class MoodleRemoteSession {
 	readonly #cdp: CdpMux;
@@ -95,13 +484,36 @@ export class MoodleRemoteSession {
 	#browserContextId: string | undefined;
 	#targetId: string | undefined;
 	#sessionId: string | undefined;
-	#screencastStarted = false;
+	#topFrameId: string | undefined;
+	#mirrorContextId: number | undefined;
+	#currentUrl = LAUNCH_URL_PREFIX;
+	#docSeq = 1;
+	#readySent = false;
 	#closed = false;
 	#lastActivity = Date.now();
 	#ttlTimer: ReturnType<typeof setTimeout> | undefined;
 	#idleInterval: ReturnType<typeof setInterval> | undefined;
-	#screencastFallbackTimer: ReturnType<typeof setTimeout> | undefined;
+	#readyFallbackTimer: ReturnType<typeof setTimeout> | undefined;
 	#unsubCdpClose: (() => void) | undefined;
+
+	// Per-session asset streaming state (DO never retains binary buffers after send).
+	readonly #pendingRequests = new Map<string, PendingAssetRequest>();
+	readonly #sentAssetUrls = new Set<string>();
+	readonly #fetchingAssetUrls = new Set<string>();
+	#totalAssetBytes = 0;
+
+	// Per-document stylesheet & node-sanitization state.
+	readonly #sheetsById = new Map<string, TrackedStylesheet>();
+	readonly #sheetsByHref = new Map<string, string>();
+	readonly #urlRedirectAliases = new Map<string, Set<string>>();
+	readonly #passwordNodeIds = new Set<number>();
+	readonly #styleTextNodeIds = new Set<number>();
+
+	// Attached cross-origin iframe (OOPIF) child session IDs.
+	readonly #childSessionIds = new Set<string>();
+
+	// Strict FIFO chain for remote actions so typing + submit never races.
+	#actionChain: Promise<void> = Promise.resolve();
 
 	constructor(options: MoodleRemoteSessionOptions) {
 		this.#cdp = options.cdp;
@@ -145,7 +557,6 @@ export class MoodleRemoteSession {
 			);
 			this.#browserContextId = ctx.browserContextId;
 
-			// Deny file downloads in this context.
 			await this.#cdp
 				.send('Browser.setDownloadBehavior', {
 					behavior: 'deny',
@@ -167,27 +578,54 @@ export class MoodleRemoteSession {
 			});
 			this.#sessionId = attached.sessionId;
 
+			const mirrorScript = buildMirrorAgentScript();
+
 			await Promise.all([
 				this.#tab('Page.enable'),
 				this.#tab('Network.enable'),
 				this.#tab('Runtime.enable'),
+				this.#tab('DOM.enable'),
+				this.#tab('CSS.enable'),
 				this.#applyUserAgent(),
 				this.#applyViewport(),
 				this.#tab('Network.setBlockedURLs', { urls: [...BLOCKED_ASSET_PATTERNS] }),
 				this.#tab('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_BOOTSTRAP_SCRIPT }),
+				this.#tab('Runtime.addBinding', {
+					name: '__mbEmit',
+					executionContextName: MIRROR_WORLD_NAME
+				}),
+				this.#tab('Runtime.addBinding', {
+					name: '__mbCanvas',
+					executionContextName: MIRROR_WORLD_NAME
+				}),
+				this.#tab('Page.addScriptToEvaluateOnNewDocument', {
+					source: mirrorScript,
+					worldName: MIRROR_WORLD_NAME
+				}),
+				this.#tab('Target.setAutoAttach', {
+					autoAttach: true,
+					waitForDebuggerOnStart: false,
+					flatten: true
+				}).catch(() => {}),
 				this.#tab('Fetch.enable', {
 					patterns: [{ urlPattern: `${LAUNCH_URL_PREFIX}*`, requestStage: 'Response' }]
 				})
 			]);
 
-			this.#wireCdpEvents();
+			const frameTree = await this.#tab<{ frameTree?: { frame?: { id?: string } } }>(
+				'Page.getFrameTree'
+			);
+			this.#topFrameId = frameTree.frameTree?.frame?.id;
+
+			this.#wireCdpEvents(mirrorScript);
 
 			this.#sendJson({ type: 'status', phase: 'navigating' });
 
-			// Fallback timer so even if slow resources delay loadEventFired, screencast opens promptly.
-			this.#screencastFallbackTimer = setTimeout(() => {
-				void this.#ensureScreencastStarted();
-			}, SCREENCAST_FALLBACK_MS);
+			this.#readyFallbackTimer = setTimeout(() => {
+				if (!this.#readySent && !this.#closed) {
+					void this.#evalInMirror('globalThis.__mbBridge?.forceSnapshot()');
+				}
+			}, READY_FALLBACK_MS);
 
 			await this.#navigateLaunch();
 		} catch (err) {
@@ -206,13 +644,15 @@ export class MoodleRemoteSession {
 		this.#closed = true;
 		clearTimeout(this.#ttlTimer);
 		clearInterval(this.#idleInterval);
-		clearTimeout(this.#screencastFallbackTimer);
+		clearTimeout(this.#readyFallbackTimer);
 		this.#unsubCdpClose?.();
 
+		for (const childSid of this.#childSessionIds) {
+			this.#cdp.clearSession(childSid);
+		}
+		this.#childSessionIds.clear();
+
 		if (this.#sessionId) {
-			if (this.#screencastStarted) {
-				await this.#tab('Page.stopScreencast').catch(() => {});
-			}
 			this.#cdp.clearSession(this.#sessionId);
 		}
 		if (this.#targetId) {
@@ -231,7 +671,7 @@ export class MoodleRemoteSession {
 		this.#onClosed();
 	}
 
-	#wireCdpEvents(): void {
+	#wireCdpEvents(mirrorScript: string): void {
 		const sid = this.#sessionId!;
 
 		// 1. Intercept HTTP 302/303 Location: mybicocca://token=... on launch.php
@@ -247,41 +687,432 @@ export class MoodleRemoteSession {
 			}
 		});
 
-		// 3. Track top-frame navigations for trusted domain bar + fast-forwarding
+		// 3. Track top-frame navigations for trusted domain bar + document generation resets
 		this.#cdp.onEvent(sid, 'Page.frameNavigated', (ev) => {
-			const frame = ev.frame as { parentId?: string; url?: string } | undefined;
+			const frame = ev.frame as { id?: string; parentId?: string; url?: string } | undefined;
 			if (!frame || frame.parentId || typeof frame.url !== 'string') return;
-			this.#handleTopFrameUrl(frame.url);
+			if (frame.id) this.#topFrameId = frame.id;
+			void this.#handleTopFrameNavigated(frame.url);
 		});
 
 		this.#cdp.onEvent(sid, 'Page.loadEventFired', () => {
 			void this.#handlePageLoad();
 		});
 
-		// 4. Mobile input focus notifications (never carries input values)
-		this.#cdp.onEvent(sid, 'Runtime.consoleAPICalled', (ev) => {
-			if (ev.type !== 'debug' || !Array.isArray(ev.args) || ev.args.length === 0) return;
-			const first = ev.args[0] as { value?: unknown };
-			if (typeof first?.value !== 'string' || !first.value.startsWith('__MB_FOCUS__:')) return;
-			try {
-				const parsed = JSON.parse(first.value.slice('__MB_FOCUS__:'.length)) as {
-					focused?: boolean;
-					inputType?: string;
-				};
-				this.#sendJson({
-					type: 'input_focus',
-					focused: Boolean(parsed.focused),
-					...(typeof parsed.inputType === 'string' ? { inputType: parsed.inputType } : {})
-				});
-			} catch {
-				// Ignore malformed focus events.
+		// 4. Track our isolated mirror execution context
+		this.#cdp.onEvent(sid, 'Runtime.executionContextCreated', (ev) => {
+			const ctx = ev.context as
+				| { id?: number; name?: string; auxData?: { frameId?: string; isDefault?: boolean } }
+				| undefined;
+			if (
+				ctx &&
+				typeof ctx.id === 'number' &&
+				ctx.name === MIRROR_WORLD_NAME &&
+				ctx.auxData?.isDefault === false &&
+				(!this.#topFrameId || ctx.auxData?.frameId === this.#topFrameId)
+			) {
+				this.#mirrorContextId = ctx.id;
 			}
 		});
 
-		// 5. Binary JPEG screencast frames
-		this.#cdp.onEvent(sid, 'Page.screencastFrame', (ev) => {
-			void this.#handleScreencastFrame(ev);
+		this.#cdp.onEvent(sid, 'Runtime.executionContextDestroyed', (ev) => {
+			if (ev.executionContextId === this.#mirrorContextId) {
+				this.#mirrorContextId = undefined;
+			}
 		});
+
+		this.#cdp.onEvent(sid, 'Runtime.executionContextsCleared', () => {
+			this.#mirrorContextId = undefined;
+		});
+
+		// 5. Receive rrweb snapshots/mutations and live <canvas> QR snapshots via Runtime.bindingCalled
+		this.#cdp.onEvent(sid, 'Runtime.bindingCalled', (ev) => {
+			const name = ev.name;
+			const payload = ev.payload;
+			if (typeof payload !== 'string') return;
+			if (name === '__mbEmit') {
+				this.#handleRrwebPayload(payload);
+			} else if (name === '__mbCanvas') {
+				this.#handleCanvasPayload(payload);
+			}
+		});
+
+		// 6. CDP CSS stylesheet extraction (bypasses CORS `cssRules` restriction on external stylesheets)
+		this.#cdp.onEvent(sid, 'CSS.styleSheetAdded', (ev) => {
+			void this.#handleStyleSheetAdded(ev);
+		});
+
+		this.#cdp.onEvent(sid, 'CSS.styleSheetChanged', (ev) => {
+			const styleSheetId = typeof ev.styleSheetId === 'string' ? ev.styleSheetId : '';
+			if (styleSheetId) void this.#handleStyleSheetChanged(styleSheetId);
+		});
+
+		// 7. CDP Network capture for images & fonts (including cookie-gated QR codes & 301 redirects)
+		this.#wireAssetNetworkListeners(sid);
+
+		// 8. Auto-attach cross-origin iframes (OOPIFs) so rrweb & asset capture cover them too
+		this.#cdp.onEvent(sid, 'Target.attachedToTarget', (ev) => {
+			const childSid = typeof ev.sessionId === 'string' ? ev.sessionId : '';
+			const info = ev.targetInfo as { type?: string } | undefined;
+			if (!childSid || info?.type !== 'iframe') return;
+			this.#childSessionIds.add(childSid);
+			void this.#setupChildIframeSession(childSid, mirrorScript);
+		});
+
+		this.#cdp.onEvent(sid, 'Target.detachedFromTarget', (ev) => {
+			const childSid = typeof ev.sessionId === 'string' ? ev.sessionId : '';
+			if (childSid && this.#childSessionIds.delete(childSid)) {
+				this.#cdp.clearSession(childSid);
+			}
+		});
+	}
+
+	async #setupChildIframeSession(childSid: string, mirrorScript: string): Promise<void> {
+		try {
+			await Promise.all([
+				this.#cdp.send('Page.enable', {}, childSid),
+				this.#cdp.send('Network.enable', {}, childSid),
+				this.#cdp.send('Runtime.enable', {}, childSid),
+				this.#cdp.send('DOM.enable', {}, childSid),
+				this.#cdp.send('CSS.enable', {}, childSid),
+				this.#cdp.send('Network.setBlockedURLs', { urls: [...BLOCKED_ASSET_PATTERNS] }, childSid),
+				this.#cdp.send(
+					'Page.addScriptToEvaluateOnNewDocument',
+					{ source: mirrorScript, worldName: MIRROR_WORLD_NAME },
+					childSid
+				)
+			]);
+			this.#wireAssetNetworkListeners(childSid);
+			this.#cdp.onEvent(childSid, 'CSS.styleSheetAdded', (ev) => {
+				void this.#handleStyleSheetAdded(ev, childSid);
+			});
+		} catch {
+			// Child iframe may close mid-attach.
+		}
+	}
+
+	#wireAssetNetworkListeners(sessionId: string): void {
+		this.#cdp.onEvent(sessionId, 'Network.requestWillBeSent', (ev) => {
+			const requestId = typeof ev.requestId === 'string' ? ev.requestId : '';
+			if (!requestId) return;
+			const req = ev.request as { url?: string } | undefined;
+			const redirect = ev.redirectResponse as { url?: string } | undefined;
+			let entry = this.#pendingRequests.get(requestId);
+			if (!entry) {
+				entry = { urls: new Set(), mime: '', isAsset: false };
+				this.#pendingRequests.set(requestId, entry);
+			}
+			if (typeof redirect?.url === 'string') {
+				const fromUrl = stripUrlFragment(redirect.url).clean;
+				entry.urls.add(fromUrl);
+				if (typeof req?.url === 'string' && /^https?:/i.test(req.url)) {
+					const toUrl = stripUrlFragment(req.url).clean;
+					let aliases = this.#urlRedirectAliases.get(toUrl);
+					if (!aliases) {
+						aliases = new Set();
+						this.#urlRedirectAliases.set(toUrl, aliases);
+					}
+					aliases.add(fromUrl);
+					// Propagate multi-hop redirect chains cleanly.
+					const prior = this.#urlRedirectAliases.get(fromUrl);
+					if (prior) {
+						for (const p of prior) aliases.add(p);
+					}
+				}
+			}
+			if (typeof req?.url === 'string' && /^https?:/i.test(req.url)) {
+				entry.urls.add(stripUrlFragment(req.url).clean);
+			}
+		});
+
+		this.#cdp.onEvent(sessionId, 'Network.responseReceived', (ev) => {
+			const requestId = typeof ev.requestId === 'string' ? ev.requestId : '';
+			const res = ev.response as { url?: string; mimeType?: string; status?: number } | undefined;
+			const resType = typeof ev.type === 'string' ? ev.type : '';
+			if (!requestId || !res) return;
+			const status = typeof res.status === 'number' ? res.status : 0;
+			if (status < 200 || status >= 400) {
+				this.#pendingRequests.delete(requestId);
+				return;
+			}
+			const mime = (res.mimeType ?? '').split(';')[0].trim().toLowerCase();
+			const url = typeof res.url === 'string' ? res.url : '';
+			if (!isStreamableAsset(resType, mime, url)) {
+				this.#pendingRequests.delete(requestId);
+				return;
+			}
+			let entry = this.#pendingRequests.get(requestId);
+			if (!entry) {
+				entry = { urls: new Set(), mime, isAsset: true };
+				this.#pendingRequests.set(requestId, entry);
+			}
+			if (url && /^https?:/i.test(url)) entry.urls.add(stripUrlFragment(url).clean);
+			entry.mime = mime || guessMimeFromUrl(url);
+			entry.isAsset = true;
+		});
+
+		this.#cdp.onEvent(sessionId, 'Network.loadingFinished', (ev) => {
+			const requestId = typeof ev.requestId === 'string' ? ev.requestId : '';
+			const entry = this.#pendingRequests.get(requestId);
+			if (!requestId || !entry) return;
+			this.#pendingRequests.delete(requestId);
+			if (!entry.isAsset || entry.urls.size === 0) return;
+
+			const unsent = [...entry.urls].filter((u) => !this.#sentAssetUrls.has(u));
+			if (unsent.length === 0) return;
+			void this.#streamNetworkAsset(sessionId, requestId, [...entry.urls], entry.mime);
+		});
+
+		this.#cdp.onEvent(sessionId, 'Network.loadingFailed', (ev) => {
+			const requestId = typeof ev.requestId === 'string' ? ev.requestId : '';
+			if (requestId) this.#pendingRequests.delete(requestId);
+		});
+	}
+
+	async #streamNetworkAsset(
+		sessionId: string,
+		requestId: string,
+		urls: string[],
+		mime: string
+	): Promise<void> {
+		if (this.#closed || this.#totalAssetBytes >= MAX_SESSION_ASSET_BYTES) return;
+		try {
+			const res = await this.#cdp.send<{ body?: string; base64Encoded?: boolean }>(
+				'Network.getResponseBody',
+				{ requestId },
+				sessionId
+			);
+			if (res.body) {
+				const bytes = res.base64Encoded
+					? base64ToUint8Array(res.body)
+					: new TextEncoder().encode(res.body);
+				this.#sendAssetBytes(urls, mime, bytes);
+				return;
+			}
+		} catch {
+			// Chromium frequently evicts Font/cached response buffers before `Network.getResponseBody`.
+		}
+		// Fallback to in-page `fetch()` (hits browser cache) for resources Chromium actually loaded.
+		const fetchUrl = urls[urls.length - 1];
+		if (!fetchUrl || this.#fetchingAssetUrls.has(fetchUrl)) return;
+		this.#fetchingAssetUrls.add(fetchUrl);
+		try {
+			const result = await this.#evalInMirror<{ mime?: string; b64?: string } | null>(
+				`globalThis.__mbBridge?.fetchAssetBase64(${JSON.stringify(fetchUrl)})`,
+				true
+			);
+			if (result?.b64) {
+				this.#sendAssetBytes(
+					urls,
+					result.mime || mime || guessMimeFromUrl(fetchUrl),
+					base64ToUint8Array(result.b64)
+				);
+			}
+		} finally {
+			this.#fetchingAssetUrls.delete(fetchUrl);
+		}
+	}
+
+	#sendAssetBytes(urls: string[], mime: string, bytes: Uint8Array): void {
+		if (this.#closed || this.#client.readyState !== 1) return;
+		if (bytes.byteLength === 0 || bytes.byteLength > MAX_SINGLE_ASSET_BYTES) return;
+		if (this.#totalAssetBytes + bytes.byteLength > MAX_SESSION_ASSET_BYTES) return;
+		const freshUrls = urls.filter((u) => !this.#sentAssetUrls.has(u));
+		if (freshUrls.length === 0) return;
+		this.#totalAssetBytes += bytes.byteLength;
+		for (const u of urls) this.#sentAssetUrls.add(u);
+		try {
+			this.#client.send(packAssetFrame({ urls, mime: mime || 'application/octet-stream' }, bytes));
+		} catch {
+			// Ignore closing socket.
+		}
+	}
+
+	#ensureAssetsSent(urls: string[]): void {
+		for (const rawUrl of urls) {
+			const clean = stripUrlFragment(rawUrl).clean;
+			if (
+				!clean ||
+				this.#sentAssetUrls.has(clean) ||
+				this.#fetchingAssetUrls.has(clean) ||
+				this.#totalAssetBytes >= MAX_SESSION_ASSET_BYTES
+			) {
+				continue;
+			}
+			this.#fetchingAssetUrls.add(clean);
+			void this.#fetchAssetViaPage(clean).finally(() => {
+				this.#fetchingAssetUrls.delete(clean);
+			});
+		}
+	}
+
+	async #fetchAssetViaPage(url: string): Promise<void> {
+		if (this.#closed || this.#sentAssetUrls.has(url)) return;
+		// Brief yield so an in-flight `Network.loadingFinished` delivers the body first if active.
+		await new Promise((r) => setTimeout(r, 120));
+		if (this.#closed || this.#sentAssetUrls.has(url)) return;
+		const result = await this.#evalInMirror<{ mime?: string; b64?: string } | null>(
+			`globalThis.__mbBridge?.fetchAssetBase64(${JSON.stringify(url)})`,
+			true
+		);
+		if (!result?.b64) return;
+		this.#sendAssetBytes(
+			[url],
+			result.mime || guessMimeFromUrl(url),
+			base64ToUint8Array(result.b64)
+		);
+	}
+
+	async #handleStyleSheetAdded(
+		ev: Record<string, unknown>,
+		sessionId: string = this.#sessionId!
+	): Promise<void> {
+		if (this.#closed) return;
+		const header = ev.header as
+			| {
+					styleSheetId?: string;
+					origin?: string;
+					sourceURL?: string;
+					disabled?: boolean;
+					isInline?: boolean;
+					title?: string;
+			  }
+			| undefined;
+		if (!header || header.origin !== 'regular' || !header.styleSheetId) return;
+		const href = typeof header.sourceURL === 'string' ? header.sourceURL : '';
+		// Only fetch external stylesheets (or dynamic non-inline sheets); inline <style> is already in rrweb.
+		if (header.isInline && !href) return;
+
+		try {
+			const textRes = await this.#cdp.send<{ text?: string }>(
+				'CSS.getStyleSheetText',
+				{ styleSheetId: header.styleSheetId },
+				sessionId
+			);
+			const rawCss = typeof textRes.text === 'string' ? textRes.text : '';
+			if (!rawCss) return;
+
+			if (href) this.#sheetsByHref.set(href, rawCss);
+			this.#sheetsById.set(header.styleSheetId, {
+				id: header.styleSheetId,
+				href,
+				disabled: Boolean(header.disabled),
+				rawCss
+			});
+
+			const rewritten = rewriteCssUrls(rawCss, href || this.#currentUrl, (u) =>
+				this.#sheetsByHref.get(u)
+			);
+
+			// Push stylesheet to client so cross-origin <link> sheets apply immediately even if rrweb skipped them.
+			// Note: we intentionally rely on passive `Network.loadingFinished` to stream only the CSS fonts
+			// and background images Chromium actually uses, rather than fetching every unused rule in huge bundles.
+			const aliasSet = href
+				? this.#urlRedirectAliases.get(stripUrlFragment(href).clean)
+				: undefined;
+			const aliases = aliasSet && aliasSet.size > 0 ? [...aliasSet] : undefined;
+			this.#sendJson({
+				type: 'dom_stylesheet',
+				docSeq: this.#docSeq,
+				sheetId: header.styleSheetId,
+				href,
+				...(aliases ? { aliases } : {}),
+				css: rewritten.css,
+				disabled: Boolean(header.disabled)
+			});
+		} catch {
+			// Stylesheet may be disposed mid-navigation.
+		}
+	}
+
+	async #handleStyleSheetChanged(styleSheetId: string): Promise<void> {
+		if (this.#closed) return;
+		const tracked = this.#sheetsById.get(styleSheetId);
+		try {
+			const textRes = await this.#tab<{ text?: string }>('CSS.getStyleSheetText', {
+				styleSheetId
+			});
+			const rawCss = typeof textRes.text === 'string' ? textRes.text : '';
+			const href = tracked?.href ?? this.#currentUrl;
+			if (tracked) tracked.rawCss = rawCss;
+			if (tracked?.href) this.#sheetsByHref.set(tracked.href, rawCss);
+
+			const rewritten = rewriteCssUrls(rawCss, href, (u) => this.#sheetsByHref.get(u));
+
+			this.#sendJson({
+				type: 'dom_stylesheet',
+				docSeq: this.#docSeq,
+				sheetId: styleSheetId,
+				href,
+				css: rewritten.css,
+				disabled: tracked?.disabled ?? false
+			});
+		} catch {
+			// Ignore disposed stylesheets.
+		}
+	}
+
+	#handleRrwebPayload(rawPayload: string): void {
+		if (this.#closed) return;
+		let parsed: Record<string, unknown>;
+		try {
+			parsed = JSON.parse(rawPayload) as Record<string, unknown>;
+		} catch {
+			return;
+		}
+		if (parsed.type === RR_EVENT_FULL_SNAPSHOT) {
+			this.#passwordNodeIds.clear();
+			this.#styleTextNodeIds.clear();
+		}
+
+		const transformed = sanitizeAndRewriteRrwebEvent(parsed, {
+			baseUrl: this.#currentUrl,
+			lookupStylesheet: (href) => this.#sheetsByHref.get(href),
+			passwordNodeIds: this.#passwordNodeIds,
+			styleTextNodeIds: this.#styleTextNodeIds
+		});
+		if (!transformed.event) return;
+
+		this.#ensureAssetsSent(transformed.referencedUrls);
+
+		if (
+			parsed.type === RR_EVENT_FULL_SNAPSHOT &&
+			!this.#readySent &&
+			!this.#currentUrl.startsWith(LAUNCH_URL_PREFIX)
+		) {
+			this.#readySent = true;
+			clearTimeout(this.#readyFallbackTimer);
+			this.#sendJson({ type: 'status', phase: 'ready' });
+		}
+
+		this.#sendJson({
+			type: 'rrweb_event',
+			docSeq: this.#docSeq,
+			event: transformed.event
+		});
+	}
+
+	#handleCanvasPayload(rawPayload: string): void {
+		if (this.#closed) return;
+		try {
+			const parsed = JSON.parse(rawPayload) as { nodeId?: unknown; dataUrl?: unknown };
+			if (
+				typeof parsed.nodeId === 'number' &&
+				parsed.nodeId > 0 &&
+				typeof parsed.dataUrl === 'string' &&
+				parsed.dataUrl.startsWith('data:image/png;base64,') &&
+				parsed.dataUrl.length <= MAX_CANVAS_DATA_URL_LEN
+			) {
+				this.#sendJson({
+					type: 'dom_canvas',
+					docSeq: this.#docSeq,
+					nodeId: parsed.nodeId,
+					dataUrl: parsed.dataUrl
+				});
+			}
+		} catch {
+			// Ignore malformed canvas payload.
+		}
 	}
 
 	async #handleFetchPaused(ev: Record<string, unknown>): Promise<void> {
@@ -300,21 +1131,41 @@ export class MoodleRemoteSession {
 		await this.#tab('Fetch.continueResponse', { requestId }).catch(() => {});
 	}
 
-	#handleTopFrameUrl(url: string): void {
+	async #handleTopFrameNavigated(url: string): Promise<void> {
 		if (url.startsWith(CALLBACK_PREFIX)) {
-			void this.#completeFromCallbackUrl(url);
+			await this.#completeFromCallbackUrl(url);
 			return;
 		}
 		try {
 			const parsed = new URL(url);
-			if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-				this.#sendJson({
-					type: 'nav',
-					url: parsed.origin + parsed.pathname,
-					host: parsed.hostname,
-					externalIdp: !UNIMIB_LOGIN_HOSTS.has(parsed.hostname)
-				});
+			if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return;
+			this.#currentUrl = url;
+			this.#docSeq++;
+			this.#sheetsById.clear();
+			this.#sheetsByHref.clear();
+			this.#passwordNodeIds.clear();
+			this.#styleTextNodeIds.clear();
+
+			let canGoBack = false;
+			try {
+				const hist = await this.#tab<{
+					currentIndex?: number;
+					entries?: Array<{ url?: string }>;
+				}>('Page.getNavigationHistory');
+				const idx = typeof hist.currentIndex === 'number' ? hist.currentIndex : 0;
+				const prevUrl = idx > 0 ? (hist.entries?.[idx - 1]?.url ?? '') : '';
+				canGoBack = idx > 0 && prevUrl.startsWith('http') && !prevUrl.startsWith(LAUNCH_URL_PREFIX);
+			} catch {
+				// Ignore history lookup failures mid-navigation.
 			}
+
+			this.#sendJson({
+				type: 'nav',
+				url: parsed.origin + parsed.pathname,
+				host: parsed.hostname,
+				externalIdp: !UNIMIB_LOGIN_HOSTS.has(parsed.hostname),
+				canGoBack
+			});
 		} catch {
 			// Ignore about:blank or non-URL frames.
 		}
@@ -335,48 +1186,17 @@ export class MoodleRemoteSession {
 				callbackHref?: string;
 			};
 
-			// Fallback: if Moodle rendered an HTML page with the mybicocca:// link instead of a 303
 			if (info.callbackHref && info.callbackHref.startsWith(CALLBACK_PREFIX)) {
 				await this.#completeFromCallbackUrl(info.callbackHref);
 				return;
 			}
 
 			const href = info.href ?? '';
-			// Open elearning.unimib.it/login/index.php directly (and any IdP page) as soon as loaded.
-			if (href && !href.startsWith(LAUNCH_URL_PREFIX)) {
-				await this.#ensureScreencastStarted();
+			if (href && !href.startsWith(LAUNCH_URL_PREFIX) && !this.#readySent) {
+				await this.#evalInMirror('globalThis.__mbBridge?.forceSnapshot()');
 			}
 		} catch {
-			// Navigation mid-flight can cancel evaluate; fallback timer still ensures screencast starts.
-		}
-	}
-
-	async #ensureScreencastStarted(): Promise<void> {
-		if (this.#closed || this.#screencastStarted) return;
-		this.#screencastStarted = true;
-		clearTimeout(this.#screencastFallbackTimer);
-		this.#sendJson({ type: 'status', phase: 'ready' });
-		await this.#tab('Page.startScreencast', {
-			format: 'jpeg',
-			quality: 72,
-			maxWidth: Math.round(this.#viewport.width * this.#viewport.dpr),
-			maxHeight: Math.round(this.#viewport.height * this.#viewport.dpr),
-			everyNthFrame: 1
-		}).catch(() => {});
-	}
-
-	async #handleScreencastFrame(ev: Record<string, unknown>): Promise<void> {
-		if (this.#closed) return;
-		const frameSessionId = typeof ev.sessionId === 'number' ? ev.sessionId : undefined;
-		const data = typeof ev.data === 'string' ? ev.data : '';
-		if (frameSessionId !== undefined) {
-			await this.#tab('Page.screencastFrameAck', { sessionId: frameSessionId }).catch(() => {});
-		}
-		if (!data || this.#client.readyState !== 1) return;
-		try {
-			this.#client.send(base64ToUint8Array(data));
-		} catch {
-			// Client closed mid-send.
+			// Navigation mid-flight can cancel evaluate.
 		}
 	}
 
@@ -429,36 +1249,172 @@ export class MoodleRemoteSession {
 		this.#lastActivity = Date.now();
 		const msg = parseClientMessage(raw);
 		if (!msg) return;
+		if (msg.type === 'ping') return;
 
+		this.#enqueueAction(() => this.#executeClientAction(msg));
+	}
+
+	#enqueueAction(task: () => Promise<void>): void {
+		this.#actionChain = this.#actionChain
+			.then(() => (this.#closed ? undefined : task()))
+			.catch(() => {});
+	}
+
+	async #executeClientAction(msg: ClientBrowserMessage): Promise<void> {
 		switch (msg.type) {
-			case 'ping':
+			case 'dom_click': {
+				if (msg.docSeq !== this.#docSeq) return;
+				const res = await this.#evalInMirror<{
+					ok?: boolean;
+					visible?: boolean;
+					hitMatches?: boolean;
+					x?: number;
+					y?: number;
+				}>(`globalThis.__mbBridge?.resolveRect(${msg.nodeId}, ${msg.rx}, ${msg.ry})`);
+				if (!res?.ok) return;
+				if (res.visible && typeof res.x === 'number' && typeof res.y === 'number') {
+					await this.#dispatchTrustedClick(res.x, res.y, msg.button ?? 'left', msg.clickCount ?? 1);
+				} else {
+					await this.#evalInMirror(`globalThis.__mbBridge?.clickFallback(${msg.nodeId})`);
+				}
 				return;
+			}
 
-			case 'mouse':
-				await this.#tab('Input.dispatchMouseEvent', {
-					type: msg.action,
-					x: msg.x,
-					y: msg.y,
-					button: msg.button ?? 'left',
-					clickCount: msg.clickCount ?? 1,
-					deltaX: msg.deltaX ?? 0,
-					deltaY: msg.deltaY ?? 0
-				}).catch(() => {});
+			case 'dom_input': {
+				if (msg.docSeq !== this.#docSeq) return;
+				const prep = await this.#evalInMirror<{
+					ok?: boolean;
+					useDirectSetter?: boolean;
+					hadValue?: boolean;
+				}>(`globalThis.__mbBridge?.prepareInput(${msg.nodeId})`);
+				if (!prep?.ok) return;
+				if (prep.useDirectSetter) {
+					await this.#callMirrorBridge('applyDirectValue', [msg.nodeId, msg.value]);
+					return;
+				}
+				if (prep.hadValue) {
+					await this.#dispatchKey('Backspace', 'Backspace', 8, 0);
+					await this.#evalInMirror(`globalThis.__mbBridge?.clearIfNotEmpty(${msg.nodeId})`);
+				}
+				if (msg.value.length > 0) {
+					await this.#tab('Input.insertText', { text: msg.value }).catch(() => {});
+				}
 				return;
+			}
 
-			case 'insertText':
-				await this.#tab('Input.insertText', { text: msg.text }).catch(() => {});
+			case 'dom_check': {
+				if (msg.docSeq !== this.#docSeq) return;
+				const prep = await this.#evalInMirror<{
+					ok?: boolean;
+					alreadyMatches?: boolean;
+					visible?: boolean;
+					x?: number;
+					y?: number;
+				}>(`globalThis.__mbBridge?.prepareCheck(${msg.nodeId}, ${msg.checked})`);
+				if (!prep?.ok || prep.alreadyMatches) return;
+				if (prep.visible && typeof prep.x === 'number' && typeof prep.y === 'number') {
+					await this.#dispatchTrustedClick(prep.x, prep.y, 'left', 1);
+				}
+				await this.#evalInMirror(
+					`globalThis.__mbBridge?.ensureChecked(${msg.nodeId}, ${msg.checked})`
+				);
 				return;
+			}
 
-			case 'key': {
-				const base = {
-					key: msg.key,
-					code: msg.code ?? msg.key,
-					windowsVirtualKeyCode: msg.keyCode ?? keyCodeFor(msg.key),
-					modifiers: msg.modifiers ?? 0
-				};
-				await this.#tab('Input.dispatchKeyEvent', { ...base, type: 'rawKeyDown' }).catch(() => {});
-				await this.#tab('Input.dispatchKeyEvent', { ...base, type: 'keyUp' }).catch(() => {});
+			case 'dom_select': {
+				if (msg.docSeq !== this.#docSeq) return;
+				await this.#evalInMirror(
+					`globalThis.__mbBridge?.setSelect(${msg.nodeId}, ${JSON.stringify(msg.indices)})`
+				);
+				return;
+			}
+
+			case 'dom_submit': {
+				if (msg.docSeq !== this.#docSeq) return;
+				const subArg = msg.submitterId ? String(msg.submitterId) : '0';
+				const res = await this.#evalInMirror<{
+					ok?: boolean;
+					clickX?: number;
+					clickY?: number;
+				}>(`globalThis.__mbBridge?.prepareSubmit(${msg.nodeId}, ${subArg})`);
+				if (res?.ok && typeof res.clickX === 'number' && typeof res.clickY === 'number') {
+					await this.#dispatchTrustedClick(res.clickX, res.clickY, 'left', 1);
+				}
+				return;
+			}
+
+			case 'dom_key': {
+				if (msg.docSeq !== this.#docSeq) return;
+				if (msg.nodeId) {
+					await this.#evalInMirror(`globalThis.__mbBridge?.focusNode(${msg.nodeId})`);
+				}
+				await this.#dispatchKey(
+					msg.key,
+					msg.code ?? msg.key,
+					msg.keyCode ?? keyCodeFor(msg.key),
+					msg.modifiers ?? 0
+				);
+				return;
+			}
+
+			case 'dom_focus': {
+				if (msg.docSeq !== this.#docSeq) return;
+				await this.#evalInMirror(`globalThis.__mbBridge?.focusNode(${msg.nodeId})`);
+				return;
+			}
+
+			case 'dom_blur': {
+				if (msg.docSeq !== this.#docSeq) return;
+				await this.#evalInMirror(`globalThis.__mbBridge?.blurNode(${msg.nodeId})`);
+				return;
+			}
+
+			case 'dom_hover': {
+				if (msg.docSeq !== this.#docSeq) return;
+				const res = await this.#evalInMirror<{
+					ok?: boolean;
+					visible?: boolean;
+					x?: number;
+					y?: number;
+				}>(`globalThis.__mbBridge?.resolveRect(${msg.nodeId}, 0.5, 0.5)`);
+				if (res?.ok && res.visible && typeof res.x === 'number' && typeof res.y === 'number') {
+					await this.#tab('Input.dispatchMouseEvent', {
+						type: 'mouseMoved',
+						x: res.x,
+						y: res.y
+					}).catch(() => {});
+				}
+				return;
+			}
+
+			case 'dom_scroll': {
+				if (msg.docSeq !== this.#docSeq) return;
+				await this.#evalInMirror(
+					`globalThis.__mbBridge?.scrollNode(${msg.nodeId}, ${msg.top}, ${msg.left})`
+				);
+				return;
+			}
+
+			case 'nav_back': {
+				const hist = await this.#tab<{
+					currentIndex?: number;
+					entries?: Array<{ id?: number; url?: string }>;
+				}>('Page.getNavigationHistory').catch(() => null);
+				const idx = typeof hist?.currentIndex === 'number' ? hist.currentIndex : 0;
+				const prev = idx > 0 ? hist?.entries?.[idx - 1] : undefined;
+				if (
+					prev &&
+					typeof prev.id === 'number' &&
+					typeof prev.url === 'string' &&
+					!prev.url.startsWith(LAUNCH_URL_PREFIX)
+				) {
+					await this.#tab('Page.navigateToHistoryEntry', { entryId: prev.id }).catch(() => {});
+				}
+				return;
+			}
+
+			case 'nav_reload': {
+				await this.#tab('Page.reload').catch(() => {});
 				return;
 			}
 
@@ -480,16 +1436,6 @@ export class MoodleRemoteSession {
 				await this.#tab('Runtime.evaluate', {
 					expression: 'window.dispatchEvent(new Event("resize"))'
 				}).catch(() => {});
-				if (this.#screencastStarted) {
-					await this.#tab('Page.stopScreencast').catch(() => {});
-					await this.#tab('Page.startScreencast', {
-						format: 'jpeg',
-						quality: 72,
-						maxWidth: Math.round(next.width * next.dpr),
-						maxHeight: Math.round(next.height * next.dpr),
-						everyNthFrame: 1
-					}).catch(() => {});
-				}
 				return;
 			}
 
@@ -501,6 +1447,77 @@ export class MoodleRemoteSession {
 		}
 	}
 
+	async #dispatchTrustedClick(
+		x: number,
+		y: number,
+		button: 'left' | 'right' | 'middle',
+		clickCount: number
+	): Promise<void> {
+		await this.#tab('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }).catch(() => {});
+		await this.#tab('Input.dispatchMouseEvent', {
+			type: 'mousePressed',
+			x,
+			y,
+			button,
+			clickCount
+		}).catch(() => {});
+		await this.#tab('Input.dispatchMouseEvent', {
+			type: 'mouseReleased',
+			x,
+			y,
+			button,
+			clickCount
+		}).catch(() => {});
+	}
+
+	async #dispatchKey(key: string, code: string, keyCode: number, modifiers: number): Promise<void> {
+		const base = { key, code, windowsVirtualKeyCode: keyCode, modifiers };
+		await this.#tab('Input.dispatchKeyEvent', { ...base, type: 'rawKeyDown' }).catch(() => {});
+		if (key === 'Enter') {
+			await this.#tab('Input.dispatchKeyEvent', { ...base, type: 'char', text: '\r' }).catch(
+				() => {}
+			);
+		}
+		await this.#tab('Input.dispatchKeyEvent', { ...base, type: 'keyUp' }).catch(() => {});
+	}
+
+	async #evalInMirror<T = unknown>(expression: string, awaitPromise = false): Promise<T | null> {
+		if (this.#closed || this.#mirrorContextId === undefined) return null;
+		try {
+			const res = await this.#tab<{ result?: { value?: T } }>('Runtime.evaluate', {
+				contextId: this.#mirrorContextId,
+				expression,
+				returnByValue: true,
+				awaitPromise
+			});
+			return res.result?.value ?? null;
+		} catch {
+			return null;
+		}
+	}
+
+	async #callMirrorBridge(method: string, args: unknown[]): Promise<void> {
+		if (this.#closed || this.#mirrorContextId === undefined) return;
+		try {
+			const bridgeRef = await this.#tab<{ result?: { objectId?: string } }>('Runtime.evaluate', {
+				contextId: this.#mirrorContextId,
+				expression: 'globalThis.__mbBridge',
+				returnByValue: false
+			});
+			const objectId = bridgeRef.result?.objectId;
+			if (!objectId) return;
+			await this.#tab('Runtime.callFunctionOn', {
+				objectId,
+				functionDeclaration: `function(m, a) { return this && typeof this[m] === 'function' ? this[m].apply(this, a) : null; }`,
+				arguments: [{ value: method }, { value: args }],
+				returnByValue: true
+			});
+			await this.#tab('Runtime.releaseObject', { objectId }).catch(() => {});
+		} catch {
+			// Ignore mid-navigation races.
+		}
+	}
+
 	#tab<T = Record<string, unknown>>(
 		method: string,
 		params: Record<string, unknown> = {}
@@ -508,10 +1525,25 @@ export class MoodleRemoteSession {
 		return this.#cdp.send<T>(method, params, this.#sessionId);
 	}
 
+	#chunkSeq = 0;
+
 	#sendJson(payload: ServerBrowserMessage): void {
 		if (this.#client.readyState !== 1) return;
 		try {
-			this.#client.send(JSON.stringify(payload));
+			const encoded = JSON.stringify(payload);
+			if (encoded.length <= MAX_WS_TEXT_CHUNK_CHARS) {
+				this.#client.send(encoded);
+				return;
+			}
+			const id = `c${++this.#chunkSeq}`;
+			const total = Math.ceil(encoded.length / MAX_WS_TEXT_CHUNK_CHARS);
+			for (let index = 0; index < total; index++) {
+				const data = encoded.slice(
+					index * MAX_WS_TEXT_CHUNK_CHARS,
+					(index + 1) * MAX_WS_TEXT_CHUNK_CHARS
+				);
+				this.#client.send(JSON.stringify({ type: 'chunk', id, index, total, data }));
+			}
 		} catch {
 			// Ignore send races on closing socket.
 		}
@@ -520,6 +1552,35 @@ export class MoodleRemoteSession {
 	#sendError(code: BrowserErrorCode, message: string): void {
 		this.#sendJson({ type: 'error', code, message });
 	}
+}
+
+function isStreamableAsset(resourceType: string, mime: string, url: string): boolean {
+	if (resourceType === 'Image' || resourceType === 'Font') return true;
+	if (
+		mime.startsWith('image/') ||
+		mime.startsWith('font/') ||
+		mime.includes('font') ||
+		mime === 'image/svg+xml'
+	) {
+		return true;
+	}
+	return /\.(woff2?|ttf|otf|svg|png|jpe?g|gif|webp|avif|ico)(\?|$)/i.test(url);
+}
+
+function guessMimeFromUrl(url: string): string {
+	const clean = url.split(/[?#]/, 1)[0].toLowerCase();
+	if (clean.endsWith('.svg')) return 'image/svg+xml';
+	if (clean.endsWith('.png')) return 'image/png';
+	if (clean.endsWith('.jpg') || clean.endsWith('.jpeg')) return 'image/jpeg';
+	if (clean.endsWith('.gif')) return 'image/gif';
+	if (clean.endsWith('.webp')) return 'image/webp';
+	if (clean.endsWith('.avif')) return 'image/avif';
+	if (clean.endsWith('.ico')) return 'image/x-icon';
+	if (clean.endsWith('.woff2')) return 'font/woff2';
+	if (clean.endsWith('.woff')) return 'font/woff';
+	if (clean.endsWith('.ttf')) return 'font/ttf';
+	if (clean.endsWith('.otf')) return 'font/otf';
+	return 'application/octet-stream';
 }
 
 function randomHex(bytes: number): string {
@@ -545,6 +1606,8 @@ function keyCodeFor(key: string): number {
 			return 13;
 		case 'Escape':
 			return 27;
+		case ' ':
+			return 32;
 		case 'PageUp':
 			return 33;
 		case 'PageDown':
