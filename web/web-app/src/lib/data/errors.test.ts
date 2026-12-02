@@ -4,6 +4,7 @@ import { KalturaError, MoodleError } from '@mybicocca/data-api/elearning';
 import { createEsse3Api, Esse3Error } from '@mybicocca/data-api/esse3';
 import { ApiFailure, ScrapeError } from '@mybicocca/data-api/runtime';
 import { describe, expect, it } from 'vitest';
+import { MoodleSessionRenewalError } from '#lib/api/auth/moodleAutologin.ts';
 import { LoginError, NetworkError, ReauthRequiredError, RelayError } from '#lib/api/errors.ts';
 import { DataFailure, serverMessage, toDataError } from './errors.ts';
 
@@ -119,6 +120,21 @@ describe('toDataError', () => {
 		});
 		expect(toDataError(new ReauthRequiredError('moodle', 'x'))).toMatchObject({
 			reason: 'reauth_required'
+		});
+		expect(toDataError(new MoodleSessionRenewalError('invalid_token', 'x'))).toEqual({
+			kind: 'auth',
+			service: 'moodle',
+			reason: 'reauth_required'
+		});
+		expect(toDataError(new MoodleSessionRenewalError('rate_limited', 'x'))).toEqual({
+			kind: 'unavailable',
+			service: 'moodleWeb',
+			status: 429
+		});
+		expect(toDataError(new MoodleSessionRenewalError('failed', 'x'))).toEqual({
+			kind: 'auth',
+			service: 'moodleWeb',
+			reason: 'session_expired'
 		});
 	});
 

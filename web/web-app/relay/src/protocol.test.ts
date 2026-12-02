@@ -34,6 +34,7 @@ describe('refusal', () => {
 	it('allows the routes the app needs', () => {
 		expect(allowed('GET', 'https://s3w.si.unimib.it/e3rest/api/login')).toBeUndefined();
 		expect(allowed('PATCH', 'https://s3w.si.unimib.it/e3rest/api/x')).toBeUndefined();
+		expect(allowed('GET', 'https://elearning.unimib.it/login/index.php')).toBeUndefined();
 		expect(allowed('GET', 'https://elearning.unimib.it/mod/attendance/view.php')).toBeUndefined();
 		expect(allowed('GET', 'https://elearning.unimib.it/mod/kalvidres/view.php')).toBeUndefined();
 		expect(allowed('GET', 'https://elearning.unimib.it/course/info.php')).toBeUndefined();
@@ -82,6 +83,9 @@ describe('refusal', () => {
 	});
 
 	it('checks the method against the matching rule', () => {
+		expect(allowed('POST', 'https://elearning.unimib.it/login/index.php')).toBe(
+			'method_not_allowed'
+		);
 		expect(allowed('POST', 'https://elearning.unimib.it/course/info.php')).toBe(
 			'method_not_allowed'
 		);

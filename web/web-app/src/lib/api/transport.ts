@@ -37,8 +37,8 @@ export interface TransportOptions {
  */
 export interface Transport {
 	fetch(options?: TransportOptions): typeof fetch;
-	/** A new `MoodleSession` from the mobile tokens, or undefined when Moodle refuses. */
-	autologin(request: AutologinRequest): Promise<string | undefined>;
+	/** Mints a fresh `MoodleSession` from the mobile tokens; throws `MoodleSessionRenewalError` on refusal. */
+	autologin(request: AutologinRequest): Promise<string>;
 }
 
 export const liveTransport: Transport = {

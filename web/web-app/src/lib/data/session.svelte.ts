@@ -474,7 +474,8 @@ class Session {
 			wsToken: elearning.session.wsToken,
 			privateToken: elearning.session.privateToken
 		}));
-		await accountStore.saveJar(id, 'moodleWeb', demo.demoMoodleCookies());
+		// MoodleSession is minted lazily via mobile autologin on first web-session use.
+		await accountStore.saveJar(id, 'moodleWeb', []);
 		await this.#save(account);
 		this.#setApi(id, await this.#createApi(account, demo.demoTransport));
 		if (activates) {

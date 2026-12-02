@@ -1,7 +1,7 @@
 import { decodeSetCookies } from '@mybicocca/relay/protocol';
 import { dev } from '$app/env';
 import type { MoodleTokens } from '#lib/api/auth/moodleAuth.ts';
-import { CookieJar, type Cookie } from '#lib/api/cookies.ts';
+import { CookieJar } from '#lib/api/cookies.ts';
 import { NetworkError } from '#lib/api/errors.ts';
 import type { Transport } from '#lib/api/transport.ts';
 import {
@@ -172,22 +172,9 @@ export const demoTransport: Transport = {
 	autologin: async () => DEMO_MOODLE_SESSION
 };
 
-/** The demo's Moodle tokens: the fixtures need no SSO, only the token they check. */
+/** The demo's Moodle tokens: the fixtures need no SSO, only the mobile tokens (`MoodleSession` comes from autologin). */
 export function demoMoodleTokens(): MoodleTokens {
 	return { wsToken: DEMO_WS_TOKEN, privateToken: DEMO_PRIVATE_TOKEN };
-}
-
-export function demoMoodleCookies(): Cookie[] {
-	return [
-		{
-			name: 'MoodleSession',
-			value: DEMO_MOODLE_SESSION,
-			domain: 'elearning.unimib.it',
-			hostOnly: true,
-			path: '/',
-			secure: true
-		}
-	];
 }
 
 /** Forgets what the demo changed, when the demo account signs out. */

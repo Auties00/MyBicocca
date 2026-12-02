@@ -245,6 +245,20 @@ describe('moodle autologin', () => {
 		expect((await handle(post())).status).toBe(200);
 	});
 
+	it('does not burn the six-minute lockout when a request fails transiently', async () => {
+		let attempt = 0;
+		const { handle } = relayWith((url, init) => {
+			if (url.pathname === '/webservice/rest/server.php') {
+				attempt++;
+				if (attempt === 1) throw new TypeError('temporary failure');
+				return Response.json(key);
+			}
+			return moodle(key)(url, init);
+		});
+		expect((await handle(post())).status).toBe(502);
+		expect((await handle(post())).status).toBe(200);
+	});
+
 	it('maps Moodle lockout to too soon, and rejects malformed bodies', async () => {
 		const locked = relayWith(moodle({ errorcode: 'autologinkeygenerationlockout' }));
 		expect((await locked.handle(post())).status).toBe(429);

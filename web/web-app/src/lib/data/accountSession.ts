@@ -14,6 +14,7 @@ import {
 	type Esse3Jwt
 } from '#lib/api/auth/esse3Token.ts';
 import { MOODLE_URL } from '#lib/api/auth/moodleAuth.ts';
+import { AUTOLOGIN_COOLDOWN_MS, MoodleSessionRenewalError } from '#lib/api/auth/moodleAutologin.ts';
 import { deviceClients, type DeviceClients } from '#lib/api/clients.ts';
 import { CookieJar, type Cookie } from '#lib/api/cookies.ts';
 import { ReauthRequiredError, type AuthService } from '#lib/api/errors.ts';
@@ -39,9 +40,10 @@ export interface AccountApi extends DeviceClients {
 		call: (moodle: MoodleApi, auth: MoodleTokenAuth, user: LearningIdentity) => Promise<T>
 	): Promise<T>;
 	/**
-	 * Runs Moodle page scrapes with the account's `MoodleSession`. `call` returns null when the
-	 * page shows the session expired: the session is renewed via Moodle's mobile autologin endpoint
-	 * (`wsToken` + `privateToken`) and `call` runs once more; a second null is returned as is.
+	 * Runs Moodle page scrapes with an autologin-minted `MoodleSession`, minting lazily on first
+	 * use. `call` returns null when the page shows the session expired (the login page, or no
+	 * entry id): the session is renewed via mobile autologin and `call` runs once more; a second
+	 * null is returned as is.
 	 */
 	moodleWeb<T>(call: (moodleWeb: MoodleWebApi) => Promise<T | null>): Promise<T | null>;
 }
@@ -52,11 +54,16 @@ export interface AccountSessionOptions {
 	account: () => Account;
 	/** The password when "remember" is off: known to this tab only. */
 	password?: string;
+	/** System clock in epoch milliseconds, for Moodle's six-minute autologin cooldown. */
+	now?: () => number;
 	/** Told when only the user can restore access to `service`. */
 	onReauthRequired: (service: AuthService) => void;
 	/** Told the Moodle identity a login found, for an account signed in without one. */
 	onLearning: (learning: LearningIdentity) => void;
 }
+
+const MOODLE_ORIGIN_URL = new URL(MOODLE_URL);
+const MOODLE_HOST = MOODLE_ORIGIN_URL.hostname;
 
 /** The {@link AccountApi} of one account. */
 export class AccountSession implements AccountApi {
@@ -70,9 +77,14 @@ export class AccountSession implements AccountApi {
 
 	readonly #options: AccountSessionOptions;
 	readonly #id: string;
+	readonly #now: () => number;
 	readonly #jars: Record<JarName, CookieJar>;
 	readonly #moodle = new Map<string, MoodleApi>();
 	readonly #moodleWeb: MoodleWebApi;
+	/** Monotonic counter bumped on every in-place `MoodleSession` rotation, to deduplicate concurrent renewals. */
+	#moodleWebVersion = 0;
+	/** Epoch ms until which Moodle's six-minute per-user autologin cooldown is active. */
+	#autologinCooldownUntil = 0;
 	/** Set once another session replaced this one, or the account signed out. */
 	#retired = false;
 
@@ -82,6 +94,7 @@ export class AccountSession implements AccountApi {
 		esse3Jwt: Esse3Jwt | undefined
 	) {
 		this.#options = options;
+		this.#now = options.now ?? Date.now;
 		const id = options.account().id;
 		this.#id = id;
 		const persisted = (name: JarName): CookieJar => {
@@ -112,8 +125,17 @@ export class AccountSession implements AccountApi {
 		this.esse3 = createEsse3Api({
 			fetch: withEsse3Auth(transport.fetch({ jar: new CookieJar(), timeoutMs: 60_000 }), token)
 		});
+		// Read-only MoodleSession snapshot per request: server Set-Cookie headers from guest/login
+		// redirects must never overwrite the active or concurrently renewed MoodleSession cookie.
 		this.#moodleWeb = createMoodleWebApi({
-			fetch: transport.fetch({ jar: jars.moodleWeb, redirect: 'follow', timeoutMs: 30_000 })
+			fetch: (input, init) => {
+				const session = jars.moodleWeb.get('MoodleSession', MOODLE_ORIGIN_URL);
+				const snapshot = new CookieJar(session === undefined ? [] : [moodleSessionCookie(session)]);
+				return transport.fetch({ jar: snapshot, redirect: 'follow', timeoutMs: 30_000 })(
+					input,
+					init
+				);
+			}
 		});
 		const device = deviceClients(transport);
 		this.kaltura = device.kaltura;
@@ -174,13 +196,14 @@ export class AccountSession implements AccountApi {
 	}
 
 	async moodleWeb<T>(call: (moodleWeb: MoodleWebApi) => Promise<T | null>): Promise<T | null> {
-		const session = this.#jars.moodleWeb.get('MoodleSession', new URL(MOODLE_URL));
-		if (session !== undefined) {
-			const first = await call(this.#moodleWeb);
-			if (first !== null) return first;
+		if (this.#jars.moodleWeb.get('MoodleSession', MOODLE_ORIGIN_URL) === undefined) {
+			await this.#mintMoodleSession(undefined, undefined);
 		}
-		const renewed = await this.#renewMoodleSession(session);
-		if (!renewed) return null;
+		const staleSession = this.#jars.moodleWeb.get('MoodleSession', MOODLE_ORIGIN_URL);
+		const staleVersion = this.#moodleWebVersion;
+		const first = await call(this.#moodleWeb);
+		if (first !== null) return first;
+		await this.#mintMoodleSession(staleSession, staleVersion);
 		return call(this.#moodleWeb);
 	}
 
@@ -196,42 +219,93 @@ export class AccountSession implements AccountApi {
 	}
 
 	/**
-	 * Renews `MoodleSession` via the relay's autologin endpoint using the mobile tokens (no IdP
-	 * password scraping). Skipped when another tab replaced `stale` meanwhile.
+	 * Mints or rotates `MoodleSession` exclusively through Moodle's mobile autologin
+	 * (`tool_mobile_get_autologin_key` → `autologin.php`), single-flighted across concurrent callers
+	 * and tabs, and bounded by Moodle's six-minute per-user cooldown.
 	 */
-	#renewMoodleSession(stale: string | undefined): Promise<boolean> {
+	#mintMoodleSession(
+		staleCookie: string | undefined,
+		staleVersion: number | undefined
+	): Promise<void> {
 		return singleFlight(`auth:${this.#id}:moodleWeb`, async () => {
-			const moodle = new URL(MOODLE_URL);
+			const inMemory = this.#jars.moodleWeb.get('MoodleSession', MOODLE_ORIGIN_URL);
+			// Lazy initial mint: another concurrent caller already minted a session.
+			if (staleCookie === undefined && staleVersion === undefined && inMemory !== undefined) {
+				return;
+			}
+			// Renewal after expiry: another concurrent caller already rotated in place.
+			if (
+				staleVersion !== undefined &&
+				this.#moodleWebVersion !== staleVersion &&
+				inMemory !== undefined
+			) {
+				return;
+			}
+
+			// Another tab may have stored a fresh MoodleSession while we waited on the lock.
 			const stored = await accountStore.jar(this.#id, 'moodleWeb');
-			const current = new CookieJar(stored).get('MoodleSession', moodle);
-			if (current !== undefined && current !== stale) {
-				adoptCookies(this.#jars.moodleWeb, new CookieJar(stored), moodle.hostname);
-				return true;
+			const fromStore = new CookieJar(stored).get('MoodleSession', MOODLE_ORIGIN_URL);
+			if (fromStore !== undefined && fromStore !== staleCookie) {
+				this.#setMoodleSessionCookie(fromStore);
+				return;
 			}
+
 			const secrets = await accountStore.secrets(this.#id);
-			const userid = this.#options.account().learning?.userId;
-			if (secrets.wsToken === undefined || !secrets.privateToken || userid === undefined) {
+			if (secrets.wsToken === undefined || !secrets.privateToken) {
 				this.#reauthRequired('moodle');
-				return false;
+				throw new MoodleSessionRenewalError(
+					'missing_private_token',
+					'No Moodle mobile private token cached for autologin'
+				);
 			}
-			const session = await this.#options.transport.autologin({
-				wstoken: secrets.wsToken,
-				privatetoken: secrets.privateToken,
-				userid
-			});
-			if (session !== undefined) {
-				this.#jars.moodleWeb.set({
-					name: 'MoodleSession',
-					value: session,
-					domain: moodle.hostname,
-					hostOnly: true,
-					path: '/',
-					secure: true
+			const userid = await this.#moodleUserId(secrets.wsToken);
+
+			const now = this.#now();
+			if (now < this.#autologinCooldownUntil) {
+				const retryAfterMs = this.#autologinCooldownUntil - now;
+				throw new MoodleSessionRenewalError(
+					'rate_limited',
+					`Moodle autologin cooldown active (${Math.ceil(retryAfterMs / 1000)}s remaining)`,
+					{ retryAfterMs }
+				);
+			}
+
+			let session: string;
+			try {
+				session = await this.#options.transport.autologin({
+					wstoken: secrets.wsToken,
+					privatetoken: secrets.privateToken,
+					userid
 				});
-				return true;
+			} catch (error) {
+				if (error instanceof MoodleSessionRenewalError) {
+					if (error.kind === 'rate_limited') {
+						this.#autologinCooldownUntil =
+							this.#now() + (error.retryAfterMs ?? AUTOLOGIN_COOLDOWN_MS);
+					} else if (error.kind === 'invalid_token') {
+						this.#reauthRequired('moodle');
+					}
+				}
+				throw error;
 			}
-			return false;
+
+			if (this.#retired) return;
+			this.#autologinCooldownUntil = this.#now() + AUTOLOGIN_COOLDOWN_MS;
+			this.#setMoodleSessionCookie(session);
 		});
+	}
+
+	async #moodleUserId(wsToken: string): Promise<number> {
+		const known = this.#options.account().learning?.userId;
+		if (known !== undefined) return known;
+		const learning = await this.#learning(this.#moodleApi(), new MoodleTokenAuth(wsToken));
+		return learning.userId;
+	}
+
+	#setMoodleSessionCookie(value: string): void {
+		this.#jars.moodleWeb.clear();
+		this.#jars.moodleWeb.set(moodleSessionCookie(value));
+		this.#moodleWebVersion += 1;
 	}
 
 	/** A request still in flight when this session was replaced has no say about the new one. */
@@ -247,8 +321,13 @@ export class AccountSession implements AccountApi {
 	}
 }
 
-/** Replaces `target`'s cookies for `host` with those `source` holds for it. */
-function adoptCookies(target: CookieJar, source: CookieJar, host: string): void {
-	for (const cookie of target.forHost(host)) target.set({ ...cookie, expires: 0 });
-	for (const cookie of source.forHost(host)) target.set(cookie);
+function moodleSessionCookie(value: string): Cookie {
+	return {
+		name: 'MoodleSession',
+		value,
+		domain: MOODLE_HOST,
+		hostOnly: true,
+		path: '/',
+		secure: true
+	};
 }

@@ -1,0 +1,308 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AUTOLOGIN_COOLDOWN_MS, MoodleSessionRenewalError } from '#lib/api/auth/moodleAutologin.ts';
+import type { Cookie } from '#lib/api/cookies.ts';
+import type { AuthService } from '#lib/api/errors.ts';
+import type { Transport } from '#lib/api/transport.ts';
+import type { Account } from './account.ts';
+import { AccountSession } from './accountSession.ts';
+import { accountStore, type JarName, type Secrets } from './accountStore.ts';
+
+function makeAccount(id = 'acct-1'): Account {
+	return {
+		id,
+		username: 'm.rossi@campus.unimib.it',
+		displayName: 'Mario Rossi',
+		recordUserId: '100',
+		personId: 200,
+		fiscalCode: null,
+		careers: [],
+		selectedCareerId: 1,
+		learning: {
+			userId: 77,
+			username: 'm.rossi@campus.unimib.it',
+			lang: 'it',
+			isSiteAdmin: false,
+			maxUploadBytes: 0,
+			quotaBytes: 0
+		},
+		createdAt: 0,
+		lastUsedAt: 0,
+		lastSyncedAt: 0
+	};
+}
+
+function moodleCookie(value: string): Cookie {
+	return {
+		name: 'MoodleSession',
+		value,
+		domain: 'elearning.unimib.it',
+		hostOnly: true,
+		path: '/',
+		secure: true
+	};
+}
+
+function kalvidresHtml(entryId: string | null): string {
+	return entryId === null
+		? '<html><body><form action="/login/index.php"></form></body></html>'
+		: `<html><body><iframe src="https://kaf.unimib.it/entryid/${entryId}"></iframe></body></html>`;
+}
+
+describe('AccountSession moodleWeb autologin lifecycle', () => {
+	let storedSecrets: Secrets;
+	let storedJars: Record<JarName, Cookie[]>;
+
+	beforeEach(() => {
+		storedSecrets = { wsToken: 'a'.repeat(32), privateToken: 'priv_token_1' };
+		storedJars = { moodleWeb: [] };
+
+		vi.spyOn(accountStore, 'secrets').mockImplementation(async () => ({ ...storedSecrets }));
+		vi.spyOn(accountStore, 'updateSecrets').mockImplementation(async (_id, update) => {
+			storedSecrets = update(storedSecrets);
+			return storedSecrets;
+		});
+		vi.spyOn(accountStore, 'jar').mockImplementation(async (_id, name) => [...storedJars[name]]);
+		vi.spyOn(accountStore, 'saveJar').mockImplementation(async (_id, name, cookies) => {
+			storedJars[name] = [...cookies];
+		});
+	});
+
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	function createTransport(options: {
+		autologin?: Transport['autologin'];
+		onKalvidres: (cookie: string | undefined) => { html: string; setGuestCookie?: string };
+	}): Transport {
+		return {
+			fetch: (opts = {}) => {
+				const jar = opts.jar;
+				return async (input) => {
+					const url = new URL(input instanceof Request ? input.url : String(input));
+					const sent = jar?.get('MoodleSession', url);
+					const answer = options.onKalvidres(sent);
+					if (answer.setGuestCookie !== undefined && jar) {
+						jar.store([`MoodleSession=${answer.setGuestCookie}; Path=/; Secure`], url);
+					}
+					return new Response(answer.html, {
+						status: 200,
+						headers: { 'content-type': 'text/html' }
+					});
+				};
+			},
+			autologin: options.autologin ?? (async () => 'minted_session_1')
+		};
+	}
+
+	it('lazily mints MoodleSession via autologin before first view.php call and deduplicates concurrent callers', async () => {
+		const seenCookies: Array<string | undefined> = [];
+		const autologin = vi.fn(async () => {
+			await new Promise((r) => setTimeout(r, 15));
+			return 'minted_1';
+		});
+		const transport = createTransport({
+			autologin,
+			onKalvidres: (cookie) => {
+				seenCookies.push(cookie);
+				return { html: kalvidresHtml('1_entry123') };
+			}
+		});
+
+		const session = await AccountSession.open({
+			transport,
+			account: () => makeAccount('acct-lazy'),
+			onReauthRequired: vi.fn(),
+			onLearning: vi.fn()
+		});
+
+		const [a, b] = await Promise.all([
+			session.moodleWeb((web) => web.media.getKalturaPlayer(10).then((p) => p.entryId)),
+			session.moodleWeb((web) => web.media.getKalturaPlayer(11).then((p) => p.entryId))
+		]);
+
+		expect(a).toBe('1_entry123');
+		expect(b).toBe('1_entry123');
+		expect(autologin).toHaveBeenCalledTimes(1);
+		// Never bounced off view.php as a guest first.
+		expect(seenCookies).toEqual(['minted_1', 'minted_1']);
+	});
+
+	it('ignores guest Set-Cookie headers on login redirects and renews in place via autologin', async () => {
+		storedJars.moodleWeb = [moodleCookie('expired_session')];
+		const autologin = vi.fn(async () => 'renewed_session');
+		const transport = createTransport({
+			autologin,
+			onKalvidres: (cookie) => {
+				if (cookie === 'renewed_session') return { html: kalvidresHtml('1_renewed') };
+				// Simulates Moodle redirecting to /login/index.php and emitting a guest cookie.
+				return { html: kalvidresHtml(null), setGuestCookie: 'guest_cookie_poison' };
+			}
+		});
+
+		const session = await AccountSession.open({
+			transport,
+			account: () => makeAccount('acct-guest-ignore'),
+			onReauthRequired: vi.fn(),
+			onLearning: vi.fn()
+		});
+
+		const entryId = await session.moodleWeb((web) =>
+			web.media.getKalturaPlayer(42).then((p) => p.entryId)
+		);
+
+		expect(entryId).toBe('1_renewed');
+		expect(autologin).toHaveBeenCalledTimes(1);
+		expect(storedJars.moodleWeb.map((c) => c.value)).toEqual(['renewed_session']);
+	});
+
+	it('deduplicates concurrent expiry renewals using monotonic version without SAML fallback', async () => {
+		storedJars.moodleWeb = [moodleCookie('expired_1')];
+		const autologin = vi.fn(async () => {
+			await new Promise((r) => setTimeout(r, 15));
+			return 'fresh_2';
+		});
+		const transport = createTransport({
+			autologin,
+			onKalvidres: (cookie) =>
+				cookie === 'fresh_2' ? { html: kalvidresHtml('1_ok') } : { html: kalvidresHtml(null) }
+		});
+
+		const session = await AccountSession.open({
+			transport,
+			account: () => makeAccount('acct-dedup'),
+			onReauthRequired: vi.fn(),
+			onLearning: vi.fn()
+		});
+
+		const [first, second] = await Promise.all([
+			session.moodleWeb((web) => web.media.getKalturaPlayer(1).then((p) => p.entryId)),
+			session.moodleWeb((web) => web.media.getKalturaPlayer(2).then((p) => p.entryId))
+		]);
+
+		expect(first).toBe('1_ok');
+		expect(second).toBe('1_ok');
+		expect(autologin).toHaveBeenCalledTimes(1);
+	});
+
+	it('enforces the six-minute cooldown locally and allows renewal once it elapses', async () => {
+		let now = 1_000_000;
+		let mintCount = 0;
+		const autologin = vi.fn(async () => `session_${++mintCount}`);
+		const transport = createTransport({
+			autologin,
+			onKalvidres: (cookie) =>
+				cookie === 'session_2'
+					? { html: kalvidresHtml('1_after_cd') }
+					: { html: kalvidresHtml(null) }
+		});
+
+		const session = await AccountSession.open({
+			transport,
+			account: () => makeAccount('acct-cooldown'),
+			now: () => now,
+			onReauthRequired: vi.fn(),
+			onLearning: vi.fn()
+		});
+
+		// First call mints session_1 (arming cooldown), view.php returns null -> second mint blocked by cooldown.
+		await expect(
+			session.moodleWeb((web) => web.media.getKalturaPlayer(5).then((p) => p.entryId))
+		).rejects.toMatchObject({ name: 'MoodleSessionRenewalError', kind: 'rate_limited' });
+		expect(autologin).toHaveBeenCalledTimes(1);
+
+		// Still inside 6 minutes -> rejected locally without calling relay.
+		now += AUTOLOGIN_COOLDOWN_MS - 1_000;
+		await expect(
+			session.moodleWeb((web) => web.media.getKalturaPlayer(5).then((p) => p.entryId))
+		).rejects.toMatchObject({ name: 'MoodleSessionRenewalError', kind: 'rate_limited' });
+		expect(autologin).toHaveBeenCalledTimes(1);
+
+		// After 6 minutes -> autologin runs again and succeeds.
+		now += 1_000;
+		const entryId = await session.moodleWeb((web) =>
+			web.media.getKalturaPlayer(5).then((p) => p.entryId)
+		);
+		expect(entryId).toBe('1_after_cd');
+		expect(autologin).toHaveBeenCalledTimes(2);
+	});
+
+	it('arms local cooldown on server rate_limited and emits reauth_required on missing/invalid tokens', async () => {
+		let now = 2_000_000;
+		const reauthServices: AuthService[] = [];
+		const autologin = vi.fn(async () => {
+			throw new MoodleSessionRenewalError('rate_limited', 'Locked out', {
+				retryAfterMs: AUTOLOGIN_COOLDOWN_MS
+			});
+		});
+		const transport = createTransport({
+			autologin,
+			onKalvidres: () => ({ html: kalvidresHtml('1_x') })
+		});
+
+		const session = await AccountSession.open({
+			transport,
+			account: () => makeAccount('acct-errors'),
+			now: () => now,
+			onReauthRequired: (service) => reauthServices.push(service),
+			onLearning: vi.fn()
+		});
+
+		await expect(
+			session.moodleWeb((web) => web.media.getKalturaPlayer(1).then((p) => p.entryId))
+		).rejects.toMatchObject({ kind: 'rate_limited' });
+		// Cooldown is now armed locally; next call does not hit autologin again and does not demand reauth.
+		await expect(
+			session.moodleWeb((web) => web.media.getKalturaPlayer(1).then((p) => p.entryId))
+		).rejects.toMatchObject({ kind: 'rate_limited' });
+		expect(autologin).toHaveBeenCalledTimes(1);
+		expect(reauthServices).toEqual([]);
+
+		// Advance past cooldown and simulate invalid_token -> emits reauth_required('moodle').
+		now += AUTOLOGIN_COOLDOWN_MS;
+		autologin.mockRejectedValueOnce(
+			new MoodleSessionRenewalError('invalid_token', 'Invalid private token', {
+				moodleCode: 'invalidprivatetoken'
+			})
+		);
+		await expect(
+			session.moodleWeb((web) => web.media.getKalturaPlayer(1).then((p) => p.entryId))
+		).rejects.toMatchObject({ kind: 'invalid_token' });
+		expect(reauthServices).toEqual(['moodle']);
+
+		// Missing privateToken emits reauth_required('moodle') without calling autologin.
+		storedSecrets.privateToken = null;
+		await expect(
+			session.moodleWeb((web) => web.media.getKalturaPlayer(1).then((p) => p.entryId))
+		).rejects.toMatchObject({ kind: 'missing_private_token' });
+		expect(reauthServices).toEqual(['moodle', 'moodle']);
+	});
+
+	it('does not write MoodleSession to storage if the session was retired mid-renewal', async () => {
+		let resolveAutologin!: (value: string) => void;
+		const transport = createTransport({
+			autologin: () =>
+				new Promise<string>((resolve) => {
+					resolveAutologin = resolve;
+				}),
+			onKalvidres: () => ({ html: kalvidresHtml('1_x') })
+		});
+
+		const session = await AccountSession.open({
+			transport,
+			account: () => makeAccount('acct-retired'),
+			onReauthRequired: vi.fn(),
+			onLearning: vi.fn()
+		});
+
+		const pending = session.moodleWeb((web) =>
+			web.media.getKalturaPlayer(1).then((p) => p.entryId)
+		);
+		await new Promise((r) => setTimeout(r, 10));
+		session.retire();
+		resolveAutologin('should_not_persist');
+		await pending;
+
+		expect(storedJars.moodleWeb).toEqual([]);
+	});
+});

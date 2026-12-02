@@ -34,19 +34,20 @@ export function createAutologin(
 		if (previous !== undefined && now() - previous < MIN_INTERVAL_MS) {
 			return relayError(429, 'autologin_too_soon', 'One autologin per user every six minutes');
 		}
-		lastCall.set(body.userid, now());
 
 		const signal = AbortSignal.timeout(TIMEOUT_MS);
 		try {
 			const key = await requestKey(send, body, signal);
 			if ('refused' in key) {
 				const tooSoon = key.refused === 'autologinkeygenerationlockout';
+				if (tooSoon) lastCall.set(body.userid, now());
 				return tooSoon
 					? relayError(429, 'autologin_too_soon', 'Moodle refused a key this soon')
 					: relayError(409, 'autologin_refused', 'Moodle refused the key', {
 							moodleCode: key.refused
 						});
 			}
+			lastCall.set(body.userid, now());
 			const session = await spendKey(send, key.url, body.userid, key.key, signal);
 			if (session === undefined) {
 				return relayError(409, 'autologin_refused', 'The autologin did not log in', {
@@ -70,7 +71,7 @@ function parse(text: string): AutologinRequest | undefined {
 		if (typeof value !== 'object' || value === null) return undefined;
 		const { wstoken, privatetoken, userid } = value as Record<string, unknown>;
 		if (typeof wstoken !== 'string' || !/^[0-9a-f]{32}$/i.test(wstoken)) return undefined;
-		if (typeof privatetoken !== 'string' || !/^[0-9A-Za-z]{1,128}$/.test(privatetoken)) {
+		if (typeof privatetoken !== 'string' || !/^[\w.-]{1,256}$/.test(privatetoken)) {
 			return undefined;
 		}
 		if (typeof userid !== 'number' || !Number.isInteger(userid) || userid <= 0) return undefined;
@@ -117,7 +118,7 @@ async function spendKey(
 	url.searchParams.set('key', key);
 	url.searchParams.set('urltogo', `${MOODLE}${LANDING_PATH}`);
 	for (let hop = 0; hop <= MAX_HOPS; hop++) {
-		const headers = new Headers();
+		const headers = new Headers({ 'user-agent': MOODLE_MOBILE_USER_AGENT });
 		if (cookies.size > 0) {
 			headers.set('cookie', [...cookies].map(([name, value]) => `${name}=${value}`).join('; '));
 		}
