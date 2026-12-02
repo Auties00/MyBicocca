@@ -294,11 +294,12 @@ export class MoodleBrowserWorker {
 	#launching: Promise<CdpMux> | undefined;
 	#browserId: string | undefined;
 	#activeSessions = 0;
+	readonly #waitingSockets = new Set<CfWebSocket>();
 
 	constructor(state: CfDurableObjectState, env: WorkerEnv) {
 		this.#state = state;
 		this.#env = env;
-		this.#idleCloseMs = parsePositiveInt(env.MOODLE_IDLE_BROWSER_CLOSE_MS, 15_000);
+		this.#idleCloseMs = parsePositiveInt(env.MOODLE_IDLE_BROWSER_CLOSE_MS, 25_000);
 		this.#sessionTtlMs = parsePositiveInt(env.MOODLE_SESSION_TTL_MS, 240_000);
 	}
 
@@ -346,9 +347,12 @@ export class MoodleBrowserWorker {
 		mode: MoodleLoginMode
 	): Promise<void> {
 		let released = false;
+		let sessionStarted = false;
+		let clientClosed = serverWs.readyState !== 1;
 		const release = () => {
 			if (released) return;
 			released = true;
+			this.#waitingSockets.delete(serverWs);
 			this.#activeSessions = Math.max(0, this.#activeSessions - 1);
 			if (this.#activeSessions === 0) {
 				void this.#state.storage.setAlarm(Date.now() + this.#idleCloseMs);
@@ -356,8 +360,26 @@ export class MoodleBrowserWorker {
 			void this.#notifyCoordinatorRelease(ticket);
 		};
 
+		serverWs.addEventListener('close', () => {
+			clientClosed = true;
+			this.#waitingSockets.delete(serverWs);
+			if (!sessionStarted) release();
+		});
+
+		if (clientClosed) {
+			release();
+			return;
+		}
+
+		this.#waitingSockets.add(serverWs);
 		try {
 			const cdp = await this.#ensureBrowser();
+			this.#waitingSockets.delete(serverWs);
+			if (clientClosed || serverWs.readyState !== 1) {
+				release();
+				return;
+			}
+			sessionStarted = true;
 			const session = new MoodleRemoteSession({
 				cdp,
 				client: serverWs,
@@ -368,17 +390,21 @@ export class MoodleBrowserWorker {
 			});
 			await session.start();
 		} catch (err) {
-			try {
-				serverWs.send(
-					JSON.stringify({
-						type: 'error',
-						code: 'browser_unavailable',
-						message: err instanceof Error ? err.message : 'Unable to launch remote browser.'
-					})
-				);
-				serverWs.close(1011, 'browser_error');
-			} catch {
-				// Ignore.
+			this.#waitingSockets.delete(serverWs);
+			if (!clientClosed && serverWs.readyState === 1) {
+				const isRateLimit = isRateLimitError(err);
+				try {
+					serverWs.send(
+						JSON.stringify({
+							type: 'error',
+							code: isRateLimit ? 'rate_limited' : 'browser_unavailable',
+							message: err instanceof Error ? err.message : 'Unable to launch remote browser.'
+						})
+					);
+					serverWs.close(1011, 'browser_error');
+				} catch {
+					// Ignore.
+				}
 			}
 			release();
 		}
@@ -396,7 +422,26 @@ export class MoodleBrowserWorker {
 		const binding = this.#env.BROWSER;
 		if (!binding) throw new Error('BROWSER binding missing');
 
-		const socket = await openCloudflareBrowserSocket(binding);
+		const socket = await openCloudflareBrowserSocket(binding, {
+			shouldContinue: () => this.#activeSessions > 0,
+			onRateLimitWait: (delayMs) => {
+				const payload = JSON.stringify({
+					type: 'status',
+					phase: 'queued',
+					position: 1,
+					estimatedWaitSec: Math.max(2, Math.ceil(delayMs / 1000))
+				});
+				for (const ws of this.#waitingSockets) {
+					if (ws.readyState === 1) {
+						try {
+							ws.send(payload);
+						} catch {
+							// Ignore closing socket.
+						}
+					}
+				}
+			}
+		});
 		const mux = new CdpMux(socket);
 		mux.onClose(() => {
 			if (this.#cdp === mux) this.#cdp = undefined;
@@ -432,16 +477,66 @@ export class MoodleBrowserWorker {
 	}
 }
 
-async function openCloudflareBrowserSocket(binding: CfBrowserBinding): Promise<CdpSocket> {
+const LAUNCH_RETRY_BACKOFF_MS = [4_000, 7_000, 10_000] as const;
+
+function isRateLimitError(err: unknown): boolean {
+	if (!err || typeof err !== 'object') return false;
+	const status = (err as { status?: unknown }).status;
+	if (status === 429) return true;
+	const msg = err instanceof Error ? err.message : String(err);
+	return /\b429\b|rate limit/i.test(msg);
+}
+
+function isDailyTimeLimitError(err: unknown): boolean {
+	const msg = err instanceof Error ? err.message : String(err);
+	return /time limit/i.test(msg);
+}
+
+function readRetryAfterMs(err: unknown): number | null {
+	if (!err || typeof err !== 'object') return null;
+	const headers = (err as { headers?: { get?: (name: string) => string | null } }).headers;
+	const raw = headers?.get?.('retry-after') ?? headers?.get?.('Retry-After');
+	if (!raw) return null;
+	const sec = Number(raw);
+	if (Number.isFinite(sec) && sec > 0 && sec <= 25) return Math.ceil(sec * 1000);
+	return null;
+}
+
+async function openCloudflareBrowserSocket(
+	binding: CfBrowserBinding,
+	options: {
+		shouldContinue: () => boolean;
+		onRateLimitWait?: (delayMs: number) => void;
+	}
+): Promise<CdpSocket> {
 	// Preferred 2026 typed Browser Run binding API: launch({ keepAlive }) -> webSocket.fetch(...)
 	if (typeof binding.launch === 'function') {
-		const conn = await binding.launch({ keepAlive: 60_000 });
-		const res = await conn.webSocket.fetch('https://browser-binding.invalid', {
-			headers: { Upgrade: 'websocket' }
-		});
-		if (!res.webSocket) throw new Error('Cloudflare Browser Run did not return a WebSocket');
-		res.webSocket.accept();
-		return res.webSocket;
+		for (let attempt = 0; ; attempt++) {
+			try {
+				const conn = await binding.launch({ keepAlive: 60_000 });
+				const res = await conn.webSocket.fetch('https://browser-binding.invalid', {
+					headers: { Upgrade: 'websocket' }
+				});
+				if (!res.webSocket) throw new Error('Cloudflare Browser Run did not return a WebSocket');
+				res.webSocket.accept();
+				return res.webSocket;
+			} catch (err) {
+				if (
+					attempt >= LAUNCH_RETRY_BACKOFF_MS.length ||
+					!isRateLimitError(err) ||
+					isDailyTimeLimitError(err) ||
+					!options.shouldContinue()
+				) {
+					throw err;
+				}
+				const delayMs = readRetryAfterMs(err) ?? LAUNCH_RETRY_BACKOFF_MS[attempt];
+				options.onRateLimitWait?.(delayMs);
+				await new Promise((resolve) => setTimeout(resolve, delayMs));
+				if (!options.shouldContinue()) {
+					throw new Error('Client disconnected while waiting for remote browser.', { cause: err });
+				}
+			}
+		}
 	}
 
 	// Legacy fallback: acquire session + connectDevtools
