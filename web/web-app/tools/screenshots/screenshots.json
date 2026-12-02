@@ -49,7 +49,6 @@
 		{ "name": "Screenshot_EnrollmentDetail", "route": "services/enrollments/2025" },
 		{ "name": "Screenshot_Titles", "route": "services/degrees" },
 		{ "name": "Screenshot_TitleDetail", "route": "services/degrees/sup-1" },
-		{ "name": "Screenshot_Documents", "route": "services/certificates" },
 		{ "name": "Screenshot_Fees", "route": "services/fees" },
 		{ "name": "Screenshot_Isee", "route": "services/isee" },
 		{ "name": "Screenshot_IseeDetail", "route": "services/isee/2025" },

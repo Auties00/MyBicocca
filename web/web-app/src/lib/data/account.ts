@@ -1,5 +1,6 @@
 import type { MoodleSiteInfo } from '@mybicocca/data-api/elearning';
 import type { Esse3Career, Esse3CareerPortion, Esse3User } from '@mybicocca/data-api/esse3';
+import type { AuthService } from '#lib/api/errors.ts';
 import { personName } from '#lib/format/names.ts';
 
 export type CareerStatus =
@@ -61,7 +62,7 @@ export interface Account {
 
 export type AccountEvent =
 	/** The stored credentials stopped working, or none are stored; only the user can sign in again. */
-	| { type: 'reauth_required'; accountId: string }
+	| { type: 'reauth_required'; accountId: string; service?: AuthService }
 	/** A career refresh found an open career that wasn't stored, such as a new enrollment. */
 	| { type: 'new_career'; accountId: string; career: Career }
 	/** The selected career is gone from Esse3; another one must be picked. */

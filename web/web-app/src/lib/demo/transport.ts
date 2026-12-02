@@ -1,7 +1,7 @@
 import { decodeSetCookies } from '@mybicocca/relay/protocol';
 import { dev } from '$app/env';
-import type { MoodleSignIn } from '#lib/api/auth/moodleLogin.ts';
-import { CookieJar } from '#lib/api/cookies.ts';
+import type { MoodleTokens } from '#lib/api/auth/moodleAuth.ts';
+import { CookieJar, type Cookie } from '#lib/api/cookies.ts';
 import { NetworkError } from '#lib/api/errors.ts';
 import type { Transport } from '#lib/api/transport.ts';
 import {
@@ -169,25 +169,25 @@ export const demoTransport: Transport = {
 		// Without a session's jar, each request gets one of its own, as on the live transport.
 		return (input, init) => dispatch(jar ?? new CookieJar(), input, init);
 	},
-	autologin: async () => DEMO_MOODLE_SESSION,
-	moodleSignIn: async () => demoMoodleSignIn()
+	autologin: async () => DEMO_MOODLE_SESSION
 };
 
-/** The demo's Moodle sign-in: the fixtures need no SSO, only the token they check. */
-function demoMoodleSignIn(): MoodleSignIn {
-	return {
-		tokens: { wsToken: DEMO_WS_TOKEN, privateToken: DEMO_PRIVATE_TOKEN },
-		cookies: [
-			{
-				name: 'MoodleSession',
-				value: DEMO_MOODLE_SESSION,
-				domain: 'elearning.unimib.it',
-				hostOnly: true,
-				path: '/',
-				secure: true
-			}
-		]
-	};
+/** The demo's Moodle tokens: the fixtures need no SSO, only the token they check. */
+export function demoMoodleTokens(): MoodleTokens {
+	return { wsToken: DEMO_WS_TOKEN, privateToken: DEMO_PRIVATE_TOKEN };
+}
+
+export function demoMoodleCookies(): Cookie[] {
+	return [
+		{
+			name: 'MoodleSession',
+			value: DEMO_MOODLE_SESSION,
+			domain: 'elearning.unimib.it',
+			hostOnly: true,
+			path: '/',
+			secure: true
+		}
+	];
 }
 
 /** Forgets what the demo changed, when the demo account signs out. */

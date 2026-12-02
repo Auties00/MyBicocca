@@ -60,7 +60,7 @@ const FEATURE_ROUTES: Record<string, readonly string[]> = {
 	attendance: ['services/attendance'],
 	calendar: ['calendar'],
 	course: ['elearning/*'],
-	documents: ['services/enrollments', 'services/degrees', 'services/certificates'],
+	documents: ['services/enrollments', 'services/degrees'],
 	elearning: ['elearning'],
 	exams: ['services/exams'],
 	forum: ['elearning/*/forum'],

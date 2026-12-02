@@ -10,7 +10,6 @@ import IconBooks from '~icons/ph/books';
 import IconForkKnife from '~icons/ph/fork-knife';
 import IconIdCard from '~icons/ph/identification-card';
 import IconScroll from '~icons/ph/scroll';
-import IconSealCheck from '~icons/ph/seal-check';
 import IconReceipt from '~icons/ph/receipt';
 import IconScales from '~icons/ph/scales';
 import IconHandCoins from '~icons/ph/hand-coins';
@@ -164,16 +163,6 @@ export const serviceCatalog: readonly ServiceEntry[] = [
 		label: m.shell_service_degrees,
 		description: m.shell_service_degrees_desc,
 		keywords: m.shell_kw_degrees
-	},
-	{
-		id: 'certificates',
-		path: 'services/certificates',
-		group: 'documents',
-		icon: IconSealCheck,
-		tone: 'violet',
-		label: m.shell_service_certificates,
-		description: m.shell_service_certificates_desc,
-		keywords: m.shell_kw_certificates
 	},
 	{
 		id: 'fees',

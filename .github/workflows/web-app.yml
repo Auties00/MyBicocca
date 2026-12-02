@@ -105,22 +105,39 @@ jobs:
           name: web-app-build
           path: web/web-app/build
 
+      - name: Sync Turnstile secret (if configured)
+        if: ${{ secrets.TURNSTILE_SECRET != '' }}
+        working-directory: web/web-app
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TURNSTILE_SECRET: ${{ secrets.TURNSTILE_SECRET }}
+        run: |
+          printf '%s' "$TURNSTILE_SECRET" | npx wrangler versions secret put TURNSTILE_SECRET \
+            --message "Sync TURNSTILE_SECRET for PR #${{ github.event.pull_request.number }}"
+
       - name: Upload immutable preview version
         id: upload
         working-directory: web/web-app
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TURNSTILE_SITE_KEY: ${{ secrets.TURNSTILE_SITE_KEY || vars.TURNSTILE_SITE_KEY }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           SHORT_SHA="${HEAD_SHA::7}"
           OUTPUT_FILE="$RUNNER_TEMP/wrangler-upload.ndjson"
           rm -f "$OUTPUT_FILE"
+          EXTRA_ARGS=()
+          if [ -n "$TURNSTILE_SITE_KEY" ]; then
+            EXTRA_ARGS+=(--var "TURNSTILE_SITE_KEY:${TURNSTILE_SITE_KEY}")
+          fi
           WRANGLER_OUTPUT_FILE_PATH="$OUTPUT_FILE" npx wrangler versions upload \
             --preview-alias "pr-${PR_NUMBER}" \
             --tag "pr-${PR_NUMBER}-${SHORT_SHA}" \
-            --message "PR #${PR_NUMBER} (${SHORT_SHA})"
+            --message "PR #${PR_NUMBER} (${SHORT_SHA})" \
+            "${EXTRA_ARGS[@]}"
           node -e '
             const fs = require("node:fs");
             const lines = fs.readFileSync(process.argv[1], "utf8").trim().split(/\r?\n/).filter(Boolean);
@@ -206,19 +223,36 @@ jobs:
           name: web-app-build
           path: web/web-app/build
 
+      - name: Sync Turnstile secret (if configured)
+        if: ${{ secrets.TURNSTILE_SECRET != '' }}
+        working-directory: web/web-app
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TURNSTILE_SECRET: ${{ secrets.TURNSTILE_SECRET }}
+        run: |
+          printf '%s' "$TURNSTILE_SECRET" | npx wrangler versions secret put TURNSTILE_SECRET \
+            --message "Sync TURNSTILE_SECRET (run ${GITHUB_RUN_ID})"
+
       - name: Upload immutable version (0% traffic)
         id: upload
         working-directory: web/web-app
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TURNSTILE_SITE_KEY: ${{ secrets.TURNSTILE_SITE_KEY || vars.TURNSTILE_SITE_KEY }}
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
           OUTPUT_FILE="$RUNNER_TEMP/wrangler-upload.ndjson"
           rm -f "$OUTPUT_FILE"
+          EXTRA_ARGS=()
+          if [ -n "$TURNSTILE_SITE_KEY" ]; then
+            EXTRA_ARGS+=(--var "TURNSTILE_SITE_KEY:${TURNSTILE_SITE_KEY}")
+          fi
           WRANGLER_OUTPUT_FILE_PATH="$OUTPUT_FILE" npx wrangler versions upload \
             --tag "sha-${SHORT_SHA}" \
-            --message "Release ${SHORT_SHA} (run ${GITHUB_RUN_ID})"
+            --message "Release ${SHORT_SHA} (run ${GITHUB_RUN_ID})" \
+            "${EXTRA_ARGS[@]}"
           node -e '
             const fs = require("node:fs");
             const lines = fs.readFileSync(process.argv[1], "utf8").trim().split(/\r?\n/).filter(Boolean);

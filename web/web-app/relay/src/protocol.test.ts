@@ -21,7 +21,7 @@ describe('relayTarget', () => {
 	});
 
 	it('round-trips with relayPath', () => {
-		const url = new URL('https://idp-idm.unimib.it/idp/profile/SAML2/Redirect/SSO?execution=e1s1');
+		const url = new URL('https://s3w.si.unimib.it/e3rest/api/login?a=1');
 		const path = relayPath(url);
 		const [pathname, search] = path.split('?');
 		expect(relayTarget(pathname, `?${search}`)?.href).toBe(url.href);
@@ -34,20 +34,9 @@ describe('refusal', () => {
 	it('allows the routes the app needs', () => {
 		expect(allowed('GET', 'https://s3w.si.unimib.it/e3rest/api/login')).toBeUndefined();
 		expect(allowed('PATCH', 'https://s3w.si.unimib.it/e3rest/api/x')).toBeUndefined();
-		expect(
-			allowed('POST', 'https://idp-idm.unimib.it/idp/profile/SAML2/Redirect/SSO')
-		).toBeUndefined();
-		expect(allowed('POST', 'https://elearning.unimib.it/lib/ajax/service.php')).toBeUndefined();
-		expect(
-			allowed('POST', 'https://elearning.unimib.it/auth/unimibsaml/sp/acs.php')
-		).toBeUndefined();
-		expect(
-			allowed(
-				'POST',
-				'https://sp.elearning.unimib.it/module.php/saml/sp/saml2-acs.php/unimib-idm-prod-sp'
-			)
-		).toBeUndefined();
-		expect(allowed('POST', 'https://s3w.si.unimib.it/Shibboleth.sso/SAML2/POST')).toBeUndefined();
+		expect(allowed('GET', 'https://elearning.unimib.it/mod/attendance/view.php')).toBeUndefined();
+		expect(allowed('GET', 'https://elearning.unimib.it/mod/kalvidres/view.php')).toBeUndefined();
+		expect(allowed('GET', 'https://elearning.unimib.it/course/info.php')).toBeUndefined();
 		expect(
 			allowed(
 				'POST',
@@ -68,7 +57,7 @@ describe('refusal', () => {
 		).toBeUndefined();
 	});
 
-	it('keeps Moodle web services and files off the relay', () => {
+	it('keeps Moodle web services, files and legacy scraping login routes off the relay', () => {
 		expect(allowed('POST', 'https://elearning.unimib.it/webservice/rest/server.php')).toBe(
 			'path_not_allowed'
 		);
@@ -78,13 +67,22 @@ describe('refusal', () => {
 		expect(allowed('GET', 'https://elearning.unimib.it/admin/tool/mobile/autologin.php')).toBe(
 			'path_not_allowed'
 		);
+		expect(allowed('GET', 'https://elearning.unimib.it/admin/tool/mobile/launch.php')).toBe(
+			'path_not_allowed'
+		);
+		expect(allowed('GET', 'https://idp-idm.unimib.it/idp/profile/SAML2/Redirect/SSO')).toBe(
+			'host_not_allowed'
+		);
+		expect(allowed('POST', 'https://sp.elearning.unimib.it/module.php/saml/sp/acs')).toBe(
+			'host_not_allowed'
+		);
+		expect(allowed('GET', 'https://s3w.si.unimib.it/auth/studente/HomePageStudente.do')).toBe(
+			'path_not_allowed'
+		);
 	});
 
 	it('checks the method against the matching rule', () => {
-		expect(allowed('POST', 'https://s3w.si.unimib.it/auth/studente/Home.do')).toBe(
-			'method_not_allowed'
-		);
-		expect(allowed('GET', 'https://elearning.unimib.it/lib/ajax/service.php')).toBe(
+		expect(allowed('POST', 'https://elearning.unimib.it/course/info.php')).toBe(
 			'method_not_allowed'
 		);
 		expect(
@@ -134,7 +132,9 @@ describe('acceptsTunneled', () => {
 	});
 
 	it('sends a Referer only for an allowlisted https page', () => {
-		expect(acceptsTunneled('referer', 'https://idp-idm.unimib.it/idp/x', esse3)).toBe(true);
+		expect(acceptsTunneled('referer', 'https://elearning.unimib.it/course/info.php', esse3)).toBe(
+			true
+		);
 		expect(acceptsTunneled('referer', 'https://evil.example/', esse3)).toBe(false);
 		expect(acceptsTunneled('referer', 'not a url', esse3)).toBe(false);
 	});

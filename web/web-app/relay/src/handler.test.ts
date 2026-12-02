@@ -62,21 +62,21 @@ describe('relay', () => {
 				new Response(null, {
 					status: 302,
 					headers: [
-						['location', '/idp/profile/SAML2/Redirect/SSO?execution=e1s1'],
-						['set-cookie', 'AWSALB=x; Path=/']
+						['location', '/course/info.php?id=42'],
+						['set-cookie', 'MoodleSession=x; Path=/']
 					]
 				})
 		);
 		const response = await handle(
-			request('/relay/idp-idm.unimib.it/idp/profile/SAML2/Redirect/SSO?SAMLRequest=abc')
+			request('/relay/elearning.unimib.it/mod/attendance/view.php?id=1')
 		);
 		expect(response.status).toBe(200);
 		expect(response.headers.get(RelayHeader.status)).toBe('302');
 		expect(response.headers.get(RelayHeader.location)).toBe(
-			'https://idp-idm.unimib.it/idp/profile/SAML2/Redirect/SSO?execution=e1s1'
+			'https://elearning.unimib.it/course/info.php?id=42'
 		);
 		expect(decodeSetCookies(response.headers.get(RelayHeader.setCookie))).toEqual([
-			'AWSALB=x; Path=/'
+			'MoodleSession=x; Path=/'
 		]);
 	});
 
@@ -84,9 +84,7 @@ describe('relay', () => {
 		const { handle } = relayWith(
 			() => new Response(null, { status: 303, headers: { location: 'moodlemobile://token=YQ==' } })
 		);
-		const response = await handle(
-			request('/relay/elearning.unimib.it/admin/tool/mobile/launch.php?service=moodle_mobile_app')
-		);
+		const response = await handle(request('/relay/elearning.unimib.it/course/info.php?id=1'));
 		expect(response.headers.get(RelayHeader.location)).toBe('moodlemobile://token=YQ==');
 	});
 

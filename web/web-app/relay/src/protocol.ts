@@ -9,6 +9,9 @@ export const RELAY_PREFIX = '/relay/';
 /** Moodle's autologin, which must ask for the key and spend it from one IP within a minute. */
 export const AUTOLOGIN_PATH = `${RELAY_PREFIX}x/moodle-autologin`;
 
+/** Remote browser session endpoints for Moodle SSO login (Cloudflare Browser Run + Durable Objects). */
+export const MOODLE_BROWSER_PREFIX = `${RELAY_PREFIX}x/moodle-browser`;
+
 export const RelayHeader = {
 	/** Prefixes a request header browsers refuse to send, such as `cookie`; the relay sends it unprefixed. */
 	tunneled: 'x-relay-h-',
@@ -56,19 +59,9 @@ interface Rule {
  */
 export const ALLOWLIST: Readonly<Record<string, readonly Rule[]>> = {
 	's3w.si.unimib.it': [
-		{ methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], path: /^\/e3rest\/api\// },
-		{ methods: ['GET'], path: /^\/auth\/studente\// },
-		{ methods: ['GET', 'POST'], path: /^\/Shibboleth\.sso\// }
+		{ methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], path: /^\/e3rest\/api\// }
 	],
-	'idp-idm.unimib.it': [{ methods: ['GET', 'POST'], path: /^\/idp\/profile\/SAML2\// }],
-	// Moodle's SAML service provider (SimpleSAMLphp): the IdP posts its assertion here, and the
-	// provider sends the browser back to Moodle's login page with the session it set.
-	'sp.elearning.unimib.it': [{ methods: ['GET', 'POST'], path: /^\/module\.php\/saml\/sp\// }],
 	'elearning.unimib.it': [
-		{ methods: ['POST'], path: /^\/lib\/ajax\/service\.php$/ },
-		{ methods: ['GET'], path: /^\/admin\/tool\/mobile\/launch\.php$/ },
-		{ methods: ['GET'], path: /^\/login\/index\.php$/ },
-		{ methods: ['GET', 'POST'], path: /^\/auth\/unimibsaml\// },
 		{ methods: ['GET'], path: /^\/mod\/kalvidres\/view\.php$/ },
 		{ methods: ['GET'], path: /^\/mod\/attendance\/view\.php$/ },
 		{ methods: ['GET'], path: /^\/course\/info\.php$/ }
