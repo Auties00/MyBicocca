@@ -17,4 +17,10 @@ class DocumentParser {
 	}
 }
 
+class NodeStub {
+	static readonly ELEMENT_NODE = 1;
+	static readonly DOCUMENT_NODE = 9;
+}
+
 globalThis.DOMParser ??= DocumentParser as unknown as typeof globalThis.DOMParser;
+globalThis.Node ??= NodeStub as unknown as typeof globalThis.Node;

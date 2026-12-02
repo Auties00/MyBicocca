@@ -6,6 +6,7 @@ import { Esse3Error } from '@mybicocca/data-api/esse3';
 import { CompassError } from '@mybicocca/data-api/compass';
 import { DecodeError, ScrapeError } from '@mybicocca/data-api/runtime';
 import { refusesCredentials } from '#lib/api/auth/esse3Token.ts';
+import { MoodleSessionRenewalError } from '#lib/api/auth/moodleAutologin.ts';
 import { LoginError, NetworkError, ReauthRequiredError, RelayError } from '#lib/api/errors.ts';
 
 export type Service =
@@ -83,6 +84,15 @@ export function toDataError(error: unknown): DataError {
 		return error.badCredentials
 			? { kind: 'auth', service: error.service, reason: 'bad_credentials' }
 			: { kind: 'unavailable', service: error.service, status: 0 };
+	}
+	if (error instanceof MoodleSessionRenewalError) {
+		if (error.kind === 'missing_private_token' || error.kind === 'invalid_token') {
+			return { kind: 'auth', service: 'moodle', reason: 'reauth_required' };
+		}
+		if (error.kind === 'rate_limited') {
+			return { kind: 'unavailable', service: 'moodleWeb', status: 429 };
+		}
+		return { kind: 'auth', service: 'moodleWeb', reason: 'session_expired' };
 	}
 	if (error instanceof ReauthRequiredError) {
 		return { kind: 'auth', service: error.service, reason: 'reauth_required' };

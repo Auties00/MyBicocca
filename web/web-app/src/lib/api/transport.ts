@@ -5,7 +5,7 @@ import {
 	type AutologinRequest
 } from '@mybicocca/relay/protocol';
 import { moodleAutologin } from './auth/moodleAutologin.ts';
-import { MOODLE_URL, moodleLogin, type MoodleSignIn } from './auth/moodleLogin.ts';
+import { moodleLogin, type MoodleTokens } from './auth/moodleLogin.ts';
 import { CookieJar } from './cookies.ts';
 import { NetworkError, RelayError } from './errors.ts';
 import { routeOf } from './routes.ts';
@@ -38,28 +38,27 @@ export interface TransportOptions {
  */
 export interface Transport {
 	fetch(options?: TransportOptions): typeof fetch;
-	/** A new `MoodleSession` from the mobile tokens, or undefined when Moodle refuses. */
-	autologin(request: AutologinRequest): Promise<string | undefined>;
+	/** Mints a fresh `MoodleSession` from the mobile tokens; throws `MoodleSessionRenewalError` on refusal. */
+	autologin(request: AutologinRequest): Promise<string>;
 	/**
-	 * Signs into Moodle as its mobile app does, for the tokens and the logged-in pages' cookies.
+	 * Signs into Moodle as its mobile app does, returning only the mobile tokens (`MoodleSession`
+	 * is minted separately via {@link autologin}).
 	 *
 	 * @throws LoginError
 	 */
-	moodleSignIn(username: string, password: string, signal?: AbortSignal): Promise<MoodleSignIn>;
+	moodleSignIn(username: string, password: string, signal?: AbortSignal): Promise<MoodleTokens>;
 }
 
 export const liveTransport: Transport = {
 	fetch: (options) => createFetch(options),
 	autologin: (request) => moodleAutologin(request),
-	async moodleSignIn(username, password, signal) {
-		const jar = new CookieJar();
+	moodleSignIn(username, password, signal) {
 		const send = createFetch({
-			jar,
+			jar: new CookieJar(),
 			timeoutMs: 30_000,
 			...(signal === undefined ? {} : { signal })
 		});
-		const tokens = await moodleLogin(send, username, password);
-		return { tokens, cookies: jar.forHost(new URL(MOODLE_URL).hostname) };
+		return moodleLogin(send, username, password);
 	}
 };
 

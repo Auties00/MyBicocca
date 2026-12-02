@@ -5,15 +5,49 @@ import {
 } from '@mybicocca/relay/protocol';
 import { NetworkError, RelayError } from '../errors.ts';
 
+/** Moodle enforces one autologin key per user every six minutes. */
+export const AUTOLOGIN_COOLDOWN_MS = 6 * 60_000;
+
+const INVALID_TOKEN_CODES: ReadonlySet<string> = new Set([
+	'invalidtoken',
+	'invalidprivatetoken',
+	'accessexception'
+]);
+
+export type MoodleSessionRenewalKind =
+	'missing_private_token' | 'rate_limited' | 'invalid_token' | 'failed';
+
 /**
- * A new `MoodleSession` minted from the mobile tokens by the relay's composite autologin, or
- * undefined when Moodle refuses (wrong tokens, the six-minute window, a login page): the caller
- * then falls back to the full login.
+ * Typed failure from Moodle's mobile autologin (`tool_mobile_get_autologin_key` → `autologin.php`),
+ * mirroring Android's `ElearningSessionRenewalException`.
+ */
+export class MoodleSessionRenewalError extends Error {
+	override readonly name = 'MoodleSessionRenewalError';
+	readonly kind: MoodleSessionRenewalKind;
+	readonly retryAfterMs: number | undefined;
+	readonly moodleCode: string | undefined;
+
+	constructor(
+		kind: MoodleSessionRenewalKind,
+		message: string,
+		options: ErrorOptions & { retryAfterMs?: number; moodleCode?: string } = {}
+	) {
+		super(message, options);
+		this.kind = kind;
+		this.retryAfterMs = options.retryAfterMs;
+		this.moodleCode = options.moodleCode;
+	}
+}
+
+/**
+ * Mints a fresh `MoodleSession` from the mobile tokens through the relay's composite autologin
+ * endpoint. Throws {@link MoodleSessionRenewalError} on token refusal, six-minute lockout, or a
+ * failed landing; transport timeouts/network errors propagate as-is.
  */
 export async function moodleAutologin(
 	request: AutologinRequest,
 	send: typeof fetch = (input, init) => fetch(input, init)
-): Promise<string | undefined> {
+): Promise<string> {
 	let response: Response;
 	try {
 		response = await send(AUTOLOGIN_PATH, {
@@ -29,8 +63,27 @@ export async function moodleAutologin(
 		}
 		throw error;
 	}
-	if (response.ok) return ((await response.json()) as AutologinResponse).moodleSession;
+	if (response.ok) {
+		const session = ((await response.json()) as Partial<AutologinResponse>).moodleSession?.trim();
+		if (session) return session;
+		throw new MoodleSessionRenewalError('failed', 'Moodle autologin returned no session cookie');
+	}
 	const error = await RelayError.from(response);
-	if (error.code === 'autologin_refused' || error.code === 'autologin_too_soon') return undefined;
+	if (error.code === 'autologin_too_soon') {
+		throw new MoodleSessionRenewalError('rate_limited', error.message, {
+			retryAfterMs: AUTOLOGIN_COOLDOWN_MS,
+			cause: error
+		});
+	}
+	if (error.code === 'autologin_refused') {
+		const kind =
+			error.moodleCode !== undefined && INVALID_TOKEN_CODES.has(error.moodleCode)
+				? 'invalid_token'
+				: 'failed';
+		throw new MoodleSessionRenewalError(kind, error.message, {
+			moodleCode: error.moodleCode,
+			cause: error
+		});
+	}
 	throw error;
 }
