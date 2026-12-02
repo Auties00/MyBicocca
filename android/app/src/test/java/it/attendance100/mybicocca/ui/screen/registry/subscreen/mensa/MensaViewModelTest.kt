@@ -646,24 +646,77 @@ class MensaViewModelTest {
         }
     }
 
-    @Test
-    fun `signing in after a reset offers to replace the temporary password before saving`() = runTest {
-        val vm = createViewModel()
-        advanceUntilIdle()
-        coEvery { repository.login("a@b.it", "TempPw1!") } returns MensaSession("a@b.it", "A", "U-1", 0.0)
+    private fun signInWithTemporaryPassword(): MensaViewModel {
+        coEvery { repository.login("a@b.it", "TempPw1!") } coAnswers {
+            sessionFlow.value = MensaSession("a@b.it", "A", "U-1", 0.0)
+            sessionFlow.value!!
+        }
         every { repository.consumePendingPasswordReset("a@b.it") } returns true
+        return createViewModel()
+    }
+
+    @Test
+    fun `signing in after a reset opens the replace-password page instead of saving`() = runTest {
+        val vm = signInWithTemporaryPassword()
+        advanceUntilIdle()
 
         vm.events.test {
             vm.login("a@b.it", "TempPw1!")
             advanceUntilIdle()
             assertThat(awaitItem()).isEqualTo(MensaEvent.LoginSucceeded("a@b.it", "TempPw1!", offerSave = false))
-            assertThat(awaitItem()).isEqualTo(MensaEvent.TemporaryPasswordUsed("a@b.it", "TempPw1!"))
             cancelAndIgnoreRemainingEvents()
         }
+        assertThat(vm.backStack.value.last()).isEqualTo(MensaSubPage.ReplaceTemporaryPassword)
+    }
 
-        vm.replaceTemporaryPassword("TempPw1!")
-        assertThat(vm.prefillOldPassword.value).isEqualTo("TempPw1!")
-        assertThat(vm.backStack.value.last()).isEqualTo(MensaSubPage.AccountEdit(MensaAccountField.PASSWORD))
+    @Test
+    fun `replacing the temporary password changes it and offers to save the new one`() = runTest {
+        val vm = signInWithTemporaryPassword()
+        advanceUntilIdle()
+        vm.events.test {
+            vm.login("a@b.it", "TempPw1!")
+            advanceUntilIdle()
+            assertThat(awaitItem()).isInstanceOf(MensaEvent.LoginSucceeded::class.java)
+            vm.changeTemporaryPassword("MyNewPw1!")
+            advanceUntilIdle()
+            assertThat(awaitItem()).isEqualTo(MensaEvent.OfferSavePassword("a@b.it", "MyNewPw1!"))
+            cancelAndIgnoreRemainingEvents()
+        }
+        coVerify(exactly = 1) { repository.changePassword("TempPw1!", "MyNewPw1!") }
+        assertThat(vm.backStack.value.last()).isNotEqualTo(MensaSubPage.ReplaceTemporaryPassword)
+    }
+
+    @Test
+    fun `keeping the temporary password offers to save it`() = runTest {
+        val vm = signInWithTemporaryPassword()
+        advanceUntilIdle()
+        vm.events.test {
+            vm.login("a@b.it", "TempPw1!")
+            advanceUntilIdle()
+            assertThat(awaitItem()).isInstanceOf(MensaEvent.LoginSucceeded::class.java)
+            vm.keepTemporaryPassword()
+            advanceUntilIdle()
+            assertThat(awaitItem()).isEqualTo(MensaEvent.OfferSavePassword("a@b.it", "TempPw1!"))
+            cancelAndIgnoreRemainingEvents()
+        }
+        coVerify(exactly = 0) { repository.changePassword(any(), any()) }
+        assertThat(vm.backStack.value.last()).isNotEqualTo(MensaSubPage.ReplaceTemporaryPassword)
+    }
+
+    @Test
+    fun `going back from the replace-password page keeps the temporary password`() = runTest {
+        val vm = signInWithTemporaryPassword()
+        advanceUntilIdle()
+        vm.events.test {
+            vm.login("a@b.it", "TempPw1!")
+            advanceUntilIdle()
+            assertThat(awaitItem()).isInstanceOf(MensaEvent.LoginSucceeded::class.java)
+            vm.back()
+            advanceUntilIdle()
+            assertThat(awaitItem()).isEqualTo(MensaEvent.OfferSavePassword("a@b.it", "TempPw1!"))
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(vm.backStack.value.last()).isNotEqualTo(MensaSubPage.ReplaceTemporaryPassword)
     }
 
     @Test

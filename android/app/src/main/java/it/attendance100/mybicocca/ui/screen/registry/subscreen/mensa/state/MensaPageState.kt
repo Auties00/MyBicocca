@@ -28,6 +28,11 @@ sealed interface MensaSubPage {
         override val key: String = "account_edit_${field.name.lowercase()}"
     }
 
+    /** Right after signing in with the temporary password a reset e-mailed: replace it, or keep it. */
+    data object ReplaceTemporaryPassword : MensaSubPage {
+        override val key: String = "replace_temporary_password"
+    }
+
     /** First step: where (one of the two canteens or the three bars). */
     data object PlacePicker : MensaSubPage {
         override val key: String = "place_picker"
@@ -113,11 +118,8 @@ sealed interface MensaEvent {
     /** Signed in; [offerSave] is false when the password manager filled exactly these credentials. */
     data class LoginSucceeded(val email: String, val password: String, val offerSave: Boolean) : MensaEvent
 
-    /** Signed in with the temporary password a reset e-mailed; the page offers to replace it. */
-    data class TemporaryPasswordUsed(val email: String, val password: String) : MensaEvent
-
-    /** The password was changed; the page offers to save the new one. */
-    data class PasswordChanged(val email: String, val password: String) : MensaEvent
+    /** The password to keep after a reset (the new one, or the temporary one); the page offers to save it. */
+    data class OfferSavePassword(val email: String, val password: String) : MensaEvent
 
     /** A new account was created and signed in to; the page offers to save its password. */
     data class SignedUp(val email: String, val password: String) : MensaEvent

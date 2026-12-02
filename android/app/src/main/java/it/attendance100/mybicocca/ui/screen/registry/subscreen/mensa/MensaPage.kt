@@ -116,10 +116,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.M
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaOrdersTab
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaFavouritesPage
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
-import kotlinx.coroutines.launch
-import androidx.compose.runtime.rememberCoroutineScope
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaNewPasswordPage
 
 /**
  * Full Mensa experience — daily/weekly canteen menus, dish allergens & nutrition, RistoCloud account
@@ -152,7 +149,6 @@ fun MensaPage(
     val tomorrowLabel = stringResource(R.string.mensa_tomorrow)
     val locale = currentLocale()
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val haptic = rememberHapticManager()
 
     DisposableEffectOnPop { viewModel.resetNavigation() }
@@ -164,7 +160,6 @@ fun MensaPage(
     var outcome by remember { mutableStateOf<SheetOutcome?>(null) }
     var outcomeTitle by remember { mutableStateOf("") }
     var pendingCancel by remember { mutableStateOf<MensaReservation?>(null) }
-    var temporaryPassword by remember { mutableStateOf<MensaEvent.TemporaryPasswordUsed?>(null) }
 
     val backStack by viewModel.backStack.collectAsStateWithLifecycle()
     val session by viewModel.session.collectAsStateWithLifecycle()
@@ -214,7 +209,6 @@ fun MensaPage(
     val catalogStatus by viewModel.catalogStatus.collectAsStateWithLifecycle()
     val eligibility by viewModel.eligibility.collectAsStateWithLifecycle()
     val accountBusy by viewModel.accountBusy.collectAsStateWithLifecycle()
-    val prefillOldPassword by viewModel.prefillOldPassword.collectAsStateWithLifecycle()
     val loginPrefillEmail by viewModel.loginPrefillEmail.collectAsStateWithLifecycle()
     val forgotPasswordHighlightKey by viewModel.forgotPasswordHighlightKey.collectAsStateWithLifecycle()
     var typedLoginEmail by rememberSaveable(loginPrefillEmail) { mutableStateOf(loginPrefillEmail.orEmpty()) }
@@ -227,8 +221,7 @@ fun MensaPage(
                 // Signed in already: the only thing left is to let the password manager keep the
                 // password, for this app, so the next sign-in fills itself.
                 is MensaEvent.SignedUp -> offerToSavePassword(context, id = event.email, password = event.password)
-                is MensaEvent.TemporaryPasswordUsed -> temporaryPassword = event
-                is MensaEvent.PasswordChanged -> offerToSavePassword(context, id = event.email, password = event.password)
+                is MensaEvent.OfferSavePassword -> offerToSavePassword(context, id = event.email, password = event.password)
                 MensaEvent.SignUpNeedsLogin -> {
                     outcomeTitle = strSignUpActivatedTitle
                     outcome = SheetOutcome.Success(strSignUpActivatedTitle, strSignUpActivatedBody)
@@ -282,19 +275,6 @@ fun MensaPage(
         }
     }
 
-    temporaryPassword?.let { used ->
-        TemporaryPasswordDialog(
-            onChange = {
-                temporaryPassword = null
-                viewModel.replaceTemporaryPassword(used.password)
-            },
-            onKeep = {
-                temporaryPassword = null
-                scope.launch { offerToSavePassword(context, id = used.email, password = used.password) }
-            },
-        )
-    }
-
     val current = backStack.last()
     val depth = backStack.lastIndex
     val busy = loginSubmitting || submittingOrder || accountBusy
@@ -342,14 +322,16 @@ fun MensaPage(
     // Signing out asks first: getting back in takes the account's password.
     var confirmSignOut by remember { mutableStateOf(false) }
     val guardSignUp = current == MensaSubPage.Register && signUpDirty && !busy
+    // The temporary-password prompt is left only by its buttons or back, which both offer to save.
+    val replacingPassword = current == MensaSubPage.ReplaceTemporaryPassword
     val dismissControl = LocalSheetDismissControl.current
     SideEffect {
         // Material does not take a veto while a drag settles (the sheet would end hidden but open), so
         // a sheet that would ask first is not draggable at all; back and the scrim still ask.
-        dismissControl?.gesturesEnabled = !busy && !guardSignUp
+        dismissControl?.gesturesEnabled = !busy && !guardSignUp && !replacingPassword
         dismissControl?.confirmDismiss = {
             when {
-                busy -> false
+                busy || replacingPassword -> false
                 guardSignUp -> {
                     leaveSignUp = SignUpLeave.CloseSheet
                     false
@@ -438,6 +420,7 @@ fun MensaPage(
                         MensaSubPage.MenuSetup -> stringResource(R.string.mensa_menu_title)
                         MensaSubPage.DishPager -> stringResource(R.string.mensa_menu_title)
                         MensaSubPage.AccountDelete -> stringResource(R.string.mensa_delete_action)
+                        MensaSubPage.ReplaceTemporaryPassword -> stringResource(R.string.mensa_temporary_password_title)
                         MensaSubPage.Login -> stringResource(R.string.mensa_login_title)
                         MensaSubPage.Register -> stringResource(R.string.mensa_register_title)
                         MensaSubPage.PasswordReset -> stringResource(R.string.mensa_reset_title)
@@ -465,6 +448,7 @@ fun MensaPage(
                         MensaSubPage.Allergens -> stringResource(if (onFavourites) R.string.mensa_favourites_subtitle else R.string.mensa_allergens_subtitle)
                         MensaSubPage.Account -> session?.email
                         is MensaSubPage.AccountEdit -> session?.email
+                        MensaSubPage.ReplaceTemporaryPassword -> session?.email
                         MensaSubPage.Login -> stringResource(R.string.mensa_register_subtitle)
                         MensaSubPage.Register -> stringResource(R.string.mensa_register_subtitle)
                         MensaSubPage.PasswordReset -> stringResource(R.string.mensa_register_subtitle)
@@ -751,6 +735,14 @@ fun MensaPage(
                     onRetry = viewModel::checkAccountDeletion,
                 )
 
+                MensaSubPage.ReplaceTemporaryPassword -> MensaNewPasswordPage(
+                    changing = accountBusy,
+                    failed = false,
+                    onChange = viewModel::changeTemporaryPassword,
+                    onKeep = viewModel::keepTemporaryPassword,
+                    showTitle = false,
+                )
+
                 is MensaSubPage.AccountEdit -> session?.let {
                     MensaAccountEditPage(
                         field = page.field,
@@ -759,7 +751,6 @@ fun MensaPage(
                         onSaveProfile = viewModel::updateProfile,
                         onSaveEmail = viewModel::changeEmail,
                         onSavePassword = viewModel::changePassword,
-                        initialOldPassword = prefillOldPassword.orEmpty(),
                     )
                 }
 
@@ -962,22 +953,3 @@ private fun MensaMenuSwitchAction(
 
 /** How the user tried to leave a sign-up with something typed in it, so confirming does the same. */
 private enum class SignUpLeave { Back, CloseSheet }
-
-/**
- * Offered right after signing in with the temporary password a reset e-mailed: it is meant to be
- * replaced, so this opens the password editor with it filled in as the old one.
- */
-@Composable
-private fun TemporaryPasswordDialog(onChange: () -> Unit, onKeep: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onKeep,
-        title = { Text(stringResource(R.string.mensa_temporary_password_title)) },
-        text = { Text(stringResource(R.string.mensa_temporary_password_body)) },
-        confirmButton = {
-            TextButton(onClick = onChange) { Text(stringResource(R.string.mensa_temporary_password_change)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onKeep) { Text(stringResource(R.string.mensa_temporary_password_keep)) }
-        },
-    )
-}
