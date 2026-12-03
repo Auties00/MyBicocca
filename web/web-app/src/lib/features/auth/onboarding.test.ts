@@ -27,6 +27,9 @@ describe('OnboardingController', () => {
 	it('follows the FirstLaunch step order and tracks progress excluding Welcome', () => {
 		const flow = new OnboardingController('first_launch');
 		expect(flow.steps).toEqual(FIRST_LAUNCH_STEPS);
+		expect(FIRST_LAUNCH_STEPS.indexOf('mensa')).toBeLessThan(
+			FIRST_LAUNCH_STEPS.indexOf('affluences')
+		);
 		expect(flow.step).toBe('welcome');
 		expect(flow.trackedIndex).toBe(-1);
 		expect(flow.canGoBack).toBe(false);

@@ -48,7 +48,7 @@
 
 	let online = $state(typeof navigator === 'undefined' ? true : navigator.onLine);
 	let handoffActive = $state(false);
-	let expandedOptional = $state<'affluences' | 'mensa' | null>('affluences');
+	let expandedOptional = $state<'affluences' | 'mensa' | null>('mensa');
 
 	// Surface an error redirected back from `/login/moodle-remote` when a browser could not close the tab.
 	onMount(() => {
@@ -76,6 +76,13 @@
 		}
 	});
 
+	// Ask Affluences for bookings as the Library step opens (once per address).
+	$effect(() => {
+		if (flow.step === 'affluences' && flow.affluencesBookings === 'unchecked' && online) {
+			void flow.checkAffluencesBookings();
+		}
+	});
+
 	const splitMedia = new MediaQuery(
 		'(width >= 1024px), ((width >= 760px) and (orientation: landscape) and (height < 760px))',
 		false
@@ -87,7 +94,7 @@
 	const showTopBar = $derived(flow.step !== 'welcome' || Boolean(onclose));
 
 	const activeScene = $derived<PreviewSceneKind>(
-		flow.step === 'optional_services' ? 'affluences' : flow.step
+		flow.step === 'optional_services' ? 'mensa' : flow.step
 	);
 
 	const themeModeOptions = $derived(
@@ -186,58 +193,6 @@
 				{/if}
 
 				<div class="service-list">
-					<section class={['service-item', { connected: flow.affluencesStatus === 'connected' }]}>
-						<button
-							type="button"
-							class="service-trigger"
-							aria-expanded={expandedOptional === 'affluences'}
-							onclick={() =>
-								(expandedOptional = expandedOptional === 'affluences' ? null : 'affluences')}
-						>
-							<span class={['svc-badge', { done: flow.affluencesStatus === 'connected' }]}>
-								{#if flow.affluencesStatus === 'connected'}
-									<IconCheck aria-hidden="true" />
-								{:else}
-									<IconBookOpen aria-hidden="true" />
-								{/if}
-							</span>
-							<span class="svc-meta">
-								<strong>{m.onboarding_service_affluences()}</strong>
-								<small>
-									{flow.affluencesStatus === 'connected'
-										? m.onboarding_affluences_connected()
-										: flow.normalizedEmail}
-								</small>
-							</span>
-							<span class={['caret', { open: expandedOptional === 'affluences' }]}>
-								<IconCaretDown aria-hidden="true" />
-							</span>
-						</button>
-						{#if expandedOptional === 'affluences' && flow.affluencesStatus !== 'connected'}
-							<div class="service-panel">
-								{#if flow.affluencesError}
-									<Banner tone="danger" message={flow.affluencesError} />
-								{/if}
-								{#if flow.affluencesNotOpened}
-									<Banner tone="warning" message={m.onboarding_error_link_not_opened_body()} />
-								{/if}
-								<Button
-									variant="solid"
-									full
-									loading={flow.affluencesStatus === 'loading'}
-									onclick={() =>
-										flow.affluencesStatus === 'awaiting_action'
-											? void flow.verifyAffluencesLink(false)
-											: void flow.sendAffluencesLink()}
-								>
-									{flow.affluencesStatus === 'awaiting_action'
-										? m.onboarding_affluences_verify_cta()
-										: m.onboarding_affluences_send_cta()}
-								</Button>
-							</div>
-						{/if}
-					</section>
-
 					<section class={['service-item', { connected: flow.mensaStatus === 'connected' }]}>
 						<button
 							type="button"
@@ -297,6 +252,65 @@
 									{m.onboarding_mensa_cta()}
 								</Button>
 							</form>
+						{/if}
+					</section>
+
+					<section class={['service-item', { connected: flow.affluencesStatus === 'connected' }]}>
+						<button
+							type="button"
+							class="service-trigger"
+							aria-expanded={expandedOptional === 'affluences'}
+							onclick={() =>
+								(expandedOptional = expandedOptional === 'affluences' ? null : 'affluences')}
+						>
+							<span class={['svc-badge', { done: flow.affluencesStatus === 'connected' }]}>
+								{#if flow.affluencesStatus === 'connected'}
+									<IconCheck aria-hidden="true" />
+								{:else}
+									<IconBookOpen aria-hidden="true" />
+								{/if}
+							</span>
+							<span class="svc-meta">
+								<strong>{m.onboarding_service_affluences()}</strong>
+								<small>
+									{flow.affluencesStatus === 'connected'
+										? m.onboarding_affluences_connected()
+										: flow.effectiveAffluencesEmail}
+								</small>
+							</span>
+							<span class={['caret', { open: expandedOptional === 'affluences' }]}>
+								<IconCaretDown aria-hidden="true" />
+							</span>
+						</button>
+						{#if expandedOptional === 'affluences' && flow.affluencesStatus !== 'connected'}
+							<div class="service-panel">
+								{#if flow.affluencesNoBookingsEmail}
+									<Banner
+										tone="info"
+										message={m.onboarding_affluences_no_bookings_body({
+											email: flow.affluencesNoBookingsEmail
+										})}
+									/>
+								{:else if flow.affluencesError}
+									<Banner tone="danger" message={flow.affluencesError} />
+								{/if}
+								{#if flow.affluencesNotOpened}
+									<Banner tone="warning" message={m.onboarding_error_link_not_opened_body()} />
+								{/if}
+								<Button
+									variant="solid"
+									full
+									loading={flow.affluencesStatus === 'loading'}
+									onclick={() =>
+										flow.affluencesStatus === 'awaiting_action'
+											? void flow.verifyAffluencesLink(false)
+											: void flow.sendAffluencesLink()}
+								>
+									{flow.affluencesStatus === 'awaiting_action'
+										? m.onboarding_affluences_verify_cta()
+										: m.onboarding_affluences_send_cta()}
+								</Button>
+							</div>
 						{/if}
 					</section>
 				</div>
@@ -431,6 +445,22 @@
 							{:else if flow.step === 'affluences'}
 								<h1 class="step-title" tabindex="-1">{m.onboarding_affluences_title()}</h1>
 								<p class="step-body">{m.onboarding_affluences_body()}</p>
+								{#if flow.affluencesBookings === 'none'}
+									<div class="nothing-to-link-note">
+										<p>
+											{m.onboarding_affluences_nothing_to_link({
+												email: flow.affluencesCheckedEmail || flow.normalizedEmail
+											})}
+										</p>
+										<Button
+											variant="ghost"
+											size="sm"
+											onclick={() => flow.openAffluencesModal(true)}
+										>
+											{m.onboarding_affluences_booked_elsewhere()}
+										</Button>
+									</div>
+								{/if}
 							{:else if flow.step === 'mensa'}
 								<h1 class="step-title" tabindex="-1">{m.onboarding_mensa_title()}</h1>
 								<p class="step-body">{m.onboarding_mensa_body()}</p>
@@ -510,17 +540,20 @@
 									}}
 								/>
 							{:else if flow.step === 'affluences'}
+								{@const nothingToLink = flow.affluencesBookings === 'none'}
 								<OnboardingChrome
 									variant="dock"
 									dock={{
-										primaryLabel: m.onboarding_affluences_open_cta(),
-										primaryIcon: IconBookOpen,
-										onprimary: () => {
-											flow.affluencesError = null;
-											flow.affluencesModalOpen = true;
-										},
-										secondaryLabel: m.onboarding_maybe_later(),
-										onsecondary: () => flow.skipAffluences()
+										primaryLabel: nothingToLink
+											? m.onboarding_continue()
+											: m.onboarding_affluences_open_cta(),
+										primaryIcon: nothingToLink ? undefined : IconBookOpen,
+										primaryTrailingIcon: nothingToLink ? IconArrowRight : undefined,
+										primaryLoading: flow.affluencesBookings === 'checking',
+										onprimary: () =>
+											nothingToLink ? flow.skipAffluences() : flow.openAffluencesModal(false),
+										secondaryLabel: nothingToLink ? undefined : m.onboarding_maybe_later(),
+										onsecondary: nothingToLink ? undefined : () => flow.skipAffluences()
 									}}
 								/>
 							{:else if flow.step === 'mensa'}
@@ -1052,6 +1085,24 @@
 				),
 				var(--surface-sunken);
 		}
+	}
+
+	.nothing-to-link-note {
+		display: grid;
+		justify-items: start;
+		gap: 8px;
+		padding: 12px 14px;
+		border-radius: var(--r-md);
+		background: var(--surface-sunken);
+		border: 1px solid var(--border-subtle);
+		text-align: start;
+	}
+
+	.nothing-to-link-note p {
+		margin: 0;
+		color: var(--text-muted);
+		font: var(--type-meta);
+		text-wrap: pretty;
 	}
 
 	.handoff-overlay {

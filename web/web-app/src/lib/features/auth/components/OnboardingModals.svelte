@@ -1,14 +1,20 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import IconAt from '~icons/ph/at';
+	import IconBookOpen from '~icons/ph/book-open-text';
 	import IconCheck from '~icons/ph/check-bold';
 	import IconEnvelopeSimple from '~icons/ph/envelope-simple';
 	import IconForkKnife from '~icons/ph/fork-knife';
 	import IconGraduationCap from '~icons/ph/graduation-cap';
+	import IconKey from '~icons/ph/key';
 	import IconLockKey from '~icons/ph/lock-key';
 	import IconPaperPlaneTilt from '~icons/ph/paper-plane-tilt';
 	import IconShieldWarning from '~icons/ph/shield-warning';
 	import SignUpDialog from '#lib/features/mensa/components/SignUpDialog.svelte';
+	import {
+		CompassPasswordResetUnavailableError,
+		requestMensaPasswordReset
+	} from '#lib/features/mensa/passwordReset.ts';
 	import PinField from '#lib/features/settings/components/security/PinField.svelte';
 	import { PIN_MIN } from '#lib/features/settings/lock/pin.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -33,6 +39,24 @@
 	let pinConfirm = $state('');
 	let pinError = $state<string>();
 	let esse3EmailInput = $state<HTMLInputElement>();
+
+	// Affluences custom email draft when user chooses "Use another email"
+	let affluencesEmailDraft = $state('');
+
+	// Mensa modal sub-modes (login, password reset, temporary password replacement)
+	let mensaMode = $state<'login' | 'reset'>('login');
+	let resetEmail = $state('');
+	let resetSending = $state(false);
+	let resetError = $state<string | null>(null);
+	let resetSentTo = $state<string | null>(null);
+	let newMensaPassword = $state('');
+	let repeatMensaPassword = $state('');
+
+	$effect(() => {
+		if (flow.affluencesEditingEmail) {
+			affluencesEmailDraft = flow.effectiveAffluencesEmail;
+		}
+	});
 
 	$effect(() => {
 		if (!flow.moodleModalOpen) {
@@ -106,6 +130,57 @@
 		pinFirst = '';
 		pinConfirm = '';
 	}
+
+	async function submitMensaReset(event: SubmitEvent) {
+		event.preventDefault();
+		const target = resetEmail.trim();
+		if (!target || resetSending) return;
+		resetSending = true;
+		resetError = null;
+		try {
+			const reply = await requestMensaPasswordReset(target);
+			switch (reply.kind) {
+				case 'sent':
+					resetSentTo = target;
+					break;
+				case 'invalid_email':
+					resetError = m.mensa_reset_error_invalid_email();
+					break;
+				case 'unknown_account':
+					resetError = m.mensa_reset_error_unknown_email();
+					break;
+				case 'captcha_invalid':
+					resetError = m.mensa_reset_error_captcha();
+					break;
+				case 'disabled':
+				case 'server_error':
+					resetError = reply.message || m.mensa_reset_error_unavailable();
+					break;
+			}
+		} catch (err) {
+			resetError =
+				err instanceof CompassPasswordResetUnavailableError
+					? m.mensa_reset_error_unavailable()
+					: m.mensa_reset_error_network();
+		} finally {
+			resetSending = false;
+		}
+	}
+
+	const mensaPasswordsMismatch = $derived(
+		repeatMensaPassword.length > 0 && newMensaPassword !== repeatMensaPassword
+	);
+	const canChangeMensaPassword = $derived(
+		!flow.mensaPasswordChanging &&
+			newMensaPassword.length > 0 &&
+			newMensaPassword === repeatMensaPassword
+	);
+
+	const mensaModalTitle = $derived.by(() => {
+		if (flow.mensaTemporaryPassword) return m.mensa_temporary_password_title();
+		if (mensaMode === 'reset') return m.mensa_reset_title();
+		return m.onboarding_service_mensa();
+	});
 
 	const esse3FailureCopy = $derived.by(() => {
 		switch (esse3SheetFailure) {
@@ -316,10 +391,63 @@
 					{m.onboarding_continue()}
 				</Button>
 			</div>
+		{:else if flow.affluencesNoBookingsEmail}
+			<div class="center-state" role="status">
+				<span class="cookie-badge"><IconBookOpen aria-hidden="true" /></span>
+				<h3>{m.onboarding_affluences_no_bookings_title()}</h3>
+				<p>{m.onboarding_affluences_no_bookings_body({ email: flow.affluencesNoBookingsEmail })}</p>
+				<div class="error-actions">
+					<Button
+						variant="tonal"
+						onclick={() => {
+							flow.affluencesNoBookingsEmail = null;
+							flow.affluencesEditingEmail = true;
+						}}
+					>
+						{m.onboarding_affluences_use_another_email()}
+					</Button>
+					<Button variant="solid" onclick={() => flow.skipAffluences()}>
+						{m.onboarding_continue()}
+					</Button>
+				</div>
+			</div>
+		{:else if flow.affluencesEditingEmail}
+			<form
+				class="modal-form"
+				novalidate
+				onsubmit={(e) => {
+					e.preventDefault();
+					void flow.sendAffluencesLink(affluencesEmailDraft);
+				}}
+			>
+				<p class="muted-copy">{m.library_will_send_link()}</p>
+				<TextField
+					label={m.onboarding_mensa_email_label()}
+					icon={IconAt}
+					type="email"
+					autocomplete="email"
+					readonly={flow.affluencesStatus === 'loading'}
+					bind:value={affluencesEmailDraft}
+				/>
+				{#if flow.affluencesError}
+					<Banner tone="danger" role="alert" message={flow.affluencesError} />
+				{/if}
+				<Button
+					type="submit"
+					variant="solid"
+					size="lg"
+					full
+					icon={IconPaperPlaneTilt}
+					loading={flow.affluencesStatus === 'loading'}
+					disabled={!affluencesEmailDraft.trim()}
+				>
+					{m.onboarding_affluences_send_cta()}
+				</Button>
+			</form>
 		{:else}
 			<div class="email-pill">
 				<IconAt aria-hidden="true" />
-				<span translate="no">{flow.normalizedEmail || '—'}</span>
+				<span translate="no">{flow.effectiveAffluencesEmail || '—'}</span>
 			</div>
 
 			{#if flow.affluencesError}
@@ -364,7 +492,7 @@
 					full
 					icon={IconPaperPlaneTilt}
 					loading={flow.affluencesStatus === 'loading'}
-					disabled={!flow.normalizedEmail}
+					disabled={!flow.effectiveAffluencesEmail}
 					onclick={() => void flow.sendAffluencesLink()}
 				>
 					{m.onboarding_affluences_send_cta()}
@@ -374,82 +502,235 @@
 	</div>
 </Overlay>
 
-<!-- 4. Mensa (Fresh & Natural) Login Modal -->
+<!-- 4. Mensa (Fresh & Natural) Login / Reset / New-Password Modal -->
 <Overlay
 	bind:open={flow.mensaModalOpen}
-	title={m.onboarding_service_mensa()}
+	title={mensaModalTitle}
 	size="sm"
-	dismissible={flow.mensaStatus !== 'loading'}
+	dismissible={flow.mensaStatus !== 'loading' && !flow.mensaPasswordChanging && !resetSending}
+	onclose={() => {
+		if (flow.mensaTemporaryPassword) {
+			flow.keepTemporaryMensaPassword();
+		}
+		mensaMode = 'login';
+		resetError = null;
+		resetSentTo = null;
+		newMensaPassword = '';
+		repeatMensaPassword = '';
+	}}
 >
-	<form
-		class="modal-form"
-		novalidate
-		onsubmit={(e) => {
-			e.preventDefault();
-			void flow.submitMensa();
-		}}
-	>
-		<div class="modal-badge-row">
-			<span class="cookie-badge"><IconForkKnife aria-hidden="true" /></span>
-			<span class="badge-hint">{m.onboarding_mensa_open_cta()}</span>
-		</div>
+	{#if flow.mensaTemporaryPassword}
+		<form
+			class="modal-form"
+			novalidate
+			onsubmit={(e) => {
+				e.preventDefault();
+				if (canChangeMensaPassword) void flow.changeMensaPassword(newMensaPassword);
+			}}
+		>
+			<div class="modal-badge-row">
+				<span class="cookie-badge"><IconKey aria-hidden="true" /></span>
+				<span class="badge-hint">{m.mensa_temporary_password_body()}</span>
+			</div>
 
-		{#if flow.mensaBadCredentials}
-			<Banner
-				tone="danger"
-				role="alert"
-				message={`${m.onboarding_error_mensa_credentials_title()} — ${m.onboarding_error_mensa_credentials_body()}`}
+			<PasswordField
+				label={m.mensa_new_password()}
+				autocomplete="new-password"
+				readonly={flow.mensaPasswordChanging}
+				bind:value={newMensaPassword}
 			/>
-		{:else if flow.mensaError}
-			<Banner tone="danger" role="alert" message={flow.mensaError} />
+
+			<PasswordField
+				label={m.mensa_repeat_password()}
+				autocomplete="new-password"
+				readonly={flow.mensaPasswordChanging}
+				error={mensaPasswordsMismatch
+					? m.mensa_password_mismatch()
+					: flow.mensaPasswordChangeFailed
+						? m.mensa_temporary_password_failed()
+						: undefined}
+				bind:value={repeatMensaPassword}
+			/>
+
+			<Button
+				type="submit"
+				variant="solid"
+				size="lg"
+				full
+				loading={flow.mensaPasswordChanging}
+				disabled={!canChangeMensaPassword}
+			>
+				{m.mensa_temporary_password_change()}
+			</Button>
+
+			<Button
+				variant="ghost"
+				full
+				disabled={flow.mensaPasswordChanging}
+				onclick={() => flow.keepTemporaryMensaPassword()}
+			>
+				{m.mensa_temporary_password_keep()}
+			</Button>
+		</form>
+	{:else if mensaMode === 'reset'}
+		{#if resetSentTo}
+			<div class="center-state" role="status">
+				<span class="ok-badge"><IconEnvelopeSimple aria-hidden="true" /></span>
+				<h3>{m.mensa_reset_sent_title()}</h3>
+				<p>{m.mensa_reset_sent_body({ email: resetSentTo })}</p>
+				<p class="muted-copy">{m.mensa_reset_spam()}</p>
+				<div class="error-actions">
+					<Button
+						variant="tonal"
+						onclick={() => {
+							resetSentTo = null;
+							resetError = null;
+						}}
+					>
+						{m.mensa_reset_try_another()}
+					</Button>
+					<Button
+						variant="solid"
+						onclick={() => {
+							if (resetSentTo) flow.mensaEmail = resetSentTo;
+							mensaMode = 'login';
+							resetSentTo = null;
+						}}
+					>
+						{m.mensa_reset_back_to_login()}
+					</Button>
+				</div>
+			</div>
+		{:else}
+			<form class="modal-form" novalidate onsubmit={submitMensaReset}>
+				<div class="modal-badge-row">
+					<span class="cookie-badge"><IconKey aria-hidden="true" /></span>
+					<span class="badge-hint">{m.mensa_reset_body()}</span>
+				</div>
+
+				<TextField
+					label={m.onboarding_mensa_email_label()}
+					icon={IconAt}
+					type="email"
+					autocomplete="email"
+					readonly={resetSending}
+					error={resetError ?? undefined}
+					bind:value={resetEmail}
+					oninput={() => {
+						resetError = null;
+					}}
+				/>
+
+				<Button
+					type="submit"
+					variant="solid"
+					size="lg"
+					full
+					loading={resetSending}
+					disabled={!resetEmail.trim()}
+				>
+					{m.mensa_reset_submit()}
+				</Button>
+
+				<Button
+					variant="ghost"
+					full
+					disabled={resetSending}
+					onclick={() => {
+						mensaMode = 'login';
+						resetError = null;
+					}}
+				>
+					{m.mensa_reset_back_to_login()}
+				</Button>
+			</form>
 		{/if}
-
-		<TextField
-			label={m.onboarding_mensa_email_label()}
-			icon={IconAt}
-			type="email"
-			autocomplete="email"
-			readonly={flow.mensaStatus === 'loading'}
-			value={flow.mensaEmail || flow.normalizedEmail}
-			oninput={(e) => {
-				flow.mensaEmail = e.currentTarget.value;
-				flow.mensaBadCredentials = false;
-			}}
-		/>
-
-		<PasswordField
-			label={m.onboarding_mensa_password_label()}
-			autocomplete="current-password"
-			readonly={flow.mensaStatus === 'loading'}
-			bind:value={flow.mensaPassword}
-			oninput={() => {
-				flow.mensaBadCredentials = false;
-			}}
-		/>
-
-		<Button
-			type="submit"
-			variant="solid"
-			size="lg"
-			full
-			loading={flow.mensaStatus === 'loading'}
-			disabled={!flow.effectiveMensaEmail || !flow.mensaPassword}
-		>
-			{m.onboarding_mensa_cta()}
-		</Button>
-
-		<Button
-			variant="ghost"
-			full
-			disabled={flow.mensaStatus === 'loading'}
-			onclick={() => {
-				flow.mensaModalOpen = false;
-				flow.mensaSignUpOpen = true;
+	{:else}
+		<form
+			class="modal-form"
+			novalidate
+			onsubmit={(e) => {
+				e.preventDefault();
+				void flow.submitMensa();
 			}}
 		>
-			{m.onboarding_mensa_create_account()}
-		</Button>
-	</form>
+			<div class="modal-badge-row">
+				<span class="cookie-badge"><IconForkKnife aria-hidden="true" /></span>
+				<span class="badge-hint">{m.onboarding_mensa_open_cta()}</span>
+			</div>
+
+			{#if flow.mensaBadCredentials}
+				<Banner
+					tone="danger"
+					role="alert"
+					message={`${m.onboarding_error_mensa_credentials_title()} — ${m.onboarding_error_mensa_credentials_body()}`}
+				/>
+			{:else if flow.mensaError}
+				<Banner tone="danger" role="alert" message={flow.mensaError} />
+			{/if}
+
+			<TextField
+				label={m.onboarding_mensa_email_label()}
+				icon={IconAt}
+				type="email"
+				autocomplete="email"
+				readonly={flow.mensaStatus === 'loading'}
+				value={flow.mensaEmail || flow.normalizedEmail}
+				oninput={(e) => {
+					flow.mensaEmail = e.currentTarget.value;
+					flow.mensaBadCredentials = false;
+				}}
+			/>
+
+			<div class="pw-wrap">
+				<PasswordField
+					label={m.onboarding_mensa_password_label()}
+					autocomplete="current-password"
+					readonly={flow.mensaStatus === 'loading'}
+					bind:value={flow.mensaPassword}
+					oninput={() => {
+						flow.mensaBadCredentials = false;
+					}}
+				/>
+				<button
+					type="button"
+					class="forgot-link"
+					disabled={flow.mensaStatus === 'loading'}
+					onclick={() => {
+						resetEmail = flow.effectiveMensaEmail;
+						resetError = null;
+						resetSentTo = null;
+						mensaMode = 'reset';
+					}}
+				>
+					{m.auth_forgot_password()}
+				</button>
+			</div>
+
+			<Button
+				type="submit"
+				variant="solid"
+				size="lg"
+				full
+				loading={flow.mensaStatus === 'loading'}
+				disabled={!flow.effectiveMensaEmail || !flow.mensaPassword}
+			>
+				{m.onboarding_mensa_cta()}
+			</Button>
+
+			<Button
+				variant="ghost"
+				full
+				disabled={flow.mensaStatus === 'loading'}
+				onclick={() => {
+					flow.mensaModalOpen = false;
+					flow.mensaSignUpOpen = true;
+				}}
+			>
+				{m.onboarding_mensa_create_account()}
+			</Button>
+		</form>
+	{/if}
 </Overlay>
 
 <SignUpDialog
@@ -536,6 +817,44 @@
 	.pw-wrap {
 		display: grid;
 		gap: 8px;
+	}
+
+	.forgot-link {
+		position: relative;
+		display: inline-flex;
+		align-items: center;
+		justify-self: end;
+		padding: 0;
+		border: 0;
+		border-radius: var(--r-2xs);
+		background: none;
+		color: var(--accent-text);
+		font: var(--type-meta);
+		font-weight: 500;
+		cursor: pointer;
+	}
+
+	.forgot-link::after {
+		content: '';
+		position: absolute;
+		inset: -12px -6px;
+	}
+
+	@media (hover: hover) {
+		.forgot-link:hover:not(:disabled) {
+			text-decoration: underline;
+			text-underline-offset: 3px;
+		}
+	}
+
+	.forgot-link:disabled {
+		opacity: 0.5;
+		cursor: default;
+	}
+
+	.forgot-link:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: 2px;
 	}
 
 	.domain-suffix {

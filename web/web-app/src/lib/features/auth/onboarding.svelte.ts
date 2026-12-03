@@ -12,6 +12,7 @@ import {
 import type { SignInFailure } from '#lib/data/signIn.ts';
 import { libraryLinks } from '#lib/features/library/account.svelte.ts';
 import { asMensaLoginEmail } from '#lib/features/mensa/model.ts';
+import { consumePendingPasswordReset } from '#lib/features/mensa/passwordReset.ts';
 import { appLock, type LockTimeout } from '#lib/features/settings/lock/appLock.svelte.ts';
 
 export type OnboardingMode = 'first_launch' | 'add_account';
@@ -29,15 +30,19 @@ export type OnboardingStep =
 
 export type ServiceStepStatus = 'idle' | 'loading' | 'awaiting_action' | 'connected' | 'skipped';
 
+export type AffluencesBookings = 'unchecked' | 'checking' | 'link_sent' | 'none' | 'unknown';
+
 export type ProtectionStage = 'ask_lock' | 'ask_timeout';
+
+export const AFFLUENCES_CHECK_TIMEOUT_MS = 8_000;
 
 export const FIRST_LAUNCH_STEPS: readonly OnboardingStep[] = [
 	'welcome',
 	'theme',
 	'esse3',
 	'elearning',
-	'affluences',
 	'mensa',
+	'affluences',
 	'protection',
 	'complete'
 ];
@@ -88,7 +93,12 @@ export class OnboardingController {
 	verifiedElearning = $state.raw<VerifiedElearningSession | null>(null);
 
 	// Affluences staged state
+	affluencesEmail = $state('');
 	affluencesStatus = $state<ServiceStepStatus>('idle');
+	affluencesBookings = $state<AffluencesBookings>('unchecked');
+	affluencesCheckedEmail = $state('');
+	affluencesNoBookingsEmail = $state<string | null>(null);
+	affluencesEditingEmail = $state(false);
 	affluencesUuid = $state<string | null>(null);
 	affluencesNotOpened = $state(false);
 	affluencesError = $state<string | null>(null);
@@ -100,7 +110,11 @@ export class OnboardingController {
 	mensaStatus = $state<ServiceStepStatus>('idle');
 	mensaError = $state<string | null>(null);
 	mensaBadCredentials = $state(false);
+	mensaTemporaryPassword = $state(false);
+	mensaPasswordChanging = $state(false);
+	mensaPasswordChangeFailed = $state(false);
 	compassToken = $state<string | null>(null);
+	#mensaSignedInPassword = '';
 
 	// Web AppLock protection draft (FirstLaunch only)
 	protectionStage = $state<ProtectionStage>('ask_lock');
@@ -141,6 +155,10 @@ export class OnboardingController {
 			(this.esse3Email.trim() ? normalizeUsername(this.esse3Email.trim().toLowerCase()) : '')
 	);
 
+	readonly effectiveAffluencesEmail: string = $derived(
+		this.affluencesEmail.trim() || this.normalizedEmail
+	);
+
 	readonly effectiveMensaEmail: string = $derived(this.mensaEmail.trim() || this.normalizedEmail);
 
 	readonly canGoBack: boolean = $derived(
@@ -152,6 +170,7 @@ export class OnboardingController {
 			this.elearningStatus === 'loading' ||
 			this.affluencesStatus === 'loading' ||
 			this.mensaStatus === 'loading' ||
+			this.mensaPasswordChanging ||
 			this.committing
 	);
 
@@ -219,6 +238,11 @@ export class OnboardingController {
 			this.verifiedElearning = null;
 			this.elearningStatus = 'idle';
 			this.elearningError = null;
+			this.affluencesEmail = '';
+			this.affluencesBookings = 'unchecked';
+			this.affluencesCheckedEmail = '';
+			this.affluencesNoBookingsEmail = null;
+			this.affluencesEditingEmail = false;
 			this.affluencesLinked = null;
 			this.affluencesUuid = null;
 			this.affluencesStatus = 'idle';
@@ -259,20 +283,105 @@ export class OnboardingController {
 		return true;
 	}
 
-	async sendAffluencesLink(): Promise<boolean> {
-		const email = this.normalizedEmail;
+	/** Returns true if an existing signed-in account on this browser already has a valid Affluences link. */
+	hasExistingAffluencesLink(): boolean {
+		return session.accounts.some((acc) => {
+			const link = libraryLinks.of(acc);
+			return Boolean(link?.auth && !link.expired);
+		});
+	}
+
+	/** Prepares and opens the Affluences modal, skipping the email link when already linked. */
+	openAffluencesModal(editingEmail = false): void {
+		this.affluencesError = null;
+		this.affluencesNoBookingsEmail = null;
+		this.affluencesEditingEmail = editingEmail;
+		if (!editingEmail && (this.affluencesLinked || this.hasExistingAffluencesLink())) {
+			this.affluencesStatus = 'connected';
+		} else if (editingEmail && this.affluencesStatus === 'awaiting_action') {
+			this.affluencesStatus = 'idle';
+		}
+		this.affluencesModalOpen = true;
+	}
+
+	/**
+	 * Asks Affluences for the sign-in link as the Library step opens, once per address. Most
+	 * students have never booked, so the step learns up front whether there is anything to link,
+	 * and those who have booked find the link already in their inbox.
+	 */
+	async checkAffluencesBookings(): Promise<void> {
+		if (this.step !== 'affluences') return;
+		if (this.affluencesBookings !== 'unchecked') return;
+		if (this.affluencesLinked || this.hasExistingAffluencesLink()) {
+			this.affluencesStatus = 'connected';
+			return;
+		}
+		if (this.affluencesStatus !== 'idle') return;
+		const email = this.effectiveAffluencesEmail;
+		if (!email) return;
+
+		this.affluencesBookings = 'checking';
+		this.affluencesCheckedEmail = email;
+
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		try {
+			const timeoutPromise = new Promise<never>((_, reject) => {
+				timer = setTimeout(
+					() => reject(new Error('affluences_check_timeout')),
+					AFFLUENCES_CHECK_TIMEOUT_MS
+				);
+			});
+			const clients = deviceClients(liveTransport);
+			const res = await Promise.race([
+				(async () => {
+					const deviceAuth = await libraryLinks.deviceAuth(clients.affluences);
+					return await clients.affluences.account.requestEmailValidation({ email }, deviceAuth);
+				})(),
+				timeoutPromise
+			]);
+			this.affluencesUuid = res.requestUuid;
+			this.affluencesBookings = 'link_sent';
+			if (this.affluencesStatus === 'idle') {
+				this.affluencesStatus = 'awaiting_action';
+			}
+		} catch (err) {
+			if (err instanceof AffluencesError && err.code === AffluencesError.NotFound) {
+				this.affluencesBookings = 'none';
+			} else {
+				this.affluencesBookings = 'unknown';
+			}
+		} finally {
+			clearTimeout(timer);
+		}
+	}
+
+	async sendAffluencesLink(emailOverride?: string): Promise<boolean> {
+		const email = (emailOverride ?? this.effectiveAffluencesEmail).trim();
 		if (!email || this.affluencesStatus === 'loading') return false;
+		this.affluencesEmail = email === this.normalizedEmail ? '' : email;
 		this.affluencesStatus = 'loading';
 		this.affluencesError = null;
+		this.affluencesNoBookingsEmail = null;
 		this.affluencesNotOpened = false;
 		try {
 			const clients = deviceClients(liveTransport);
 			const deviceAuth = await libraryLinks.deviceAuth(clients.affluences);
 			const res = await clients.affluences.account.requestEmailValidation({ email }, deviceAuth);
 			this.affluencesUuid = res.requestUuid;
+			this.affluencesCheckedEmail = email;
+			this.affluencesBookings = 'link_sent';
+			this.affluencesEditingEmail = false;
 			this.affluencesStatus = 'awaiting_action';
 			return true;
 		} catch (err) {
+			if (err instanceof AffluencesError && err.code === AffluencesError.NotFound) {
+				this.affluencesNoBookingsEmail = email;
+				this.affluencesCheckedEmail = email;
+				this.affluencesBookings = 'none';
+				this.affluencesEditingEmail = false;
+				this.affluencesStatus = 'idle';
+				return false;
+			}
 			this.affluencesStatus = this.affluencesUuid ? 'awaiting_action' : 'idle';
 			this.affluencesError = err instanceof Error ? err.message : 'Unable to send link.';
 			return false;
@@ -280,7 +389,7 @@ export class OnboardingController {
 	}
 
 	async verifyAffluencesLink(silent = false): Promise<boolean> {
-		const email = this.normalizedEmail;
+		const email = this.effectiveAffluencesEmail;
 		const uuid = this.affluencesUuid;
 		if (!email || !uuid) return false;
 		if (!silent) {
@@ -345,11 +454,22 @@ export class OnboardingController {
 				return false;
 			}
 			await clients.compass.account.getUserProfile(new CompassBearerAuthAuth(token));
+			const temporary = consumePendingPasswordReset(identifier);
 			this.compassToken = token;
-			this.mensaPassword = '';
 			this.mensaStatus = 'connected';
-			this.mensaModalOpen = false;
-			if (this.step === 'mensa') this.next();
+			this.mensaPassword = '';
+			if (temporary && this.step === 'mensa') {
+				// Signed in with the emailed temporary password: offer to replace it in-sheet.
+				this.#mensaSignedInPassword = password;
+				this.mensaTemporaryPassword = true;
+				this.mensaPasswordChangeFailed = false;
+				this.mensaModalOpen = true;
+			} else {
+				this.#mensaSignedInPassword = '';
+				this.mensaTemporaryPassword = false;
+				this.mensaModalOpen = false;
+				if (this.step === 'mensa') this.next();
+			}
 			return true;
 		} catch (err) {
 			this.mensaStatus = 'idle';
@@ -360,6 +480,50 @@ export class OnboardingController {
 			}
 			return false;
 		}
+	}
+
+	/** Replaces the emailed temporary password with `newPassword`, then advances from Mensa. */
+	async changeMensaPassword(newPassword: string): Promise<boolean> {
+		if (
+			!this.mensaTemporaryPassword ||
+			this.mensaPasswordChanging ||
+			!newPassword ||
+			!this.compassToken
+		) {
+			return false;
+		}
+		const temporary = this.#mensaSignedInPassword;
+		this.mensaPasswordChanging = true;
+		this.mensaPasswordChangeFailed = false;
+		try {
+			const clients = deviceClients(liveTransport);
+			await clients.compass.account.updatePassword(
+				temporary,
+				newPassword,
+				newPassword,
+				new CompassBearerAuthAuth(this.compassToken)
+			);
+			this.#mensaSignedInPassword = '';
+			this.mensaPasswordChanging = false;
+			this.mensaTemporaryPassword = false;
+			this.mensaModalOpen = false;
+			if (this.step === 'mensa') this.next();
+			return true;
+		} catch {
+			this.mensaPasswordChanging = false;
+			this.mensaPasswordChangeFailed = true;
+			return false;
+		}
+	}
+
+	/** Keeps the temporary password for now and leaves the Mensa step. */
+	keepTemporaryMensaPassword(): void {
+		if (!this.mensaTemporaryPassword) return;
+		this.#mensaSignedInPassword = '';
+		this.mensaTemporaryPassword = false;
+		this.mensaPasswordChangeFailed = false;
+		this.mensaModalOpen = false;
+		if (this.step === 'mensa') this.next();
 	}
 
 	skipMensa(): void {
