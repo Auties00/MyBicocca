@@ -73,6 +73,8 @@ function classifyError(message: string): MensaPasswordResetReply {
 		lower.includes('non trovat') ||
 		lower.includes('non esiste') ||
 		lower.includes('inesistent') ||
+		lower.includes('nessun account') ||
+		lower.includes('nessun utente') ||
 		lower.includes('not found')
 	) {
 		return { kind: 'unknown_account', message };
