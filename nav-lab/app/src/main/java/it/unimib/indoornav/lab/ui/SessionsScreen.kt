@@ -1,7 +1,10 @@
 package it.unimib.indoornav.lab.ui
 
 import android.content.Intent
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +24,9 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -61,16 +67,35 @@ fun SessionsScreen(repository: SessionRepository) {
     var surveyFiles by remember { mutableStateOf<List<File>>(emptyList()) }
     var pendingDeleteSession by remember { mutableStateOf<SessionItem?>(null) }
     var pendingDeleteSurvey by remember { mutableStateOf<File?>(null) }
+    var selecting by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var zipping by remember { mutableStateOf(false) }
 
     fun reload() {
         scope.launch {
             sessions = repository.listSessions()
             surveyFiles = repository.listSurveyFiles()
+            selected = selected intersect sessions.map { it.folderName }.toSet()
         }
+    }
+
+    fun shareZip(zip: File, title: String) {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", zip)
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "application/zip"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(intent, title))
     }
 
     LaunchedEffect(Unit) {
         reload()
+    }
+
+    BackHandler(enabled = selecting) {
+        selecting = false
+        selected = emptySet()
     }
 
     Column(
@@ -84,11 +109,68 @@ fun SessionsScreen(repository: SessionRepository) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Recorded Sessions (${sessions.size})", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            OutlinedButton(onClick = { reload() }) {
-                Icon(Icons.Default.Refresh, contentDescription = null)
-                Spacer(Modifier.width(4.dp))
-                Text("Refresh")
+            Text(
+                "Recorded Sessions (${sessions.size})",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            if (!selecting) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = { selecting = true }, enabled = sessions.isNotEmpty()) {
+                        Text("Select")
+                    }
+                    OutlinedButton(onClick = { reload() }) {
+                        Icon(Icons.Default.Refresh, contentDescription = null)
+                        Spacer(Modifier.width(4.dp))
+                        Text("Refresh")
+                    }
+                }
+            }
+        }
+
+        if (selecting) {
+            val allSelected = sessions.isNotEmpty() && selected.size == sessions.size
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("${selected.size} selected", modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                TextButton(onClick = {
+                    selected = if (allSelected) emptySet() else sessions.map { it.folderName }.toSet()
+                }) { Text(if (allSelected) "None" else "All") }
+                TextButton(onClick = {
+                    selecting = false
+                    selected = emptySet()
+                }) { Text("Cancel") }
+                Button(
+                    enabled = selected.isNotEmpty() && !zipping,
+                    onClick = {
+                        val dirs = sessions.filter { it.folderName in selected }.map { it.dir }
+                        zipping = true
+                        scope.launch {
+                            try {
+                                val zip = repository.zipSessions(dirs)
+                                shareZip(zip, "Share ${dirs.size} sessions")
+                                selecting = false
+                                selected = emptySet()
+                            } catch (e: Exception) {
+                                Toast.makeText(context, "Zip failed: ${e.message}", Toast.LENGTH_LONG).show()
+                            } finally {
+                                zipping = false
+                            }
+                        }
+                    },
+                ) {
+                    if (zipping) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Default.Share, contentDescription = null)
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (zipping) "Zipping" else "Share")
+                }
             }
         }
 
@@ -99,20 +181,13 @@ fun SessionsScreen(repository: SessionRepository) {
             items(sessions, key = { it.folderName }) { item ->
                 SessionCard(
                     item = item,
+                    selection = if (selecting) item.folderName in selected else null,
+                    onToggleSelected = {
+                        selected = if (item.folderName in selected) selected - item.folderName else selected + item.folderName
+                    },
                     onShareZip = {
                         scope.launch {
-                            val zip = repository.zipSession(item.dir)
-                            val uri = FileProvider.getUriForFile(
-                                context,
-                                "${context.packageName}.fileprovider",
-                                zip,
-                            )
-                            val intent = Intent(Intent.ACTION_SEND).apply {
-                                type = "application/zip"
-                                putExtra(Intent.EXTRA_STREAM, uri)
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            }
-                            context.startActivity(Intent.createChooser(intent, "Share ${item.folderName}.zip"))
+                            shareZip(repository.zipSession(item.dir), "Share ${item.folderName}.zip")
                         }
                     },
                     onDelete = { pendingDeleteSession = item },
@@ -208,6 +283,8 @@ private fun SessionCard(
     item: SessionItem,
     onShareZip: () -> Unit,
     onDelete: () -> Unit,
+    selection: Boolean? = null,
+    onToggleSelected: () -> Unit = {},
 ) {
     var expanded by remember { mutableStateOf(false) }
     val statusColor = when (item.health.status) {
@@ -216,7 +293,11 @@ private fun SessionCard(
         QuickLookStatus.RED -> LabStatusColors.Red
     }
 
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+    ElevatedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (selection != null) Modifier.clickable(onClick = onToggleSelected) else Modifier),
+    ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -241,12 +322,16 @@ private fun SessionCard(
                         fontWeight = FontWeight.Bold,
                     )
                 }
-                Row {
-                    IconButton(onClick = onShareZip) {
-                        Icon(Icons.Default.Share, contentDescription = "Share zip")
-                    }
-                    IconButton(onClick = onDelete) {
-                        Icon(Icons.Default.Delete, contentDescription = "Delete session")
+                if (selection != null) {
+                    Checkbox(checked = selection, onCheckedChange = { onToggleSelected() })
+                } else {
+                    Row {
+                        IconButton(onClick = onShareZip) {
+                            Icon(Icons.Default.Share, contentDescription = "Share zip")
+                        }
+                        IconButton(onClick = onDelete) {
+                            Icon(Icons.Default.Delete, contentDescription = "Delete session")
+                        }
                     }
                 }
             }

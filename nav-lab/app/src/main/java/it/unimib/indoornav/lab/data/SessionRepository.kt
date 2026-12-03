@@ -10,6 +10,9 @@ import kotlinx.coroutines.withContext
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -84,5 +87,29 @@ class SessionRepository(private val context: Context) {
             }
         }
         zipFile
+    }
+
+    /** One zip holding every given session as its own folder. */
+    suspend fun zipSessions(sessionDirs: List<File>): File = withContext(Dispatchers.IO) {
+        val zipCacheDir = File(context.cacheDir, "zips").apply { mkdirs() }
+        zipCacheDir.listFiles()?.filter { it.name.startsWith(MULTI_ZIP_PREFIX) }?.forEach { it.delete() }
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val zipFile = File(zipCacheDir, "$MULTI_ZIP_PREFIX${sessionDirs.size}_$stamp.zip")
+
+        ZipOutputStream(BufferedOutputStream(FileOutputStream(zipFile))).use { zos ->
+            for (sessionDir in sessionDirs.sortedBy { it.name }) {
+                val files = sessionDir.listFiles()?.filter { it.isFile }?.sortedBy { it.name } ?: emptyList()
+                for (file in files) {
+                    zos.putNextEntry(ZipEntry("${sessionDir.name}/${file.name}"))
+                    file.inputStream().use { input -> input.copyTo(zos) }
+                    zos.closeEntry()
+                }
+            }
+        }
+        zipFile
+    }
+
+    private companion object {
+        const val MULTI_ZIP_PREFIX = "sessions_"
     }
 }
