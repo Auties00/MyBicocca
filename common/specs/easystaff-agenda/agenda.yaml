@@ -998,8 +998,13 @@ components:
           x-mb-blank-as-null: true
         CodiceCombinato:
           x-mb-name: combinedCode
-          allOf:
-            - $ref: "#/components/schemas/EasyStaffCombinedCode"
+          description: >-
+            Where the lesson sits in the study program, `^`-separated
+            (`E3101Q-11^GGG^E3101Q113^T1^MILANO`). Not reliable: the campus is missing on older
+            lessons and the section can disagree with Esse3's partition, so match lessons on
+            `codice_insegnamento` and `CodiceGenerale` instead.
+          type: string
+          x-mb-blank-as-null: true
         id: { type: string }
         timestamp:
           x-mb-name: dateTime
@@ -1104,29 +1109,6 @@ components:
           x-mb-name: exams
           type: array
           items: { $ref: "#/components/schemas/EasyStaffScheduledExam" }
-    EasyStaffCombinedCode:
-      type: object
-      description: Where a lesson sits in the study program, written as `E3101Q-11^GGG^E3101Q113^T1^MILANO`.
-      x-mb-delimited: "^"
-      required: [program, curriculumPath, activityCode, section, site]
-      properties:
-        program:
-          description: The study program and its regulation (`E3101Q-11`).
-          type: string
-        curriculumPath:
-          description: The curriculum path (`GGG`).
-          type: string
-        activityCode:
-          description: The Esse3 code of the activity (`E3101Q113`).
-          type: string
-        section:
-          description: >-
-            The section of a subject taught in several (`T1`, `T2`, `T1GEA` for its exercises),
-            `TU` for a single section, `N0` when the subject isn't split.
-          type: string
-        site:
-          description: The campus (`MILANO`).
-          type: string
     EasyStaffExamSubjectData:
       type: object
       required: [Codice, Nome]

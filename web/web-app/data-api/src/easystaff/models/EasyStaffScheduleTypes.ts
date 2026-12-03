@@ -14,7 +14,8 @@ export interface EasyStaffScheduleCell {
   subjectCode: string | null;
   /** The Esse3 code of a lesson's activity (`E3101Q113`), the same for every section and part (lectures, labs) of the subject. */
   generalCode: string | null;
-  combinedCode: EasyStaffCombinedCode | null;
+  /** Where the lesson sits in the study program, `^`-separated (`E3101Q-11^GGG^E3101Q113^T1^MILANO`). Not reliable: the campus is missing on older lessons and the section can disagree with Esse3's partition, so match lessons on `codice_insegnamento` and `CodiceGenerale` instead. */
+  combinedCode: string | null;
   id: string | null;
   dateTime: LocalDateTime | null;
   date: LocalDate | null;
@@ -47,7 +48,7 @@ export function decodeEasyStaffScheduleCell(json: unknown): EasyStaffScheduleCel
     subjectName: decodeString(object["nome_insegnamento"]) ?? null,
     subjectCode: decodeString(object["codice_insegnamento"]) ?? null,
     generalCode: decodeBlankAsNull(object["CodiceGenerale"]) ?? null,
-    combinedCode: decodeEasyStaffCombinedCode(object["CodiceCombinato"]) ?? null,
+    combinedCode: decodeBlankAsNull(object["CodiceCombinato"]) ?? null,
     id: decodeString(object["id"]) ?? null,
     dateTime: decodeEpochSeconds(object["timestamp"]) ?? null,
     date: decodeTemporal(object["data"], LocalDate, "dd-MM-yyyy", false) ?? null,
@@ -77,7 +78,7 @@ export function encodeEasyStaffScheduleCell(value: EasyStaffScheduleCell): JsonO
     ...(value.subjectName !== null ? { "nome_insegnamento": value.subjectName } : {}),
     ...(value.subjectCode !== null ? { "codice_insegnamento": value.subjectCode } : {}),
     ...(value.generalCode !== null ? { "CodiceGenerale": value.generalCode } : {}),
-    ...(value.combinedCode !== null ? { "CodiceCombinato": value.combinedCode === null ? null : encodeEasyStaffCombinedCode(value.combinedCode) } : {}),
+    ...(value.combinedCode !== null ? { "CodiceCombinato": value.combinedCode } : {}),
     ...(value.id !== null ? { "id": value.id } : {}),
     ...(value.dateTime !== null ? { "timestamp": encodeEpochSeconds(value.dateTime) } : {}),
     ...(value.date !== null ? { "data": encodeTemporal(value.date, "dd-MM-yyyy") } : {}),
@@ -98,38 +99,4 @@ export function encodeEasyStaffScheduleCell(value: EasyStaffScheduleCell): JsonO
     ...(value.isHighlighted !== false ? { "highlighted": value.isHighlighted } : {}),
     ...(value.isExternal !== false ? { "from_esterno": value.isExternal } : {}),
   };
-}
-
-/** Where a lesson sits in the study program, written as `E3101Q-11^GGG^E3101Q113^T1^MILANO`. */
-export interface EasyStaffCombinedCode {
-  /** The study program and its regulation (`E3101Q-11`). */
-  program: string;
-  /** The curriculum path (`GGG`). */
-  curriculumPath: string;
-  /** The Esse3 code of the activity (`E3101Q113`). */
-  activityCode: string;
-  /** The section of a subject taught in several (`T1`, `T2`, `T1GEA` for its exercises), `TU` for a single section, `N0` when the subject isn't split. */
-  section: string;
-  /** The campus (`MILANO`). */
-  site: string;
-}
-
-/** Decodes a {@link EasyStaffCombinedCode} from the form `program^curriculumPath^activityCode^section^site`; `undefined` when invalid. */
-export function decodeEasyStaffCombinedCode(json: unknown): EasyStaffCombinedCode | undefined {
-  const text = decodeString(json);
-  if (text === undefined) return undefined;
-  const parts = text.split("^");
-  if (parts.length < 5) return undefined;
-  const program = parts[0].trim();
-  const curriculumPath = parts[1].trim();
-  const activityCode = parts[2].trim();
-  const section = parts[3].trim();
-  const site = parts.slice(4).join("^").trim();
-  if (program === undefined || curriculumPath === undefined || activityCode === undefined || section === undefined || site === undefined) return undefined;
-  return { program: program, curriculumPath: curriculumPath, activityCode: activityCode, section: section, site: site };
-}
-
-/** Encodes a {@link EasyStaffCombinedCode} as the form `program^curriculumPath^activityCode^section^site`. */
-export function encodeEasyStaffCombinedCode(value: EasyStaffCombinedCode): string {
-  return [value.program, value.curriculumPath, value.activityCode, value.section, value.site].join("^");
 }
