@@ -93,13 +93,22 @@ val nightlyNumber: Int? =
 val nightlyVersionName: String =
     "$nightlyBaseVersionName-nightly" + (nightlyNumber?.let { ".$it" } ?: "")
 
+val buildTaskWords = listOf("assemble", "install", "bundle", "package", "build")
+val buildTaskNames = gradle.startParameter.taskNames.filter { task ->
+    buildTaskWords.any { task.contains(it, ignoreCase = true) }
+}
+
+// Only debug builds asked for, e.g. assembleDebug from the command line or Android Studio's Run.
+// These are for iterating on a device, so they skip what only matters to a published build:
+// the build number bump, which changes the manifest every time, and APKs for other devices.
+val isDebugOnlyInvocation = buildTaskNames.isNotEmpty() && buildTaskNames.all { task ->
+    task.contains("debug", ignoreCase = true) &&
+        listOf("demo", "nightly", "release").none { task.contains(it, ignoreCase = true) }
+}
+
 val buildNumber: Int = run {
     val current = versionProps.getProperty("buildNumber")?.trim()?.toIntOrNull() ?: 0
-    val buildTaskWords = listOf("assemble", "install", "bundle", "package", "build")
-    val isBuildInvocation = gradle.startParameter.taskNames.any { task ->
-        buildTaskWords.any { task.contains(it, ignoreCase = true) }
-    }
-    if (!isBuildInvocation) current
+    if (buildTaskNames.isEmpty() || isDebugOnlyInvocation) current
     else (current + 1).also {
         versionPropsFile.writeText("baseVersion=$appBaseVersionName\nbuildNumber=$it\n")
     }
@@ -212,10 +221,19 @@ android {
      */
     splits {
         abi {
+            val allAbis = listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
             isEnable = true
             reset()
-            include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
-            isUniversalApk = true
+            if (isDebugOnlyInvocation) {
+                // Android Studio names the ABIs of the device it deploys to; elsewhere, a phone.
+                val deviceAbis = providers.gradleProperty("android.injected.build.abi").orNull
+                    ?.split(',')?.map(String::trim)?.filter { it in allAbis }
+                include(*deviceAbis.orEmpty().ifEmpty { listOf("arm64-v8a") }.toTypedArray())
+                isUniversalApk = false
+            } else {
+                include(*allAbis.toTypedArray())
+                isUniversalApk = true
+            }
         }
     }
 
