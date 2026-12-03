@@ -34,6 +34,18 @@ data class TeachingUnit(
 )
 
 /**
+ * A lecturer's hours of one kind in a partition.
+ *
+ * @property name Full name, first name first: "Alberto Dennunzio".
+ * @property lecture Whether the hours are lectures (`tipoCreCod == "LEZ"`) rather than exercises or labs.
+ */
+data class Lecturer(
+    val name: String,
+    val hours: Float = 0f,
+    val lecture: Boolean = true,
+)
+
+/**
  * One logistic partition of a course's edition: a lecture stream or a group, with the keys its
  * lessons carry on EasyStaff.
  *
@@ -49,6 +61,7 @@ data class TeachingUnit(
  *   programme whose timetable lists its lessons.
  * @property start First day of the teaching period, when the logistics row has one.
  * @property end Last day of the teaching period.
+ * @property lecturers Who teaches the partition (`CaricoDocenti`), one entry per kind of hours.
  */
 data class CoursePartition(
     val code: String,
@@ -61,6 +74,7 @@ data class CoursePartition(
     val programmeCode: String? = null,
     val start: LocalDate? = null,
     val end: LocalDate? = null,
+    val lecturers: List<Lecturer> = emptyList(),
 ) {
     val parsed: PartitionCode get() = PartitionCode.parse(code)
 

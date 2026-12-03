@@ -82,7 +82,7 @@ object RemoteClientModule {
 
     private const val HTTP_TIMEOUT_MS = 30_000L
 
-    /** A programme's timetable for a whole academic year runs to several megabytes. */
+    /** The catalog of programmes and a programme's subject list for a whole year are large answers. */
     private const val EASYSTAFF_TIMEOUT_MS = 60_000L
     private const val GITHUB_OWNER = "Auties00"
     private const val GITHUB_REPO = "MyBicocca"

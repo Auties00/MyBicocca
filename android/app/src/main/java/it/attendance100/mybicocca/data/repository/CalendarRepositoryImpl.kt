@@ -294,8 +294,8 @@ class CalendarRepositoryImpl @Inject constructor(
      * Syncs the lesson layer of one month: the timetable cells of the courses the student
      * selected, for the edition of each course taught that academic year. An empty selection
      * still clears the slice and stamps the sync, so the month counts as hydrated. The cells come
-     * from the programme timetables, each read once for the whole academic year and sliced by
-     * month; [refetch] reads them again instead of reusing the answer in memory.
+     * from the programme timetables, read for the weeks the month touches; [refetch] reads them
+     * again instead of reusing the weeks in memory.
      */
     private suspend fun refreshLessons(career: Career, yearMonth: YearMonth, refetch: Boolean) {
         val accountId = sessionManager.activeAccount.value?.id ?: return

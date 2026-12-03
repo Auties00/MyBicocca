@@ -23,17 +23,20 @@ import it.attendance100.mybicocca.domain.model.courseselection.academicYearOf
 import it.attendance100.mybicocca.domain.model.courseselection.defaultSelection
 import it.attendance100.mybicocca.domain.model.courseselection.publishedLessons
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.temporal.TemporalAdjusters
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
  * The calendar's lessons: the EasyStaff timetable cells of the courses the student selected, for
  * the edition of each course taught in the month's academic year. A course taken in an earlier
- * year and taught again this year therefore shows this year's lessons. Cells are tied to a
- * course by identifier, deduplicated by event id (a shared course's lessons come under its own
+ * year and taught again this year therefore shows this year's lessons. The timetables are read
+ * a week at a time, only the weeks the month touches. Cells are tied to a course by identifier, deduplicated by event id (a shared course's lessons come under its own
  * code and its host's with the same ids) and filtered by the split the student chose.
  */
 @Singleton
@@ -45,7 +48,7 @@ class CourseLessonSource @Inject constructor(
 
     /**
      * The lessons of [month] for the selected courses of [career]. [refetch] asks EasyStaff for the
-     * timetables again instead of reusing the year's answer still in memory. Throws when Esse3 or
+     * timetables again instead of reusing the weeks still in memory. Throws when Esse3 or
      * EasyStaff cannot be read.
      */
     suspend fun lessons(
@@ -63,7 +66,7 @@ class CourseLessonSource @Inject constructor(
         // word. One added from another programme was never in the plan and is read as it was saved.
         val courses = selection.courses.map { selected -> selected to (planned[selected.activityCode] ?: selected.asCourse()) }
         val editions = catalogSource.editions(esse3, career, courses.map { (_, course) -> course to academicYear })
-        val matched = matchLessons(career, courses, academicYear, refetch) { course ->
+        val matched = matchLessons(career, courses, month, refetch) { course ->
             editions[CourseEditionKey(course.activityCode, academicYear)]?.edition
         }
         val start = month.atDay(1)
@@ -85,23 +88,31 @@ class CourseLessonSource @Inject constructor(
             ?: catalogSource.catalog(esse3, career, LocalDate.now(AppClock.clock)).defaultSelection()
 
     /**
-     * The cells of every selected course's edition, each with the course it belongs to. The
-     * programmes read are the career's and the course's plus those of the edition's partitions,
-     * which for a shared course is its host's.
+     * The cells of every selected course's edition in the weeks of [month], each with the course
+     * it belongs to. The programmes read are the career's and the course's plus those of the
+     * edition's partitions, which for a shared course is its host's.
      */
     private suspend fun matchLessons(
         career: Career,
         courses: List<Pair<SelectedCourse, PlanCourse>>,
-        academicYear: Int,
+        month: YearMonth,
         refetch: Boolean,
         editionOf: (PlanCourse) -> CourseEdition?,
     ): List<Pair<EasyStaffScheduleCell, String>> = coroutineScope {
+        val academicYear = academicYearOf(month)
         val programmes = courses.associate { (_, course) ->
             course.activityCode to catalogSource.programmesOf(career, course, editionOf(course)?.partitions.orEmpty())
         }
+        val mondays = month.coveringMondays()
         val cells = programmes.values.flatten().distinct().associateWith { programme ->
-            async { catalogSource.programmeCells(academicYear, programme, refetch) }
-        }.mapValues { it.value.await() }
+            mondays.map { monday -> async { catalogSource.weekCells(academicYear, programme, monday, refetch) } }
+        }.mapValues { it.value.awaitAll().flatten() }
+        // Which partitions have lessons is a fact of the whole year, asked only for a course with a split chosen.
+        val yearCodes = courses.filter { (selected, _) -> !selected.split.isEmpty }
+            .flatMap { (_, course) -> programmes.getValue(course.activityCode) }
+            .distinct()
+            .associateWith { programme -> async { catalogSource.subjectCodes(academicYear, programme) } }
+            .mapValues { it.value.await() }
 
         val seen = HashSet<String>()
         courses.flatMap { (selected, course) ->
@@ -109,31 +120,33 @@ class CourseLessonSource @Inject constructor(
             val keys = LessonKeys(course.activityCode, partitions)
             val own = programmes.getValue(course.activityCode).flatMap { cells[it].orEmpty() }
                 .filter { keys.matches(it.subjectCode.orEmpty(), it.generalCode) }
-            val split = splitFor(selected, academicYear, partitions, own, keys)
-            own.filter { cell ->
-                val id = cell.id
-                split.keeps(keys.partitionOf(cell.subjectCode.orEmpty())) && id != null && seen.add(id)
-            }.map { it to course.activityCode }
+            val listed = programmes.getValue(course.activityCode).flatMap { yearCodes[it].orEmpty() }
+            val split = splitFor(selected, academicYear, partitions, own, listed, keys)
+            followedCells(own, keys, split).filter { seen.add(it.id!!) }.map { it to course.activityCode }
         }
     }
 
     /**
      * The split to filter the edition with: the chosen one, by code, without the parts this
      * edition does not offer. A stream chosen on another year's edition and missing here filters
-     * nothing, so the course shows all its lessons instead of none.
+     * nothing, so the course shows all its lessons instead of none. What the edition offers is
+     * told by the subject codes its timetables list for the year, [yearCodes], and by the month's
+     * own cells, which also carry the general code.
      */
     private fun splitFor(
         selected: SelectedCourse,
         academicYear: Int,
         partitions: List<CoursePartition>,
         cells: List<EasyStaffScheduleCell>,
+        yearCodes: List<String>,
         keys: LessonKeys,
     ): SplitChoice {
         if (selected.split.isEmpty) return SplitChoice.None
         val published = publishedLessons(
             activityCode = keys.activityCode,
             partitions = partitions,
-            cells = cells.asSequence().map { it.subjectCode.orEmpty() to it.generalCode },
+            cells = cells.asSequence().map { it.subjectCode.orEmpty() to it.generalCode } +
+                yearCodes.asSequence().map { it to null },
         )
         return SplitOptions.of(CourseEdition(academicYear, partitions, published)).sanitize(selected.split)
     }
@@ -148,4 +161,28 @@ class CourseLessonSource @Inject constructor(
         programmeName = added?.programmeName,
         added = added != null,
     )
+}
+
+/**
+ * The cells of one course the student follows, one per event. A joint session is listed once for
+ * each partition it is held for, in an order that changes from one answer to the next: it is
+ * kept when any of its partitions passes [split], and shown as the first of those by partition
+ * code, so the same event always reads the same.
+ */
+internal fun followedCells(
+    own: List<EasyStaffScheduleCell>,
+    keys: LessonKeys,
+    split: SplitChoice,
+): List<EasyStaffScheduleCell> =
+    own.filter { it.id != null }.groupBy { it.id }.values.mapNotNull { listed ->
+        listed.filter { split.keeps(keys.partitionOf(it.subjectCode.orEmpty())) }.minWithOrNull(
+            // A cell tied to no partition sorts last.
+            compareBy({ keys.partitionOf(it.subjectCode.orEmpty())?.code ?: "￿" }, { it.subjectCode.orEmpty() }),
+        )
+    }
+
+/** The Mondays of the weeks [this] month touches, the first of which may fall in the month before. */
+internal fun YearMonth.coveringMondays(): List<LocalDate> {
+    val first = atDay(1).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+    return generateSequence(first) { it.plusWeeks(1) }.takeWhile { !it.isAfter(atEndOfMonth()) }.toList()
 }

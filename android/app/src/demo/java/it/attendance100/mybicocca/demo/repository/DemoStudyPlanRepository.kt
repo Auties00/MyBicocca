@@ -1,15 +1,11 @@
 package it.attendance100.mybicocca.demo.repository
 
-import it.attendance100.mybicocca.data.mapper.calendar.normalizeSubjectName
 import it.attendance100.mybicocca.demo.DemoCareer
 import it.attendance100.mybicocca.demo.DemoClock
-import it.attendance100.mybicocca.demo.DemoCourses
 import it.attendance100.mybicocca.demo.DemoPdf
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.studyplan.EditableRule
 import it.attendance100.mybicocca.domain.model.studyplan.PlanApprovalType
-import it.attendance100.mybicocca.domain.model.studyplan.PlannedCourse
-import it.attendance100.mybicocca.domain.model.studyplan.Semester
 import it.attendance100.mybicocca.domain.model.studyplan.StudyPath
 import it.attendance100.mybicocca.domain.model.studyplan.StudyPathFacet
 import it.attendance100.mybicocca.domain.model.studyplan.StudyPathOption
@@ -26,18 +22,6 @@ import javax.inject.Singleton
 class DemoStudyPlanRepository @Inject constructor() : StudyPlanRepository {
 
     private val common = StudyPathFacet(code = "GGG", description = "Percorso comune")
-
-    override suspend fun getPlannedCoursesForActiveCareer(careerId: CareerId): List<PlannedCourse> =
-        DemoCourses.current.map { course ->
-            PlannedCourse(
-                name = course.name,
-                normalizedName = normalizeSubjectName(course.name),
-                teacherName = course.teacher,
-                semester = Semester.Second,
-                studyYear = StudyYear(course.year),
-                cfu = course.cfu,
-            )
-        }
 
     override suspend fun getStudyPlan(careerId: CareerId): StudyPlan = StudyPlan(
         planId = PLAN_ID,

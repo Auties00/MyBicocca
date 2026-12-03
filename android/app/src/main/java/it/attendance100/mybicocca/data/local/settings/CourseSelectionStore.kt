@@ -12,6 +12,7 @@ import it.attendance100.mybicocca.domain.model.courseselection.CourseEdition
 import it.attendance100.mybicocca.domain.model.courseselection.CourseEditionKey
 import it.attendance100.mybicocca.domain.model.courseselection.CoursePartition
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSelection
+import it.attendance100.mybicocca.domain.model.courseselection.Lecturer
 import it.attendance100.mybicocca.domain.model.courseselection.SelectedCourse
 import it.attendance100.mybicocca.domain.model.courseselection.SplitChoice
 import it.attendance100.mybicocca.domain.model.courseselection.TeachingUnit
@@ -194,6 +195,7 @@ class CourseSelectionStore @Inject constructor(
                 start = partition.start?.toString(),
                 end = partition.end?.toString(),
                 units = partition.units.map { StoredUnit(it.activityCode, it.unitCode, it.master, it.programmeCode) },
+                lecturers = partition.lecturers.map { StoredLecturer(it.name, it.hours, it.lecture) },
             )
         },
     )
@@ -209,6 +211,7 @@ class CourseSelectionStore @Inject constructor(
         programmeCode = programme,
         start = start?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
         end = end?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+        lecturers = lecturers.map { Lecturer(it.name, it.hours, it.lecture) },
     )
 
     @Serializable
@@ -250,6 +253,14 @@ class CourseSelectionStore @Inject constructor(
         val start: String? = null,
         val end: String? = null,
         val units: List<StoredUnit> = emptyList(),
+        val lecturers: List<StoredLecturer> = emptyList(),
+    )
+
+    @Serializable
+    private data class StoredLecturer(
+        val name: String,
+        val hours: Float = 0f,
+        val lecture: Boolean = true,
     )
 
     @Serializable

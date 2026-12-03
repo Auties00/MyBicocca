@@ -12,6 +12,7 @@ import it.attendance100.mybicocca.data.mapper.courseselection.toOfferedCourses
 import it.attendance100.mybicocca.data.mapper.courseselection.toPartition
 import it.attendance100.mybicocca.data.remote.easystaff.api.EasyStaffApi
 import it.attendance100.mybicocca.data.remote.easystaff.dto.EasyStaffScheduleCell
+import it.attendance100.mybicocca.data.remote.easystaff.dto.EasyStaffScheduleSpan
 import it.attendance100.mybicocca.data.remote.esse3.api.Esse3Api
 import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3State3
 import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3StudyPlanStateFilter
@@ -48,8 +49,8 @@ import javax.inject.Singleton
 
 /**
  * Reads what the course selection is built from: the approved plan joined to the transcript, the
- * logistic partitions of a course's edition and the EasyStaff timetable of a programme for a
- * whole academic year.
+ * logistic partitions of a course's edition and the EasyStaff timetable of a programme, a week
+ * at a time.
  *
  * Esse3 allows a credential 60 computed answers a minute, and a career has dozens of courses,
  * so the reads are planned to stay well under that: one listing of the student's partitions
@@ -65,11 +66,11 @@ import javax.inject.Singleton
 class CourseCatalogSource @Inject constructor(
     private val easyStaffApi: EasyStaffApi,
     private val store: CourseSelectionStore,
-    private val subjectList: EasyStaffSubjectList,
     private val rateLimits: Esse3RateLimits,
     @ApplicationScope private val scope: CoroutineScope,
 ) {
     private val esse3Calls = Semaphore(ESSE3_CONCURRENCY)
+    private val weekCalls = Semaphore(WEEK_CONCURRENCY)
 
     private val plans = TimedCache<CareerId, List<PlanCourse>>(PLAN_TTL_MS)
     private val ownPartitionLists = TimedCache<CareerId, Map<Long, List<OwnPartition>>>(PLAN_TTL_MS)
@@ -78,7 +79,7 @@ class CourseCatalogSource @Inject constructor(
     private val programmeLogistics = TimedCache<Pair<String, Int>, Map<String, List<LogisticsRow>>>(LOGISTICS_TTL_MS)
     private val units = TimedCache<Long, List<CoursePartition>>(LOGISTICS_TTL_MS)
     private val yearLabels = TimedCache<Int, Map<String, List<String>>>(LOGISTICS_TTL_MS)
-    private val grids = TimedCache<Pair<Int, String>, List<EasyStaffScheduleCell>>(GRID_TTL_MS)
+    private val weeks = TimedCache<Triple<Int, String, LocalDate>, List<EasyStaffScheduleCell>>(WEEK_TTL_MS)
     private val subjectLists = TimedCache<Pair<Int, String>, Set<String>>(SUBJECT_LIST_TTL_MS)
     private val searches = TimedCache<Pair<Int, String>, CourseSearchResult>(LOGISTICS_TTL_MS)
 
@@ -306,36 +307,48 @@ class CourseCatalogSource @Inject constructor(
     }
 
     /**
-     * Every lesson cell of [programme] for the whole [academicYear]: one answer serves every
-     * month. Cells without a subject code are events such as open days, not lessons. Empty when
-     * EasyStaff has no timetable of the programme for that year. The programme's year labels come
-     * from the catalog of study programmes; its list of subjects is not used as an index, since
-     * it drops the subjects whose teaching period has ended.
+     * The lesson cells of [programme] in the week starting on [monday], asked within
+     * [academicYear]. Cells without a subject code are events such as open days, not lessons.
+     * Empty when EasyStaff has no timetable of the programme for that year. The programme's year
+     * labels come from the catalog of study programmes; its list of subjects is not used as an
+     * index, since it drops the subjects whose teaching period has ended.
      */
-    suspend fun programmeCells(academicYear: Int, programme: String, force: Boolean = false): List<EasyStaffScheduleCell> =
-        grids.get(academicYear to programme, force) {
+    suspend fun weekCells(
+        academicYear: Int,
+        programme: String,
+        monday: LocalDate,
+        force: Boolean = false,
+    ): List<EasyStaffScheduleCell> =
+        weeks.get(Triple(academicYear, programme, monday), force) {
             val years = programmeYears(academicYear, programme)
             if (years.isEmpty()) emptyList()
-            // Asked from the start of October, the programme search answers with the whole academic year.
-            else easyStaffApi.schedule.getScheduleByProgram(
+            else weekCalls.withPermit {
+                easyStaffApi.schedule.getScheduleByProgram(
+                    academicYear = academicYear.toString(),
+                    program = programme,
+                    years = years,
+                    week = monday,
+                    span = EasyStaffScheduleSpan.Week,
+                )
+            }.filter { !it.subjectCode.isNullOrEmpty() }
+        }
+
+    /**
+     * The subject codes [programme]'s timetable lists for the whole [academicYear], from its
+     * recurring weekly slots: enough to tell which partitions have lessons, at about a tenth of
+     * the grid's size. A slot has no `CodiceGenerale`.
+     */
+    suspend fun subjectCodes(academicYear: Int, programme: String): Set<String> =
+        subjectLists.get(academicYear to programme) {
+            val years = programmeYears(academicYear, programme)
+            if (years.isEmpty()) emptySet()
+            // The slots are those of the whole year, whichever week is asked.
+            else easyStaffApi.schedule.getScheduleSlotsByProgram(
                 academicYear = academicYear.toString(),
                 program = programme,
                 years = years,
                 week = LocalDate.of(academicYear, 10, 1),
-            ).filter { !it.subjectCode.isNullOrEmpty() }
-        }
-
-    /**
-     * The subject codes [programme]'s timetable lists for [academicYear]: enough to tell which
-     * partitions have lessons, and far lighter to read than the cells. The calendar's cells are
-     * used when they are in memory already.
-     */
-    private suspend fun subjectCodes(academicYear: Int, programme: String): Set<String> =
-        subjectLists.get(academicYear to programme) {
-            grids.peek(academicYear to programme)?.mapNotNullTo(HashSet()) { it.subjectCode }
-                ?: programmeYears(academicYear, programme).let { years ->
-                    if (years.isEmpty()) emptySet() else subjectList.subjectCodes(academicYear, programme, years)
-                }
+            ).mapNotNullTo(LinkedHashSet()) { slot -> slot.subjectCode?.takeIf { it.isNotEmpty() } }
         }
 
     /**
@@ -566,11 +579,14 @@ class CourseCatalogSource @Inject constructor(
         const val CATALOG_TTL_MS = 10L * 60_000L
         const val LOGISTICS_TTL_MS = 6L * 60L * 60_000L
 
+        /** EasyStaff timetable weeks in flight at once: a month is five or six per programme. */
+        const val WEEK_CONCURRENCY = 6
+
         /**
-         * A year's cells serve every month of the calendar, and weigh megabytes: they are read
-         * again when the student refreshes, otherwise kept for a while.
+         * A week serves the months it touches and the rewrite after a change of selection: it is
+         * read again when the student refreshes, otherwise kept for a while.
          */
-        const val GRID_TTL_MS = 30L * 60_000L
+        const val WEEK_TTL_MS = 30L * 60_000L
 
         /** Which subjects a timetable lists changes when a semester is published, not by the hour. */
         const val SUBJECT_LIST_TTL_MS = 6L * 60L * 60_000L

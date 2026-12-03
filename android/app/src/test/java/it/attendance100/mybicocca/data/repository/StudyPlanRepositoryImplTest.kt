@@ -6,7 +6,6 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import it.attendance100.mybicocca.data.auth.SessionManager
-import it.attendance100.mybicocca.data.remote.easystaff.api.EasyStaffApi
 import it.attendance100.mybicocca.data.remote.esse3.api.Esse3Api
 import it.attendance100.mybicocca.data.remote.esse3.api.Esse3PlansApi
 import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3PlanType
@@ -32,13 +31,11 @@ import org.junit.Test
 /**
  * The non-Room study-plan repository: `getStudyPlan` resolves the best header and maps the
  * in-plan activities (only `choiceFlag != 0`), `submitStudyPlan` builds the proposed-plan
- * POST body with the percorso/approval rules, and `getPlannedCoursesForActiveCareer`
- * short-circuits when the career is not on the active account.
+ * POST body with the percorso/approval rules.
  */
 class StudyPlanRepositoryImplTest {
 
     private val sessionManager: SessionManager = mockk(relaxed = true)
-    private val easyStaffApi: EasyStaffApi = mockk(relaxed = true)
     private val esse3Api: Esse3Api = mockk(relaxed = true)
     private val plansApi: Esse3PlansApi = mockk(relaxed = true)
 
@@ -51,7 +48,7 @@ class StudyPlanRepositoryImplTest {
         every { sessionManager.activeAccount } returns MutableStateFlow(RepositoryTestFixtures.account())
         coEvery { sessionManager.esse3() } returns esse3Api
         every { esse3Api.plans } returns plansApi
-        repository = StudyPlanRepositoryImpl(sessionManager, easyStaffApi)
+        repository = StudyPlanRepositoryImpl(sessionManager)
     }
 
     @Test
@@ -197,11 +194,6 @@ class StudyPlanRepositoryImplTest {
         assertThat(body.activity.single().activityCode).isEqualTo("AAA")
         assertThat(body.activity.single().orderNumber).isEqualTo(2)
         assertThat(body.activity.single().itemId).isEqualTo(1)
-    }
-
-    @Test
-    fun `getPlannedCoursesForActiveCareer is empty when the career is not on the active account`() = runTest {
-        assertThat(repository.getPlannedCoursesForActiveCareer(CareerId(987654L))).isEmpty()
     }
 
     private fun planActivity(choiceFlag: Int, id: Long, name: String, year: Int) =

@@ -8,6 +8,7 @@ import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3TeachingUnitLogWith
 import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3TranscriptRow
 import it.attendance100.mybicocca.domain.model.courseselection.CoursePartition
 import it.attendance100.mybicocca.domain.model.courseselection.CourseStatus
+import it.attendance100.mybicocca.domain.model.courseselection.Lecturer
 import it.attendance100.mybicocca.domain.model.courseselection.OfferedCourse
 import it.attendance100.mybicocca.domain.model.courseselection.PlanCourse
 import it.attendance100.mybicocca.domain.model.courseselection.TeachingUnit
@@ -147,5 +148,16 @@ internal fun Esse3TeachingUnitLogWithDetails.toPartition(activityLogId: Long): C
                 programmeCode = activity.courseOfStudyCode,
             )
         }.distinct(),
+        lecturers = teachingLoad.mapNotNull { load ->
+            val name = listOfNotNull(load.lecturerName, load.lecturerSurname).joinToString(" ").toPersonName()
+            if (name.isEmpty()) null
+            else Lecturer(name = name, hours = load.hours ?: 0f, lecture = load.creditTypeCode == LECTURE_CREDIT_TYPE)
+        },
     )
 }
+
+private const val LECTURE_CREDIT_TYPE = "LEZ"
+
+/** Esse3 writes names in capitals: "ALBERTO DENNUNZIO" reads "Alberto Dennunzio". */
+private fun String.toPersonName(): String = trim().lowercase().split(' ').filter { it.isNotEmpty() }
+    .joinToString(" ") { word -> word.split('\'').joinToString("'") { part -> part.replaceFirstChar { it.uppercaseChar() } } }

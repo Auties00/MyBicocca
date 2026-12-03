@@ -8,9 +8,11 @@ import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3PartitionKey
 import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3State
 import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3StudyPlanActivity
 import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3SyllabusTeachingUnit
+import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3TeacherWorkload
 import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3TeachingUnitLogWithDetails
 import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3TranscriptRow
 import it.attendance100.mybicocca.domain.model.courseselection.CourseStatus
+import it.attendance100.mybicocca.domain.model.courseselection.Lecturer
 import it.attendance100.mybicocca.domain.model.courseselection.OfferedCourse
 import it.attendance100.mybicocca.domain.model.courseselection.TeachingUnit
 import org.junit.Test
@@ -197,5 +199,28 @@ class CoursePlanMapperTest {
         assertThat(partition.unitCodes).containsExactly("ESM02Q005M", "E3101Q142M")
         assertThat(partition.unitCodesOf("E3101Q142")).containsExactly("E3101Q142M")
         assertThat(Esse3TeachingUnitLogWithDetails().toPartition(7L)).isNull()
+    }
+
+    @Test
+    fun `a unit partition names its lecturers in full, with their hours and whether they lecture`() {
+        fun load(name: String?, surname: String?, hours: Float, type: String) = Esse3TeacherWorkload(
+            partitionKey = Esse3PartitionKey(),
+            lecturerName = name,
+            lecturerSurname = surname,
+            hours = hours,
+            creditTypeCode = type,
+        )
+        val partition = Esse3TeachingUnitLogWithDetails(
+            teachingLoad = listOf(
+                load("ALBERTO", "DENNUNZIO", 16f, "LEZ"),
+                load("MARIA", "DE PAOLI D'ADDA", 10f, "ESE"),
+                load(null, null, 4f, "LAB"),
+            ),
+            partitionKey = Esse3PartitionKey(domicilePartialCode = "T1"),
+        ).toPartition(activityLogId = 7L)!!
+        assertThat(partition.lecturers).containsExactly(
+            Lecturer("Alberto Dennunzio", 16f, lecture = true),
+            Lecturer("Maria De Paoli D'Adda", 10f, lecture = false),
+        ).inOrder()
     }
 }
