@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	lecturersOf,
 	ownPartitions,
 	ownUnitIds,
 	partitionsByCourse,
@@ -49,6 +50,7 @@ const unit = (
 ): WireUnitDetail => ({
 	uGovAreaId: areaId,
 	partitionKey: key(0, code, keyOverrides),
+	lecturers: [],
 	syllabusTeachingUnit: units.map(([udCod, adCod, cdsCod, master]) => ({
 		masterFlag: master,
 		contextualizedTeachingUnitKey: {
@@ -280,5 +282,30 @@ describe('partitionsByCourse', () => {
 	it('lists a course whose rows name no partition, with none', () => {
 		const row = { ...of('E3101Q999', 1, 'N0'), partitionKey: null };
 		expect(partitionsByCourse([row], 2026)).toEqual({ E3101Q999: [] });
+	});
+});
+
+describe('lecturersOf', () => {
+	const taught = (code: string, ...lecturers: [name: string | null, surname: string | null][]) => ({
+		...unit(code, 1, []),
+		lecturers: lecturers.map(([name, surname]) => ({ name, surname }))
+	});
+	const details = [
+		taught('T1', ['PAOLA', 'BONIZZONI'], ['ALBERTO', "D'ANGELO"]),
+		taught('T2', ['RAFFAELLA', 'RIZZI'], ['PAOLA', 'BONIZZONI']),
+		taught('T1GEA', [null, 'FERRI'], [null, null])
+	];
+
+	it('names the lecturers of the partitions shown, each once', () => {
+		expect(lecturersOf(details, () => true)).toEqual([
+			'Paola Bonizzoni',
+			"Alberto D'Angelo",
+			'Raffaella Rizzi',
+			'Ferri'
+		]);
+		expect(lecturersOf(details, (code) => code === 'T2')).toEqual([
+			'Raffaella Rizzi',
+			'Paola Bonizzoni'
+		]);
 	});
 });

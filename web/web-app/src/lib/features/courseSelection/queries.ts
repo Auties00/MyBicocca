@@ -1,4 +1,4 @@
-import type { EasyStaffStudyProgram } from '@mybicocca/data-api/easystaff';
+import { EasyStaffScheduleSpan, type EasyStaffStudyProgram } from '@mybicocca/data-api/easystaff';
 import {
 	Esse3Error,
 	Esse3State3,
@@ -11,14 +11,17 @@ import { accountKey, careerKey, publicKey } from '#lib/data/keys.ts';
 import { cache, policies, prefetch, type QueryOptions } from '#lib/data/query.svelte.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
 import { enrolledCoursesQuery } from '#lib/features/elearning/queries.ts';
+import { addDays, toIsoDate, type IsoDate } from '#lib/format/days.ts';
 import { recordBookRowsQuery } from '#lib/features/profile/queries.ts';
 import { studentPlanQuery } from '#lib/features/services/sources.ts';
 import {
+	lecturersOf,
 	ownPartitions,
 	ownUnitIds,
 	partitionsByCourse,
 	partitionsFromRows,
 	programmesOf,
+	rankedPeriod,
 	semesterRank,
 	withHostDates,
 	withUnitDetails,
@@ -34,7 +37,13 @@ import type {
 	SplitSelection
 } from './model.ts';
 import { courseSpaces, type CourseSpace, type MoodleCandidate } from './moodle.ts';
-import { distinctOptions, hasChoice, knownSplit, type SplitOption } from './partitions.ts';
+import {
+	distinctOptions,
+	hasChoice,
+	knownSplit,
+	showsPartition,
+	type SplitOption
+} from './partitions.ts';
 import { planCourses } from './plan.ts';
 import { bulkProgramme, bulkProgrammes, careerYears, everyPage, PAGE } from './requests.ts';
 import { foundCourses, type FoundCourse } from './search.ts';
@@ -63,8 +72,10 @@ import {
 
 /** Logistics of an edition barely change once published: kept for half a day. */
 const LOGISTICS = policies.shared(12 * 60);
-/** A programme's timetable for a whole year: a large answer, asked again after an hour. */
+/** A programme's timetable is asked again after an hour. */
 const TIMETABLE = policies.shared(60);
+/** A week that is over hardly changes: kept for a day. */
+const PAST_TIMETABLE = policies.shared(24 * 60);
 /** Moodle is asked for the spaces of this many courses at once, no more. */
 const FAN_OUT = 3;
 /** Should Esse3 answer 429 all the same: wait this long, longer each time, before asking again. */
@@ -253,16 +264,20 @@ async function listedPartitions(
 	return fetchQuery(logisticsQuery(scope, adCod, year));
 }
 
-/** The teaching units of each partition of a logistic unit, without their syllabus. */
+/** The teaching units and the lecturers of each partition of a logistic unit, without their syllabus. */
 function unitQuery(scope: SessionScope, unitId: number): QueryOptions<WireUnitDetail[]> {
 	return {
-		key: publicKey('courses', 'unit', unitId),
+		key: publicKey('courses', 'unit.v2', unitId),
 		load: async () => {
 			const entries = await patient(() =>
 				scope.api.esse3.logistics.getTeachingUnitLogWithDetails(unitId)
 			);
-			return entries.map(({ uGovAreaId, partitionKey, syllabusTeachingUnit }) => ({
+			return entries.map(({ uGovAreaId, partitionKey, syllabusTeachingUnit, teachingLoad }) => ({
 				uGovAreaId,
+				lecturers: teachingLoad.map(({ lecturerName, lecturerSurname }) => ({
+					name: lecturerName,
+					surname: lecturerSurname
+				})),
 				partitionKey:
 					partitionKey === null
 						? null
@@ -337,6 +352,64 @@ export async function loadEdition(
 	return partitions;
 }
 
+/**
+ * The edition a course is taught in now: this academic year's, else the one of the year the
+ * student was offered it in. A course no plan of the career lists is asked by its `adCod` alone.
+ */
+async function teachingEdition(scope: SessionScope, adCod: string): Promise<Partition[]> {
+	const [courses, own] = await Promise.all([
+		fetchQuery(planCoursesQuery(scope)),
+		fetchQuery(ownPartitionsQuery(scope))
+	]);
+	const course = courses.find(({ code }) => code === adCod) ?? {
+		code: adCod,
+		rowId: null,
+		offerYear: 0
+	};
+	const programmes = programmesOfPlan(scope, courses);
+	const year = academicYear();
+	const current = await loadEdition(scope, course, year, own, programmes, false);
+	if (current.length > 0 || course.offerYear <= 0 || course.offerYear === year) return current;
+	return loadEdition(scope, course, course.offerYear, own, programmes, false);
+}
+
+/**
+ * The period (`S1`, `S2`, `A1`) each course is first taught in, by `adCod`, as Esse3's logistics
+ * tell it; a course with no lessons has none.
+ */
+export async function coursePeriods(
+	scope: SessionScope,
+	adCods: readonly string[]
+): Promise<Map<string, string>> {
+	const periods = new Map<string, string>();
+	await Promise.all(
+		[...new Set(adCods)].map(async (adCod) => {
+			const period = rankedPeriod(semesterRank(await teachingEdition(scope, adCod)));
+			if (period !== undefined) periods.set(adCod, period);
+		})
+	);
+	return periods;
+}
+
+/**
+ * Who teaches a course, as Esse3's logistics tell it: the lecturers of the partitions the
+ * student's saved split shows, or of every partition without one.
+ */
+export async function courseLecturers(scope: SessionScope, adCod: string): Promise<string[]> {
+	const [partitions, saved] = await Promise.all([
+		teachingEdition(scope, adCod),
+		selectionStore(scope).load()
+	]);
+	const split = saved?.find((course) => course.adCod === adCod) ?? {};
+	const codes = partitions.map(({ code }) => code);
+	const details = await Promise.all(
+		[...new Set(partitions.map(({ unitId }) => unitId))].map((unitId) =>
+			fetchQuery(unitQuery(scope, unitId))
+		)
+	);
+	return lecturersOf(details.flat(), (code) => showsPartition(code, split, codes));
+}
+
 /** Every degree programme EasyStaff knows in `year`: a large page, kept for the visit only. */
 export function studyProgramsQuery(
 	scope: SessionScope,
@@ -369,39 +442,41 @@ function programmeYearsQuery(
 const TIMETABLE_KEY = ['courses', 'timetable'] as const;
 
 /**
- * Every lesson of a programme in an academic year. Asked for the week of 1 October with every
- * year of the programme, the grid answers the whole academic year, so one answer per year and
- * programme serves every month. The programme's subject list is no index of it: it drops the
- * subjects whose period has ended. Empty for a programme EasyStaff doesn't list that year.
+ * The lessons of a programme in the week of `monday`, as the timetable of an academic year lists
+ * them: a small answer, where the whole year takes megabytes. Empty for a programme EasyStaff
+ * doesn't list that year.
  */
-function timetableQuery(
+function timetableWeekQuery(
 	scope: SessionScope,
 	year: number,
-	programme: string
+	programme: string,
+	monday: IsoDate
 ): QueryOptions<TimetableCell[]> {
 	return {
-		key: publicKey(...TIMETABLE_KEY, year, programme),
+		key: publicKey(...TIMETABLE_KEY, year, programme, monday),
 		load: async () => {
 			const years = (await fetchQuery(programmeYearsQuery(scope, year)))[programme] ?? [];
-			if (years.length === 0) return [];
+			const week = LocalDate.parse(monday);
+			if (years.length === 0 || week === undefined) return [];
 			return timetableCells(
-				await scope.api.easyStaff.schedule.getScheduleByProgram(
+				await scope.api.easyStaffWeeks.schedule.getScheduleByProgram(
 					String(year),
 					programme,
 					years,
-					new LocalDate(year, 10, 1)
+					week,
+					{ span: EasyStaffScheduleSpan.Week }
 				)
 			);
 		},
-		policy: TIMETABLE
+		policy: addDays(monday, 7) <= toIsoDate(new Date()) ? PAST_TIMETABLE : TIMETABLE
 	};
 }
 
 /**
- * The subject codes with lessons in a programme's timetable of an academic year, from its list
- * view: a tenth of the grid, and all the split picker needs to tell which partitions have
- * lessons. The calendar can't use it: its lessons need the event ids and the `CodiceGenerale`
- * only the grid carries.
+ * The subject codes with lessons in a programme's timetable of an academic year, from its weekly
+ * slots: a tenth of the grid, and all the split picker needs to tell which partitions have
+ * lessons. Asked for the week of 1 October with every year of the programme. The programme's
+ * subject list is no index of it: it drops the subjects whose period has ended.
  */
 function lessonCodesQuery(
 	scope: SessionScope,
@@ -414,7 +489,7 @@ function lessonCodesQuery(
 			const years = (await fetchQuery(programmeYearsQuery(scope, year)))[programme] ?? [];
 			if (years.length === 0) return [];
 			return lessonCodes(
-				await scope.api.easyStaffList.schedule.getScheduleByProgram(
+				await scope.api.easyStaff.schedule.getScheduleSlotsByProgram(
 					String(year),
 					programme,
 					years,
@@ -431,14 +506,20 @@ export function staleTimetable(): void {
 	cache.invalidate(publicKey(...TIMETABLE_KEY));
 }
 
-/** The lessons of the programmes an edition is taught in, each programme's once. */
+/**
+ * The lessons of `programmes` in the weeks of `mondays`, as the timetables of the academic year
+ * `year` list them; each programme's week is asked once.
+ */
 export async function programmeCells(
 	scope: SessionScope,
 	year: number,
-	programmes: readonly string[]
+	programmes: readonly string[],
+	mondays: readonly IsoDate[]
 ): Promise<TimetableCell[]> {
 	const lists = await Promise.all(
-		[...new Set(programmes)].map((programme) => fetchQuery(timetableQuery(scope, year, programme)))
+		[...new Set(programmes)].flatMap((programme) =>
+			mondays.map((monday) => fetchQuery(timetableWeekQuery(scope, year, programme, monday)))
+		)
 	);
 	return lists.flat();
 }

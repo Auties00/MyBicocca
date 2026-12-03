@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Partition } from './model.ts';
+import type { Partition, SplitSelection } from './model.ts';
 import {
 	applySplit,
 	areaIdOf,
@@ -152,6 +152,57 @@ describe('applySplit', () => {
 		expect(ids(applySplit(matched, { stream: 'T2' }, partitions))).toEqual(['3', '4', '5']);
 	});
 
+	describe('a session several groups hold together', () => {
+		/* Algebra lineare e geometria, 16 April 2025: event 1253035 under four exercise groups. */
+		const groups = [
+			partition('T1', { areaIds: [499200] }),
+			partition('T1GEA', { areaIds: [499201] }),
+			partition('T1GEB', { areaIds: [499202] }),
+			partition('T2', { areaIds: [499203] }),
+			partition('T2GEA', { areaIds: [499204] }),
+			partition('T2GEB', { areaIds: [499205] })
+		];
+		const algebra = { code: 'E3101Q132', partitions: groups };
+		const listed = ['EC499201', 'EC499202', 'EC499204', 'EC499205'].map((code) =>
+			cell('1253035', code, 'E3101Q132M')
+		);
+		const shown = (order: TimetableCell[], selection: SplitSelection) =>
+			applySplit(courseCells(algebra, order), selection, groups).map((entry) => [
+				entry.cell.subjectCode,
+				entry.partition?.code
+			]);
+
+		it('keeps every partition the event is listed under, in their order', () => {
+			const matched = courseCells(algebra, [...listed].reverse());
+			expect(matched.map((entry) => entry.partition?.code)).toEqual([
+				'T1GEA',
+				'T1GEB',
+				'T2GEA',
+				'T2GEB'
+			]);
+		});
+
+		it('shows it once, as the first partition that passes the split, whatever the order', () => {
+			for (const order of [listed, [...listed].reverse()]) {
+				expect(shown(order, {})).toEqual([['EC499201', 'T1GEA']]);
+				expect(shown(order, { stream: 'T1', exerciseGroup: 'T1GEA' })).toEqual([
+					['EC499201', 'T1GEA']
+				]);
+				expect(shown(order, { stream: 'T2', exerciseGroup: 'T2GEB' })).toEqual([
+					['EC499205', 'T2GEB']
+				]);
+				expect(shown(order, { stream: 'T2' })).toEqual([['EC499204', 'T2GEA']]);
+			}
+		});
+
+		it('prefers a copy that names a partition to one that names none', () => {
+			const hosted = [cell('1253035', 'EC777777', 'E3101Q132M'), ...listed];
+			expect(shown(hosted, { stream: 'T2', exerciseGroup: 'T2GEB' })).toEqual([
+				['EC499205', 'T2GEB']
+			]);
+		});
+	});
+
 	it('finds the partitions that have lessons: the lab groups have none', () => {
 		const codes = cells.map(({ subjectCode }) => subjectCode);
 		expect(partitionsWithLessonCodes(partitions, codes)).toEqual(
@@ -173,15 +224,14 @@ describe('applySplit', () => {
 });
 
 describe('lessonCodes', () => {
-	it('lists each subject with lessons once, closures and events left out', () => {
+	it('lists each subject with slots once, slots without a code left out', () => {
 		expect(
 			lessonCodes([
-				{ type: 'Lezione', subjectCode: 'EC509281' },
-				{ type: 'Lezione', subjectCode: 'EC509281' },
-				{ type: 'Lezione', subjectCode: 'EC509282-GR1' },
-				{ type: 'Chiusura', subjectCode: 'EC509283' },
-				{ type: 'Lezione', subjectCode: null },
-				{ type: 'Lezione', subjectCode: '' }
+				{ subjectCode: 'EC509281' },
+				{ subjectCode: 'EC509281' },
+				{ subjectCode: 'EC509282-GR1' },
+				{ subjectCode: null },
+				{ subjectCode: '' }
 			])
 		).toEqual(['EC509281', 'EC509282-GR1']);
 	});

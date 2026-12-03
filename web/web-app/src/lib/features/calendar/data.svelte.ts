@@ -1,6 +1,6 @@
 import type { DataError } from '#lib/data/errors.ts';
 import { untrack } from 'svelte';
-import { query, type Query } from '#lib/data/query.svelte.ts';
+import { cache, policies, query, type Query } from '#lib/data/query.svelte.ts';
 import { session } from '#lib/data/session.svelte.ts';
 import { reservationsQuery, syncReservations } from '#lib/features/appointments/reservations.ts';
 import { courseDeadlinesQuery, enrolledCoursesQuery } from '#lib/features/elearning/queries.ts';
@@ -33,7 +33,7 @@ import { storedEvents } from './stored.ts';
  * `neighbours`, by offset (by default both, so views crossing a month edge render whole and paging
  * is instant), booked exams, assignment deadlines, the seats of the library account linked on
  * this browser and the desk appointments booked here. The neighbours load once the month has, so
- * EasyStaff gets the month that is on screen first. Create it while a component initializes.
+ * EasyStaff gets the month that is on screen first and alone. Create it while a component initializes.
  */
 export class CalendarData {
 	readonly #lessons: Query<LessonEvent[]>[];
@@ -96,10 +96,22 @@ export class CalendarData {
 			const scope = session.current;
 			return scope && lessonsQuery(scope, month());
 		});
+		/* A neighbour waits for the month on screen, reloads included, so it never competes with it. */
 		const neighbour = (offset: number) =>
 			query(() => {
 				const scope = session.current;
-				return scope && focus.data !== undefined && lessonsQuery(scope, addMonths(month(), offset));
+				if (!scope || focus.data === undefined) return undefined;
+				const shown = lessonsQuery(scope, month());
+				const lessons = lessonsQuery(scope, addMonths(month(), offset));
+				return {
+					...lessons,
+					load: async () => {
+						await cache
+							.fetch(shown.key, shown.load, shown.policy ?? policies.live)
+							.catch(() => undefined);
+						return lessons.load();
+					}
+				};
 			});
 		this.#lessons = [focus, ...neighbours.map(neighbour)];
 

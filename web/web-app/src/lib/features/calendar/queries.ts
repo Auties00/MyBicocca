@@ -9,7 +9,13 @@ import {
 	selectedEditions
 } from '#lib/features/courseSelection/queries.ts';
 import { applySplit, courseCells } from '#lib/features/courseSelection/timetable.ts';
-import { firstOfMonth, lastOfMonth, toJsDate, type YearMonth } from '#lib/format/days.ts';
+import {
+	coveringMondays,
+	firstOfMonth,
+	lastOfMonth,
+	toJsDate,
+	type YearMonth
+} from '#lib/format/days.ts';
 import { lessonFromCell } from './mappers.ts';
 import type { LessonEvent } from './model.ts';
 
@@ -30,8 +36,8 @@ const LESSONS = 'lessons.v2';
  * academic year, whichever year the student took it in: an overdue exam gets this year's
  * lessons. Its lessons are looked for in the timetables of the career's programme (its own, for a
  * course added from another programme) and of the programmes that teach its partitions (the
- * host's, for a shared course), then narrowed to the student's split. A month EasyStaff has no
- * timetable for is empty.
+ * host's, for a shared course), a week at a time, then narrowed to the student's split. A month
+ * EasyStaff has no timetable for is empty.
  */
 export function lessonsQuery(scope: SessionScope, month: YearMonth): QueryOptions<LessonEvent[]> {
 	return {
@@ -46,7 +52,8 @@ export function lessonsQuery(scope: SessionScope, month: YearMonth): QueryOption
 				await programmeCells(
 					scope,
 					year,
-					editions.flatMap(({ course, partitions }) => lessonProgrammes(scope, course, partitions))
+					editions.flatMap(({ course, partitions }) => lessonProgrammes(scope, course, partitions)),
+					coveringMondays(month)
 				)
 			).filter((cell) => cell.date >= first && cell.date <= last);
 			const lessons = new Map<string, LessonEvent>();

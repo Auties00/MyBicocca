@@ -156,6 +156,24 @@ describe('createFetch', () => {
 		expect(sent[0].headers.get('accept')).toBe('application/json');
 	});
 
+	it("counts a lane's requests apart from the host's own two in flight", async () => {
+		let inFlight = 0;
+		let most = 0;
+		const slow: typeof fetch = async () => {
+			most = Math.max(most, ++inFlight);
+			await new Promise((resolve) => setTimeout(resolve, 5));
+			inFlight--;
+			return new Response('{}', { headers: { 'x-relay-status': '200' } });
+		};
+		const url = 'https://gestioneorari.didattica.unimib.it/PortaleStudentiUnimib/combo.php';
+		const eight = (send: typeof fetch) => Promise.all(Array.from({ length: 8 }, () => send(url)));
+		await eight(createFetch({ fetch: slow }));
+		expect(most).toBe(2);
+		most = 0;
+		await eight(createFetch({ fetch: slow, lane: { name: 'test', limit: 6 } }));
+		expect(most).toBe(6);
+	});
+
 	it('throws relay errors and connection failures as their own errors', async () => {
 		const refused: typeof fetch = async () =>
 			new Response('{"error":"path_not_allowed","message":"no"}', {

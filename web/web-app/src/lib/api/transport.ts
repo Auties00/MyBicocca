@@ -28,8 +28,19 @@ export interface TransportOptions {
 	timeoutMs?: number;
 	/** Aborts every request made with this fetch, such as when a sign-in runs out of time. */
 	signal?: AbortSignal;
+	/**
+	 * On a host that limits its requests in flight, counts this fetch's apart from the others and
+	 * lets `limit` of them through at once: for many small requests that must not queue behind
+	 * the host's usual two.
+	 */
+	lane?: Lane;
 	/** The browser's `fetch`, replaced in tests. */
 	fetch?: typeof fetch;
+}
+
+export interface Lane {
+	name: string;
+	limit: number;
 }
 
 /**
@@ -118,6 +129,7 @@ export function createFetch(options: TransportOptions = {}): typeof fetch {
 						forbidden,
 						jar,
 						follow,
+						lane: options.lane,
 						signal: AbortSignal.any([AbortSignal.timeout(timeoutMs), ...callerSignals])
 					}
 				)
@@ -141,6 +153,7 @@ async function chain(
 		forbidden: ReadonlyMap<string, string>;
 		jar: CookieJar;
 		follow: boolean;
+		lane?: Lane;
 		signal: AbortSignal;
 	}
 ): Promise<Response> {
@@ -161,7 +174,7 @@ async function chain(
 		const response =
 			routeOf(url) === 'direct'
 				? await direct(send, url, hopInit)
-				: await relayed(send, url, hopInit, tunneled, context.jar);
+				: await relayed(send, url, hopInit, tunneled, context.jar, context.lane);
 		const location = response.headers.get('location');
 		if (!context.follow || location === null || !isRedirect(response.status))
 			return withUrl(response, url);
@@ -230,7 +243,8 @@ async function relayed(
 	url: URL,
 	init: RequestInit,
 	tunneled: ReadonlyMap<string, string>,
-	jar: CookieJar
+	jar: CookieJar,
+	lane?: Lane
 ): Promise<Response> {
 	const headers = new Headers(init.headers);
 	const cookie = [jar.header(url), tunneled.get('cookie')].filter(Boolean).join('; ');
@@ -239,8 +253,10 @@ async function relayed(
 		const value = tunneled.get(name);
 		if (value !== undefined) headers.set(`${RelayHeader.tunneled}${name}`, value);
 	}
-	const response = await limited(url.hostname, () =>
-		network(() => send(relayPath(url), { ...init, headers, credentials: 'omit' }))
+	const response = await limited(
+		url.hostname,
+		() => network(() => send(relayPath(url), { ...init, headers, credentials: 'omit' })),
+		lane
 	);
 	if (response.headers.has(RelayHeader.error)) throw await RelayError.from(response);
 	HOST_BUDGETS[url.hostname]?.note(response.headers);
@@ -281,9 +297,10 @@ async function network(run: () => Promise<Response>): Promise<Response> {
 const inFlight = new Map<string, number>();
 const waiting = new Map<string, Array<() => void>>();
 
-async function limited<T>(host: string, run: () => Promise<T>): Promise<T> {
-	const limit = HOST_LIMITS[host];
-	if (limit === undefined) return run();
+async function limited<T>(hostname: string, run: () => Promise<T>, lane?: Lane): Promise<T> {
+	if (HOST_LIMITS[hostname] === undefined) return run();
+	const host = lane === undefined ? hostname : `${hostname}#${lane.name}`;
+	const limit = lane?.limit ?? HOST_LIMITS[hostname];
 	while ((inFlight.get(host) ?? 0) >= limit) {
 		await new Promise<void>((resolve) =>
 			waiting.set(host, [...(waiting.get(host) ?? []), resolve])

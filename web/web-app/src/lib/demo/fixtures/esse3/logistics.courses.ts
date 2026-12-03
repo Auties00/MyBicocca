@@ -1,4 +1,4 @@
-import { DemoCareer } from '../../persona.ts';
+import { DemoCareer, DemoCourses } from '../../persona.ts';
 import { esse3Error, json, route } from '../../router.ts';
 import {
 	demoActivityKey,
@@ -52,6 +52,24 @@ function search(pattern: string, year: number) {
 	return [...own, ...others].sort((a, b) =>
 		a.chiaveADFisica.adDes.localeCompare(b.chiaveADFisica.adDes, 'it')
 	);
+}
+
+/** `CaricoDocenti` of a partition: the lecturer of the course, when the persona names one. */
+function lecturers(adCod: string, unitId: number, index: number, key: object) {
+	const course = DemoCourses.all.find((item) => item.code === adCod);
+	if (course === undefined) return [];
+	const [name, ...surname] = course.teacher.split(' ');
+	return [
+		{
+			adLogId: unitId,
+			udLogId: unitId * 10 + index,
+			chiavePartizione: key,
+			tipoCreCod: 'LEZ',
+			docenteId: 40_000 + course.moodleCourseId,
+			docenteNome: name.toLocaleUpperCase('it-IT'),
+			docenteCognome: surname.join(' ').toLocaleUpperCase('it-IT')
+		}
+	];
 }
 
 export const routes = [
@@ -129,7 +147,7 @@ export const routes = [
 						udLogId: unitId * 10 + index,
 						uGovArId: partition.areaId,
 						chiavePartizione: key,
-						CaricoDocenti: [],
+						CaricoDocenti: lecturers(activity.code, unitId, index, key),
 						SyllabusUD: [
 							{
 								adLogId: unitId,

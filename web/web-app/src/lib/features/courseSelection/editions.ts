@@ -1,5 +1,6 @@
 import { esse3Date } from '#lib/data/esse3/dates.ts';
 import type { IsoDate } from '#lib/format/days.ts';
+import { personName } from '#lib/format/names.ts';
 import type { OwnPartition, Partition } from './model.ts';
 
 /** `chiavePartizione`, as the SDK decodes it. */
@@ -29,11 +30,19 @@ export interface WireLogisticsRow {
 	partitionKey: WirePartitionKey | null;
 }
 
+/** A lecturer of a partition, as `CaricoDocenti` names them. */
+export interface WireLecturer {
+	name: string | null;
+	surname: string | null;
+}
+
 /** What is read of an entry of `GET /logistica/{adLogId}/udLogConDettagli`. */
 export interface WireUnitDetail {
 	/** `uGovArId`. */
 	uGovAreaId: number | null;
 	partitionKey: WirePartitionKey | null;
+	/** `CaricoDocenti[]`: who teaches the partition. */
+	lecturers: readonly WireLecturer[];
 	/** `SyllabusUD[]`. */
 	syllabusTeachingUnit: readonly {
 		masterFlag: number | null;
@@ -290,4 +299,23 @@ export function programmesOf(
 	push(programmes, careerProgram);
 	for (const { programCode } of partitions) push(programmes, programCode);
 	return programmes;
+}
+
+/**
+ * The lecturers of the partitions `shows` accepts among a unit's details, each once and named
+ * "Name Surname", in Esse3's order.
+ */
+export function lecturersOf(
+	details: Iterable<Pick<WireUnitDetail, 'partitionKey' | 'lecturers'>>,
+	shows: (partitionCode: string) => boolean
+): string[] {
+	const names = new Set<string>();
+	for (const { partitionKey, lecturers } of details) {
+		if (partitionKey === null || !shows(partitionKey.domicilePartialCode)) continue;
+		for (const { name, surname } of lecturers) {
+			const full = personName([name, surname].filter(Boolean).join(' '));
+			if (full !== '') names.add(full);
+		}
+	}
+	return [...names];
 }
