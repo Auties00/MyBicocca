@@ -51,8 +51,7 @@ export const PREVIEW_CALENDAR_EVENTS: readonly CalendarEvent[] = [
 		cancelled: false,
 		activityCode: 'E3101Q112',
 		subjectCode: 'E3101Q112',
-		turno: 1,
-		group: 'T1',
+		partition: { code: 'T1', description: 'T1 FRONTALE TURNO 1', factor: 'CLA' },
 		teachers: ['Maurino Andrea']
 	},
 	{
@@ -67,8 +66,7 @@ export const PREVIEW_CALENDAR_EVENTS: readonly CalendarEvent[] = [
 		cancelled: false,
 		activityCode: 'E3101Q114',
 		subjectCode: 'E3101Q114',
-		turno: 1,
-		group: 'T1',
+		partition: { code: 'T1', description: 'T1 FRONTALE TURNO 1', factor: 'CLA' },
 		teachers: ['Fersini Elisabetta']
 	},
 	{
@@ -83,8 +81,7 @@ export const PREVIEW_CALENDAR_EVENTS: readonly CalendarEvent[] = [
 		cancelled: false,
 		activityCode: 'E3101Q109',
 		subjectCode: 'E3101Q109',
-		turno: null,
-		group: 'Lab · Gruppo A',
+		partition: { code: 'TUGLA', description: 'TUGLA LAB TURNO UNICO GRUPPO A', factor: 'CLA' },
 		teachers: ['Della Vedova Gianluca']
 	},
 	// Tuesday 27
@@ -100,8 +97,7 @@ export const PREVIEW_CALENDAR_EVENTS: readonly CalendarEvent[] = [
 		cancelled: false,
 		activityCode: 'E3101Q118',
 		subjectCode: 'E3101Q118',
-		turno: null,
-		group: null,
+		partition: null,
 		teachers: ['Palmonari Matteo']
 	},
 	{
@@ -130,8 +126,7 @@ export const PREVIEW_CALENDAR_EVENTS: readonly CalendarEvent[] = [
 		cancelled: false,
 		activityCode: 'E3101Q114',
 		subjectCode: 'E3101Q114',
-		turno: 1,
-		group: 'T1',
+		partition: { code: 'T1', description: 'T1 FRONTALE TURNO 1', factor: 'CLA' },
 		teachers: ['Fersini Elisabetta']
 	},
 	{
@@ -146,8 +141,7 @@ export const PREVIEW_CALENDAR_EVENTS: readonly CalendarEvent[] = [
 		cancelled: false,
 		activityCode: 'E3101Q112',
 		subjectCode: 'E3101Q112',
-		turno: 1,
-		group: 'T1',
+		partition: { code: 'T1', description: 'T1 FRONTALE TURNO 1', factor: 'CLA' },
 		teachers: ['Maurino Andrea']
 	},
 	{
@@ -176,8 +170,7 @@ export const PREVIEW_CALENDAR_EVENTS: readonly CalendarEvent[] = [
 		cancelled: false,
 		activityCode: 'E3101Q121',
 		subjectCode: 'E3101Q121',
-		turno: null,
-		group: null,
+		partition: null,
 		teachers: ['Mariani Leonardo']
 	},
 	{
@@ -192,8 +185,7 @@ export const PREVIEW_CALENDAR_EVENTS: readonly CalendarEvent[] = [
 		cancelled: false,
 		activityCode: 'E3101Q109',
 		subjectCode: 'E3101Q109',
-		turno: null,
-		group: null,
+		partition: null,
 		teachers: ['Della Vedova Gianluca']
 	},
 	{
@@ -239,8 +231,7 @@ export const PREVIEW_CALENDAR_EVENTS: readonly CalendarEvent[] = [
 		cancelled: false,
 		activityCode: 'E3101Q125',
 		subjectCode: 'E3101Q125',
-		turno: null,
-		group: null,
+		partition: null,
 		teachers: ['Bandini Stefania']
 	}
 ];

@@ -1,0 +1,81 @@
+{
+	"$schema": "https://inlang.com/schema/inlang-message-format",
+	"courses_career_title": "Choose your career",
+	"courses_career_body": "MyBicocca will use it for your transcript, exams and calendar. You can change it at any time from your account.",
+	"courses_career_single_body": "MyBicocca will use this career for your transcript, exams and calendar.",
+	"courses_step_title": "Your courses",
+	"courses_step_body": "Choose the courses whose lessons go in your calendar and, where needed, your stream. You can change them at any time from the calendar.",
+	"courses_loading": "Loading your study plan…",
+	"courses_error": "Your courses couldn't be loaded.",
+	"courses_empty_title": "No courses",
+	"courses_empty_body": "This career has no study plan and no transcript activities yet.",
+	"courses_year_group": "{ordinal} year",
+	"courses_year_group_with_year": "{ordinal} year · {year}",
+	"courses_year_other": "Other activities",
+	"courses_status_passed": "Passed",
+	"courses_status_passed_grade": "Passed · {grade}",
+	"courses_status_attended": "Attended",
+	"courses_status_planned": "Planned",
+	"courses_status_not_started": "Not started",
+	"courses_split_single": "Single",
+	"courses_split_choose": "Choose",
+	"courses_split_button": "Stream of {course}: {value}",
+	"courses_split_title": "Your stream",
+	"courses_split_hint": "Until you choose, the calendar shows everyone's lessons.",
+	"courses_split_stream": "Stream",
+	"courses_split_exercise": "Exercise group",
+	"courses_split_lab": "Lab group",
+	"courses_split_all": "All",
+	"courses_split_done": "Done",
+	"courses_partition_turno": "Stream {number}",
+	"courses_partition_turno_group": "Stream {number} · group {group}",
+	"courses_partition_single": "Single stream",
+	"courses_partition_none": "Single",
+	"courses_partition_surnames": "Surnames {range}",
+	"courses_partition_exercise": "Exercises · group {letter}",
+	"courses_partition_lab": "Lab · group {letter}",
+	"courses_partition_field": "Field work · group {letter}",
+	"courses_partition_group": "Group {letter}",
+	"courses_selected_count": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} course selected",
+				"countPlural=other": "{count} courses selected"
+			}
+		}
+	],
+	"courses_manage": "Manage courses",
+	"courses_manage_subtitle": "The lessons of the selected courses show in your calendar.",
+	"courses_manage_save": "Save",
+	"courses_manage_saved": "Calendar courses updated",
+	"courses_elearning_title": "Your e-learning courses",
+	"courses_elearning_body": "These are the e-learning spaces of the courses you chose. Subscribe to the ones you're missing to get materials and announcements.",
+	"courses_elearning_loading": "Looking for your courses on e-learning…",
+	"courses_elearning_error": "Your courses couldn't be looked up on e-learning.",
+	"courses_elearning_none_selected": "You selected no courses: you can subscribe at any time from the E-learning tab.",
+	"courses_elearning_enrolled": "Enrolled",
+	"courses_elearning_subscribe": "Subscribe",
+	"courses_elearning_subscribe_to": "Subscribe to {course}",
+	"courses_elearning_closed": "Enrolment closed",
+	"courses_elearning_none": "No e-learning course",
+	"courses_elearning_open_moodle": "Open",
+	"courses_elearning_open_moodle_for": "Open {course} on e-learning",
+	"courses_elearning_needs_browser": "Couldn't subscribe: finish on e-learning.",
+	"courses_elearning_subscribe_all": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Subscribe to your course",
+				"countPlural=other": "Subscribe to your {count} courses"
+			}
+		}
+	],
+	"courses_elearning_role_module": "Module",
+	"courses_elearning_role_variant": "Variant {suffix}",
+	"courses_elearning_role_yours": "Your stream",
+	"courses_elearning_role_host": "Course that teaches it",
+	"courses_space_edition": "{year} · {suffix}"
+}

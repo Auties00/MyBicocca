@@ -1,0 +1,211 @@
+import { describe, expect, it } from 'vitest';
+import type { Partition } from './model.ts';
+import {
+	applySplit,
+	areaIdOf,
+	courseCells,
+	partitionsWithLessons,
+	timetableCells,
+	type TimetableCell,
+	type WireScheduleCell
+} from './timetable.ts';
+
+const partition = (code: string, overrides: Partial<Partition> = {}): Partition => ({
+	unitId: 1,
+	year: 2025,
+	code,
+	description: null,
+	factor: 'CLA',
+	period: 'S1',
+	start: null,
+	end: null,
+	programCode: 'E3101Q',
+	detailed: true,
+	areaIds: [],
+	unitCodes: [],
+	ownUnitCodes: [],
+	hosts: [],
+	...overrides
+});
+
+const cell = (
+	id: string,
+	subjectCode: string,
+	generalCode: string | null = null
+): TimetableCell => ({
+	id,
+	subjectCode,
+	generalCode,
+	date: '2025-10-01',
+	start: 510,
+	end: 630,
+	roomCode: null,
+	buildingCode: null,
+	mapsUrl: null,
+	cancelled: false,
+	teachers: []
+});
+
+const ids = (cells: readonly { cell: TimetableCell }[]) => cells.map((entry) => entry.cell.id);
+
+describe('areaIdOf', () => {
+	it('reads the uGovArId behind an EasyStaff code, with or without a suffix', () => {
+		expect(areaIdOf('EC498586')).toBe(498586);
+		expect(areaIdOf('EC509287-GR1')).toBe(509287);
+		expect(areaIdOf('EC509287-GR2')).toBe(509287);
+		expect(areaIdOf('EC516922_2')).toBe(516922);
+	});
+
+	it('reads no id from any other code', () => {
+		expect(areaIdOf('E3101Q117')).toBeNull();
+		expect(areaIdOf('EC509287-T1')).toBeNull();
+		expect(areaIdOf('XEC509287')).toBeNull();
+		expect(areaIdOf('')).toBeNull();
+	});
+});
+
+describe('courseCells', () => {
+	it('matches by EC<uGovArId> (key A), whatever suffix the code has', () => {
+		/* Business Intelligence 2025/26: one unit, two EasyStaff groups. */
+		const course = { code: 'E3101Q117', partitions: [partition('N0', { areaIds: [509287] })] };
+		const matched = courseCells(course, [
+			cell('1', 'EC509287-GR1'),
+			cell('2', 'EC509287-GR2'),
+			cell('3', 'EC509279')
+		]);
+		expect(ids(matched)).toEqual(['1', '2']);
+		expect(matched.every((entry) => entry.partition?.code === 'N0')).toBe(true);
+	});
+
+	it('matches by CodiceGenerale (key B): the adCod, or a udCod of the partitions', () => {
+		const course = {
+			code: 'E3101Q130',
+			partitions: [partition('N0', { unitCodes: ['E3101Q130M'] })]
+		};
+		const matched = courseCells(course, [
+			cell('1', 'EC600001', 'E3101Q130'),
+			cell('2', 'EC600002', 'E3101Q130M'),
+			cell('3', 'EC600003', 'E3101Q13'),
+			cell('4', 'EC600004', null)
+		]);
+		expect(ids(matched)).toEqual(['1', '2']);
+		expect(matched.every((entry) => entry.partition === null)).toBe(true);
+	});
+
+	it('counts a lesson once when it is listed under the course and under its host', () => {
+		/* Matematica II 2024/25: EC498586 is its unit, EC499730 the host's listing of the same lessons. */
+		const course = {
+			code: 'E3101Q142',
+			partitions: [
+				partition('N0', {
+					areaIds: [498586],
+					unitCodes: ['ESM01Q005M', 'E3101Q142M'],
+					hosts: ['ESM01Q005']
+				})
+			]
+		};
+		const matched = courseCells(course, [
+			cell('7001', 'EC499730', 'ESM01Q005M'),
+			cell('7002', 'EC499730', 'ESM01Q005M'),
+			cell('7001', 'EC498586', 'E3101Q142M'),
+			cell('7002', 'EC498586', 'E3101Q142M')
+		]);
+		expect(ids(matched)).toEqual(['7001', '7002']);
+		/* The copy that names the partition wins, so the split can still filter it. */
+		expect(matched.map((entry) => entry.cell.subjectCode)).toEqual(['EC498586', 'EC498586']);
+		expect(matched.every((entry) => entry.partition?.code === 'N0')).toBe(true);
+	});
+
+	it('matches nothing by name or by a code that only contains the id', () => {
+		const course = { code: 'E3101Q117', partitions: [partition('N0', { areaIds: [509287] })] };
+		expect(courseCells(course, [cell('1', 'EC5092870'), cell('2', 'EC50928')])).toEqual([]);
+	});
+});
+
+describe('applySplit', () => {
+	/* Ricerca Operativa 2025/26. */
+	const partitions = [
+		partition('T1', { areaIds: [509281] }),
+		partition('T1GEA', { areaIds: [509282] }),
+		partition('T2', { areaIds: [509284] }),
+		partition('T2GEA', { areaIds: [509285] }),
+		partition('T1GLA'),
+		partition('T2GLA')
+	];
+	const course = { code: 'E3101Q128', partitions };
+	const cells = [
+		cell('1', 'EC509281', 'E3101Q128'),
+		cell('2', 'EC509282', 'E3101Q128'),
+		cell('3', 'EC509284', 'E3101Q128'),
+		cell('4', 'EC509285', 'E3101Q128'),
+		cell('5', 'EC999999', 'E3101Q128')
+	];
+	const matched = courseCells(course, cells);
+
+	it('shows every lesson while no split is chosen', () => {
+		expect(ids(applySplit(matched, {}, partitions))).toEqual(['1', '2', '3', '4', '5']);
+	});
+
+	it("keeps the chosen stream's lessons, and those with no partition", () => {
+		expect(ids(applySplit(matched, { stream: 'T1' }, partitions))).toEqual(['1', '2', '5']);
+		expect(ids(applySplit(matched, { stream: 'T2' }, partitions))).toEqual(['3', '4', '5']);
+	});
+
+	it('finds the partitions that have lessons: the lab groups have none', () => {
+		expect(partitionsWithLessons(course, cells)).toEqual(new Set(['T1', 'T1GEA', 'T2', 'T2GEA']));
+	});
+
+	it('cannot tell while nothing is published, or nothing names a partition', () => {
+		expect(partitionsWithLessons(course, [])).toBeUndefined();
+		expect(partitionsWithLessons(course, [cell('5', 'EC999999', 'E3101Q128')])).toBeUndefined();
+	});
+});
+
+describe('timetableCells', () => {
+	const wire = (overrides: Partial<WireScheduleCell> = {}): WireScheduleCell => ({
+		type: 'Lezione',
+		id: '1460001',
+		subjectCode: 'EC509287-GR1',
+		generalCode: 'E3101Q117',
+		date: { toString: () => '2026-03-02' },
+		startTime: { hour: 8, minute: 30 },
+		endTime: { hour: 10, minute: 30 },
+		roomCode: 'U24-C2',
+		buildingCode: ' U24 ',
+		mapsUrl: null,
+		status: '0',
+		teacherNames: [' FERRI PAOLO ', ''],
+		...overrides
+	});
+
+	it('keeps what the calendar and the matching read of a lesson', () => {
+		expect(timetableCells([wire()])).toEqual([
+			{
+				id: '1460001',
+				subjectCode: 'EC509287-GR1',
+				generalCode: 'E3101Q117',
+				date: '2026-03-02',
+				start: 510,
+				end: 630,
+				roomCode: 'U24-C2',
+				buildingCode: 'U24',
+				mapsUrl: null,
+				cancelled: false,
+				teachers: ['FERRI PAOLO']
+			}
+		]);
+		expect(timetableCells([wire({ status: '1' })])[0].cancelled).toBe(true);
+	});
+
+	it('leaves out closures, events without a subject code and incomplete cells', () => {
+		expect(
+			timetableCells([
+				wire({ type: 'chiusura_type' }),
+				wire({ subjectCode: null }),
+				wire({ subjectCode: '' }),
+				wire({ startTime: null }),
+				wire({ id: null })
+			])
+		).toEqual([]);
+	});
+});

@@ -5,6 +5,7 @@
 	import { isOpen, type Career } from '#lib/data/account.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { careerTitle } from '#lib/format/names.ts';
+	import { courseYearLabel } from '#lib/features/courseSelection/labels.ts';
 	import StatusChip from '#lib/ui/StatusChip.svelte';
 	import { levelLabel, statusLabel } from '../careerLabels.ts';
 
@@ -19,7 +20,26 @@
 	let { career, name, checked, onselect }: Props = $props();
 
 	const level = $derived(levelLabel(career.level));
-	const status = $derived(statusLabel(career.status));
+	/* A status the app has no name for shows Esse3's own reason: "Cons. Titolo". */
+	const status = $derived(
+		statusLabel(career.status) ??
+			(!isOpen(career.status) && career.statusReason
+				? { label: career.statusReason, tone: 'neutral' as const, icon: undefined }
+				: undefined)
+	);
+	/** The programme's code, the student number and year, and the year of the degree. */
+	const details = $derived(
+		[
+			career.easyStaffProgramCode,
+			m.auth_career_details({
+				number: career.studentNumber,
+				year: academicYearLabel(career.academicYear)
+			}),
+			isOpen(career.status) && career.courseYear ? courseYearLabel(career.courseYear) : null
+		]
+			.filter((part) => part)
+			.join(' · ')
+	);
 </script>
 
 <label class={['option', { checked, ended: !isOpen(career.status) }]}>
@@ -32,12 +52,7 @@
 			{career.description ? careerTitle(career) : m.auth_career_fallback({ id: career.id })}
 			{#if level}<span class="sr-only">({level.full})</span>{/if}
 		</span>
-		<span class="detail code">
-			{m.auth_career_details({
-				number: career.studentNumber,
-				year: academicYearLabel(career.academicYear)
-			})}
-		</span>
+		<span class="detail code">{details}</span>
 		{#if status}
 			<span class="status">
 				<StatusChip status={status.tone} label={status.label} icon={status.icon} size="sm" />

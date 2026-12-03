@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import IconCalendarDots from '~icons/ph/calendar-dots';
+	import IconListChecks from '~icons/ph/list-checks';
 	import { monthOf } from '#lib/format/days.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
+	import IconButton from '#lib/ui/IconButton.svelte';
 	import Overlay from '#lib/ui/Overlay.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import SegmentedControl from '#lib/ui/SegmentedControl.svelte';
@@ -17,7 +19,6 @@
 	import MonthGrid from './MonthGrid.svelte';
 	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
 	import SyncStatus from './SyncStatus.svelte';
-	import TurnoPrompt from './TurnoPrompt.svelte';
 	import WeekStrip from './WeekStrip.svelte';
 
 	interface Props {
@@ -81,6 +82,13 @@
 
 <PageHeader title={m.calendar_title()}>
 	{#snippet subtitle()}<span aria-live="polite">{ctl.title}</span>{/snippet}
+	{#snippet actions()}
+		<IconButton
+			icon={IconListChecks}
+			label={m.courses_manage()}
+			onclick={() => (ctl.managing = true)}
+		/>
+	{/snippet}
 </PageHeader>
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
@@ -166,16 +174,6 @@
 			</Button>
 		</div>
 	{/if}
-	{#if ctl.prompt && !data.failed}
-		{@const course = ctl.prompt}
-		<div class="prompt">
-			<TurnoPrompt
-				{course}
-				compact
-				onchoose={(choice) => ctl.chooseTurno(course.activityCode, choice)}
-			/>
-		</div>
-	{/if}
 </div>
 
 <Overlay
@@ -227,12 +225,6 @@
 
 	.dock > * {
 		pointer-events: auto;
-	}
-
-	.prompt {
-		align-self: stretch;
-		border-radius: var(--r-md);
-		box-shadow: var(--elev-3);
 	}
 
 	.mode {

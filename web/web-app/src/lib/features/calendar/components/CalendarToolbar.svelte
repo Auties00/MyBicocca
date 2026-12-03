@@ -2,6 +2,7 @@
 	import IconArrowClockwise from '~icons/ph/arrow-clockwise';
 	import IconCaretLeft from '~icons/ph/caret-left';
 	import IconCaretRight from '~icons/ph/caret-right';
+	import IconListChecks from '~icons/ph/list-checks';
 	import IconMagnifyingGlassMinus from '~icons/ph/magnifying-glass-minus';
 	import IconMagnifyingGlassPlus from '~icons/ph/magnifying-glass-plus';
 	import { m } from '#lib/paraglide/messages.js';
@@ -29,6 +30,8 @@
 		ontoday: () => void;
 		onzoom: (factor: number) => void;
 		onrefresh: () => void;
+		/** Opens the course selection. */
+		onmanage: () => void;
 	}
 
 	let {
@@ -44,7 +47,8 @@
 		onstep,
 		ontoday,
 		onzoom,
-		onrefresh
+		onrefresh,
+		onmanage
 	}: Props = $props();
 
 	const views = $derived([
@@ -86,6 +90,7 @@
 						onclick={onrefresh}
 					/>
 				{/if}
+				<IconButton icon={IconListChecks} label={m.courses_manage()} onclick={onmanage} />
 				<Button variant={showsToday ? 'ghost' : 'tonal'} onclick={ontoday} aria-keyshortcuts="T">
 					{m.calendar_today()}
 				</Button>

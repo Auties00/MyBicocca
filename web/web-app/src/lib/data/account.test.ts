@@ -5,6 +5,7 @@ import {
 	defaultCareerId,
 	needsCareerPick,
 	normalizeUsername,
+	preselectedCareerId,
 	reconcileCareers,
 	type Career,
 	type CareerStatus
@@ -58,6 +59,31 @@ describe('defaultCareerId', () => {
 
 	it('falls back to the latest career when none is open', () => {
 		expect(defaultCareerId([career(1, 'graduated', 2019), career(2, 'interrupted', 2022)])).toBe(2);
+	});
+});
+
+describe('preselectedCareerId', () => {
+	const enrolled = (id: number, status: CareerStatus, enrollmentYear: number): Career => ({
+		...career(id, status, 2020),
+		academicYearEnrollmentId: enrollmentYear
+	});
+
+	it('preselects the active career enrolled most recently', () => {
+		expect(
+			preselectedCareerId([
+				enrolled(1, 'other', 2025),
+				enrolled(2, 'active', 2026),
+				enrolled(3, 'active', 2024),
+				enrolled(4, 'suspended', 2027)
+			])
+		).toBe(2);
+		expect(preselectedCareerId([enrolled(7, 'active', 2026)])).toBe(7);
+	});
+
+	it('falls back to the default career when none is active', () => {
+		expect(preselectedCareerId([career(1, 'graduated', 2019), career(2, 'suspended', 2022)])).toBe(
+			2
+		);
 	});
 });
 

@@ -1,0 +1,685 @@
+import type { EasyStaffStudyProgram } from '@mybicocca/data-api/easystaff';
+import { Esse3Error, Esse3State3 } from '@mybicocca/data-api/esse3';
+import { LocalDate } from '@mybicocca/data-api/runtime';
+import { academicYear } from '#lib/data/academicYear.ts';
+import { accountKey, careerKey, publicKey } from '#lib/data/keys.ts';
+import { cache, policies, type QueryOptions } from '#lib/data/query.svelte.ts';
+import type { SessionScope } from '#lib/data/session.svelte.ts';
+import { enrolledCoursesQuery } from '#lib/features/elearning/queries.ts';
+import { recordBookRowsQuery } from '#lib/features/profile/queries.ts';
+import { planHeadersQuery, studentPlanQuery } from '#lib/features/services/sources.ts';
+import type { IsoDate } from '#lib/format/days.ts';
+import { romeWallClock } from '#lib/format/rome.ts';
+import {
+	ownPartitions,
+	ownUnitIds,
+	partitionsFromRows,
+	programmesOf,
+	semesterRank,
+	withHostDates,
+	withUnitDetails,
+	type WireLogisticsRow,
+	type WireUnitDetail
+} from './editions.ts';
+import type { OwnPartition, Partition, PlanCourse, SavedCourse, SplitSelection } from './model.ts';
+import { courseSpaces, type CourseSpace, type MoodleCandidate } from './moodle.ts';
+import { distinctOptions, hasChoice, knownSplit, type SplitOption } from './partitions.ts';
+import { planCourses } from './plan.ts';
+import { defaultSelection, selectedByDefault, splitEditionYear } from './selection.ts';
+import { selectionStore } from './store.svelte.ts';
+import { partitionsWithLessons, timetableCells, type TimetableCell } from './timetable.ts';
+
+/*
+ * The reads behind the course selection. Esse3's logistics and EasyStaff's timetables are the
+ * same for everyone, so they are kept under public keys, cut down to what is read of them; what
+ * depends on the student's plan is kept per career.
+ */
+
+/** Logistics of an edition barely change once published: kept for half a day. */
+const LOGISTICS = policies.shared(12 * 60);
+/** A programme's timetable for a whole year: a large answer, asked again after an hour. */
+const TIMETABLE = policies.shared(60);
+/** Esse3 pages lists 100 rows at most. */
+const PAGE = 100;
+/** Esse3 is slow and shared: this many requests at once, no more. */
+const FAN_OUT = 3;
+/** Esse3 answers 429 to bursts: wait this long, longer each time, before asking again. */
+const RETRY_AFTER_MS = 2_000;
+const RETRIES = 5;
+
+export function fetchQuery<T>(options: QueryOptions<T>): Promise<T> {
+	return cache.fetch(options.key, options.load, options.policy ?? policies.live);
+}
+
+/** Runs `run` again when Esse3 says it is asked too much. */
+async function patient<T>(run: () => Promise<T>): Promise<T> {
+	for (let attempt = 0; ; attempt++) {
+		try {
+			return await run();
+		} catch (error) {
+			if (!(error instanceof Esse3Error) || error.status !== 429 || attempt >= RETRIES) {
+				throw error;
+			}
+			await new Promise((resolve) => setTimeout(resolve, RETRY_AFTER_MS * (attempt + 1)));
+		}
+	}
+}
+
+/** `run` over `items`, at most `limit` at a time, results in the items' order. */
+async function pooled<T, R>(
+	items: readonly T[],
+	limit: number,
+	run: (item: T) => Promise<R>
+): Promise<R[]> {
+	const results = new Array<R>(items.length);
+	let next = 0;
+	const worker = async () => {
+		while (next < items.length) {
+			const index = next++;
+			results[index] = await run(items[index]);
+		}
+	};
+	await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+	return results;
+}
+
+/** Today on the university's clock. */
+function today(): IsoDate {
+	return romeWallClock(Date.now()).date;
+}
+
+/**
+ * The courses of the career: its approved plans joined to the transcript, or the
+ * transcript alone when no plan is approved yet.
+ */
+export function planCoursesQuery(scope: SessionScope): QueryOptions<PlanCourse[]> {
+	return {
+		key: careerKey(scope, 'courses', 'plan'),
+		load: async () => {
+			const [headers, rows] = await Promise.all([
+				fetchQuery(planHeadersQuery(scope)),
+				fetchQuery(recordBookRowsQuery(scope))
+			]);
+			const approved = headers
+				.filter((header) => header.state === Esse3State3.Approved && header.planId !== null)
+				.sort((a, b) => (b.planId ?? 0) - (a.planId ?? 0));
+			const plans = await Promise.all(
+				approved.map((header) => fetchQuery(studentPlanQuery(scope, header.planId ?? 0)))
+			);
+			return planCourses(
+				plans.flatMap((plan) => plan.activity),
+				rows
+			);
+		},
+		policy: policies.fresh(10)
+	};
+}
+
+/**
+ * The partitions the student's transcript names, every row's in one answer. Esse3 names one only
+ * for the courses that aren't split, and for the shared ones.
+ */
+export function ownPartitionsQuery(scope: SessionScope): QueryOptions<OwnPartition[]> {
+	const matId = scope.career.enrollmentTraitId;
+	return {
+		key: careerKey(scope, 'courses', 'ownPartitions', matId),
+		load: async () => {
+			const entries: OwnPartition[] = [];
+			for (let start = 0; ; start += PAGE) {
+				const page = await patient(() =>
+					scope.api.esse3.transcript.getRecordBookPartitions(matId, { start, limit: PAGE })
+				);
+				entries.push(...ownPartitions(page));
+				if (page.length < PAGE) return entries;
+			}
+		},
+		policy: policies.fresh(60)
+	};
+}
+
+/** The partitions Esse3's logistics list for `adCod` offered in `year`. */
+function logisticsQuery(
+	scope: SessionScope,
+	adCod: string,
+	year: number
+): QueryOptions<Partition[]> {
+	return {
+		key: publicKey('courses', 'logistics', adCod, year),
+		load: async () => {
+			const rows: WireLogisticsRow[] = [];
+			for (let start = 0; ; start += PAGE) {
+				const page = await patient(() =>
+					scope.api.esse3.logistics.getLogistics({
+						activityCode: adCod,
+						academicYearOfferId: year,
+						start,
+						limit: PAGE
+					})
+				);
+				rows.push(...page);
+				if (page.length < PAGE) return partitionsFromRows(rows, year);
+			}
+		},
+		policy: LOGISTICS
+	};
+}
+
+/** The teaching units of each partition of a logistic unit, without their syllabus. */
+function unitQuery(scope: SessionScope, unitId: number): QueryOptions<WireUnitDetail[]> {
+	return {
+		key: publicKey('courses', 'unit', unitId),
+		load: async () => {
+			const entries = await patient(() =>
+				scope.api.esse3.logistics.getTeachingUnitLogWithDetails(unitId)
+			);
+			return entries.map(({ uGovAreaId, partitionKey, syllabusTeachingUnit }) => ({
+				uGovAreaId,
+				partitionKey:
+					partitionKey === null
+						? null
+						: {
+								academicYearOfferId: partitionKey.academicYearOfferId,
+								activityLogId: partitionKey.activityLogId,
+								domicilePartialCode: partitionKey.domicilePartialCode,
+								domicilePartialDescription: partitionKey.domicilePartialDescription,
+								invoicePartialCode: partitionKey.invoicePartialCode,
+								partialCode: partitionKey.partialCode
+							},
+				syllabusTeachingUnit: syllabusTeachingUnit.map((unit) => ({
+					masterFlag: unit.masterFlag,
+					contextualizedTeachingUnitKey: {
+						teachingUnitCode: unit.contextualizedTeachingUnitKey.teachingUnitCode,
+						contextualizedTeachingActivityKey: {
+							activityCode:
+								unit.contextualizedTeachingUnitKey.contextualizedTeachingActivityKey.activityCode,
+							courseOfStudyCode:
+								unit.contextualizedTeachingUnitKey.contextualizedTeachingActivityKey
+									.courseOfStudyCode
+						}
+					}
+				}))
+			}));
+		},
+		policy: LOGISTICS
+	};
+}
+
+type EditionCourse = Pick<PlanCourse, 'code' | 'rowId'>;
+
+/**
+ * The partitions of the edition of `course` in `year`: those Esse3 lists for its `adCod`, plus
+ * the units the student's own partitions of that year point at. A shared (mutuato) course is
+ * listed in logistics only under the course that hosts it, and the host can change from year to
+ * year, so the student's partition is the only way to its unit; its dates then come from the
+ * host's logistics.
+ *
+ * @param detailed Whether to read every unit's details (`uGovArId`, `udCod`s, hosts), which the
+ * timetable and the e-learning matching need; the units of the student's partitions always are.
+ */
+export async function loadEdition(
+	scope: SessionScope,
+	course: EditionCourse,
+	year: number,
+	own: readonly OwnPartition[],
+	detailed: boolean
+): Promise<Partition[]> {
+	const listed = await fetchQuery(logisticsQuery(scope, course.code, year));
+	const reached = ownUnitIds(own, course.rowId, year).filter(
+		(unitId) => !listed.some((partition) => partition.unitId === unitId)
+	);
+	const unitIds = detailed
+		? [...new Set([...listed.map((partition) => partition.unitId), ...reached])]
+		: reached;
+	if (unitIds.length === 0) return listed;
+	const details = new Map(
+		await Promise.all(
+			unitIds.map(async (unitId) => [unitId, await fetchQuery(unitQuery(scope, unitId))] as const)
+		)
+	);
+	let partitions = withUnitDetails(listed, details, course.code, year);
+	const hosts = new Set(
+		partitions.filter((partition) => partition.start === null).flatMap(({ hosts }) => hosts)
+	);
+	for (const host of hosts) {
+		partitions = withHostDates(partitions, await fetchQuery(logisticsQuery(scope, host, year)));
+	}
+	return partitions;
+}
+
+/** Every degree programme EasyStaff knows in `year`: a large page, kept for the visit only. */
+export function studyProgramsQuery(
+	scope: SessionScope,
+	year: string
+): QueryOptions<EasyStaffStudyProgram[]> {
+	return {
+		key: publicKey('easystaff.core.getStudyPrograms', year),
+		load: () => scope.api.easyStaff.core.getStudyPrograms(year),
+		policy: policies.memory(30)
+	};
+}
+
+/** The year labels of every programme of an academic year (`GGG T1|3`), by `cdsCod`. */
+function programmeYearsQuery(
+	scope: SessionScope,
+	year: number
+): QueryOptions<Record<string, string[]>> {
+	return {
+		key: publicKey('courses', 'programmeYears', year),
+		load: async () => {
+			const programmes = await fetchQuery(studyProgramsQuery(scope, String(year)));
+			return Object.fromEntries(
+				programmes.map((programme) => [programme.code, programme.years.map(({ code }) => code)])
+			);
+		},
+		policy: { ...policies.shared(24 * 60), staleWhen: (years) => Object.keys(years).length === 0 }
+	};
+}
+
+const TIMETABLE_KEY = ['courses', 'timetable'] as const;
+
+/**
+ * Every lesson of a programme in an academic year. Asked for the week of 1 October with every
+ * year of the programme, the grid answers the whole academic year, so one answer per year and
+ * programme serves every month. The programme's subject list is no index of it: it drops the
+ * subjects whose period has ended. Empty for a programme EasyStaff doesn't list that year.
+ */
+function timetableQuery(
+	scope: SessionScope,
+	year: number,
+	programme: string
+): QueryOptions<TimetableCell[]> {
+	return {
+		key: publicKey(...TIMETABLE_KEY, year, programme),
+		load: async () => {
+			const years = (await fetchQuery(programmeYearsQuery(scope, year)))[programme] ?? [];
+			if (years.length === 0) return [];
+			return timetableCells(
+				await scope.api.easyStaff.schedule.getScheduleByProgram(
+					String(year),
+					programme,
+					years,
+					new LocalDate(year, 10, 1)
+				)
+			);
+		},
+		policy: TIMETABLE
+	};
+}
+
+/** Marks every timetable stale, so the next month load asks EasyStaff again. */
+export function staleTimetable(): void {
+	cache.invalidate(publicKey(...TIMETABLE_KEY));
+}
+
+/** The lessons of the programmes an edition is taught in, each programme's once. */
+export async function programmeCells(
+	scope: SessionScope,
+	year: number,
+	programmes: readonly string[]
+): Promise<TimetableCell[]> {
+	const lists = await Promise.all(
+		[...new Set(programmes)].map((programme) => fetchQuery(timetableQuery(scope, year, programme)))
+	);
+	return lists.flat();
+}
+
+/** A course as the Courses step lists it. */
+export interface CatalogCourse extends PlanCourse {
+	/** Whether any edition has partitions; a final exam, an internship or a language test has none. */
+	hasLessons: boolean;
+	/** The rank of its semester within the year: the order of the list. */
+	semester: number;
+	/** The year of the edition whose splits are offered. */
+	splitYear: number;
+	/** The partitions of that edition the student may choose among. */
+	options: SplitOption[];
+	/** The split Esse3 itself names for the student, if any. */
+	known: SplitSelection;
+	/** Whether the default selection checks it. */
+	selectedByDefault: boolean;
+}
+
+export interface CourseCatalog {
+	/** The academic year running now. */
+	currentYear: number;
+	courses: CatalogCourse[];
+}
+
+/**
+ * The partitions the split picker offers: those with lessons on EasyStaff when the course has
+ * any published for the edition, else all of them. A timetable that can't be read hides
+ * nothing.
+ */
+async function offeredPartitions(
+	scope: SessionScope,
+	course: EditionCourse,
+	year: number,
+	own: readonly OwnPartition[],
+	partitions: readonly Partition[]
+): Promise<readonly Partition[]> {
+	if (!hasChoice(partitions)) return partitions;
+	try {
+		const detailed = await loadEdition(scope, course, year, own, true);
+		const cells = await programmeCells(
+			scope,
+			year,
+			programmesOf(scope.career.easyStaffProgramCode, detailed)
+		);
+		const withLessons = partitionsWithLessons({ code: course.code, partitions: detailed }, cells);
+		return withLessons === undefined
+			? partitions
+			: partitions.filter(({ code }) => withLessons.has(code));
+	} catch {
+		return partitions;
+	}
+}
+
+/**
+ * Everything the Courses step shows for a career: its courses with their status, whether they
+ * have lessons, the split each offers and the default checks. One logistics read per course, at
+ * most {@link FAN_OUT} at a time; a failure of any fails the whole, since a course shown without
+ * its lessons would be shown wrong.
+ */
+export function courseCatalogQuery(scope: SessionScope): QueryOptions<CourseCatalog> {
+	return {
+		key: careerKey(scope, 'courses', 'catalog'),
+		load: async () => {
+			const currentYear = academicYear();
+			const day = today();
+			const [courses, own] = await Promise.all([
+				fetchQuery(planCoursesQuery(scope)),
+				fetchQuery(ownPartitionsQuery(scope))
+			]);
+			const catalog = await pooled(courses, FAN_OUT, async (course): Promise<CatalogCourse> => {
+				const current = await loadEdition(scope, course, currentYear, own, false);
+				const splitYear = splitEditionYear(course, currentYear, current.length > 0);
+				const edition =
+					splitYear === currentYear
+						? current
+						: await loadEdition(scope, course, splitYear, own, false);
+				const offered = await offeredPartitions(scope, course, splitYear, own, edition);
+				const options = distinctOptions(offered);
+				const hasLessons = current.length > 0 || edition.length > 0;
+				return {
+					...course,
+					hasLessons,
+					semester: semesterRank(edition),
+					splitYear,
+					options,
+					known: knownSplit(
+						options,
+						own
+							.filter((entry) => entry.rowId === course.rowId && entry.year === splitYear)
+							.map((entry) => entry.code)
+					),
+					selectedByDefault: selectedByDefault({ ...course, hasLessons, current }, currentYear, day)
+				};
+			});
+			return { currentYear, courses: catalog };
+		},
+		policy: policies.memory(10)
+	};
+}
+
+/**
+ * The default selection of a career, for one that never saved its own: only the courses
+ * not passed and already offered are looked up.
+ */
+function defaultSelectionQuery(scope: SessionScope): QueryOptions<SavedCourse[]> {
+	return {
+		key: careerKey(scope, 'courses', 'default'),
+		load: async () => {
+			const currentYear = academicYear();
+			const [courses, own] = await Promise.all([
+				fetchQuery(planCoursesQuery(scope)),
+				fetchQuery(ownPartitionsQuery(scope))
+			]);
+			const pending = courses.filter(
+				({ status, offerYear }) => status !== 'passed' && offerYear > 0 && offerYear <= currentYear
+			);
+			const selectable = await pooled(pending, FAN_OUT, async (course) => {
+				const current = await loadEdition(scope, course, currentYear, own, false);
+				const hasLessons =
+					current.length > 0 ||
+					(course.offerYear !== currentYear &&
+						(await loadEdition(scope, course, course.offerYear, own, false)).length > 0);
+				return { ...course, hasLessons, current };
+			});
+			return defaultSelection(selectable, currentYear, today());
+		},
+		policy: policies.fresh(60)
+	};
+}
+
+/**
+ * The selection the calendar shows: the one the student saved, else the default one, computed
+ * when first needed and never stored, so it follows the semesters until the student chooses.
+ */
+export async function activeSelection(scope: SessionScope): Promise<SavedCourse[]> {
+	const saved = await selectionStore(scope).load();
+	return saved ?? fetchQuery(defaultSelectionQuery(scope));
+}
+
+/** A selected course with the partitions of the edition of one academic year. */
+export interface SelectedEdition {
+	saved: SavedCourse;
+	course: PlanCourse;
+	partitions: Partition[];
+}
+
+/**
+ * The edition of each selected course in `year`, units included; a course no longer in the plan
+ * is left out.
+ */
+export async function selectedEditions(
+	scope: SessionScope,
+	selection: readonly SavedCourse[],
+	year: number
+): Promise<SelectedEdition[]> {
+	if (selection.length === 0) return [];
+	const [courses, own] = await Promise.all([
+		fetchQuery(planCoursesQuery(scope)),
+		fetchQuery(ownPartitionsQuery(scope))
+	]);
+	const byCode = new Map(courses.map((course) => [course.code, course]));
+	const editions = await pooled(selection, FAN_OUT, async (saved) => {
+		const course = byCode.get(saved.adCod);
+		return course === undefined
+			? undefined
+			: { saved, course, partitions: await loadEdition(scope, course, year, own, true) };
+	});
+	return editions.filter((edition) => edition !== undefined);
+}
+
+/** A Moodle course a search found, with whether it lists a self-enrolment method. */
+export interface SearchedCourse extends MoodleCandidate {
+	selfEnrolment: boolean;
+}
+
+/** The Moodle courses a search for `adCod` finds: candidates, matched by shortname. */
+function moodleSearchQuery(scope: SessionScope, adCod: string): QueryOptions<SearchedCourse[]> {
+	return {
+		key: accountKey(scope.account, 'courses', 'moodleSearch', adCod),
+		load: () =>
+			scope.api.moodle(async (moodle, auth) => {
+				const found = await moodle.course.searchCourses('search', adCod, auth, { perPage: 200 });
+				return found.courses.map((course) => ({
+					id: course.id,
+					shortName: course.shortName,
+					name: course.displayName.trim() || course.fullName,
+					selfEnrolment: course.enrollmentMethods.includes('self')
+				}));
+			}),
+		policy: policies.memory(15)
+	};
+}
+
+/** How a student stands with a Moodle space. */
+export type EnrolmentState = 'enrolled' | 'open' | 'closed';
+
+export interface SpaceEntry extends CourseSpace<SearchedCourse> {
+	state: EnrolmentState;
+	/** The self-enrolment instance to subscribe through, when it is open. */
+	instanceId: number | null;
+}
+
+/** The e-learning spaces of one selected course. */
+export interface CourseSpaces {
+	course: PlanCourse;
+	/** The academic year of the edition the spaces belong to. */
+	year: number;
+	spaces: SpaceEntry[];
+}
+
+/** The open self-enrolment instance of a course, if it has one. */
+async function openInstance(scope: SessionScope, courseId: number): Promise<number | null> {
+	const methods = await scope.api.moodle((moodle, auth) =>
+		moodle.course.getCourseEnrolmentMethods(courseId, auth)
+	);
+	const open = methods.find(
+		(method) => method.type === 'self' && (method.status === 'true' || method.status === '1')
+	);
+	return open?.id ?? null;
+}
+
+/**
+ * The Moodle spaces of each selected course, for the edition the Courses step shows, with
+ * how the student stands with each: enrolled, free to subscribe, or closed. A course whose
+ * enrolment methods can't be read counts as closed; the search and the enrolled list must
+ * answer.
+ */
+export async function loadCourseSpaces(
+	scope: SessionScope,
+	selection: readonly SavedCourse[]
+): Promise<CourseSpaces[]> {
+	const currentYear = academicYear();
+	const [enrolled, current] = await Promise.all([
+		fetchQuery(enrolledCoursesQuery(scope)),
+		selectedEditions(scope, selection, currentYear)
+	]);
+	const enrolledIds = new Set(enrolled.map((course) => course.id));
+	return pooled(current, FAN_OUT, async ({ saved, course, partitions }) => {
+		const year = splitEditionYear(course, currentYear, partitions.length > 0);
+		const edition =
+			year === currentYear
+				? partitions
+				: ((await selectedEditions(scope, [saved], year))[0]?.partitions ?? []);
+		const hosts = [...new Set(edition.flatMap((partition) => partition.hosts))];
+		const candidates = (
+			await Promise.all(
+				[course.code, ...hosts].map((adCod) => fetchQuery(moodleSearchQuery(scope, adCod)))
+			)
+		).flat();
+		const spaces = courseSpaces(candidates, {
+			year,
+			adCod: course.code,
+			courseYear: course.courseYear > 0 ? course.courseYear : null,
+			ownUnitCodes: edition.flatMap((partition) => partition.ownUnitCodes),
+			stream: saved.stream,
+			hosts
+		});
+		const entries = await Promise.all(
+			spaces.map(async (space): Promise<SpaceEntry> => {
+				if (enrolledIds.has(space.course.id)) {
+					return { ...space, state: 'enrolled', instanceId: null };
+				}
+				const instanceId = space.course.selfEnrolment
+					? await openInstance(scope, space.course.id).catch(() => null)
+					: null;
+				return { ...space, state: instanceId === null ? 'closed' : 'open', instanceId };
+			})
+		);
+		return { course, year, spaces: entries };
+	});
+}
+
+/**
+ * Subscribes the student to a space through its open self-enrolment. False when Moodle
+ * refuses, as for a course that asks an enrolment key: the course page takes over then.
+ */
+export async function subscribe(scope: SessionScope, space: SpaceEntry): Promise<boolean> {
+	if (space.instanceId === null) return false;
+	const instanceId = space.instanceId;
+	try {
+		const answer = await scope.api.moodle((moodle, auth) =>
+			moodle.course.enrolUser(space.course.id, auth, { instanceId })
+		);
+		return answer.status;
+	} catch {
+		return false;
+	} finally {
+		cache.invalidate(accountKey(scope.account, 'moodle.course.getUsersCourses'));
+	}
+}
+
+/** An e-learning course the student follows that belongs to a calendar event's course. */
+export interface EnrolledSpace {
+	id: number;
+	name: string;
+	/** The academic year of the edition. */
+	year: number;
+	role: CourseSpace['role'];
+	suffix: string | null;
+	hidden: boolean;
+}
+
+/**
+ * The e-learning courses the student is enrolled in that belong to the course `adCod`,
+ * for "Open course": those of the edition of `year`, else of the year the student was offered
+ * the course. The student's own spaces come first.
+ */
+export function enrolledSpacesQuery(
+	scope: SessionScope,
+	adCod: string,
+	year: number
+): QueryOptions<EnrolledSpace[]> {
+	return {
+		key: careerKey(scope, 'courses', 'enrolledSpaces', adCod, year),
+		load: async () => {
+			const [enrolled, courses, own, selection] = await Promise.all([
+				fetchQuery(enrolledCoursesQuery(scope)),
+				fetchQuery(planCoursesQuery(scope)).catch(() => []),
+				fetchQuery(ownPartitionsQuery(scope)).catch(() => []),
+				activeSelection(scope).catch(() => [])
+			]);
+			const course = courses.find((item) => item.code === adCod);
+			const stream = selection.find((saved) => saved.adCod === adCod)?.stream;
+			const candidates = enrolled.map((item) => ({
+				id: item.id,
+				shortName: item.shortName,
+				name: item.displayName?.trim() || item.fullName,
+				hidden: item.hidden === true
+			}));
+			const years = [...new Set([year, course?.offerYear ?? 0])].filter((value) => value > 0);
+			for (const edition of years) {
+				/* The modules and the hosts come from the logistics: without them, the family alone. */
+				const partitions =
+					course === undefined
+						? []
+						: await loadEdition(scope, course, edition, own, true).catch(() => []);
+				const spaces = courseSpaces(candidates, {
+					year: edition,
+					adCod,
+					courseYear: course !== undefined && course.courseYear > 0 ? course.courseYear : null,
+					ownUnitCodes: partitions.flatMap((partition) => partition.ownUnitCodes),
+					stream,
+					hosts: [...new Set(partitions.flatMap((partition) => partition.hosts))]
+				});
+				if (spaces.length > 0) {
+					return [...spaces]
+						.sort((a, b) => Number(b.own) - Number(a.own))
+						.map((space) => ({
+							id: space.course.id,
+							name: space.course.name,
+							year: edition,
+							role: space.role,
+							suffix: space.suffix,
+							hidden: space.course.hidden
+						}));
+				}
+			}
+			return [];
+		},
+		policy: policies.memory(1)
+	};
+}

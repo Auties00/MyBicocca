@@ -8,9 +8,9 @@ import type { MoodleEnrolledCourse } from '@mybicocca/data-api/elearning';
 import type { Esse3StudyPlanActivity, Esse3TranscriptRow } from '@mybicocca/data-api/esse3';
 import { Esse3State } from '@mybicocca/data-api/esse3';
 import { academicYear, academicYearCode } from '#lib/data/academicYear.ts';
-import { normalizeSubjectName, subjectBase } from '#lib/features/calendar/labels.ts';
 import type { PlanCourse } from '#lib/features/studyplan/plan.ts';
 import type { Classroom, ClassroomStatus, CourseAttendance, Semester } from './model.ts';
+import { normalizeSubjectName, subjectBase } from './names.ts';
 
 /** A course of the EasyStaff programme the plan joins to: it knows the semester and the teacher. */
 export interface PlannedCourse {

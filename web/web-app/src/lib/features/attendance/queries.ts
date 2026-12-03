@@ -6,12 +6,11 @@ import { toDataError } from '#lib/data/errors.ts';
 import { careerKey } from '#lib/data/keys.ts';
 import { cache, policies, type QueryKey, type QueryOptions } from '#lib/data/query.svelte.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
-import { studyProgramsQuery } from '#lib/features/calendar/queries.ts';
-import { pickPlanHeader } from '#lib/features/calendar/subjects.ts';
+import { studyProgramsQuery } from '#lib/features/courseSelection/queries.ts';
 import { enrolledCoursesQuery } from '#lib/features/elearning/queries.ts';
 import { recordBookRowsQuery } from '#lib/features/profile/queries.ts';
 import { planHeadersQuery, studentPlanQuery } from '#lib/features/services/sources.ts';
-import { toStudyPlan } from '#lib/features/studyplan/plan.ts';
+import { pickPlanHeader, toStudyPlan } from '#lib/features/studyplan/plan.ts';
 import {
 	courseSlug,
 	type AttendanceModule,

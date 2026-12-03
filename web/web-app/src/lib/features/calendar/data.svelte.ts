@@ -7,10 +7,8 @@ import { courseDeadlinesQuery, enrolledCoursesQuery } from '#lib/features/elearn
 import { bookingsQuery } from '#lib/features/exams/queries.ts';
 import { libraryLinks } from '#lib/features/library/account.svelte.ts';
 import { myReservationsQuery } from '#lib/features/library/queries.ts';
-import { recordBookRowsQuery } from '#lib/features/profile/queries.ts';
 import { addMonths, type IsoDate, type YearMonth } from '#lib/format/days.ts';
 import {
-	activityCodesByName,
 	appointmentFromStore,
 	deadlineFromCourseDeadline,
 	examFromBooking,
@@ -26,9 +24,9 @@ import {
 	type LessonEvent,
 	type LibraryEvent
 } from './model.ts';
-import { lessonsQuery, staleTimetable } from './queries.ts';
+import { staleTimetable } from '#lib/features/courseSelection/queries.ts';
+import { lessonsQuery } from './queries.ts';
 import { storedEvents } from './stored.ts';
-import { TurnoChoices } from './turni.svelte.ts';
 
 /**
  * Everything the calendar shows around `month`: the lessons of the month and of the
@@ -40,7 +38,6 @@ import { TurnoChoices } from './turni.svelte.ts';
 export class CalendarData {
 	readonly #lessons: Query<LessonEvent[]>[];
 	readonly #bookings = query(() => session.current && bookingsQuery(session.current));
-	readonly #records = query(() => session.current && recordBookRowsQuery(session.current));
 	readonly #deadlines = query(() => session.current && courseDeadlinesQuery(session.current));
 	readonly #courses = query(() => session.current && enrolledCoursesQuery(session.current));
 	readonly #library = query(() => {
@@ -70,11 +67,7 @@ export class CalendarData {
 		const link = session.current && libraryLinks.of(session.current.account);
 		return link && link.auth !== undefined;
 	});
-	/** The turno the student follows in each course split into turni; per career. */
-	readonly turni: TurnoChoices | undefined;
-	/** Every loaded event, sorted by day and time, the other turni's lessons included. */
-	readonly all: CalendarEvent[];
-	/** What the calendar shows: every loaded event but the lessons of turni not followed. */
+	/** What the calendar shows: every loaded event, sorted by day and time. */
 	readonly events: CalendarEvent[];
 	readonly byDay: Map<IsoDate, CalendarEvent[]>;
 	/** Whether the month's lessons loaded once. */
@@ -110,16 +103,12 @@ export class CalendarData {
 			});
 		this.#lessons = [focus, ...neighbours.map(neighbour)];
 
-		this.exams = $derived.by(() => {
-			const codes = activityCodesByName(this.#records.data ?? []);
-			return mergeEvents(
-				(this.#bookings.data ?? []).flatMap((booking) => examFromBooking(booking, codes) ?? [])
-			);
-		});
+		this.exams = $derived(
+			mergeEvents((this.#bookings.data ?? []).flatMap((booking) => examFromBooking(booking) ?? []))
+		);
 		this.deadlines = $derived(
 			(this.#deadlines.data ?? []).flatMap((deadline) => deadlineFromCourseDeadline(deadline) ?? [])
 		);
-		this.turni = $derived(session.current && new TurnoChoices(session.current.career.id));
 		this.hydrated = $derived(focus.data !== undefined);
 		const answered = (source: Query<unknown>) => source.status !== 'pending';
 		const required = $derived(
@@ -146,12 +135,11 @@ export class CalendarData {
 				this.appointments
 			)
 		);
-		this.all = $derived(
+		this.events = $derived(
 			!this.settled && !this.failed && this.#stored?.month === month()
 				? this.#stored.events
 				: loaded
 		);
-		this.events = $derived(this.all.filter((event) => !this.turni?.hides(event)));
 		this.byDay = $derived(groupByDay(this.events));
 		$effect(() => {
 			this.#late = false;

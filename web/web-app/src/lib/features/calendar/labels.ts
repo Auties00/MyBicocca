@@ -1,11 +1,3 @@
-/**
- * The form a course name takes to join Esse3, EasyStaff and the transcript, which spell the same
- * course with different case and spacing.
- */
-export function normalizeSubjectName(name: string): string {
-	return name.trim().replace(/\s+/g, ' ').toUpperCase();
-}
-
 const BRACKETS = /\([^)]*\)|\[[^\]]*\]/g;
 /** The apostrophe split turns "l'Ingegneria" into an article the stop words drop. */
 const SEPARATORS = /[\s/'’–—-]+/;
@@ -70,72 +62,4 @@ export function shortLabelFor(name: string): string | null {
 			.map((word) => word.charAt(0).toUpperCase())
 			.join('') + (suffix ?? '')
 	);
-}
-
-const VARIANT =
-	/\s*(\(([^)]*)\)|\[([^\]]*)\]|\s-\s(LAB|LEZ|ESE|ESER|LABORATORIO|ESERCITAZIONI|TEORIA))\s*$/i;
-
-/**
- * A course name without the part EasyStaff appends to tell its turni and groups apart:
- * "ANALISI E PROGETTO DI ALGORITMI (T1 LEZ + ESE + LAB)" and "INGEGNERIA DEL SOFTWARE - LAB" are
- * "ANALISI E PROGETTO DI ALGORITMI" and "INGEGNERIA DEL SOFTWARE", as the study plan names them.
- */
-export function subjectBase(name: string): string {
-	let base = name.trim();
-	for (let match = VARIANT.exec(base); match; match = VARIANT.exec(base)) {
-		base = base.slice(0, match.index).trim();
-	}
-	return base || name.trim();
-}
-
-/** The appended part itself: "T1 LEZ + ESE + LAB", "LAB", or null. */
-function variantText(name: string): string | null {
-	const match = VARIANT.exec(name.trim());
-	if (!match) return null;
-	return (match[2] ?? match[3] ?? match[4] ?? '').trim() || null;
-}
-
-/**
- * The turno a timetable section names: 1 for `T1`, and for `T1GEA`, an exercise group of turno 1;
- * null for `TU` (the single turno) and `N0` (a course not split).
- */
-export function sectionTurno(section: string): number | null {
-	const match = /^T(\d+)/i.exec(section.trim());
-	return match ? Number(match[1]) : null;
-}
-
-/**
- * The turno a variant's name tells, for lessons EasyStaff sends without their section: 1 for
- * "T1 FRONTALE TURNO 1" or "T1GEA ESER", null for none.
- */
-export function subjectTurno(name: string): number | null {
-	const text = variantText(name)?.toUpperCase();
-	const match = text ? /\bT(\d+)(?:\b|G[A-Z])|\bTURNO (\d+)\b/.exec(text) : null;
-	return match ? Number(match[1] ?? match[2]) : null;
-}
-
-/**
- * What tells a variant apart, short enough for a card: "T1", "Lab · Gruppo A", "T2 · Ese + Lab";
- * null for the lectures of a single turno, which need no label. The turno is the one the lesson's
- * section gives, when it has one. Free text EasyStaff writes in mixed case ("Cognomi A-L") is
- * kept as written.
- */
-export function variantLabel(name: string, turno = subjectTurno(name)): string | null {
-	const text = variantText(name);
-	if (!text) return null;
-	if (/\p{Ll}/u.test(text)) return text;
-	const group = /\bGRUPPO ([A-Z0-9]+)\b/.exec(text)?.[1];
-	const lecture = /\b(LEZ|FRONTALE)\b/.test(text);
-	const kinds = lecture
-		? []
-		: [
-				/\bESER?\b|\bT?U?\d?GE[A-Z]\b/.test(text) ? 'Ese' : null,
-				/\bLAB\b/.test(text) ? 'Lab' : null
-			];
-	const parts = [
-		turno === null ? null : `T${turno}`,
-		kinds.filter(Boolean).join(' + ') || null,
-		group ? `Gruppo ${group}` : null
-	].filter(Boolean);
-	return parts.length > 0 ? parts.join(' · ') : null;
 }
