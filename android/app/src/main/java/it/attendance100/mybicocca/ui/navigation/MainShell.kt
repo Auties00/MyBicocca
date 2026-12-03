@@ -677,6 +677,26 @@ fun MainShell(
                     }
 
                 is NotificationRoute.Mensa -> navigator.navigate(SheetRoute.Mensa)
+
+                is NotificationRoute.ExamResults -> {
+                    pagerState.scrollToPage(ShellTab.Registry.ordinal)
+                    delay(ROUTE_PUSH_GAP_MS)
+                    navigator.navigate(SheetRoute.ExamResults)
+                }
+
+                is NotificationRoute.ExamRegistration -> {
+                    pagerState.scrollToPage(ShellTab.Registry.ordinal)
+                    delay(ROUTE_PUSH_GAP_MS)
+                    navigator.navigate(SheetRoute.Appelli)
+                }
+
+                is NotificationRoute.Calendar -> pagerState.scrollToPage(ShellTab.Calendar.ordinal)
+
+                is NotificationRoute.Taxes -> {
+                    pagerState.scrollToPage(ShellTab.Registry.ordinal)
+                    delay(ROUTE_PUSH_GAP_MS)
+                    navigator.navigate(SheetRoute.Taxes)
+                }
             }
             updateEventsViewModel.onNotificationRouteHandled()
         }

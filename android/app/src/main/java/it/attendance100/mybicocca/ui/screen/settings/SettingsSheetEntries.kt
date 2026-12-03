@@ -21,6 +21,8 @@ import it.attendance100.mybicocca.ui.screen.settings.subscreen.fileAssociations.
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.fileAssociations.fileAssociationKind
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.language.LanguagePage
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.notificationDebug.NotificationDebugPage
+import it.attendance100.mybicocca.ui.screen.settings.subscreen.notifications.NotificationHistoryPage
+import it.attendance100.mybicocca.ui.screen.settings.subscreen.notifications.NotificationsSettingsPage
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.settingsAppearance.SettingsAppearancePage
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.settingsHaptic.SettingsHapticPage
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.settingsSecurity.SettingsSecurityPage
@@ -58,6 +60,18 @@ fun EntryProviderScope<NavKey>.settingsSheetEntries(
             R.string.settings_security_sheet_subtitle,
         ),
     ) { SettingsSecurityPage() }
+    entry<SheetRoute.NotificationSettings>(
+        metadata = staticSheetHeader(
+            R.string.notifications_settings_title,
+            R.string.notifications_settings_subtitle,
+        ),
+    ) { NotificationsSettingsPage() }
+    entry<SheetRoute.NotificationHistory>(
+        metadata = staticSheetHeader(
+            R.string.notification_history_title,
+            R.string.notification_history_subtitle,
+        ),
+    ) { NotificationHistoryPage() }
     entry<SheetRoute.FileAssociations>(
         metadata = staticSheetHeader(
             R.string.settings_file_opening_title,

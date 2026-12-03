@@ -28,6 +28,7 @@ import it.attendance100.mybicocca.data.local.elearning.sync.ElearningSyncStateDa
 import it.attendance100.mybicocca.data.local.elearning.video.KalturaEntryDao
 import it.attendance100.mybicocca.data.local.elearning.video.VideoProgressDao
 import it.attendance100.mybicocca.data.local.library.LibraryReservationDao
+import it.attendance100.mybicocca.data.local.notification.NotificationHistoryDao
 import it.attendance100.mybicocca.data.local.map.MapBuildingDao
 import it.attendance100.mybicocca.data.local.map.MapRoomDao
 import it.attendance100.mybicocca.data.local.map.MapRoomSyncStateDao
@@ -132,6 +133,9 @@ object DatabaseModule {
 
     @Provides
     fun provideDocumentCacheDao(db: MyBicoccaDatabase): DocumentCacheDao = db.documentCacheDao()
+
+    @Provides
+    fun provideNotificationHistoryDao(db: MyBicoccaDatabase): NotificationHistoryDao = db.notificationHistoryDao()
 
     private const val DATABASE_NAME = "mybicocca.db"
 }

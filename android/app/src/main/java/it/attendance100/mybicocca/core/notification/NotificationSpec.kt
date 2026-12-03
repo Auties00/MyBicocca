@@ -50,6 +50,18 @@ sealed interface NotificationRoute {
 
     /** The Mensa sheet, on its home. */
     data object Mensa : NotificationRoute
+
+    /** The published exam results sheet in the registry tab. */
+    data object ExamResults : NotificationRoute
+
+    /** The exam booking sheet in the registry tab. */
+    data object ExamRegistration : NotificationRoute
+
+    /** The calendar tab. */
+    data object Calendar : NotificationRoute
+
+    /** The taxes sheet in the registry tab. */
+    data object Taxes : NotificationRoute
 }
 
 /** What an action button does when tapped. */

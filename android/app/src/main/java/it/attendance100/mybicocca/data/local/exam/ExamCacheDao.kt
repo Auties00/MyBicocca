@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import kotlinx.coroutines.flow.Flow
 
 /**
  * Read/replace access to the offline exam mirrors. Each list is replaced wholesale on a
@@ -61,6 +62,9 @@ interface ExamCacheDao {
 
     @Query("SELECT * FROM cached_exam_call WHERE career_id = :careerId ORDER BY cache_order")
     suspend fun getCalls(careerId: Long): List<ExamCallEntity>
+
+    @Query("SELECT * FROM cached_exam_call WHERE career_id = :careerId ORDER BY cache_order")
+    fun observeCalls(careerId: Long): Flow<List<ExamCallEntity>>
 
     @Query("DELETE FROM cached_exam_call WHERE career_id = :careerId")
     suspend fun clearCalls(careerId: Long)

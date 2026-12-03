@@ -55,6 +55,10 @@ class NotificationRouter @Inject constructor(
             NotificationRoute.UpdatePage -> putExtra(EXTRA_ROUTE, ROUTE_UPDATE_PAGE)
             NotificationRoute.InstallApk -> putExtra(EXTRA_ROUTE, ROUTE_INSTALL_APK)
             NotificationRoute.Mensa -> putExtra(EXTRA_ROUTE, ROUTE_MENSA)
+            NotificationRoute.ExamResults -> putExtra(EXTRA_ROUTE, ROUTE_EXAM_RESULTS)
+            NotificationRoute.ExamRegistration -> putExtra(EXTRA_ROUTE, ROUTE_EXAM_REGISTRATION)
+            NotificationRoute.Calendar -> putExtra(EXTRA_ROUTE, ROUTE_CALENDAR)
+            NotificationRoute.Taxes -> putExtra(EXTRA_ROUTE, ROUTE_TAXES)
         }
     }
 
@@ -64,6 +68,10 @@ class NotificationRouter @Inject constructor(
         const val ROUTE_UPDATE_PAGE = "update_page"
         const val ROUTE_INSTALL_APK = "install_apk"
         const val ROUTE_MENSA = "mensa"
+        const val ROUTE_EXAM_RESULTS = "exam_results"
+        const val ROUTE_EXAM_REGISTRATION = "exam_registration"
+        const val ROUTE_CALENDAR = "calendar"
+        const val ROUTE_TAXES = "taxes"
 
         // IMMUTABLE is required from API 31 and correct everywhere: nothing that receives one of
         // these intents may rewrite its contents. UPDATE_CURRENT so re-posting a slot refreshes
@@ -76,6 +84,10 @@ class NotificationRouter @Inject constructor(
             ROUTE_UPDATE_PAGE -> NotificationRoute.UpdatePage
             ROUTE_INSTALL_APK -> NotificationRoute.InstallApk
             ROUTE_MENSA -> NotificationRoute.Mensa
+            ROUTE_EXAM_RESULTS -> NotificationRoute.ExamResults
+            ROUTE_EXAM_REGISTRATION -> NotificationRoute.ExamRegistration
+            ROUTE_CALENDAR -> NotificationRoute.Calendar
+            ROUTE_TAXES -> NotificationRoute.Taxes
             else -> null
         }
     }

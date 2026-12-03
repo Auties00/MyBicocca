@@ -2170,6 +2170,9 @@
 
     <!-- Notifications: channels as they appear in Android's system settings -->
     <string name="notification_group_mensa">Mensa</string>
+    <string name="notification_group_academic">Università</string>
+    <string name="notification_group_calendar">Calendario</string>
+    <string name="notification_group_payments">Pagamenti</string>
     <string name="notification_channel_mensa_favourites_name">Piatti preferiti nel menù</string>
     <string name="notification_channel_mensa_favourites_desc">Avvisa quando un tuo piatto preferito è nel menù di oggi o dei prossimi giorni.</string>
     <string name="mensa_favourites_notification_more">%1$s e altri %2$d</string>
@@ -2182,6 +2185,123 @@
     <string name="notification_group_media">Contenuti multimediali</string>
     <string name="notification_channel_media_playback_name">Riproduzione video</string>
     <string name="notification_channel_media_playback_desc">Controlli di riproduzione delle videolezioni. [Silenziosa]</string>
+    <string name="notification_channel_exam_results_name">Esiti d\'esame</string>
+    <string name="notification_channel_exam_results_desc">Avvisi quando viene pubblicato un nuovo esito.</string>
+    <string name="notification_channel_exam_registration_name">Iscrizioni agli appelli</string>
+    <string name="notification_channel_exam_registration_desc">Avvisi quando apre o sta per chiudere l\'iscrizione a un appello.</string>
+    <string name="notification_channel_lecture_reminders_name">Promemoria lezioni</string>
+    <string name="notification_channel_lecture_reminders_desc">Promemoria prima delle lezioni in calendario.</string>
+    <string name="notification_channel_timetable_changes_name">Modifiche all\'orario</string>
+    <string name="notification_channel_timetable_changes_desc">Avvisi quando una lezione viene modificata o annullata.</string>
+    <string name="notification_channel_exam_calendar_name">Promemoria degli appelli</string>
+    <string name="notification_channel_exam_calendar_desc">Promemoria prima degli appelli prenotati nel calendario.</string>
+    <string name="notification_channel_payment_deadlines_name">Scadenze di pagamento</string>
+    <string name="notification_channel_payment_deadlines_desc">Promemoria per le tasse universitarie in scadenza.</string>
+    <string name="notification_exam_unknown_course">un esame</string>
+    <string name="notification_exam_result_title">Nuovo esito d\'esame</string>
+    <string name="notification_exam_result_text">È disponibile un esito per %1$s.</string>
+    <string name="notification_exam_registration_title">Iscrizione all\'appello aperta</string>
+    <string name="notification_exam_registration_text">Ora puoi iscriverti a %1$s.</string>
+    <string name="notification_payment_title">Nuovo pagamento da effettuare</string>
+    <string name="notification_payment_text">È disponibile un nuovo pagamento: %1$s.</string>
+    <string name="notification_payment_deadline_title">Scade oggi un pagamento</string>
+    <string name="notification_payment_deadline_text">%1$s deve essere pagato entro oggi (%2$s).</string>
+    <string name="notification_payment_deadline_today_title">Scade oggi un pagamento</string>
+    <string name="notification_payment_deadline_soon_title">Pagamento in scadenza</string>
+    <string name="notification_payment_deadline_today_text">%1$s deve essere pagato entro oggi (%2$s).</string>
+    <string name="notification_payment_deadline_soon_text">%1$s deve essere pagato entro %2$d giorni (%3$s).</string>
+    <string name="notification_exam_registration_due_today_title">Scade oggi l\'iscrizione all\'appello</string>
+    <string name="notification_exam_registration_due_soon_title">L\'iscrizione all\'appello sta per chiudere</string>
+    <string name="notification_exam_registration_due_today_text">%1$s: iscrizione entro oggi (%3$s).</string>
+    <string name="notification_exam_registration_due_soon_text">%1$s: iscrizione in scadenza tra %2$d giorni (%3$s).</string>
+    <string name="notification_exam_result_due_today_title">Scade oggi la decisione sull\'esito</string>
+    <string name="notification_exam_result_due_soon_title">La decisione sull\'esito sta per scadere</string>
+    <string name="notification_exam_result_due_today_text">%1$s: accetta o rifiuta l\'esito entro oggi (%3$s).</string>
+    <string name="notification_exam_result_due_soon_text">%1$s: accetta o rifiuta l\'esito entro %2$d giorni (%3$s).</string>
+    <string name="notification_exam_calendar_reminder_title">Appello in arrivo</string>
+    <string name="notification_exam_calendar_due_today_text">%1$s si svolge oggi.</string>
+    <string name="notification_exam_calendar_due_soon_text">%1$s si svolge tra %2$d giorni.</string>
+    <string name="notification_refresh_title">Controllo dei nuovi avvisi</string>
+    <string name="notification_refresh_subtitle">L\'app cerca nuovi dati universitari quando può connettersi. Android può posticipare i controlli in background.</string>
+    <string name="notification_refresh_interval">Frequenza</string>
+    <plurals name="notification_refresh_hours">
+        <item quantity="one">Ogni ora</item>
+        <item quantity="other">Ogni %d ore</item>
+    </plurals>
+    <string name="notification_exam_ignored_courses">Ignora gli avvisi d\'esame per corso</string>
+    <string name="notification_exam_ignored_courses_hint">I corsi selezionati non invieranno avvisi su esiti, iscrizioni o appelli in calendario.</string>
+    <string name="notification_exam_courses_empty">I corsi compariranno dopo il primo controllo degli appelli.</string>
+    <string name="notification_lecture_settings">Promemoria delle lezioni</string>
+    <string name="notification_lecture_settings_hint">Invia un avviso esattamente 30 minuti prima delle lezioni confermate in calendario.</string>
+    <string name="notification_lecture_enable">Promemoria attivi</string>
+    <string name="notification_lecture_request_exact">Consenti avvisi puntuali</string>
+    <string name="notification_lecture_access_granted">L\'accesso agli avvisi puntuali è consentito.</string>
+    <string name="notification_lecture_access_ready">Attiva i promemoria per ricevere gli avvisi.</string>
+    <string name="notification_lecture_access_required">Per ricevere gli avvisi in orario, consenti l\'accesso a Sveglie e promemoria.</string>
+    <string name="notification_lecture_title">Lezione tra 30 minuti</string>
+    <string name="notification_lecture_text">%1$s sta per iniziare.</string>
+    <string name="notification_timetable_title">Orario delle lezioni aggiornato</string>
+    <string name="notification_timetable_changed">La lezione di %1$s è stata modificata.</string>
+    <string name="notification_timetable_cancelled">La lezione di %1$s è stata rimossa dall\'orario.</string>
+    <string name="notification_reminders_heading">Promemoria prima delle scadenze</string>
+    <string name="notification_reminders_hint">Imposta giorni e scadenze per ogni tipo di avviso. Gli avvisi vengono inviati una volta per scadenza.</string>
+    <string name="notification_reminder_due_day">Il giorno della scadenza</string>
+    <string name="notification_reminder_deadline_text">%1$s: scadenza il %2$s. Promemoria: %3$s prima.</string>
+    <string name="notification_reminder_due_text">%1$s: scadenza il %2$s.</string>
+    <plurals name="notification_reminder_days_before">
+        <item quantity="one">Un giorno prima</item>
+        <item quantity="other">%d giorni prima</item>
+    </plurals>
+    <plurals name="notification_reminder_minutes_before">
+        <item quantity="one">Un minuto prima</item>
+        <item quantity="other">%d minuti prima</item>
+    </plurals>
+    <plurals name="notification_reminder_hours_before">
+        <item quantity="one">Un\'ora prima</item>
+        <item quantity="other">%d ore prima</item>
+    </plurals>
+    <plurals name="notification_reminder_weeks_before">
+        <item quantity="one">Una settimana prima</item>
+        <item quantity="other">%d settimane prima</item>
+    </plurals>
+    <string name="notification_reminder_add_custom">Aggiungi promemoria</string>
+    <string name="notification_reminder_add_title">Aggiungi promemoria personalizzato</string>
+    <string name="notification_reminder_remove_custom">Rimuovi promemoria personalizzato</string>
+    <string name="notification_reminder_amount">Quantità</string>
+    <string name="notification_reminder_maximum">Massimo: 4 settimane prima</string>
+    <string name="notification_reminder_duplicate">Questo promemoria è già presente.</string>
+    <string name="notification_reminder_unit_minutes">min</string>
+    <string name="notification_reminder_unit_hours">h</string>
+    <string name="notification_reminder_unit_days">gg</string>
+    <string name="notification_reminder_unit_weeks">sett.</string>
+
+    <!-- Notifications: settings and history -->
+    <string name="notifications_settings_title">Notifiche</string>
+    <string name="notifications_settings_subtitle">Categorie, impostazioni di Android e cronologia</string>
+    <string name="notifications_categories_title">Categorie nell\'app</string>
+    <string name="notifications_categories_subtitle">Scegli quali categorie possono inviare notifiche. Android può comunque silenziarle.</string>
+    <string name="notification_tab_types">Tipi</string>
+    <string name="notification_tab_reminders">Promemoria</string>
+    <string name="notification_tab_more">Altro</string>
+    <string name="notification_more_title">Eccezioni e impostazioni</string>
+    <string name="notification_more_subtitle">Gestisci i corsi esclusi, la cronologia e le impostazioni del dispositivo.</string>
+    <string name="notification_open_system_settings">Impostazioni notifiche di Android</string>
+    <string name="notification_system_settings_hint">Da qui puoi gestire anche i controlli multimediali e i permessi di notifica.</string>
+    <string name="notification_history_title">Cronologia notifiche</string>
+    <string name="notification_history_subtitle">Le notifiche inviate dall\'app</string>
+    <plurals name="notification_history_count">
+        <item quantity="one">%1$d notifica</item>
+        <item quantity="other">%1$d notifiche</item>
+    </plurals>
+    <plurals name="notification_history_count_subtitle">
+        <item quantity="one">%1$d notifica inviata dall\'app</item>
+        <item quantity="other">%1$d notifiche inviate dall\'app</item>
+    </plurals>
+    <string name="notification_history_empty_title">Nessuna notifica</string>
+    <string name="notification_history_empty_body">Le notifiche inviate dall\'app compariranno qui.</string>
+    <string name="notification_history_clear_title">Cancellare la cronologia?</string>
+    <string name="notification_history_clear_message">Questa operazione rimuove tutte le notifiche salvate in questa cronologia.</string>
+    <string name="notification_history_clear_action">Cancella cronologia</string>
 
     <!-- Notifications: permission request -->
     <string name="notification_permission_title">Attiva le notifiche</string>

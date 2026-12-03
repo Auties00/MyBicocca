@@ -9,6 +9,7 @@ import it.attendance100.mybicocca.core.notification.GroupKey
 import it.attendance100.mybicocca.core.notification.NotificationChannelId
 import it.attendance100.mybicocca.core.notification.NotificationId
 import it.attendance100.mybicocca.core.notification.NotificationSpec
+import it.attendance100.mybicocca.core.notification.NotificationRoute
 import it.attendance100.mybicocca.data.local.settings.UpdateStateStore
 import it.attendance100.mybicocca.data.notification.AppNotifier
 import it.attendance100.mybicocca.data.notification.UpdateNotifications
@@ -95,6 +96,27 @@ class NotificationDebugViewModel @Inject constructor(
                 group = group,
             ),
         )
+    }
+
+    fun universityExamples() {
+        listOf(
+            Triple(NotificationChannelId.EXAM_RESULTS, "Exam result", NotificationRoute.ExamResults),
+            Triple(NotificationChannelId.EXAM_REGISTRATION, "Exam registration opened", NotificationRoute.ExamRegistration),
+            Triple(NotificationChannelId.LECTURE_REMINDERS, "Lecture in 30 minutes", NotificationRoute.Calendar),
+            Triple(NotificationChannelId.TIMETABLE_CHANGES, "Timetable updated", NotificationRoute.Calendar),
+            Triple(NotificationChannelId.PAYMENT_DEADLINES, "Payment deadline", NotificationRoute.Taxes),
+        ).forEach { (channel, title, route) ->
+            post(
+                title,
+                NotificationSpec(
+                    channel = channel,
+                    id = NotificationId.Entity("notification-debug", channel.id),
+                    title = title,
+                    text = "Sample notification for ${channel.name.lowercase().replace('_', ' ')}.",
+                    route = route,
+                ),
+            )
+        }
     }
 
     fun cancelProgress() {

@@ -186,6 +186,14 @@ sealed interface SheetRoute : Route {
     @Serializable
     data object SettingsSecurity : SheetRoute
 
+    /** Notification category controls, Android settings shortcut and entry to notification history. */
+    @Serializable
+    data object NotificationSettings : SheetRoute
+
+    /** Notifications the app has previously sent. */
+    @Serializable
+    data object NotificationHistory : SheetRoute
+
     /** Settings: remembered in-app/external choice per file kind. */
     @Serializable
     data object FileAssociations : SheetRoute
