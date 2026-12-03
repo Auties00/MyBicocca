@@ -33,7 +33,9 @@ import javax.inject.Singleton
  *   carries what it is (`name`, `year`, `cdsCod`, `cdsDes`), which no study plan would tell; an
  *   account that never saved a selection has no entry;
  * - the partitions of the course editions loaded so far, per career, so the calendar and the
- *   e-learning links work from the last known data without asking Esse3 again.
+ *   e-learning links work from the last known data without asking Esse3 again;
+ * - the year labels of the programmes whose EasyStaff timetable was read, which every timetable
+ *   request must list and which otherwise cost a download of the whole catalog of programmes.
  *
  * Values are JSON; an entry that no longer parses reads as absent.
  */
@@ -103,6 +105,34 @@ class CourseSelectionStore @Inject constructor(
             )
         }
     }
+
+    /**
+     * The year labels of [programme] for [academicYear] when they were saved within [maxAgeMs];
+     * an empty list says EasyStaff has no timetable of the programme for that year.
+     */
+    suspend fun programmeYears(academicYear: Int, programme: String, maxAgeMs: Long): List<String>? {
+        val now = System.currentTimeMillis()
+        return dataStore.data.first()[YEAR_LABELS_KEY]?.let(::decodeYearLabels).orEmpty()
+            .firstOrNull { it.year == academicYear && it.programme == programme && now - it.fetchedAt in 0..maxAgeMs }
+            ?.labels
+    }
+
+    suspend fun putProgrammeYears(academicYear: Int, programme: String, labels: List<String>) {
+        val now = System.currentTimeMillis()
+        dataStore.edit { prefs ->
+            val kept = prefs[YEAR_LABELS_KEY]?.let(::decodeYearLabels).orEmpty().filter {
+                !(it.year == academicYear && it.programme == programme) && now - it.fetchedAt <= YEAR_LABELS_KEEP_MS
+            }
+            prefs[YEAR_LABELS_KEY] = json.encodeToString(
+                StoredYearLabels.serializer(),
+                StoredYearLabels(kept + StoredYearLabel(academicYear, programme, labels, now)),
+            )
+        }
+    }
+
+    private fun decodeYearLabels(raw: String): List<StoredYearLabel> = runCatching {
+        json.decodeFromString(StoredYearLabels.serializer(), raw).entries
+    }.getOrDefault(emptyList())
 
     /**
      * A cached edition and when it was read from Esse3.
@@ -230,10 +260,26 @@ class CourseSelectionStore @Inject constructor(
         val programme: String? = null,
     )
 
+    @Serializable
+    private data class StoredYearLabels(val entries: List<StoredYearLabel> = emptyList())
+
+    @Serializable
+    private data class StoredYearLabel(
+        val year: Int,
+        val programme: String,
+        val labels: List<String> = emptyList(),
+        val fetchedAt: Long = 0L,
+    )
+
     private companion object {
         const val SEPARATOR = ":"
         const val SELECTION_PREFIX = "selection$SEPARATOR"
         const val EDITIONS_PREFIX = "editions$SEPARATOR"
+
+        val YEAR_LABELS_KEY = stringPreferencesKey("yearLabels")
+
+        /** Entries older than this are dropped the next time one is saved. */
+        const val YEAR_LABELS_KEEP_MS = 30L * 24L * 60L * 60_000L
 
         val json = Json {
             ignoreUnknownKeys = true

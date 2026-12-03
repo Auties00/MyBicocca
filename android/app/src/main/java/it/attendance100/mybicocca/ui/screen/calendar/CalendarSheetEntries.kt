@@ -106,6 +106,7 @@ fun EntryProviderScope<NavKey>.calendarSheetEntries(
             onRetry = manageCoursesViewModel::retry,
             onSearchCourses = manageCoursesViewModel::searchCourses,
             onAddCourse = manageCoursesViewModel::addCourse,
+            onSplitsNeeded = manageCoursesViewModel::loadSplits,
             onSave = {
                 manageCoursesViewModel.save(onSaved = {
                     close()

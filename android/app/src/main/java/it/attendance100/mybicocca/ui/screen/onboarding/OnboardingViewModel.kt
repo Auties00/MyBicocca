@@ -15,7 +15,9 @@ import it.attendance100.mybicocca.domain.model.account.SignInFailure
 import it.attendance100.mybicocca.domain.model.account.SignInResult
 import it.attendance100.mybicocca.domain.model.account.VerifiedElearningSession
 import it.attendance100.mybicocca.domain.model.account.VerifiedEsse3Session
+import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.courseselection.CourseCatalog
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSearchResult
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSelection
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSelectionDraft
@@ -386,17 +388,22 @@ class OnboardingViewModel @Inject constructor(
                     }
                 }
                 val catalog = getCourseCatalog(session, career, force)
+                val draft = CourseSelectionDraft.defaultOf(catalog)
+                // The timetables of the courses still to pass say which splits have lessons. They
+                // are slower than Esse3, so the list is usable while they load.
+                val splits = catalog.splitsToLoad(draft.checked)
                 _uiState.update { latest ->
                     if (latest.courses.careerId != career.id) latest
                     else latest.copy(
                         courses = latest.courses.copy(
                             loading = false,
                             error = null,
-                            catalog = catalog,
-                            draft = CourseSelectionDraft.defaultOf(catalog),
+                            catalog = catalog.awaitingSplits(splits),
+                            draft = draft,
                         ),
                     )
                 }
+                if (splits.isNotEmpty()) readCourseSplits(session, career, catalog, splits, untouched = draft)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -415,6 +422,58 @@ class OnboardingViewModel @Inject constructor(
     }
 
     fun retryCourses() = loadCourses(force = true)
+
+    /**
+     * Reads which splits of [activityCodes] have lessons and lists the courses with them. A
+     * draft still equal to [untouched] takes the default selection again, since the splits Esse3
+     * names are checked against what is on offer. Failing leaves every split on offer.
+     */
+    private suspend fun readCourseSplits(
+        session: CourseSession,
+        career: Career,
+        catalog: CourseCatalog,
+        activityCodes: Set<String>,
+        untouched: CourseSelectionDraft? = null,
+    ) {
+        val loaded = try {
+            getCourseCatalog.splits(session, career, catalog, activityCodes)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        }
+        _uiState.update { latest ->
+            val listed = latest.courses.catalog
+            if (latest.courses.careerId != career.id || listed == null || listed.outline) latest
+            else {
+                val marked = listed.withSplits(loaded, activityCodes)
+                latest.copy(
+                    courses = latest.courses.copy(
+                        catalog = marked,
+                        draft = if (latest.courses.draft == untouched) CourseSelectionDraft.defaultOf(marked) else latest.courses.draft,
+                    ),
+                )
+            }
+        }
+    }
+
+    /**
+     * Reads the splits of a course whose timetable was left for later: a passed one the student
+     * checks, or whose split picker they open.
+     */
+    fun loadCourseSplits(activityCode: String) {
+        val state = _uiState.value
+        val session = courseSession() ?: return
+        val career = state.careers.firstOrNull { it.id == state.courses.careerId } ?: return
+        val catalog = state.courses.catalog?.takeIf { it.needsSplits(activityCode) } ?: return
+        val asked = setOf(activityCode)
+        _uiState.update { latest ->
+            val listed = latest.courses.catalog
+            if (latest.courses.careerId != career.id || listed == null) latest
+            else latest.copy(courses = latest.courses.copy(catalog = listed.awaitingSplits(asked)))
+        }
+        viewModelScope.launch { readCourseSplits(session, career, catalog, asked) }
+    }
 
     /** The courses other programmes offer in [academicYear] by name, without the ones listed already. */
     suspend fun searchCourses(academicYear: Int, query: String): CourseSearchResult {
@@ -440,10 +499,12 @@ class OnboardingViewModel @Inject constructor(
                 ),
             )
         }
+        loadCourseSplits(added.activityCode)
     }
 
     fun toggleCourse(activityCode: String) {
         _uiState.update { it.copy(courses = it.courses.copy(draft = it.courses.draft.toggle(activityCode))) }
+        if (_uiState.value.courses.draft.isChecked(activityCode)) loadCourseSplits(activityCode)
     }
 
     fun setCourseSplit(activityCode: String, split: SplitChoice) {

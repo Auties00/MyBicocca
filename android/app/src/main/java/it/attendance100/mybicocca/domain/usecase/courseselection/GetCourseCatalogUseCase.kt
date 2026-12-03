@@ -24,6 +24,17 @@ class GetCourseCatalogUseCase @Inject constructor(
     suspend fun outline(session: CourseSession, career: Career, force: Boolean = false): CourseCatalog =
         repository.getCatalogOutline(session, career, force)
 
+    /**
+     * [catalog] knowing which partitions of [activityCodes] have lessons, read from the
+     * timetables. Slower than Esse3, so it is asked after the list is on screen.
+     */
+    suspend fun splits(
+        session: CourseSession,
+        career: Career,
+        catalog: CourseCatalog,
+        activityCodes: Set<String>,
+    ): CourseCatalog = repository.loadSplits(session, career, catalog, activityCodes)
+
     /** The courses offered in [academicYear] whose name contains [query], without the ones [catalog] lists. */
     suspend fun search(
         session: CourseSession,

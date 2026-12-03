@@ -28,8 +28,9 @@ interface CourseSelectionRepository {
     /**
      * The courses of [career]: its approved study plan joined to the transcript, each course with
      * the partitions of the edition it was offered in and of the current one, followed by the
-     * courses of other programmes the saved selection of the active account names. Throws when
-     * Esse3 cannot be read.
+     * courses of other programmes the saved selection of the active account names. It is read
+     * from Esse3 alone: which partitions have lessons comes from [loadSplits]. Throws when Esse3
+     * cannot be read.
      */
     suspend fun getCatalog(session: CourseSession, career: Career, force: Boolean = false): CourseCatalog
 
@@ -39,6 +40,18 @@ interface CourseSelectionRepository {
      * cannot be read.
      */
     suspend fun getCatalogOutline(session: CourseSession, career: Career, force: Boolean = false): CourseCatalog
+
+    /**
+     * [catalog] with, for each of [activityCodes] whose edition shown may be split, which of its
+     * partitions have lessons on EasyStaff, so only those are offered. A timetable that cannot be
+     * read leaves its courses as they are, with every partition on offer. Never throws for that.
+     */
+    suspend fun loadSplits(
+        session: CourseSession,
+        career: Career,
+        catalog: CourseCatalog,
+        activityCodes: Set<String>,
+    ): CourseCatalog
 
     /**
      * The courses any degree programme offers in [academicYear] whose name contains [query]; none

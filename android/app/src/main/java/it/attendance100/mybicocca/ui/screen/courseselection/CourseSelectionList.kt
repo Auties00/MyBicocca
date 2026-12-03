@@ -152,7 +152,8 @@ fun CourseSelectionContent(
  * course of another programme can join it, the action that adds one. A year's courses are the
  * connected tiles the study plan uses: the check, the course's name over where the student stands
  * with it, and the split control. While the catalog is an outline the tiles cannot be touched and
- * a placeholder stands where the split control will be.
+ * a placeholder stands where the split control will be. The same placeholder stands on a course
+ * whose timetable is still being read, which can be checked meanwhile.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -187,6 +188,7 @@ fun CourseSelectionList(
                     course = course,
                     currentYear = catalog.currentAcademicYear,
                     pending = catalog.outline,
+                    splitPending = course.activityCode in catalog.pendingSplits,
                     checked = draft.isChecked(course.activityCode),
                     control = course.splitControl(catalog.currentAcademicYear, draft.splitOf(course.activityCode)),
                     isFirst = index == 0,
@@ -276,6 +278,7 @@ private fun CourseTile(
     course: SelectableCourse,
     currentYear: Int,
     pending: Boolean,
+    splitPending: Boolean,
     checked: Boolean,
     control: SplitControl,
     isFirst: Boolean,
@@ -346,7 +349,7 @@ private fun CourseTile(
             }
             Spacer(Modifier.width(8.dp))
             when {
-                pending -> ShimmerBox(
+                pending || splitPending -> ShimmerBox(
                     modifier = Modifier
                         .padding(end = 6.dp)
                         .shimmer(rememberShimmer(ShimmerBounds.Window))

@@ -32,6 +32,7 @@ import it.attendance100.mybicocca.domain.model.courseselection.ElearningEnrolmen
 import it.attendance100.mybicocca.domain.model.courseselection.ElearningSpace
 import it.attendance100.mybicocca.domain.model.courseselection.MoodleSpaceRole
 import it.attendance100.mybicocca.domain.model.courseselection.PlanCourse
+import it.attendance100.mybicocca.domain.model.courseselection.PublishedLessons
 import it.attendance100.mybicocca.domain.model.courseselection.SelectableCourse
 import it.attendance100.mybicocca.domain.model.courseselection.SelectedCourse
 import it.attendance100.mybicocca.domain.model.courseselection.SplitChoice
@@ -166,6 +167,7 @@ class OnboardingCourseStepsTest {
         coEvery { verifyElearningSignIn(any(), any()) } returns ElearningVerificationResult.Success(verifiedElearning)
         coEvery { completeSignIn(any(), any(), any()) } returns SignInResult.Success(account, requiresCareerPick = false)
         coEvery { getCourseCatalog(any(), any(), any()) } answers { catalog(secondArg<Career>().id) }
+        coEvery { getCourseCatalog.splits(any(), any(), any(), any()) } answers { thirdArg() }
         coEvery { getCourseElearningSpaces(any(), any(), any()) } returns spaces
     }
 
@@ -316,6 +318,47 @@ class OnboardingCourseStepsTest {
         assertThat(vm.uiState.value.courses.catalog?.outline).isFalse()
         assertThat(vm.uiState.value.courses.loading).isFalse()
         assertThat(vm.uiState.value.courses.selection).isNotNull()
+    }
+
+    @Test
+    fun `which splits have lessons comes after the courses, which can be picked meanwhile`() = runTest(dispatcher) {
+        val timetable = CompletableDeferred<CourseCatalog>()
+        coEvery { getCourseCatalog.splits(any(), any(), any(), setOf("SPLIT")) } coAnswers { timetable.await() }
+        val vm = signedIn()
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.courses.loading).isFalse()
+        assertThat(vm.uiState.value.courses.catalog?.pendingSplits).containsExactly("SPLIT")
+        assertThat(vm.uiState.value.courses.selection).isNotNull()
+        vm.toggleCourse("CURRENT")
+
+        val marks = PublishedLessons(anyLessons = true, areaIds = emptySet())
+        val full = catalog(master.id)
+        timetable.complete(
+            full.copy(
+                courses = full.courses.map { course ->
+                    if (course.activityCode != "SPLIT") course
+                    else course.copy(editions = course.editions.mapValues { it.value.copy(published = marks) })
+                },
+            ),
+        )
+        advanceUntilIdle()
+
+        val courses = vm.uiState.value.courses
+        assertThat(courses.catalog?.pendingSplits).isEmpty()
+        assertThat(courses.catalog?.find("SPLIT")?.editions?.get(2026)?.published).isEqualTo(marks)
+        // What the student did meanwhile is kept.
+        assertThat(courses.draft.checked).containsExactly("SPLIT")
+    }
+
+    @Test
+    fun `timetables that cannot be read leave the courses as Esse3 gave them`() = runTest(dispatcher) {
+        coEvery { getCourseCatalog.splits(any(), any(), any(), any()) } throws IOException("offline")
+        val vm = signedIn()
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.courses.error).isNull()
+        assertThat(vm.uiState.value.courses.catalog).isEqualTo(catalog(master.id))
     }
 
     @Test

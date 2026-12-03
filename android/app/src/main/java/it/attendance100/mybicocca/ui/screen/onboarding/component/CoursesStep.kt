@@ -44,6 +44,7 @@ internal fun CoursesStepPage(
     onAddCourse: suspend (OfferedCourse) -> Unit,
     onContinue: () -> Unit,
     modifier: Modifier = Modifier,
+    onSplitsNeeded: (String) -> Unit = {},
 ) {
     var pickingSplitOf by rememberSaveable { mutableStateOf<String?>(null) }
     var addingToYear by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -73,7 +74,10 @@ internal fun CoursesStepPage(
             draft = state.draft,
             containerColor = MaterialTheme.colorScheme.surface,
             onToggle = onToggleCourse,
-            onPickSplit = { pickingSplitOf = it.activityCode },
+            onPickSplit = {
+                onSplitsNeeded(it.activityCode)
+                pickingSplitOf = it.activityCode
+            },
             onRetry = onRetry,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 12.dp),

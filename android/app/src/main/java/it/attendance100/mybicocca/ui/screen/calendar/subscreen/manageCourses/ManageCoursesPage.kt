@@ -82,6 +82,7 @@ private enum class ManageCoursesDisplay(val depth: Int) { List(0), ConfirmDiscar
  * save or discard them, and the sheet stays put while a save runs.
  *
  * @param onDiscard closes the sheet, dropping the edits.
+ * @param onSplitsNeeded a course's split picker opens: its timetable is read if it was not yet.
  */
 @Composable
 fun ManageCoursesPage(
@@ -93,6 +94,7 @@ fun ManageCoursesPage(
     onAddCourse: suspend (OfferedCourse) -> Unit,
     onSave: () -> Unit,
     onDiscard: () -> Unit,
+    onSplitsNeeded: (String) -> Unit = {},
 ) {
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     val display = if (confirmDiscard) ManageCoursesDisplay.ConfirmDiscard else ManageCoursesDisplay.List
@@ -140,6 +142,7 @@ fun ManageCoursesPage(
                 onSearchCourses = onSearchCourses,
                 onAddCourse = onAddCourse,
                 onSave = onSave,
+                onSplitsNeeded = onSplitsNeeded,
             )
 
             ManageCoursesDisplay.ConfirmDiscard -> SheetConfirmPage(
@@ -186,6 +189,7 @@ private fun ManageCoursesList(
     onSearchCourses: suspend (academicYear: Int, query: String) -> CourseSearchResult,
     onAddCourse: suspend (OfferedCourse) -> Unit,
     onSave: () -> Unit,
+    onSplitsNeeded: (String) -> Unit,
 ) {
     var pickingSplitOf by rememberSaveable { mutableStateOf<String?>(null) }
     var addingToYear by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -199,7 +203,12 @@ private fun ManageCoursesList(
             draft = state.draft,
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             onToggle = { if (!state.saving) onToggleCourse(it) },
-            onPickSplit = { if (!state.saving) pickingSplitOf = it.activityCode },
+            onPickSplit = {
+                if (!state.saving) {
+                    onSplitsNeeded(it.activityCode)
+                    pickingSplitOf = it.activityCode
+                }
+            },
             onRetry = onRetry,
             modifier = Modifier
                 .fillMaxWidth()

@@ -1,6 +1,8 @@
 package it.attendance100.mybicocca.data.courseselection
 
 import android.util.Log
+import it.attendance100.mybicocca.core.time.AppClock
+import it.attendance100.mybicocca.data.auth.Esse3RateLimits
 import it.attendance100.mybicocca.data.local.settings.CourseSelectionStore
 import it.attendance100.mybicocca.data.local.settings.CourseSelectionStore.StoredEdition
 import it.attendance100.mybicocca.data.mapper.courseselection.LogisticsRow
@@ -12,6 +14,7 @@ import it.attendance100.mybicocca.data.remote.easystaff.api.EasyStaffApi
 import it.attendance100.mybicocca.data.remote.easystaff.dto.EasyStaffScheduleCell
 import it.attendance100.mybicocca.data.remote.esse3.api.Esse3Api
 import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3State3
+import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3StudyPlanStateFilter
 import it.attendance100.mybicocca.data.remote.runtime.ApiException
 import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.career.CareerId
@@ -22,16 +25,21 @@ import it.attendance100.mybicocca.domain.model.courseselection.CourseEditionKey
 import it.attendance100.mybicocca.domain.model.courseselection.CoursePartition
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSearch
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSearchResult
-import it.attendance100.mybicocca.domain.model.courseselection.PartitionCode
 import it.attendance100.mybicocca.domain.model.courseselection.PlanCourse
 import it.attendance100.mybicocca.domain.model.courseselection.SelectableCourse
 import it.attendance100.mybicocca.domain.model.courseselection.academicYearOf
 import it.attendance100.mybicocca.domain.model.courseselection.publishedLessons
+import it.attendance100.mybicocca.di.ApplicationScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.time.LocalDate
@@ -43,23 +51,35 @@ import javax.inject.Singleton
  * logistic partitions of a course's edition and the EasyStaff timetable of a programme for a
  * whole academic year.
  *
- * Everything is cached in memory, and the partitions of each edition also on the device, since
- * finding them takes several Esse3 calls per course. Esse3 answers 429 to bursts, so its calls
- * run a few at a time and are tried again on a 429.
+ * Esse3 allows a credential 60 computed answers a minute, and a career has dozens of courses,
+ * so the reads are planned to stay well under that: one listing of the student's partitions
+ * instead of one per transcript row, and the logistics of a whole programme-year at once instead
+ * of course by course. The calls share a small number of slots and the credential's
+ * [Esse3RateLimits] budget, waiting for the next minute rather than running into a 429.
+ *
+ * Everything is cached in memory, and the partitions of each edition also on the device.
+ * EasyStaff is never waited for by the Esse3 reads: which partitions have lessons is worked out
+ * apart, by [withPublishedLessons].
  */
 @Singleton
 class CourseCatalogSource @Inject constructor(
     private val easyStaffApi: EasyStaffApi,
     private val store: CourseSelectionStore,
+    private val subjectList: EasyStaffSubjectList,
+    private val rateLimits: Esse3RateLimits,
+    @ApplicationScope private val scope: CoroutineScope,
 ) {
     private val esse3Calls = Semaphore(ESSE3_CONCURRENCY)
 
     private val plans = TimedCache<CareerId, List<PlanCourse>>(PLAN_TTL_MS)
+    private val ownPartitionLists = TimedCache<CareerId, Map<Long, List<OwnPartition>>>(PLAN_TTL_MS)
     private val catalogs = TimedCache<CareerId, CourseCatalog>(CATALOG_TTL_MS)
     private val logistics = TimedCache<Pair<String, Int>, List<LogisticsRow>>(LOGISTICS_TTL_MS)
+    private val programmeLogistics = TimedCache<Pair<String, Int>, Map<String, List<LogisticsRow>>>(LOGISTICS_TTL_MS)
     private val units = TimedCache<Long, List<CoursePartition>>(LOGISTICS_TTL_MS)
     private val yearLabels = TimedCache<Int, Map<String, List<String>>>(LOGISTICS_TTL_MS)
     private val grids = TimedCache<Pair<Int, String>, List<EasyStaffScheduleCell>>(GRID_TTL_MS)
+    private val subjectLists = TimedCache<Pair<Int, String>, Set<String>>(SUBJECT_LIST_TTL_MS)
     private val searches = TimedCache<Pair<Int, String>, CourseSearchResult>(LOGISTICS_TTL_MS)
 
     /** The courses of [career]: its approved plan joined to its transcript by identifier. */
@@ -68,12 +88,13 @@ class CourseCatalogSource @Inject constructor(
             coroutineScope {
                 val rows = async {
                     if (career.enrollmentTraitId <= 0L) emptyList()
-                    else esse3Call { esse3.transcript.getRecordBookRows(career.enrollmentTraitId) }
+                    else esse3Call(esse3) { esse3.transcript.getRecordBookRows(career.enrollmentTraitId) }
                 }
-                val approved = esse3Call { esse3.plans.getStudentPlanHeaders(studentId = career.id.value) }
-                    .filter { it.state is Esse3State3.Approved }
+                val approved = esse3Call(esse3) {
+                    esse3.plans.getStudentPlanHeaders(studentId = career.id.value, planState = Esse3StudyPlanStateFilter.A)
+                }.filter { it.state is Esse3State3.Approved }
                 val activities = approved.mapNotNull { it.planId }.map { planId ->
-                    async { esse3Call { esse3.plans.getStudentPlan(career.id.value, planId.toLong()) }.activity }
+                    async { esse3Call(esse3) { esse3.plans.getStudentPlan(career.id.value, planId.toLong()) }.activity }
                 }.awaitAll().flatten()
                 joinPlanCourses(activities, rows.await())
             }
@@ -103,27 +124,43 @@ class CourseCatalogSource @Inject constructor(
                 cached == null
             }
         if (missing.isEmpty()) return result
+        val bulk = BulkLogistics.of(career, missing.map { it.first }, academicYearOf(LocalDate.now(AppClock.clock)))
         val loaded = coroutineScope {
+            // One read for every edition, and none when no course has a transcript row. Its
+            // failure is each edition's to handle, so it is carried as a result.
+            val own = async(start = CoroutineStart.LAZY) {
+                runCatching {
+                    ownPartitions(esse3, career, force && !ownPartitionLists.loadedWithin(career.id, PLAN_REUSE_MS))
+                }
+            }
             missing.map { (course, year) ->
                 async {
                     val key = CourseEditionKey(course.activityCode, year)
                     try {
-                        key to loadEdition(esse3, career, course, year)
+                        key to loadEdition(esse3, career, course, year, bulk, own)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
                         key to (saved[key] ?: throw e)
                     }
                 }
-            }.awaitAll().toMap()
+            }.awaitAll().toMap().also { own.cancel() }
         }
         store.putEditions(career.id, loaded.filterValues { it.fetchedAtMs >= now })
         return result + loaded
     }
 
-    private suspend fun loadEdition(esse3: Esse3Api, career: Career, course: PlanCourse, year: Int): StoredEdition {
-        val own = ownPartitions(esse3, career, course).filter { it.academicYear == year }
-        val partitions = partitions(esse3, course.activityCode, year, own.mapNotNullTo(HashSet()) { it.activityLogId })
+    private suspend fun loadEdition(
+        esse3: Esse3Api,
+        career: Career,
+        course: PlanCourse,
+        year: Int,
+        bulk: BulkLogistics,
+        ownByRow: Deferred<Result<Map<Long, List<OwnPartition>>>>,
+    ): StoredEdition {
+        val own = course.transcriptRowId?.let { rowId -> ownByRow.await().getOrThrow()[rowId] }.orEmpty()
+            .filter { it.academicYear == year }
+        val partitions = partitions(esse3, career, course, year, own.mapNotNullTo(HashSet()) { it.activityLogId }, bulk)
         return StoredEdition(
             edition = CourseEdition(academicYear = year, partitions = partitions),
             ownPartitionCodes = own.map { it.code }.filter { it.isNotEmpty() }.distinct(),
@@ -134,38 +171,50 @@ class CourseCatalogSource @Inject constructor(
     /** The partition Esse3 puts the student in, per academic year; it names one only for unsplit courses. */
     private class OwnPartition(val academicYear: Int, val activityLogId: Long?, val code: String)
 
-    private suspend fun ownPartitions(esse3: Esse3Api, career: Career, course: PlanCourse): List<OwnPartition> {
-        val rowId = course.transcriptRowId ?: return emptyList()
-        if (career.enrollmentTraitId <= 0L) return emptyList()
-        return esse3Call { esse3.transcript.getRecordBookRowPartitions(career.enrollmentTraitId, rowId) }
-            .mapNotNull { partition ->
+    /**
+     * The partitions Esse3 puts the student in, by transcript row (`adsceId`): one listing for
+     * the whole transcript, where asking row by row takes a request per course and year.
+     */
+    private suspend fun ownPartitions(esse3: Esse3Api, career: Career, force: Boolean = false): Map<Long, List<OwnPartition>> {
+        if (career.enrollmentTraitId <= 0L) return emptyMap()
+        return ownPartitionLists.get(career.id, force) {
+            readAllPages(ESSE3_PAGE_SIZE) { start ->
+                esse3Call(esse3) {
+                    esse3.transcript.getRecordBookPartitions(career.enrollmentTraitId, start = start, limit = ESSE3_PAGE_SIZE)
+                }
+            }.mapNotNull { partition ->
                 val key = partition.partitionKey ?: return@mapNotNull null
-                OwnPartition(
+                partition.activityChoiceId to OwnPartition(
                     academicYear = key.academicYearOfferId ?: return@mapNotNull null,
                     activityLogId = key.activityLogId,
                     code = key.domicilePartialCode,
                 )
-            }
+            }.groupBy({ it.first }, { it.second })
+        }
     }
 
     /**
-     * The logistic partitions of [activityCode] offered in [academicYear]: those of the units Esse3
+     * The logistic partitions of [course] offered in [academicYear]: those of the units Esse3
      * lists for the course, plus those of [ownUnitIds], the units the student's own partitions
      * point at. A shared course is listed only under the course that owns it, so its units are
      * reached this way, and their dates and programme come from the owner's listing.
      */
     private suspend fun partitions(
         esse3: Esse3Api,
-        activityCode: String,
+        career: Career,
+        course: PlanCourse,
         academicYear: Int,
         ownUnitIds: Set<Long>,
+        bulk: BulkLogistics,
     ): List<CoursePartition> = coroutineScope {
-        val listed = logisticsRows(esse3, activityCode, academicYear).associateBy { it.activityLogId }
+        val listed = logisticsRows(esse3, course.activityCode, BulkLogistics.programmeOf(career, course), academicYear, bulk)
+            .associateBy { it.activityLogId }
         (listed.keys + ownUnitIds).sorted().map { unitId ->
             async {
                 val partitions = unitPartitions(esse3, unitId)
                 val row = listed[unitId] ?: partitions.firstNotNullOfOrNull { it.master }?.let { master ->
-                    logisticsRows(esse3, master.activityCode, academicYear).firstOrNull { it.activityLogId == unitId }
+                    logisticsRows(esse3, master.activityCode, master.programmeCode, academicYear, bulk)
+                        .firstOrNull { it.activityLogId == unitId }
                 }
                 partitions.map { partition ->
                     partition.copy(
@@ -178,22 +227,83 @@ class CourseCatalogSource @Inject constructor(
         }.awaitAll().flatten()
     }
 
-    private suspend fun logisticsRows(esse3: Esse3Api, activityCode: String, academicYear: Int): List<LogisticsRow> =
-        logistics.get(activityCode to academicYear) {
-            esse3Call {
+    /**
+     * The logistics rows of a course for a year: from its programme's whole listing when [bulk]
+     * reads that, or when it is in memory already. A course the listing has rows for is taken as
+     * complete. One it has none for is taught by another programme or has no lessons, and is
+     * asked by its own code, as are courses of programmes not read whole.
+     */
+    private suspend fun logisticsRows(
+        esse3: Esse3Api,
+        activityCode: String,
+        programme: String?,
+        academicYear: Int,
+        bulk: BulkLogistics,
+    ): List<LogisticsRow> {
+        if (programme != null) {
+            val listing = if (bulk.covers(programme, academicYear)) programmeRows(esse3, programme, academicYear)
+            else programmeLogistics.peek(programme to academicYear)
+            listing?.get(activityCode)?.takeIf { it.isNotEmpty() }?.let { return it }
+        }
+        return logistics.get(activityCode to academicYear) {
+            esse3Call(esse3) {
                 esse3.logistics.getLogistics(
                     academicYearOfferId = academicYear,
                     activityCode = activityCode,
-                    limit = LOGISTICS_PAGE_SIZE,
+                    limit = ESSE3_PAGE_SIZE,
                 )
             }.mapNotNull { it.toLogisticsRow() }
+        }
+    }
+
+    /** Every logistics row of [programme] for [academicYear], by course. */
+    private suspend fun programmeRows(esse3: Esse3Api, programme: String, academicYear: Int): Map<String, List<LogisticsRow>> =
+        programmeLogistics.get(programme to academicYear) {
+            readAllPages(ESSE3_PAGE_SIZE) { start ->
+                esse3Call(esse3) {
+                    esse3.logistics.getLogistics(
+                        academicYearOfferId = academicYear,
+                        courseOfStudyCode = programme,
+                        start = start,
+                        limit = ESSE3_PAGE_SIZE,
+                    )
+                }
+            }.mapNotNull { it.toLogisticsRow() }
+                .filter { it.activityCode != null }
+                .groupBy { it.activityCode!! }
         }
 
     private suspend fun unitPartitions(esse3: Esse3Api, activityLogId: Long): List<CoursePartition> =
         units.get(activityLogId) {
-            esse3Call { esse3.logistics.getTeachingUnitLogWithDetails(activityLogId = activityLogId) }
+            esse3Call(esse3) { esse3.logistics.getTeachingUnitLogWithDetails(activityLogId = activityLogId) }
                 .mapNotNull { it.toPartition(activityLogId) }
         }
+
+    /**
+     * Starts the reads that need only the career, without waiting for them: the logistics of its
+     * programme for the years the student has been enrolled, the student's own partitions, and
+     * this year's subject list of the programme.
+     * They run while the plan and the transcript load, and the editions find them in memory.
+     * Nothing is asked when the device already holds editions of the career that are still fresh.
+     */
+    private fun prefetch(esse3: Esse3Api, career: Career, currentYear: Int, force: Boolean) {
+        scope.launch {
+            val now = System.currentTimeMillis()
+            val known = !force && runCatching { store.editions(career.id) }.getOrDefault(emptyMap())
+                .values.any { now - it.fetchedAtMs <= EDITION_TTL_MS }
+            if (known) return@launch
+            supervisorScope {
+                career.easyStaffProgramCode?.takeIf { it.isNotBlank() }?.let { programme ->
+                    speculativeYears(career, currentYear).forEach { year ->
+                        launch { runCatching { programmeRows(esse3, programme, year) } }
+                    }
+                    // The timetable most split courses will be checked against, slow enough to start now.
+                    launch { runCatching { subjectCodes(currentYear, programme) } }
+                }
+                launch { runCatching { ownPartitions(esse3, career, force) } }
+            }
+        }
+    }
 
     /**
      * Every lesson cell of [programme] for the whole [academicYear]: one answer serves every
@@ -204,7 +314,7 @@ class CourseCatalogSource @Inject constructor(
      */
     suspend fun programmeCells(academicYear: Int, programme: String, force: Boolean = false): List<EasyStaffScheduleCell> =
         grids.get(academicYear to programme, force) {
-            val years = programmeYears(academicYear)[programme].orEmpty()
+            val years = programmeYears(academicYear, programme)
             if (years.isEmpty()) emptyList()
             // Asked from the start of October, the programme search answers with the whole academic year.
             else easyStaffApi.schedule.getScheduleByProgram(
@@ -215,12 +325,39 @@ class CourseCatalogSource @Inject constructor(
             ).filter { !it.subjectCode.isNullOrEmpty() }
         }
 
-    /** The year labels of each programme, which the timetable request must list in full. */
-    private suspend fun programmeYears(academicYear: Int): Map<String, List<String>> =
-        yearLabels.get(academicYear) {
+    /**
+     * The subject codes [programme]'s timetable lists for [academicYear]: enough to tell which
+     * partitions have lessons, and far lighter to read than the cells. The calendar's cells are
+     * used when they are in memory already.
+     */
+    private suspend fun subjectCodes(academicYear: Int, programme: String): Set<String> =
+        subjectLists.get(academicYear to programme) {
+            grids.peek(academicYear to programme)?.mapNotNullTo(HashSet()) { it.subjectCode }
+                ?: programmeYears(academicYear, programme).let { years ->
+                    if (years.isEmpty()) emptySet() else subjectList.subjectCodes(academicYear, programme, years)
+                }
+        }
+
+    /**
+     * The year labels of [programme], which the timetable request must list in full; none when
+     * EasyStaff has no timetable of it for [academicYear]. They come with the catalog of every
+     * programme, a large download, so the ones asked for are kept on the device for a day. "No
+     * timetable" is trusted for less, since one may be published in the meantime.
+     */
+    private suspend fun programmeYears(academicYear: Int, programme: String): List<String> {
+        yearLabels.peek(academicYear)?.let { return it[programme].orEmpty() }
+        val kept = runCatching {
+            store.programmeYears(academicYear, programme, NO_TIMETABLE_TTL_MS)
+                ?: store.programmeYears(academicYear, programme, YEAR_LABELS_TTL_MS)?.takeIf { it.isNotEmpty() }
+        }.getOrNull()
+        if (kept != null) return kept
+        val labels = yearLabels.get(academicYear) {
             easyStaffApi.core.getStudyPrograms(academicYear.toString())
                 .associate { program -> program.code to program.years.map { it.code } }
-        }
+        }[programme].orEmpty()
+        runCatching { store.putProgrammeYears(academicYear, programme, labels) }
+        return labels
+    }
 
     /**
      * The programmes whose timetables list a course's lessons: the career's, the course's, its
@@ -234,26 +371,29 @@ class CourseCatalogSource @Inject constructor(
         }.filterTo(LinkedHashSet()) { it.isNotBlank() }
 
     /**
-     * The plan of [career] alone, with no edition: what the Courses step lists while the editions,
-     * which take several Esse3 calls per course, are still being read.
+     * The plan of [career] alone, with no edition: what the Courses step lists while the editions
+     * are still being read. Asking for it also starts the reads the editions will need.
      */
-    suspend fun outline(esse3: Esse3Api, career: Career, today: LocalDate, force: Boolean = false): CourseCatalog =
-        CourseCatalog(
+    suspend fun outline(esse3: Esse3Api, career: Career, today: LocalDate, force: Boolean = false): CourseCatalog {
+        if (catalogs.peek(career.id) == null || force) prefetch(esse3, career, academicYearOf(today), force)
+        return CourseCatalog(
             careerId = career.id,
             currentAcademicYear = academicYearOf(today),
             today = today,
             courses = planCourses(esse3, career, force).map { SelectableCourse(it) },
             outline = true,
         )
+    }
 
     /**
      * The courses of [career] with the editions the Courses step works on: the year each was
-     * offered in and the current one. An edition with something to choose also says which of its
-     * partitions have lessons on EasyStaff, so the step offers only those.
+     * offered in and the current one. Read from Esse3 alone; [withPublishedLessons] then says
+     * which partitions of an edition have lessons.
      */
     suspend fun catalog(esse3: Esse3Api, career: Career, today: LocalDate, force: Boolean = false): CourseCatalog =
         catalogs.get(career.id, force) {
             val currentYear = academicYearOf(today)
+            prefetch(esse3, career, currentYear, force)
             // A plan the outline has just read is not read again.
             val courses = planCourses(esse3, career, force && !plans.loadedWithin(career.id, PLAN_REUSE_MS))
             CourseCatalog(
@@ -295,7 +435,7 @@ class CourseCatalogSource @Inject constructor(
             setOf(course.offerYear, currentYear).filter { it > 0 }.map { course to it }
         }
         val editions = editions(esse3, career, requests, force)
-        val selectable = courses.map { course ->
+        return courses.map { course ->
             val own = setOf(course.offerYear, currentYear).mapNotNull { year ->
                 editions[CourseEditionKey(course.activityCode, year)]?.let { year to it }
             }.toMap()
@@ -305,7 +445,6 @@ class CourseCatalogSource @Inject constructor(
                 ownPartitionCodes = own.mapValues { it.value.ownPartitionCodes },
             )
         }
-        return withPublishedLessons(career, selectable, currentYear)
     }
 
     /**
@@ -317,83 +456,93 @@ class CourseCatalogSource @Inject constructor(
     suspend fun search(esse3: Esse3Api, academicYear: Int, text: String): CourseSearchResult {
         val pattern = CourseSearch.pattern(text) ?: return CourseSearchResult(emptyList())
         return searches.get(academicYear to pattern) {
-            val rows = esse3Call {
+            val rows = esse3Call(esse3) {
                 esse3.logistics.getLogistics(
                     academicYearOfferId = academicYear,
                     activityDescription = pattern,
-                    limit = LOGISTICS_PAGE_SIZE,
+                    limit = ESSE3_PAGE_SIZE,
                     order = "+adDes",
                 )
             }
             CourseSearchResult(
                 courses = CourseSearch.ranked(rows.mapNotNull { it.toLogisticsRow() }.toOfferedCourses(academicYear), text),
-                truncated = rows.size >= LOGISTICS_PAGE_SIZE,
+                truncated = rows.size >= ESSE3_PAGE_SIZE,
             )
         }
     }
 
     /**
-     * Marks, on the edition shown of each course that may be split, which partitions have lessons
-     * on EasyStaff. A timetable that cannot be read leaves the edition unmarked, and the step then
-     * offers every partition.
+     * [catalog] with, on the edition shown of each of [activityCodes] that may be split, which
+     * partitions have lessons on EasyStaff. Other courses are marked too when the timetables they
+     * need are in memory already. A timetable that cannot be read leaves its courses unmarked,
+     * and the step then offers every partition.
+     *
+     * A lesson counts when its subject code names a partition. The subject list has no
+     * `CodiceGenerale`, so a course whose lessons match only by that counts as having none
+     * published, and all its partitions stay on offer.
      */
-    private suspend fun withPublishedLessons(
-        career: Career,
-        courses: List<SelectableCourse>,
-        currentYear: Int,
-    ): List<SelectableCourse> = coroutineScope {
-        val split = courses.mapNotNull { course ->
-            course.shownEdition(currentYear)?.takeIf { it.mayBeSplit() }?.let { course to it }
-        }
-        val cells = split.flatMap { (course, edition) ->
-            programmesOf(career, course.course, edition.partitions).map { edition.academicYear to it }
-        }.distinct().associateWith { (year, programme) ->
-            async {
-                try {
-                    programmeCells(year, programme)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.w(TAG, "Timetable of $programme for $year could not be read", e)
-                    null
-                }
+    suspend fun withPublishedLessons(career: Career, catalog: CourseCatalog, activityCodes: Set<String>): CourseCatalog =
+        coroutineScope {
+            val currentYear = catalog.currentAcademicYear
+            val split = catalog.courses.mapNotNull { course ->
+                course.shownEdition(currentYear)?.takeIf { it.published == null && it.mayBeSplit }?.let { course to it }
             }
-        }.mapValues { it.value.await() }
-        val published = split.associate { (course, edition) ->
-            val timetables = programmesOf(career, course.course, edition.partitions)
-                .map { cells[edition.academicYear to it] }
-            course.activityCode to if (timetables.any { it == null }) null else publishedLessons(
-                activityCode = course.activityCode,
-                partitions = edition.partitions,
-                cells = timetables.asSequence().flatMap { it.orEmpty() }.map { it.subjectCode.orEmpty() to it.generalCode },
+            fun timetablesOf(course: SelectableCourse, edition: CourseEdition) =
+                programmesOf(career, course.course, edition.partitions).map { edition.academicYear to it }
+
+            val read = split.filter { (course, _) -> course.activityCode in activityCodes }
+                .flatMap { (course, edition) -> timetablesOf(course, edition) }
+                .distinct()
+                .associateWith { (year, programme) ->
+                    async {
+                        try {
+                            subjectCodes(year, programme)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Timetable of $programme for $year could not be read", e)
+                            null
+                        }
+                    }
+                }.mapValues { it.value.await() }
+            val published = split.mapNotNull { (course, edition) ->
+                val timetables = timetablesOf(course, edition).map { read[it] ?: subjectLists.peek(it) }
+                if (timetables.any { it == null }) return@mapNotNull null
+                course.activityCode to publishedLessons(
+                    activityCode = course.activityCode,
+                    partitions = edition.partitions,
+                    cells = timetables.asSequence().flatMap { it.orEmpty() }.map { it to null },
+                )
+            }.toMap()
+            catalog.copy(
+                courses = catalog.courses.map { course ->
+                    val shown = course.shownEdition(currentYear)
+                    val marks = published[course.activityCode]
+                    if (shown == null || marks == null) course
+                    else course.copy(editions = course.editions + (shown.academicYear to shown.copy(published = marks)))
+                },
             )
         }
-        courses.map { course ->
-            val shown = course.shownEdition(currentYear)
-            val marks = published[course.activityCode]
-            if (shown == null || marks == null) course
-            else course.copy(editions = course.editions + (shown.academicYear to shown.copy(published = marks)))
-        }
-    }
 
-    /** Whether the partitions could offer a choice, before knowing which of them have lessons. */
-    private fun CourseEdition.mayBeSplit(): Boolean {
-        val codes = partitions.map { it.parsed }.distinctBy { it.code }
-        return codes.count { it is PartitionCode.Stream } >= 2 ||
-            codes.filterIsInstance<PartitionCode.Group>().groupBy { it.kind }.any { it.value.size >= 2 }
-    }
-
-    private suspend fun <T> esse3Call(block: suspend () -> T): T = esse3Calls.withPermit {
+    /**
+     * Runs one Esse3 call in one of the few slots the reads share, once the credential's budget
+     * has a turn left. A 429 still met is waited out and the call tried again.
+     */
+    private suspend fun <T> esse3Call(esse3: Esse3Api, block: suspend () -> T): T = esse3Calls.withPermit {
+        val budget = rateLimits.of(esse3)
         var attempt = 0
         var result: Result<T>? = null
         while (result == null) {
+            // The slot is held while waiting, so a throttled burst slows down as a whole.
+            budget.awaitTurn()
             try {
                 result = Result.success(block())
             } catch (e: ApiException) {
                 if (e.statusCode != HTTP_TOO_MANY_REQUESTS || attempt >= MAX_RETRIES) throw e
-                // The permit is held while waiting, so a throttled burst slows down as a whole.
-                delay((RETRY_DELAY_MS shl attempt).coerceAtMost(MAX_RETRY_DELAY_MS))
+                if (!budget.exhausted()) delay((RETRY_DELAY_MS shl attempt).coerceAtMost(MAX_RETRY_DELAY_MS))
                 attempt++
+            } finally {
+                budget.finished()
             }
         }
         result.getOrThrow()
@@ -402,23 +551,31 @@ class CourseCatalogSource @Inject constructor(
     private companion object {
         const val TAG = "CourseCatalog"
 
-        /** Esse3 answers 429 to bursts; a handful of calls at a time stays under its limit. */
-        const val ESSE3_CONCURRENCY = 4
+        /** Esse3 calls in flight at once, whatever they are for. */
+        const val ESSE3_CONCURRENCY = 5
         const val HTTP_TOO_MANY_REQUESTS = 429
         const val MAX_RETRIES = 6
         const val RETRY_DELAY_MS = 2_000L
         const val MAX_RETRY_DELAY_MS = 20_000L
 
         /** The most Esse3 gives in one page; it refuses a larger limit. */
-        const val LOGISTICS_PAGE_SIZE = 100
+        const val ESSE3_PAGE_SIZE = 100
 
         const val PLAN_TTL_MS = 30L * 60_000L
         const val PLAN_REUSE_MS = 60_000L
         const val CATALOG_TTL_MS = 10L * 60_000L
         const val LOGISTICS_TTL_MS = 6L * 60L * 60_000L
 
-        /** Matches the calendar's lesson TTL: a month refreshed within it reuses the year's answer. */
-        const val GRID_TTL_MS = 10L * 60_000L
+        /**
+         * A year's cells serve every month of the calendar, and weigh megabytes: they are read
+         * again when the student refreshes, otherwise kept for a while.
+         */
+        const val GRID_TTL_MS = 30L * 60_000L
+
+        /** Which subjects a timetable lists changes when a semester is published, not by the hour. */
+        const val SUBJECT_LIST_TTL_MS = 6L * 60L * 60_000L
+        const val YEAR_LABELS_TTL_MS = 24L * 60L * 60_000L
+        const val NO_TIMETABLE_TTL_MS = 6L * 60L * 60_000L
 
         /** Partitions of an edition change rarely once published. */
         const val EDITION_TTL_MS = 24L * 60L * 60_000L

@@ -34,7 +34,7 @@ import javax.inject.Singleton
 
 /**
  * Live course selection over Esse3 (plan, transcript, logistics), EasyStaff (which partitions
- * have lessons) and Moodle (a course's spaces). An account still being signed in is read through
+ * have lessons, read apart so it never holds Esse3 back) and Moodle (a course's spaces). An account still being signed in is read through
  * clients of its own, kept until [releaseStagedSession]; the active account goes through the
  * shared session.
  */
@@ -64,6 +64,13 @@ class CourseSelectionRepositoryImpl @Inject constructor(
 
     override suspend fun getCatalogOutline(session: CourseSession, career: Career, force: Boolean): CourseCatalog =
         catalogSource.outline(esse3(session), career, LocalDate.now(AppClock.clock), force)
+
+    override suspend fun loadSplits(
+        session: CourseSession,
+        career: Career,
+        catalog: CourseCatalog,
+        activityCodes: Set<String>,
+    ): CourseCatalog = catalogSource.withPublishedLessons(career, catalog, activityCodes)
 
     override suspend fun searchCourses(session: CourseSession, academicYear: Int, query: String): CourseSearchResult =
         catalogSource.search(esse3(session), academicYear, query)

@@ -175,4 +175,30 @@ class CourseSelectionStoreTest {
         assertThat(store.selection(otherAccount, otherCareer)).isEqualTo(selection)
         assertThat(store.editions(otherCareer)).hasSize(1)
     }
+
+    @Test
+    fun `the year labels of a programme are kept per academic year, for as long as asked`() = testScope.runTest {
+        assertThat(store.programmeYears(2026, "E3101Q", maxAgeMs = DAY_MS)).isNull()
+
+        store.putProgrammeYears(2026, "E3101Q", listOf("GGG|1", "GGG|2"))
+        store.putProgrammeYears(2023, "E3101Q", emptyList())
+
+        assertThat(store.programmeYears(2026, "E3101Q", maxAgeMs = DAY_MS)).containsExactly("GGG|1", "GGG|2").inOrder()
+        // No label is an answer too: EasyStaff has no timetable of the programme for that year.
+        assertThat(store.programmeYears(2023, "E3101Q", maxAgeMs = DAY_MS)).isEmpty()
+        assertThat(store.programmeYears(2026, "F1801Q", maxAgeMs = DAY_MS)).isNull()
+        assertThat(store.programmeYears(2026, "E3101Q", maxAgeMs = -1L)).isNull()
+    }
+
+    @Test
+    fun `saving the year labels again replaces them`() = testScope.runTest {
+        store.putProgrammeYears(2026, "E3101Q", listOf("GGG|1"))
+        store.putProgrammeYears(2026, "E3101Q", listOf("GGG|1", "GGG|2", "GGG|3"))
+
+        assertThat(store.programmeYears(2026, "E3101Q", maxAgeMs = DAY_MS)).hasSize(3)
+    }
+
+    private companion object {
+        const val DAY_MS = 24L * 60L * 60_000L
+    }
 }

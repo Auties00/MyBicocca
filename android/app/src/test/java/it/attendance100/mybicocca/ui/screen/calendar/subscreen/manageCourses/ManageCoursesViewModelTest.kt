@@ -15,6 +15,7 @@ import it.attendance100.mybicocca.domain.model.courseselection.CourseSession
 import it.attendance100.mybicocca.domain.model.courseselection.CourseStatus
 import it.attendance100.mybicocca.domain.model.courseselection.OfferedCourse
 import it.attendance100.mybicocca.domain.model.courseselection.PlanCourse
+import it.attendance100.mybicocca.domain.model.courseselection.PublishedLessons
 import it.attendance100.mybicocca.domain.model.courseselection.SelectableCourse
 import it.attendance100.mybicocca.domain.model.courseselection.SelectedCourse
 import it.attendance100.mybicocca.domain.model.courseselection.SplitChoice
@@ -42,9 +43,23 @@ class ManageCoursesViewModelTest {
     private val career = account.academic.careers.single()
     private val today = LocalDate.of(2026, 12, 3)
 
-    private fun course(code: String, status: CourseStatus, vararg partitions: String) = SelectableCourse(
+    private fun course(code: String, status: CourseStatus, vararg partitions: String, published: PublishedLessons? = null) = SelectableCourse(
         course = PlanCourse(code, code, 1, 2026, "E3201Q", status),
-        editions = mapOf(2026 to CourseEdition(2026, partitions.map { CoursePartition(code = it, start = today.minusMonths(2)) })),
+        editions = mapOf(
+            2026 to CourseEdition(
+                academicYear = 2026,
+                partitions = partitions.mapIndexed { index, it -> CoursePartition(code = it, areaId = 100L + index, start = today.minusMonths(2)) },
+                published = published,
+            ),
+        ),
+    )
+
+    /** [catalog] once the timetable of [code] said only its first partition has lessons. */
+    private fun marked(code: String): CourseCatalog = catalog.copy(
+        courses = catalog.courses.map { listed ->
+            if (listed.activityCode != code) listed
+            else course(code, listed.course.status, *listed.editions.getValue(2026).partitions.map { it.code }.toTypedArray(), published = PublishedLessons(true, setOf(100L)))
+        },
     )
 
     private val catalog = CourseCatalog(
@@ -55,6 +70,7 @@ class ManageCoursesViewModelTest {
             course("PASSED", CourseStatus.Passed, "N0"),
             course("CURRENT", CourseStatus.Planned, "N0"),
             course("SPLIT", CourseStatus.Planned, "T1", "T2"),
+            course("OLD", CourseStatus.Passed, "T1", "T2"),
         ),
     )
 
@@ -67,6 +83,7 @@ class ManageCoursesViewModelTest {
         every { observeActiveAccount() } returns flowOf(account)
         coEvery { getCourseCatalog(CourseSession.Active, career, any()) } returns catalog
         coEvery { getCourseCatalog.outline(CourseSession.Active, career, any()) } returns catalog.copy(outline = true)
+        coEvery { getCourseCatalog.splits(CourseSession.Active, career, any(), any()) } answers { thirdArg() }
         every { observeCourseSelection(account.id, career.id) } returns flowOf(saved)
         return ManageCoursesViewModel(observeActiveAccount, getCourseCatalog, observeCourseSelection, saveCourseSelection)
     }
@@ -147,6 +164,66 @@ class ManageCoursesViewModelTest {
         editions.complete(catalog)
         assertThat(vm.uiState.value.ready).isTrue()
         assertThat(vm.uiState.value.loading).isFalse()
+    }
+
+    @Test
+    fun `which splits have lessons comes after the list, which is usable meanwhile`() = runTest {
+        val vm = viewModel(saved = null)
+        val timetable = CompletableDeferred<CourseCatalog>()
+        coEvery { getCourseCatalog.splits(CourseSession.Active, career, catalog, setOf("SPLIT")) } coAnswers { timetable.await() }
+
+        vm.open()
+
+        // The course still to pass is waited for; the passed one is left for when it is checked.
+        assertThat(vm.uiState.value.ready).isTrue()
+        assertThat(vm.uiState.value.loading).isFalse()
+        assertThat(vm.uiState.value.catalog?.pendingSplits).containsExactly("SPLIT")
+        vm.toggleCourse("CURRENT")
+
+        timetable.complete(marked("SPLIT"))
+
+        val state = vm.uiState.value
+        assertThat(state.catalog?.pendingSplits).isEmpty()
+        assertThat(state.catalog?.find("SPLIT")?.editions?.get(2026)?.published).isEqualTo(PublishedLessons(true, setOf(100L)))
+        assertThat(state.draft.checked).containsExactly("SPLIT")
+    }
+
+    @Test
+    fun `reading the splits does not make an untouched list look edited`() = runTest {
+        val vm = viewModel(CourseSelection(listOf(SelectedCourse("SPLIT", SplitChoice(stream = "T2")))))
+        coEvery { getCourseCatalog.splits(CourseSession.Active, career, catalog, setOf("SPLIT")) } returns marked("SPLIT")
+
+        vm.open()
+
+        // T2 has no lessons, so the saved stream is no longer on offer: nothing to save for that.
+        assertThat(vm.uiState.value.dirty).isFalse()
+        assertThat(vm.uiState.value.edited).isFalse()
+    }
+
+    @Test
+    fun `timetables that cannot be read leave every split on offer`() = runTest {
+        val vm = viewModel(saved = null)
+        coEvery { getCourseCatalog.splits(CourseSession.Active, career, any(), any()) } throws IOException("offline")
+
+        vm.open()
+
+        assertThat(vm.uiState.value.catalog).isEqualTo(catalog)
+        assertThat(vm.uiState.value.error).isNull()
+    }
+
+    @Test
+    fun `a passed course has its splits read when it is checked or its picker opens`() = runTest {
+        val vm = viewModel(CourseSelection(listOf(SelectedCourse("CURRENT"))))
+        coEvery { getCourseCatalog.splits(CourseSession.Active, career, any(), setOf("OLD")) } returns marked("OLD")
+        vm.open()
+        coVerify(exactly = 0) { getCourseCatalog.splits(any(), any(), any(), setOf("OLD")) }
+
+        vm.toggleCourse("OLD")
+
+        assertThat(vm.uiState.value.catalog?.find("OLD")?.editions?.get(2026)?.published).isNotNull()
+        // Read once: opening its picker afterwards asks nothing.
+        vm.loadSplits("OLD")
+        coVerify(exactly = 1) { getCourseCatalog.splits(any(), any(), any(), setOf("OLD")) }
     }
 
     @Test

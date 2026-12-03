@@ -17,8 +17,8 @@ internal class TimedCache<K : Any, V : Any>(
     private val entries = ConcurrentHashMap<K, Entry<V>>()
     private val locks = ConcurrentHashMap<K, Mutex>()
 
-    /** The value of [key] while it is fresh. */
-    private fun peek(key: K): V? = entries[key]?.takeIf { now() - it.atMs <= ttlMs }?.value
+    /** The value of [key] while it is fresh, without loading it. */
+    fun peek(key: K): V? = entries[key]?.takeIf { now() - it.atMs <= ttlMs }?.value
 
     /** Whether [key] was loaded within the last [ms]. */
     fun loadedWithin(key: K, ms: Long): Boolean = entries[key]?.let { now() - it.atMs <= ms } == true

@@ -71,6 +71,14 @@ class DemoCourseSelectionRepository @Inject constructor() : CourseSelectionRepos
     override suspend fun getCatalogOutline(session: CourseSession, career: Career, force: Boolean): CourseCatalog =
         catalog.copy(careerId = career.id, courses = catalog.courses.map { SelectableCourse(it.course) }, outline = true)
 
+    /** The fixture has no timetable to read: every partition stays on offer. */
+    override suspend fun loadSplits(
+        session: CourseSession,
+        career: Career,
+        catalog: CourseCatalog,
+        activityCodes: Set<String>,
+    ): CourseCatalog = catalog
+
     override suspend fun searchCourses(session: CourseSession, academicYear: Int, query: String): CourseSearchResult {
         val words = CourseSearch.words(query)
         if (CourseSearch.pattern(query) == null) return CourseSearchResult(emptyList())

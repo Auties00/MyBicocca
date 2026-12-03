@@ -70,8 +70,9 @@ data class ManageCoursesUiState(
  * Backs the calendar's "Gestisci corsi" sheet: the Courses screen of onboarding, reopened for the
  * active account's career. It loads nothing until the sheet opens. Then it lists the career's
  * courses as soon as the plan is read and, once their editions are, checks the saved selection, or
- * the default one for an account that never saved. Courses of other programmes can be searched
- * and added. Saving stores the edited selection, which the calendar picks up at once.
+ * the default one for an account that never saved. Which splits have lessons comes last, from the
+ * timetables, without holding the list back. Courses of other programmes can be searched and
+ * added. Saving stores the edited selection, which the calendar picks up at once.
  */
 @HiltViewModel
 class ManageCoursesViewModel @Inject constructor(
@@ -86,6 +87,10 @@ class ManageCoursesViewModel @Inject constructor(
 
     private var loadJob: Job? = null
     private var career: Career? = null
+
+    /** The draft the list opened with or last saved, and whether a selection was ever saved. */
+    private var baseline: CourseSelectionDraft? = null
+    private var everSaved = false
 
     /** Called as the sheet shows: starts over from what is saved for the active career. */
     fun open() = load(force = false)
@@ -102,6 +107,7 @@ class ManageCoursesViewModel @Inject constructor(
                 return@launch
             }
             this@ManageCoursesViewModel.career = career
+            baseline = null
             _uiState.value = ManageCoursesUiState(
                 accountId = account.id,
                 careerId = career.id,
@@ -123,17 +129,23 @@ class ManageCoursesViewModel @Inject constructor(
                 }
                 val catalog = getCourseCatalog(CourseSession.Active, career, force)
                 val draft = saved?.let(CourseSelectionDraft::of) ?: CourseSelectionDraft.defaultOf(catalog)
+                baseline = draft
+                everSaved = saved != null
                 // Compared in the form the draft saves, so an untouched list is not dirty.
                 val opened = draft.toSelection(catalog)
+                // The timetables say which splits have lessons. They are slower than Esse3, so
+                // the list is usable while they load.
+                val splits = catalog.splitsToLoad(draft.checked)
                 _uiState.update {
                     it.copy(
                         loading = false,
-                        catalog = catalog,
+                        catalog = catalog.awaitingSplits(splits),
                         draft = draft,
-                        saved = opened.takeIf { saved != null },
+                        saved = opened.takeIf { everSaved },
                         opened = opened,
                     )
                 }
+                if (splits.isNotEmpty()) readSplits(career, catalog, splits)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -143,6 +155,49 @@ class ManageCoursesViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    /**
+     * Reads which splits of [activityCodes] have lessons and lists the courses with them. The
+     * selections the draft is compared with are worked out again on the new list, so reading the
+     * splits never makes an untouched list look edited. Failing leaves every split on offer.
+     */
+    private suspend fun readSplits(career: Career, catalog: CourseCatalog, activityCodes: Set<String>) {
+        val loaded = try {
+            getCourseCatalog.splits(CourseSession.Active, career, catalog, activityCodes)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        }
+        _uiState.update { latest ->
+            val listed = latest.catalog
+            if (latest.careerId != career.id || listed == null || listed.outline) return@update latest
+            val marked = listed.withSplits(loaded, activityCodes)
+            var draft = latest.draft
+            // An account that never saved starts from the default, which follows the splits on offer.
+            if (!everSaved && draft == baseline) {
+                draft = CourseSelectionDraft.defaultOf(marked)
+                baseline = draft
+            }
+            val opened = baseline?.toSelection(marked) ?: latest.opened
+            latest.copy(catalog = marked, draft = draft, opened = opened, saved = opened.takeIf { everSaved })
+        }
+    }
+
+    /**
+     * Reads the splits of a course whose timetable was left for later: a passed one the student
+     * checks, or whose split picker they open.
+     */
+    fun loadSplits(activityCode: String) {
+        val career = career ?: return
+        val catalog = _uiState.value.catalog?.takeIf { it.needsSplits(activityCode) } ?: return
+        val asked = setOf(activityCode)
+        _uiState.update { latest ->
+            val listed = latest.catalog
+            if (latest.careerId != career.id || listed == null) latest else latest.copy(catalog = listed.awaitingSplits(asked))
+        }
+        viewModelScope.launch { readSplits(career, catalog, asked) }
     }
 
     /** The courses other programmes offer in [academicYear] by name, without the ones listed already. */
@@ -165,10 +220,12 @@ class ManageCoursesViewModel @Inject constructor(
                 saveError = null,
             )
         }
+        loadSplits(added.activityCode)
     }
 
     fun toggleCourse(activityCode: String) {
         _uiState.update { it.copy(draft = it.draft.toggle(activityCode), saveError = null) }
+        if (_uiState.value.draft.isChecked(activityCode)) loadSplits(activityCode)
     }
 
     fun setSplit(activityCode: String, split: SplitChoice) {
@@ -186,6 +243,8 @@ class ManageCoursesViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 saveCourseSelection(accountId, careerId, selection)
+                baseline = state.draft
+                everSaved = true
                 _uiState.update { it.copy(saving = false, saved = selection, opened = selection) }
                 onSaved()
             } catch (e: CancellationException) {

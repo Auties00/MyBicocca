@@ -120,6 +120,14 @@ data class CourseEdition(
             }
             return offered.distinctBy { it.code }
         }
+
+    /** Whether the partitions could offer a choice, before knowing which of them have lessons. */
+    val mayBeSplit: Boolean
+        get() {
+            val codes = partitions.map { it.parsed }.distinctBy { it.code }
+            return codes.count { it is PartitionCode.Stream } >= 2 ||
+                codes.filterIsInstance<PartitionCode.Group>().groupBy { it.kind }.any { it.value.size >= 2 }
+        }
 }
 
 /**
@@ -250,6 +258,8 @@ data class SelectableCourse(
  * @property currentAcademicYear The academic year [today] falls in.
  * @property outline Whether only the plan was read so far: the courses are listed with no
  *   edition yet, so nothing can be checked or chosen on them.
+ * @property pendingSplits The courses whose timetable is being read to tell which of their
+ *   partitions have lessons: their splits are not final yet.
  */
 data class CourseCatalog(
     val careerId: CareerId,
@@ -257,8 +267,47 @@ data class CourseCatalog(
     val today: LocalDate,
     val courses: List<SelectableCourse>,
     val outline: Boolean = false,
+    val pendingSplits: Set<String> = emptySet(),
 ) {
     fun find(activityCode: String): SelectableCourse? = courses.firstOrNull { it.activityCode == activityCode }
+
+    /**
+     * Whether the timetable of [activityCode] is still to read: its edition shown may be split
+     * and nothing says yet which of its partitions have lessons.
+     */
+    fun needsSplits(activityCode: String): Boolean {
+        if (outline || activityCode in pendingSplits) return false
+        val edition = find(activityCode)?.shownEdition(currentAcademicYear) ?: return false
+        return edition.published == null && edition.mayBeSplit
+    }
+
+    /**
+     * The courses whose timetables are read as the list opens: the ones still to pass and the
+     * [checked] ones. A passed course is rarely checked, so its timetable waits until it is.
+     */
+    fun splitsToLoad(checked: Set<String>): Set<String> =
+        courses.filter { it.course.status != CourseStatus.Passed || it.activityCode in checked }
+            .map { it.activityCode }
+            .filterTo(LinkedHashSet(), ::needsSplits)
+
+    /** This catalog with [activityCodes] marked as having their timetable read. */
+    fun awaitingSplits(activityCodes: Set<String>): CourseCatalog =
+        if (activityCodes.isEmpty()) this else copy(pendingSplits = pendingSplits + activityCodes)
+
+    /**
+     * This catalog once the timetables of [asked] were read: every course [loaded] knows the
+     * lessons of takes its editions from there, and [asked] are no longer pending. [loaded] is
+     * null when the timetables could not be read, which leaves every partition on offer.
+     */
+    fun withSplits(loaded: CourseCatalog?, asked: Set<String>): CourseCatalog {
+        val marked = loaded?.courses.orEmpty()
+            .filter { it.shownEdition(loaded!!.currentAcademicYear)?.published != null }
+            .associateBy { it.activityCode }
+        return copy(
+            courses = courses.map { course -> marked[course.activityCode]?.let { course.copy(editions = it.editions) } ?: course },
+            pendingSplits = pendingSplits - asked,
+        )
+    }
 
     /**
      * The year of course whose group stands for [academicYear], going by the plan's own courses;
