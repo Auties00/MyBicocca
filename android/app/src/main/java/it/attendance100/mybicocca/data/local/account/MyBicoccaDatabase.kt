@@ -55,6 +55,8 @@ import it.attendance100.mybicocca.data.local.exam.ExamCallEntity
 import it.attendance100.mybicocca.data.local.exam.ExamResultEntity
 import it.attendance100.mybicocca.data.local.library.LibraryReservationDao
 import it.attendance100.mybicocca.data.local.library.LibraryReservationEntity
+import it.attendance100.mybicocca.data.local.notification.NotificationHistoryDao
+import it.attendance100.mybicocca.data.local.notification.NotificationHistoryEntity
 import it.attendance100.mybicocca.data.local.map.MapBuildingDao
 import it.attendance100.mybicocca.data.local.map.MapBuildingEntity
 import it.attendance100.mybicocca.data.local.map.MapRoomDao
@@ -151,14 +153,16 @@ import it.attendance100.mybicocca.data.local.transcript.TranscriptSyncStateEntit
         AcademicTitleEntity::class,
         TitleAttributeEntity::class,
         BadgeImageEntity::class,
+        NotificationHistoryEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5, spec = DeleteCertificateCacheTable::class),
+        AutoMigration(from = 5, to = 6),
     ],
 )
 abstract class MyBicoccaDatabase : RoomDatabase() {
@@ -192,6 +196,7 @@ abstract class MyBicoccaDatabase : RoomDatabase() {
     abstract fun enrollmentCacheDao(): EnrollmentCacheDao
     abstract fun questionnaireCacheDao(): QuestionnaireCacheDao
     abstract fun documentCacheDao(): DocumentCacheDao
+    abstract fun notificationHistoryDao(): NotificationHistoryDao
 }
 
 @DeleteTable(tableName = "cached_certificate")

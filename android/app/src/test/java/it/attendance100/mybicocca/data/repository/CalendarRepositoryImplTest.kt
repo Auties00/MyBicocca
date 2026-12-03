@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.data.repository
 
+import android.content.Context
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
@@ -13,6 +14,9 @@ import it.attendance100.mybicocca.data.local.calendar.CalendarDao
 import it.attendance100.mybicocca.data.local.calendar.CalendarEventDiscriminator
 import it.attendance100.mybicocca.data.local.calendar.CalendarEventEntity
 import it.attendance100.mybicocca.data.local.calendar.CalendarSyncStateDao
+import it.attendance100.mybicocca.data.local.settings.NotificationSettingsStore
+import it.attendance100.mybicocca.data.notification.AppNotifier
+import it.attendance100.mybicocca.data.notification.LectureReminderScheduler
 import it.attendance100.mybicocca.data.local.elearning.deadline.DeadlineDao
 import it.attendance100.mybicocca.data.local.elearning.deadline.DeadlineEntity
 import it.attendance100.mybicocca.data.remote.easystaff.api.EasyStaffApi
@@ -102,6 +106,10 @@ class CalendarRepositoryImplTest {
     private val sessionManager = mockk<SessionManager>(relaxed = true)
     private val easyStaffApi = mockk<EasyStaffApi>(relaxed = true)
     private val dao = mockk<CalendarDao>(relaxed = true)
+    private val context = mockk<Context>(relaxed = true)
+    private val notifier = mockk<AppNotifier>(relaxed = true)
+    private val notificationSettings = mockk<NotificationSettingsStore>(relaxed = true)
+    private val lectureReminderScheduler = mockk<LectureReminderScheduler>(relaxed = true)
     private val syncStateDao = mockk<CalendarSyncStateDao>(relaxed = true)
     private val deadlineDao = mockk<DeadlineDao>(relaxed = true)
     private val studyPlanRepository = mockk<StudyPlanRepository>(relaxed = true)
@@ -121,6 +129,8 @@ class CalendarRepositoryImplTest {
      */
     private fun newRepository(scope: CoroutineScope): CalendarRepositoryImpl {
         every { sessionManager.activeAccount } returns MutableStateFlow(account)
+        every { notificationSettings.reminderDays(any()) } returns flowOf(setOf(7, 1, 0))
+        coEvery { notificationSettings.claimReminder(any()) } returns true
         coEvery { syncStateDao.getState(any(), any(), any()) } returns null
         every { dao.observeInRange(any(), any(), any()) } returns flowOf(emptyList())
         every { deadlineDao.observeForAccount(any()) } returns flowOf(emptyList())
@@ -131,9 +141,13 @@ class CalendarRepositoryImplTest {
         every { transcriptRepository.observeRows(any()) } returns flowOf(Loadable.Loaded(emptyList()))
         coEvery { examRepository.getBookings(any()) } returns emptyList()
         return CalendarRepositoryImpl(
+            context = context,
             sessionManager = sessionManager,
             easyStaffApi = easyStaffApi,
             dao = dao,
+            notifier = notifier,
+            notificationSettings = notificationSettings,
+            lectureReminderScheduler = lectureReminderScheduler,
             syncStateDao = syncStateDao,
             deadlineDao = deadlineDao,
             studyPlanRepository = studyPlanRepository,

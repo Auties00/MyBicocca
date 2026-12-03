@@ -23,6 +23,9 @@ interface CalendarDao {
     )
     fun observeInRange(careerId: Long, startIso: String, endIso: String): Flow<List<CalendarEventEntity>>
 
+    @Query("SELECT * FROM calendar_events WHERE career_id = :careerId AND source = :source AND date BETWEEN :startIso AND :endIso")
+    suspend fun getSourceInRange(careerId: Long, source: String, startIso: String, endIso: String): List<CalendarEventEntity>
+
     @Upsert
     suspend fun upsertAll(rows: List<CalendarEventEntity>)
 

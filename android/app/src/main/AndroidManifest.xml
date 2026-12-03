@@ -8,6 +8,7 @@
   <uses-permission android:name="android.permission.VIBRATE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
   <!-- Live Updates (Android 16+): without it the download notification is never promoted
        to the status-bar chip, silently — it just stays an ordinary progress notification. -->
   <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
@@ -58,6 +59,9 @@
       android:supportsRtl="true"
       android:theme="@style/Theme.MyBicocca.AnimatedSplash"
       tools:targetApi="33">
+    <receiver
+        android:name=".data.notification.LectureReminderReceiver"
+        android:exported="false" />
     <!-- Ties the app to mybicocca.it, so password managers file its sign-ins under the site's
          name and icon rather than the package id. The site lists this app in
          /.well-known/assetlinks.json. -->
@@ -153,6 +157,9 @@
         <action android:name="it.attendance100.mybicocca.action.CANCEL_DOWNLOAD" />
       </intent-filter>
     </receiver>
+        <receiver
+            android:name=".data.notification.DeadlineReminderReceiver"
+            android:exported="false" />
 
     <provider
         android:name="androidx.core.content.FileProvider"

@@ -12,6 +12,7 @@ import it.attendance100.mybicocca.core.os.systemAppLanguage
 import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.data.notification.AppForegroundState
 import it.attendance100.mybicocca.data.notification.NotificationChannelRegistrar
+import it.attendance100.mybicocca.data.notification.UniversityNotificationRefreshScheduler
 import it.attendance100.mybicocca.data.observability.CrashReportingController
 import it.attendance100.mybicocca.data.observability.UnknownValueReporting
 import java.time.Clock
@@ -31,6 +32,9 @@ class MyBicoccaApplication : Application(), Configuration.Provider {
 
     @Inject
     lateinit var notificationChannelRegistrar: NotificationChannelRegistrar
+
+    @Inject
+    lateinit var universityNotificationRefreshScheduler: UniversityNotificationRefreshScheduler
 
     @Inject
     lateinit var appForegroundState: AppForegroundState
@@ -60,6 +64,7 @@ class MyBicoccaApplication : Application(), Configuration.Provider {
         // Channels must exist before anything posts to them, and creating one the user has
         // already customized leaves their settings alone, so the earliest point is the right one.
         notificationChannelRegistrar.register()
+        universityNotificationRefreshScheduler.start()
 
         // Started here rather than from the activity: the run that most needs to know the app is
         // *not* on screen is the one that never creates an activity at all.

@@ -2164,6 +2164,9 @@
 
     <!-- Notifications: channels as they appear in Android's system settings -->
     <string name="notification_group_mensa">Canteen</string>
+    <string name="notification_group_academic">Academic</string>
+    <string name="notification_group_calendar">Calendar</string>
+    <string name="notification_group_payments">Payments</string>
     <string name="notification_channel_mensa_favourites_name">Favourite dishes on the menu</string>
     <string name="notification_channel_mensa_favourites_desc">Lets you know when one of your favourite dishes is on today\'s or the next days\' menu.</string>
     <string name="mensa_favourites_notification_more">%1$s and %2$d more</string>
@@ -2176,6 +2179,123 @@
     <string name="notification_group_media">Media</string>
     <string name="notification_channel_media_playback_name">Video playback</string>
     <string name="notification_channel_media_playback_desc">Playback controls for lecture videos. [Silent]</string>
+    <string name="notification_channel_exam_results_name">Exam results</string>
+    <string name="notification_channel_exam_results_desc">Alerts when a new exam result is published.</string>
+    <string name="notification_channel_exam_registration_name">Exam registration</string>
+    <string name="notification_channel_exam_registration_desc">Alerts when registration opens or is about to close.</string>
+    <string name="notification_channel_lecture_reminders_name">Lecture reminders</string>
+    <string name="notification_channel_lecture_reminders_desc">Reminders before lessons in your calendar.</string>
+    <string name="notification_channel_timetable_changes_name">Timetable changes</string>
+    <string name="notification_channel_timetable_changes_desc">Alerts when a lesson changes or is cancelled.</string>
+    <string name="notification_channel_exam_calendar_name">Exam calendar reminders</string>
+    <string name="notification_channel_exam_calendar_desc">Reminders before booked exams in the calendar.</string>
+    <string name="notification_channel_payment_deadlines_name">Payment deadlines</string>
+    <string name="notification_channel_payment_deadlines_desc">Reminders for university fees that are due soon.</string>
+    <string name="notification_exam_unknown_course">an exam</string>
+    <string name="notification_exam_result_title">New exam result</string>
+    <string name="notification_exam_result_text">A result is available for %1$s.</string>
+    <string name="notification_exam_registration_title">Exam registration opened</string>
+    <string name="notification_exam_registration_text">You can now book %1$s.</string>
+    <string name="notification_payment_title">New payment due</string>
+    <string name="notification_payment_text">A new unpaid item is available: %1$s.</string>
+    <string name="notification_payment_deadline_title">Payment due today</string>
+    <string name="notification_payment_deadline_text">%1$s is due today (%2$s).</string>
+    <string name="notification_payment_deadline_today_title">Payment due today</string>
+    <string name="notification_payment_deadline_soon_title">Payment due soon</string>
+    <string name="notification_payment_deadline_today_text">%1$s is due today (%2$s).</string>
+    <string name="notification_payment_deadline_soon_text">%1$s is due in %2$d days (%3$s).</string>
+    <string name="notification_exam_registration_due_today_title">Exam registration closes today</string>
+    <string name="notification_exam_registration_due_soon_title">Exam registration is closing soon</string>
+    <string name="notification_exam_registration_due_today_text">%1$s: registration closes today (%3$s).</string>
+    <string name="notification_exam_registration_due_soon_text">%1$s: registration closes in %2$d days (%3$s).</string>
+    <string name="notification_exam_result_due_today_title">Exam result decision due today</string>
+    <string name="notification_exam_result_due_soon_title">Exam result decision is due soon</string>
+    <string name="notification_exam_result_due_today_text">%1$s: accept or reject the result by today (%3$s).</string>
+    <string name="notification_exam_result_due_soon_text">%1$s: accept or reject the result within %2$d days (%3$s).</string>
+    <string name="notification_exam_calendar_reminder_title">Upcoming exam</string>
+    <string name="notification_exam_calendar_due_today_text">%1$s takes place today.</string>
+    <string name="notification_exam_calendar_due_soon_text">%1$s takes place in %2$d days.</string>
+    <string name="notification_refresh_title">Check for new alerts</string>
+    <string name="notification_refresh_subtitle">The app checks for new university data when it can connect. Android may defer background checks.</string>
+    <string name="notification_refresh_interval">Frequency</string>
+    <plurals name="notification_refresh_hours">
+        <item quantity="one">Every hour</item>
+        <item quantity="other">Every %d hours</item>
+    </plurals>
+    <string name="notification_exam_ignored_courses">Ignore exam alerts by course</string>
+    <string name="notification_exam_ignored_courses_hint">Selected courses will not send alerts for results, registrations, or booked exams in the calendar.</string>
+    <string name="notification_exam_courses_empty">Courses appear after the first exam-call check.</string>
+    <string name="notification_lecture_settings">Lecture reminders</string>
+    <string name="notification_lecture_settings_hint">Send an alert exactly 30 minutes before confirmed lessons in the calendar.</string>
+    <string name="notification_lecture_enable">Reminders enabled</string>
+    <string name="notification_lecture_request_exact">Allow precise reminders</string>
+    <string name="notification_lecture_access_granted">Exact-alarm access is allowed.</string>
+    <string name="notification_lecture_access_ready">Turn on reminders to start receiving alerts.</string>
+    <string name="notification_lecture_access_required">To receive lecture alerts on time, allow Alarms &amp; reminders access.</string>
+    <string name="notification_lecture_title">Lecture in 30 minutes</string>
+    <string name="notification_lecture_text">%1$s is about to start.</string>
+    <string name="notification_timetable_title">Timetable updated</string>
+    <string name="notification_timetable_changed">The lesson for %1$s has changed.</string>
+    <string name="notification_timetable_cancelled">The lesson for %1$s was removed from the timetable.</string>
+    <string name="notification_reminders_heading">Reminders before deadlines</string>
+    <string name="notification_reminders_hint">Choose reminder days for each alert type. Each reminder is sent once per deadline.</string>
+    <string name="notification_reminder_due_day">On the due date</string>
+    <string name="notification_reminder_deadline_text">%1$s is due on %2$s. Reminder: %3$s before.</string>
+    <string name="notification_reminder_due_text">%1$s is due on %2$s.</string>
+    <plurals name="notification_reminder_days_before">
+        <item quantity="one">One day before</item>
+        <item quantity="other">%d days before</item>
+    </plurals>
+    <plurals name="notification_reminder_minutes_before">
+        <item quantity="one">One minute before</item>
+        <item quantity="other">%d minutes before</item>
+    </plurals>
+    <plurals name="notification_reminder_hours_before">
+        <item quantity="one">One hour before</item>
+        <item quantity="other">%d hours before</item>
+    </plurals>
+    <plurals name="notification_reminder_weeks_before">
+        <item quantity="one">One week before</item>
+        <item quantity="other">%d weeks before</item>
+    </plurals>
+    <string name="notification_reminder_add_custom">Add reminder</string>
+    <string name="notification_reminder_add_title">Add custom reminder</string>
+    <string name="notification_reminder_remove_custom">Remove custom reminder</string>
+    <string name="notification_reminder_amount">Amount</string>
+    <string name="notification_reminder_maximum">Maximum: 4 weeks before</string>
+    <string name="notification_reminder_duplicate">This reminder is already listed.</string>
+    <string name="notification_reminder_unit_minutes">min</string>
+    <string name="notification_reminder_unit_hours">h</string>
+    <string name="notification_reminder_unit_days">d</string>
+    <string name="notification_reminder_unit_weeks">wk</string>
+
+    <!-- Notifications: settings and history -->
+    <string name="notifications_settings_title">Notifications</string>
+    <string name="notifications_settings_subtitle">Categories, Android settings and history</string>
+    <string name="notifications_categories_title">In-app categories</string>
+    <string name="notifications_categories_subtitle">Choose which categories can send notifications. Android can still silence them.</string>
+    <string name="notification_tab_types">Types</string>
+    <string name="notification_tab_reminders">Reminders</string>
+    <string name="notification_tab_more">More</string>
+    <string name="notification_more_title">Exceptions and device settings</string>
+    <string name="notification_more_subtitle">Manage excluded courses, notification history, and device settings.</string>
+    <string name="notification_open_system_settings">Android notification settings</string>
+    <string name="notification_system_settings_hint">You can also manage media controls and notification permissions there.</string>
+    <string name="notification_history_title">Notification history</string>
+    <string name="notification_history_subtitle">Notifications sent by the app</string>
+    <plurals name="notification_history_count">
+        <item quantity="one">%1$d notification</item>
+        <item quantity="other">%1$d notifications</item>
+    </plurals>
+    <plurals name="notification_history_count_subtitle">
+        <item quantity="one">%1$d notification sent by the app</item>
+        <item quantity="other">%1$d notifications sent by the app</item>
+    </plurals>
+    <string name="notification_history_empty_title">No notifications yet</string>
+    <string name="notification_history_empty_body">Notifications sent by the app will appear here.</string>
+    <string name="notification_history_clear_title">Clear notification history?</string>
+    <string name="notification_history_clear_message">This removes all notifications saved in this history.</string>
+    <string name="notification_history_clear_action">Clear history</string>
 
     <!-- Notifications: permission request -->
     <string name="notification_permission_title">Turn on notifications</string>

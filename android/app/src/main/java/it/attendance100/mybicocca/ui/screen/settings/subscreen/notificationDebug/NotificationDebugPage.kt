@@ -83,6 +83,7 @@ fun NotificationDebugPage(
             FilledTonalButton(onClick = { viewModel.progress(100) }) { Text("Progress 100%") }
             FilledTonalButton(onClick = viewModel::indeterminateProgress) { Text("Indeterminate") }
             FilledTonalButton(onClick = viewModel::grouped) { Text("Grouped pair") }
+            FilledTonalButton(onClick = viewModel::universityExamples) { Text("University alerts") }
             OutlinedButton(onClick = viewModel::cancelProgress) { Text("Cancel progress") }
             OutlinedButton(onClick = viewModel::cancelAll) { Text("Cancel all") }
         }

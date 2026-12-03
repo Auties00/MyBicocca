@@ -1,18 +1,29 @@
 package it.attendance100.mybicocca.data.repository
 
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.valueOrNull
+import it.attendance100.mybicocca.core.notification.NotificationChannelId
+import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.core.time.StalePolicy
 import it.attendance100.mybicocca.data.auth.SessionManager
 import it.attendance100.mybicocca.data.local.calendar.CalendarDao
 import it.attendance100.mybicocca.data.local.calendar.CalendarSyncStateDao
 import it.attendance100.mybicocca.data.local.calendar.CalendarSyncStateEntity
 import it.attendance100.mybicocca.data.local.elearning.deadline.DeadlineDao
+import it.attendance100.mybicocca.data.local.settings.NotificationSettingsStore
 import it.attendance100.mybicocca.data.mapper.calendar.normalizeSubjectName
 import it.attendance100.mybicocca.data.mapper.calendar.toCalendarEvent
 import it.attendance100.mybicocca.data.mapper.calendar.toDomain
 import it.attendance100.mybicocca.data.mapper.calendar.toLesson
 import it.attendance100.mybicocca.data.mapper.calendar.toEntity
+import it.attendance100.mybicocca.data.notification.AcademicPaymentNotifications
+import it.attendance100.mybicocca.data.notification.AppNotifier
+import it.attendance100.mybicocca.data.notification.DeadlineReminderScheduler
+import it.attendance100.mybicocca.data.notification.LectureReminderScheduler
+import it.attendance100.mybicocca.data.notification.isReminderWindowOpen
+import it.attendance100.mybicocca.data.notification.reminderOffsetToken
 import it.attendance100.mybicocca.data.remote.easystaff.api.EasyStaffApi
 import it.attendance100.mybicocca.data.remote.easystaff.dto.EasyStaffScheduleCell
 import it.attendance100.mybicocca.di.ApplicationScope
@@ -72,9 +83,13 @@ import javax.inject.Singleton
 @OptIn(ExperimentalCoroutinesApi::class)
 @Singleton
 class CalendarRepositoryImpl @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val sessionManager: SessionManager,
     private val easyStaffApi: EasyStaffApi,
     private val dao: CalendarDao,
+    private val notifier: AppNotifier,
+    private val notificationSettings: NotificationSettingsStore,
+    private val lectureReminderScheduler: LectureReminderScheduler,
     private val syncStateDao: CalendarSyncStateDao,
     private val deadlineDao: DeadlineDao,
     private val studyPlanRepository: StudyPlanRepository,
@@ -87,6 +102,8 @@ class CalendarRepositoryImpl @Inject constructor(
     private val stalePolicy: StalePolicy,
     @ApplicationScope private val applicationScope: CoroutineScope,
 ) : CalendarRepository {
+
+    private val deadlineReminderScheduler = DeadlineReminderScheduler(context)
 
     private val inFlight = ConcurrentHashMap<SourceKey, Deferred<Unit>>()
 
@@ -281,11 +298,16 @@ class CalendarRepositoryImpl @Inject constructor(
      * lesson slice.
      */
     private suspend fun refreshLessons(career: Career, yearMonth: YearMonth) {
+        val hadBaseline = syncStateDao.getState(career.id.value, EventSource.LESSON.code, yearMonth.toString()) != null
+        val (start, end) = yearMonth.bounds()
+        val previous = dao.getSourceInRange(career.id.value, EventSource.LESSON.code, start.toString(), end.toString())
+            .mapNotNull { runCatching { it.toDomain() as? CalendarEvent.Lesson }.getOrNull() }
         val raw = studyPlanRepository.getPlannedCoursesForActiveCareer(career.id)
         val passed = transcriptRepository.getPassedCourseNames(career.id)
         val plannedSubjects = raw.filterNot { it.normalizedName in passed }
         if (plannedSubjects.isEmpty()) {
             replaceSourceRange(career.id, EventSource.LESSON, yearMonth, emptyList())
+            lectureReminderScheduler.cancel(previous)
             stampSync(career.id, EventSource.LESSON, yearMonth.toString())
             return
         }
@@ -307,6 +329,16 @@ class CalendarRepositoryImpl @Inject constructor(
             .distinctBy { it.id }
             .toList()
         replaceSourceRange(career.id, EventSource.LESSON, yearMonth, events)
+        lectureReminderScheduler.cancel(previous)
+        if (notificationSettings.areLectureRemindersEnabled()) lectureReminderScheduler.schedule(events)
+        if (hadBaseline) {
+            val currentById = events.associateBy { it.id }
+            val previousById = previous.associateBy { it.id }
+            val changed = (events.filter { event -> previousById[event.id]?.let { old ->
+                old.date != event.date || old.start != event.start || old.end != event.end || old.title != event.title || old.location != event.location || old.status != event.status
+            } == true || event.id !in previousById } + previous.filter { it.id !in currentById })
+            changed.forEach { notifier.post(AcademicPaymentNotifications.timetableChange(context, it)) }
+        }
         stampSync(career.id, EventSource.LESSON, yearMonth.toString())
     }
 
@@ -317,11 +349,32 @@ class CalendarRepositoryImpl @Inject constructor(
      * course name against the cached transcript.
      */
     private suspend fun refreshExams(careerId: CareerId) {
+        val hadBaseline = syncStateDao.getState(careerId.value, EventSource.EXAM.code, GLOBAL_SCOPE) != null
         val bookings = examRepository.getBookings(careerId)
         val activityCodes = transcriptActivityCodes(careerId)
         val events = bookings
             .mapNotNull { it.toCalendarEvent(careerId, activityCodes) }
             .distinctBy { it.id }
+        val reminderOffsets = notificationSettings.reminderOffsetsMinutes(NotificationChannelId.EXAM_CALENDAR).first()
+        events.filterIsInstance<CalendarEvent.Exam>()
+            .filterNot { notificationSettings.shouldIgnoreExamCourse(it.activityCode) }
+            .forEach { event ->
+                deadlineReminderScheduler.scheduleChecks(
+                    NotificationChannelId.EXAM_CALENDAR,
+                    "${careerId.value}:${event.id.value}",
+                    event.date,
+                    reminderOffsets,
+                )
+                if (hadBaseline) reminderOffsets.forEach { offset ->
+                    if (isReminderWindowOpen(event.date, offset, AppClock.clock.instant()) &&
+                        notificationSettings.claimReminder(
+                            "exam-calendar:${event.id.value}:${reminderOffsetToken(offset)}",
+                        )
+                    ) {
+                        notifier.post(AcademicPaymentNotifications.bookedExamReminder(context, event, offset))
+                    }
+                }
+            }
         dao.replaceSourceAll(
             careerId = careerId.value,
             source = EventSource.EXAM.code,
