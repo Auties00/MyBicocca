@@ -11,6 +11,7 @@ import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3SyllabusTeachingUni
 import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3TeachingUnitLogWithDetails
 import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3TranscriptRow
 import it.attendance100.mybicocca.domain.model.courseselection.CourseStatus
+import it.attendance100.mybicocca.domain.model.courseselection.OfferedCourse
 import it.attendance100.mybicocca.domain.model.courseselection.TeachingUnit
 import org.junit.Test
 import java.time.LocalDate
@@ -21,6 +22,7 @@ class CoursePlanMapperTest {
     private fun key(code: String, name: String, offerYear: Long, programme: String = "E3101Q") =
         Esse3ContextualizedActivityKey(
             courseOfStudyCode = programme,
+            courseOfStudyDescription = "INFORMATICA",
             academicYearOfferId = offerYear,
             activityCode = code,
             activityDescription = name,
@@ -125,12 +127,46 @@ class CoursePlanMapperTest {
             startDate = "23/02/2026 00:00:00",
             endDate = "06/06/2026 00:00:00",
             physicalTeachingActivityKey = key("E3101Q130", "FISICA", 2025, programme = "E3101Q"),
-            partitionKey = Esse3PartitionKey(activityLogId = 32529L, domicilePartialCode = "T1"),
+            partitionKey = Esse3PartitionKey(activityLogId = 32529L, domicilePartialCode = "T1", partialCode = "S2"),
         ).toLogisticsRow()
         assertThat(row).isEqualTo(
-            LogisticsRow(32529L, LocalDate.of(2026, 2, 23), LocalDate.of(2026, 6, 6), "E3101Q"),
+            LogisticsRow(
+                activityLogId = 32529L,
+                start = LocalDate.of(2026, 2, 23),
+                end = LocalDate.of(2026, 6, 6),
+                programmeCode = "E3101Q",
+                activityCode = "E3101Q130",
+                activityName = "FISICA",
+                programmeName = "INFORMATICA",
+                periodCode = "S2",
+            ),
         )
         assertThat(Esse3ActivityLog(partitionKey = Esse3PartitionKey()).toLogisticsRow()).isNull()
+    }
+
+    @Test
+    fun `logistics rows fold into one offered course per code, with every period`() {
+        fun row(id: Long, code: String?, name: String, programme: String, period: String?) = LogisticsRow(
+            activityLogId = id,
+            start = null,
+            end = null,
+            programmeCode = programme,
+            activityCode = code,
+            activityName = name,
+            programmeName = "PROGRAMME $programme",
+            periodCode = period,
+        )
+        val courses = listOf(
+            row(1, "E3102Q108", "BASI DI DATI", "E3102Q", "S2"),
+            row(2, "E4104B012", "BASI DI DATI", "E4104B", "S1"),
+            row(3, "E3102Q108", "BASI DI DATI", "E3102Q", "S2"),
+            row(4, "E3102Q108", "BASI DI DATI", "E3102Q", "S1"),
+            row(5, null, "SENZA CODICE", "X", "S1"),
+        ).toOfferedCourses(2026)
+        assertThat(courses).containsExactly(
+            OfferedCourse("E3102Q108", "BASI DI DATI", 2026, "E3102Q", "PROGRAMME E3102Q", listOf("S1", "S2")),
+            OfferedCourse("E4104B012", "BASI DI DATI", 2026, "E4104B", "PROGRAMME E4104B", listOf("S1")),
+        ).inOrder()
     }
 
     @Test

@@ -133,6 +133,9 @@ data class CourseEdition(
  * @property programmeCode The programme (`cdsCod`) the course is offered under.
  * @property grade The grade of a passed course, when it has a numeric one.
  * @property transcriptRowId `adsceId` of the transcript row, null when the course has none yet.
+ * @property programmeName The programme's name (`cdsDes`), known for an [added] course.
+ * @property added Whether the student added the course from another programme: it is in no plan
+ *   and has no transcript row, and [courseYear] is the year group it was added to.
  */
 data class PlanCourse(
     val activityCode: String,
@@ -144,6 +147,48 @@ data class PlanCourse(
     val grade: Int? = null,
     val cumLaude: Boolean = false,
     val transcriptRowId: Long? = null,
+    val programmeName: String? = null,
+    val added: Boolean = false,
+)
+
+/**
+ * A course of another degree programme the student added to their list, as the selection keeps it:
+ * enough to list it and find its lessons again without a study plan naming it.
+ *
+ * @property offerYear The academic year it was searched in, which is the year group it sits in.
+ */
+data class AddedCourse(
+    val activityCode: String,
+    val name: String,
+    val offerYear: Int,
+    val programmeCode: String? = null,
+    val programmeName: String? = null,
+)
+
+/**
+ * A course some programme offers in an academic year: one result of the search for courses to add.
+ *
+ * @property periodCodes The teaching periods of its partitions: `S1`, `S2`, `A1` for a whole year.
+ */
+data class OfferedCourse(
+    val activityCode: String,
+    val name: String,
+    val academicYear: Int,
+    val programmeCode: String? = null,
+    val programmeName: String? = null,
+    val periodCodes: List<String> = emptyList(),
+) {
+    fun toAdded() = AddedCourse(activityCode, name, academicYear, programmeCode, programmeName)
+}
+
+/**
+ * What a search for courses to add found.
+ *
+ * @property truncated Whether Esse3 had more than it returned, so a longer text finds the rest.
+ */
+data class CourseSearchResult(
+    val courses: List<OfferedCourse>,
+    val truncated: Boolean = false,
 )
 
 /**
@@ -162,6 +207,16 @@ data class SelectableCourse(
 ) {
     val activityCode: String get() = course.activityCode
 
+    /** What the selection keeps of a course the student added; null for a course of the plan. */
+    val asAdded: AddedCourse?
+        get() = if (!course.added) null else AddedCourse(
+            activityCode = course.activityCode,
+            name = course.name,
+            offerYear = course.offerYear,
+            programmeCode = course.programmeCode,
+            programmeName = course.programmeName,
+        )
+
     /** A course with no partition in any edition has no lessons: a final exam, an internship. */
     val hasLessons: Boolean get() = editions.values.any { it.partitions.isNotEmpty() }
 
@@ -171,6 +226,11 @@ data class SelectableCourse(
      */
     fun shownEdition(currentYear: Int): CourseEdition? =
         editions[currentYear]?.takeIf { it.partitions.isNotEmpty() } ?: editions[course.offerYear]
+
+    /** The teaching periods of the edition shown (`S1`, `S2`, `A1`), in order. */
+    fun periodCodes(currentYear: Int): List<String> =
+        shownEdition(currentYear)?.partitions.orEmpty()
+            .mapNotNull { it.periodCode?.takeIf(String::isNotBlank) }.distinct().sorted()
 
     /** Sort key of the course within its year: the earliest teaching period of the edition shown. */
     fun periodOrder(currentYear: Int): String =
@@ -184,17 +244,55 @@ data class SelectableCourse(
 }
 
 /**
- * The courses of one career, as loaded for the Courses step.
+ * The courses of one career, as loaded for the Courses step: the study plan's, then the ones the
+ * student added from other programmes.
  *
  * @property currentAcademicYear The academic year [today] falls in.
+ * @property outline Whether only the plan was read so far: the courses are listed with no
+ *   edition yet, so nothing can be checked or chosen on them.
  */
 data class CourseCatalog(
     val careerId: CareerId,
     val currentAcademicYear: Int,
     val today: LocalDate,
     val courses: List<SelectableCourse>,
+    val outline: Boolean = false,
 ) {
     fun find(activityCode: String): SelectableCourse? = courses.firstOrNull { it.activityCode == activityCode }
+
+    /**
+     * The year of course whose group stands for [academicYear], going by the plan's own courses;
+     * 0, the group of activities outside the plan's years, when none does.
+     */
+    fun courseYearOf(academicYear: Int): Int =
+        years.firstOrNull { year -> year.academicYear == academicYear && year.courses.any { !it.course.added } }
+            ?.courseYear ?: 0
+
+    /**
+     * Whether courses of other programmes can be added to [year]: it stands for an academic year
+     * that has come, since a later one has no offer to search yet.
+     */
+    fun acceptsAddedCourses(year: CourseYear): Boolean =
+        !outline && year.courseYear > 0 && year.academicYear in 1..currentAcademicYear
+
+    /** This catalog with [course] listed in the group of its offering year; unchanged when it is listed already. */
+    fun adding(course: AddedCourse, editions: Map<Int, CourseEdition> = emptyMap()): CourseCatalog =
+        if (find(course.activityCode) != null) this
+        else copy(
+            courses = courses + SelectableCourse(
+                course = PlanCourse(
+                    activityCode = course.activityCode,
+                    name = course.name,
+                    courseYear = courseYearOf(course.offerYear),
+                    offerYear = course.offerYear,
+                    programmeCode = course.programmeCode,
+                    status = CourseStatus.Planned,
+                    programmeName = course.programmeName,
+                    added = true,
+                ),
+                editions = editions,
+            ),
+        )
 
     /** The courses by year of course, each year ordered by teaching period and then by name. */
     val years: List<CourseYear>
@@ -203,7 +301,8 @@ data class CourseCatalog(
             .map { (year, courses) ->
                 CourseYear(
                     courseYear = year,
-                    academicYear = courses.groupingBy { it.course.offerYear }.eachCount()
+                    academicYear = courses.filter { !it.course.added }.ifEmpty { courses }
+                        .groupingBy { it.course.offerYear }.eachCount()
                         .entries.sortedWith(compareByDescending<Map.Entry<Int, Int>> { it.value }.thenBy { it.key })
                         .first().key,
                     courses = courses.sortedWith(

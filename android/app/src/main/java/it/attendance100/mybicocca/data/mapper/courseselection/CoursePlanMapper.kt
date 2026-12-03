@@ -8,6 +8,7 @@ import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3TeachingUnitLogWith
 import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3TranscriptRow
 import it.attendance100.mybicocca.domain.model.courseselection.CoursePartition
 import it.attendance100.mybicocca.domain.model.courseselection.CourseStatus
+import it.attendance100.mybicocca.domain.model.courseselection.OfferedCourse
 import it.attendance100.mybicocca.domain.model.courseselection.PlanCourse
 import it.attendance100.mybicocca.domain.model.courseselection.TeachingUnit
 import java.time.LocalDate
@@ -75,23 +76,52 @@ private fun Esse3TranscriptRow.numericGrade(): Int? {
     return outcome.grade?.takeIf { outcome.evaluationModeCode.value == "V" }?.toInt()
 }
 
-/** One row of the logistics listing of a course: a logistic unit with its teaching period. */
+/**
+ * One row of the logistics listing: a logistic unit of a course with its teaching period. The
+ * course, its programme's name and the period's code are what a search for courses lists.
+ */
 internal data class LogisticsRow(
     val activityLogId: Long,
     val start: LocalDate?,
     val end: LocalDate?,
     val programmeCode: String?,
+    val activityCode: String? = null,
+    val activityName: String? = null,
+    val programmeName: String? = null,
+    val periodCode: String? = null,
 )
 
 internal fun Esse3ActivityLog.toLogisticsRow(): LogisticsRow? {
     val activityLogId = partitionKey.activityLogId ?: return null
+    val course = physicalTeachingActivityKey
     return LogisticsRow(
         activityLogId = activityLogId,
         start = startDate.parseEsse3Date(),
         end = endDate.parseEsse3Date(),
-        programmeCode = physicalTeachingActivityKey?.courseOfStudyCode,
+        programmeCode = course?.courseOfStudyCode,
+        activityCode = course?.activityCode?.takeIf { it.isNotBlank() },
+        activityName = course?.activityDescription?.trim()?.takeIf { it.isNotEmpty() },
+        programmeName = course?.courseOfStudyDescription?.trim()?.takeIf { it.isNotEmpty() },
+        periodCode = partitionKey.partialCode.takeIf { it.isNotEmpty() },
     )
 }
+
+/**
+ * The courses a page of logistics rows lists, in the order they first appear. A course has one
+ * row per partition, so rows are folded by `adCod`, keeping every teaching period they name.
+ */
+internal fun List<LogisticsRow>.toOfferedCourses(academicYear: Int): List<OfferedCourse> =
+    filter { it.activityCode != null }.groupBy { it.activityCode!! }.map { (code, rows) ->
+        val first = rows.first()
+        OfferedCourse(
+            activityCode = code,
+            name = first.activityName ?: code,
+            academicYear = academicYear,
+            programmeCode = first.programmeCode,
+            programmeName = first.programmeName,
+            periodCodes = rows.mapNotNull { it.periodCode }.distinct().sorted(),
+        )
+    }
 
 /**
  * One partition of a logistic unit, without the dates and programme its logistics row adds. The

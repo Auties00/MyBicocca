@@ -41,6 +41,7 @@ object OnboardingTestTags {
     const val BACK_BUTTON = "onboarding:back"
 
     fun career(careerId: Long) = "onboarding:career:$careerId"
+    fun elearningCourse(activityCode: String) = "onboarding:elearningCourses:course:$activityCode"
     fun elearningSpace(courseId: Int) = "onboarding:elearningCourses:space:$courseId"
     fun elearningSubscribe(courseId: Int) = "onboarding:elearningCourses:subscribe:$courseId"
 }

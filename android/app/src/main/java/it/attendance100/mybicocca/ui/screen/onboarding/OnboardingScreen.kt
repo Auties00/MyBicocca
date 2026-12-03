@@ -53,7 +53,9 @@ import it.attendance100.mybicocca.data.auth.ElearningAuthenticator
 import it.attendance100.mybicocca.domain.model.account.Account
 import it.attendance100.mybicocca.domain.model.account.SignInFailure
 import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.courseselection.CourseSearchResult
 import it.attendance100.mybicocca.domain.model.courseselection.ElearningSpace
+import it.attendance100.mybicocca.domain.model.courseselection.OfferedCourse
 import it.attendance100.mybicocca.domain.model.courseselection.SplitChoice
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.screen.onboarding.component.AccountProtectionStepPage
@@ -218,6 +220,8 @@ internal class OnboardingCallbacks(
     val onToggleCourse: (String) -> Unit = {},
     val onCourseSplitChange: (String, SplitChoice) -> Unit = { _, _ -> },
     val onRetryCourses: () -> Unit = {},
+    val onSearchCourses: suspend (Int, String) -> CourseSearchResult = { _, _ -> CourseSearchResult(emptyList()) },
+    val onAddCourse: suspend (OfferedCourse) -> Unit = {},
     val onSubscribeToSpace: (ElearningSpace) -> Unit = {},
     val onSubscribeToAllSpaces: () -> Unit = {},
     val onRetryElearningCourses: () -> Unit = {},
@@ -263,6 +267,8 @@ private fun OnboardingViewModel.toCallbacks(): OnboardingCallbacks = OnboardingC
     onToggleCourse = ::toggleCourse,
     onCourseSplitChange = ::setCourseSplit,
     onRetryCourses = ::retryCourses,
+    onSearchCourses = ::searchCourses,
+    onAddCourse = ::addCourse,
     onSubscribeToSpace = ::subscribeToSpace,
     onSubscribeToAllSpaces = ::subscribeToAllSpaces,
     onRetryElearningCourses = ::retryElearningCourses,
@@ -487,6 +493,8 @@ internal fun OnboardingContent(
                         onToggleCourse = callbacks.onToggleCourse,
                         onSplitChange = callbacks.onCourseSplitChange,
                         onRetry = callbacks.onRetryCourses,
+                        onSearchCourses = callbacks.onSearchCourses,
+                        onAddCourse = callbacks.onAddCourse,
                         onContinue = callbacks.onNext,
                     )
 

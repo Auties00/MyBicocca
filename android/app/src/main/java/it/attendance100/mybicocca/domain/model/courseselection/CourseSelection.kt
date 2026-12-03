@@ -1,7 +1,5 @@
 package it.attendance100.mybicocca.domain.model.courseselection
 
-import java.time.LocalDate
-
 /**
  * The split a student chose for a course, by partition code. Each part is null until chosen; a
  * course with nothing chosen shows all its lessons. A stream is never guessed from the surname,
@@ -45,10 +43,16 @@ data class SplitChoice(
     }
 }
 
-/** One course of the saved selection: the course and the split chosen for it. */
+/**
+ * One course of the saved selection: the course and the split chosen for it.
+ *
+ * @property added What the course is, when the student added it from another programme: no study
+ *   plan names it, so the selection has to.
+ */
 data class SelectedCourse(
     val activityCode: String,
     val split: SplitChoice = SplitChoice.None,
+    val added: AddedCourse? = null,
 )
 
 /** The courses whose lessons go in the calendar, saved per account and career. */
@@ -64,24 +68,13 @@ data class CourseSelection(
     }
 }
 
-/** How many days before a teaching period starts its courses already count as started. */
-private const val STARTING_SOON_DAYS = 14L
-
 /**
  * Whether the course is checked before the student touches anything: it is not passed, it has
- * lessons, and it is either overdue (offered in an earlier year) or offered this year with a
- * partition of this year's edition that has started, or starts within two weeks. A semester of
- * this year that is already over counts as started.
+ * lessons, and it is offered in the current academic year, whichever semester, or in an earlier
+ * one (overdue). Courses of later years start unchecked.
  */
-fun SelectableCourse.isSelectedByDefault(currentYear: Int, today: LocalDate): Boolean {
-    if (course.status == CourseStatus.Passed || !hasLessons) return false
-    if (course.offerYear < currentYear) return true
-    if (course.offerYear > currentYear) return false
-    val horizon = today.plusDays(STARTING_SOON_DAYS)
-    return editions[currentYear]?.partitions.orEmpty().any { partition ->
-        partition.start?.let { !it.isAfter(horizon) } == true
-    }
-}
+fun SelectableCourse.isSelectedByDefault(currentYear: Int): Boolean =
+    course.status != CourseStatus.Passed && hasLessons && course.offerYear <= currentYear
 
 /**
  * The split Esse3 already puts the student in for the edition shown, which it does only for
@@ -108,7 +101,7 @@ fun SelectableCourse.presetSplit(currentYear: Int): SplitChoice {
  * split Esse3 names when [withPresetSplits], else with no split chosen.
  */
 fun CourseCatalog.defaultSelection(withPresetSplits: Boolean = false): CourseSelection = CourseSelection(
-    courses.filter { it.isSelectedByDefault(currentAcademicYear, today) }.map { course ->
+    courses.filter { it.isSelectedByDefault(currentAcademicYear) }.map { course ->
         SelectedCourse(
             activityCode = course.activityCode,
             split = if (withPresetSplits) course.presetSplit(currentAcademicYear) else SplitChoice.None,

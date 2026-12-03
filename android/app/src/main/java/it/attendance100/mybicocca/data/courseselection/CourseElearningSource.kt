@@ -75,7 +75,9 @@ class CourseElearningSource @Inject constructor() {
                     shortName = { it.shortName },
                     academicYear = request.academicYear,
                     activityCode = activityCode,
-                    courseYear = request.course.courseYear.takeIf { it > 0 },
+                    // An added course sits in a year group of the student's plan, which says
+                    // nothing of the year of course its own programme puts it in.
+                    courseYear = request.course.courseYear.takeIf { it > 0 && !request.course.added },
                     ownUnitCodes = request.edition?.unitCodesOf(activityCode).orEmpty(),
                     chosenStream = request.chosenStream,
                 ).map { it to false }

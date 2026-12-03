@@ -35,6 +35,27 @@
     <string name="course_selection_error_title">Impossibile caricare i corsi</string>
     <string name="course_selection_empty_title">Nessun corso nel piano di studi</string>
     <string name="course_selection_empty_body">Quando il tuo piano sarà approvato, i corsi compariranno qui.</string>
+    <string name="course_selection_status_no_lessons">Senza lezioni</string>
+    <string name="course_selection_period_s1">1° semestre</string>
+    <string name="course_selection_period_s2">2° semestre</string>
+    <string name="course_selection_period_a1">Annuale</string>
+    <string name="course_selection_added">Aggiunto</string>
+    <string name="course_selection_other_programme">Altro corso di laurea</string>
+    <string name="course_selection_loading_details">Cerco turni e lezioni…</string>
+    <string name="course_selection_add">Aggiungi corso</string>
+    <string name="course_selection_add_to">Aggiungi un corso al %1$s</string>
+    <string name="course_selection_search_title">Aggiungi un corso</string>
+    <string name="course_selection_search_subtitle">%1$s · offerta %2$s</string>
+    <string name="course_selection_search_placeholder">Nome del corso</string>
+    <string name="course_selection_search_hint_title">Cerca in tutto l\'ateneo</string>
+    <string name="course_selection_search_hint_body">Scrivi almeno 3 lettere per trovare un corso di un altro corso di laurea.</string>
+    <string name="course_selection_search_loading">Cerco i corsi…</string>
+    <string name="course_selection_search_empty_title">Nessun corso trovato</string>
+    <string name="course_selection_search_empty_body">Controlla il nome o prova con meno parole. I corsi già nella tua lista non compaiono.</string>
+    <string name="course_selection_search_error_title">Impossibile cercare i corsi</string>
+    <string name="course_selection_search_more">Ci sono altri risultati: scrivi qualche lettera in più.</string>
+    <string name="course_selection_search_add">Aggiungi %1$s</string>
+    <string name="course_selection_search_add_failed">Impossibile aggiungere il corso. Riprova.</string>
     <string name="manage_courses_title">Gestisci corsi</string>
     <string name="manage_courses_subtitle_loading">Le lezioni dei corsi scelti vanno nel calendario</string>
     <plurals name="manage_courses_subtitle">
@@ -43,6 +64,10 @@
     </plurals>
     <string name="manage_courses_save">Salva</string>
     <string name="manage_courses_save_failed">Impossibile salvare i corsi</string>
+    <string name="manage_courses_saved">Corsi salvati, il calendario si aggiorna</string>
+    <string name="manage_courses_discard_title">Uscire senza salvare?</string>
+    <string name="manage_courses_discard_body">Hai cambiato i corsi del calendario. Se esci ora le modifiche andranno perse.</string>
+    <string name="manage_courses_discard">Non salvare</string>
     <!-- The e-learning spaces of a course -->
     <string name="course_space_base">Corso</string>
     <string name="course_space_module">Modulo %1$s</string>
@@ -50,10 +75,8 @@
     <string name="course_space_host">Corso che ospita le lezioni</string>
     <string name="course_space_yours">Il tuo turno</string>
     <string name="course_space_enrolled">Iscritto</string>
-    <string name="course_space_subscribe">Iscriviti</string>
     <string name="course_space_closed">Iscrizione chiusa</string>
     <string name="course_space_none">Nessun corso e-learning</string>
-    <string name="course_space_subscribe_all">Iscriviti a tutti</string>
     <plurals name="course_space_picker_count">
         <item quantity="one">%1$d spazio</item>
         <item quantity="other">%1$d spazi</item>

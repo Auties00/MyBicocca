@@ -72,7 +72,8 @@ enum class ServiceConnectionState {
 /**
  * The Courses step: the courses of [careerId] once [catalog] has loaded, and what the student
  * checked so far. The catalog takes several Esse3 calls, so the step also shows it loading and
- * failing.
+ * failing. While it loads, [catalog] may hold the plan alone ([CourseCatalog.outline]): enough to
+ * list the courses, not to check them.
  */
 data class CoursesStepState(
     val careerId: CareerId? = null,
@@ -82,7 +83,7 @@ data class CoursesStepState(
     val draft: CourseSelectionDraft = CourseSelectionDraft(),
 ) {
     /** The selection to save with the account; null when the courses never loaded. */
-    val selection: CourseSelection? get() = catalog?.let(draft::toSelection)
+    val selection: CourseSelection? get() = catalog?.takeIf { !it.outline }?.let(draft::toSelection)
 }
 
 /**
@@ -90,6 +91,7 @@ data class CoursesStepState(
  *
  * @property selection The selection [courses] were found for, so a changed one is looked up again.
  * @property subscribing The spaces being subscribed to right now, by Moodle course id.
+ * @property failed The spaces whose last subscription did not go through, by Moodle course id.
  */
 data class ElearningCoursesStepState(
     val selection: CourseSelection? = null,
@@ -97,6 +99,7 @@ data class ElearningCoursesStepState(
     val error: Throwable? = null,
     val courses: List<CourseElearningSpaces>? = null,
     val subscribing: Set<Int> = emptySet(),
+    val failed: Set<Int> = emptySet(),
 ) {
     /** The spaces of the student's own split that are still open to subscribe to. */
     val subscribable get() = courses.orEmpty().flatMap { it.spaces }.filter { it.canSubscribeAsOwn }

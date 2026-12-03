@@ -23,6 +23,8 @@ import it.attendance100.mybicocca.domain.model.courseselection.CourseCatalog
 import it.attendance100.mybicocca.domain.model.courseselection.CourseEdition
 import it.attendance100.mybicocca.domain.model.courseselection.CourseElearningSpaces
 import it.attendance100.mybicocca.domain.model.courseselection.CoursePartition
+import it.attendance100.mybicocca.domain.model.courseselection.CourseSearchResult
+import it.attendance100.mybicocca.domain.model.courseselection.OfferedCourse
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSelection
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSession
 import it.attendance100.mybicocca.domain.model.courseselection.CourseStatus
@@ -41,6 +43,7 @@ import it.attendance100.mybicocca.domain.usecase.courseselection.GetCourseElearn
 import it.attendance100.mybicocca.domain.usecase.courseselection.ReleaseStagedCourseSessionUseCase
 import it.attendance100.mybicocca.domain.usecase.courseselection.SaveCourseSelectionUseCase
 import it.attendance100.mybicocca.domain.usecase.courseselection.SubscribeToElearningSpaceUseCase
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -296,6 +299,57 @@ class OnboardingCourseStepsTest {
     }
 
     @Test
+    fun `the plan is listed as an outline while the editions load`() = runTest(dispatcher) {
+        val full = CompletableDeferred<CourseCatalog>()
+        coEvery { getCourseCatalog.outline(any(), any(), any()) } answers { catalog(secondArg<Career>().id).copy(outline = true) }
+        coEvery { getCourseCatalog(any(), any(), any()) } coAnswers { full.await() }
+        val vm = signedIn()
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.courses.catalog?.outline).isTrue()
+        assertThat(vm.uiState.value.courses.loading).isTrue()
+        assertThat(vm.uiState.value.courses.selection).isNull()
+
+        full.complete(catalog(master.id))
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.courses.catalog?.outline).isFalse()
+        assertThat(vm.uiState.value.courses.loading).isFalse()
+        assertThat(vm.uiState.value.courses.selection).isNotNull()
+    }
+
+    @Test
+    fun `an outline whose editions cannot be read gives way to the error`() = runTest(dispatcher) {
+        coEvery { getCourseCatalog.outline(any(), any(), any()) } answers { catalog(secondArg<Career>().id).copy(outline = true) }
+        coEvery { getCourseCatalog(any(), any(), any()) } throws IOException("offline")
+        val vm = signedIn()
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.courses.error).isInstanceOf(IOException::class.java)
+        assertThat(vm.uiState.value.courses.catalog).isNull()
+    }
+
+    @Test
+    fun `a course of another programme is searched in a year, then listed, checked and saved as added`() = runTest(dispatcher) {
+        val offered = OfferedCourse("OTHER", "BASI DI DATI", 2026, "P9", "STATISTICA", listOf("S1"))
+        val found = CourseSearchResult(listOf(offered))
+        coEvery { getCourseCatalog.search(any(), any(), 2026, "basi") } returns found
+        coEvery { getCourseCatalog.add(any(), master, any(), offered) } answers {
+            thirdArg<CourseCatalog>().adding(offered.toAdded(), mapOf(2026 to CourseEdition(2026, listOf(CoursePartition("N0")))))
+        }
+        val vm = signedIn()
+        advanceUntilIdle()
+
+        assertThat(vm.searchCourses(2026, "basi")).isEqualTo(found)
+        vm.addCourse(offered)
+
+        val courses = vm.uiState.value.courses
+        assertThat(courses.catalog?.find("OTHER")?.course?.added).isTrue()
+        assertThat(courses.draft.isChecked("OTHER")).isTrue()
+        assertThat(courses.selection?.find("OTHER")).isEqualTo(SelectedCourse("OTHER", added = offered.toAdded()))
+    }
+
+    @Test
     fun `leaving the e-learning step finds the spaces of the picked courses`() = runTest(dispatcher) {
         val vm = signedIn()
         vm.nextStep()
@@ -352,6 +406,31 @@ class OnboardingCourseStepsTest {
         val state = vm.uiState.value.elearningCourses
         assertThat(state.courses!!.first().spaces.single().enrolment).isEqualTo(ElearningEnrolment.Open)
         assertThat(state.subscribing).isEmpty()
+    }
+
+    @Test
+    fun `a failed subscription is marked on its space until a later one goes through`() = runTest(dispatcher) {
+        coEvery { subscribeToElearningSpace(any(), openSpace) } returns false andThen true
+        val vm = signedIn()
+        vm.nextStep()
+        vm.nextStep()
+        signInToElearning(vm)
+        vm.nextStep()
+        advanceUntilIdle()
+
+        vm.subscribeToAllSpaces()
+        advanceUntilIdle()
+
+        val failed = vm.uiState.value.elearningCourses
+        assertThat(failed.failed).containsExactly(openSpace.courseId)
+        assertThat(failed.subscribable).containsExactly(openSpace)
+
+        vm.subscribeToAllSpaces()
+        advanceUntilIdle()
+
+        val retried = vm.uiState.value.elearningCourses
+        assertThat(retried.failed).isEmpty()
+        assertThat(retried.courses!!.first().spaces.single().enrolment).isEqualTo(ElearningEnrolment.Enrolled)
     }
 
     @Test

@@ -16,9 +16,11 @@ import it.attendance100.mybicocca.domain.model.courseselection.CourseCatalog
 import it.attendance100.mybicocca.domain.model.courseselection.CourseEdition
 import it.attendance100.mybicocca.domain.model.courseselection.CourseEditionKey
 import it.attendance100.mybicocca.domain.model.courseselection.CourseElearningSpaces
+import it.attendance100.mybicocca.domain.model.courseselection.CourseSearchResult
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSelection
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSession
 import it.attendance100.mybicocca.domain.model.courseselection.ElearningSpace
+import it.attendance100.mybicocca.domain.model.courseselection.OfferedCourse
 import it.attendance100.mybicocca.domain.model.courseselection.academicYearOf
 import it.attendance100.mybicocca.domain.repository.CourseSelectionRepository
 import it.attendance100.mybicocca.domain.repository.ElearningCourseRepository
@@ -50,8 +52,28 @@ class CourseSelectionRepositoryImpl @Inject constructor(
     private var stagedEsse3: Pair<VerifiedEsse3Session, Esse3Api>? = null
     private var stagedElearning: ElearningApi? = null
 
-    override suspend fun getCatalog(session: CourseSession, career: Career, force: Boolean): CourseCatalog =
-        catalogSource.catalog(esse3(session), career, LocalDate.now(AppClock.clock), force)
+    override suspend fun getCatalog(session: CourseSession, career: Career, force: Boolean): CourseCatalog {
+        val esse3 = esse3(session)
+        val catalog = catalogSource.catalog(esse3, career, LocalDate.now(AppClock.clock), force)
+        // An account still signing in has saved nothing yet.
+        val saved = (session as? CourseSession.Active)
+            ?.let { sessionManager.activeAccount.value }
+            ?.let { store.selection(it.id, career.id) }
+        return catalogSource.withAdded(esse3, career, catalog, saved?.courses.orEmpty().mapNotNull { it.added }, force)
+    }
+
+    override suspend fun getCatalogOutline(session: CourseSession, career: Career, force: Boolean): CourseCatalog =
+        catalogSource.outline(esse3(session), career, LocalDate.now(AppClock.clock), force)
+
+    override suspend fun searchCourses(session: CourseSession, academicYear: Int, query: String): CourseSearchResult =
+        catalogSource.search(esse3(session), academicYear, query)
+
+    override suspend fun addCourse(
+        session: CourseSession,
+        career: Career,
+        catalog: CourseCatalog,
+        course: OfferedCourse,
+    ): CourseCatalog = catalogSource.withAdded(esse3(session), career, catalog, listOf(course.toAdded()))
 
     override fun observeSelection(accountId: AccountId, careerId: CareerId): Flow<CourseSelection?> =
         store.observeSelection(accountId, careerId)
@@ -67,7 +89,13 @@ class CourseSelectionRepositoryImpl @Inject constructor(
         selection: CourseSelection,
     ): List<CourseElearningSpaces> {
         if (selection.courses.isEmpty()) return emptyList()
-        val catalog = getCatalog(session, career)
+        // The selection of an account still signing in is not saved, so its added courses are named here.
+        val catalog = catalogSource.withAdded(
+            esse3(session),
+            career,
+            getCatalog(session, career),
+            selection.courses.mapNotNull { it.added },
+        )
         val requests = selection.courses.mapNotNull { selected ->
             val course = catalog.find(selected.activityCode) ?: return@mapNotNull null
             // The edition the calendar shows: this year's when the course is taught this year.

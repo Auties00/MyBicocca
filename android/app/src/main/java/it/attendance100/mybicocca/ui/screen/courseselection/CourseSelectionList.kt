@@ -2,34 +2,40 @@ package it.attendance100.mybicocca.ui.screen.courseselection
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -41,9 +47,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.valentinilk.shimmer.ShimmerBounds
+import com.valentinilk.shimmer.rememberShimmer
+import com.valentinilk.shimmer.shimmer
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.courseselection.AddedCourse
 import it.attendance100.mybicocca.domain.model.courseselection.CourseCatalog
 import it.attendance100.mybicocca.domain.model.courseselection.CourseEdition
 import it.attendance100.mybicocca.domain.model.courseselection.CoursePartition
@@ -57,21 +67,29 @@ import it.attendance100.mybicocca.domain.model.courseselection.SplitControl
 import it.attendance100.mybicocca.domain.model.courseselection.SplitLabel
 import it.attendance100.mybicocca.domain.model.courseselection.academicYearLabel
 import it.attendance100.mybicocca.domain.model.courseselection.splitControl
+import it.attendance100.mybicocca.ui.component.button.MorphKnob
 import it.attendance100.mybicocca.ui.component.button.RetryButton
+import it.attendance100.mybicocca.ui.component.directory.segmentedShape
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.questionnaires.ext.toDisplayCase
+import it.attendance100.mybicocca.ui.component.shimmer.ShimmerBox
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.ext.italianTitleCase
+import it.attendance100.mybicocca.ui.screen.registry.theme.RegistryAccent
+import it.attendance100.mybicocca.ui.screen.registry.theme.registryAccent
 import it.attendance100.mybicocca.ui.theme.BicoccaTheme
 import java.time.LocalDate
 
 /**
  * The courses of a career with what the student chose so far: the list both onboarding's Courses
- * step and the calendar's "Manage courses" show. It stands for the three states of the catalog
- * behind it: loading (it takes several Esse3 calls), failed with a retry, and loaded.
+ * step and the calendar's "Manage courses" show. It stands for the states of the catalog behind
+ * it: loading, the plan listed while its editions still load ([CourseCatalog.outline]), loaded,
+ * and failed with a retry.
  *
  * @param containerColor The colour of whatever the list sits on; the sticky year headers are
  *   painted with it so rows scroll underneath them.
+ * @param onAddCourse Opens the search for a course of another programme to add to a year; null
+ *   leaves the action out of the year headers.
  */
 @Composable
 fun CourseSelectionContent(
@@ -85,9 +103,12 @@ fun CourseSelectionContent(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
+    onAddCourse: ((CourseYear) -> Unit)? = null,
 ) {
+    val failed = error != null && !loading
     when {
-        catalog != null && catalog.courses.isNotEmpty() -> CourseSelectionList(
+        // An outline is worth showing only while what completes it is on its way.
+        catalog != null && catalog.courses.isNotEmpty() && !(catalog.outline && failed) -> CourseSelectionList(
             catalog = catalog,
             draft = draft,
             containerColor = containerColor,
@@ -95,9 +116,10 @@ fun CourseSelectionContent(
             onPickSplit = onPickSplit,
             modifier = modifier,
             contentPadding = contentPadding,
+            onAddCourse = onAddCourse,
         )
 
-        catalog != null -> Box(modifier = modifier.padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
+        catalog != null && !catalog.outline -> Box(modifier = modifier.padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
             SheetMessage(
                 icon = Icons.Outlined.School,
                 title = stringResource(R.string.course_selection_empty_title),
@@ -126,8 +148,11 @@ fun CourseSelectionContent(
 }
 
 /**
- * The courses grouped under their year of course, each year with its academic year. A row is a
- * checkbox, the course's name over where the student stands with it, and the split control.
+ * The courses grouped under their year of course, each year with its academic year and, where a
+ * course of another programme can join it, the action that adds one. A year's courses are the
+ * connected tiles the study plan uses: the check, the course's name over where the student stands
+ * with it, and the split control. While the catalog is an outline the tiles cannot be touched and
+ * a placeholder stands where the split control will be.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -139,115 +164,228 @@ fun CourseSelectionList(
     onPickSplit: (SelectableCourse) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
+    onAddCourse: ((CourseYear) -> Unit)? = null,
 ) {
     val years = remember(catalog) { catalog.years }
     LazyColumn(
         modifier = modifier.testTag(CourseSelectionTestTags.LIST),
         contentPadding = contentPadding,
     ) {
+        if (catalog.outline) {
+            item(key = "details", contentType = "details") { DetailsLoadingRow(Modifier.animateItem()) }
+        }
         years.forEach { year ->
             stickyHeader(key = "year-${year.courseYear}", contentType = "year") {
-                CourseYearHeader(year = year, containerColor = containerColor)
+                CourseYearHeader(
+                    year = year,
+                    containerColor = containerColor,
+                    onAddCourse = onAddCourse?.takeIf { catalog.acceptsAddedCourses(year) }?.let { add -> { add(year) } },
+                )
             }
-            items(items = year.courses, key = { it.activityCode }, contentType = { "course" }) { course ->
-                CourseRow(
+            itemsIndexed(items = year.courses, key = { _, course -> course.activityCode }, contentType = { _, _ -> "course" }) { index, course ->
+                CourseTile(
                     course = course,
+                    currentYear = catalog.currentAcademicYear,
+                    pending = catalog.outline,
                     checked = draft.isChecked(course.activityCode),
                     control = course.splitControl(catalog.currentAcademicYear, draft.splitOf(course.activityCode)),
+                    isFirst = index == 0,
+                    isLast = index == year.courses.lastIndex,
                     onToggle = { onToggle(course.activityCode) },
                     onPickSplit = { onPickSplit(course) },
+                    modifier = Modifier
+                        .animateItem()
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = if (index == year.courses.lastIndex) 0.dp else 2.dp),
                 )
             }
         }
     }
 }
 
+/** Says, above an outline, that the rest of each course is on its way. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun CourseYearHeader(year: CourseYear, containerColor: Color) {
+private fun DetailsLoadingRow(modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 6.dp)
+            .testTag(CourseSelectionTestTags.DETAILS_LOADING),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        LoadingIndicator(modifier = Modifier.size(24.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = stringResource(R.string.course_selection_loading_details),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun CourseYearHeader(year: CourseYear, containerColor: Color, onAddCourse: (() -> Unit)?) {
     val scheme = MaterialTheme.colorScheme
+    val haptic = rememberHapticManager()
+    val label = courseYearLabel(year.courseYear)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(containerColor)
-            .padding(horizontal = 24.dp, vertical = 10.dp)
-            .semantics { heading() }
+            .heightIn(min = 52.dp)
+            .padding(start = 24.dp, end = 12.dp, top = 4.dp)
             .testTag(CourseSelectionTestTags.year(year.courseYear)),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            text = courseYearLabel(year.courseYear),
+            text = label,
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
             color = scheme.primary,
+            modifier = Modifier.semantics { heading() },
         )
         if (year.academicYear > 0) {
+            Spacer(Modifier.width(8.dp))
             Text(
                 text = academicYearLabel(year.academicYear),
                 style = MaterialTheme.typography.labelMedium,
                 color = scheme.onSurfaceVariant,
             )
         }
+        Spacer(Modifier.weight(1f))
+        if (onAddCourse != null) {
+            val description = stringResource(R.string.course_selection_add_to, label)
+            TextButton(
+                onClick = { haptic.tap(); onAddCourse() },
+                contentPadding = PaddingValues(start = 10.dp, end = 14.dp),
+                modifier = Modifier
+                    .semantics { contentDescription = description }
+                    .testTag(CourseSelectionTestTags.addCourse(year.courseYear)),
+            ) {
+                Icon(imageVector = Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(text = stringResource(R.string.course_selection_add), style = MaterialTheme.typography.labelLarge)
+            }
+        }
     }
 }
 
 @Composable
-private fun CourseRow(
+private fun CourseTile(
     course: SelectableCourse,
+    currentYear: Int,
+    pending: Boolean,
     checked: Boolean,
     control: SplitControl,
+    isFirst: Boolean,
+    isLast: Boolean,
     onToggle: () -> Unit,
     onPickSplit: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
+    val scheme = MaterialTheme.colorScheme
     val haptic = rememberHapticManager()
-    val name = course.course.name.toDisplayCase()
-    ListItem(
-        headlineContent = {
-            Text(text = name, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        },
-        supportingContent = { Text(text = course.course.statusLabel()) },
-        leadingContent = {
-            Checkbox(
+    val name = italianTitleCase(course.course.name)
+    Surface(
+        color = scheme.surfaceContainer,
+        contentColor = scheme.onSurface,
+        shape = segmentedShape(isFirst = isFirst, isLast = isLast),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .toggleable(
+                    value = checked,
+                    enabled = !pending,
+                    role = Role.Checkbox,
+                    onValueChange = { haptic.feather(); onToggle() },
+                )
+                .heightIn(min = 64.dp)
+                .padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 10.dp)
+                .testTag(CourseSelectionTestTags.course(course.activityCode)),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            MorphKnob(
                 checked = checked,
-                onCheckedChange = null,
-                modifier = Modifier.testTag(CourseSelectionTestTags.checkbox(course.activityCode)),
+                modifier = Modifier
+                    .alpha(if (pending) PENDING_ALPHA else 1f)
+                    .testTag(CourseSelectionTestTags.checkbox(course.activityCode)),
             )
-        },
-        trailingContent = when (control) {
-            SplitControl.NoLessons -> null
-            SplitControl.Single -> {
-                {
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (course.course.status == CourseStatus.Passed) {
+                        Icon(
+                            imageVector = Icons.Filled.CheckCircle,
+                            contentDescription = null,
+                            tint = registryAccent(RegistryAccent.Success),
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    if (course.course.added) {
+                        AddedBadge()
+                        Spacer(Modifier.width(6.dp))
+                    }
                     Text(
-                        text = stringResource(R.string.course_selection_split_single),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .padding(horizontal = 8.dp)
-                            .testTag(CourseSelectionTestTags.split(course.activityCode)),
+                        text = course.supportingLabel(currentYear, detailed = !pending),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-            SplitControl.Choose, is SplitControl.Chosen -> {
-                {
-                    SplitChip(
-                        control = control,
-                        emphasized = checked,
-                        courseName = name,
-                        onClick = { haptic.tap(); onPickSplit() },
-                        modifier = Modifier.testTag(CourseSelectionTestTags.split(course.activityCode)),
-                    )
-                }
+            Spacer(Modifier.width(8.dp))
+            when {
+                pending -> ShimmerBox(
+                    modifier = Modifier
+                        .padding(end = 6.dp)
+                        .shimmer(rememberShimmer(ShimmerBounds.Window))
+                        .size(width = 52.dp, height = 24.dp),
+                    shape = CircleShape,
+                )
+                control == SplitControl.NoLessons -> Unit
+                control == SplitControl.Single -> Text(
+                    text = stringResource(R.string.course_selection_split_single),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .padding(horizontal = 10.dp)
+                        .testTag(CourseSelectionTestTags.split(course.activityCode)),
+                )
+                else -> SplitPill(
+                    control = control,
+                    emphasized = checked,
+                    courseName = name,
+                    onClick = { haptic.tap(); onPickSplit() },
+                    modifier = Modifier.testTag(CourseSelectionTestTags.split(course.activityCode)),
+                )
             }
-        },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        }
+    }
+}
+
+/** Marks a course the student added from another programme. */
+@Composable
+private fun AddedBadge() {
+    val scheme = MaterialTheme.colorScheme
+    Text(
+        text = stringResource(R.string.course_selection_added),
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = scheme.onTertiaryContainer,
         modifier = Modifier
-            .toggleable(
-                value = checked,
-                role = Role.Checkbox,
-                onValueChange = { haptic.feather(); onToggle() },
-            )
-            .padding(horizontal = 8.dp)
-            .testTag(CourseSelectionTestTags.course(course.activityCode)),
+            .background(scheme.tertiaryContainer, CircleShape)
+            .padding(horizontal = 7.dp, vertical = 2.dp),
     )
 }
 
@@ -256,7 +394,7 @@ private fun CourseRow(
  * "Scegli" stands out only on a checked course, where the choice changes what the calendar shows.
  */
 @Composable
-private fun SplitChip(
+private fun SplitPill(
     control: SplitControl,
     emphasized: Boolean,
     courseName: String,
@@ -270,36 +408,33 @@ private fun SplitChip(
         ?.joinToString(" · ")
         ?: stringResource(R.string.course_selection_split_choose)
     val action = stringResource(R.string.course_selection_split_change, courseName)
-    AssistChip(
+    val prompt = chosen == null && emphasized
+    Surface(
         onClick = onClick,
-        label = {
+        shape = CircleShape,
+        color = if (prompt) scheme.primaryContainer else scheme.surfaceContainerHighest,
+        contentColor = if (prompt) scheme.onPrimaryContainer else scheme.onSurface,
+        modifier = modifier.semantics { contentDescription = "$label. $action" },
+    ) {
+        Row(
+            modifier = Modifier
+                .heightIn(min = 36.dp)
+                .padding(start = 14.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
                 text = label,
+                style = MaterialTheme.typography.labelLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 132.dp),
+                modifier = Modifier.widthIn(max = 116.dp),
             )
-        },
-        trailingIcon = {
-            Icon(
-                imageVector = Icons.Rounded.ArrowDropDown,
-                contentDescription = null,
-                modifier = Modifier.size(AssistChipDefaults.IconSize),
-            )
-        },
-        colors = if (chosen == null && emphasized) {
-            AssistChipDefaults.assistChipColors(
-                containerColor = scheme.primaryContainer,
-                labelColor = scheme.onPrimaryContainer,
-                trailingIconContentColor = scheme.onPrimaryContainer,
-            )
-        } else {
-            AssistChipDefaults.assistChipColors()
-        },
-        border = if (chosen == null && emphasized) null else AssistChipDefaults.assistChipBorder(enabled = true),
-        modifier = modifier.semantics { contentDescription = "$label. $action" },
-    )
+            Icon(imageVector = Icons.Rounded.ArrowDropDown, contentDescription = null, modifier = Modifier.size(20.dp))
+        }
+    }
 }
+
+private const val PENDING_ALPHA = 0.38f
 
 /** A small catalog that shows every kind of row: used by this file's and the steps' previews. */
 internal fun previewCourseCatalog(): CourseCatalog {
@@ -346,6 +481,9 @@ internal fun previewCourseCatalog(): CourseCatalog {
             course("E3101Q128", "INGEGNERIA DEL SOFTWARE", 3, 2026, CourseStatus.Planned),
             course("E3101Q199", "PROVA FINALE", 3, 2026, CourseStatus.NotStarted, partitions = emptyList()),
         ),
+    ).adding(
+        AddedCourse("E4104B012", "BASI DI DATI", 2025, "E4104B", "STATISTICA E GESTIONE DELLE INFORMAZIONI"),
+        mapOf(2025 to CourseEdition(2025, listOf(partition("N0", "Nessun partizionamento", 9L, LocalDate.of(2025, 10, 1))))),
     )
 }
 
@@ -357,11 +495,13 @@ private fun CourseSelectionListPreview() {
         CourseSelectionList(
             catalog = catalog,
             draft = CourseSelectionDraft.defaultOf(catalog)
+                .check("E4104B012")
                 .withSplit("E3101Q117", SplitChoice(stream = "T1", exerciseGroup = "T1GEA")),
             containerColor = MaterialTheme.colorScheme.surface,
             onToggle = {},
             onPickSplit = {},
             modifier = Modifier.fillMaxSize(),
+            onAddCourse = {},
         )
     }
 }

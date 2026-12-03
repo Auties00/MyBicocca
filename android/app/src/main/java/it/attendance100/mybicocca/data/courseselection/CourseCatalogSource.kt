@@ -6,6 +6,7 @@ import it.attendance100.mybicocca.data.local.settings.CourseSelectionStore.Store
 import it.attendance100.mybicocca.data.mapper.courseselection.LogisticsRow
 import it.attendance100.mybicocca.data.mapper.courseselection.joinPlanCourses
 import it.attendance100.mybicocca.data.mapper.courseselection.toLogisticsRow
+import it.attendance100.mybicocca.data.mapper.courseselection.toOfferedCourses
 import it.attendance100.mybicocca.data.mapper.courseselection.toPartition
 import it.attendance100.mybicocca.data.remote.easystaff.api.EasyStaffApi
 import it.attendance100.mybicocca.data.remote.easystaff.dto.EasyStaffScheduleCell
@@ -14,10 +15,13 @@ import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3State3
 import it.attendance100.mybicocca.data.remote.runtime.ApiException
 import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.courseselection.AddedCourse
 import it.attendance100.mybicocca.domain.model.courseselection.CourseCatalog
 import it.attendance100.mybicocca.domain.model.courseselection.CourseEdition
 import it.attendance100.mybicocca.domain.model.courseselection.CourseEditionKey
 import it.attendance100.mybicocca.domain.model.courseselection.CoursePartition
+import it.attendance100.mybicocca.domain.model.courseselection.CourseSearch
+import it.attendance100.mybicocca.domain.model.courseselection.CourseSearchResult
 import it.attendance100.mybicocca.domain.model.courseselection.PartitionCode
 import it.attendance100.mybicocca.domain.model.courseselection.PlanCourse
 import it.attendance100.mybicocca.domain.model.courseselection.SelectableCourse
@@ -56,6 +60,7 @@ class CourseCatalogSource @Inject constructor(
     private val units = TimedCache<Long, List<CoursePartition>>(LOGISTICS_TTL_MS)
     private val yearLabels = TimedCache<Int, Map<String, List<String>>>(LOGISTICS_TTL_MS)
     private val grids = TimedCache<Pair<Int, String>, List<EasyStaffScheduleCell>>(GRID_TTL_MS)
+    private val searches = TimedCache<Pair<Int, String>, CourseSearchResult>(LOGISTICS_TTL_MS)
 
     /** The courses of [career]: its approved plan joined to its transcript by identifier. */
     suspend fun planCourses(esse3: Esse3Api, career: Career, force: Boolean = false): List<PlanCourse> =
@@ -217,13 +222,29 @@ class CourseCatalogSource @Inject constructor(
                 .associate { program -> program.code to program.years.map { it.code } }
         }
 
-    /** The programmes whose timetables list a course's lessons: the career's, the course's, its partitions'. */
+    /**
+     * The programmes whose timetables list a course's lessons: the career's, the course's, its
+     * partitions'. A course added from another programme is not in the career's timetable.
+     */
     fun programmesOf(career: Career, course: PlanCourse, partitions: List<CoursePartition>): Set<String> =
         buildSet {
-            career.easyStaffProgramCode?.let(::add)
+            if (!course.added) career.easyStaffProgramCode?.let(::add)
             course.programmeCode?.let(::add)
             partitions.mapNotNullTo(this) { it.programmeCode }
         }.filterTo(LinkedHashSet()) { it.isNotBlank() }
+
+    /**
+     * The plan of [career] alone, with no edition: what the Courses step lists while the editions,
+     * which take several Esse3 calls per course, are still being read.
+     */
+    suspend fun outline(esse3: Esse3Api, career: Career, today: LocalDate, force: Boolean = false): CourseCatalog =
+        CourseCatalog(
+            careerId = career.id,
+            currentAcademicYear = academicYearOf(today),
+            today = today,
+            courses = planCourses(esse3, career, force).map { SelectableCourse(it) },
+            outline = true,
+        )
 
     /**
      * The courses of [career] with the editions the Courses step works on: the year each was
@@ -233,28 +254,83 @@ class CourseCatalogSource @Inject constructor(
     suspend fun catalog(esse3: Esse3Api, career: Career, today: LocalDate, force: Boolean = false): CourseCatalog =
         catalogs.get(career.id, force) {
             val currentYear = academicYearOf(today)
-            val courses = planCourses(esse3, career, force)
-            val requests = courses.flatMap { course ->
-                setOf(course.offerYear, currentYear).filter { it > 0 }.map { course to it }
-            }
-            val editions = editions(esse3, career, requests, force)
-            val selectable = courses.map { course ->
-                val own = setOf(course.offerYear, currentYear).mapNotNull { year ->
-                    editions[CourseEditionKey(course.activityCode, year)]?.let { year to it }
-                }.toMap()
-                SelectableCourse(
-                    course = course,
-                    editions = own.mapValues { it.value.edition },
-                    ownPartitionCodes = own.mapValues { it.value.ownPartitionCodes },
-                )
-            }
+            // A plan the outline has just read is not read again.
+            val courses = planCourses(esse3, career, force && !plans.loadedWithin(career.id, PLAN_REUSE_MS))
             CourseCatalog(
                 careerId = career.id,
                 currentAcademicYear = currentYear,
                 today = today,
-                courses = withPublishedLessons(career, selectable, currentYear),
+                courses = selectable(esse3, career, courses, currentYear, force),
             )
         }
+
+    /**
+     * [catalog] with the courses of [added] it does not list yet, each in the year group of its
+     * offering year with its editions loaded like a plan course's.
+     */
+    suspend fun withAdded(
+        esse3: Esse3Api,
+        career: Career,
+        catalog: CourseCatalog,
+        added: Collection<AddedCourse>,
+        force: Boolean = false,
+    ): CourseCatalog {
+        val missing = added.distinctBy { it.activityCode }.filter { catalog.find(it.activityCode) == null }
+        if (missing.isEmpty()) return catalog
+        val listed = missing.fold(catalog) { all, course -> all.adding(course) }
+        val courses = missing.mapNotNull { listed.find(it.activityCode)?.course }
+        return catalog.copy(
+            courses = catalog.courses + selectable(esse3, career, courses, catalog.currentAcademicYear, force),
+        )
+    }
+
+    private suspend fun selectable(
+        esse3: Esse3Api,
+        career: Career,
+        courses: List<PlanCourse>,
+        currentYear: Int,
+        force: Boolean,
+    ): List<SelectableCourse> {
+        val requests = courses.flatMap { course ->
+            setOf(course.offerYear, currentYear).filter { it > 0 }.map { course to it }
+        }
+        val editions = editions(esse3, career, requests, force)
+        val selectable = courses.map { course ->
+            val own = setOf(course.offerYear, currentYear).mapNotNull { year ->
+                editions[CourseEditionKey(course.activityCode, year)]?.let { year to it }
+            }.toMap()
+            SelectableCourse(
+                course = course,
+                editions = own.mapValues { it.value.edition },
+                ownPartitionCodes = own.mapValues { it.value.ownPartitionCodes },
+            )
+        }
+        return withPublishedLessons(career, selectable, currentYear)
+    }
+
+    /**
+     * The courses any programme offers in [academicYear] whose name contains the words of [text],
+     * from one page of the logistics listing; none when the text is too short to search. The
+     * listing has a row per partition, so a page holds fewer courses than rows, and a full page
+     * means there are more to find with a longer text.
+     */
+    suspend fun search(esse3: Esse3Api, academicYear: Int, text: String): CourseSearchResult {
+        val pattern = CourseSearch.pattern(text) ?: return CourseSearchResult(emptyList())
+        return searches.get(academicYear to pattern) {
+            val rows = esse3Call {
+                esse3.logistics.getLogistics(
+                    academicYearOfferId = academicYear,
+                    activityDescription = pattern,
+                    limit = LOGISTICS_PAGE_SIZE,
+                    order = "+adDes",
+                )
+            }
+            CourseSearchResult(
+                courses = CourseSearch.ranked(rows.mapNotNull { it.toLogisticsRow() }.toOfferedCourses(academicYear), text),
+                truncated = rows.size >= LOGISTICS_PAGE_SIZE,
+            )
+        }
+    }
 
     /**
      * Marks, on the edition shown of each course that may be split, which partitions have lessons
@@ -333,9 +409,11 @@ class CourseCatalogSource @Inject constructor(
         const val RETRY_DELAY_MS = 2_000L
         const val MAX_RETRY_DELAY_MS = 20_000L
 
+        /** The most Esse3 gives in one page; it refuses a larger limit. */
         const val LOGISTICS_PAGE_SIZE = 100
 
         const val PLAN_TTL_MS = 30L * 60_000L
+        const val PLAN_REUSE_MS = 60_000L
         const val CATALOG_TTL_MS = 10L * 60_000L
         const val LOGISTICS_TTL_MS = 6L * 60L * 60_000L
 

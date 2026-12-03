@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import it.attendance100.mybicocca.di.DataStoreModule
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.courseselection.AddedCourse
 import it.attendance100.mybicocca.domain.model.courseselection.CourseEdition
 import it.attendance100.mybicocca.domain.model.courseselection.CourseEditionKey
 import it.attendance100.mybicocca.domain.model.courseselection.CoursePartition
@@ -28,7 +29,9 @@ import javax.inject.Singleton
 /**
  * What the course selection keeps on the device, in a DataStore of its own:
  * - the selection of each account and career, as the list of chosen courses with their split
- *   (`{ adCod, stream?, exerciseGroup?, labGroup? }`); an account that never saved one has no entry;
+ *   (`{ adCod, stream?, exerciseGroup?, labGroup? }`); a course added from another programme also
+ *   carries what it is (`name`, `year`, `cdsCod`, `cdsDes`), which no study plan would tell; an
+ *   account that never saved a selection has no entry;
  * - the partitions of the course editions loaded so far, per career, so the calendar and the
  *   e-learning links work from the last known data without asking Esse3 again.
  *
@@ -58,6 +61,10 @@ class CourseSelectionStore @Inject constructor(
                         stream = course.split.stream,
                         exerciseGroup = course.split.exerciseGroup,
                         labGroup = course.split.labGroup,
+                        name = course.added?.name,
+                        year = course.added?.offerYear,
+                        cdsCod = course.added?.programmeCode,
+                        cdsDes = course.added?.programmeName,
                     )
                 },
             ),
@@ -118,6 +125,10 @@ class CourseSelectionStore @Inject constructor(
                         exerciseGroup = course.exerciseGroup,
                         labGroup = course.labGroup,
                     ),
+                    // Entries saved before courses could be added have no year: they are plan courses.
+                    added = course.year?.let { year ->
+                        AddedCourse(course.adCod, course.name ?: course.adCod, year, course.cdsCod, course.cdsDes)
+                    },
                 )
             },
         )
@@ -179,6 +190,10 @@ class CourseSelectionStore @Inject constructor(
         val stream: String? = null,
         val exerciseGroup: String? = null,
         val labGroup: String? = null,
+        val name: String? = null,
+        val year: Int? = null,
+        val cdsCod: String? = null,
+        val cdsDes: String? = null,
     )
 
     @Serializable

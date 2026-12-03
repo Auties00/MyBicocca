@@ -1,7 +1,11 @@
 package it.attendance100.mybicocca.data.local.settings
 
 import android.content.Context
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
@@ -9,6 +13,7 @@ import com.google.common.truth.Truth.assertThat
 import it.attendance100.mybicocca.data.local.settings.CourseSelectionStore.StoredEdition
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.courseselection.AddedCourse
 import it.attendance100.mybicocca.domain.model.courseselection.CourseEdition
 import it.attendance100.mybicocca.domain.model.courseselection.CourseEditionKey
 import it.attendance100.mybicocca.domain.model.courseselection.CoursePartition
@@ -37,6 +42,7 @@ class CourseSelectionStoreTest {
 
     private val testScope = TestScope(UnconfinedTestDispatcher())
     private lateinit var dataStoreFile: File
+    private lateinit var dataStore: DataStore<Preferences>
     private lateinit var store: CourseSelectionStore
 
     private val account = AccountId("acc-1")
@@ -77,7 +83,8 @@ class CourseSelectionStoreTest {
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         dataStoreFile = context.preferencesDataStoreFile("test_course_selection_${System.nanoTime()}")
-        store = CourseSelectionStore(PreferenceDataStoreFactory.create(scope = testScope, produceFile = { dataStoreFile }))
+        dataStore = PreferenceDataStoreFactory.create(scope = testScope, produceFile = { dataStoreFile })
+        store = CourseSelectionStore(dataStore)
     }
 
     @After
@@ -97,6 +104,28 @@ class CourseSelectionStoreTest {
         assertThat(store.selection(account, career)).isEqualTo(selection)
         assertThat(store.selection(account, otherCareer)).isNull()
         assertThat(store.selection(otherAccount, career)).isNull()
+    }
+
+    @Test
+    fun `a course added from another programme round-trips with what it is`() = testScope.runTest {
+        val added = AddedCourse("E4104B012", "BASI DI DATI", 2026, "E4104B", "STATISTICA E GESTIONE DELLE INFORMAZIONI")
+        val withAdded = CourseSelection(
+            selection.courses + SelectedCourse("E4104B012", SplitChoice(stream = "T2"), added) +
+                SelectedCourse("X1", added = AddedCourse("X1", "SENZA CORSO DI LAUREA", 2025)),
+        )
+        store.saveSelection(account, career, withAdded)
+
+        assertThat(store.selection(account, career)).isEqualTo(withAdded)
+    }
+
+    @Test
+    fun `a selection saved before courses could be added still reads`() = testScope.runTest {
+        dataStore.edit { prefs ->
+            prefs[stringPreferencesKey("selection:acc-1:7")] =
+                """{"courses":[{"adCod":"E3101Q130","stream":"T1","exerciseGroup":"T1GEA","labGroup":"T1GLB"},{"adCod":"E3101Q128"}]}"""
+        }
+
+        assertThat(store.selection(account, career)).isEqualTo(selection)
     }
 
     @Test

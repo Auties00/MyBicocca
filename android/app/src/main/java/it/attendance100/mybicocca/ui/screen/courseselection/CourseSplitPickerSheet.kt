@@ -1,40 +1,40 @@
 package it.attendance100.mybicocca.ui.screen.courseselection
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.R
-import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.courseselection.SelectableCourse
 import it.attendance100.mybicocca.domain.model.courseselection.SplitChoice
 import it.attendance100.mybicocca.domain.model.courseselection.SplitOption
 import it.attendance100.mybicocca.domain.model.courseselection.SplitOptions
+import it.attendance100.mybicocca.ui.component.button.MorphKnob
+import it.attendance100.mybicocca.ui.component.button.PrimaryActionButton
+import it.attendance100.mybicocca.ui.component.directory.SegmentedTile
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.questionnaires.ext.toDisplayCase
+import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
+import it.attendance100.mybicocca.ui.component.modal.SheetPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.ext.italianTitleCase
 
 /**
  * The sheet a course row's split control opens: the lecture stream when the course has several,
@@ -52,28 +52,31 @@ fun CourseSplitPickerSheet(
 ) {
     val options = remember(course, currentAcademicYear) { SplitOptions.of(course.shownEdition(currentAcademicYear)) }
     PredictiveModalBottomSheet(onDismiss = onDismiss) {
-        CourseSplitPickerContent(
-            title = course.course.name.toDisplayCase(),
-            options = options,
-            choice = options.sanitize(choice),
-            onChoiceChange = onChoiceChange,
-            onDone = onDismiss,
-        )
+        SheetPage(
+            header = SheetHeaderSpec(
+                title = italianTitleCase(course.course.name),
+                subtitle = stringResource(R.string.course_selection_picker_subtitle),
+                showBack = false,
+            ),
+        ) {
+            CourseSplitPickerContent(
+                options = options,
+                choice = options.sanitize(choice),
+                onChoiceChange = onChoiceChange,
+                onDone = onDismiss,
+            )
+        }
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun CourseSplitPickerContent(
-    title: String,
     options: SplitOptions,
     choice: SplitChoice,
     onChoiceChange: (SplitChoice) -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scheme = MaterialTheme.colorScheme
-    val haptic = rememberHapticManager()
     val exerciseGroups = options.exerciseGroups(choice.stream)
     val labGroups = options.labGroups(choice.stream)
     Column(
@@ -81,27 +84,12 @@ internal fun CourseSplitPickerContent(
             .fillMaxWidth()
             .testTag(CourseSelectionTestTags.SPLIT_PICKER),
     ) {
-        Column(modifier = Modifier.padding(horizontal = 24.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLargeEmphasized,
-                fontWeight = FontWeight.SemiBold,
-                color = scheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = stringResource(R.string.course_selection_picker_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = scheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
-            )
-        }
         Column(
             modifier = Modifier
                 .weight(1f, fill = false)
                 .heightIn(max = 460.dp)
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
         ) {
             if (options.streams.isNotEmpty()) {
                 SplitSection(
@@ -129,25 +117,18 @@ internal fun CourseSplitPickerContent(
                 )
             }
         }
-        Button(
-            onClick = { haptic.tap(); onDone() },
+        PrimaryActionButton(
+            text = stringResource(R.string.course_selection_picker_done),
+            onClick = onDone,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(top = 12.dp, bottom = 20.dp)
-                .heightIn(min = 52.dp)
+                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 20.dp)
                 .testTag(CourseSelectionTestTags.SPLIT_PICKER_DONE),
-        ) {
-            Text(
-                text = stringResource(R.string.course_selection_picker_done),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
+        )
     }
 }
 
-/** One part of the choice: a titled group of radio rows, "Tutti" first. */
+/** One part of the choice: a titled group of single-choice tiles, "Tutti" first. */
 @Composable
 private fun SplitSection(
     title: String,
@@ -155,36 +136,33 @@ private fun SplitSection(
     selected: String?,
     onSelect: (String?) -> Unit,
 ) {
-    val haptic = rememberHapticManager()
     Text(
         text = title,
-        style = MaterialTheme.typography.titleSmall,
+        style = MaterialTheme.typography.labelLarge,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier
-            .padding(horizontal = 24.dp)
-            .padding(top = 12.dp, bottom = 2.dp)
+            .padding(start = 8.dp, top = 12.dp, bottom = 8.dp)
             .semantics { heading() },
     )
-    Column(modifier = Modifier.selectableGroup()) {
-        (listOf<SplitOption?>(null) + options).forEach { option ->
+    val all = listOf<SplitOption?>(null) + options
+    Column(modifier = Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        all.forEachIndexed { index, option ->
             val isSelected = option?.code == selected
-            ListItem(
-                headlineContent = {
-                    Text(option?.label?.text() ?: stringResource(R.string.course_selection_picker_all))
+            SegmentedTile(
+                isFirst = index == 0,
+                isLast = index == all.lastIndex,
+                title = option?.label?.text() ?: stringResource(R.string.course_selection_picker_all),
+                onClick = { onSelect(option?.code) },
+                role = Role.RadioButton,
+                trailing = {
+                    Spacer(Modifier.width(10.dp))
+                    MorphKnob(checked = isSelected, uncheckedIcon = null)
                 },
-                leadingContent = { RadioButton(selected = isSelected, onClick = null) },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 modifier = Modifier
-                    .selectable(
-                        selected = isSelected,
-                        role = Role.RadioButton,
-                        onClick = { haptic.feather(); onSelect(option?.code) },
-                    )
-                    .padding(horizontal = 8.dp)
+                    .semantics { this.selected = isSelected }
                     .testTag(CourseSelectionTestTags.splitOption(option?.code)),
             )
         }
     }
 }
-

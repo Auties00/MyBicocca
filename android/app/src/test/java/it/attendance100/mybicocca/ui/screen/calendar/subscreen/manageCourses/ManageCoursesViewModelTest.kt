@@ -9,9 +9,11 @@ import it.attendance100.mybicocca.data.repository.RepositoryTestFixtures
 import it.attendance100.mybicocca.domain.model.courseselection.CourseCatalog
 import it.attendance100.mybicocca.domain.model.courseselection.CourseEdition
 import it.attendance100.mybicocca.domain.model.courseselection.CoursePartition
+import it.attendance100.mybicocca.domain.model.courseselection.CourseSearchResult
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSelection
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSession
 import it.attendance100.mybicocca.domain.model.courseselection.CourseStatus
+import it.attendance100.mybicocca.domain.model.courseselection.OfferedCourse
 import it.attendance100.mybicocca.domain.model.courseselection.PlanCourse
 import it.attendance100.mybicocca.domain.model.courseselection.SelectableCourse
 import it.attendance100.mybicocca.domain.model.courseselection.SelectedCourse
@@ -21,6 +23,7 @@ import it.attendance100.mybicocca.domain.usecase.courseselection.GetCourseCatalo
 import it.attendance100.mybicocca.domain.usecase.courseselection.ObserveCourseSelectionUseCase
 import it.attendance100.mybicocca.domain.usecase.courseselection.SaveCourseSelectionUseCase
 import it.attendance100.mybicocca.testing.MainDispatcherRule
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -63,6 +66,7 @@ class ManageCoursesViewModelTest {
     private fun viewModel(saved: CourseSelection?): ManageCoursesViewModel {
         every { observeActiveAccount() } returns flowOf(account)
         coEvery { getCourseCatalog(CourseSession.Active, career, any()) } returns catalog
+        coEvery { getCourseCatalog.outline(CourseSession.Active, career, any()) } returns catalog.copy(outline = true)
         every { observeCourseSelection(account.id, career.id) } returns flowOf(saved)
         return ManageCoursesViewModel(observeActiveAccount, getCourseCatalog, observeCourseSelection, saveCourseSelection)
     }
@@ -97,6 +101,71 @@ class ManageCoursesViewModelTest {
 
         assertThat(vm.uiState.value.draft.checked).containsExactly("CURRENT", "SPLIT")
         assertThat(vm.uiState.value.dirty).isTrue()
+        assertThat(vm.uiState.value.canSave).isTrue()
+    }
+
+    @Test
+    fun `leaving has something to lose only once the list was edited`() = runTest {
+        val vm = viewModel(saved = null)
+        vm.open()
+        assertThat(vm.uiState.value.edited).isFalse()
+
+        vm.toggleCourse("PASSED")
+        assertThat(vm.uiState.value.edited).isTrue()
+
+        vm.toggleCourse("PASSED")
+        assertThat(vm.uiState.value.edited).isFalse()
+    }
+
+    @Test
+    fun `the state names the career and counts the checked courses it lists`() = runTest {
+        // GONE was saved for a course the plan no longer lists: it is kept but not counted.
+        val vm = viewModel(CourseSelection(listOf(SelectedCourse("CURRENT"), SelectedCourse("GONE"))))
+        vm.open()
+
+        assertThat(vm.uiState.value.careerName).isEqualTo(career.description)
+        assertThat(vm.uiState.value.selectedCount).isEqualTo(1)
+
+        vm.toggleCourse("SPLIT")
+        assertThat(vm.uiState.value.selectedCount).isEqualTo(2)
+    }
+
+    @Test
+    fun `the plan is listed with the saved checks while the editions load, with nothing to save`() = runTest {
+        val vm = viewModel(CourseSelection(listOf(SelectedCourse("CURRENT"))))
+        val editions = CompletableDeferred<CourseCatalog>()
+        coEvery { getCourseCatalog(CourseSession.Active, career, any()) } coAnswers { editions.await() }
+
+        vm.open()
+
+        assertThat(vm.uiState.value.catalog?.outline).isTrue()
+        assertThat(vm.uiState.value.draft.checked).containsExactly("CURRENT")
+        assertThat(vm.uiState.value.ready).isFalse()
+        assertThat(vm.uiState.value.canSave).isFalse()
+        assertThat(vm.uiState.value.edited).isFalse()
+
+        editions.complete(catalog)
+        assertThat(vm.uiState.value.ready).isTrue()
+        assertThat(vm.uiState.value.loading).isFalse()
+    }
+
+    @Test
+    fun `a course of another programme is searched among the ones not listed, then listed and checked`() = runTest {
+        val vm = viewModel(CourseSelection(listOf(SelectedCourse("CURRENT"))))
+        val offered = OfferedCourse("OTHER", "OTHER", 2026, "E4104B", "ECONOMIA")
+        val found = CourseSearchResult(listOf(offered))
+        val other = SelectableCourse(course = PlanCourse("OTHER", "OTHER", 1, 2026, "E4104B", CourseStatus.Planned, added = true))
+        coEvery { getCourseCatalog.search(CourseSession.Active, catalog, 2026, "oth") } returns found
+        coEvery { getCourseCatalog.add(CourseSession.Active, career, catalog, offered) } returns catalog.copy(courses = catalog.courses + other)
+        vm.open()
+
+        assertThat(vm.searchCourses(2026, "oth")).isEqualTo(found)
+        vm.addCourse(offered)
+
+        val state = vm.uiState.value
+        assertThat(state.catalog?.find("OTHER")).isEqualTo(other)
+        assertThat(state.draft.checked).containsExactly("CURRENT", "OTHER")
+        assertThat(state.edited).isTrue()
     }
 
     @Test
@@ -115,6 +184,7 @@ class ManageCoursesViewModelTest {
         coVerify { saveCourseSelection(account.id, career.id, expected) }
         assertThat(closed).isTrue()
         assertThat(vm.uiState.value.dirty).isFalse()
+        assertThat(vm.uiState.value.edited).isFalse()
     }
 
     @Test
@@ -127,7 +197,7 @@ class ManageCoursesViewModelTest {
         vm.save { closed = true }
 
         assertThat(closed).isFalse()
-        assertThat(vm.uiState.value.saveFailed).isTrue()
+        assertThat(vm.uiState.value.saveError).isInstanceOf(IOException::class.java)
         assertThat(vm.uiState.value.saving).isFalse()
     }
 

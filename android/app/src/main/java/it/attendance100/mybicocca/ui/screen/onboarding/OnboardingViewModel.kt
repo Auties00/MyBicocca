@@ -16,11 +16,13 @@ import it.attendance100.mybicocca.domain.model.account.SignInResult
 import it.attendance100.mybicocca.domain.model.account.VerifiedElearningSession
 import it.attendance100.mybicocca.domain.model.account.VerifiedEsse3Session
 import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.courseselection.CourseSearchResult
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSelection
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSelectionDraft
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSession
 import it.attendance100.mybicocca.domain.model.courseselection.ElearningEnrolment
 import it.attendance100.mybicocca.domain.model.courseselection.ElearningSpace
+import it.attendance100.mybicocca.domain.model.courseselection.OfferedCourse
 import it.attendance100.mybicocca.domain.model.courseselection.SplitChoice
 import it.attendance100.mybicocca.domain.model.mensa.asMensaLoginEmail
 import it.attendance100.mybicocca.domain.repository.LibraryNoReservationsException
@@ -369,6 +371,20 @@ class OnboardingViewModel @Inject constructor(
         }
         coursesJob = viewModelScope.launch {
             try {
+                // The plan alone is quick to read: its courses are listed while their editions load.
+                val outline = try {
+                    getCourseCatalog.outline(session, career, force)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    null
+                }
+                if (outline != null) {
+                    _uiState.update { latest ->
+                        if (latest.courses.careerId != career.id || latest.courses.catalog != null) latest
+                        else latest.copy(courses = latest.courses.copy(catalog = outline))
+                    }
+                }
                 val catalog = getCourseCatalog(session, career, force)
                 _uiState.update { latest ->
                     if (latest.courses.careerId != career.id) latest
@@ -386,13 +402,45 @@ class OnboardingViewModel @Inject constructor(
             } catch (e: Throwable) {
                 _uiState.update { latest ->
                     if (latest.courses.careerId != career.id) latest
-                    else latest.copy(courses = latest.courses.copy(loading = false, error = e))
+                    else latest.copy(
+                        courses = latest.courses.copy(
+                            loading = false,
+                            error = e,
+                            catalog = latest.courses.catalog?.takeIf { !it.outline },
+                        ),
+                    )
                 }
             }
         }
     }
 
     fun retryCourses() = loadCourses(force = true)
+
+    /** The courses other programmes offer in [academicYear] by name, without the ones listed already. */
+    suspend fun searchCourses(academicYear: Int, query: String): CourseSearchResult {
+        val session = courseSession() ?: return CourseSearchResult(emptyList())
+        val catalog = _uiState.value.courses.catalog ?: return CourseSearchResult(emptyList())
+        return getCourseCatalog.search(session, catalog, academicYear, query)
+    }
+
+    /** Lists [course], a course of another programme, in its year and checks it. Throws when Esse3 cannot be read. */
+    suspend fun addCourse(course: OfferedCourse) {
+        val state = _uiState.value
+        val session = courseSession() ?: return
+        val career = state.careers.firstOrNull { it.id == state.courses.careerId } ?: return
+        val catalog = state.courses.catalog?.takeIf { !it.outline } ?: return
+        val added = getCourseCatalog.add(session, career, catalog, course).find(course.activityCode) ?: return
+        _uiState.update { latest ->
+            val listed = latest.courses.catalog
+            if (latest.courses.careerId != career.id || listed == null || listed.outline) latest
+            else latest.copy(
+                courses = latest.courses.copy(
+                    catalog = if (listed.find(added.activityCode) != null) listed else listed.copy(courses = listed.courses + added),
+                    draft = latest.courses.draft.check(added.activityCode),
+                ),
+            )
+        }
+    }
 
     fun toggleCourse(activityCode: String) {
         _uiState.update { it.copy(courses = it.courses.copy(draft = it.courses.draft.toggle(activityCode))) }
@@ -456,7 +504,8 @@ class OnboardingViewModel @Inject constructor(
             .distinctBy { it.courseId }
         if (pending.isEmpty()) return
         _uiState.update {
-            it.copy(elearningCourses = it.elearningCourses.copy(subscribing = busy + pending.map { space -> space.courseId }))
+            val ids = pending.map { space -> space.courseId }.toSet()
+            it.copy(elearningCourses = it.elearningCourses.copy(subscribing = busy + ids, failed = it.elearningCourses.failed - ids))
         }
         viewModelScope.launch {
             pending.forEach { space ->
@@ -475,6 +524,7 @@ class OnboardingViewModel @Inject constructor(
 
     private fun ElearningCoursesStepState.afterSubscribing(space: ElearningSpace, enrolled: Boolean) = copy(
         subscribing = subscribing - space.courseId,
+        failed = if (enrolled) failed - space.courseId else failed + space.courseId,
         courses = if (!enrolled) courses else courses?.map { course ->
             course.copy(
                 spaces = course.spaces.map {

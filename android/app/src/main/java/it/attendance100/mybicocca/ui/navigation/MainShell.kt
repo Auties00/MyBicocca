@@ -206,6 +206,7 @@ fun MainShell(
     val strShellSessionExpired = stringResource(R.string.shell_session_expired)
     val strShellUpdateAvailable = stringResource(R.string.shell_update_available)
     val strShellAccountRemoved = stringResource(R.string.shell_account_removed)
+    val strCoursesSaved = stringResource(R.string.manage_courses_saved)
     val strShellCareerMissing = stringResource(R.string.shell_career_missing)
     val strShellNewCareerAvailable = stringResource(R.string.shell_new_career_available)
     val strShellCareerEnded = stringResource(R.string.shell_career_ended)
@@ -1042,6 +1043,7 @@ fun MainShell(
                                     manageCoursesViewModel = manageCoursesViewModel,
                                     examBookingTotals = examBookingTotals,
                                     onExamEventShown = onExamEventShown,
+                                    onCoursesSaved = { scope.launch { snackbarController.showInfo(strCoursesSaved) } },
                                 )
                                 elearningSheetEntries(
                                     elearningViewModel = elearningViewModel,

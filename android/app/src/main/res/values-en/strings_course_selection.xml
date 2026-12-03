@@ -35,6 +35,27 @@
     <string name="course_selection_error_title">Couldn\'t load your courses</string>
     <string name="course_selection_empty_title">No courses in your study plan</string>
     <string name="course_selection_empty_body">Once your plan is approved, its courses will show up here.</string>
+    <string name="course_selection_status_no_lessons">No lessons</string>
+    <string name="course_selection_period_s1">1st semester</string>
+    <string name="course_selection_period_s2">2nd semester</string>
+    <string name="course_selection_period_a1">Full year</string>
+    <string name="course_selection_added">Added</string>
+    <string name="course_selection_other_programme">Another degree programme</string>
+    <string name="course_selection_loading_details">Finding streams and lessons…</string>
+    <string name="course_selection_add">Add a course</string>
+    <string name="course_selection_add_to">Add a course to %1$s</string>
+    <string name="course_selection_search_title">Add a course</string>
+    <string name="course_selection_search_subtitle">%1$s · offered in %2$s</string>
+    <string name="course_selection_search_placeholder">Course name</string>
+    <string name="course_selection_search_hint_title">Search the whole university</string>
+    <string name="course_selection_search_hint_body">Type at least 3 letters to find a course of another degree programme.</string>
+    <string name="course_selection_search_loading">Searching courses…</string>
+    <string name="course_selection_search_empty_title">No courses found</string>
+    <string name="course_selection_search_empty_body">Check the name or try fewer words. Courses already in your list are not shown.</string>
+    <string name="course_selection_search_error_title">Couldn\'t search courses</string>
+    <string name="course_selection_search_more">There are more results: type a few more letters.</string>
+    <string name="course_selection_search_add">Add %1$s</string>
+    <string name="course_selection_search_add_failed">Couldn\'t add the course. Try again.</string>
     <string name="manage_courses_title">Manage courses</string>
     <string name="manage_courses_subtitle_loading">Lessons of the courses you pick go in the calendar</string>
     <plurals name="manage_courses_subtitle">
@@ -43,6 +64,10 @@
     </plurals>
     <string name="manage_courses_save">Save</string>
     <string name="manage_courses_save_failed">Couldn\'t save your courses</string>
+    <string name="manage_courses_saved">Courses saved, the calendar is updating</string>
+    <string name="manage_courses_discard_title">Leave without saving?</string>
+    <string name="manage_courses_discard_body">You changed the courses in your calendar. If you leave now the changes will be lost.</string>
+    <string name="manage_courses_discard">Don\'t save</string>
     <!-- The e-learning spaces of a course -->
     <string name="course_space_base">Course</string>
     <string name="course_space_module">Module %1$s</string>
@@ -50,10 +75,8 @@
     <string name="course_space_host">Course hosting the lessons</string>
     <string name="course_space_yours">Your stream</string>
     <string name="course_space_enrolled">Enrolled</string>
-    <string name="course_space_subscribe">Subscribe</string>
     <string name="course_space_closed">Enrolment closed</string>
     <string name="course_space_none">No e-learning course</string>
-    <string name="course_space_subscribe_all">Subscribe to all</string>
     <plurals name="course_space_picker_count">
         <item quantity="one">%1$d space</item>
         <item quantity="other">%1$d spaces</item>

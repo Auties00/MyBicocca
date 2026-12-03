@@ -59,7 +59,8 @@ class CourseLessonSource @Inject constructor(
         if (selection.courses.isEmpty()) return emptyList()
         val academicYear = academicYearOf(month)
         val planned = catalogSource.planCourses(esse3, career).associateBy { it.activityCode }
-        // A selected course that left the plan keeps its lessons: the selection is the student's word.
+        // A selected course that left the plan keeps its lessons: the selection is the student's
+        // word. One added from another programme was never in the plan and is read as it was saved.
         val courses = selection.courses.map { selected -> selected to (planned[selected.activityCode] ?: selected.asCourse()) }
         val editions = catalogSource.editions(esse3, career, courses.map { (_, course) -> course to academicYear })
         val matched = matchLessons(career, courses, academicYear, refetch) { course ->
@@ -139,10 +140,12 @@ class CourseLessonSource @Inject constructor(
 
     private fun SelectedCourse.asCourse() = PlanCourse(
         activityCode = activityCode,
-        name = activityCode,
+        name = added?.name ?: activityCode,
         courseYear = 0,
-        offerYear = 0,
-        programmeCode = null,
+        offerYear = added?.offerYear ?: 0,
+        programmeCode = added?.programmeCode,
         status = CourseStatus.Planned,
+        programmeName = added?.programmeName,
+        added = added != null,
     )
 }

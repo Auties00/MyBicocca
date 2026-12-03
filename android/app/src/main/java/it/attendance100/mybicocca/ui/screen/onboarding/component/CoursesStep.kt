@@ -14,8 +14,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.R
+import it.attendance100.mybicocca.domain.model.courseselection.CourseSearchResult
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSelectionDraft
+import it.attendance100.mybicocca.domain.model.courseselection.OfferedCourse
 import it.attendance100.mybicocca.domain.model.courseselection.SplitChoice
+import it.attendance100.mybicocca.ui.screen.courseselection.CourseAddSheet
 import it.attendance100.mybicocca.ui.screen.courseselection.CourseSelectionContent
 import it.attendance100.mybicocca.ui.screen.courseselection.CourseSplitPickerSheet
 import it.attendance100.mybicocca.ui.screen.courseselection.previewCourseCatalog
@@ -25,8 +28,10 @@ import java.io.IOException
 
 /**
  * The student picks the courses whose lessons go in the calendar, and the split of each course
- * that has several. When the courses cannot be read the step offers a retry and can still be
- * skipped: the calendar then works out the default selection by itself.
+ * that has several, and can add courses of other degree programmes to a year. The courses are
+ * listed as soon as the plan is read and can be picked once their editions are. When the courses
+ * cannot be read the step offers a retry and can still be skipped: the calendar then works out
+ * the default selection by itself.
  */
 @Composable
 internal fun CoursesStepPage(
@@ -35,12 +40,16 @@ internal fun CoursesStepPage(
     onToggleCourse: (String) -> Unit,
     onSplitChange: (String, SplitChoice) -> Unit,
     onRetry: () -> Unit,
+    onSearchCourses: suspend (academicYear: Int, query: String) -> CourseSearchResult,
+    onAddCourse: suspend (OfferedCourse) -> Unit,
     onContinue: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var pickingSplitOf by rememberSaveable { mutableStateOf<String?>(null) }
+    var addingToYear by rememberSaveable { mutableStateOf<Int?>(null) }
     val catalog = state.catalog
-    val failed = catalog == null && state.error != null && !state.loading
+    val ready = catalog != null && !catalog.outline
+    val failed = !ready && state.error != null && !state.loading
 
     OnboardingListStepLayout(
         applySystemBarPadding = applySystemBarPadding,
@@ -51,7 +60,7 @@ internal fun CoursesStepPage(
             OnboardingSegmentedActionRow(
                 primaryText = stringResource(if (failed) R.string.onboarding_courses_skip else R.string.onboarding_continue),
                 primaryLeadingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
-                primaryEnabled = catalog != null || failed,
+                primaryEnabled = ready || failed,
                 primaryTestTag = OnboardingTestTags.COURSES_CONTINUE,
                 onPrimaryClick = onContinue,
             )
@@ -68,6 +77,18 @@ internal fun CoursesStepPage(
             onRetry = onRetry,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 12.dp),
+            onAddCourse = { addingToYear = it.courseYear },
+        )
+    }
+
+    val addingTo = addingToYear?.let { year -> catalog?.years?.firstOrNull { it.courseYear == year } }
+    if (addingTo != null) {
+        CourseAddSheet(
+            courseYear = addingTo.courseYear,
+            academicYear = addingTo.academicYear,
+            search = { query -> onSearchCourses(addingTo.academicYear, query) },
+            add = onAddCourse,
+            onDismiss = { addingToYear = null },
         )
     }
 
@@ -89,11 +110,13 @@ private fun CoursesStepPagePreview() {
     val catalog = previewCourseCatalog()
     OnboardingPreviewTheme {
         CoursesStepPage(
-            state = CoursesStepState(catalog = catalog, draft = CourseSelectionDraft.defaultOf(catalog)),
+            state = CoursesStepState(catalog = catalog, draft = CourseSelectionDraft.defaultOf(catalog).check("E4104B012")),
             applySystemBarPadding = false,
             onToggleCourse = {},
             onSplitChange = { _, _ -> },
             onRetry = {},
+            onSearchCourses = { _, _ -> CourseSearchResult(emptyList()) },
+            onAddCourse = {},
             onContinue = {},
         )
     }
@@ -109,6 +132,8 @@ private fun CoursesStepPageLoadingPreview() {
             onToggleCourse = {},
             onSplitChange = { _, _ -> },
             onRetry = {},
+            onSearchCourses = { _, _ -> CourseSearchResult(emptyList()) },
+            onAddCourse = {},
             onContinue = {},
         )
     }
@@ -124,6 +149,8 @@ private fun CoursesStepPageErrorPreview() {
             onToggleCourse = {},
             onSplitChange = { _, _ -> },
             onRetry = {},
+            onSearchCourses = { _, _ -> CourseSearchResult(emptyList()) },
+            onAddCourse = {},
             onContinue = {},
         )
     }

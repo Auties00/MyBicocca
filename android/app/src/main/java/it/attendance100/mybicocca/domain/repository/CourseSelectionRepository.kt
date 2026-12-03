@@ -7,9 +7,12 @@ import it.attendance100.mybicocca.domain.model.courseselection.CourseCatalog
 import it.attendance100.mybicocca.domain.model.courseselection.CourseEdition
 import it.attendance100.mybicocca.domain.model.courseselection.CourseEditionKey
 import it.attendance100.mybicocca.domain.model.courseselection.CourseElearningSpaces
+import it.attendance100.mybicocca.domain.model.courseselection.CourseSearch
+import it.attendance100.mybicocca.domain.model.courseselection.CourseSearchResult
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSelection
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSession
 import it.attendance100.mybicocca.domain.model.courseselection.ElearningSpace
+import it.attendance100.mybicocca.domain.model.courseselection.OfferedCourse
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -24,10 +27,35 @@ interface CourseSelectionRepository {
 
     /**
      * The courses of [career]: its approved study plan joined to the transcript, each course with
-     * the partitions of the edition it was offered in and of the current one. Throws when Esse3
-     * cannot be read.
+     * the partitions of the edition it was offered in and of the current one, followed by the
+     * courses of other programmes the saved selection of the active account names. Throws when
+     * Esse3 cannot be read.
      */
     suspend fun getCatalog(session: CourseSession, career: Career, force: Boolean = false): CourseCatalog
+
+    /**
+     * The plan of [career] with no edition loaded ([CourseCatalog.outline]): quick to read, so the
+     * courses can be listed while [getCatalog] works out what each offers. Throws when Esse3
+     * cannot be read.
+     */
+    suspend fun getCatalogOutline(session: CourseSession, career: Career, force: Boolean = false): CourseCatalog
+
+    /**
+     * The courses any degree programme offers in [academicYear] whose name contains [query]; none
+     * for a query shorter than [CourseSearch.MIN_QUERY_LENGTH]. Throws when Esse3 cannot be read.
+     */
+    suspend fun searchCourses(session: CourseSession, academicYear: Int, query: String): CourseSearchResult
+
+    /**
+     * [catalog] with [course], a course of another programme, listed in the year group of the
+     * academic year it was searched in, with its editions loaded. Throws when Esse3 cannot be read.
+     */
+    suspend fun addCourse(
+        session: CourseSession,
+        career: Career,
+        catalog: CourseCatalog,
+        course: OfferedCourse,
+    ): CourseCatalog
 
     /** The saved selection of a career; null while the account never saved one. */
     fun observeSelection(accountId: AccountId, careerId: CareerId): Flow<CourseSelection?>

@@ -82,7 +82,7 @@ import it.attendance100.mybicocca.ui.component.feedback.LocalAppSnackbarControll
  * draggable agenda sheet for the selected day. A "go to today" FAB floats whenever today
  * is off-screen, mode changes slide the content horizontally toward the picked mode, and
  * the whole tab is pull-to-refresh. Tapping any event opens its detail sheet
- * ([SheetRoute.CalendarEvent]). The shell's filter affordance opens "Gestisci corsi"
+ * ([SheetRoute.CalendarEvent]). The tab's top bar action opens "Gestisci corsi"
  * ([SheetRoute.ManageCourses]), where the student picks the courses whose lessons show up.
  *
  * A month's first-ever load renders the empty calendar with the refresh indicator pinned

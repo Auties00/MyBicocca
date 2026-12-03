@@ -22,11 +22,11 @@ import it.attendance100.mybicocca.ui.navigation.requireAppNavigator
 import it.attendance100.mybicocca.ui.navigation.route.AppRoute
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.navigation.sheetHeader
+import it.attendance100.mybicocca.ui.navigation.sheetHeaderInPage
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.courseSpaces.CourseSpacePickerPage
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.courseSpaces.courseSpacePickerHeader
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.manageCourses.ManageCoursesPage
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.manageCourses.ManageCoursesViewModel
-import it.attendance100.mybicocca.ui.screen.calendar.subscreen.manageCourses.manageCoursesHeader
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventDetail.EventDetailPage
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventDetail.eventDetailHeader
 import java.time.LocalDate
@@ -36,13 +36,15 @@ import java.time.LocalDate
  * "Gestisci corsi", backed by [manageCoursesViewModel]. The first two read the shell-scoped
  * [calendarViewModel] the tab renders from. [examBookingTotals] holds the seat
  * totals per exam event; [onExamEventShown] lazily fetches the total of an exam once its detail
- * shows.
+ * shows. [onCoursesSaved] fires as "Gestisci corsi" closes on a save: the shell reports it, since
+ * the sheet's own surface is gone by then.
  */
 fun EntryProviderScope<NavKey>.calendarSheetEntries(
     calendarViewModel: CalendarViewModel,
     manageCoursesViewModel: ManageCoursesViewModel,
     examBookingTotals: State<Map<CalendarEventId, Int>>,
     onExamEventShown: (CalendarEvent.Exam) -> Unit,
+    onCoursesSaved: () -> Unit,
 ) {
     entry<SheetRoute.CalendarEvent>(
         metadata = sheetHeader<SheetRoute.CalendarEvent> { route ->
@@ -93,12 +95,7 @@ fun EntryProviderScope<NavKey>.calendarSheetEntries(
             },
         )
     }
-    entry<SheetRoute.ManageCourses>(
-        metadata = sheetHeader<SheetRoute.ManageCourses> {
-            val state by manageCoursesViewModel.uiState.collectAsStateWithLifecycle()
-            manageCoursesHeader(state)
-        },
-    ) {
+    entry<SheetRoute.ManageCourses>(metadata = sheetHeaderInPage()) {
         val state by manageCoursesViewModel.uiState.collectAsStateWithLifecycle()
         val close = rememberPopSelf()
         LaunchedEffect(Unit) { manageCoursesViewModel.open() }
@@ -107,7 +104,15 @@ fun EntryProviderScope<NavKey>.calendarSheetEntries(
             onToggleCourse = manageCoursesViewModel::toggleCourse,
             onSplitChange = manageCoursesViewModel::setSplit,
             onRetry = manageCoursesViewModel::retry,
-            onSave = { manageCoursesViewModel.save(onSaved = close) },
+            onSearchCourses = manageCoursesViewModel::searchCourses,
+            onAddCourse = manageCoursesViewModel::addCourse,
+            onSave = {
+                manageCoursesViewModel.save(onSaved = {
+                    close()
+                    onCoursesSaved()
+                })
+            },
+            onDiscard = close,
         )
     }
 }
