@@ -1,6 +1,7 @@
 <script lang="ts">
 	import '../swatch.css';
 	import '../weekColumns.css';
+	import ManageCourses from '#lib/features/courseSelection/components/ManageCourses.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { registerShortcuts } from '#lib/ui/shortcuts.svelte.ts';
 	import { CalendarController } from '../controller.svelte.ts';
@@ -44,6 +45,8 @@
 {#if ctl.modal}
 	<EventOverlay {ctl} />
 {/if}
+
+<ManageCourses bind:open={ctl.managing} />
 
 <style>
 	/* The page fills the window under the top bar; on phones it runs under the floating tab bar. */

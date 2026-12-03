@@ -13,16 +13,6 @@ import javax.inject.Inject
 import javax.inject.Named
 import javax.inject.Singleton
 
-/**
- * In-memory plus encrypted-preferences cache of per-account session tokens. Persistence is
- * best-effort: every token is recoverable through a fresh login, so the cache exists only to
- * skip the SAML / login dance on warm starts and across process restarts.
- *
- * The preferences instance is shared with [CredentialsStore] and injected lazily; deferring
- * `get()` to the first access — always on Dispatchers.IO — keeps the expensive
- * `EncryptedSharedPreferences.create()` off the cold-start main thread. A single mutex
- * serializes all reads and writes.
- */
 @Singleton
 class SessionCache @Inject constructor(
     @Named(CredentialsStore.EncryptedPrefsName) private val prefs: Lazy<SharedPreferences>,
@@ -45,7 +35,6 @@ class SessionCache @Inject constructor(
                 writeString(elearningPrivateTokenKey(accountId), updated.elearningPrivateToken)
                 writeString(moodleSessionCookieKey(accountId), updated.moodleSessionCookie)
                 writeString(jwtKey(accountId), updated.jwt)
-                writeString(esse3WebCookiesKey(accountId), updated.esse3WebCookies)
             }
         }
         updated
@@ -59,7 +48,7 @@ class SessionCache @Inject constructor(
                 remove(elearningPrivateTokenKey(accountId))
                 remove(moodleSessionCookieKey(accountId))
                 remove(jwtKey(accountId))
-                remove(esse3WebCookiesKey(accountId))
+                remove(legacyEsse3WebCookiesKey(accountId))
             }
         }
     }
@@ -73,7 +62,6 @@ class SessionCache @Inject constructor(
                 elearningPrivateToken = store.getString(elearningPrivateTokenKey(accountId), null),
                 moodleSessionCookie = store.getString(moodleSessionCookieKey(accountId), null),
                 jwt = store.getString(jwtKey(accountId), null),
-                esse3WebCookies = store.getString(esse3WebCookiesKey(accountId), null),
             )
         }
         tokens[accountId] = loaded
@@ -88,6 +76,5 @@ class SessionCache @Inject constructor(
     private fun elearningPrivateTokenKey(id: AccountId) = "session:${id.value}:elearningPrivateToken"
     private fun moodleSessionCookieKey(id: AccountId) = "session:${id.value}:moodleSessionCookie"
     private fun jwtKey(id: AccountId) = "session:${id.value}:jwt"
-    /** Keeps the key of the scraper the portal session came from, so stored sessions survive. */
-    private fun esse3WebCookiesKey(id: AccountId) = "session:${id.value}:esse3LegacyCookies"
+    private fun legacyEsse3WebCookiesKey(id: AccountId) = "session:${id.value}:esse3LegacyCookies"
 }

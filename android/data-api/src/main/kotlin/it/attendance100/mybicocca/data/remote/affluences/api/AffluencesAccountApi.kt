@@ -34,7 +34,6 @@ class AffluencesAccountApi(
         return json(HttpMethod.Post, "/apps/checkin", deserializer = serializer<AffluencesCheckin>(), server = AffluencesServer.AppV4.url, envelope = listOf("data")) {
             contentType(ContentType.Application.Json)
             setBody(body)
-            header("x-app-version", "202605190")
             header("x-device-type", "android")
             header("x-service-name", "mobile_app")
         }

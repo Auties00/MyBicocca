@@ -2,6 +2,7 @@
 	import IconArrowClockwise from '~icons/ph/arrow-clockwise';
 	import IconCaretLeft from '~icons/ph/caret-left';
 	import IconCaretRight from '~icons/ph/caret-right';
+	import IconListChecks from '~icons/ph/list-checks';
 	import IconMagnifyingGlassMinus from '~icons/ph/magnifying-glass-minus';
 	import IconMagnifyingGlassPlus from '~icons/ph/magnifying-glass-plus';
 	import { m } from '#lib/paraglide/messages.js';
@@ -29,6 +30,8 @@
 		ontoday: () => void;
 		onzoom: (factor: number) => void;
 		onrefresh: () => void;
+		/** Opens the course selection. */
+		onmanage: () => void;
 	}
 
 	let {
@@ -44,7 +47,8 @@
 		onstep,
 		ontoday,
 		onzoom,
-		onrefresh
+		onrefresh,
+		onmanage
 	}: Props = $props();
 
 	const views = $derived([
@@ -86,6 +90,15 @@
 						onclick={onrefresh}
 					/>
 				{/if}
+				<!-- Named where the toolbar has the room, an icon with a tooltip elsewhere. -->
+				<span class="manage-named">
+					<Button variant="ghost" icon={IconListChecks} onclick={onmanage}>
+						{m.courses_manage()}
+					</Button>
+				</span>
+				<span class="manage-icon">
+					<IconButton icon={IconListChecks} label={m.courses_manage()} onclick={onmanage} />
+				</span>
 				<Button variant={showsToday ? 'ghost' : 'tonal'} onclick={ontoday} aria-keyshortcuts="T">
 					{m.calendar_today()}
 				</Button>
@@ -146,10 +159,39 @@
 		gap: 8px 16px;
 	}
 
+	/*
+	 * Beside the title (from 1024 px) the controls would take the whole line and crush it to a
+	 * column of letters: capped, they wrap onto a second row instead. 100cqi is the header's width.
+	 */
+	@media (width >= 1024px) {
+		.controls {
+			justify-content: flex-end;
+			max-inline-size: calc(100cqi - 248px);
+		}
+	}
+
 	.nav {
 		display: flex;
 		align-items: center;
 		gap: 8px;
+	}
+
+	.manage-named {
+		display: none;
+	}
+
+	.manage-icon {
+		display: contents;
+	}
+
+	@container calendar (width >= 1160px) {
+		.manage-named {
+			display: contents;
+		}
+
+		.manage-icon {
+			display: none;
+		}
 	}
 
 	/* --views-w is set by WideCalendar beside a docked panel. */

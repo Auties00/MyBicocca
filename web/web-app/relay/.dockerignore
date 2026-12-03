@@ -1,0 +1,12 @@
+node_modules
+container/node_modules
+**/*.test.ts
+tsconfig.json
+package.json
+src/handler.ts
+src/vite.ts
+src/worker.ts
+src/browser/cfTypes.ts
+src/browser/durableObjects.ts
+src/browser/localDev.ts
+src/browser/pool.ts

@@ -28,6 +28,11 @@ sealed interface MensaSubPage {
         override val key: String = "account_edit_${field.name.lowercase()}"
     }
 
+    /** Right after signing in with the temporary password a reset e-mailed: replace it, or keep it. */
+    data object ReplaceTemporaryPassword : MensaSubPage {
+        override val key: String = "replace_temporary_password"
+    }
+
     /** First step: where (one of the two canteens or the three bars). */
     data object PlacePicker : MensaSubPage {
         override val key: String = "place_picker"
@@ -58,6 +63,11 @@ sealed interface MensaSubPage {
     /** Compass's sign-up form, opened from the login page. */
     data object Register : MensaSubPage {
         override val key: String = "register"
+    }
+
+    /** Password recovery for a Fresh & Natural account, opened from the login page. */
+    data object PasswordReset : MensaSubPage {
+        override val key: String = "password_reset"
     }
 
     data object OrderSummary : MensaSubPage {
@@ -105,7 +115,11 @@ enum class MensaAccountField { PROFILE, EMAIL, PASSWORD }
 
 /** One-shot events emitted by [it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaViewModel]. */
 sealed interface MensaEvent {
-    data object LoginSucceeded : MensaEvent
+    /** Signed in; [offerSave] is false when the password manager filled exactly these credentials. */
+    data class LoginSucceeded(val email: String, val password: String, val offerSave: Boolean) : MensaEvent
+
+    /** The password to keep after a reset (the new one, or the temporary one); the page offers to save it. */
+    data class OfferSavePassword(val email: String, val password: String) : MensaEvent
 
     /** A new account was created and signed in to; the page offers to save its password. */
     data class SignedUp(val email: String, val password: String) : MensaEvent

@@ -13,7 +13,7 @@ import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEventId
 import it.attendance100.mybicocca.domain.model.career.CareerId
-import it.attendance100.mybicocca.domain.model.elearning.course.EnrolledCourse
+import it.attendance100.mybicocca.domain.model.courseselection.CalendarCourseSpaces
 import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
 import it.attendance100.mybicocca.domain.usecase.calendar.IsCalendarMonthFreshUseCase
 import it.attendance100.mybicocca.domain.usecase.calendar.ObserveDayEventsUseCase
@@ -21,7 +21,7 @@ import it.attendance100.mybicocca.domain.usecase.calendar.ObserveMonthEventsUseC
 import it.attendance100.mybicocca.domain.usecase.calendar.ObserveMonthHydratedUseCase
 import it.attendance100.mybicocca.domain.usecase.calendar.PrefetchAdjacentMonthsUseCase
 import it.attendance100.mybicocca.domain.usecase.calendar.RefreshCalendarMonthUseCase
-import it.attendance100.mybicocca.domain.usecase.elearning.course.ObserveCoursesByActivityCodeUseCase
+import it.attendance100.mybicocca.domain.usecase.courseselection.ObserveCalendarCourseSpacesUseCase
 import it.attendance100.mybicocca.ui.screen.calendar.ext.weekStartFor
 import it.attendance100.mybicocca.ui.screen.calendar.state.CalendarOneShotEvent
 import it.attendance100.mybicocca.ui.screen.calendar.state.CalendarViewMode
@@ -59,7 +59,7 @@ import javax.inject.Inject
  * [dayEvents] expose the visible month and day as [Loadable], so the UI can tell an
  * unloaded cache from an empty one; [eventsByDay] merges the visible month with both
  * neighbors so week and day views spanning month edges render seamlessly;
- * [coursesByActivityCode] maps activity codes to the e-learning courses they resolve to.
+ * [courseSpaces] resolves an event's course to the e-learning spaces it can open.
  * Sync state is independent of the data: [syncStatus] tracks the in-flight refresh,
  * [initialLoading] flags a month awaiting its first-ever sync, and [oneShotEvents]
  * delivers fire-exactly-once failures.
@@ -79,7 +79,7 @@ class CalendarViewModel @Inject constructor(
     private val isMonthFresh: IsCalendarMonthFreshUseCase,
     private val refreshMonth: RefreshCalendarMonthUseCase,
     private val prefetchAdjacent: PrefetchAdjacentMonthsUseCase,
-    observeCoursesByActivityCode: ObserveCoursesByActivityCodeUseCase,
+    observeCalendarCourseSpaces: ObserveCalendarCourseSpacesUseCase,
 ) : ViewModel() {
 
     val viewMode: StateFlow<CalendarViewMode> = savedState
@@ -116,15 +116,17 @@ class CalendarViewModel @Inject constructor(
         .distinctUntilChanged()
 
     /**
-     * E-learning course editions keyed by university activity code, letting the event
-     * detail offer "Apri corso" whenever an event's course also exists on e-learning.
+     * Resolves an event's course to the e-learning spaces the student is enrolled in, letting
+     * the event detail offer "Apri corso" whenever the course also exists on e-learning.
      */
-    val coursesByActivityCode: StateFlow<Map<String, List<EnrolledCourse>>> = activeAccountId
-        .flatMapLatest { account ->
-            if (account == null) flowOf(emptyMap())
-            else observeCoursesByActivityCode(account)
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STATE_KEEP_ALIVE_MS), emptyMap())
+    val courseSpaces: StateFlow<CalendarCourseSpaces> =
+        combine(activeAccountId, activeCareerId) { account, career -> account to career }
+            .flatMapLatest { (account, career) ->
+                if (account == null || career == null) flowOf(CalendarCourseSpaces.Empty)
+                else observeCalendarCourseSpaces(account, career)
+            }
+            .flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STATE_KEEP_ALIVE_MS), CalendarCourseSpaces.Empty)
 
     val events: StateFlow<Loadable<List<CalendarEvent>>> =
         combine(activeCareerId, selectedMonth) { c, ym -> c to ym }

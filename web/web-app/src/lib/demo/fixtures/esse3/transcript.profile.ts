@@ -2,6 +2,7 @@ import { academicYear } from '#lib/data/academicYear.ts';
 import { days, esse3Date, esse3DateTime } from '../../dates.ts';
 import { DemoCareer, DemoCourses, DemoStudent, type DemoActivity } from '../../persona.ts';
 import { esse3Error, json, route, type DemoRequest } from '../../router.ts';
+import { demoActivityKey, demoOfferYear } from './courses.state.ts';
 
 const API = 'https://s3w.si.unimib.it/e3rest/api';
 const LIBRETTO = `${API}/libretto-service-v2/libretti/:matId`;
@@ -52,6 +53,7 @@ function row(activity: DemoActivity, order: number) {
 		adCod: activity.code,
 		adDes: activity.name,
 		annoCorso: activity.year,
+		chiaveADContestualizzata: demoActivityKey(activity, demoOfferYear(activity)),
 		stato: state,
 		statoDes: { S: 'Superata', F: 'Frequentata', P: 'Pianificata' }[state],
 		tipoEsaCod: activity.grade === null && passed(activity) ? 'GI' : 'VO',

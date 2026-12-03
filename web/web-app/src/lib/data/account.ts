@@ -1,5 +1,6 @@
 import type { MoodleSiteInfo } from '@mybicocca/data-api/elearning';
 import type { Esse3Career, Esse3CareerPortion, Esse3User } from '@mybicocca/data-api/esse3';
+import type { AuthService } from '#lib/api/errors.ts';
 import { personName } from '#lib/format/names.ts';
 
 export type CareerStatus =
@@ -26,6 +27,10 @@ export interface Career {
 	academicYear: number;
 	status: CareerStatus;
 	level: CareerLevel | null;
+	/** `annoCorso`: the year of the degree the student is in; absent on accounts stored before it. */
+	courseYear?: number | null;
+	/** `motStastuDes`: why the career is in its status, such as "Cons. Titolo" for a closed one. */
+	statusReason?: string | null;
 }
 
 /** The student's Moodle identity. */
@@ -61,7 +66,7 @@ export interface Account {
 
 export type AccountEvent =
 	/** The stored credentials stopped working, or none are stored; only the user can sign in again. */
-	| { type: 'reauth_required'; accountId: string }
+	| { type: 'reauth_required'; accountId: string; service?: AuthService }
 	/** A career refresh found an open career that wasn't stored, such as a new enrollment. */
 	| { type: 'new_career'; accountId: string; career: Career }
 	/** The selected career is gone from Esse3; another one must be picked. */
@@ -164,7 +169,9 @@ export function toCareers(
 		description: career.p06CourseOfStudyDescription ?? career.studentStatesDescription ?? '',
 		academicYear: career.academicYearImm1 ?? career.academicYearId ?? 0,
 		status: careerStatus(career.studentStatusCode),
-		level: careerLevel(courseTypes.get(career.studentId ?? 0) ?? null)
+		level: careerLevel(courseTypes.get(career.studentId ?? 0) ?? null),
+		courseYear: career.courseYear,
+		statusReason: career.statusReasonDescription?.trim() || null
 	}));
 }
 
@@ -175,6 +182,18 @@ export function defaultCareerId(careers: readonly Career[]): number {
 	return pool.reduce(
 		(best, career) => (career.academicYear > best.academicYear ? career : best),
 		pool[0]
+	).id;
+}
+
+/**
+ * The career onboarding preselects: the active one enrolled most recently
+ * (`aaIscrId`); without an active one, {@link defaultCareerId}.
+ */
+export function preselectedCareerId(careers: readonly Career[]): number {
+	const active = careers.filter((career) => career.status === 'active');
+	if (active.length === 0) return defaultCareerId(careers);
+	return active.reduce((best, career) =>
+		career.academicYearEnrollmentId > best.academicYearEnrollmentId ? career : best
 	).id;
 }
 

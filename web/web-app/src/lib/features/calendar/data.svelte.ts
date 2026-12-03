@@ -1,16 +1,14 @@
 import type { DataError } from '#lib/data/errors.ts';
 import { untrack } from 'svelte';
-import { query, type Query } from '#lib/data/query.svelte.ts';
+import { cache, policies, query, type Query } from '#lib/data/query.svelte.ts';
 import { session } from '#lib/data/session.svelte.ts';
 import { reservationsQuery, syncReservations } from '#lib/features/appointments/reservations.ts';
 import { courseDeadlinesQuery, enrolledCoursesQuery } from '#lib/features/elearning/queries.ts';
 import { bookingsQuery } from '#lib/features/exams/queries.ts';
 import { libraryLinks } from '#lib/features/library/account.svelte.ts';
 import { myReservationsQuery } from '#lib/features/library/queries.ts';
-import { recordBookRowsQuery } from '#lib/features/profile/queries.ts';
 import { addMonths, type IsoDate, type YearMonth } from '#lib/format/days.ts';
 import {
-	activityCodesByName,
 	appointmentFromStore,
 	deadlineFromCourseDeadline,
 	examFromBooking,
@@ -26,21 +24,20 @@ import {
 	type LessonEvent,
 	type LibraryEvent
 } from './model.ts';
-import { lessonsQuery, staleTimetable } from './queries.ts';
+import { staleTimetable } from '#lib/features/courseSelection/queries.ts';
+import { lessonsQuery } from './queries.ts';
 import { storedEvents } from './stored.ts';
-import { TurnoChoices } from './turni.svelte.ts';
 
 /**
  * Everything the calendar shows around `month`: the lessons of the month and of the
  * `neighbours`, by offset (by default both, so views crossing a month edge render whole and paging
  * is instant), booked exams, assignment deadlines, the seats of the library account linked on
  * this browser and the desk appointments booked here. The neighbours load once the month has, so
- * EasyStaff gets the month that is on screen first. Create it while a component initializes.
+ * EasyStaff gets the month that is on screen first and alone. Create it while a component initializes.
  */
 export class CalendarData {
 	readonly #lessons: Query<LessonEvent[]>[];
 	readonly #bookings = query(() => session.current && bookingsQuery(session.current));
-	readonly #records = query(() => session.current && recordBookRowsQuery(session.current));
 	readonly #deadlines = query(() => session.current && courseDeadlinesQuery(session.current));
 	readonly #courses = query(() => session.current && enrolledCoursesQuery(session.current));
 	readonly #library = query(() => {
@@ -70,11 +67,7 @@ export class CalendarData {
 		const link = session.current && libraryLinks.of(session.current.account);
 		return link && link.auth !== undefined;
 	});
-	/** The turno the student follows in each course split into turni; per career. */
-	readonly turni: TurnoChoices | undefined;
-	/** Every loaded event, sorted by day and time, the other turni's lessons included. */
-	readonly all: CalendarEvent[];
-	/** What the calendar shows: every loaded event but the lessons of turni not followed. */
+	/** What the calendar shows: every loaded event, sorted by day and time. */
 	readonly events: CalendarEvent[];
 	readonly byDay: Map<IsoDate, CalendarEvent[]>;
 	/** Whether the month's lessons loaded once. */
@@ -103,23 +96,31 @@ export class CalendarData {
 			const scope = session.current;
 			return scope && lessonsQuery(scope, month());
 		});
+		/* A neighbour waits for the month on screen, reloads included, so it never competes with it. */
 		const neighbour = (offset: number) =>
 			query(() => {
 				const scope = session.current;
-				return scope && focus.data !== undefined && lessonsQuery(scope, addMonths(month(), offset));
+				if (!scope || focus.data === undefined) return undefined;
+				const shown = lessonsQuery(scope, month());
+				const lessons = lessonsQuery(scope, addMonths(month(), offset));
+				return {
+					...lessons,
+					load: async () => {
+						await cache
+							.fetch(shown.key, shown.load, shown.policy ?? policies.live)
+							.catch(() => undefined);
+						return lessons.load();
+					}
+				};
 			});
 		this.#lessons = [focus, ...neighbours.map(neighbour)];
 
-		this.exams = $derived.by(() => {
-			const codes = activityCodesByName(this.#records.data ?? []);
-			return mergeEvents(
-				(this.#bookings.data ?? []).flatMap((booking) => examFromBooking(booking, codes) ?? [])
-			);
-		});
+		this.exams = $derived(
+			mergeEvents((this.#bookings.data ?? []).flatMap((booking) => examFromBooking(booking) ?? []))
+		);
 		this.deadlines = $derived(
 			(this.#deadlines.data ?? []).flatMap((deadline) => deadlineFromCourseDeadline(deadline) ?? [])
 		);
-		this.turni = $derived(session.current && new TurnoChoices(session.current.career.id));
 		this.hydrated = $derived(focus.data !== undefined);
 		const answered = (source: Query<unknown>) => source.status !== 'pending';
 		const required = $derived(
@@ -146,12 +147,11 @@ export class CalendarData {
 				this.appointments
 			)
 		);
-		this.all = $derived(
+		this.events = $derived(
 			!this.settled && !this.failed && this.#stored?.month === month()
 				? this.#stored.events
 				: loaded
 		);
-		this.events = $derived(this.all.filter((event) => !this.turni?.hides(event)));
 		this.byDay = $derived(groupByDay(this.events));
 		$effect(() => {
 			this.#late = false;

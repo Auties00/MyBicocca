@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.ui.screen.map
 
+import androidx.compose.material.icons.outlined.FilterList
+import it.attendance100.mybicocca.ui.component.bar.TopBarAction
 import android.graphics.PointF
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Box
@@ -208,7 +210,7 @@ private val VIEWPORT_PADDING = 16.dp
  * building above the sheet — while tapping bare map clears the selection. The FAB opens the
  * buildings list sheet; selections made inside it stay in that sheet's pager, so the
  * standalone detail modal (and its camera centering) reacts to pin taps only. The shell's
- * filter affordance opens the category filter sheet, registered via [onProvideFilterToggle].
+ * filter affordance opens the category filter sheet, registered via [onProvideTopBarAction].
  * Room refresh failures surface as in-sheet error states in the building detail / buildings
  * list sheets (driven by sync status plus a retry action), never as a transient snackbar over
  * the map.
@@ -277,7 +279,7 @@ fun MapScreen(
     modifier: Modifier = Modifier,
     isActive: Boolean = true,
     contentInsets: PaddingValues = PaddingValues(),
-    onProvideFilterToggle: ((() -> Unit)?) -> Unit = {},
+    onProvideTopBarAction: (TopBarAction?) -> Unit = {},
     onOpenMensa: ((MensaPlace) -> Unit)? = null,
     viewModel: MapViewModel = hiltViewModel(
         checkNotNull(LocalViewModelStoreOwner.current) {
@@ -309,7 +311,7 @@ fun MapScreen(
     val navigator = LocalAppNavigator.current
     val showBuildingsList by viewModel.buildingsListVisible.collectAsStateWithLifecycle()
     LaunchedEffect(isActive) {
-        if (isActive) onProvideFilterToggle { navigator?.navigate(SheetRoute.MapFilter) }
+        if (isActive) onProvideTopBarAction(TopBarAction(Icons.Outlined.FilterList, R.string.topbar_filters) { navigator?.navigate(SheetRoute.MapFilter) })
     }
 
     val appTheme = LocalAppTheme.current

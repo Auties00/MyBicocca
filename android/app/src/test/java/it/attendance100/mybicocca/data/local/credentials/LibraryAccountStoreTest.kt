@@ -3,9 +3,15 @@ package it.attendance100.mybicocca.data.local.credentials
 import android.content.SharedPreferences
 import com.google.common.truth.Truth.assertThat
 import dagger.Lazy
+import io.mockk.every
+import io.mockk.mockk
+import it.attendance100.mybicocca.data.local.settings.ActiveAccountStore
+import it.attendance100.mybicocca.domain.model.account.AccountId
+import it.attendance100.mybicocca.domain.model.account.ServiceSlot
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingDraft
 import it.attendance100.mybicocca.domain.model.library.LibraryCatalog
 import it.attendance100.mybicocca.domain.model.library.LibraryPendingValidation
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.time.Instant
@@ -19,7 +25,70 @@ import java.time.LocalTime
 class LibraryAccountStoreTest {
 
     private val fakePrefs = InMemorySharedPreferences()
-    private val store = LibraryAccountStore(Lazy { fakePrefs })
+    private val active = MutableStateFlow<AccountId?>(AccountId("acc-1"))
+    private val store = LibraryAccountStore(
+        Lazy { fakePrefs },
+        mockk<ActiveAccountStore> { every { activeAccountId } returns active },
+    )
+
+    @Test
+    fun `each account keeps its own sign-in`() = runTest {
+        store.setSession("first@campus.unimib.it", "tok-1")
+
+        active.value = AccountId("acc-2")
+        assertThat(store.email()).isNull()
+        store.setSession("second@campus.unimib.it", "tok-2")
+
+        active.value = AccountId("acc-1")
+        assertThat(store.email()).isEqualTo("first@campus.unimib.it")
+        assertThat(store.authToken()).isEqualTo("tok-1")
+    }
+
+    @Test
+    fun `a staged sign-in stays apart until an account adopts it`() = runTest {
+        store.setSession("old@campus.unimib.it", "tok-old")
+        store.setSession("new@campus.unimib.it", "tok-new", ServiceSlot.Staged)
+        assertThat(store.email()).isEqualTo("old@campus.unimib.it")
+
+        store.adoptStaged(AccountId("acc-1"))
+
+        assertThat(store.email()).isEqualTo("new@campus.unimib.it")
+        assertThat(store.authToken()).isEqualTo("tok-new")
+        assertThat(store.email(ServiceSlot.Staged)).isNull()
+    }
+
+    @Test
+    fun `adopting with nothing staged keeps the account's own sign-in`() = runTest {
+        store.setSession("first@campus.unimib.it", "tok-1")
+
+        store.adoptStaged(AccountId("acc-1"))
+
+        assertThat(store.email()).isEqualTo("first@campus.unimib.it")
+        assertThat(store.authToken()).isEqualTo("tok-1")
+    }
+
+    @Test
+    fun `a sign-in saved before accounts had their own moves to the active account`() = runTest {
+        fakePrefs.putRaw("affluences:email", "legacy@campus.unimib.it")
+        fakePrefs.putRaw("affluences:auth_token", "tok-legacy")
+
+        assertThat(store.email()).isEqualTo("legacy@campus.unimib.it")
+        assertThat(store.authToken()).isEqualTo("tok-legacy")
+        assertThat(fakePrefs.contains("affluences:email")).isFalse()
+
+        active.value = AccountId("acc-2")
+        assertThat(store.email()).isNull()
+    }
+
+    @Test
+    fun `removing an account forgets its sign-in`() = runTest {
+        store.setSession("first@campus.unimib.it", "tok-1")
+
+        store.clearAccount(AccountId("acc-1"))
+
+        assertThat(store.email()).isNull()
+        assertThat(store.authToken()).isNull()
+    }
 
     @Test
     fun `pendingValidation round-trips cleanly and clears`() = runTest {
@@ -48,6 +117,7 @@ class LibraryAccountStoreTest {
             note = "Studente Esempio",
             consentAccepted = true,
             savedAt = Instant.parse("2026-06-15T10:20:00Z"),
+            phone = "+39 333 1234567",
         )
 
         store.setBookingDraft(draft)
@@ -55,6 +125,22 @@ class LibraryAccountStoreTest {
 
         store.clearBookingDraft()
         assertThat(store.bookingDraft()).isNull()
+    }
+
+    @Test
+    fun `appVersion, lastSeenLatestBuild, and lastCheckinAt round-trip cleanly`() = runTest {
+        assertThat(store.appVersion()).isNull()
+        assertThat(store.lastSeenLatestBuild()).isNull()
+        assertThat(store.lastCheckinAt()).isNull()
+
+        val checkinTime = Instant.parse("2026-06-15T10:00:00Z")
+        store.setAppVersion("202605190")
+        store.setLastSeenLatestBuild("20251217")
+        store.setLastCheckinAt(checkinTime)
+
+        assertThat(store.appVersion()).isEqualTo("202605190")
+        assertThat(store.lastSeenLatestBuild()).isEqualTo("20251217")
+        assertThat(store.lastCheckinAt()).isEqualTo(checkinTime)
     }
 
     @Test

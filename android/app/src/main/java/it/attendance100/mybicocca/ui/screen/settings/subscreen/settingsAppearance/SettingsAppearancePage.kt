@@ -212,7 +212,7 @@ fun SettingsAppearancePage(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PaletteCell(
+internal fun PaletteCell(
     appTheme: AppTheme,
     selected: Boolean,
     dark: Boolean,
@@ -246,6 +246,7 @@ private fun PaletteCell(
             ),
         shape = shape,
         color = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Column(
             modifier = Modifier.padding(vertical = 4.dp, horizontal = 16.dp),

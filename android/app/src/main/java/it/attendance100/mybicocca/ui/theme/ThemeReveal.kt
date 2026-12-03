@@ -54,7 +54,7 @@ import kotlin.math.hypot
 private const val REVEAL_MILLIS = 600L
 
 /** Minimum gap between two accepted theme changes. */
-private const val THROTTLE_MILLIS = 350L
+private const val THROTTLE_MILLIS = 450L
 
 /** A pre-taken capture older than this no longer matches what's on screen. */
 private const val MAX_PREPARED_AGE_MILLIS = 250L

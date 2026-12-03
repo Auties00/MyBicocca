@@ -26,7 +26,8 @@ import it.attendance100.mybicocca.domain.usecase.calendar.ObserveMonthEventsUseC
 import it.attendance100.mybicocca.domain.usecase.calendar.ObserveMonthHydratedUseCase
 import it.attendance100.mybicocca.domain.usecase.calendar.PrefetchAdjacentMonthsUseCase
 import it.attendance100.mybicocca.domain.usecase.calendar.RefreshCalendarMonthUseCase
-import it.attendance100.mybicocca.domain.usecase.elearning.course.ObserveCoursesByActivityCodeUseCase
+import it.attendance100.mybicocca.domain.model.courseselection.CalendarCourseSpaces
+import it.attendance100.mybicocca.domain.usecase.courseselection.ObserveCalendarCourseSpacesUseCase
 import it.attendance100.mybicocca.testing.MainDispatcherRule
 import it.attendance100.mybicocca.ui.screen.calendar.state.CalendarOneShotEvent
 import it.attendance100.mybicocca.ui.screen.calendar.state.CalendarViewMode
@@ -119,7 +120,7 @@ class CalendarViewModelTest {
     private val isMonthFresh: IsCalendarMonthFreshUseCase = mockk()
     private val refreshMonth: RefreshCalendarMonthUseCase = mockk(relaxed = true)
     private val prefetchAdjacent: PrefetchAdjacentMonthsUseCase = mockk(relaxed = true)
-    private val observeCoursesByActivityCode: ObserveCoursesByActivityCodeUseCase = mockk()
+    private val observeCalendarCourseSpaces: ObserveCalendarCourseSpacesUseCase = mockk()
 
     private fun viewModel(
         savedState: SavedStateHandle = SavedStateHandle(),
@@ -128,7 +129,7 @@ class CalendarViewModelTest {
         every { observeMonthEvents(any(), any()) } returns flowOf(Loadable.Loaded(emptyList()))
         every { observeDayEvents(any(), any()) } returns flowOf(Loadable.Loaded(emptyList()))
         every { observeMonthHydrated(any(), any()) } returns flowOf(true)
-        every { observeCoursesByActivityCode(any()) } returns flowOf(emptyMap())
+        every { observeCalendarCourseSpaces(any(), any()) } returns flowOf(CalendarCourseSpaces.Empty)
         coEvery { isMonthFresh(any(), any()) } returns true
         return CalendarViewModel(
             savedState = savedState,
@@ -139,7 +140,7 @@ class CalendarViewModelTest {
             isMonthFresh = isMonthFresh,
             refreshMonth = refreshMonth,
             prefetchAdjacent = prefetchAdjacent,
-            observeCoursesByActivityCode = observeCoursesByActivityCode,
+            observeCalendarCourseSpaces = observeCalendarCourseSpaces,
         )
     }
 
@@ -154,7 +155,7 @@ class CalendarViewModelTest {
         every { observeMonthEvents(careerId, current.plusMonths(1)) } returns flowOf(Loadable.Loaded(emptyList()))
         every { observeDayEvents(any(), any()) } returns flowOf(Loadable.Loaded(emptyList()))
         every { observeMonthHydrated(any(), any()) } returns flowOf(true)
-        every { observeCoursesByActivityCode(any()) } returns flowOf(emptyMap())
+        every { observeCalendarCourseSpaces(any(), any()) } returns flowOf(CalendarCourseSpaces.Empty)
         coEvery { isMonthFresh(any(), any()) } returns true
 
         val vm = CalendarViewModel(
@@ -166,7 +167,7 @@ class CalendarViewModelTest {
             isMonthFresh = isMonthFresh,
             refreshMonth = refreshMonth,
             prefetchAdjacent = prefetchAdjacent,
-            observeCoursesByActivityCode = observeCoursesByActivityCode,
+            observeCalendarCourseSpaces = observeCalendarCourseSpaces,
         )
 
         vm.events.test {
@@ -187,7 +188,7 @@ class CalendarViewModelTest {
         every { observeActiveAccount() } returns flowOf(account)
         every { observeMonthEvents(any(), any()) } returns flowOf(Loadable.Loaded(emptyList()))
         every { observeMonthHydrated(any(), any()) } returns flowOf(true)
-        every { observeCoursesByActivityCode(any()) } returns flowOf(emptyMap())
+        every { observeCalendarCourseSpaces(any(), any()) } returns flowOf(CalendarCourseSpaces.Empty)
         coEvery { isMonthFresh(any(), any()) } returns true
         every { observeDayEvents(careerId, today) } returns
             flowOf(Loadable.Loaded(listOf(lesson("lesson_d", today))))
@@ -201,7 +202,7 @@ class CalendarViewModelTest {
             isMonthFresh = isMonthFresh,
             refreshMonth = refreshMonth,
             prefetchAdjacent = prefetchAdjacent,
-            observeCoursesByActivityCode = observeCoursesByActivityCode,
+            observeCalendarCourseSpaces = observeCalendarCourseSpaces,
         )
 
         vm.dayEvents.test {
@@ -243,7 +244,7 @@ class CalendarViewModelTest {
         every { observeActiveAccount() } returns flowOf(account)
         every { observeDayEvents(any(), any()) } returns flowOf(Loadable.Loaded(emptyList()))
         every { observeMonthHydrated(any(), any()) } returns flowOf(true)
-        every { observeCoursesByActivityCode(any()) } returns flowOf(emptyMap())
+        every { observeCalendarCourseSpaces(any(), any()) } returns flowOf(CalendarCourseSpaces.Empty)
         every { observeMonthEvents(careerId, current.minusMonths(1)) } returns flowOf(Loadable.Loaded(emptyList()))
         every { observeMonthEvents(careerId, current.plusMonths(1)) } returns flowOf(Loadable.Loaded(emptyList()))
         every { observeMonthEvents(careerId, current) } returns
@@ -260,7 +261,7 @@ class CalendarViewModelTest {
             isMonthFresh = isMonthFresh,
             refreshMonth = refreshMonth,
             prefetchAdjacent = prefetchAdjacent,
-            observeCoursesByActivityCode = observeCoursesByActivityCode,
+            observeCalendarCourseSpaces = observeCalendarCourseSpaces,
         )
 
         vm.oneShotEvents.test {
@@ -380,7 +381,7 @@ class CalendarViewModelTest {
         every { observeMonthEvents(any(), any()) } returns flowOf(Loadable.Loaded(emptyList()))
         every { observeDayEvents(any(), any()) } returns flowOf(Loadable.Loaded(emptyList()))
         every { observeMonthHydrated(any(), any()) } returns flowOf(true)
-        every { observeCoursesByActivityCode(any()) } returns flowOf(emptyMap())
+        every { observeCalendarCourseSpaces(any(), any()) } returns flowOf(CalendarCourseSpaces.Empty)
         coEvery { isMonthFresh(any(), any()) } returns true
 
         val vm = CalendarViewModel(
@@ -392,7 +393,7 @@ class CalendarViewModelTest {
             isMonthFresh = isMonthFresh,
             refreshMonth = refreshMonth,
             prefetchAdjacent = prefetchAdjacent,
-            observeCoursesByActivityCode = observeCoursesByActivityCode,
+            observeCalendarCourseSpaces = observeCalendarCourseSpaces,
         )
 
         vm.events.test {

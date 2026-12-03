@@ -10,6 +10,7 @@ import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.domain.model.mensa.MensaAllergen
 import it.attendance100.mybicocca.domain.model.mensa.MensaAllergenKind
 import it.attendance100.mybicocca.domain.model.mensa.MensaAllergenPreferences
+import it.attendance100.mybicocca.domain.model.mensa.MensaCartPricing
 import it.attendance100.mybicocca.domain.model.mensa.MensaCourse
 import it.attendance100.mybicocca.domain.model.mensa.MensaDayMealType
 import it.attendance100.mybicocca.domain.model.mensa.MensaDaySchedule
@@ -24,20 +25,19 @@ import it.attendance100.mybicocca.domain.model.mensa.MensaMealRuleId
 import it.attendance100.mybicocca.domain.model.mensa.MensaMealType
 import it.attendance100.mybicocca.domain.model.mensa.MensaMenuSummary
 import it.attendance100.mybicocca.domain.model.mensa.MensaNutritionRow
-import it.attendance100.mybicocca.domain.model.mensa.MensaSession
-import it.attendance100.mybicocca.domain.model.settings.AppTheme
-import it.attendance100.mybicocca.ui.theme.BicoccaTheme
-import it.attendance100.mybicocca.domain.model.mensa.MensaCartPricing
 import it.attendance100.mybicocca.domain.model.mensa.MensaPickupLocation
 import it.attendance100.mybicocca.domain.model.mensa.MensaReservation
+import it.attendance100.mybicocca.domain.model.mensa.MensaSession
 import it.attendance100.mybicocca.domain.model.mensa.MensaTakeawayDayMealType
 import it.attendance100.mybicocca.domain.model.mensa.MensaTakeawayService
 import it.attendance100.mybicocca.domain.model.mensa.MensaTimeSlot
+import it.attendance100.mybicocca.domain.model.settings.AppTheme
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaCartEntry
+import it.attendance100.mybicocca.ui.theme.BicoccaTheme
 import java.time.LocalDate
 
 /** Width and height of a full-page preview, close to a phone's modal sheet. */
-internal const val MENSA_PREVIEW_WIDTH = 400
+internal const val MENSA_PREVIEW_WIDTH = 410
 internal const val MENSA_PREVIEW_HEIGHT = 780
 
 /** One palette in one light or dark mode, for previews that show a component in every look. */

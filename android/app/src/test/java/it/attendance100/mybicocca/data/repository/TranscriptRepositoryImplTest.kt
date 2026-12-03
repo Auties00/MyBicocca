@@ -263,32 +263,4 @@ class TranscriptRepositoryImplTest {
         assertThat(status).isEqualTo(PrerequisiteStatus.Unknown)
         coVerify(exactly = 0) { esse3.transcript.getCheckProposalRecordBookRow(any(), any(), any()) }
     }
-
-    @Test
-    fun `getPassedCourseNames returns the normalized cached names without refreshing`() = runTest {
-        val repository = newRepository(this)
-        coEvery { dao.getPassedActivityNames(careerId.value) } returns
-            listOf("  Algebra  Lineare ", "", "Analisi")
-
-        val names = repository.getPassedCourseNames(careerId)
-
-        assertThat(names).containsExactly("ALGEBRA LINEARE", "ANALISI")
-    }
-
-    @Test
-    fun `getPassedCourseNames refreshes once when the cache is empty then re-reads`() = runTest {
-        val repository = newRepository(this)
-        coEvery { dao.getPassedActivityNames(careerId.value) } returnsMany listOf(
-            emptyList(),
-            listOf("Fisica"),
-        )
-        coEvery { esse3.transcript.getRecordBookRows(matId) } returns emptyList()
-        coEvery { esse3.transcript.getRecordBookStats(matId) } returns Esse3TranscriptStats()
-        coEvery { esse3.transcript.getRecordBookAverages(matId) } returns emptyList()
-
-        val names = repository.getPassedCourseNames(careerId)
-
-        assertThat(names).containsExactly("FISICA")
-        coVerify { esse3.transcript.getRecordBookRows(matId) }
-    }
 }

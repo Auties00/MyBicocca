@@ -25,16 +25,12 @@ import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Phone
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -50,7 +46,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -60,14 +55,20 @@ import it.attendance100.mybicocca.domain.model.mensa.MensaSession
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaTestTags
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaAccountField
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
-import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.foundation.layout.width
+import it.attendance100.mybicocca.ui.component.input.PasswordTextField
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.semantics
 
 /** Account overview: who is signed in, the editable details, and sign-out. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun MensaAccountPage(
     session: MensaSession,
     onEdit: (MensaAccountField) -> Unit,
-    onOpenOrders: () -> Unit,
     onLogout: () -> Unit,
     onDeleteAccount: () -> Unit,
     modifier: Modifier = Modifier,
@@ -125,22 +126,31 @@ internal fun MensaAccountPage(
         AccountRow(Icons.Outlined.AlternateEmail, stringResource(R.string.mensa_account_change_email), session.email) {
             onEdit(MensaAccountField.EMAIL)
         }
-        AccountRow(Icons.AutoMirrored.Outlined.ReceiptLong, stringResource(R.string.mensa_my_orders), stringResource(R.string.mensa_orders_subtitle)) {
-            onOpenOrders()
-        }
         AccountRow(Icons.Outlined.Lock, stringResource(R.string.mensa_account_change_password), "••••••••") {
             onEdit(MensaAccountField.PASSWORD)
         }
 
-        OutlinedButton(
+        // Same as the library account page's sign-out, so both services read alike.
+        FilledTonalButton(
             onClick = { haptic.tap(); onLogout() },
+            shapes = ButtonDefaults.shapes(),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 8.dp),
+                .padding(top = 8.dp)
+                .heightIn(min = ButtonDefaults.MediumContainerHeight),
+            contentPadding = ButtonDefaults.MediumContentPadding,
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = scheme.errorContainer,
+                contentColor = scheme.onErrorContainer,
+            ),
         ) {
-            Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.size(8.dp))
-            Text(stringResource(R.string.mensa_logout_action))
+            Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = stringResource(R.string.mensa_logout_action),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
         }
 
         TextButton(
@@ -211,7 +221,6 @@ internal fun MensaAccountEditPage(
     var oldPassword by rememberSaveable { mutableStateOf("") }
     var newPassword by rememberSaveable { mutableStateOf("") }
     var repeatPassword by rememberSaveable { mutableStateOf("") }
-    var showPasswords by rememberSaveable { mutableStateOf(false) }
     val passwordsMatch = newPassword == repeatPassword
 
     val canSave = !busy && when (field) {
@@ -244,26 +253,47 @@ internal fun MensaAccountEditPage(
                 }
 
                 MensaAccountField.PASSWORD -> {
-                    val transformation = if (showPasswords) VisualTransformation.None else PasswordVisualTransformation()
-                    val toggle: @Composable () -> Unit = {
-                        IconButton(onClick = { haptic.tap(); showPasswords = !showPasswords }) {
-                            Icon(if (showPasswords) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, contentDescription = null)
-                        }
-                    }
-                    FormField(oldPassword, { oldPassword = it }, stringResource(R.string.mensa_account_old_password), Icons.Outlined.Lock, !busy, KeyboardType.Password, transformation, toggle)
-                    FormField(newPassword, { newPassword = it }, stringResource(R.string.mensa_account_new_password), Icons.Outlined.Lock, !busy, KeyboardType.Password, transformation)
-                    FormField(
-                        repeatPassword, { repeatPassword = it }, stringResource(R.string.mensa_account_repeat_password),
-                        Icons.Outlined.Lock, !busy, KeyboardType.Password, transformation,
-                        isError = repeatPassword.isNotEmpty() && !passwordsMatch,
+                    // The shared password field: its own show/hide button, and the last typed
+                    // character shown briefly when Android's "Show passwords" setting is on.
+                    PasswordTextField(
+                        value = oldPassword,
+                        onValueChange = { oldPassword = it },
+                        enabled = !busy,
+                        labelRes = R.string.mensa_account_old_password,
+                        leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
+                        imeAction = ImeAction.Next,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    if (repeatPassword.isNotEmpty() && !passwordsMatch) {
-                        Text(
-                            text = stringResource(R.string.mensa_account_password_mismatch),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = scheme.error,
-                        )
-                    }
+                    PasswordTextField(
+                        value = newPassword,
+                        onValueChange = { newPassword = it },
+                        enabled = !busy,
+                        labelRes = R.string.mensa_account_new_password,
+                        leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
+                        imeAction = ImeAction.Next,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics { contentType = ContentType.NewPassword },
+                    )
+                    PasswordTextField(
+                        value = repeatPassword,
+                        onValueChange = { repeatPassword = it },
+                        enabled = !busy,
+                        labelRes = R.string.mensa_account_repeat_password,
+                        leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
+                        errorText = if (repeatPassword.isNotEmpty() && !passwordsMatch) {
+                            stringResource(R.string.mensa_account_password_mismatch)
+                        } else {
+                            null
+                        },
+                        imeAction = ImeAction.Done,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics { contentType = ContentType.NewPassword },
+                    )
                 }
             }
             Spacer(Modifier.size(4.dp))
@@ -335,7 +365,6 @@ private fun AccountPreview(@PreviewParameter(MensaPreviewThemeProvider::class) t
         MensaAccountPage(
             session = MensaPreviewData.session,
             onEdit = {},
-            onOpenOrders = {},
             onLogout = {},
             onDeleteAccount = {},
         )

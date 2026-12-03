@@ -59,9 +59,17 @@ object LibraryTestTags {
     const val ACCOUNT_LOGOUT = "library:account:logout"
 
     const val CONFIRM_INFO_CARD = "library:confirm:infoCard"
+    const val CONFIRM_PHONE_FIELD = "library:confirm:phone"
     const val CONFIRM_SUBMIT = "library:confirm:submit"
 
+    const val BOOKING_EMAIL_CONFIRM_PAGE = "library:page:bookingEmailConfirm"
+    const val BOOKING_EMAIL_CONFIRM_LINK = "library:bookingEmailConfirm:link"
+    const val BOOKING_EMAIL_CONFIRM_OPEN_MAIL = "library:bookingEmailConfirm:openMail"
+    const val BOOKING_EMAIL_CONFIRM_DONE = "library:bookingEmailConfirm:done"
+
     const val LOGIN_PAGE = "library:page:login"
+    const val LOGIN_INFO = "library:login:info"
+    const val LOGIN_EMAIL_FIELD = "library:login:email"
     const val LOGIN_RESEND = "library:login:resend"
 
     /** Per-library card in the bookable libraries list, keyed by the library id. */

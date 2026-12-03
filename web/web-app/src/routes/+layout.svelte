@@ -4,6 +4,7 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { registerServiceWorker } from '#lib/data/serviceWorker.ts';
 	import { syncThemeColor, theme } from '#lib/ui/theme.svelte.ts';
+	import { trackViewportMetrics } from '#lib/ui/viewport.ts';
 	import ToastHost from '#lib/ui/ToastHost.svelte';
 	import TooltipHost from '#lib/ui/TooltipHost.svelte';
 
@@ -26,7 +27,10 @@
 		return () => cancelAnimationFrame(frame);
 	});
 
-	onMount(registerServiceWorker);
+	onMount(() => {
+		registerServiceWorker();
+		return trackViewportMetrics();
+	});
 </script>
 
 {@render children()}

@@ -29,9 +29,9 @@ import it.attendance100.mybicocca.ui.navigation.route.RootRoute
 import it.attendance100.mybicocca.ui.navigation.route.toRootRoute
 import it.attendance100.mybicocca.ui.navigation.transitions.LocalRootSharedTransitionScope
 import it.attendance100.mybicocca.ui.screen.account.CareerPickerScreen
-import it.attendance100.mybicocca.ui.screen.auth.AuthScreen
 import it.attendance100.mybicocca.ui.screen.lock.AppLockScreen
 import it.attendance100.mybicocca.ui.screen.lock.AppLockViewModel
+import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingScreen
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
 
 /**
@@ -81,6 +81,9 @@ fun AppRoot(
     }
 }
 
+private const val PHASE_FADE_MS = 500
+private const val ONBOARDING_EXIT_FADE_MS = 1_000
+
 /**
  * The phase-driven NavDisplay behind [AppRoot], composed only once the phase has resolved. The
  * first non-loading phase seeds the single-entry back stack (the elvis fallback is unreachable);
@@ -93,10 +96,13 @@ fun AppRoot(
 private fun RootNavDisplay(phase: RootPhase, viewModel: RootViewModel) {
     val backStack = rememberNavBackStack(phase.toRootRoute() ?: RootRoute.Login)
     var careerPickAccount by remember { mutableStateOf<Account?>(null) }
+    // Leaving onboarding fades slower, giving the wordmark time to fly into the app bar.
+    var leavingOnboarding by remember { mutableStateOf(false) }
     LaunchedEffect(phase) {
         (phase as? RootPhase.NeedsCareerPick)?.let { careerPickAccount = it.account }
         val target = phase.toRootRoute() ?: return@LaunchedEffect
         if (backStack.lastOrNull() != target) {
+            leavingOnboarding = backStack.lastOrNull() == RootRoute.Login
             backStack.clear()
             backStack.add(target)
         }
@@ -108,15 +114,20 @@ private fun RootNavDisplay(phase: RootPhase, viewModel: RootViewModel) {
                 backStack = backStack,
                 onBack = {},
                 entryDecorators = emptyList(),
-                transitionSpec = { fadeIn(tween(500)) togetherWith fadeOut(tween(500)) },
+                transitionSpec = {
+                    val duration = if (leavingOnboarding) ONBOARDING_EXIT_FADE_MS else PHASE_FADE_MS
+                    fadeIn(tween(duration)) togetherWith fadeOut(tween(duration))
+                },
                 popTransitionSpec = { fadeIn(tween(500)) togetherWith fadeOut(tween(500)) },
                 predictivePopTransitionSpec = { fadeIn(tween(500)) togetherWith fadeOut(tween(500)) },
                 entryProvider = entryProvider {
                     entry<RootRoute.Login> {
-                        AuthScreen(
-                            onSignedIn = { account, requiresPick ->
+                        OnboardingScreen(
+                            onFinished = { account, requiresPick ->
                                 viewModel.onSignedIn(account.id, requiresPick)
                             },
+                            onHandoffStarted = viewModel::holdForOnboardingHandoff,
+                            onHandoffCancelled = viewModel::releaseHandoffHold,
                         )
                     }
                     entry<RootRoute.CareerPick> {

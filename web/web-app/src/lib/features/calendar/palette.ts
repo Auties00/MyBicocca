@@ -1,4 +1,3 @@
-import { subjectBase } from './labels.ts';
 import type { CalendarEvent, EventSource } from './model.ts';
 
 /**
@@ -65,13 +64,13 @@ export function lessonSwatchIndex(title: string, id: string): number {
 }
 
 /**
- * The swatch of `event`; `inProgress` overrides its own colour. A lesson hashes its course name
- * without EasyStaff's turno or group suffix, so the lectures and the lab of a course match.
+ * The swatch of `event`; `inProgress` overrides its own colour. A lesson hashes its course's
+ * name, so the lectures and the lab of a course match.
  */
 export function eventSwatch(event: CalendarEvent, inProgress = false): Swatch {
 	if (inProgress) return inProgressSwatch;
 	if (event.source === 'lesson') {
-		return lessonPool[lessonSwatchIndex(subjectBase(event.title), event.id)];
+		return lessonPool[lessonSwatchIndex(event.title, event.id)];
 	}
 	return sourceSwatches[event.source];
 }

@@ -1,4 +1,5 @@
 import { liveTransport, type Transport } from '#lib/api/transport.ts';
+import type { MoodleTokens } from '#lib/api/auth/moodleAuth.ts';
 import {
 	defaultCareerId,
 	displayNameOf,
@@ -15,9 +16,10 @@ import type { AccountApi, AccountSession } from './accountSession.ts';
 import { accountStore, readMeta, writeMeta } from './accountStore.ts';
 import { accountPrefix } from './keys.ts';
 import { cache } from './query.svelte.ts';
-import type { SignInFailure } from './signIn.ts';
+import type { SignInFailure, VerifiedElearningSession, VerifiedEsse3Session } from './signIn.ts';
 
 export type { AccountApi } from './accountSession.ts';
+export type { VerifiedElearningSession, VerifiedEsse3Session } from './signIn.ts';
 
 /** The signed-in context a page works in: the active account, its selected career, its clients. */
 export interface SessionScope {
@@ -31,10 +33,20 @@ export type SignInResult =
 			ok: true;
 			account: Account;
 			needsCareerPick: boolean;
-			/** The Moodle half failed: e-learning signs in when first opened. */
-			moodleFailed: boolean;
 	  }
 	| { ok: false; reason: SignInFailure };
+
+export interface CommitOnboardingInput {
+	esse3: VerifiedEsse3Session;
+	elearning: VerifiedElearningSession;
+	remember: boolean;
+	/** The id onboarding staged the account under, so what it already read stays cached. */
+	accountId?: string;
+	/** The career picked in onboarding; without one the default is taken and may ask for a pick. */
+	careerId?: number;
+	affluences?: { email: string; authToken: string } | null;
+	compassToken?: string | null;
+}
 
 const CAREERS_REFRESH_MS = 24 * 60 * 60_000;
 
@@ -47,13 +59,6 @@ const demoTransport = (): Promise<typeof import('#lib/demo/transport.ts')> =>
 /**
  * The accounts signed in on this browser, the active one, and their clients. Everything here is
  * reactive: read `session.current` in a component and it follows sign-ins, switches and picks.
- *
- * ```ts
- * import { session } from '#lib/data/session.svelte.ts';
- * const scope = session.current; // { account, career, api } once signed in and a career is picked
- * await session.signIn(username, password, remember);
- * await session.selectCareer(account.id, careerId);
- * ```
  */
 class Session {
 	/** Most recently used first. */
@@ -105,20 +110,155 @@ class Session {
 	}
 
 	/**
-	 * Signs into Esse3 and Moodle with the university credentials, as a new account or again as a
-	 * stored one (keeping its id and career). The password is stored, encrypted, only with
-	 * `remember`; otherwise this tab keeps it until it closes.
+	 * Verifies Esse3 credentials during onboarding without persisting an account yet.
+	 * When `allowDuplicate` is false (adding a new account), rejects accounts already signed in.
 	 */
-	async signIn(username: string, password: string, remember: boolean): Promise<SignInResult> {
+	async verifyEsse3(
+		username: string,
+		password: string,
+		options: { allowDuplicate?: boolean } = {}
+	): Promise<{ ok: true; session: VerifiedEsse3Session } | { ok: false; reason: SignInFailure }> {
 		await this.load();
-		if (username.trim() === '' || password === '') return { ok: false, reason: 'bad_credentials' };
-		return this.#signIn(liveTransport, normalizeUsername(username), password, remember, true);
+		const trimmed = username.trim();
+		if (trimmed === '' || password === '') return { ok: false, reason: 'bad_credentials' };
+		const normalized = normalizeUsername(trimmed);
+		const localPart = normalized.split('@')[0].toLowerCase();
+
+		if (!options.allowDuplicate) {
+			const dupByName = this.accounts.some(
+				(acct) =>
+					acct.username.split('@')[0].toLowerCase() === localPart ||
+					acct.learning?.username.toLowerCase() === localPart
+			);
+			if (dupByName) return { ok: false, reason: 'already_signed_in' };
+		}
+
+		const { verifyEsse3SignIn } = await import('./signIn.ts');
+		const transport = __DEMO__ ? (await demoTransport()).demoTransport : liveTransport;
+		const result = await verifyEsse3SignIn(transport, normalized, password);
+		if (!result.ok) return result;
+
+		if (!options.allowDuplicate) {
+			const dupById = this.accounts.some(
+				(acct) => acct.recordUserId === result.session.user.userId
+			);
+			if (dupById) return { ok: false, reason: 'already_signed_in' };
+		}
+
+		return result;
+	}
+
+	/** Verifies Moodle mobile tokens obtained via the remote browser without persisting yet. */
+	async verifyElearning(
+		tokens: MoodleTokens
+	): Promise<
+		{ ok: true; session: VerifiedElearningSession } | { ok: false; reason: SignInFailure }
+	> {
+		await this.load();
+		const { verifyMoodleTokens } = await import('./signIn.ts');
+		const transport = __DEMO__ ? (await demoTransport()).demoTransport : liveTransport;
+		return verifyMoodleTokens(transport, tokens);
 	}
 
 	/**
-	 * Signs a stored account in again, as when its credentials stopped working, without changing
-	 * which account is active. Its clients are swapped in one step: `current` never goes undefined
-	 * and pages keep what they show. The demo build ignores `password`.
+	 * The scope onboarding works in before anything is stored: the verified sign-ins as an account
+	 * under `accountId`, with `careerId` selected. Its clients keep nothing in the vault; what its
+	 * queries cache is the account's own once `completeOnboarding` commits under the same id.
+	 */
+	async stagedScope(
+		accountId: string,
+		careerId: number,
+		esse3: VerifiedEsse3Session,
+		elearning: () => VerifiedElearningSession | null
+	): Promise<SessionScope | undefined> {
+		const career = esse3.careers.find((item) => item.id === careerId);
+		if (career === undefined) return undefined;
+		const { stagedApi } = await import('./stagedSession.ts');
+		const transport = __DEMO__ ? (await demoTransport()).demoTransport : liveTransport;
+		const account: Account = {
+			id: accountId,
+			username: esse3.username,
+			displayName: displayNameOf(esse3.user),
+			recordUserId: esse3.user.userId,
+			personId: esse3.user.personId ?? 0,
+			fiscalCode: esse3.user.fiscalCode,
+			careers: esse3.careers,
+			selectedCareerId: careerId,
+			learning: elearning()?.learning ?? null,
+			createdAt: 0,
+			lastUsedAt: 0,
+			lastSyncedAt: 0
+		};
+		return { account, career, api: stagedApi(transport, esse3, elearning) };
+	}
+
+	/**
+	 * Commits a completed onboarding flow (staged Esse3 + E-Learning + optional services) to the
+	 * encrypted vault and activates the new account.
+	 */
+	async completeOnboarding(input: CommitOnboardingInput): Promise<{
+		account: Account;
+		needsCareerPick: boolean;
+	}> {
+		await this.load();
+		const transport = __DEMO__ ? (await demoTransport()).demoTransport : liveTransport;
+		const { esse3, elearning, remember, affluences, compassToken } = input;
+		const existing = this.accounts.find((acct) => acct.recordUserId === esse3.user.userId);
+		const id = existing?.id ?? input.accountId ?? crypto.randomUUID();
+		const now = Date.now();
+		const picked = esse3.careers.find((career) => career.id === input.careerId)?.id;
+		const kept =
+			existing !== undefined &&
+			esse3.careers.some((career) => career.id === existing.selectedCareerId);
+
+		const account: Account = {
+			id,
+			username: esse3.username,
+			displayName: displayNameOf(esse3.user),
+			recordUserId: esse3.user.userId,
+			personId: esse3.user.personId ?? 0,
+			fiscalCode: esse3.user.fiscalCode,
+			careers: esse3.careers,
+			selectedCareerId:
+				picked ?? (kept ? existing.selectedCareerId : defaultCareerId(esse3.careers)),
+			learning: elearning.learning,
+			createdAt: existing?.createdAt ?? now,
+			lastUsedAt: now,
+			lastSyncedAt: now
+		};
+
+		await accountStore.updateSecrets(id, (current) => ({
+			...current,
+			...(remember ? { password: esse3.password } : {}),
+			esse3Jwt: esse3.esse3Jwt,
+			wsToken: elearning.wsToken,
+			privateToken: elearning.privateToken ?? current.privateToken ?? null,
+			...(compassToken ? { compassToken } : {})
+		}));
+		await accountStore.saveJar(id, 'moodleWeb', []);
+		if (remember) delete this.#passwords[id];
+		else this.#passwords[id] = esse3.password;
+
+		if (affluences) {
+			const { libraryLinks } = await import('#lib/features/library/account.svelte.ts');
+			await libraryLinks.link(account, affluences.email, affluences.authToken);
+		}
+
+		await this.#save(account);
+		const pick = picked === undefined && existing === undefined && needsCareerPick(esse3.careers);
+		this.#setApi(id, await this.#createApi(account, transport));
+		const pending = this.pendingPicks.filter((item) => item !== id);
+		await this.#setMeta(id, pick ? [...pending, id] : pending);
+		this.events = this.events.filter(
+			(event) => !(event.accountId === id && event.type === 'reauth_required')
+		);
+		this.#broadcast();
+		return { account, needsCareerPick: pick };
+	}
+
+	/**
+	 * Re-authenticates Esse3 for a stored account when its credentials stopped working, without
+	 * changing which account is active.
 	 */
 	async reauthenticate(
 		accountId: string,
@@ -128,9 +268,83 @@ class Session {
 		await this.load();
 		const account = this.accounts.find((item) => item.id === accountId);
 		if (account === undefined) return { ok: false, reason: 'unknown' };
-		if (__DEMO__) return this.#signInDemo(false);
+		if (__DEMO__) {
+			await this.#signInDemo(false);
+			const refreshed = this.accounts.find((item) => item.id === accountId) ?? account;
+			return { ok: true, account: refreshed, needsCareerPick: false };
+		}
 		if (password === '') return { ok: false, reason: 'bad_credentials' };
-		return this.#signIn(liveTransport, account.username, password, remember, false);
+
+		const { verifyEsse3SignIn } = await import('./signIn.ts');
+		const outcome = await verifyEsse3SignIn(liveTransport, account.username, password);
+		if (!outcome.ok) return outcome;
+
+		const now = Date.now();
+		const kept = outcome.session.careers.some((c) => c.id === account.selectedCareerId);
+		const updated: Account = {
+			...account,
+			displayName: displayNameOf(outcome.session.user),
+			personId: outcome.session.user.personId ?? account.personId,
+			fiscalCode: outcome.session.user.fiscalCode,
+			careers: outcome.session.careers,
+			selectedCareerId: kept ? account.selectedCareerId : defaultCareerId(outcome.session.careers),
+			lastUsedAt: now,
+			lastSyncedAt: now
+		};
+
+		await accountStore.updateSecrets(accountId, (current) => ({
+			...current,
+			...(remember ? { password } : { password: undefined }),
+			esse3Jwt: outcome.session.esse3Jwt
+		}));
+		if (remember) delete this.#passwords[accountId];
+		else this.#passwords[accountId] = password;
+		await this.#save(updated);
+		this.#setApi(accountId, await this.#createApi(updated, liveTransport));
+		this.events = this.events.filter(
+			(event) =>
+				!(
+					event.accountId === accountId &&
+					event.type === 'reauth_required' &&
+					(event.service === undefined || event.service === 'esse3')
+				)
+		);
+		this.#broadcast();
+		return { ok: true, account: updated, needsCareerPick: false };
+	}
+
+	/** Re-authenticates Moodle for a stored account using tokens from the remote browser flow. */
+	async reauthenticateMoodle(accountId: string, tokens: MoodleTokens): Promise<SignInResult> {
+		await this.load();
+		const account = this.accounts.find((item) => item.id === accountId);
+		if (account === undefined) return { ok: false, reason: 'unknown' };
+		const verified = await this.verifyElearning(tokens);
+		if (!verified.ok) return verified;
+
+		const updated: Account = {
+			...account,
+			learning: verified.session.learning,
+			lastUsedAt: Date.now()
+		};
+		await accountStore.updateSecrets(accountId, (current) => ({
+			...current,
+			wsToken: verified.session.wsToken,
+			privateToken: verified.session.privateToken ?? current.privateToken ?? null
+		}));
+		await accountStore.saveJar(accountId, 'moodleWeb', []);
+		await this.#save(updated);
+		const transport = __DEMO__ ? (await demoTransport()).demoTransport : liveTransport;
+		this.#setApi(accountId, await this.#createApi(updated, transport));
+		this.events = this.events.filter(
+			(event) =>
+				!(
+					event.accountId === accountId &&
+					event.type === 'reauth_required' &&
+					(event.service === 'moodle' || event.service === 'moodleWeb')
+				)
+		);
+		this.#broadcast();
+		return { ok: true, account: updated, needsCareerPick: false };
 	}
 
 	/** Whether the account keeps its password on this device, for silent re-logins. */
@@ -191,7 +405,7 @@ class Session {
 	 */
 	async refreshCareers(accountId: string): Promise<void> {
 		const api = await this.apiFor(accountId);
-		const [session, careers, segments] = await Promise.all([
+		const [sessionInfo, careers, segments] = await Promise.all([
 			api.esse3.auth.login(),
 			api.esse3.careers.getCareers(),
 			api.esse3.transcript.getCareerSegments({ optionalFields: 'tipoCorsoCod' }).catch(() => [])
@@ -208,7 +422,7 @@ class Session {
 		const missing = events.some((event) => event.type === 'selected_career_missing');
 		await this.#save({
 			...account,
-			displayName: displayNameOf(session.user),
+			displayName: displayNameOf(sessionInfo.user),
 			careers: refreshed,
 			selectedCareerId: missing ? defaultCareerId(refreshed) : account.selectedCareerId,
 			lastSyncedAt: Date.now()
@@ -265,78 +479,50 @@ class Session {
 		if (this.activeId !== null) await this.apiFor(this.activeId);
 	}
 
-	/**
-	 * Signs in and keeps what it yields. A sign-in that `activates` makes the account the active
-	 * one; signing in again only renews its clients, which replace the old ones in one step.
-	 */
-	async #signIn(
-		transport: Transport,
-		username: string,
-		password: string,
-		remember: boolean,
-		activates: boolean
-	): Promise<SignInResult> {
-		const { authenticate } = await import('./signIn.ts');
-		const outcome = await authenticate(transport, username, password);
-		if (!outcome.ok) return outcome;
-		const { user, careers, moodle: learnt } = outcome.credentials;
-		const existing = this.accounts.find((account) => account.recordUserId === user.userId);
+	/** Signs into the demo account, whose every request the demo fixtures answer. */
+	async #signInDemo(activates: boolean): Promise<void> {
+		const demo = await demoTransport();
+		const { verifyEsse3SignIn, verifyMoodleTokens } = await import('./signIn.ts');
+		const [esse3, elearning] = await Promise.all([
+			verifyEsse3SignIn(demo.demoTransport, demo.DEMO_USERNAME, demo.DEMO_PASSWORD),
+			verifyMoodleTokens(demo.demoTransport, demo.demoMoodleTokens())
+		]);
+		if (!esse3.ok || !elearning.ok) return;
+		const existing = this.accounts.find((acct) => acct.recordUserId === esse3.session.user.userId);
 		const id = existing?.id ?? crypto.randomUUID();
 		const now = Date.now();
-		const kept =
-			existing !== undefined && careers.some((career) => career.id === existing.selectedCareerId);
 		const account: Account = {
 			id,
-			username,
-			displayName: displayNameOf(user),
-			recordUserId: user.userId,
-			personId: user.personId ?? 0,
-			fiscalCode: user.fiscalCode,
-			careers,
-			selectedCareerId: kept ? existing.selectedCareerId : defaultCareerId(careers),
-			learning: learnt?.learning ?? existing?.learning ?? null,
+			username: esse3.session.username,
+			displayName: displayNameOf(esse3.session.user),
+			recordUserId: esse3.session.user.userId,
+			personId: esse3.session.user.personId ?? 0,
+			fiscalCode: esse3.session.user.fiscalCode,
+			careers: esse3.session.careers,
+			selectedCareerId: defaultCareerId(esse3.session.careers),
+			learning: elearning.session.learning,
 			createdAt: existing?.createdAt ?? now,
 			lastUsedAt: now,
 			lastSyncedAt: now
 		};
-
-		// A failed Moodle half keeps the Moodle tokens of an earlier sign-in, if any.
 		await accountStore.updateSecrets(id, (current) => ({
-			...(remember ? { password } : {}),
-			esse3Jwt: outcome.credentials.esse3Jwt,
-			wsToken: learnt?.tokens.wsToken ?? current.wsToken,
-			privateToken: learnt === undefined ? current.privateToken : learnt.tokens.privateToken
+			...current,
+			password: demo.DEMO_PASSWORD,
+			esse3Jwt: esse3.session.esse3Jwt,
+			wsToken: elearning.session.wsToken,
+			privateToken: elearning.session.privateToken
 		}));
-		// MoodleSession is minted lazily via mobile autologin on first web-session use, never coupled to SAML login.
-		if (learnt !== undefined) await accountStore.saveJar(id, 'moodleWeb', []);
-		await accountStore.saveJar(id, 'esse3Web', []);
-		if (remember) delete this.#passwords[id];
-		else this.#passwords[id] = password;
+		// MoodleSession is minted lazily via mobile autologin on first web-session use.
+		await accountStore.saveJar(id, 'moodleWeb', []);
 		await this.#save(account);
-
-		const pick = existing === undefined && needsCareerPick(careers);
-		this.#setApi(id, await this.#createApi(account, transport));
+		this.#setApi(id, await this.#createApi(account, demo.demoTransport));
 		if (activates) {
-			const pending = this.pendingPicks.filter((item) => item !== id);
-			await this.#setMeta(id, pick ? [...pending, id] : pending);
+			await this.#setMeta(
+				id,
+				this.pendingPicks.filter((item) => item !== id)
+			);
 		}
-		this.events = this.events.filter(
-			(event) => !(event.accountId === id && event.type === 'reauth_required')
-		);
 		this.#broadcast();
-		return { ok: true, account, needsCareerPick: pick, moodleFailed: learnt === undefined };
-	}
-
-	/** Signs into the demo account, whose every request the demo fixtures answer. */
-	async #signInDemo(activates: boolean): Promise<SignInResult> {
-		const demo = await demoTransport();
-		return this.#signIn(
-			demo.demoTransport,
-			demo.DEMO_USERNAME,
-			demo.DEMO_PASSWORD,
-			true,
-			activates
-		);
 	}
 
 	/** Forgets everything the demo changed; the reload signs into it afresh, as a first visit. */
@@ -366,7 +552,6 @@ class Session {
 			opening = (async () => {
 				const account = this.accounts.find((item) => item.id === accountId);
 				if (account === undefined) throw new Error(`No account ${accountId}`);
-				// The SDK (see #createApi) downloads alongside the demo's transport, not after it.
 				import('./accountSession.ts').catch(() => undefined);
 				const transport = __DEMO__ ? (await demoTransport()).demoTransport : liveTransport;
 				const api = await this.#createApi(account, transport);
@@ -381,13 +566,12 @@ class Session {
 	async #createApi(account: Account, transport: Transport): Promise<AccountSession> {
 		const accountId = account.id;
 		const password = this.#passwords[accountId];
-		// The SDK comes with the first account opened, not with the app: sign-in never waits for it.
 		const { AccountSession } = await import('./accountSession.ts');
 		return AccountSession.open({
 			transport,
 			account: () => this.accounts.find((item) => item.id === accountId) ?? account,
 			...(password === undefined ? {} : { password }),
-			onReauthRequired: () => this.#emit({ type: 'reauth_required', accountId }),
+			onReauthRequired: (service) => this.#emit({ type: 'reauth_required', accountId, service }),
 			onLearning: (learning) => void this.#learnt(accountId, learning)
 		});
 	}
@@ -403,7 +587,12 @@ class Session {
 	#emit(event: AccountEvent): void {
 		const repeated =
 			event.type === 'reauth_required' &&
-			this.events.some((item) => item.type === event.type && item.accountId === event.accountId);
+			this.events.some(
+				(item) =>
+					item.type === event.type &&
+					item.accountId === event.accountId &&
+					item.service === event.service
+			);
 		if (!repeated) this.events = [...this.events, event];
 	}
 

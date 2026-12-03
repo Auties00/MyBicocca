@@ -21,12 +21,9 @@ import androidx.compose.ui.unit.Dp
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.ExperimentalAnimationApi
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateDp
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -51,7 +48,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -90,16 +86,26 @@ import it.attendance100.mybicocca.ui.screen.account.subscreen.accountSwitcher.co
 import it.attendance100.mybicocca.ui.screen.account.subscreen.accountSwitcher.component.RemoveSwipeBackground
 import it.attendance100.mybicocca.ui.screen.account.subscreen.accountSwitcher.component.SwipeToRemoveBox
 import it.attendance100.mybicocca.ui.screen.account.subscreen.accountSwitcher.component.UndoRemovalBar
-import it.attendance100.mybicocca.ui.screen.auth.AuthScreenSheetContent
-import it.attendance100.mybicocca.ui.screen.auth.AuthViewModel
+import it.attendance100.mybicocca.ui.screen.onboarding.AddAccountOnboardingSheet
+import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingViewModel
 import it.attendance100.mybicocca.ui.theme.BicoccaTheme
 import it.attendance100.mybicocca.ui.theme.PreviewBgLowest
 import java.io.File
 import java.time.Instant
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.rememberUpdatedState
+import it.attendance100.mybicocca.ui.screen.account.subscreen.accountSwitcher.component.AddAccountExitButton
 
 private val CardShape = RoundedCornerShape(28.dp)
 private val PageShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
 private const val ADD_ACCOUNT_KEY = "__add_account__"
+private const val ADD_ACCOUNT_MORPH_KEY = "add_account_morph"
 
 /**
  * Container look of the account switcher sheet ([SheetRoute.AccountSwitcher]): larger corners,
@@ -126,14 +132,14 @@ private val AccountSwitcherHandleHeight = 16.dp
  * while the sign-in request is in flight none of them has any effect.
  */
 @SuppressLint("ConfigurationScreenWidthHeight")
-@OptIn(ExperimentalAnimationApi::class)
+@OptIn(ExperimentalAnimationApi::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun AccountSwitcherPage(
     onOpenProfile: () -> Unit,
     onOpenSettings: () -> Unit,
     onCareerPickRequired: (Account) -> Unit,
     viewModel: AccountViewModel = hiltViewModel(),
-    authViewModel: AuthViewModel = hiltViewModel(
+    onboardingViewModel: OnboardingViewModel = hiltViewModel(
         checkNotNull(
             LocalViewModelStoreOwner.current
         ) {
@@ -145,7 +151,8 @@ fun AccountSwitcherPage(
     val active by viewModel.activeAccount.collectAsStateWithLifecycle()
     val photos by viewModel.photos.collectAsStateWithLifecycle()
     val pending by viewModel.pendingRemoval.collectAsStateWithLifecycle()
-    val inflight by authViewModel.inflight.collectAsStateWithLifecycle()
+    val onboardingState by onboardingViewModel.uiState.collectAsStateWithLifecycle()
+    val inflight = onboardingState.hasInFlightWork
 
     val motion = MaterialTheme.motionScheme
     val control = LocalSheetDismissControl.current
@@ -153,12 +160,20 @@ fun AccountSwitcherPage(
     LaunchedEffect(viewModel) { viewModel.loadMissingPhotos() }
 
     var isAddingAccount by rememberSaveable { mutableStateOf(false) }
+    var confirmingDiscard by rememberSaveable { mutableStateOf(false) }
+    val signedIn by rememberUpdatedState(onboardingState.hasSignedIn)
+    // Leaving after a sign-in would throw it away, so that asks first.
+    val requestExit: () -> Unit = {
+        if (!inflight) {
+            if (signedIn) confirmingDiscard = true else isAddingAccount = false
+        }
+    }
 
     SideEffect {
         control?.gesturesEnabled = !isAddingAccount
         control?.confirmDismiss = {
             if (isAddingAccount) {
-                if (!inflight) isAddingAccount = false
+                requestExit()
                 false
             } else {
                 true
@@ -176,14 +191,20 @@ fun AccountSwitcherPage(
     }
     // A cancelled gesture cancels the handler's own job, so the rewind must run elsewhere.
     val rewindScope = rememberCoroutineScope()
-    PredictiveBackHandler(enabled = isAddingAccount && !inflight) { progress ->
+    // Later steps go back a step instead, inside the sign-in itself.
+    PredictiveBackHandler(enabled = isAddingAccount && !inflight && !onboardingState.canGoBack) { progress ->
         try {
             progress.collect { backEvent -> seekableState.seekTo(backEvent.progress, targetState = false) }
         } catch (cancelled: CancellationException) {
             rewindScope.launch { seekableState.animateTo(true) }
             throw cancelled
         }
-        isAddingAccount = false
+        if (signedIn) {
+            rewindScope.launch { seekableState.animateTo(true) }
+            confirmingDiscard = true
+        } else {
+            isAddingAccount = false
+        }
     }
 
     val activeId = active?.id
@@ -197,6 +218,8 @@ fun AccountSwitcherPage(
     val maxListHeight = screenHeight * 0.68f
     val topWindowInset = WindowInsets.safeDrawing.asPaddingValues(LocalDensity.current).calculateTopPadding()
 
+    // The overlay the morph flies in sits outside the clipped page, so it is never cut off mid-flight.
+    SharedTransitionLayout {
     Box(
         modifier = Modifier
             .padding(horizontal = 16.dp)
@@ -207,40 +230,36 @@ fun AccountSwitcherPage(
             transitionSpec = { addAccountTransform(forward = targetState) },
             contentKey = { it },
         ) { adding ->
+            // The add-account tile and the sign-in's exit button are one element in two shapes.
+            val morph = Modifier.sharedBounds(
+                sharedContentState = rememberSharedContentState(ADD_ACCOUNT_MORPH_KEY),
+                animatedVisibilityScope = this,
+                resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
+                boundsTransform = { _, _ -> addAccountMotion() },
+            )
             if (adding) {
-                val animatedCancelPadding by this.transition.animateDp(
-                    transitionSpec = {
-                        tween(
-                            durationMillis = 200,
-                            easing = FastOutSlowInEasing
-                        )
-                    },
-                    label = "cancelPadding"
-                ) { state ->
-                    if (state == EnterExitState.Visible) 32.dp else 0.dp
-                }
-                val animatedCancelOpacity by this.transition.animateFloat(
-                    transitionSpec = { tween(durationMillis = 500) },
-                    label = "cancelOpacity"
-                ) { state ->
-                    if (state == EnterExitState.Visible) 0f else 1f
-                }
-                DisposableEffect(Unit) {
-                    onDispose { authViewModel.reset() }
-                }
-                AuthScreenSheetContent(
+                AddAccountOnboardingSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(screenHeight - topWindowInset - AccountSwitcherHandleHeight),
-                    onSignedIn = { account, requiresCareerPick ->
+                    onFinished = { account, requiresCareerPick ->
                         isAddingAccount = false
                         // The app's career picker takes over the whole screen, as after a first sign-in.
                         if (requiresCareerPick) onCareerPickRequired(account)
                     },
-                    onCancel = { isAddingAccount = false },
-                    cancelPaddingProvider = { animatedCancelPadding },
-                    cancelOpacityProvider = { animatedCancelOpacity },
-                    viewModel = authViewModel,
+                    header = {
+                        AddAccountExitButton(
+                            onClick = requestExit,
+                            enabled = !inflight,
+                            morphModifier = morph,
+                            arrowModifier = Modifier.animateEnterExit(
+                                enter = fadeIn(tween(durationMillis = 250, delayMillis = 150)),
+                                exit = fadeOut(tween(durationMillis = 120)),
+                            ),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                        )
+                    },
+                    viewModel = onboardingViewModel,
                 )
             } else {
                 AccountsScene(
@@ -263,22 +282,69 @@ fun AccountSwitcherPage(
                     onRequestRemove = { viewModel.requestRemove(it) },
                     onUndoRemove = { viewModel.undoRemove() },
                     onAddAccount = { isAddingAccount = true },
+                    addAccountMorph = morph,
+                    addAccountGlyph = Modifier.animateEnterExit(
+                        enter = fadeIn(tween(durationMillis = 250, delayMillis = 150)) + scaleIn(),
+                        exit = fadeOut(tween(durationMillis = 150)) + scaleOut(tween(durationMillis = 200)),
+                    ),
+                    addAccountLabel = Modifier.animateEnterExit(
+                        enter = fadeIn(tween(durationMillis = 250, delayMillis = 150)),
+                        exit = fadeOut(tween(durationMillis = 120)),
+                    ),
                 )
             }
         }
     }
+    }
+
+    if (confirmingDiscard) {
+        DiscardAccountDialog(
+            onDiscard = {
+                confirmingDiscard = false
+                isAddingAccount = false
+            },
+            onKeep = { confirmingDiscard = false },
+        )
+    }
 }
+
+/** Asks before leaving an add-account flow that has already signed in somewhere. */
+@Composable
+private fun DiscardAccountDialog(onDiscard: () -> Unit, onKeep: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onKeep,
+        title = { Text(stringResource(R.string.account_switcher_discard_title)) },
+        text = { Text(stringResource(R.string.account_switcher_discard_body)) },
+        confirmButton = {
+            TextButton(
+                onClick = onDiscard,
+                modifier = Modifier.testTag(AccountSwitcherTestTags.DISCARD_ACCOUNT_CONFIRM),
+            ) {
+                Text(stringResource(R.string.account_switcher_discard_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onKeep) { Text(stringResource(R.string.account_switcher_discard_keep)) }
+        },
+    )
+}
+
+/**
+ * The slides, the sheet's height and the morph share one curve, so a back gesture seeks them in
+ * step and the morphing button stays above the sign-in's step bar the whole way.
+ */
+private fun <T> addAccountMotion() = tween<T>(durationMillis = 500, easing = FastOutSlowInEasing)
 
 /** The sign-in rises over the roster (and sinks back), the sheet's height following. */
 private fun addAccountTransform(forward: Boolean): ContentTransform {
-    val enter = slideInVertically(tween(durationMillis = 400)) { h -> if (forward) h else -h } +
+    val enter = slideInVertically(addAccountMotion()) { h -> if (forward) h else -h } +
         fadeIn(tween(durationMillis = 400), initialAlpha = 0.2f)
-    val exit = slideOutVertically(tween(durationMillis = 600)) { h -> if (forward) -h else h } +
+    val exit = slideOutVertically(addAccountMotion()) { h -> if (forward) -h else h } +
         fadeOut(tween(durationMillis = 400), targetAlpha = 0.2f)
     return ContentTransform(
         targetContentEnter = enter,
         initialContentExit = exit,
-        sizeTransform = SizeTransform(clip = true) { _, _ -> tween(durationMillis = 500) },
+        sizeTransform = SizeTransform(clip = true) { _, _ -> addAccountMotion() },
     )
 }
 
@@ -315,6 +381,9 @@ internal fun AccountsScene(
     onRequestRemove: (Account) -> Unit,
     onUndoRemove: () -> Unit,
     onAddAccount: () -> Unit,
+    addAccountMorph: Modifier = Modifier,
+    addAccountGlyph: Modifier = Modifier,
+    addAccountLabel: Modifier = Modifier,
 ) {
     Column(
         modifier = modifier
@@ -382,6 +451,9 @@ internal fun AccountsScene(
             item(key = ADD_ACCOUNT_KEY) {
                 AddAccountCard(
                     onClick = onAddAccount,
+                    morphModifier = addAccountMorph,
+                    glyphModifier = addAccountGlyph,
+                    labelModifier = addAccountLabel,
                     modifier = Modifier
                         .testTag(AccountSwitcherTestTags.ADD_ACCOUNT)
                         .animateItem(

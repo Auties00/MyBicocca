@@ -6,7 +6,6 @@ import it.attendance100.mybicocca.data.auth.SessionManager
 import it.attendance100.mybicocca.data.local.transcript.TranscriptDao
 import it.attendance100.mybicocca.data.local.transcript.TranscriptSyncStateDao
 import it.attendance100.mybicocca.data.local.transcript.TranscriptSyncStateEntity
-import it.attendance100.mybicocca.data.mapper.calendar.normalizeSubjectName
 import it.attendance100.mybicocca.data.mapper.transcript.toDomain
 import it.attendance100.mybicocca.data.mapper.transcript.toEntity
 import it.attendance100.mybicocca.di.ApplicationScope
@@ -140,18 +139,6 @@ class TranscriptRepositoryImpl @Inject constructor(
     }.getOrDefault(PrerequisiteStatus.Unknown)
 
     /**
-     * Serves normalized passed-course names from the Room cache, triggering a
-     * best-effort refresh first when the cache is empty so first-run callers still get
-     * data.
-     */
-    override suspend fun getPassedCourseNames(careerId: CareerId): Set<String> {
-        val cached = dao.getPassedActivityNames(careerId.value)
-        if (cached.isNotEmpty()) return cached.toNormalizedSet()
-        runCatching { refresh(careerId, force = false) }
-        return dao.getPassedActivityNames(careerId.value).toNormalizedSet()
-    }
-
-    /**
      * Fetches rows, stats and averages concurrently and swaps them into Room in one
      * transaction. The `/stats` endpoint returns an empty `medie` for some careers, so
      * the averages also come from the dedicated endpoint (best-effort) and are merged
@@ -193,12 +180,6 @@ class TranscriptRepositoryImpl @Inject constructor(
         val account = sessionManager.activeAccount.value ?: return null
         return account.academic.careers.firstOrNull { it.id == careerId }
     }
-
-    private fun List<String>.toNormalizedSet(): Set<String> =
-        asSequence()
-            .map(::normalizeSubjectName)
-            .filter { it.isNotEmpty() }
-            .toSet()
 
     private companion object {
         const val SOURCE_KEY = "transcript"

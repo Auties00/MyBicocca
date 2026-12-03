@@ -106,8 +106,8 @@ fun eventDetailHeader(event: CalendarEvent?): SheetHeaderSpec {
 /**
  * The calendar event sheet page ([SheetRoute.CalendarEvent]): [EventDetailContent] under the
  * sheet's pinned header ([eventDetailHeader]), scrolling internally when the content outgrows the
- * screen. Several matching course editions push the edition picker
- * ([SheetRoute.CourseEditionPicker]) as a page of this sheet.
+ * screen. A course with several e-learning spaces pushes the space picker
+ * ([SheetRoute.CourseSpacePicker]) as a page of this sheet.
  */
 @Composable
 fun EventDetailPage(
@@ -124,8 +124,8 @@ fun EventDetailPage(
         event = event,
         elearningCourses = elearningCourses,
         onOpenCourse = onOpenCourse,
-        onPickCourseEdition = { activityCode ->
-            navigator?.navigate(SheetRoute.CourseEditionPicker(activityCode))
+        onPickCourseSpace = { picked ->
+            picked.activityCode?.let { navigator?.navigate(SheetRoute.CourseSpacePicker(it, picked.date.toString())) }
         },
         onOpenAssignment = onOpenAssignment,
         onOpenReservation = onOpenReservation,
@@ -151,15 +151,15 @@ fun EventDetailPage(
  * reservation-backed events — booked exams, appointments, library seats — lead to their
  * managing sheet, where the booking can be inspected or cancelled; lessons open their
  * e-learning course when one matches, with the map demoted to the secondary slot. A
- * single matching course edition opens through [onOpenCourse]; several hand the event's
- * activity code to [onPickCourseEdition]. Locations open externally through geo: URIs.
+ * single matching e-learning space opens through [onOpenCourse]; several hand the event to
+ * [onPickCourseSpace]. Locations open externally through geo: URIs.
  */
 @Composable
 fun EventDetailContent(
     event: CalendarEvent,
     elearningCourses: List<EnrolledCourse>,
     onOpenCourse: (CourseId) -> Unit,
-    onPickCourseEdition: (activityCode: String) -> Unit,
+    onPickCourseSpace: (CalendarEvent) -> Unit,
     onOpenAssignment: (assignmentId: Int, courseId: Int) -> Unit,
     onOpenReservation: (CalendarEvent) -> Unit,
     modifier: Modifier = Modifier,
@@ -254,8 +254,7 @@ fun EventDetailContent(
         }
         val openCourse: (() -> Unit)? = elearningCourses.takeIf { it.isNotEmpty() }?.let { courses ->
             {
-                courses.singleOrNull()?.let { onOpenCourse(it.id) }
-                    ?: event.activityCode?.let(onPickCourseEdition)
+                courses.singleOrNull()?.let { onOpenCourse(it.id) } ?: onPickCourseSpace(event)
             }
         }
 

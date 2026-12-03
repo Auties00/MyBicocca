@@ -4,6 +4,7 @@ import it.attendance100.mybicocca.domain.model.library.Library
 import it.attendance100.mybicocca.domain.model.library.LibraryAgreement
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingConstraints
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingDraft
+import it.attendance100.mybicocca.domain.model.library.LibraryBookingOutcome
 import it.attendance100.mybicocca.domain.model.library.LibraryLiveStatus
 import it.attendance100.mybicocca.domain.model.library.LibraryPendingValidation
 import it.attendance100.mybicocca.domain.model.library.LibraryReservation
@@ -14,12 +15,34 @@ import it.attendance100.mybicocca.domain.model.library.LibraryZone
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 import java.time.LocalTime
+import it.attendance100.mybicocca.domain.model.account.AccountId
+import it.attendance100.mybicocca.domain.model.account.ServiceSlot
 
 /**
  * Raised when a reservations call needs a logged-in Affluences session and there is none, or the
  * stored one has expired.
  */
 class LibraryNotLoggedInException : Exception("Not logged in to Affluences")
+
+/**
+ * Affluences only e-mails a sign-in link to an address that has booked at least once; any other
+ * address is refused and no e-mail is sent.
+ */
+class LibraryNoReservationsException(val email: String) :
+    Exception("No Affluences reservations for this address")
+
+/** Affluences answered with an error the app has no specific handling for. */
+class LibraryServiceException(val statusCode: Int, cause: Throwable) :
+    Exception("Affluences request failed with status $statusCode", cause)
+
+/** The selected resource requires a phone number (e.g. Biblioteca Centrale carrels). */
+class LibraryPhoneRequiredException : Exception("A phone number is required for this resource")
+
+/** The booking email does not match the domains accepted by the selected resource. */
+class LibraryEmailNotAllowedException(
+    val email: String,
+    val serverMessage: String? = null,
+) : Exception("Email domain not allowed for this resource")
 
 /**
  * Library seat booking for the Bicocca libraries, backed by Affluences.
@@ -75,9 +98,9 @@ interface LibraryRepository {
     suspend fun getAgreements(libraryId: String): List<LibraryAgreement>
 
     /**
-     * Creates a booking authenticated with the logged-in session, so the server confirms it
-     * immediately with no e-mail step, then re-syncs the cached reservation list. Returns the new
-     * reservation's identifier, when the server issues one.
+     * Creates a booking, authenticated when a session exists or anonymously otherwise. Authenticated
+     * bookings confirm immediately and re-sync the cached list; anonymous bookings await email
+     * confirmation within 2 hours.
      */
     suspend fun bookSeat(
         library: Library,
@@ -88,7 +111,8 @@ interface LibraryRepository {
         durationMinutes: Int,
         email: String,
         note: String?,
-    ): String?
+        phone: String? = null,
+    ): LibraryBookingOutcome
 
     /** The validated e-mail, or `null` when not logged in. Hot — emits on login and logout. */
     fun observeLinkedEmail(): Flow<String?>
@@ -100,22 +124,32 @@ interface LibraryRepository {
      * Registers the device if needed and asks the server to e-mail a validation link. Returns
      * the request id used to poll for completion.
      */
-    suspend fun requestEmailValidation(email: String): String
+    suspend fun requestEmailValidation(email: String, slot: ServiceSlot = ServiceSlot.Active): String
 
     /**
      * Polls the validation request. Returns `true` once the user has opened the e-mailed link —
      * storing the session and syncing reservations — and `false` while still pending.
      */
-    suspend fun confirmEmailValidation(email: String, requestUuid: String): Boolean
+    suspend fun confirmEmailValidation(
+        email: String,
+        requestUuid: String,
+        slot: ServiceSlot = ServiceSlot.Active,
+    ): Boolean
+
+    /** Keeps the sign-in staged during setup as [accountId]'s own, replacing any it had. */
+    suspend fun adoptStagedSignIn(accountId: AccountId)
+
+    /** Forgets a sign-in staged during a setup that was abandoned. */
+    suspend fun discardStagedSignIn()
 
     /** Clears the stored session, pending validation, booking draft, and cached reservation list. */
     suspend fun logout()
 
     /** Returns the persisted pending e-mail validation request, if any. */
-    suspend fun pendingValidation(): LibraryPendingValidation?
+    suspend fun pendingValidation(slot: ServiceSlot = ServiceSlot.Active): LibraryPendingValidation?
 
     /** Clears the persisted pending e-mail validation request. */
-    suspend fun clearPendingValidation()
+    suspend fun clearPendingValidation(slot: ServiceSlot = ServiceSlot.Active)
 
     /** Returns the persisted booking wizard draft, if any. */
     suspend fun bookingDraft(): LibraryBookingDraft?

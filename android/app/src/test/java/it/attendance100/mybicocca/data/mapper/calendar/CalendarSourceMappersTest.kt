@@ -127,17 +127,16 @@ class CalendarSourceMappersTest {
     }
 
     @Test
-    fun `activity code is resolved via the normalized-name join`() {
-        val byName = mapOf(normalizeSubjectName("Analisi Matematica I") to "E3101Q999")
-        val event = bookedExam(activityDescription = "  analisi   matematica I ")
-            .toCalendarEvent(career, byName)
+    fun `activity code is the one of the transcript row the exam was booked on`() {
+        // The booking's adsceId is 3; a row of the same name under another id must not match.
+        val event = bookedExam(activityDescription = "Un nome qualsiasi")
+            .toCalendarEvent(career, mapOf(3L to "E3101Q999", 4L to "E3101Q000"))
         assertThat(event?.activityCode).isEqualTo("E3101Q999")
     }
 
     @Test
-    fun `activity code stays null when the name is not in the join map`() {
-        val event = bookedExam(activityDescription = "Sconosciuto")
-            .toCalendarEvent(career, mapOf("OTHER" to "X"))
+    fun `activity code stays null when the booked row is not in the transcript`() {
+        val event = bookedExam().toCalendarEvent(career, mapOf(4L to "X"))
         assertThat(event?.activityCode).isNull()
     }
 

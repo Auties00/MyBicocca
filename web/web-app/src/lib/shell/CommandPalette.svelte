@@ -509,13 +509,13 @@
 	/* Phones: a full-screen search page. */
 	@media (width < 600px) {
 		.palette {
-			inset: 0;
+			inset: var(--vv-top) 0 var(--vv-bottom);
 			inline-size: 100%;
 			max-inline-size: 100%;
-			block-size: 100dvh;
-			max-block-size: 100dvh;
+			block-size: auto;
+			max-block-size: var(--vv-height, 100dvh);
 			border-radius: 0;
-			padding-block-start: var(--safe-top);
+			padding-block: var(--safe-top) var(--sheet-safe-bottom);
 			background: var(--surface);
 			transform: translateY(12px);
 		}

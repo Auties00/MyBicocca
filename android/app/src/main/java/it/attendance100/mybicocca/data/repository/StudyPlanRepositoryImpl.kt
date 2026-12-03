@@ -1,17 +1,10 @@
 package it.attendance100.mybicocca.data.repository
 
-import android.util.Log
 import io.ktor.utils.io.jvm.javaio.toInputStream
 import it.attendance100.mybicocca.core.observability.UnknownValues
 import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.data.auth.SessionManager
-import it.attendance100.mybicocca.data.mapper.calendar.normalizeSubjectName
 import it.attendance100.mybicocca.data.mapper.common.Esse3DateFormat
-import it.attendance100.mybicocca.data.remote.easystaff.api.EasyStaffApi
-import it.attendance100.mybicocca.data.remote.easystaff.dto.EasyStaffStudyProgram
-import it.attendance100.mybicocca.data.remote.easystaff.dto.EasyStaffStudyProgramSubject
-import it.attendance100.mybicocca.data.remote.easystaff.dto.EasyStaffStudyProgramYear
-import it.attendance100.mybicocca.data.remote.esse3.api.Esse3PlansApi
 import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3ChoiceRegulation
 import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3ChoiceRuleSchemaWithDetails
 import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3ChoiceType
@@ -21,7 +14,6 @@ import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3PostPlanActivity
 import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3PostPlanBody
 import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3State3
 import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3StudyPath
-import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3StudyPlan
 import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3StudyPlanActivity
 import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3StudyPlanHeader
 import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3TeachingUnitType
@@ -31,8 +23,6 @@ import it.attendance100.mybicocca.domain.model.studyplan.ChoiceConstraintUnit
 import it.attendance100.mybicocca.domain.model.studyplan.EditableCourse
 import it.attendance100.mybicocca.domain.model.studyplan.EditableRule
 import it.attendance100.mybicocca.domain.model.studyplan.PlanApprovalType
-import it.attendance100.mybicocca.domain.model.studyplan.PlannedCourse
-import it.attendance100.mybicocca.domain.model.studyplan.Semester
 import it.attendance100.mybicocca.domain.model.studyplan.StudyPath
 import it.attendance100.mybicocca.domain.model.studyplan.StudyPathFacet
 import it.attendance100.mybicocca.domain.model.studyplan.StudyPathOption
@@ -44,53 +34,19 @@ import it.attendance100.mybicocca.domain.repository.StudyPlanRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
-import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.CancellationException
 
 /**
  * Live implementation of the study-plan contract over Esse3's plans, choice-rules and
- * structure APIs plus EasyStaff's study-program catalog. Plan data is not persisted in
- * Room: the only caching is a short in-memory TTL on the Esse3 activities, the EasyStaff
- * program and their planned-courses intersection, which calendar/attendance poll
- * frequently; a per-career mutex keeps concurrent intersection computations from
- * duplicating work.
+ * structure APIs. Plan data is neither persisted in Room nor cached.
  */
 @Singleton
 class StudyPlanRepositoryImpl @Inject constructor(
     private val sessionManager: SessionManager,
-    private val easyStaffApi: EasyStaffApi,
 ) : StudyPlanRepository {
-
-    private val activitiesCache = ConcurrentHashMap<CareerId, CachedActivities>()
-    private val programCache = ConcurrentHashMap<CareerId, CachedProgram>()
-    private val plannedCache = ConcurrentHashMap<CareerId, CachedPlanned>()
-    private val mutexes = ConcurrentHashMap<CareerId, Mutex>()
-
-    override suspend fun getPlannedCoursesForActiveCareer(careerId: CareerId): List<PlannedCourse> {
-        plannedCache[careerId]?.takeIf { it.isFresh() }?.let { return it.courses }
-        val mutex = mutexes.computeIfAbsent(careerId) { Mutex() }
-        return mutex.withLock {
-            plannedCache[careerId]?.takeIf { it.isFresh() }?.let { return@withLock it.courses }
-            val career = activeCareer(careerId) ?: return@withLock emptyList()
-            val (activities, program) = coroutineScope {
-                val activitiesDeferred = async { loadActivitiesUnlocked(careerId) }
-                val programDeferred = async { loadProgramUnlocked(careerId, career) }
-                activitiesDeferred.await() to programDeferred.await()
-            }
-            // Not cached: a source that failed (or a program missing from this year's catalog) is
-            // asked again next time instead of pinning "no courses" for the cache's lifetime.
-            if (activities == null || program == null) return@withLock emptyList()
-            val result = if (activities.isEmpty()) currentYearSubjects(program, career) else intersect(activities, program)
-            plannedCache[careerId] = CachedPlanned(courses = result, cachedAtMs = nowMs())
-            result
-        }
-    }
 
     /**
      * Resolves the best plan header (approved if present, else most recent) and loads
@@ -490,149 +446,9 @@ class StudyPlanRepositoryImpl @Inject constructor(
         )
     }
 
-    /** The plan's activities: empty when the student has no plan yet, null when it could not be loaded. */
-    private suspend fun loadActivitiesUnlocked(careerId: CareerId): List<Esse3StudyPlanActivity>? {
-        activitiesCache[careerId]?.takeIf { it.isFresh() }?.let { return it.activities }
-        val plan = try {
-            fetchEsse3Plan(sessionManager.esse3().plans, careerId)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "Study plan could not be loaded", e)
-            return null
-        }
-        val activities = plan?.activity.orEmpty()
-        activitiesCache[careerId] = CachedActivities(activities = activities, cachedAtMs = nowMs())
-        return activities
-    }
-
-    private suspend fun loadProgramUnlocked(careerId: CareerId, career: Career): EasyStaffStudyProgram? {
-        programCache[careerId]?.takeIf { it.isFresh() }?.let { return it.program }
-        val program = try {
-            fetchEasyStaffProgram(career)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "EasyStaff programs could not be loaded", e)
-            null
-        } ?: return null
-        programCache[careerId] = CachedProgram(program = program, cachedAtMs = nowMs())
-        return program
-    }
-
-    /** The plan to read courses from, or null when the student has none (yet). Throws when Esse3 fails. */
-    private suspend fun fetchEsse3Plan(
-        plansApi: Esse3PlansApi,
-        careerId: CareerId,
-    ): Esse3StudyPlan? {
-        val header = plansApi.getStudentPlanHeaders(studentId = careerId.value).pickBest() ?: return null
-        val planId = header.planId?.toLong() ?: return null
-        return plansApi.getStudentPlan(careerId.value, planId)
-    }
-
-    private suspend fun fetchEasyStaffProgram(career: Career): EasyStaffStudyProgram? {
-        val code = career.easyStaffProgramCode ?: return null
-        val program = easyStaffApi.core.getStudyPrograms(currentAcademicYear().toString()).firstOrNull { it.code == code }
-        if (program == null) Log.w(TAG, "Program $code is not in this year's EasyStaff catalog")
-        return program
-    }
-
-    /**
-     * Every course the program offers in the career's current year, across its tracks: the
-     * timetable of a student who has no study plan yet, typically in their first months, before
-     * the plan is submitted.
-     */
-    private fun currentYearSubjects(program: EasyStaffStudyProgram, career: Career): List<PlannedCourse> {
-        if (program.years.isEmpty()) return emptyList()
-        val elapsed = if (career.academicYear > 0) currentAcademicYear() - career.academicYear + 1 else 1
-        val year = elapsed.coerceIn(program.years.minOf { it.number }, program.years.maxOf { it.number })
-        val semesters = semestersByPeriodId(program)
-        return program.years
-            .filter { it.number == year }
-            .flatMap { it.subjects }
-            .map { subject ->
-                PlannedCourse(
-                    easyStaffSubjectId = subject.id,
-                    easyStaffSubjectCode = subject.code,
-                    activityCode = null,
-                    name = subject.name,
-                    normalizedName = normalizeSubjectName(subject.name),
-                    teacherName = subject.teacherName,
-                    periodId = subject.periodId,
-                    semester = semesters[subject.periodId] ?: Semester.Unknown,
-                    studyYear = StudyYear(year),
-                    cfu = null,
-                )
-            }
-            .distinctBy { it.easyStaffSubjectCode }
-    }
-
-    /** The program's "S1"/"S2" teaching periods, keyed by their opaque period id. */
-    private fun semestersByPeriodId(program: EasyStaffStudyProgram): Map<String, Semester> =
-        program.teachingPeriods.associate {
-            it.id to when (it.code.uppercase()) {
-                "S1" -> Semester.First
-                "S2" -> Semester.Second
-                else -> {
-                    UnknownValues.report("teaching_period", it.code)
-                    Semester.Unknown
-                }
-            }
-        }
-
-    /**
-     * Intersects the Esse3 plan activities with the EasyStaff program's subjects,
-     * joining by activity code first and by normalized name as fallback; the semester
-     * comes from the program's teaching periods, whose "S1"/"S2" codes are keyed by
-     * their opaque period id. The result is de-duplicated by EasyStaff subject code.
-     */
-    private fun intersect(
-        activities: List<Esse3StudyPlanActivity>,
-        program: EasyStaffStudyProgram,
-    ): List<PlannedCourse> {
-        val subjects = program.years.flatMap { it.subjects }
-        val byCode: Map<String, EasyStaffStudyProgramSubject> = subjects.associateBy { it.code }
-        val byName: Map<String, EasyStaffStudyProgramSubject> =
-            subjects.associateBy { normalizeSubjectName(it.name) }
-        val semesterByPeriodId = semestersByPeriodId(program)
-        return activities.mapNotNull { activity ->
-            val activityName = activity.activityTranscriptDescription ?: return@mapNotNull null
-            val activityCode = activity.activityTranscriptCode
-            val subject = (activityCode?.let(byCode::get))
-                ?: byName[normalizeSubjectName(activityName)]
-                ?: return@mapNotNull null
-            PlannedCourse(
-                easyStaffSubjectId = subject.id,
-                easyStaffSubjectCode = subject.code,
-                activityCode = activityCode,
-                name = subject.name.ifBlank { activityName },
-                normalizedName = normalizeSubjectName(activityName),
-                teacherName = subject.teacherName,
-                periodId = subject.periodId,
-                semester = semesterByPeriodId[subject.periodId] ?: Semester.Unknown,
-                studyYear = activity.courseYear?.let(::StudyYear) ?: StudyYear.Unknown,
-                cfu = activity.weight?.toInt(),
-            )
-        }.distinctBy { it.easyStaffSubjectCode }
-    }
-
     private fun activeCareer(careerId: CareerId): Career? {
         val account = sessionManager.activeAccount.value ?: return null
         return account.academic.careers.firstOrNull { it.id == careerId }
-    }
-
-    private fun CachedActivities.isFresh(): Boolean = nowMs() - cachedAtMs <= CACHE_TTL_MS
-    private fun CachedProgram.isFresh(): Boolean = nowMs() - cachedAtMs <= CACHE_TTL_MS
-    private fun CachedPlanned.isFresh(): Boolean = nowMs() - cachedAtMs <= CACHE_TTL_MS
-    private fun nowMs(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()
-
-    private data class CachedActivities(val activities: List<Esse3StudyPlanActivity>, val cachedAtMs: Long)
-    private data class CachedProgram(val program: EasyStaffStudyProgram, val cachedAtMs: Long)
-    private data class CachedPlanned(val courses: List<PlannedCourse>, val cachedAtMs: Long)
-
-    private companion object {
-        const val CACHE_TTL_MS = 30L * 60_000L
-        const val TAG = "StudyPlan"
     }
 }
 
@@ -649,13 +465,3 @@ private fun List<Esse3StudyPlanHeader>.pickBest(): Esse3StudyPlanHeader? {
 private fun String?.parseEsse3Date(): LocalDate? = this?.take(10)?.let {
     runCatching { LocalDate.parse(it, Esse3DateFormat) }.getOrNull()
 }
-
-/** The first calendar year of the current academic year, which rolls over in September. */
-private fun currentAcademicYear(): Int {
-    val today = LocalDate.now(AppClock.clock)
-    return if (today.monthValue >= 9) today.year else today.year - 1
-}
-
-/** The number of a year of a study program, which ends its code (`E3101Q|1`). */
-private val EasyStaffStudyProgramYear.number: Int
-    get() = code.substringAfter('|').toIntOrNull() ?: 0

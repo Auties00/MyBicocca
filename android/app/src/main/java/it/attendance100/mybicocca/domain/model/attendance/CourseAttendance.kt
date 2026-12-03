@@ -13,7 +13,7 @@ import it.attendance100.mybicocca.domain.model.studyplan.StudyYear
  * @property year Year of study the course is scheduled in.
  * @property semester Semester the course is taught in.
  * @property credits Course credits (CFU).
- * @property teacherName Lead teacher, when EasyStaff provides one.
+ * @property teacherName Lead lecturer, when Esse3 names one for the course's partitions.
  * @property classroomAttendance EasyStaff EasyBadge attendance, when the course is tracked.
  * @property sessionAttendance Per-register Moodle mod_attendance summaries, when any exist.
  * @property attendanceModules Moodle attendance activities of the course's current edition,

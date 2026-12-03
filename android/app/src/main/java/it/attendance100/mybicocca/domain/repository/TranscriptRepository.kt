@@ -51,10 +51,4 @@ interface TranscriptRepository {
      * surface a misleading warning. Cheap enough to fan out over pending rows.
      */
     suspend fun getPrerequisiteStatus(careerId: CareerId, activityChoiceId: Long): PrerequisiteStatus
-
-    /**
-     * Normalized names of the activities already passed, used by calendar/elearning to
-     * de-dup courses the student has completed.
-     */
-    suspend fun getPassedCourseNames(careerId: CareerId): Set<String>
 }

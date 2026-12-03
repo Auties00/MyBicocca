@@ -5,9 +5,10 @@ import { json, route } from '../../router.ts';
 /**
  * EasyStaff's timetable (`grid_call.php`) for the persona's second year, as Android's demo lays
  * it out: the same weekly slots, here for a whole semester around today. Like the real service,
- * a request for any week answers every lesson of the period, each course split into variants
- * named after it (lectures, a lab group, an exercise group, two turni) with their own codes, and
- * every lesson names its course's Esse3 code and its section.
+ * a request answers the week of its `date`, or every lesson of the period when it asks for all
+ * events; each course is split into variants named after it (lectures, a lab group, an exercise
+ * group, two turni) with their own codes, and every lesson names its course's Esse3 code and its
+ * section.
  */
 
 const AGENDA = 'https://gestioneorari.didattica.unimib.it/PortaleStudentiUnimib';
@@ -150,9 +151,20 @@ function closures(from: Date, to: Date): Date[] {
 		.filter((day) => day >= from && day <= to);
 }
 
-function lessons(codes: ReadonlySet<string>) {
-	const from = monday(FIRST_WEEK);
-	const to = monday(LAST_WEEK + 1);
+/** The week of the semester a `dd-MM-yyyy` day falls in, by its offset from this one. */
+function weekOf(date: string | null): number | undefined {
+	const [day, month, year] = (date ?? '').split('-').map(Number);
+	const time = new Date(year, month - 1, day).getTime();
+	for (let week = FIRST_WEEK; week <= LAST_WEEK; week++) {
+		if (time >= monday(week).getTime() && time < monday(week + 1).getTime()) return week;
+	}
+	return undefined;
+}
+
+/** The lessons of `codes` in the weeks `first` to `last` of the semester. */
+function lessons(codes: ReadonlySet<string>, first = FIRST_WEEK, last = LAST_WEEK) {
+	const from = monday(first);
+	const to = monday(last + 1);
 	const holidays = closures(from, to).map((day) => day.toDateString());
 	/* Next week's Wednesday programming-languages lecture is called off, as some are. */
 	const cancelled = `${monday(1).toDateString()}|2|${S.languagesSecond.code}`;
@@ -162,7 +174,7 @@ function lessons(codes: ReadonlySet<string>) {
 		const start = monday(week);
 		for (const entry of WEEK) {
 			id++;
-			if (!codes.has(entry.subject.code)) continue;
+			if (week < first || week > last || !codes.has(entry.subject.code)) continue;
 			const day = new Date(start.getFullYear(), start.getMonth(), start.getDate() + entry.weekday);
 			if (holidays.includes(day.toDateString())) continue;
 			const { subject } = entry;
@@ -199,7 +211,7 @@ function lessons(codes: ReadonlySet<string>) {
 			});
 		}
 	}
-	for (const day of closures(from, to)) {
+	for (const day of closures(from, new Date(to.getTime() - 1))) {
 		cells.push({ tipo: 'chiusura_type', nome: 'Immacolata Concezione', data: wireDate(day) });
 	}
 	return cells;
@@ -225,7 +237,14 @@ export const routes = [
 								.flatMap((year) => [...programmeCodes(year.split('|')[1] ?? '')])
 						)
 					: new Set(form.getAll('attivita[]'));
-			return json({ celle: lessons(codes), anno: form.get('anno') });
+			if (form.get('all_events') !== '0') {
+				return json({ celle: lessons(codes), anno: form.get('anno') });
+			}
+			const week = weekOf(form.get('date'));
+			return json({
+				celle: week === undefined ? [] : lessons(codes, week, week),
+				anno: form.get('anno')
+			});
 		},
 		{ empty: () => json({ celle: [] }) }
 	)

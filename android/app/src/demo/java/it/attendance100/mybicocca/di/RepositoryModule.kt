@@ -12,7 +12,6 @@ import it.attendance100.mybicocca.data.repository.AppearanceSettingsRepositoryIm
 import it.attendance100.mybicocca.demo.repository.DemoAppointmentRepository
 import it.attendance100.mybicocca.demo.repository.DemoAttendanceRepository
 import it.attendance100.mybicocca.demo.repository.DemoCalendarRepository
-import it.attendance100.mybicocca.demo.repository.DemoCertificateRepository
 import it.attendance100.mybicocca.data.repository.ConnectivityRepositoryImpl
 import it.attendance100.mybicocca.data.repository.DeepLinkRepositoryImpl
 import it.attendance100.mybicocca.demo.repository.DemoDocumentRepository
@@ -40,6 +39,7 @@ import it.attendance100.mybicocca.data.repository.PrivacySettingsRepositoryImpl
 import it.attendance100.mybicocca.demo.repository.DemoQuestionnaireRepository
 import it.attendance100.mybicocca.data.repository.SearchHistoryRepositoryImpl
 import it.attendance100.mybicocca.data.repository.SecuritySettingsRepositoryImpl
+import it.attendance100.mybicocca.demo.repository.DemoCourseSelectionRepository
 import it.attendance100.mybicocca.demo.repository.DemoStudyPlanRepository
 import it.attendance100.mybicocca.demo.repository.DemoTaxRepository
 import it.attendance100.mybicocca.demo.repository.DemoTranscriptRepository
@@ -51,7 +51,6 @@ import it.attendance100.mybicocca.domain.repository.AppearanceSettingsRepository
 import it.attendance100.mybicocca.domain.repository.AppointmentRepository
 import it.attendance100.mybicocca.domain.repository.AttendanceRepository
 import it.attendance100.mybicocca.domain.repository.CalendarRepository
-import it.attendance100.mybicocca.domain.repository.CertificateRepository
 import it.attendance100.mybicocca.domain.repository.ConnectivityRepository
 import it.attendance100.mybicocca.domain.repository.DeepLinkRepository
 import it.attendance100.mybicocca.domain.repository.DocumentRepository
@@ -85,6 +84,7 @@ import it.attendance100.mybicocca.domain.repository.PrivacySettingsRepository
 import it.attendance100.mybicocca.domain.repository.QuestionnaireRepository
 import it.attendance100.mybicocca.domain.repository.SearchHistoryRepository
 import it.attendance100.mybicocca.domain.repository.SecuritySettingsRepository
+import it.attendance100.mybicocca.domain.repository.CourseSelectionRepository
 import it.attendance100.mybicocca.domain.repository.StudyPlanRepository
 import it.attendance100.mybicocca.domain.repository.TaxRepository
 import it.attendance100.mybicocca.domain.repository.TranscriptRepository
@@ -124,6 +124,10 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindStudyPlanRepository(impl: DemoStudyPlanRepository): StudyPlanRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindCourseSelectionRepository(impl: DemoCourseSelectionRepository): CourseSelectionRepository
 
     @Binds
     @Singleton
@@ -270,10 +274,6 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindDeepLinkRepository(impl: DeepLinkRepositoryImpl): DeepLinkRepository
-
-    @Binds
-    @Singleton
-    abstract fun bindCertificateRepository(impl: DemoCertificateRepository): CertificateRepository
 
     @Binds
     @Singleton

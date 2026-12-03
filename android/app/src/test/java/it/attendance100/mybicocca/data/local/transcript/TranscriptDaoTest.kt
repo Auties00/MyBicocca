@@ -139,21 +139,6 @@ class TranscriptDaoTest {
     }
 
     @Test
-    fun `getPassedActivityNames returns only passed rows for the career`() = runTest {
-        dao.upsertRows(
-            listOf(
-                row(id = 1L, careerId = 10L, state = "Passed", activityName = "Analisi"),
-                row(id = 2L, careerId = 10L, state = "Planned", activityName = "Fisica"),
-                row(id = 3L, careerId = 20L, state = "Passed", activityName = "Chimica"),
-            ),
-        )
-
-        val names = dao.getPassedActivityNames(10L)
-
-        assertThat(names).containsExactly("Analisi")
-    }
-
-    @Test
     fun `upsertStats then observeStats round-trips the aggregate row`() = runTest {
         dao.upsertStats(stats(careerId = 10L, passedCredits = 120f))
 

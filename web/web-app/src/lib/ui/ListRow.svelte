@@ -49,6 +49,11 @@
 		chevron?: boolean;
 		/** A Switch or Checkbox: the whole row becomes its label and toggles it. */
 		control?: Snippet;
+		/**
+		 * Draws the control before the title, where a list of things to pick keeps its checkboxes;
+		 * `trailing` is then free for a value, and `actions` for a button of the row's own.
+		 */
+		controlStart?: boolean;
 		/** Buttons beside the row's link, outside it (Retry, Share, Download). */
 		actions?: Snippet;
 		href?: Href;
@@ -89,6 +94,7 @@
 		trailing,
 		chevron,
 		control,
+		controlStart = false,
 		actions,
 		href,
 		onclick,
@@ -114,7 +120,9 @@
 </script>
 
 {#snippet content()}
-	{#if leading}
+	{#if control && controlStart}
+		<span class="leading">{@render control()}</span>
+	{:else if leading}
 		<span class="leading">{@render leading()}</span>
 	{:else if icon}
 		<span class="leading"><IconChip {icon} tone={iconTone} {course} /></span>
@@ -132,7 +140,7 @@
 		{/if}
 	</span>
 	{#if meta}<span class="meta">{meta}</span>{/if}
-	{#if control}
+	{#if control && !controlStart}
 		<span class="trailing">{@render control()}</span>
 	{:else if trailing}
 		<span class="trailing">{@render trailing()}</span>

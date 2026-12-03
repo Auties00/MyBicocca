@@ -30,7 +30,7 @@ const SERVICES: ReadonlySet<string> = new Set([
 export function serviceOf(url: URL): DemoService | undefined {
 	const host = url.hostname;
 	if (host === 's3w.si.unimib.it') return 'esse3';
-	if (host === 'elearning.unimib.it' || host === 'sp.elearning.unimib.it') {
+	if (host === 'elearning.unimib.it') {
 		return url.pathname.startsWith('/webservice/') ? 'moodle' : 'moodleWeb';
 	}
 	if (host === 'kaltura.com' || host.endsWith('.kaltura.com')) return 'kaltura';

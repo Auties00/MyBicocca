@@ -215,7 +215,7 @@
 	.shell {
 		--shell-content-top: var(--sp-2);
 		--shell-inset-top: calc(var(--topbar-h) + var(--safe-top));
-		--shell-inset-bottom: var(--safe-bottom);
+		--shell-inset-bottom: calc(var(--safe-bottom) + var(--chrome-bottom));
 		--shell-band: 0px;
 		--band-top: calc(var(--safe-top) + 10px);
 		--nav-w: 0px;
@@ -225,7 +225,9 @@
 	}
 
 	.tabbar {
-		--shell-inset-bottom: calc(var(--tabbar-h) + max(10px, var(--safe-bottom)));
+		--shell-inset-bottom: calc(
+			var(--tabbar-h) + var(--chrome-bottom) + max(10px, var(--safe-bottom))
+		);
 	}
 
 	.tabs:not(.immersive) {

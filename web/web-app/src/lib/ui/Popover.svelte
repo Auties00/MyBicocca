@@ -146,7 +146,7 @@
 		margin: 6px;
 		min-inline-size: 220px;
 		max-inline-size: min(360px, calc(100vw - 16px));
-		max-block-size: calc(100dvh - 32px);
+		max-block-size: calc(var(--vv-height, 100dvh) - 32px - var(--safe-top) - var(--safe-bottom));
 		overflow: auto;
 		overscroll-behavior: contain;
 		padding: 6px;

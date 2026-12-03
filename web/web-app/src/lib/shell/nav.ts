@@ -35,7 +35,6 @@ const hrefs = {
 	'services/library': resolve('services/library'),
 	'services/enrollments': resolve('services/enrollments'),
 	'services/degrees': resolve('services/degrees'),
-	'services/certificates': resolve('services/certificates'),
 	'services/fees': resolve('services/fees'),
 	'services/isee': resolve('services/isee'),
 	'services/refunds': resolve('services/refunds'),

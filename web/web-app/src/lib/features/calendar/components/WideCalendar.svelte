@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { on } from 'svelte/events';
-	import { fly } from 'svelte/transition';
 	import IconDotsSixVertical from '~icons/ph/dots-six-vertical';
 	import IconMagnifyingGlassMinus from '~icons/ph/magnifying-glass-minus';
 	import IconMagnifyingGlassPlus from '~icons/ph/magnifying-glass-plus';
@@ -19,11 +18,9 @@
 	import MonthGrid from './MonthGrid.svelte';
 	import SourceLegend from './SourceLegend.svelte';
 	import SyncStatus from './SyncStatus.svelte';
-	import TurnoPrompt from './TurnoPrompt.svelte';
 	import WeekHeads from './WeekHeads.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
 	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
-	import { reducedMotion } from '#lib/ui/media.ts';
 
 	interface Props {
 		ctl: CalendarController;
@@ -182,6 +179,7 @@
 		onstep={ctl.step}
 		ontoday={() => ctl.goTo(ctl.today)}
 		onzoom={ctl.zoomBy}
+		onmanage={() => (ctl.managing = true)}
 	/>
 </div>
 <SyncStatus {data} />
@@ -280,18 +278,6 @@
 					</div>
 				{:else}
 					<CalendarTimeline {ctl} />
-					{#if ctl.prompt}
-						{@const course = ctl.prompt}
-						<div
-							class="prompt"
-							transition:fly={{ y: 16, duration: reducedMotion.current ? 0 : 200 }}
-						>
-							<TurnoPrompt
-								{course}
-								onchoose={(choice) => ctl.chooseTurno(course.activityCode, choice)}
-							/>
-						</div>
-					{/if}
 				{/if}
 			</section>
 			{#if docked}
@@ -386,18 +372,6 @@
 			var(--pane-user, var(--pane-min)),
 			max(var(--pane-min), 33.333vw)
 		);
-	}
-
-	/* It floats over the grid's foot: arriving with the lessons, it moves nothing. */
-	.prompt {
-		position: absolute;
-		inset-inline: var(--gutter);
-		inset-block-end: var(--sp-4);
-		z-index: 6;
-		max-inline-size: 720px;
-		margin-inline: auto;
-		border-radius: var(--r-md);
-		box-shadow: var(--elev-3);
 	}
 
 	.frame {

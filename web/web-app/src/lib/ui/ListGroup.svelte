@@ -69,7 +69,7 @@
 		gap: 12px;
 		padding: 18px 16px 14px;
 		border-radius: var(--outer) var(--outer) var(--inner) var(--inner);
-		background: var(--surface);
+		background: var(--row-fill, var(--surface));
 		box-shadow: var(--inner-light);
 	}
 

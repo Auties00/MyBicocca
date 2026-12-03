@@ -7,6 +7,7 @@ import it.attendance100.mybicocca.domain.model.library.Library
 import it.attendance100.mybicocca.domain.model.library.LibraryAgreement
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingConstraints
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingDraft
+import it.attendance100.mybicocca.domain.model.library.LibraryBookingOutcome
 import it.attendance100.mybicocca.domain.model.library.LibraryCatalog
 import it.attendance100.mybicocca.domain.model.library.LibraryCrowd
 import it.attendance100.mybicocca.domain.model.library.LibraryDayHours
@@ -24,6 +25,7 @@ import it.attendance100.mybicocca.domain.model.library.LibraryWeekHours
 import it.attendance100.mybicocca.domain.model.library.LibraryZone
 import it.attendance100.mybicocca.domain.model.library.LibraryZoneColor
 import it.attendance100.mybicocca.domain.repository.LibraryNotLoggedInException
+import it.attendance100.mybicocca.domain.repository.LibraryPhoneRequiredException
 import it.attendance100.mybicocca.domain.repository.LibraryRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,6 +38,8 @@ import java.time.LocalTime
 import java.time.temporal.TemporalAdjusters
 import javax.inject.Inject
 import javax.inject.Singleton
+import it.attendance100.mybicocca.domain.model.account.AccountId
+import it.attendance100.mybicocca.domain.model.account.ServiceSlot
 
 /**
  * The two real Bicocca libraries (Centrale and Medicina) with null photos so the demo makes no
@@ -207,6 +211,7 @@ class DemoLibraryRepository @Inject constructor() : LibraryRepository {
         val slotTimes = generateSequence(WEEKDAY_OPENS) { it.plusMinutes(60) }
             .takeWhile { it.isBefore(WEEKDAY_CLOSES) }
             .toList()
+        val isCarrel = libraryId == LibraryCatalog.CENTRALE_ID && zoneId == 7
         return (1..18).map { number ->
             val seatNumber = baseNumber + number
             val shortName = "$prefix $seatNumber"
@@ -218,8 +223,9 @@ class DemoLibraryRepository @Inject constructor() : LibraryRepository {
                 shortName = shortName,
                 hasPowerOutlet = hasPower,
                 description = if (hasPower) "Con presa elettrica" else null,
-                noteRequired = false,
-                noteLabel = null,
+                noteRequired = isCarrel,
+                noteLabel = if (isCarrel) "Cognome, nome" else null,
+                phoneRequired = isCarrel,
                 slots = slotTimes.mapIndexed { index, time ->
                     LibrarySlot(
                         start = time,
@@ -243,10 +249,18 @@ class DemoLibraryRepository @Inject constructor() : LibraryRepository {
         durationMinutes: Int,
         email: String,
         note: String?,
-    ): String? {
-        if (linkedEmail.value == null) throw LibraryNotLoggedInException()
+        phone: String?,
+    ): LibraryBookingOutcome {
+        if (seat.phoneRequired && phone.isNullOrBlank()) throw LibraryPhoneRequiredException()
         lastUsedId = library.id
         val id = 9100 + reservations.value.size
+        if (linkedEmail.value == null) {
+            return LibraryBookingOutcome.AwaitingEmailConfirmation(
+                reservationId = id.toString(),
+                email = email,
+                cancellationToken = null,
+            )
+        }
         reservations.update {
             it + LibraryReservation(
                 reservationId = id,
@@ -261,14 +275,18 @@ class DemoLibraryRepository @Inject constructor() : LibraryRepository {
                 state = LibraryReservationState.Upcoming,
             )
         }
-        return null
+        return LibraryBookingOutcome.Confirmed(
+            reservationId = id.toString(),
+            reservationToken = "D$id",
+            cancellationToken = "demo-token-$id",
+        )
     }
 
     override fun observeLinkedEmail(): Flow<String?> = linkedEmail.asStateFlow()
 
     override suspend fun isLoggedIn(): Boolean = linkedEmail.value != null
 
-    override suspend fun requestEmailValidation(email: String): String {
+    override suspend fun requestEmailValidation(email: String, slot: ServiceSlot): String {
         val uuid = "demo-request"
         storedPendingValidation = LibraryPendingValidation(
             email = email,
@@ -278,8 +296,8 @@ class DemoLibraryRepository @Inject constructor() : LibraryRepository {
         return uuid
     }
 
-    override suspend fun confirmEmailValidation(email: String, requestUuid: String): Boolean {
-        linkedEmail.value = email
+    override suspend fun confirmEmailValidation(email: String, requestUuid: String, slot: ServiceSlot): Boolean {
+        if (slot == ServiceSlot.Active) linkedEmail.value = email else stagedEmail = email
         storedPendingValidation = null
         return true
     }
@@ -290,10 +308,22 @@ class DemoLibraryRepository @Inject constructor() : LibraryRepository {
         storedBookingDraft = null
     }
 
-    override suspend fun pendingValidation(): LibraryPendingValidation? = storedPendingValidation
+    override suspend fun pendingValidation(slot: ServiceSlot): LibraryPendingValidation? = storedPendingValidation
 
-    override suspend fun clearPendingValidation() {
+    override suspend fun clearPendingValidation(slot: ServiceSlot) {
         storedPendingValidation = null
+    }
+
+    /** The demo has one student, so a staged link simply becomes theirs. */
+    private var stagedEmail: String? = null
+
+    override suspend fun adoptStagedSignIn(accountId: AccountId) {
+        stagedEmail?.let { linkedEmail.value = it }
+        stagedEmail = null
+    }
+
+    override suspend fun discardStagedSignIn() {
+        stagedEmail = null
     }
 
     override suspend fun bookingDraft(): LibraryBookingDraft? = storedBookingDraft

@@ -42,16 +42,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import android.content.Context
-import androidx.credentials.CreatePasswordRequest
-import androidx.credentials.CredentialManager
-import it.attendance100.mybicocca.ui.screen.lock.findFragmentActivity
+import it.attendance100.mybicocca.ui.component.credentials.offerToSavePassword
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -100,7 +98,9 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.M
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.toDishDisplayName
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaFoodCatalogPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaHubPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaForgotPasswordHeaderAction
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaLoginPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaPasswordResetRoute
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaSignUpRoute
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaMenuPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaOrderSummaryPage
@@ -116,6 +116,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.M
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaOrdersTab
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaFavouritesPage
 import androidx.compose.foundation.rememberScrollState
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaNewPasswordPage
 
 /**
  * Full Mensa experience — daily/weekly canteen menus, dish allergens & nutrition, RistoCloud account
@@ -209,14 +210,18 @@ fun MensaPage(
     val eligibility by viewModel.eligibility.collectAsStateWithLifecycle()
     val accountBusy by viewModel.accountBusy.collectAsStateWithLifecycle()
     val loginPrefillEmail by viewModel.loginPrefillEmail.collectAsStateWithLifecycle()
+    val forgotPasswordHighlightKey by viewModel.forgotPasswordHighlightKey.collectAsStateWithLifecycle()
+    var typedLoginEmail by rememberSaveable(loginPrefillEmail) { mutableStateOf(loginPrefillEmail.orEmpty()) }
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
             when (event) {
-                MensaEvent.LoginSucceeded -> Unit
+                is MensaEvent.LoginSucceeded ->
+                    if (event.offerSave) offerToSavePassword(context, id = event.email, password = event.password)
                 // Signed in already: the only thing left is to let the password manager keep the
                 // password, for this app, so the next sign-in fills itself.
-                is MensaEvent.SignedUp -> offerToSavePassword(context, event.email, event.password)
+                is MensaEvent.SignedUp -> offerToSavePassword(context, id = event.email, password = event.password)
+                is MensaEvent.OfferSavePassword -> offerToSavePassword(context, id = event.email, password = event.password)
                 MensaEvent.SignUpNeedsLogin -> {
                     outcomeTitle = strSignUpActivatedTitle
                     outcome = SheetOutcome.Success(strSignUpActivatedTitle, strSignUpActivatedBody)
@@ -317,14 +322,16 @@ fun MensaPage(
     // Signing out asks first: getting back in takes the account's password.
     var confirmSignOut by remember { mutableStateOf(false) }
     val guardSignUp = current == MensaSubPage.Register && signUpDirty && !busy
+    // The temporary-password prompt is left only by its buttons or back, which both offer to save.
+    val replacingPassword = current == MensaSubPage.ReplaceTemporaryPassword
     val dismissControl = LocalSheetDismissControl.current
     SideEffect {
         // Material does not take a veto while a drag settles (the sheet would end hidden but open), so
         // a sheet that would ask first is not draggable at all; back and the scrim still ask.
-        dismissControl?.gesturesEnabled = !busy && !guardSignUp
+        dismissControl?.gesturesEnabled = !busy && !guardSignUp && !replacingPassword
         dismissControl?.confirmDismiss = {
             when {
-                busy -> false
+                busy || replacingPassword -> false
                 guardSignUp -> {
                     leaveSignUp = SignUpLeave.CloseSheet
                     false
@@ -413,8 +420,10 @@ fun MensaPage(
                         MensaSubPage.MenuSetup -> stringResource(R.string.mensa_menu_title)
                         MensaSubPage.DishPager -> stringResource(R.string.mensa_menu_title)
                         MensaSubPage.AccountDelete -> stringResource(R.string.mensa_delete_action)
+                        MensaSubPage.ReplaceTemporaryPassword -> stringResource(R.string.mensa_temporary_password_title)
                         MensaSubPage.Login -> stringResource(R.string.mensa_login_title)
                         MensaSubPage.Register -> stringResource(R.string.mensa_register_title)
+                        MensaSubPage.PasswordReset -> stringResource(R.string.mensa_reset_title)
                         MensaSubPage.OrderSummary -> stringResource(R.string.mensa_summary_title)
                         MensaSubPage.TakeawayOrder -> stringResource(R.string.mensa_takeaway_title)
                         MensaSubPage.Reservations -> stringResource(R.string.mensa_orders_title)
@@ -439,8 +448,10 @@ fun MensaPage(
                         MensaSubPage.Allergens -> stringResource(if (onFavourites) R.string.mensa_favourites_subtitle else R.string.mensa_allergens_subtitle)
                         MensaSubPage.Account -> session?.email
                         is MensaSubPage.AccountEdit -> session?.email
+                        MensaSubPage.ReplaceTemporaryPassword -> session?.email
                         MensaSubPage.Login -> stringResource(R.string.mensa_register_subtitle)
                         MensaSubPage.Register -> stringResource(R.string.mensa_register_subtitle)
+                        MensaSubPage.PasswordReset -> stringResource(R.string.mensa_register_subtitle)
                         MensaSubPage.OrderSummary -> stringResource(R.string.mensa_summary_subtitle)
                         MensaSubPage.TakeawayOrder -> stringResource(R.string.mensa_takeaway_subtitle)
                         MensaSubPage.Reservations -> stringResource(if (onPastOrders) R.string.mensa_orders_history_subtitle else R.string.mensa_orders_active_subtitle)
@@ -482,6 +493,15 @@ fun MensaPage(
                                 identity = cardIdentity,
                                 place = selectedPlace,
                                 onClick = { haptic.tap(); viewModel.openMenuSetup() },
+                            )
+                        }
+                    }
+                    MensaSubPage.Login -> {
+                        {
+                            MensaForgotPasswordHeaderAction(
+                                enabled = !loginSubmitting,
+                                emphasizeKey = forgotPasswordHighlightKey,
+                                onClick = { viewModel.openPasswordReset(typedLoginEmail) },
                             )
                         }
                     }
@@ -703,7 +723,6 @@ fun MensaPage(
                     MensaAccountPage(
                         session = it,
                         onEdit = viewModel::openAccountEdit,
-                        onOpenOrders = viewModel::openReservations,
                         onLogout = { confirmSignOut = true },
                         onDeleteAccount = viewModel::openAccountDelete,
                     )
@@ -714,6 +733,14 @@ fun MensaPage(
                     busy = accountBusy,
                     onRequest = viewModel::requestAccountDeletion,
                     onRetry = viewModel::checkAccountDeletion,
+                )
+
+                MensaSubPage.ReplaceTemporaryPassword -> MensaNewPasswordPage(
+                    changing = accountBusy,
+                    failed = false,
+                    onChange = viewModel::changeTemporaryPassword,
+                    onKeep = viewModel::keepTemporaryPassword,
+                    showTitle = false,
                 )
 
                 is MensaSubPage.AccountEdit -> session?.let {
@@ -732,11 +759,21 @@ fun MensaPage(
                     onLogin = viewModel::login,
                     onCreateAccount = viewModel::openRegister,
                     initialEmail = loginPrefillEmail,
+                    onEmailChange = { typedLoginEmail = it },
                 )
 
                 MensaSubPage.Register -> MensaSignUpRoute(
                     onActivated = viewModel::finishRegistration,
                     onDirtyChange = { signUpDirty = it },
+                    onLogInInstead = { email ->
+                        signUpDirty = false
+                        viewModel.switchFromSignUpToLogin(email)
+                    },
+                )
+
+                MensaSubPage.PasswordReset -> MensaPasswordResetRoute(
+                    initialEmail = loginPrefillEmail,
+                    onBackToLogin = viewModel::finishPasswordReset,
                 )
 
                 MensaSubPage.TakeawayOrder -> MensaTakeawayPage(
@@ -857,17 +894,6 @@ private fun displayKey(display: MensaDisplay): String = when (display) {
     MensaDisplay.Outcome -> "outcome"
 }
 
-/**
- * Asks the user's password manager to keep the new account's password. The prompt saves it for this
- * app (and mybicocca.it, through the asset links), not for compasscloud.it where the form lived.
- * Declining or having no password manager is fine: nothing else depends on it.
- */
-private suspend fun offerToSavePassword(context: Context, email: String, password: String) {
-    val activity = context.findFragmentActivity() ?: return
-    runCatching {
-        CredentialManager.create(activity).createCredential(activity, CreatePasswordRequest(id = email, password = password))
-    }
-}
 
 
 /**

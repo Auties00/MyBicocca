@@ -16,5 +16,8 @@ vite.config.ts.timestamp-*
 src/lib/paraglide
 project.inlang/cache/
 
+# Generated PhantomStream capture bundle
+relay/src/browser/phantomStreamCaptureBundle.ts
+
 # Tests
 test-results/

@@ -1,9 +1,9 @@
 import { formatTime } from '#lib/format/dates.ts';
 import { addDays, monthOf, startOfWeek, toJsDate, type IsoDate } from '#lib/format/days.ts';
+import { partitionText } from '#lib/features/courseSelection/labels.ts';
 import { cached, intlLocale } from '#lib/format/locale.ts';
 import { capitalize, italianTitleCase } from '#lib/format/names.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { subjectBase } from './labels.ts';
 import { isPointInTime, type CalendarEvent } from './model.ts';
 
 function intl(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
@@ -118,8 +118,8 @@ export function detailTime(event: CalendarEvent): string {
 export function kindLabel(event: CalendarEvent): string {
 	switch (event.source) {
 		case 'lesson':
-			return event.group
-				? m.calendar_type_lesson_with_group({ group: event.group })
+			return event.partition
+				? m.calendar_type_lesson_with_group({ group: partitionText(event.partition) })
 				: m.calendar_type_lesson();
 		case 'exam':
 			return event.examTypeLabel
@@ -138,8 +138,8 @@ export function kindLabel(event: CalendarEvent): string {
 export function detailKind(event: CalendarEvent): string {
 	switch (event.source) {
 		case 'lesson':
-			return event.group
-				? m.calendar_type_lesson_with_group({ group: event.group })
+			return event.partition
+				? m.calendar_type_lesson_with_group({ group: partitionText(event.partition) })
 				: m.calendar_detail_type_lesson();
 		case 'exam':
 			return event.examTypeLabel
@@ -175,10 +175,9 @@ export function sourceName(source: CalendarEvent['source']): string {
 /**
  * The title as the calendar shows it: EasyStaff and Esse3 write course names in capitals, which
  * read as shouting next to each other, so those get Italian title case; others stay as written.
- * A lesson's turno or group goes to its kind line instead.
  */
-export function displayTitle(event: Pick<CalendarEvent, 'title' | 'source'>): string {
-	const title = event.source === 'lesson' ? subjectBase(event.title) : event.title.trim();
+export function displayTitle(event: Pick<CalendarEvent, 'title'>): string {
+	const title = event.title.trim();
 	return title === title.toLocaleUpperCase('it-IT') ? italianTitleCase(title) : title;
 }
 
@@ -198,7 +197,7 @@ export function detailSubtitle(event: CalendarEvent): string {
 	return event.cancelled ? `${m.calendar_detail_cancelled()} · ${kind}` : kind;
 }
 
-/** "3 edizioni disponibili su e-learning". */
+/** "3 corsi disponibili su e-learning". */
 export function editionsLine(count: number): string {
 	return m.calendar_course_picker_subtitle({ count });
 }

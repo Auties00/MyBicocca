@@ -19,20 +19,18 @@
 	import IconChip from '#lib/ui/IconChip.svelte';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
-	import SegmentedControl from '#lib/ui/SegmentedControl.svelte';
 	import type { ResolvedPathname } from '$app/types';
 	import type { Href, Icon } from '#lib/ui/types.ts';
-	import { editionsFor } from '../courses.ts';
+	import { EventCourses } from '../eventCourses.svelte.ts';
 	import { dayMonth, detailTime, personName } from '../format.ts';
 	import { campusMapLink, links, mapsLink } from '../links.ts';
 	import { locationLine, type CalendarEvent } from '../model.ts';
-	import { getTurnoPicker, hasTurnoPicker } from '../turni.svelte.ts';
 
 	interface Props {
 		event: CalendarEvent;
 		/** The e-learning courses, for "Open course"; undefined while they load. */
 		courses: readonly MoodleEnrolledCourse[] | undefined;
-		/** The course picker replaces the details when a course has several editions. */
+		/** The course picker replaces the details when a course has several e-learning courses. */
 		page: 'event' | 'courses';
 		/** Smaller actions, for the popover. */
 		dense?: boolean;
@@ -57,16 +55,9 @@
 		onclick?: () => void;
 	}
 
-	const picker = hasTurnoPicker() ? getTurnoPicker() : undefined;
-	const turni = $derived(picker?.available(event.activityCode) ?? []);
-	const turnoOptions = $derived([
-		...turni.map((turno) => ({ value: String(turno), label: `T${turno}` })),
-		{ value: 'all', label: m.calendar_turno_all() }
-	]);
-
-	const editions = $derived(
-		courses && event.activityCode ? editionsFor(courses, event.activityCode) : []
-	);
+	/* The e-learning courses of the event's course, found by its code in Moodle's shortnames. */
+	const eventCourses = new EventCourses(() => event);
+	const editions = $derived(eventCourses.list);
 
 	/* The seat count is a slow Esse3 call: made only for an exam on screen. */
 	const enrolled = query(() => {
@@ -195,7 +186,7 @@
 	<ListGroup label={m.calendar_course_picker_title()}>
 		{#each editions as edition (edition.id)}
 			<ListRow
-				title={edition.periodLabel ?? m.calendar_course_picker_transversal()}
+				title={edition.label}
 				description={edition.name}
 				meta={edition.hidden ? m.calendar_course_picker_hidden() : undefined}
 				icon={IconBookOpen}
@@ -229,21 +220,6 @@
 				</li>
 			{/each}
 		</ul>
-		{#if picker && event.activityCode && turni.length > 1}
-			{@const code = event.activityCode}
-			{@const chosen = picker.chosen(code)}
-			<div class="turno">
-				<p class="label" aria-hidden="true">{m.calendar_detail_turno()}</p>
-				<SegmentedControl
-					options={turnoOptions}
-					value={typeof chosen === 'number' ? String(chosen) : 'all'}
-					label={m.calendar_detail_turno()}
-					full
-					onchange={(value) => picker.choose(code, value === 'all' ? 'all' : Number(value))}
-				/>
-				<p class="hint">{m.calendar_turno_hint()}</p>
-			</div>
-		{/if}
 		{#if actions[0] || actions[1]}
 			<div class={['actions', { dense }]}>
 				{#each actions as action, index (index)}
@@ -365,20 +341,6 @@
 	.value {
 		font: var(--type-body);
 		overflow-wrap: anywhere;
-	}
-
-	.turno {
-		display: grid;
-		gap: 8px;
-	}
-
-	.turno .label {
-		padding-inline: 4px;
-	}
-
-	.hint {
-		color: var(--text-muted);
-		font: var(--type-meta);
 	}
 
 	/* Side by side while each keeps room to read, one under the other when the panel is narrow. */

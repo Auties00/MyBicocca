@@ -4,9 +4,11 @@ import com.google.common.truth.Truth.assertThat
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
+import io.mockk.verify
 import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.data.local.credentials.LibraryAccountStore
 import it.attendance100.mybicocca.data.local.library.LibraryReservationDao
@@ -25,6 +27,7 @@ import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesEmailLink
 import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesEmailValidation
 import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesMyReservation
 import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesMyReservations
+import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesReservationRequest
 import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesReservationResult
 import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesReservationState
 import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesReservationValidation
@@ -34,6 +37,7 @@ import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesSiteDetai
 import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesSiteService
 import it.attendance100.mybicocca.domain.model.library.Library
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingDraft
+import it.attendance100.mybicocca.domain.model.library.LibraryBookingOutcome
 import it.attendance100.mybicocca.domain.model.library.LibraryCatalog
 import it.attendance100.mybicocca.domain.model.library.LibraryPendingValidation
 import it.attendance100.mybicocca.domain.model.library.LibraryReservation
@@ -42,7 +46,11 @@ import it.attendance100.mybicocca.domain.model.library.LibrarySeat
 import it.attendance100.mybicocca.domain.model.library.LibraryServiceType
 import it.attendance100.mybicocca.domain.model.library.LibraryZone
 import it.attendance100.mybicocca.domain.model.library.LibraryZoneColor
+import it.attendance100.mybicocca.domain.repository.LibraryEmailNotAllowedException
+import it.attendance100.mybicocca.domain.repository.LibraryNoReservationsException
 import it.attendance100.mybicocca.domain.repository.LibraryNotLoggedInException
+import it.attendance100.mybicocca.domain.repository.LibraryPhoneRequiredException
+import it.attendance100.mybicocca.domain.repository.LibraryServiceException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
@@ -80,6 +88,10 @@ class LibraryRepositoryImplTest {
     fun setUp() {
         AppClock.clock = Clock.fixed(Instant.parse("2026-06-15T10:00:00Z"), ZoneOffset.UTC)
         coEvery { accountStore.email() } returns null
+        // No key yet and a check-in just now, so the daily check-in stays out of tests that don't
+        // stub these themselves (the relaxed store would answer "" and run it before their stubs).
+        coEvery { accountStore.apiKey() } returns null
+        coEvery { accountStore.lastCheckinAt() } returns Instant.parse("2026-06-15T10:00:00Z")
         repository = LibraryRepositoryImpl(api, reservationDao, accountStore, preferencesStore, appScope)
     }
 
@@ -145,6 +157,33 @@ class LibraryRepositoryImplTest {
                 ),
             )
         }
+    }
+
+    @Test
+    fun `requestEmailValidation reports an address Affluences has no bookings for`() = runTest {
+        coEvery { accountStore.apiKey() } returns "key"
+        coEvery { api.account.requestEmailValidation(AffluencesEmailTokenRequest("mario@campus.unimib.it"), AffluencesDeviceAuth("key")) } throws
+            AffluencesException(404, "not_found", "This address does not seem to be associated with any existing reservation.")
+
+        val error = assertThrows(LibraryNoReservationsException::class.java) {
+            runBlocking { repository.requestEmailValidation("mario@campus.unimib.it") }
+        }
+
+        assertThat(error.email).isEqualTo("mario@campus.unimib.it")
+        coVerify(exactly = 0) { accountStore.setPendingValidation(any()) }
+    }
+
+    @Test
+    fun `requestEmailValidation wraps other Affluences errors with their status`() = runTest {
+        coEvery { accountStore.apiKey() } returns "key"
+        coEvery { api.account.requestEmailValidation(AffluencesEmailTokenRequest("mario@campus.unimib.it"), AffluencesDeviceAuth("key")) } throws
+            AffluencesException(503, null, "Service unavailable")
+
+        val error = assertThrows(LibraryServiceException::class.java) {
+            runBlocking { repository.requestEmailValidation("mario@campus.unimib.it") }
+        }
+
+        assertThat(error.statusCode).isEqualTo(503)
     }
 
     @Test
@@ -240,6 +279,267 @@ class LibraryRepositoryImplTest {
     }
 
     @Test
+    fun `refreshReservations logs out and throws on HTTP 400 invalid_token`() = runTest {
+        coEvery { accountStore.apiKey() } returns "key"
+        coEvery { accountStore.authToken() } returns "revoked-token"
+        coEvery { api.account.getMyReservations(AffluencesAccountAuth("key", "revoked-token")) } throws
+            AffluencesException(400, AffluencesException.INVALID_TOKEN, "No user found for this token.")
+        coEvery { accountStore.clearSession() } just Runs
+        coEvery { reservationDao.clear() } just Runs
+
+        assertThrows(LibraryNotLoggedInException::class.java) {
+            runBlocking { repository.refreshReservations() }
+        }
+
+        coVerify(exactly = 1) { accountStore.clearSession() }
+        coVerify(exactly = 1) { reservationDao.clear() }
+    }
+
+    @Test
+    fun `performCheckIn rolls x-app-version forward when buildOutdated is true`() = runTest {
+        coEvery { accountStore.appVersion() } returns "202512010"
+        coEvery { api.account.checkIn(AffluencesCheckinRequest("dev-1", "it")) } returns AffluencesCheckin(
+            apiKey = "key-1",
+            latestVersion = "5.19.0",
+            latestBuild = "20251217",
+            buildExpired = false,
+            buildOutdated = true,
+        )
+
+        repository.performCheckIn("dev-1")
+
+        coVerify(exactly = 1) { accountStore.setLastSeenLatestBuild("20251217") }
+        coVerify(exactly = 1) { accountStore.setAppVersion("202512170") }
+        verify { api.appVersion = "202512170" }
+    }
+
+    @Test
+    fun `performCheckIn rolls x-app-version forward when buildExpired is true`() = runTest {
+        coEvery { accountStore.appVersion() } returns "202512010"
+        coEvery { api.account.checkIn(AffluencesCheckinRequest("dev-1", "it")) } returns AffluencesCheckin(
+            apiKey = "key-1",
+            latestVersion = "5.20.0",
+            latestBuild = "20260601",
+            buildExpired = true,
+            buildOutdated = false,
+        )
+
+        repository.performCheckIn("dev-1")
+
+        coVerify(exactly = 1) { accountStore.setLastSeenLatestBuild("20260601") }
+        coVerify(exactly = 1) { accountStore.setAppVersion("202606010") }
+        verify { api.appVersion = "202606010" }
+    }
+
+    @Test
+    fun `performCheckIn retries once with lastSeenLatestBuild code on error_invalid_version`() = runTest {
+        coEvery { accountStore.appVersion() } returns "202512010"
+        coEvery { accountStore.lastSeenLatestBuild() } returns "20251217"
+        val versionsUsed = mutableListOf<String>()
+        every { api.appVersion = capture(versionsUsed) } just Runs
+        coEvery { api.account.checkIn(AffluencesCheckinRequest("dev-1", "it")) } throws
+            AffluencesException(400, AffluencesException.INVALID_VERSION, "Invalid app version") andThen
+            AffluencesCheckin(
+                apiKey = "minted-after-retry",
+                latestVersion = "5.19.0",
+                latestBuild = "20251217",
+                buildExpired = false,
+                buildOutdated = false,
+            )
+
+        val result = repository.performCheckIn("dev-1")
+
+        assertThat(result.apiKey).isEqualTo("minted-after-retry")
+        assertThat(versionsUsed).containsAtLeast("202512010", "202512170").inOrder()
+        coVerify(exactly = 2) { api.account.checkIn(AffluencesCheckinRequest("dev-1", "it")) }
+        coVerify(exactly = 1) { accountStore.setAppVersion("202512170") }
+    }
+
+    @Test
+    fun `performCheckIn does not retry error_invalid_version when lastSeenLatestBuild matches current code`() = runTest {
+        coEvery { accountStore.appVersion() } returns "202512170"
+        coEvery { accountStore.lastSeenLatestBuild() } returns "20251217"
+        coEvery { api.account.checkIn(AffluencesCheckinRequest("dev-1", "it")) } throws
+            AffluencesException(400, AffluencesException.INVALID_VERSION, "Invalid app version")
+
+        assertThrows(AffluencesException::class.java) {
+            runBlocking { repository.performCheckIn("dev-1") }
+        }
+
+        coVerify(exactly = 1) { api.account.checkIn(AffluencesCheckinRequest("dev-1", "it")) }
+    }
+
+    @Test
+    fun `daily re-check-in on init rolls outdated version forward without replacing stored api key`() = runTest {
+        coEvery { accountStore.apiKey() } returns "stored-key"
+        coEvery { accountStore.deviceId() } returns "dev-1"
+        coEvery { accountStore.appVersion() } returns "202512010"
+        coEvery { accountStore.lastCheckinAt() } returns Instant.parse("2026-06-14T09:00:00Z")
+        coEvery { api.account.checkIn(AffluencesCheckinRequest("dev-1", "it")) } returns AffluencesCheckin(
+            apiKey = "replacement-key-ignored",
+            latestVersion = "5.19.0",
+            latestBuild = "20251217",
+            buildExpired = false,
+            buildOutdated = true,
+        )
+
+        LibraryRepositoryImpl(api, reservationDao, accountStore, preferencesStore, appScope)
+
+        coVerify(exactly = 1) { api.account.checkIn(AffluencesCheckinRequest("dev-1", "it")) }
+        coVerify(exactly = 1) { accountStore.setLastSeenLatestBuild("20251217") }
+        coVerify(exactly = 1) { accountStore.setAppVersion("202512170") }
+        coVerify(exactly = 1) { accountStore.setLastCheckinAt(Instant.parse("2026-06-15T10:00:00Z")) }
+        verify { api.appVersion = "202512170" }
+        coVerify(exactly = 0) { accountStore.setApiKey(any()) }
+    }
+
+    @Test
+    fun `daily re-check-in runs at most once per day and triggers after 24 hours`() = runTest {
+        coEvery { accountStore.apiKey() } returns "stored-key"
+        coEvery { accountStore.deviceId() } returns "dev-1"
+        coEvery { accountStore.appVersion() } returns "202512010"
+        coEvery { accountStore.lastCheckinAt() } returns Instant.parse("2026-06-15T00:00:00Z")
+        coEvery { api.sites.getChildren(any()) } returns emptyList()
+        coEvery { api.account.checkIn(AffluencesCheckinRequest("dev-1", "it")) } returns AffluencesCheckin(
+            apiKey = "replacement-key-ignored",
+            latestVersion = "5.19.0",
+            latestBuild = "20251217",
+            buildOutdated = true,
+        )
+
+        val repo = LibraryRepositoryImpl(api, reservationDao, accountStore, preferencesStore, appScope)
+        repo.getLibraries()
+        coVerify(exactly = 0) { api.account.checkIn(any()) }
+
+        AppClock.clock = Clock.fixed(Instant.parse("2026-06-16T00:00:00Z"), ZoneOffset.UTC)
+        repo.getLibraries()
+        coVerify(exactly = 1) { api.account.checkIn(AffluencesCheckinRequest("dev-1", "it")) }
+        coVerify(exactly = 1) { accountStore.setAppVersion("202512170") }
+        coVerify(exactly = 0) { accountStore.setApiKey(any()) }
+
+        AppClock.clock = Clock.fixed(Instant.parse("2026-06-16T01:00:00Z"), ZoneOffset.UTC)
+        repo.getLibraries()
+        coVerify(exactly = 1) { api.account.checkIn(any()) }
+    }
+
+    @Test
+    fun `bookSeat recovers from error_invalid_version with one fallback check-in without replacing api key`() = runTest {
+        coEvery { accountStore.apiKey() } returns "stored-key"
+        coEvery { accountStore.authToken() } returns "auth"
+        coEvery { accountStore.deviceId() } returns "dev-1"
+        coEvery { accountStore.appVersion() } returns "202512010"
+        coEvery { accountStore.lastSeenLatestBuild() } returns "20251217"
+        coEvery { accountStore.lastCheckinAt() } returns Instant.parse("2026-06-15T09:00:00Z")
+        val versionsUsed = mutableListOf<String>()
+        every { api.appVersion = capture(versionsUsed) } just Runs
+        coEvery {
+            api.reservations.createReservation(10, any(), AffluencesAccountAuth("stored-key", "auth"))
+        } throws AffluencesException(400, AffluencesException.INVALID_VERSION, "Invalid app version") andThen
+            AffluencesReservationResult(
+                reservationId = 900,
+                userValidation = false,
+                success = "reservation_confirmed_send",
+                reservationToken = "CODE90",
+            )
+        coEvery { api.account.checkIn(AffluencesCheckinRequest("dev-1", "it")) } returns AffluencesCheckin(
+            apiKey = "replacement-key-ignored",
+            latestVersion = "5.19.0",
+            latestBuild = "20251217",
+            buildOutdated = false,
+        )
+        coEvery { api.account.getMyReservations(any()) } returns AffluencesMyReservations(results = emptyList())
+
+        val outcome = repository.bookSeat(
+            library = library(),
+            zone = zone(),
+            seat = seat(),
+            date = LocalDate.of(2026, 6, 16),
+            startTime = LocalTime.of(10, 0),
+            durationMinutes = 60,
+            email = "student@campus.unimib.it",
+            note = null,
+        )
+
+        assertThat(outcome).isEqualTo(
+            LibraryBookingOutcome.Confirmed(
+                reservationId = "900",
+                reservationToken = "CODE90",
+                cancellationToken = null,
+            ),
+        )
+        assertThat(versionsUsed).containsAtLeast("202512010", "202512170").inOrder()
+        // Verified on the sub-APIs: counting through api.account also counts every getter call.
+        val accountApi = api.account
+        val reservationsApi = api.reservations
+        coVerify(exactly = 2) { reservationsApi.createReservation(10, any(), AffluencesAccountAuth("stored-key", "auth")) }
+        coVerify(exactly = 1) { accountApi.checkIn(AffluencesCheckinRequest("dev-1", "it")) }
+        coVerify(exactly = 1) { accountStore.setAppVersion("202512170") }
+        coVerify(exactly = 0) { accountStore.setApiKey(any()) }
+    }
+
+    @Test
+    fun `refreshReservations recovers from error_invalid_version with one retry without replacing api key`() = runTest {
+        coEvery { accountStore.apiKey() } returns "stored-key"
+        coEvery { accountStore.authToken() } returns "auth"
+        coEvery { accountStore.deviceId() } returns "dev-1"
+        coEvery { accountStore.appVersion() } returns "202512010"
+        coEvery { accountStore.lastSeenLatestBuild() } returns "20251217"
+        coEvery { accountStore.lastCheckinAt() } returns Instant.parse("2026-06-15T09:00:00Z")
+        val upcoming = myReservation(1, AffluencesReservationState.Upcoming)
+        coEvery { api.account.getMyReservations(AffluencesAccountAuth("stored-key", "auth")) } throws
+            AffluencesException(400, AffluencesException.INVALID_VERSION, "Invalid app version") andThen
+            AffluencesMyReservations(results = listOf(upcoming))
+        coEvery { api.account.checkIn(AffluencesCheckinRequest("dev-1", "it")) } returns AffluencesCheckin(
+            apiKey = "replacement-key-ignored",
+            latestBuild = "20251217",
+            buildOutdated = false,
+        )
+        coEvery { reservationDao.syncWithServer(any(), any(), any()) } just Runs
+
+        repository.refreshReservations()
+
+        // Verified on the sub-APIs: counting through api.account also counts every getter call.
+        val accountApi = api.account
+        coVerify(exactly = 2) { accountApi.getMyReservations(AffluencesAccountAuth("stored-key", "auth")) }
+        coVerify(exactly = 1) { accountApi.checkIn(AffluencesCheckinRequest("dev-1", "it")) }
+        coVerify(exactly = 1) { accountStore.setAppVersion("202512170") }
+        coVerify(exactly = 0) { accountStore.setApiKey(any()) }
+        coVerify(exactly = 0) { accountStore.clearSession() }
+        coVerify(exactly = 1) { reservationDao.syncWithServer(any(), any(), any()) }
+    }
+
+    @Test
+    fun `confirmEmailValidation recovers from error_invalid_version with one retry without replacing api key`() = runTest {
+        coEvery { accountStore.apiKey() } returns "stored-key"
+        coEvery { accountStore.deviceId() } returns "dev-1"
+        coEvery { accountStore.appVersion() } returns "202512010"
+        coEvery { accountStore.lastSeenLatestBuild() } returns "20251217"
+        coEvery { accountStore.lastCheckinAt() } returns Instant.parse("2026-06-15T09:00:00Z")
+        coEvery { api.account.pollEmailValidation("req", AffluencesDeviceAuth("stored-key")) } throws
+            AffluencesException(400, AffluencesException.INVALID_VERSION, "Invalid app version") andThen
+            AffluencesEmailValidation(authToken = "auth")
+        coEvery { api.account.checkIn(AffluencesCheckinRequest("dev-1", "it")) } returns AffluencesCheckin(
+            apiKey = "replacement-key-ignored",
+            latestBuild = "20251217",
+            buildOutdated = false,
+        )
+        coEvery { accountStore.setSession("m@x.it", "auth") } just Runs
+        coEvery { accountStore.authToken() } returns "auth"
+        coEvery { api.account.getMyReservations(AffluencesAccountAuth("stored-key", "auth")) } returns
+            AffluencesMyReservations(results = emptyList())
+        coEvery { reservationDao.syncWithServer(any(), any(), any()) } just Runs
+
+        val confirmed = repository.confirmEmailValidation("m@x.it", "req")
+
+        assertThat(confirmed).isTrue()
+        // Verified on the sub-APIs: counting through api.account also counts every getter call.
+        val accountApi = api.account
+        coVerify(exactly = 2) { accountApi.pollEmailValidation("req", AffluencesDeviceAuth("stored-key")) }
+        coVerify(exactly = 1) { accountApi.checkIn(AffluencesCheckinRequest("dev-1", "it")) }
+        coVerify(exactly = 0) { accountStore.setApiKey(any()) }
+    }
+
+    @Test
     fun `logout clears the session, pending validation, draft and cache`() = runTest {
         coEvery { accountStore.clearSession() } just Runs
         coEvery { accountStore.clearPendingValidation() } just Runs
@@ -255,11 +555,90 @@ class LibraryRepositoryImplTest {
     }
 
     @Test
-    fun `bookSeat throws LibraryNotLoggedInException without calling the booking API when unauthenticated`() = runTest {
+    fun `bookSeat calls API anonymously when unauthenticated and returns AwaitingEmailConfirmation`() = runTest {
         coEvery { accountStore.apiKey() } returns "key"
         coEvery { accountStore.authToken() } returns null
+        val capturedRequest = slot<AffluencesReservationRequest>()
+        coEvery {
+            api.reservations.createReservation(
+                resourceId = 10,
+                body = capture(capturedRequest),
+                auth = null,
+            )
+        } returns AffluencesReservationResult(
+            reservationId = 777,
+            userValidation = true,
+            success = "reservation_confirm_request_send",
+            email = "student@campus.unimib.it",
+        )
 
-        assertThrows(LibraryNotLoggedInException::class.java) {
+        val outcome = repository.bookSeat(
+            library = library(),
+            zone = zone(),
+            seat = seat(),
+            date = LocalDate.of(2026, 6, 16),
+            startTime = LocalTime.of(10, 0),
+            durationMinutes = 60,
+            email = "student@campus.unimib.it",
+            note = "Mario Rossi",
+            phone = "+39 333 1234567",
+        )
+
+        assertThat(outcome).isEqualTo(
+            LibraryBookingOutcome.AwaitingEmailConfirmation(
+                reservationId = "777",
+                email = "student@campus.unimib.it",
+                cancellationToken = null,
+            ),
+        )
+        assertThat(capturedRequest.captured.userPhone).isEqualTo("+39 333 1234567")
+        coVerify(exactly = 1) { api.reservations.createReservation(10, any(), null) }
+        coVerify(exactly = 0) { api.account.getMyReservations(any()) }
+    }
+
+    @Test
+    fun `bookSeat returns Confirmed with tokens when authenticated`() = runTest {
+        coEvery { accountStore.apiKey() } returns "key"
+        coEvery { accountStore.authToken() } returns "auth"
+        coEvery {
+            api.reservations.createReservation(10, any(), AffluencesAccountAuth("key", "auth"))
+        } returns AffluencesReservationResult(
+            reservationId = 888,
+            userValidation = false,
+            success = "reservation_confirmed_send",
+            reservationToken = "CODE88",
+            cancellationToken = "cancel-888",
+        )
+        coEvery { api.account.getMyReservations(any()) } returns AffluencesMyReservations(results = emptyList())
+
+        val outcome = repository.bookSeat(
+            library = library(),
+            zone = zone(),
+            seat = seat(),
+            date = LocalDate.of(2026, 6, 16),
+            startTime = LocalTime.of(10, 0),
+            durationMinutes = 60,
+            email = "student@campus.unimib.it",
+            note = null,
+        )
+
+        assertThat(outcome).isEqualTo(
+            LibraryBookingOutcome.Confirmed(
+                reservationId = "888",
+                reservationToken = "CODE88",
+                cancellationToken = "cancel-888",
+            ),
+        )
+    }
+
+    @Test
+    fun `bookSeat maps phone_required and email_requirements_do_not_match to domain exceptions`() = runTest {
+        coEvery { accountStore.apiKey() } returns null
+        coEvery { accountStore.authToken() } returns null
+        coEvery { api.reservations.createReservation(10, any(), null) } throws
+            AffluencesException(400, AffluencesException.PHONE_REQUIRED, "The telephone field is not filled in.")
+
+        assertThrows(LibraryPhoneRequiredException::class.java) {
             runBlocking {
                 repository.bookSeat(
                     library = library(),
@@ -274,7 +653,24 @@ class LibraryRepositoryImplTest {
             }
         }
 
-        coVerify(exactly = 0) { api.reservations.createReservation(any(), any(), any()) }
+        coEvery { api.reservations.createReservation(10, any(), null) } throws
+            AffluencesException(400, AffluencesException.EMAIL_REQUIREMENTS_DO_NOT_MATCH, "Domain not allowed")
+
+        val emailError = assertThrows(LibraryEmailNotAllowedException::class.java) {
+            runBlocking {
+                repository.bookSeat(
+                    library = library(),
+                    zone = zone(),
+                    seat = seat(),
+                    date = LocalDate.of(2026, 6, 16),
+                    startTime = LocalTime.of(10, 0),
+                    durationMinutes = 60,
+                    email = "personal@gmail.com",
+                    note = null,
+                )
+            }
+        }
+        assertThat(emailError.email).isEqualTo("personal@gmail.com")
     }
 
     @Test

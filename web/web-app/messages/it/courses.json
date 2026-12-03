@@ -1,0 +1,165 @@
+{
+	"$schema": "https://inlang.com/schema/inlang-message-format",
+	"courses_career_title": "Scegli la carriera",
+	"courses_career_body": "MyBicocca la userà per libretto, esami e calendario. Potrai cambiarla in qualsiasi momento dal tuo account.",
+	"courses_career_single_body": "MyBicocca userà questa carriera per libretto, esami e calendario.",
+	"courses_step_title": "I tuoi corsi",
+	"courses_step_body": "Scegli i corsi di cui vedere le lezioni in calendario e, dove serve, il tuo turno. Potrai cambiarli quando vuoi dal calendario.",
+	"courses_loading": "Carico il tuo piano di studi…",
+	"courses_error": "Non è stato possibile caricare i tuoi corsi.",
+	"courses_empty_title": "Nessun corso",
+	"courses_empty_body": "Questa carriera non ha ancora un piano di studi né attività nel libretto.",
+	"courses_year_group": "{ordinal} anno",
+	"courses_year_other": "Altre attività",
+	"courses_status_passed": "Superato",
+	"courses_status_passed_grade": "Superato · {grade}",
+	"courses_status_attended": "Frequentato",
+	"courses_status_planned": "Pianificato",
+	"courses_status_not_started": "Non iniziato",
+	"courses_split_choose": "Scegli turno",
+	"courses_split_button": "Turno di {course}: {value}",
+	"courses_split_title": "Il tuo turno",
+	"courses_split_hint": "Finché non scegli, il calendario mostra le lezioni di tutti.",
+	"courses_split_stream": "Turno",
+	"courses_split_exercise": "Gruppo di esercitazioni",
+	"courses_split_lab": "Gruppo di laboratorio",
+	"courses_split_all": "Tutti i turni",
+	"courses_split_all_groups": "Tutti i gruppi",
+	"courses_split_done": "Fatto",
+	"courses_partition_turno": "Turno {number}",
+	"courses_partition_turno_group": "Turno {number} · gruppo {group}",
+	"courses_partition_single": "Turno unico",
+	"courses_partition_none": "Unico",
+	"courses_partition_surnames": "Cognomi {range}",
+	"courses_partition_exercise": "Esercitazioni · gruppo {letter}",
+	"courses_partition_lab": "Laboratorio · gruppo {letter}",
+	"courses_partition_field": "Campo · gruppo {letter}",
+	"courses_partition_group": "Gruppo {letter}",
+	"courses_loading_details": "Carico lezioni e turni…",
+	"courses_year_selected": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} selezionato",
+				"countPlural=other": "{count} selezionati"
+			}
+		}
+	],
+	"courses_no_lessons": "Senza lezioni",
+	"courses_split_choose_group": "Scegli gruppo",
+	"courses_split_title_group": "Il tuo gruppo",
+	"courses_period_first": "1° semestre",
+	"courses_period_second": "2° semestre",
+	"courses_period_year": "Annuale",
+	"courses_added_badge": "Aggiunto",
+	"courses_added_failed": "Lezioni e turni non caricati",
+	"courses_added_retry_for": "Carica di nuovo lezioni e turni di {course}",
+	"courses_add": "Aggiungi corso",
+	"courses_add_to": "Aggiungi corso al {group}",
+	"courses_add_title": "Aggiungi un corso",
+	"courses_add_subtitle": "Corsi offerti nel {year} da ogni corso di laurea",
+	"courses_add_search": "Cerca per nome",
+	"courses_add_hint_title": "Cerca tra i corsi dell'ateneo",
+	"courses_add_hint_body": "Scrivi almeno 3 lettere del nome. Il corso scelto entra nel tuo elenco, già selezionato.",
+	"courses_add_searching": "Cerco i corsi…",
+	"courses_add_empty_title": "Nessun corso trovato",
+	"courses_add_empty_body": "Nessun corso offerto nel {year} ha questo nome, oppure è già nel tuo elenco. Prova con una parola sola.",
+	"courses_add_error": "Non è stato possibile cercare i corsi.",
+	"courses_add_more": "Ci sono altri risultati: scrivi un nome più preciso per vederli.",
+	"courses_add_results": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} corso trovato",
+				"countPlural=other": "{count} corsi trovati"
+			}
+		}
+	],
+	"courses_selected_count": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} corso selezionato",
+				"countPlural=other": "{count} corsi selezionati"
+			}
+		}
+	],
+	"courses_manage": "Gestisci corsi",
+	"courses_manage_intro": "Scegli i corsi di cui vedere le lezioni in calendario e, dove serve, il tuo turno.",
+	"courses_manage_save": "Salva",
+	"courses_manage_saved": "Corsi del calendario aggiornati",
+	"courses_manage_discard_title": "Abbandonare le modifiche?",
+	"courses_manage_discard_body": "Le modifiche ai corsi non salvate andranno perse.",
+	"courses_manage_discard_confirm": "Abbandona",
+	"courses_manage_discard_keep": "Continua a modificare",
+	"courses_elearning_title": "I tuoi corsi e-learning",
+	"courses_elearning_body": "Ogni corso ha uno o più spazi su e-learning, con materiali e avvisi. Iscriviti a quelli che ti mancano.",
+	"courses_elearning_loading": "Cerco i corsi su e-learning…",
+	"courses_elearning_error": "Non è stato possibile cercare i corsi su e-learning.",
+	"courses_elearning_none_selected": "Non hai selezionato corsi: potrai iscriverti in qualsiasi momento dalla scheda E-learning.",
+	"courses_elearning_enrolled": "Iscritto",
+	"courses_elearning_subscribe": "Iscriviti",
+	"courses_elearning_subscribe_to": "Iscriviti a {course}",
+	"courses_elearning_closed": "Iscrizione chiusa",
+	"courses_elearning_none": "Nessun corso e-learning",
+	"courses_elearning_open_moodle": "Apri",
+	"courses_elearning_open_moodle_for": "Apri {course} su e-learning",
+	"courses_elearning_needs_browser": "Iscrizione non riuscita: completala su e-learning.",
+	"courses_elearning_subscribe_all": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Iscriviti allo spazio",
+				"countPlural=other": "Iscriviti a tutti e {count}"
+			}
+		}
+	],
+	"courses_elearning_missing_title": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Ti manca 1 spazio",
+				"countPlural=other": "Ti mancano {count} spazi"
+			}
+		}
+	],
+	"courses_elearning_missing_body": "Sono gli spazi dei tuoi corsi, dei loro moduli e del tuo turno. Agli altri puoi iscriverti dall'elenco.",
+	"courses_elearning_progress": "Iscrizione {done} di {total}…",
+	"courses_elearning_nothing": "Per ora non c'è altro a cui iscriverti tra i tuoi spazi.",
+	"courses_elearning_complete": "Segui tutti i tuoi spazi",
+	"courses_elearning_refused_title": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "1 iscrizione non riuscita",
+				"countPlural=other": "{count} iscrizioni non riuscite"
+			}
+		}
+	],
+	"courses_elearning_refused_body": "E-learning non accetta l'iscrizione da qui, forse serve una chiave: apri lo spazio per completarla.",
+	"courses_elearning_course_missing": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Ne manca 1",
+				"countPlural=other": "Ne mancano {count}"
+			}
+		}
+	],
+	"courses_elearning_shared": "Corso mutuato: il materiale è di solito nello spazio del corso che lo eroga.",
+	"courses_elearning_no_space": "Nessuno spazio su e-learning",
+	"courses_elearning_role_base": "Spazio del corso",
+	"courses_elearning_material_here": "Materiale qui",
+	"courses_elearning_role_module": "Modulo",
+	"courses_elearning_role_variant": "Variante {suffix}",
+	"courses_elearning_role_yours": "Il tuo turno",
+	"courses_elearning_role_host": "Corso che lo eroga",
+	"courses_space_edition": "{year} · {suffix}"
+}

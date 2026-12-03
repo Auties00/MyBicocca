@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.ui.navigation
 
+import it.attendance100.mybicocca.ui.component.bar.TopBarAction
 import androidx.core.net.toUri
 import android.net.Uri
 import android.content.Intent
@@ -102,6 +103,7 @@ import it.attendance100.mybicocca.ui.screen.calendar.CalendarScreen
 import it.attendance100.mybicocca.ui.screen.calendar.CalendarViewModel
 import it.attendance100.mybicocca.ui.screen.calendar.calendarSheetEntries
 import it.attendance100.mybicocca.ui.screen.calendar.openReservation
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.manageCourses.ManageCoursesViewModel
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.teacherDetail.TeacherDetailScreen
 import it.attendance100.mybicocca.ui.screen.elearning.ElearningScreen
 import it.attendance100.mybicocca.ui.screen.elearning.ElearningViewModel
@@ -123,7 +125,6 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.BookedExa
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appointments.AppointmentsViewModel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.AttendanceViewModel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.booking.BookableExamsViewModel
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.certificates.CertificatesViewModel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.enrollments.EnrollmentsViewModel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.examResults.ExamResultsViewModel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryViewModel
@@ -205,6 +206,7 @@ fun MainShell(
     val strShellSessionExpired = stringResource(R.string.shell_session_expired)
     val strShellUpdateAvailable = stringResource(R.string.shell_update_available)
     val strShellAccountRemoved = stringResource(R.string.shell_account_removed)
+    val strCoursesSaved = stringResource(R.string.manage_courses_saved)
     val strShellCareerMissing = stringResource(R.string.shell_career_missing)
     val strShellNewCareerAvailable = stringResource(R.string.shell_new_career_available)
     val strShellCareerEnded = stringResource(R.string.shell_career_ended)
@@ -266,6 +268,7 @@ fun MainShell(
     }
 
     val calendarViewModel: CalendarViewModel = hiltViewModel()
+    val manageCoursesViewModel: ManageCoursesViewModel = hiltViewModel()
     val elearningViewModel: ElearningViewModel = hiltViewModel()
     val addCourseViewModel: AddCourseViewModel = hiltViewModel()
     val mapViewModel: MapViewModel = hiltViewModel()
@@ -358,7 +361,6 @@ fun MainShell(
      */
     val enrollmentsViewModel: EnrollmentsViewModel = hiltViewModel()
     val titlesViewModel: TitlesViewModel = hiltViewModel()
-    val certificatesViewModel: CertificatesViewModel = hiltViewModel()
     val refundsViewModel: RefundsViewModel = hiltViewModel()
     val attendanceViewModel: AttendanceViewModel = hiltViewModel()
     val studyPlanViewModel: StudyPlanViewModel = hiltViewModel()
@@ -482,7 +484,7 @@ fun MainShell(
      */
     val searchQuery by searchViewModel.query.collectAsStateWithLifecycle()
     val searchDictating by searchViewModel.dictating.collectAsStateWithLifecycle()
-    var filterToggle by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var topBarAction by remember { mutableStateOf<TopBarAction?>(null) }
     var filterActive by remember { mutableStateOf(false) }
 
     /** Null = use the route's static title; non-null = the sub-page is driving it at runtime. */
@@ -735,7 +737,7 @@ fun MainShell(
                         onNavigateBack = { navigator.pop(navigator.currentPage.id) },
                         photo = photo,
                         globalAlpha = if (immersive) 0f else 1f,
-                        onFilterToggle = filterToggle,
+                        action = topBarAction,
                         filterActive = filterActive,
                         trailingActions = subPageActions,
                         transparentBackground = currentRoute.extendsBehindTopBar == true &&
@@ -800,8 +802,8 @@ fun MainShell(
                                         ) { page ->
                                             val pageTab = ShellTab.entries[page]
                                             val isActive = page == pagerState.settledPage
-                                            val onProvideFilterToggle: ((() -> Unit)?) -> Unit =
-                                                { filterToggle = it }
+                                            val onProvideTopBarAction: (TopBarAction?) -> Unit =
+                                                { topBarAction = it }
 
                                             /** The map renders behind the floating top bar; other tabs inset under both bars. */
                                             val pagePadding = if (pageTab == ShellTab.Map) {
@@ -828,7 +830,7 @@ fun MainShell(
                                                                 )
                                                             }
                                                         },
-                                                        onProvideFilterToggle = onProvideFilterToggle,
+                                                        onProvideTopBarAction = onProvideTopBarAction,
                                                         onOpenCourse = { courseId ->
                                                             navigator.navigate(
                                                                 AppRoute.CourseDetail(
@@ -851,7 +853,7 @@ fun MainShell(
                                                     ShellTab.Elearning -> ElearningScreen(
                                                         viewModel = elearningViewModel,
                                                         isActive = isActive,
-                                                        onProvideFilterToggle = onProvideFilterToggle,
+                                                        onProvideTopBarAction = onProvideTopBarAction,
                                                         onOpenCourse = { courseId ->
                                                             navigator.navigate(
                                                                 AppRoute.CourseDetail(
@@ -881,7 +883,7 @@ fun MainShell(
                                                         viewModel = mapViewModel,
                                                         isActive = isActive,
                                                         contentInsets = innerPadding,
-                                                        onProvideFilterToggle = onProvideFilterToggle,
+                                                        onProvideTopBarAction = onProvideTopBarAction,
                                                         onOpenMensa = { place ->
                                                             mensaViewModel.preselectPlace(place)
                                                             navigator.navigate(SheetRoute.Mensa)
@@ -895,7 +897,7 @@ fun MainShell(
                                                         examResultsViewModel = examResultsViewModel,
                                                         studyPlanViewModel = studyPlanViewModel,
                                                         isActive = isActive,
-                                                        onProvideFilterToggle = onProvideFilterToggle,
+                                                        onProvideTopBarAction = onProvideTopBarAction,
                                                     )
                                                 }
                                             }
@@ -1028,7 +1030,6 @@ fun MainShell(
                                     studyPlanViewModel = studyPlanViewModel,
                                     enrollmentsViewModel = enrollmentsViewModel,
                                     titlesViewModel = titlesViewModel,
-                                    certificatesViewModel = certificatesViewModel,
                                     refundsViewModel = refundsViewModel,
                                     attendanceViewModel = attendanceViewModel,
                                     questionnairesViewModel = questionnairesViewModel,
@@ -1039,8 +1040,10 @@ fun MainShell(
                                 )
                                 calendarSheetEntries(
                                     calendarViewModel = calendarViewModel,
+                                    manageCoursesViewModel = manageCoursesViewModel,
                                     examBookingTotals = examBookingTotals,
                                     onExamEventShown = onExamEventShown,
+                                    onCoursesSaved = { scope.launch { snackbarController.showInfo(strCoursesSaved) } },
                                 )
                                 elearningSheetEntries(
                                     elearningViewModel = elearningViewModel,

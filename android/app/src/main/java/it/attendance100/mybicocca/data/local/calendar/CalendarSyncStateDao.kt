@@ -27,8 +27,22 @@ interface CalendarSyncStateDao {
     )
     fun observeState(careerId: Long, source: String, yearMonth: String): Flow<CalendarSyncStateEntity?>
 
+    /** The scopes of one source that completed a sync: for lessons, the months already loaded. */
+    @Query(
+        "SELECT year_month FROM calendar_sync_state " +
+            "WHERE career_id = :careerId AND source = :source"
+    )
+    suspend fun getScopesForSource(careerId: Long, source: String): List<String>
+
     @Upsert
     suspend fun upsertState(state: CalendarSyncStateEntity)
+
+    /** Drops the stamp of one sync unit, so its next refresh bypasses the TTL. */
+    @Query(
+        "DELETE FROM calendar_sync_state " +
+            "WHERE career_id = :careerId AND source = :source AND year_month = :yearMonth"
+    )
+    suspend fun deleteState(careerId: Long, source: String, yearMonth: String)
 
     /**
      * Drops every stamp of one source across all scopes — the invalidation path: with no

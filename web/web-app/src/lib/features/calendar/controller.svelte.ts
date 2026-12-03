@@ -1,19 +1,15 @@
 import { onDestroy } from 'svelte';
 import { monthOf, weekDays, type IsoDate } from '#lib/format/days.ts';
-import { m } from '#lib/paraglide/messages.js';
 import { isTypingTarget } from '#lib/ui/platform.ts';
-import { toast } from '#lib/ui/toast.svelte.ts';
 import { clock } from './clock.svelte.ts';
-import { editionsFor } from './courses.ts';
 import { CalendarData } from './data.svelte.ts';
-import { displayTitle, fullDate, monthYear, weekTitle } from './format.ts';
+import { EventCourses } from './eventCourses.svelte.ts';
+import { fullDate, monthYear, weekTitle } from './format.ts';
 import { clampZoom, timelineWindow } from './layout.ts';
 import { nextBySource, nextEvent, type CalendarEvent } from './model.ts';
 import { CalendarNav, type CalendarView } from './nav.svelte.ts';
 import { periodDays, showsToday, stepPeriod } from './period.ts';
 import { sizeClass } from '#lib/ui/media.ts';
-import { setTurnoPicker, type TurnoChoice } from './turni.svelte.ts';
-import { counterpart, splitCourses } from './turni.ts';
 
 const ZOOM_KEY = 'mybicocca:calendar-zoom';
 /** The calendar's least width for the month grid to keep a docked pane beside it. */
@@ -31,15 +27,12 @@ function readZoom(): number {
 
 /**
  * The calendar's state and behaviour, shared by the phone and the wide layouts: the place in the
- * URL, the data, the open event and where it shows, focus as details open and close, the turno
- * choice, keyboard shortcuts and zoom. Create it while a component initializes.
+ * URL, the data, the open event and where it shows, focus as details open and close, keyboard
+ * shortcuts and zoom. Create it while a component initializes.
  */
 export class CalendarController {
 	readonly nav = new CalendarNav();
 	readonly data = new CalendarData(() => monthOf(this.nav.date));
-	/** Courses in turni, over everything loaded (hidden turni included), so the picker offers all. */
-	readonly split = $derived(splitCourses(this.data.all));
-
 	readonly now = $derived(clock.now);
 	readonly today = $derived(this.now.date);
 	readonly view = $derived(this.nav.view);
@@ -98,28 +91,18 @@ export class CalendarController {
 		)
 	);
 
-	/** The first course on screen in several turni that the student hasn't been asked about. */
-	readonly prompt = $derived.by(() => {
-		const turni = this.data.turni;
-		if (this.view === 'month' || !turni) return undefined;
-		const onScreen = splitCourses(
-			this.data.all.filter((event) => this.period.includes(event.date))
-		);
-		return [...onScreen.values()].find((course) => turni.of(course.activityCode) === undefined);
-	});
-
-	/** How many e-learning editions the open event's course has. */
-	readonly editions = $derived(
-		this.selected && this.data.courses && this.selected.activityCode
-			? editionsFor(this.data.courses, this.selected.activityCode).length
-			: 0
-	);
+	/** The e-learning courses of the open event's course, for the course picker's subtitle. */
+	readonly #courses = new EventCourses(() => this.selected);
+	/** How many e-learning courses the open event's course has. */
+	readonly editions = $derived(this.#courses.list.length);
 
 	zoom = $state(readZoom());
 	/** The phone's date picker, opened by tapping the active segment again. */
 	picking = $state(false);
-	/** The page the phone's event sheet shows: the event, or its course editions. */
+	/** The page the phone's event sheet shows: the event, or its e-learning courses. */
 	modalPage = $state<'event' | 'courses'>('event');
+	/** Whether the course selection is open ("Manage courses"). */
+	managing = $state(false);
 	/** The timeline on screen, which zooms around its middle. */
 	timeline = $state<{ zoomBy(factor: number): void }>();
 	/** The calendar's element, to find event cards in. */
@@ -133,12 +116,6 @@ export class CalendarController {
 	#focusPane = false;
 
 	constructor() {
-		setTurnoPicker({
-			available: (code) => (code === null ? [] : (this.split.get(code)?.turni ?? [])),
-			chosen: (code) => this.data.turni?.of(code),
-			choose: (code, choice) => this.chooseTurno(code, choice)
-		});
-
 		$effect(() => {
 			if (this.nav.eventId !== null || !this.#focusAfterClose) return;
 			const target = this.#focusAfterClose;
@@ -200,52 +177,6 @@ export class CalendarController {
 		if (refocus && id) this.#focusAfterClose = () => this.cardOf(id);
 		void this.nav.go({ event: null });
 	};
-
-	/**
-	 * Records the turno followed in a course. When that hides the open lesson, the details move to
-	 * the chosen turno's lesson in the same slot, or close with focus on the nearest card left.
-	 */
-	chooseTurno = (code: string, choice: TurnoChoice): void => {
-		const turni = this.data.turni;
-		if (!turni) return;
-		const previous = turni.of(code);
-		if (previous === choice) return;
-		const shown = this.selected;
-		turni.choose(code, choice);
-		if (shown?.source === 'lesson' && turni.hides(shown)) {
-			const swap =
-				typeof choice === 'number' ? counterpart(shown, choice, this.data.events) : undefined;
-			if (swap) {
-				void this.nav.go({ event: swap.id });
-			} else {
-				this.#focusAfterClose = () => this.#nearestCard(shown);
-				void this.nav.go({ event: null });
-			}
-		}
-		if (typeof choice === 'number') {
-			const course = this.split.get(code);
-			toast.show({
-				message: m.calendar_turno_only({
-					turno: `T${choice}`,
-					course: course ? displayTitle(course.lesson) : code
-				}),
-				undo: () => turni.choose(code, previous)
-			});
-		}
-	};
-
-	/** The card of the event closest in time to `event` on its day, else the period's title. */
-	#nearestCard(event: CalendarEvent): HTMLElement | null | undefined {
-		const near = (this.data.byDay.get(event.date) ?? []).reduce<CalendarEvent | undefined>(
-			(best, other) =>
-				!best || Math.abs(other.start - event.start) < Math.abs(best.start - event.start)
-					? other
-					: best,
-			undefined
-		);
-		const card = near && this.cardOf(near.id);
-		return card ?? this.root?.querySelector<HTMLElement>('.bar .title, .segments input:checked');
-	}
 
 	step = (delta: -1 | 1): void => {
 		void this.nav.go({ date: stepPeriod(this.view, this.date, delta, this.today), event: null });

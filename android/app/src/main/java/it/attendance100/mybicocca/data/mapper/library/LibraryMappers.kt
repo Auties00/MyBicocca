@@ -213,6 +213,7 @@ fun AffluencesAvailableResource.toSeat(): LibrarySeat {
         description = description?.trim()?.takeIf { it.isNotBlank() },
         noteRequired = noteRequired,
         noteLabel = noteDescription?.trim()?.takeIf { it.isNotBlank() },
+        phoneRequired = userPhoneRequired,
         slots = hours.mapNotNull { slot ->
             val start = parseLocalTime(slot.hour) ?: return@mapNotNull null
             LibrarySlot(

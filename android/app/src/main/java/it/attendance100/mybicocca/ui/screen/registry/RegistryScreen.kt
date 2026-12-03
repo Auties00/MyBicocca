@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.ui.screen.registry
 
+import it.attendance100.mybicocca.ui.component.bar.TopBarAction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,7 +14,6 @@ import androidx.compose.material.icons.automirrored.outlined.Grading
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.CoPresent
 import androidx.compose.material.icons.outlined.CurrencyExchange
-import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.LocalLibrary
 import androidx.compose.material.icons.outlined.Payments
@@ -79,9 +79,9 @@ fun RegistryScreen(
     studyPlanViewModel: StudyPlanViewModel,
     modifier: Modifier = Modifier,
     isActive: Boolean = true,
-    onProvideFilterToggle: ((() -> Unit)?) -> Unit = {},
+    onProvideTopBarAction: (TopBarAction?) -> Unit = {},
 ) {
-    LaunchedEffect(isActive) { if (isActive) onProvideFilterToggle(null) }
+    LaunchedEffect(isActive) { if (isActive) onProvideTopBarAction(null) }
 
     val navigator = LocalAppNavigator.current
     fun open(route: SheetRoute): () -> Unit = { navigator?.navigate(route) }
@@ -204,13 +204,6 @@ fun RegistryScreen(
                     stringResource(R.string.registry_titles_desc),
                     Icons.Outlined.WorkspacePremium,
                     onClick = open(SheetRoute.Titles),
-                ),
-                RegistryService(
-                    "certificates",
-                    stringResource(R.string.registry_certificates),
-                    stringResource(R.string.registry_certificates_desc),
-                    Icons.Outlined.Description,
-                    onClick = open(SheetRoute.Certificates),
                 ),
             ),
         ),

@@ -10,6 +10,8 @@ import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUse
 import it.attendance100.mybicocca.domain.usecase.career.PickCareerUseCase
 import it.attendance100.mybicocca.domain.usecase.connectivity.ObserveConnectivityUseCase
 import it.attendance100.mybicocca.ui.navigation.route.RootPhase
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -17,6 +19,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+private const val HANDOFF_HOLD_TIMEOUT_MS = 10_000L
 
 /**
  * Resolves the app's top-level journey for [AppRoot]: whether to show login, the career picker or
@@ -38,6 +42,13 @@ class RootViewModel @Inject constructor(
      */
     private val _pendingPickFor = MutableStateFlow<AccountId?>(null)
 
+    /**
+     * True while onboarding plays its hand-off. The account is saved at the start of it, and
+     * without this hold the new active account would switch to the app before the animation ends.
+     */
+    private val _holdingForHandoff = MutableStateFlow(false)
+    private var handoffTimeout: Job? = null
+
     /** Drives the app-wide connectivity band in [AppRoot] and the LocalIsOnline gate for action buttons. */
     val isOnline: StateFlow<Boolean> = observeConnectivity()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
@@ -51,9 +62,10 @@ class RootViewModel @Inject constructor(
         observeActiveAccount(),
         _pendingPickFor,
         careerPickStore.pendingAccountIds,
-    ) { active, pendingPick, persistedPending ->
+        _holdingForHandoff,
+    ) { active, pendingPick, persistedPending, holding ->
         when {
-            active == null -> RootPhase.Authenticating
+            active == null || holding -> RootPhase.Authenticating
             pendingPick == active.id || active.id.value in persistedPending ->
                 RootPhase.NeedsCareerPick(active)
 
@@ -68,7 +80,25 @@ class RootViewModel @Inject constructor(
      */
     fun onSignedIn(accountId: AccountId, requiresPick: Boolean) {
         _pendingPickFor.value = if (requiresPick) accountId else null
+        releaseHandoffHold()
         viewModelScope.launch { careerPickStore.setPending(accountId.value, requiresPick) }
+    }
+
+    /** Keeps the login phase up while onboarding animates into the app; see [onSignedIn]. */
+    fun holdForOnboardingHandoff() {
+        _holdingForHandoff.value = true
+        handoffTimeout?.cancel()
+        // A hand-off that never reports back must not leave a signed-in user stuck on onboarding.
+        handoffTimeout = viewModelScope.launch {
+            delay(HANDOFF_HOLD_TIMEOUT_MS)
+            _holdingForHandoff.value = false
+        }
+    }
+
+    fun releaseHandoffHold() {
+        handoffTimeout?.cancel()
+        handoffTimeout = null
+        _holdingForHandoff.value = false
     }
 
     /** Persists the chosen career and lifts the pending career-pick gate. */

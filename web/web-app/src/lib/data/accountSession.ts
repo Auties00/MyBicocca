@@ -13,17 +13,15 @@ import {
 	type Esse3Credentials,
 	type Esse3Jwt
 } from '#lib/api/auth/esse3Token.ts';
-import { PORTAL_URL, esse3WebLogin } from '#lib/api/auth/esse3WebLogin.ts';
+import { MOODLE_URL } from '#lib/api/auth/moodleAuth.ts';
 import { AUTOLOGIN_COOLDOWN_MS, MoodleSessionRenewalError } from '#lib/api/auth/moodleAutologin.ts';
-import { MOODLE_URL, type MoodleTokens } from '#lib/api/auth/moodleLogin.ts';
 import { deviceClients, type DeviceClients } from '#lib/api/clients.ts';
 import { CookieJar, type Cookie } from '#lib/api/cookies.ts';
-import { LoginError, ReauthRequiredError, type AuthService } from '#lib/api/errors.ts';
+import { ReauthRequiredError, type AuthService } from '#lib/api/errors.ts';
 import type { Transport } from '#lib/api/transport.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { learningIdentity, type Account, type LearningIdentity } from './account.ts';
 import { accountStore, type JarName } from './accountStore.ts';
-import { DataFailure } from './errors.ts';
 import { singleFlight, withLock } from './locks.ts';
 
 /**
@@ -34,9 +32,9 @@ export interface AccountApi extends DeviceClients {
 	/** Esse3 REST: every call carries the rolling JWT, re-minted on expiry and on a 401. */
 	readonly esse3: Esse3Api;
 	/**
-	 * Runs Moodle web service calls with the account's token and Moodle user, logging in first
-	 * when the account has none yet; an `invalidtoken` logs in again (stored password) and runs
-	 * `call` once more.
+	 * Runs Moodle web service calls with the account's mobile token and Moodle user; an
+	 * `invalidtoken` (or missing token) emits `reauth_required` for Moodle so the user can sign in
+	 * again via the remote browser.
 	 */
 	moodle<T>(
 		call: (moodle: MoodleApi, auth: MoodleTokenAuth, user: LearningIdentity) => Promise<T>
@@ -48,12 +46,6 @@ export interface AccountApi extends DeviceClients {
 	 * null is returned as is.
 	 */
 	moodleWeb<T>(call: (moodleWeb: MoodleWebApi) => Promise<T | null>): Promise<T | null>;
-	/**
-	 * Runs Esse3 portal calls (certificates) with the portal's SSO session, logging in on first
-	 * use. `call` returns null when the session expired (`sessionExpired`, a PDF that isn't one):
-	 * one new login and one more run; a second null throws an `auth/session_expired` DataFailure.
-	 */
-	esse3Web<T>(call: (portal: Esse3Api) => Promise<T | null>): Promise<T>;
 }
 
 export interface AccountSessionOptions {
@@ -78,6 +70,7 @@ export class AccountSession implements AccountApi {
 	readonly esse3: Esse3Api;
 	readonly kaltura: DeviceClients['kaltura'];
 	readonly easyStaff: DeviceClients['easyStaff'];
+	readonly easyStaffWeeks: DeviceClients['easyStaffWeeks'];
 	readonly planning: DeviceClients['planning'];
 	readonly affluences: DeviceClients['affluences'];
 	readonly compass: DeviceClients['compass'];
@@ -89,7 +82,6 @@ export class AccountSession implements AccountApi {
 	readonly #jars: Record<JarName, CookieJar>;
 	readonly #moodle = new Map<string, MoodleApi>();
 	readonly #moodleWeb: MoodleWebApi;
-	readonly #portal: Esse3Api;
 	/** Monotonic counter bumped on every in-place `MoodleSession` rotation, to deduplicate concurrent renewals. */
 	#moodleWebVersion = 0;
 	/** Epoch ms until which Moodle's six-minute per-user autologin cooldown is active. */
@@ -112,7 +104,7 @@ export class AccountSession implements AccountApi {
 			});
 			return jar;
 		};
-		const jars = { esse3Web: persisted('esse3Web'), moodleWeb: persisted('moodleWeb') };
+		const jars = { moodleWeb: persisted('moodleWeb') };
 		this.#jars = jars;
 		const { transport } = options;
 		const token = new Esse3Token(
@@ -146,12 +138,10 @@ export class AccountSession implements AccountApi {
 				);
 			}
 		});
-		this.#portal = createEsse3Api({
-			fetch: transport.fetch({ jar: jars.esse3Web, redirect: 'follow', timeoutMs: 60_000 })
-		});
 		const device = deviceClients(transport);
 		this.kaltura = device.kaltura;
 		this.easyStaff = device.easyStaff;
+		this.easyStaffWeeks = device.easyStaffWeeks;
 		this.planning = device.planning;
 		this.affluences = device.affluences;
 		this.compass = device.compass;
@@ -161,12 +151,11 @@ export class AccountSession implements AccountApi {
 	/** Opens the account's session from what the vault keeps. */
 	static async open(options: AccountSessionOptions): Promise<AccountSession> {
 		const id = options.account().id;
-		const [secrets, esse3Web, moodleWeb] = await Promise.all([
+		const [secrets, moodleWeb] = await Promise.all([
 			accountStore.secrets(id),
-			accountStore.jar(id, 'esse3Web'),
 			accountStore.jar(id, 'moodleWeb')
 		]);
-		return new AccountSession(options, { esse3Web, moodleWeb }, secrets.esse3Jwt);
+		return new AccountSession(options, { moodleWeb }, secrets.esse3Jwt);
 	}
 
 	/**
@@ -182,17 +171,20 @@ export class AccountSession implements AccountApi {
 		call: (moodle: MoodleApi, auth: MoodleTokenAuth, user: LearningIdentity) => Promise<T>
 	): Promise<T> {
 		const api = this.#moodleApi();
-		const attempt = async (wsToken: string) => {
-			const auth = new MoodleTokenAuth(wsToken);
-			return call(api, auth, await this.#learning(api, auth));
-		};
 		const secrets = await accountStore.secrets(this.#id);
-		const wsToken = secrets.wsToken ?? (await this.#moodleLogin(undefined)).wsToken;
+		const wsToken = secrets.wsToken;
+		if (wsToken === undefined) {
+			this.#reauthRequired('moodle');
+			throw new ReauthRequiredError('moodle', 'No stored Moodle token');
+		}
 		try {
-			return await attempt(wsToken);
+			const auth = new MoodleTokenAuth(wsToken);
+			return await call(api, auth, await this.#learning(api, auth));
 		} catch (error) {
-			if (!(error instanceof MoodleError) || error.code !== MoodleError.InvalidToken) throw error;
-			return attempt((await this.#moodleLogin(wsToken)).wsToken);
+			if (error instanceof MoodleError && error.code === MoodleError.InvalidToken) {
+				this.#reauthRequired('moodle');
+			}
+			throw error;
 		}
 	}
 
@@ -217,19 +209,6 @@ export class AccountSession implements AccountApi {
 		return call(this.#moodleWeb);
 	}
 
-	async esse3Web<T>(call: (portal: Esse3Api) => Promise<T | null>): Promise<T> {
-		const host = new URL(PORTAL_URL).hostname;
-		if (this.#jars.esse3Web.forHost(host).length === 0) await this.#portalLogin(undefined);
-		const first = await call(this.#portal);
-		if (first !== null) return first;
-		await this.#portalLogin(fingerprint(this.#jars.esse3Web, host));
-		const second = await call(this.#portal);
-		if (second === null) {
-			throw new DataFailure({ kind: 'auth', service: 'esse3Web', reason: 'session_expired' });
-		}
-		return second;
-	}
-
 	#moodleApi(): MoodleApi {
 		// Moodle formats strings and picks multilang blocks in the client's language.
 		const lang = getLocale() === 'it' ? 'it' : 'en';
@@ -239,27 +218,6 @@ export class AccountSession implements AccountApi {
 			this.#moodle.set(lang, api);
 		}
 		return api;
-	}
-
-	/** A full Moodle login with the stored password, unless another caller already replaced `stale`. */
-	#moodleLogin(stale: string | undefined): Promise<MoodleTokens> {
-		return singleFlight(`auth:${this.#id}:moodle`, async () => {
-			const secrets = await accountStore.secrets(this.#id);
-			if (secrets.wsToken !== undefined && secrets.wsToken !== stale) {
-				return { wsToken: secrets.wsToken, privateToken: secrets.privateToken ?? null };
-			}
-			const credentials = await this.#require('moodle');
-			const tokens = await this.#login('moodle', () =>
-				this.#options.transport.moodleSignIn(credentials.username, credentials.password)
-			);
-			if (this.#retired) return tokens;
-			await accountStore.updateSecrets(this.#id, (current) => ({
-				...current,
-				wsToken: tokens.wsToken,
-				privateToken: tokens.privateToken ?? current.privateToken ?? null
-			}));
-			return tokens;
-		});
 	}
 
 	/**
@@ -352,36 +310,6 @@ export class AccountSession implements AccountApi {
 		this.#moodleWebVersion += 1;
 	}
 
-	/** A new Esse3 portal session, unless another caller already replaced the `stale` cookies. */
-	#portalLogin(stale: string | undefined): Promise<void> {
-		return singleFlight(`auth:${this.#id}:esse3Web`, async () => {
-			const host = new URL(PORTAL_URL).hostname;
-			const stored = new CookieJar(await accountStore.jar(this.#id, 'esse3Web'));
-			const print = fingerprint(stored, host);
-			if (print !== '' && print !== stale) {
-				adoptCookies(this.#jars.esse3Web, stored, host);
-				return;
-			}
-			const credentials = await this.#require('esse3Web');
-			const jar = new CookieJar();
-			const send = this.#options.transport.fetch({ jar, timeoutMs: 60_000 });
-			await this.#login('esse3Web', () =>
-				esse3WebLogin(send, credentials.username, credentials.password)
-			);
-			adoptCookies(this.#jars.esse3Web, jar, host);
-		});
-	}
-
-	/** Runs a login; refused credentials mean only the user can restore access. */
-	async #login<T>(service: AuthService, run: () => Promise<T>): Promise<T> {
-		try {
-			return await run();
-		} catch (error) {
-			if (error instanceof LoginError && error.badCredentials) this.#reauthRequired(service);
-			throw error;
-		}
-	}
-
 	/** A request still in flight when this session was replaced has no say about the new one. */
 	#reauthRequired(service: AuthService): void {
 		if (!this.#retired) this.#options.onReauthRequired(service);
@@ -392,13 +320,6 @@ export class AccountSession implements AccountApi {
 		return password === undefined
 			? undefined
 			: { username: this.#options.account().username, password };
-	}
-
-	async #require(service: AuthService): Promise<Esse3Credentials> {
-		const credentials = await this.#credentials();
-		if (credentials !== undefined) return credentials;
-		this.#reauthRequired(service);
-		throw new ReauthRequiredError(service, 'No stored password to sign in again');
 	}
 }
 
@@ -411,19 +332,4 @@ function moodleSessionCookie(value: string): Cookie {
 		path: '/',
 		secure: true
 	};
-}
-
-/** Replaces `target`'s cookies for `host` with those `source` holds for it. */
-function adoptCookies(target: CookieJar, source: CookieJar, host: string): void {
-	for (const cookie of target.forHost(host)) target.set({ ...cookie, expires: 0 });
-	for (const cookie of source.forHost(host)) target.set(cookie);
-}
-
-/** Identifies the session `jar` holds for `host`, to tell whether another tab replaced it. */
-function fingerprint(jar: CookieJar, host: string): string {
-	return jar
-		.forHost(host)
-		.map((cookie) => `${cookie.name}=${cookie.value}`)
-		.sort()
-		.join('; ');
 }

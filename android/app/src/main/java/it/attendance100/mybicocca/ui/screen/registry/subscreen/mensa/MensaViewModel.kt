@@ -327,6 +327,7 @@ class MensaViewModel @Inject constructor(
 
     fun back() {
         if (busy()) return
+        if (_backStack.value.lastOrNull() == MensaSubPage.ReplaceTemporaryPassword) return keepTemporaryPassword()
         if (_backStack.value.size > 1) _backStack.value = _backStack.value.dropLast(1)
     }
 
@@ -649,6 +650,30 @@ class MensaViewModel @Inject constructor(
         push(MensaSubPage.AccountEdit(field))
     }
 
+    /** The temporary password a reset e-mailed, while [MensaSubPage.ReplaceTemporaryPassword] is open. */
+    private var temporaryPassword: String? = null
+
+    /** Replaces the temporary password with [newPassword], then offers to save the new one. */
+    fun changeTemporaryPassword(newPassword: String) {
+        val temporary = temporaryPassword ?: return
+        runAccountUpdate(MensaAccountField.PASSWORD) {
+            repository.changePassword(temporary, newPassword)
+            temporaryPassword = null
+            session.value?.email?.let { _events.send(MensaEvent.OfferSavePassword(it, newPassword)) }
+        }
+    }
+
+    /** Keeps the temporary password for now and offers to save it, so the next sign-in fills it. */
+    fun keepTemporaryPassword() {
+        if (_backStack.value.lastOrNull() == MensaSubPage.ReplaceTemporaryPassword) {
+            _backStack.value = _backStack.value.dropLast(1)
+        }
+        val temporary = temporaryPassword ?: return
+        temporaryPassword = null
+        val email = session.value?.email ?: return
+        viewModelScope.launch { _events.send(MensaEvent.OfferSavePassword(email, temporary)) }
+    }
+
     fun updateProfile(name: String, phone: String) = runAccountUpdate(MensaAccountField.PROFILE) {
         repository.updateProfile(name, phone)
     }
@@ -659,6 +684,7 @@ class MensaViewModel @Inject constructor(
 
     fun changePassword(oldPassword: String, newPassword: String) = runAccountUpdate(MensaAccountField.PASSWORD) {
         repository.changePassword(oldPassword, newPassword)
+        session.value?.email?.let { _events.send(MensaEvent.OfferSavePassword(it, newPassword)) }
     }
 
     private fun runAccountUpdate(field: MensaAccountField, block: suspend () -> Unit) {
@@ -667,7 +693,8 @@ class MensaViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching { block() }.fold(
                 onSuccess = {
-                    if (_backStack.value.lastOrNull() is MensaSubPage.AccountEdit) {
+                    val last = _backStack.value.lastOrNull()
+                    if (last is MensaSubPage.AccountEdit || last == MensaSubPage.ReplaceTemporaryPassword) {
                         _backStack.value = _backStack.value.dropLast(1)
                     }
                     _events.send(MensaEvent.AccountUpdated(field))
@@ -714,8 +741,33 @@ class MensaViewModel @Inject constructor(
 
     private val _loginPrefillEmail = MutableStateFlow<String?>(null)
 
-    /** The email of an account just created, so the login page does not ask for it again. */
+    /** The email of an account just created or returned from reset/sign-up, so login prefills it. */
     val loginPrefillEmail: StateFlow<String?> = _loginPrefillEmail.asStateFlow()
+
+    private val _forgotPasswordHighlightKey = MutableStateFlow(0)
+
+    /** Incremented when returning from sign-up for an existing account to emphasize "Forgot password?". */
+    val forgotPasswordHighlightKey: StateFlow<Int> = _forgotPasswordHighlightKey.asStateFlow()
+
+    fun openPasswordReset(currentEmail: String) {
+        currentEmail.trim().takeIf { it.isNotEmpty() }?.let { _loginPrefillEmail.value = it }
+        push(MensaSubPage.PasswordReset)
+    }
+
+    fun finishPasswordReset(email: String) {
+        email.trim().takeIf { it.isNotEmpty() }?.let { _loginPrefillEmail.value = it }
+        if (_backStack.value.lastOrNull() == MensaSubPage.PasswordReset) {
+            _backStack.value = _backStack.value.dropLast(1)
+        }
+    }
+
+    fun switchFromSignUpToLogin(email: String) {
+        email.trim().takeIf { it.isNotEmpty() }?.let { _loginPrefillEmail.value = it }
+        _forgotPasswordHighlightKey.update { it + 1 }
+        if (_backStack.value.lastOrNull() == MensaSubPage.Register) {
+            _backStack.value = _backStack.value.dropLast(1)
+        }
+    }
 
     /**
      * The sign-up form has finished. With the credentials typed in it, the new account is signed in
@@ -756,7 +808,7 @@ class MensaViewModel @Inject constructor(
         openLogin()
     }
 
-    fun login(email: String, password: String) {
+    fun login(email: String, password: String, alreadySaved: Boolean = false) {
         if (_loginSubmitting.value || email.isBlank() || password.isBlank()) return
         _loginSubmitting.value = true
         viewModelScope.launch {
@@ -765,20 +817,34 @@ class MensaViewModel @Inject constructor(
                     if (_backStack.value.lastOrNull() == MensaSubPage.Login) {
                         _backStack.value = _backStack.value.dropLast(1)
                     }
-                    _events.send(MensaEvent.LoginSucceeded)
+                    val loginEmail = email.asMensaLoginEmail()
+                    // After a reset the password is the temporary one from the e-mail: offer to
+                    // replace it first and save whichever password the user ends up keeping.
+                    val temporary = repository.consumePendingPasswordReset(loginEmail)
+                    _events.send(MensaEvent.LoginSucceeded(loginEmail, password, offerSave = !alreadySaved && !temporary))
+                    if (temporary) {
+                        temporaryPassword = password
+                        // What the sign-in was for opens underneath, ready once the prompt closes.
+                        openPendingAfterLogin()
+                        push(MensaSubPage.ReplaceTemporaryPassword)
+                    }
                     runCatching { fetchTakeawayServicesInternal() }
                     runCatching { fetchReservationsInternal() }
-                    when (pendingAfterLogin) {
-                        MensaSubPage.TakeawayOrder -> enterTakeawayOrder()
-                        MensaSubPage.Reservations -> enterReservations()
-                        else -> Unit
-                    }
-                    pendingAfterLogin = null
+                    openPendingAfterLogin()
                 },
                 onFailure = { _events.send(MensaEvent.LoginFailed(it)) },
             )
             _loginSubmitting.value = false
         }
+    }
+
+    private fun openPendingAfterLogin() {
+        when (pendingAfterLogin) {
+            MensaSubPage.TakeawayOrder -> enterTakeawayOrder()
+            MensaSubPage.Reservations -> enterReservations()
+            else -> Unit
+        }
+        pendingAfterLogin = null
     }
 
     fun logout() {

@@ -8,6 +8,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -17,6 +18,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import it.attendance100.mybicocca.R
+import kotlinx.coroutines.delay
+
+private const val PROMPT_DELAY_MS = 1_500L
 
 /**
  * Asks for `POST_NOTIFICATIONS` once, behind a rationale.
@@ -44,6 +48,13 @@ fun NotificationPermissionPrompt(
 
     val shouldAsk by viewModel.shouldAsk.collectAsStateWithLifecycle()
 
+    // Waits out the onboarding hand-off, whose wordmark is still flying into the app bar.
+    var settled by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(PROMPT_DELAY_MS)
+        settled = true
+    }
+
     // Closes the dialog on the same frame as the tap, rather than waiting for the DataStore write
     // to come back around through shouldAsk.
     var handled by remember { mutableStateOf(false) }
@@ -52,7 +63,7 @@ fun NotificationPermissionPrompt(
         ActivityResultContracts.RequestPermission(),
     ) { /* Granted or not, the outcome is read live via NotificationPermissions when posting. */ }
 
-    if (!shouldAsk || handled) return
+    if (!shouldAsk || handled || !settled) return
 
     AlertDialog(
         onDismissRequest = {

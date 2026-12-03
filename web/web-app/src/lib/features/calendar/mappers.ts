@@ -2,22 +2,15 @@ import {
 	AffluencesReservationState,
 	type AffluencesMyReservation
 } from '@mybicocca/data-api/affluences';
-import {
-	EasyStaffScheduleCellType,
-	type EasyStaffScheduleCell
-} from '@mybicocca/data-api/easystaff';
 import type { Esse3ExamSessionEnrollment } from '@mybicocca/data-api/esse3';
 import { esse3Date, esse3DateTime } from '#lib/data/esse3/dates.ts';
 import type { Reservation } from '#lib/features/appointments/reservation.ts';
 import type { CourseDeadline } from '#lib/features/elearning/deadlines.ts';
 import { romeWallClock } from '#lib/format/rome.ts';
-import {
-	normalizeSubjectName,
-	sectionTurno,
-	shortLabelFor,
-	subjectTurno,
-	variantLabel
-} from './labels.ts';
+import type { Partition, PlanCourse } from '#lib/features/courseSelection/model.ts';
+import { isWholeCourse } from '#lib/features/courseSelection/partitions.ts';
+import type { TimetableCell } from '#lib/features/courseSelection/timetable.ts';
+import { shortLabelFor } from './labels.ts';
 import type {
 	AppointmentEvent,
 	DeadlineEvent,
@@ -37,56 +30,38 @@ function location(
 	return { room: clean(room), building: clean(building), mapsUrl: clean(mapsUrl) };
 }
 
-const minutesOf = (time: { hour: number; minute: number }) => time.hour * 60 + time.minute;
-
 /**
- * The career's activity a lesson belongs to: the Esse3 code EasyStaff gives the lesson when the
- * career has it, else the activity its EasyStaff subject was joined to by name (a course shared
- * between degrees may come with another degree's code), else EasyStaff's code as it is.
- *
- * @param joined EasyStaff subject code → the career's activity code.
- * @param careerCodes The activity codes of the career's plan.
- */
-export function lessonActivity(
-	cell: Pick<EasyStaffScheduleCell, 'generalCode' | 'combinedCode' | 'subjectCode'>,
-	joined: ReadonlyMap<string, string>,
-	careerCodes: ReadonlySet<string>
-): string | null {
-	const code = cell.generalCode ?? cell.combinedCode?.activityCode ?? null;
-	if (code !== null && careerCodes.has(code)) return code;
-	return (cell.subjectCode === null ? undefined : joined.get(cell.subjectCode)) ?? code;
-}
-
-/**
- * A lesson from an EasyStaff timetable cell; null for closures, unknown kinds and lessons
- * missing their id, name, day or times. Only an explicit "0" status counts as confirmed. The
- * turno is the cell's section, or for a cell without one, what its name tells.
+ * A lesson of a selected course from an EasyStaff timetable cell matched to it. The lesson is
+ * named after the course as the student's plan names it, whichever variant or host EasyStaff
+ * lists it under, and carries its partition when that tells something: a stream or a group, not
+ * `N0` or `TU`.
  */
 export function lessonFromCell(
-	cell: EasyStaffScheduleCell,
-	activityCode: string | null
-): LessonEvent | null {
-	if (cell.type !== EasyStaffScheduleCellType.Lesson) return null;
-	const { id, subjectName, date, startTime, endTime } = cell;
-	if (!id || !subjectName || !date || !startTime || !endTime) return null;
-	const turno = cell.combinedCode
-		? sectionTurno(cell.combinedCode.section)
-		: subjectTurno(subjectName);
+	cell: TimetableCell,
+	course: Pick<PlanCourse, 'code' | 'name'>,
+	partition: Pick<Partition, 'code' | 'description' | 'factor'> | null
+): LessonEvent {
 	return {
-		id: `lesson_${id}`,
+		id: `lesson_${cell.id}`,
 		source: 'lesson',
-		date: date.toString(),
-		start: minutesOf(startTime),
-		end: minutesOf(endTime),
-		title: subjectName,
-		shortLabel: shortLabelFor(subjectName),
+		date: cell.date,
+		start: cell.start,
+		end: cell.end,
+		title: course.name,
+		shortLabel: shortLabelFor(course.name),
 		location: location(cell.roomCode, cell.buildingCode, cell.mapsUrl),
-		cancelled: cell.status !== '0',
-		activityCode,
+		cancelled: cell.cancelled,
+		activityCode: course.code,
 		subjectCode: cell.subjectCode,
-		turno,
-		group: variantLabel(subjectName, turno),
-		teachers: cell.teacherNames.map((name) => name.trim()).filter(Boolean)
+		partition:
+			partition === null || isWholeCourse(partition.code)
+				? null
+				: {
+						code: partition.code,
+						description: partition.description,
+						factor: partition.factor
+					},
+		teachers: cell.teachers
 	};
 }
 
@@ -110,13 +85,10 @@ function examTypeLabel(booking: Esse3ExamSessionEnrollment): string | null {
 }
 
 /**
- * A booked exam; null without a date and time or a title. `activityCodes` joins the course name
- * to the transcript, which links the exam to its e-learning course.
+ * A booked exam; null without a date and time or a title. Its activity code (`adStuCod`) links
+ * the exam to its e-learning course.
  */
-export function examFromBooking(
-	booking: Esse3ExamSessionEnrollment,
-	activityCodes: ReadonlyMap<string, string>
-): ExamEvent | null {
+export function examFromBooking(booking: Esse3ExamSessionEnrollment): ExamEvent | null {
 	const when = esse3DateTime(booking.shiftDateTime);
 	const title =
 		booking.studentActivityDescription?.trim() || booking.examCallDescription?.trim() || '';
@@ -135,7 +107,7 @@ export function examFromBooking(
 		shortLabel: shortLabelFor(title),
 		location: location(booking.classroomDescription, booking.buildingDescription),
 		cancelled: false,
-		activityCode: activityCodes.get(normalizeSubjectName(title)) ?? null,
+		activityCode: booking.studentActivityCode?.trim() || null,
 		examTypeLabel: examTypeLabel(booking),
 		bookingPosition: booking.applicationPosition,
 		bookedAt: esse3Date(booking.insertionDate)?.toString() ?? null,
@@ -217,16 +189,4 @@ export function appointmentFromStore(appointment: Reservation): AppointmentEvent
 		activityCode: null,
 		serviceGroup: appointment.serviceGroup
 	};
-}
-
-/** Normalized course name → Esse3 activity code, from the transcript rows. */
-export function activityCodesByName(
-	rows: readonly { activityCode: string | null; activityDescription: string }[]
-): Map<string, string> {
-	const codes = new Map<string, string>();
-	for (const row of rows) {
-		if (row.activityCode)
-			codes.set(normalizeSubjectName(row.activityDescription), row.activityCode);
-	}
-	return codes;
 }
