@@ -813,6 +813,9 @@
     <string name="library_no_free_seats_body">Per questo orario non ci sono posti disponibili. Prova un altro orario o durata.</string>
     <string name="library_auto_select">Scegli automaticamente</string>
     <string name="library_login_title">Accedi alle tue prenotazioni</string>
+    <string name="library_login_info">Come funziona</string>
+    <string name="library_login_info_body">Le biblioteche si prenotano con Affluences, che non usa password: il tuo account è l\'email con cui prenoti e nasce con la tua prima prenotazione.\n\nPer accedere ti mandiamo un link a quell\'indirizzo. Aprilo e MyBicocca ti mostra qui le tue prenotazioni.</string>
+    <string name="library_subtitle_home">Esplora le biblioteche e prenota un posto</string>
     <string name="library_link_sent">Ti abbiamo inviato un link. Aprilo dalla tua casella, poi torna qui e tocca \"Ho aperto il link\".</string>
     <string name="library_will_send_link">Ti invieremo un link di accesso alla tua email istituzionale per sincronizzare le tue prenotazioni.</string>
     <string name="library_link_opened">Ho aperto il link</string>

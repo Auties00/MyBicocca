@@ -812,6 +812,9 @@
     <string name="library_no_free_seats_body">No seats are available for this time slot. Try a different time or duration.</string>
     <string name="library_auto_select">Select automatically</string>
     <string name="library_login_title">Sign in to your bookings</string>
+    <string name="library_login_info">How it works</string>
+    <string name="library_login_info_body">Libraries are booked through Affluences, which has no passwords: your account is the e-mail you book with, and it starts with your first booking.\n\nTo sign in, we send a link to that address. Open it and MyBicocca shows your bookings here.</string>
+    <string name="library_subtitle_home">Explore libraries and book a seat</string>
     <string name="library_link_sent">We\'ve sent you a link. Open it from your inbox, then come back here and tap \"I\'ve opened the link\".</string>
     <string name="library_will_send_link">We\'ll send an access link to your institutional email to sync your bookings.</string>
     <string name="library_link_opened">I\'ve opened the link</string>

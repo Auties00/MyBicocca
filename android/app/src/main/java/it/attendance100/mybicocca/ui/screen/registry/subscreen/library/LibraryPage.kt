@@ -376,7 +376,7 @@ fun LibraryPage(
                             LibraryDisplay.ConfirmLogout -> shownLinkedEmail
                                 ?: stringResource(R.string.library_account)
                             is LibraryDisplay.Page -> when (val page = target.page) {
-                                LibraryPage.Home -> null
+                                LibraryPage.Home -> stringResource(R.string.library_subtitle_home)
                                 LibraryPage.Libraries -> if (preferredCampus != null) {
                                     stringResource(R.string.library_subtitle_your_campus)
                                 } else {

@@ -68,6 +68,7 @@ object LibraryTestTags {
     const val BOOKING_EMAIL_CONFIRM_DONE = "library:bookingEmailConfirm:done"
 
     const val LOGIN_PAGE = "library:page:login"
+    const val LOGIN_INFO = "library:login:info"
     const val LOGIN_EMAIL_FIELD = "library:login:email"
     const val LOGIN_RESEND = "library:login:resend"
 
