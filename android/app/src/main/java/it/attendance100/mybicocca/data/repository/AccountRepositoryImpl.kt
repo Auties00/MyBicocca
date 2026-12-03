@@ -73,9 +73,16 @@ class AccountRepositoryImpl @Inject constructor(
 
         file.parentFile?.mkdirs()
         val channel = sessionManager.streamPersonPhoto(accountId)
+        // Written aside and moved in whole, so a cut-off download is never taken for the photo.
         withContext(Dispatchers.IO) {
-            channel.toInputStream().use { input ->
-                file.outputStream().use { output -> input.copyTo(output) }
+            val partial = File.createTempFile(file.name, ".part", file.parentFile)
+            try {
+                channel.toInputStream().use { input ->
+                    partial.outputStream().use { output -> input.copyTo(output) }
+                }
+                if (!partial.renameTo(file)) partial.copyTo(file, overwrite = true)
+            } finally {
+                partial.delete()
             }
         }
         return file.absolutePath

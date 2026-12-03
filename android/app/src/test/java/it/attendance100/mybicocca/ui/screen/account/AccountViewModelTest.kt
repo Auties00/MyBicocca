@@ -23,9 +23,11 @@ import it.attendance100.mybicocca.domain.usecase.career.PickCareerUseCase
 import it.attendance100.mybicocca.domain.usecase.career.SwitchCareerUseCase
 import it.attendance100.mybicocca.testing.MainDispatcherRule
 import it.attendance100.mybicocca.ui.screen.account.state.AccountEvent
+import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -105,11 +107,12 @@ class AccountViewModelTest {
         accounts: List<Account> = listOf(active, other),
         activeAccount: Account? = active,
         domainEvents: kotlinx.coroutines.flow.Flow<DomainAccountEvent> = emptyFlow(),
+        stubPhotos: Boolean = true,
     ): AccountViewModel {
         every { observeAccounts() } returns flowOf(accounts)
         every { observeActiveAccount() } returns flowOf(activeAccount)
         every { observeEvents() } returns domainEvents
-        coEvery { getUserPhotoUseCase(any()) } returns "/tmp/photo.jpg"
+        if (stubPhotos) coEvery { getUserPhotoUseCase(any()) } returns "/tmp/photo.jpg"
         return AccountViewModel(
             observeAccounts,
             observeActiveAccount,
@@ -136,6 +139,23 @@ class AccountViewModelTest {
             assertThat(awaitItem()).containsExactly(active, other)
             cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    @Test
+    fun `a photo that fails at first, as for a just-added account, is retried`() = runTest(mainDispatcherRule.dispatcher) {
+        var otherCalls = 0
+        coEvery { getUserPhotoUseCase(accountId) } returns "/tmp/photo.jpg"
+        coEvery { getUserPhotoUseCase(otherId) } coAnswers {
+            if (otherCalls++ == 0) error("No stored credentials for acc-2.") else "/tmp/other.jpg"
+        }
+        val vm = viewModel(stubPhotos = false)
+
+        vm.photos.test {
+            advanceTimeBy(1_500)
+            assertThat(expectMostRecentItem()[otherId]).isEqualTo(File("/tmp/other.jpg"))
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(otherCalls).isEqualTo(2)
     }
 
     @Test

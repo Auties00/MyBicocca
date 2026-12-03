@@ -77,9 +77,7 @@ class AccountViewModel @Inject constructor(
             if (id == null) flowOf<File?>(null)
             else flow<File?> {
                 emit(null)
-                runCatching { getUserPhotoUseCase(id) }
-                    .getOrNull()
-                    ?.let { emit(File(it)) }
+                fetchPhoto(id)?.let { emit(it) }
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(KEEP_ALIVE_MS), null)
@@ -111,14 +109,26 @@ class AccountViewModel @Inject constructor(
         if (id in photoCache) return
         photoCache[id] = null
         viewModelScope.launch {
-            val path = runCatching { getUserPhotoUseCase(id) }.getOrNull()
-            if (path == null) {
+            val photo = fetchPhoto(id)
+            if (photo == null) {
                 photoCache.remove(id)
             } else {
-                photoCache[id] = File(path)
+                photoCache[id] = photo
                 _photos.value = photoCache.filterValues { it != null }
             }
         }
+    }
+
+    /**
+     * A just-added account is listed before its credentials are saved, so the first fetch can
+     * fail; it is retried a few times rather than waiting for the switcher to reopen.
+     */
+    private suspend fun fetchPhoto(id: AccountId): File? {
+        PHOTO_RETRY_DELAYS_MS.forEach { wait ->
+            runCatching { getUserPhotoUseCase(id) }.getOrNull()?.let { return File(it) }
+            delay(wait)
+        }
+        return runCatching { getUserPhotoUseCase(id) }.getOrNull()?.let(::File)
     }
 
     private val _ownEvents = Channel<AccountEvent>(Channel.BUFFERED)
@@ -219,6 +229,7 @@ class AccountViewModel @Inject constructor(
 
     private companion object {
         const val KEEP_ALIVE_MS = 5_000L
+        val PHOTO_RETRY_DELAYS_MS = listOf(1_000L, 2_000L, 4_000L)
         const val UNDO_WINDOW_MS = 4_500L
     }
 }
