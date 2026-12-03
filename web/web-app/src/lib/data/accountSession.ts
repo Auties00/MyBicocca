@@ -70,6 +70,7 @@ export class AccountSession implements AccountApi {
 	readonly esse3: Esse3Api;
 	readonly kaltura: DeviceClients['kaltura'];
 	readonly easyStaff: DeviceClients['easyStaff'];
+	readonly easyStaffList: DeviceClients['easyStaffList'];
 	readonly planning: DeviceClients['planning'];
 	readonly affluences: DeviceClients['affluences'];
 	readonly compass: DeviceClients['compass'];
@@ -140,6 +141,7 @@ export class AccountSession implements AccountApi {
 		const device = deviceClients(transport);
 		this.kaltura = device.kaltura;
 		this.easyStaff = device.easyStaff;
+		this.easyStaffList = device.easyStaffList;
 		this.planning = device.planning;
 		this.affluences = device.affluences;
 		this.compass = device.compass;

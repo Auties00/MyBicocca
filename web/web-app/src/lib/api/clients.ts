@@ -21,6 +21,12 @@ export interface DeviceClients {
 	kaltura: KalturaApi;
 	/** Timetables, rooms, exams calendar and EasyBadge. */
 	easyStaff: EasyStaffApi;
+	/**
+	 * EasyStaff with its timetables asked in the list view: a tenth of the grid's size, with the
+	 * subject codes but no event id nor `CodiceGenerale`. It tells which subjects have lessons;
+	 * the lessons themselves come from `easyStaff`.
+	 */
+	easyStaffList: EasyStaffApi;
 	/** Information desk appointments (portal 2), with its guest token in a jar of this browser. */
 	planning: EasyStaffPlanningApi;
 	/** Library seats; the account's auth objects come from the library feature. */
@@ -34,6 +40,24 @@ export interface DeviceClients {
 	moodleWebPublic: MoodleWebApi;
 }
 
+/**
+ * A `fetch` that asks EasyStaff's timetable for its list view. The SDK has no parameter for it,
+ * so the form field is added on the way out.
+ */
+function listView(send: typeof fetch): typeof fetch {
+	return (input, init) => {
+		const url = input instanceof Request ? input.url : String(input);
+		if (
+			!(init?.body instanceof URLSearchParams) ||
+			!new URL(url).pathname.endsWith('/grid_call.php')
+		)
+			return send(input, init);
+		const body = new URLSearchParams(init.body);
+		body.set('visualizzazione_orario', 'list');
+		return send(input, { ...init, body });
+	};
+}
+
 const built = new WeakMap<Transport, DeviceClients>();
 
 export function deviceClients(transport: Transport): DeviceClients {
@@ -43,6 +67,7 @@ export function deviceClients(transport: Transport): DeviceClients {
 		clients = {
 			kaltura: createKalturaApi({ fetch: send }),
 			easyStaff: createEasyStaffApi({ fetch: send }),
+			easyStaffList: createEasyStaffApi({ fetch: listView(send) }),
 			planning: createEasyStaffPlanningApi(
 				{ portalId: 2, portalCode: 'unimib-segreteria' },
 				{ fetch: transport.fetch({ jar: new CookieJar(), timeoutMs: 30_000 }) }

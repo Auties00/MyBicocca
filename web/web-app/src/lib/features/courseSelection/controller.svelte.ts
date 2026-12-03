@@ -12,11 +12,13 @@ import {
 	courseCatalogQuery,
 	fetchQuery,
 	loadCourseSpaces,
+	offeredSplitQuery,
 	planCoursesQuery,
 	subscribe,
 	type CatalogCourse,
 	type CourseCatalog,
 	type CourseSpaces,
+	type OfferedSplit,
 	type SpaceEntry
 } from './queries.ts';
 import type { FoundCourse } from './search.ts';
@@ -29,7 +31,7 @@ export type SplitPart = keyof SplitSelection;
 export type SplitControl =
 	/** No lessons: nothing to show. */
 	| { kind: 'none' }
-	/** A course just added, whose splits are still being read. */
+	/** A course whose splits are still being read: one just added, or one waiting for its timetable. */
 	| { kind: 'loading' }
 	/** A course just added whose splits couldn't be read: the row offers to read them again. */
 	| { kind: 'failed' }
@@ -54,6 +56,11 @@ export interface SplitPartOptions {
  * is one, else from the default one with the splits Esse3 itself names; nothing is stored
  * until whoever owns it saves `selection`. The student can add courses of other degree
  * programmes to a year; those live in the selection only, so one saved unchecked is gone.
+ *
+ * The list is up as soon as Esse3 has answered. Which partitions of a split course have lessons
+ * is EasyStaff's to say, and slower: it follows course by course, at once for the courses still
+ * to pass and the checked ones, and for a passed one when the student checks it or opens its
+ * split. A row waits for it before offering its split.
  */
 export class CourseSelectionController {
 	catalog = $state.raw<CourseCatalog>();
@@ -75,6 +82,13 @@ export class CourseSelectionController {
 	readonly #resolving = new SvelteSet<string>();
 	/** The added courses whose splits couldn't be read. */
 	readonly #failed = new SvelteSet<string>();
+	/** The splits narrowed to the partitions with lessons, by `adCod`. */
+	#offers = $state.raw<Readonly<Record<string, OfferedSplit>>>({});
+	/** The plan courses whose split is being narrowed. */
+	readonly #narrowing = new SvelteSet<string>();
+	/** The checks and splits it was seeded with: what `selection` is measured against. */
+	#initialChecked = $state.raw<readonly string[]>([]);
+	#initialSplits = $state.raw<Readonly<Record<string, SplitSelection>>>({});
 	/** The scope the state belongs to: another career starts over. */
 	#key: string | undefined;
 	#scope: SessionScope | undefined;
@@ -82,7 +96,7 @@ export class CourseSelectionController {
 
 	/** Every course in the list: the plan's, then the added ones. */
 	readonly courses: readonly CatalogCourse[] = $derived([
-		...(this.catalog?.courses ?? []),
+		...(this.catalog?.courses ?? []).map((course) => this.#narrowed(course)),
 		...this.#added
 	]);
 
@@ -98,6 +112,22 @@ export class CourseSelectionController {
 		this.courses
 			.filter((course) => this.#checked.has(course.code))
 			.map((course) => savedCourse(course.code, this.splitOf(course), course.added))
+	);
+
+	/**
+	 * The selection it started from, as it would be saved now: equal to `selection` until the
+	 * student changes something, whatever the timetables narrow meanwhile.
+	 */
+	readonly initial: SavedCourse[] = $derived(
+		this.courses
+			.filter((course) => this.#initialChecked.includes(course.code))
+			.map((course) =>
+				savedCourse(
+					course.code,
+					validSelection(course.options, this.#initialSplits[course.code] ?? {}),
+					course.added
+				)
+			)
 	);
 
 	readonly ready: boolean = $derived(this.catalog !== undefined && this.#seeded);
@@ -123,6 +153,8 @@ export class CourseSelectionController {
 			this.#added = [];
 			this.#resolving.clear();
 			this.#failed.clear();
+			this.#offers = {};
+			this.#narrowing.clear();
 		}
 		this.#scope = scope;
 		const run = ++this.#run;
@@ -148,6 +180,7 @@ export class CourseSelectionController {
 			if (run !== this.#run) return;
 			this.catalog = catalog;
 			if (added !== undefined && !this.#seeded) this.#seed(catalog, saved, added);
+			this.#narrowShown();
 		} catch (error) {
 			if (run === this.#run) this.error = toDataError(error);
 		} finally {
@@ -177,6 +210,7 @@ export class CourseSelectionController {
 				saved,
 				added.filter((course) => course !== undefined)
 			);
+			this.#narrowShown();
 		}
 	}
 
@@ -186,7 +220,9 @@ export class CourseSelectionController {
 		added: readonly CatalogCourse[]
 	): void {
 		const splits: Record<string, SplitSelection> = {};
-		for (const course of [...catalog.courses, ...added]) splits[course.code] = course.known;
+		for (const course of [...catalog.courses.map((item) => this.#narrowed(item)), ...added]) {
+			splits[course.code] = course.known;
+		}
 		this.#checked.clear();
 		this.#resolving.clear();
 		this.#failed.clear();
@@ -206,7 +242,58 @@ export class CourseSelectionController {
 			courseYear: courseYearOffered(years, course.offerYear)
 		}));
 		this.#splits = splits;
+		this.#initialChecked = [...this.#checked];
+		this.#initialSplits = splits;
 		this.#seeded = true;
+	}
+
+	/** A plan course with its split narrowed, once that is known. */
+	#narrowed(course: CatalogCourse): CatalogCourse {
+		const offer = this.#offers[course.code];
+		return offer === undefined ? course : { ...course, ...offer, unfiltered: false };
+	}
+
+	/** Narrows the splits the student is likely to look at: the courses to pass and the checked ones. */
+	#narrowShown(): void {
+		if (!this.#seeded) return;
+		for (const course of this.courses) {
+			if (course.status !== 'passed' || this.#checked.has(course.code)) void this.narrow(course);
+		}
+	}
+
+	/**
+	 * Narrows a plan course's split to the partitions with lessons, once. The split Esse3 names
+	 * is read again among what is left, unless the student chose one since.
+	 */
+	async narrow(course: CatalogCourse): Promise<void> {
+		const scope = this.#scope;
+		const key = this.#key;
+		const { code, known } = course;
+		if (
+			scope === undefined ||
+			!course.unfiltered ||
+			course.added !== undefined ||
+			this.#narrowing.has(code)
+		) {
+			return;
+		}
+		this.#narrowing.add(code);
+		try {
+			const offer = await fetchQuery(offeredSplitQuery(scope, course));
+			if (key !== this.#key) return;
+			if (this.#splits[code] === known) this.#splits = { ...this.#splits, [code]: offer.known };
+			if (this.#initialSplits[code] === known) {
+				this.#initialSplits = { ...this.#initialSplits, [code]: offer.known };
+			}
+			this.#offers = { ...this.#offers, [code]: offer };
+		} catch {
+			/* Nothing to narrow by: every partition stays offered, as when no timetable is published. */
+			if (key === this.#key) {
+				this.#offers = { ...this.#offers, [code]: { options: course.options, known } };
+			}
+		} finally {
+			if (key === this.#key) this.#narrowing.delete(code);
+		}
 	}
 
 	/**
@@ -246,7 +333,8 @@ export class CourseSelectionController {
 			splitYear: found.year,
 			options: [],
 			known: {},
-			selectedByDefault: false
+			selectedByDefault: false,
+			unfiltered: false
 		});
 		await this.#resolve(found.code, added, courseYear);
 	}
@@ -292,8 +380,13 @@ export class CourseSelectionController {
 	}
 
 	toggle(code: string, checked: boolean): void {
-		if (checked) this.#checked.add(code);
-		else this.#checked.delete(code);
+		if (checked) {
+			this.#checked.add(code);
+			const course = this.courses.find((item) => item.code === code);
+			if (course !== undefined) void this.narrow(course);
+		} else {
+			this.#checked.delete(code);
+		}
 	}
 
 	/** The split chosen for a course, as far as its edition still offers it. */
@@ -302,7 +395,9 @@ export class CourseSelectionController {
 	}
 
 	control(course: CatalogCourse): SplitControl {
-		if (this.#resolving.has(course.code)) return { kind: 'loading' };
+		if (this.#resolving.has(course.code) || this.#narrowing.has(course.code)) {
+			return { kind: 'loading' };
+		}
 		if (this.#failed.has(course.code)) return { kind: 'failed' };
 		if (!course.hasLessons) return { kind: 'none' };
 		if (!hasChoice(course.options)) return { kind: 'single' };

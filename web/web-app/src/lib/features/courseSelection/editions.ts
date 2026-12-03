@@ -12,13 +12,19 @@ export interface WirePartitionKey {
 	partialCode: string;
 }
 
-/** What is read of a row of `GET /logistica?adCod=&aaOffId=`. */
+/** What is read of a row of `GET /logistica`, asked by course or by programme. */
 export interface WireLogisticsRow {
 	/** `dataInizio`, `dd/MM/yyyy HH:mm:ss`. */
 	startDate: string | null;
 	endDate: string | null;
 	/** `chiaveADFisica`. */
-	physicalTeachingActivityKey: { courseOfStudyCode: string | null } | null;
+	physicalTeachingActivityKey: {
+		courseOfStudyCode: string | null;
+		/** `adCod`: tells the courses apart in a programme's rows. */
+		activityCode?: string | null;
+		/** `adId`. */
+		activityId?: number | null;
+	} | null;
 	/** The SDK types it as always there, but decodes a row without one. */
 	partitionKey: WirePartitionKey | null;
 }
@@ -107,6 +113,44 @@ export function partitionsFromRows(rows: readonly WireLogisticsRow[], year: numb
 		});
 	}
 	return [...partitions.values()];
+}
+
+/**
+ * A course's own rows come by `adId`, then by partition code; a programme's come in another
+ * order.
+ */
+function byCourseOrder(a: WireLogisticsRow, b: WireLogisticsRow): number {
+	const first = a.partitionKey?.domicilePartialCode ?? '';
+	const second = b.partitionKey?.domicilePartialCode ?? '';
+	return (
+		(a.physicalTeachingActivityKey?.activityId ?? 0) -
+			(b.physicalTeachingActivityKey?.activityId ?? 0) ||
+		(first < second ? -1 : first > second ? 1 : 0)
+	);
+}
+
+/**
+ * The partitions of every course a programme's logistics rows list, by `adCod`: each course's
+ * are what its own rows alone would give, in the same order.
+ */
+export function partitionsByCourse(
+	rows: readonly WireLogisticsRow[],
+	year: number
+): Record<string, Partition[]> {
+	const byCourse = new Map<string, WireLogisticsRow[]>();
+	for (const row of rows) {
+		const adCod = row.physicalTeachingActivityKey?.activityCode;
+		if (!adCod) continue;
+		const list = byCourse.get(adCod);
+		if (list) list.push(row);
+		else byCourse.set(adCod, [row]);
+	}
+	return Object.fromEntries(
+		[...byCourse].map(([adCod, list]) => [
+			adCod,
+			partitionsFromRows(list.sort(byCourseOrder), year)
+		])
+	);
 }
 
 const push = <T>(list: T[], value: T | null | undefined): void => {

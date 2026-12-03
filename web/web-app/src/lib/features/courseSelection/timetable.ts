@@ -97,17 +97,27 @@ export function applySplit(
 /**
  * The codes of the partitions that have lessons on EasyStaff, or undefined when the course has
  * none published for the edition (or none that names its partition): then every partition is
- * offered.
+ * offered. The subject codes are enough, which is all the timetable's list view gives: a
+ * partition has lessons when one of its `EC<uGovArId>` does, and a lesson found by
+ * `CodiceGenerale` alone tells nothing about the partitions.
  */
-export function partitionsWithLessons(
-	course: CourseEdition,
-	cells: Iterable<TimetableCell>
+export function partitionsWithLessonCodes(
+	partitions: readonly Pick<Partition, 'code' | 'areaIds'>[],
+	subjectCodes: Iterable<string>
 ): Set<string> | undefined {
-	const matched = courseCells(course, cells);
-	const codes = new Set(
-		matched.flatMap(({ partition }) => (partition === null ? [] : [partition.code]))
-	);
-	/* Lessons found by `CodiceGenerale` alone tell nothing about the partitions. */
+	const areaIds = new Set<number>();
+	for (const subjectCode of subjectCodes) {
+		const areaId = areaIdOf(subjectCode);
+		if (areaId !== null) areaIds.add(areaId);
+	}
+	const byArea = new Map<number, string>();
+	for (const partition of partitions) {
+		for (const areaId of partition.areaIds) {
+			if (!byArea.has(areaId)) byArea.set(areaId, partition.code);
+		}
+	}
+	const codes = new Set<string>();
+	for (const [areaId, code] of byArea) if (areaIds.has(areaId)) codes.add(code);
 	return codes.size === 0 ? undefined : codes;
 }
 
@@ -131,6 +141,19 @@ export interface WireScheduleCell {
 }
 
 const LESSON = 'Lezione';
+
+/** The subject codes with lessons in a timetable answer, each once: all a list view is read for. */
+export function lessonCodes(
+	cells: readonly Pick<WireScheduleCell, 'type' | 'subjectCode'>[]
+): string[] {
+	return [
+		...new Set(
+			cells.flatMap(({ type, subjectCode }) =>
+				type === LESSON && subjectCode ? [subjectCode] : []
+			)
+		)
+	];
+}
 
 /**
  * The lessons of a timetable answer: closures, cells without a `codice_insegnamento` (events such

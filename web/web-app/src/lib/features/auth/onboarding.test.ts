@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
 	ADD_ACCOUNT_STEPS,
 	FIRST_LAUNCH_STEPS,
@@ -91,6 +91,17 @@ describe('OnboardingController', () => {
 		expect(flow.step).toBe('courses');
 		flow.back();
 		expect(flow.step).toBe('career');
+	});
+
+	it("starts loading a career's courses as soon as it is picked, once", () => {
+		const flow = new OnboardingController('add_account');
+		const load = vi.spyOn(flow, 'loadCourses').mockResolvedValue();
+		flow.selectCareer(700001);
+		expect(flow.careerId).toBe(700001);
+		flow.selectCareer(700001);
+		expect(load).toHaveBeenCalledTimes(1);
+		flow.selectCareer(700002);
+		expect(load).toHaveBeenCalledTimes(2);
 	});
 
 	it('skips the e-learning courses when e-learning is not connected, both ways', () => {

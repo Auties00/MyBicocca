@@ -202,7 +202,7 @@
 			careers={flow.careers}
 			selected={flow.careerId}
 			label={m.courses_career_title()}
-			onselect={(careerId) => (flow.careerId = careerId)}
+			onselect={(careerId) => flow.selectCareer(careerId)}
 		/>
 	</div>
 {/snippet}

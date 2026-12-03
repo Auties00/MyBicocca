@@ -7,6 +7,7 @@ import {
 import { moodleAutologin } from './auth/moodleAutologin.ts';
 import { CookieJar } from './cookies.ts';
 import { NetworkError, RelayError } from './errors.ts';
+import { RateBudget } from './rateBudget.ts';
 import { routeOf } from './routes.ts';
 
 export interface TransportOptions {
@@ -55,11 +56,19 @@ const MAX_REDIRECTS = 10;
  */
 const FORBIDDEN = ['cookie', 'origin', 'user-agent', 'referer'] as const;
 
-/** At most this many requests in flight per host, to go easy on the university's servers. */
+const ESSE3_HOST = 's3w.si.unimib.it';
+
+/**
+ * At most this many requests in flight per host, to go easy on the university's servers. Each
+ * host has its own count, so a slow EasyStaff timetable never holds Esse3 back.
+ */
 const HOST_LIMITS: Readonly<Record<string, number>> = {
-	's3w.si.unimib.it': 4,
+	[ESSE3_HOST]: 5,
 	'gestioneorari.didattica.unimib.it': 2
 };
+
+/** The hosts that count requests, with what their answers say is left. */
+const HOST_BUDGETS: Readonly<Record<string, RateBudget>> = { [ESSE3_HOST]: new RateBudget() };
 
 /** Statuses after which a GET is sent once more: the server failed, perhaps only for a moment. */
 const RETRIED_STATUSES: ReadonlySet<number> = new Set([500, 502, 503, 504]);
@@ -98,17 +107,20 @@ export function createFetch(options: TransportOptions = {}): typeof fetch {
 		const callerSignals = [options.signal, init.signal].filter(
 			(item): item is AbortSignal => item instanceof AbortSignal
 		);
+		/* The timeout starts once the request may leave: a wait for the quota isn't the server's. */
 		const attempt = () =>
-			chain(
-				send,
-				url,
-				{ method, headers: new Headers(headers), body: init.body },
-				{
-					forbidden,
-					jar,
-					follow,
-					signal: AbortSignal.any([AbortSignal.timeout(timeoutMs), ...callerSignals])
-				}
+			admitted(url.hostname, AbortSignal.any(callerSignals), () =>
+				chain(
+					send,
+					url,
+					{ method, headers: new Headers(headers), body: init.body },
+					{
+						forbidden,
+						jar,
+						follow,
+						signal: AbortSignal.any([AbortSignal.timeout(timeoutMs), ...callerSignals])
+					}
+				)
 			);
 
 		const response = await attempt();
@@ -231,6 +243,7 @@ async function relayed(
 		network(() => send(relayPath(url), { ...init, headers, credentials: 'omit' }))
 	);
 	if (response.headers.has(RelayHeader.error)) throw await RelayError.from(response);
+	HOST_BUDGETS[url.hostname]?.note(response.headers);
 	jar.store(decodeSetCookies(response.headers.get(RelayHeader.setCookie)), url);
 
 	const status = Number(response.headers.get(RelayHeader.status) ?? response.status);
@@ -284,5 +297,46 @@ async function limited<T>(host: string, run: () => Promise<T>): Promise<T> {
 		const [next, ...rest] = waiting.get(host) ?? [];
 		waiting.set(host, rest);
 		next?.();
+	}
+}
+
+/** The requests let through and not answered yet, per host: each may still take one of the quota. */
+const unanswered = new Map<string, number>();
+const held = new Map<string, Array<() => void>>();
+
+/**
+ * Runs `run` once the host's quota has room for it, counting the requests already on their
+ * way. With the quota used up it waits for the count to start again, instead of collecting
+ * 429s; answers that cost nothing (Esse3 keeps some for a while) let the next ones through.
+ */
+async function admitted<T>(host: string, signal: AbortSignal, run: () => Promise<T>): Promise<T> {
+	const budget = HOST_BUDGETS[host];
+	if (budget === undefined) return run();
+	while (budget.remaining - (unanswered.get(host) ?? 0) <= 0) {
+		await new Promise<void>((resolve, reject) => {
+			const resume = () => {
+				clearTimeout(timer);
+				signal.removeEventListener('abort', abort);
+				resolve();
+			};
+			const abort = () => {
+				clearTimeout(timer);
+				reject(signal.reason);
+			};
+			/* Nothing is left: no answer will free a place, only the next window. */
+			const timer = budget.remaining <= 0 ? setTimeout(resume, budget.resetIn) : undefined;
+			if (signal.aborted) abort();
+			else signal.addEventListener('abort', abort, { once: true });
+			held.set(host, [...(held.get(host) ?? []), resume]);
+		});
+	}
+	unanswered.set(host, (unanswered.get(host) ?? 0) + 1);
+	try {
+		return await run();
+	} finally {
+		unanswered.set(host, (unanswered.get(host) ?? 1) - 1);
+		const resumed = held.get(host) ?? [];
+		held.delete(host);
+		for (const resume of resumed) resume();
 	}
 }

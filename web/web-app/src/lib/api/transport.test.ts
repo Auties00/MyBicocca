@@ -224,4 +224,30 @@ describe('createFetch', () => {
 			NetworkError
 		);
 	});
+	it('holds Esse3 back once its quota is used up, until the count starts again', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+		try {
+			let sent = 0;
+			const fetch: typeof globalThis.fetch = async () => {
+				const first = ++sent === 1;
+				return new Response('{}', {
+					headers: {
+						'x-relay-status': '200',
+						xratelimitremaining: first ? '0' : '59',
+						xratelimitreset: first ? '3' : '60'
+					}
+				});
+			};
+			const send = createFetch({ fetch });
+			await send('https://s3w.si.unimib.it/e3rest/api/a');
+			const held = send('https://s3w.si.unimib.it/e3rest/api/b');
+			await vi.advanceTimersByTimeAsync(2_900);
+			expect(sent).toBe(1);
+			await vi.advanceTimersByTimeAsync(500);
+			expect((await held).status).toBe(200);
+			expect(sent).toBe(2);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
 });

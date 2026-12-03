@@ -294,6 +294,13 @@ export class OnboardingController {
 		if (scope !== undefined) await this.spaces.load(scope, this.courses.selection);
 	}
 
+	/** Picks a career, whose courses start loading at once, as the preselected one's did. */
+	selectCareer(careerId: number): void {
+		if (careerId === this.careerId) return;
+		this.careerId = careerId;
+		void this.loadCourses();
+	}
+
 	confirmCareer(): void {
 		if (this.careerId === null) return;
 		if (this.step === 'career') this.next();
@@ -351,7 +358,7 @@ export class OnboardingController {
 		if (!result.session.careers.some((career) => career.id === this.careerId)) {
 			this.careerId = preselectedCareerId(result.session.careers);
 		}
-		/* The preselected career's courses load while the student confirms it. */
+		/* The preselected career's courses load while the student confirms it: Esse3 takes seconds. */
 		void this.loadCourses();
 		if (this.step === 'esse3') this.next();
 		return true;

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	ownPartitions,
 	ownUnitIds,
+	partitionsByCourse,
 	partitionsFromRows,
 	programmesOf,
 	rankedPeriod,
@@ -229,5 +230,55 @@ describe('semesters and programmes', () => {
 			])
 		).toEqual(['E3101Q', 'ESM01Q']);
 		expect(programmesOf(null, [{ programCode: 'ESM01Q' }])).toEqual(['ESM01Q']);
+	});
+});
+
+describe('partitionsByCourse', () => {
+	const of = (adCod: string | null, unitId: number, code: string, start?: string, adId = 1) =>
+		logistics(unitId, code, {
+			physicalTeachingActivityKey: {
+				courseOfStudyCode: 'E3101Q',
+				activityCode: adCod,
+				activityId: adId
+			},
+			...(start === undefined ? {} : { startDate: start })
+		});
+	const rows = [
+		of('E3101Q128', 1, 'T2'),
+		of('E3101Q113', 7, 'N0'),
+		of('E3101Q128', 1, 'T1GEA'),
+		of('E3101Q128', 1, 'T1'),
+		of('E3101Q128', 1, 'T1', '01/03/2027 00:00:00'),
+		of(null, 9, 'N0')
+	];
+
+	it("gives each course of a programme's rows what its own rows alone would", () => {
+		const byCourse = partitionsByCourse(rows, 2026);
+		expect(Object.keys(byCourse).sort()).toEqual(['E3101Q113', 'E3101Q128']);
+		for (const adCod of Object.keys(byCourse)) {
+			const own = rows.filter((row) => row.physicalTeachingActivityKey?.activityCode === adCod);
+			const alone = partitionsFromRows(own, 2026);
+			expect(byCourse[adCod]).toEqual(alone.sort((x, y) => x.code.localeCompare(y.code, 'en')));
+		}
+	});
+
+	it("orders a course's partitions as its own rows come: by `adId`, then by code", () => {
+		expect(partitionsByCourse(rows, 2026).E3101Q128.map(({ code }) => code)).toEqual([
+			'T1',
+			'T1GEA',
+			'T2'
+		]);
+		const shared = [of('A', 5, 'TUGLC', undefined, 9), of('A', 3, 'TUGLA', undefined, 4)];
+		shared.push(of('A', 5, 'TUGLA', undefined, 9));
+		expect(partitionsByCourse(shared, 2026).A.map(({ unitId, code }) => [unitId, code])).toEqual([
+			[3, 'TUGLA'],
+			[5, 'TUGLA'],
+			[5, 'TUGLC']
+		]);
+	});
+
+	it('lists a course whose rows name no partition, with none', () => {
+		const row = { ...of('E3101Q999', 1, 'N0'), partitionKey: null };
+		expect(partitionsByCourse([row], 2026)).toEqual({ E3101Q999: [] });
 	});
 });

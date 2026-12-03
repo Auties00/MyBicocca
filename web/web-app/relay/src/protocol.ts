@@ -112,7 +112,10 @@ export const FORWARDED_REQUEST_HEADERS: ReadonlySet<string> = new Set([
 	'x-service-name'
 ]);
 
-/** Response headers handed back as they are; `Set-Cookie` and `Location` travel enveloped. */
+/**
+ * Response headers handed back as they are; `Set-Cookie` and `Location` travel enveloped. The
+ * `xratelimit` ones are Esse3's count of the requests left before it answers 429.
+ */
 export const FORWARDED_RESPONSE_HEADERS: ReadonlySet<string> = new Set([
 	'accept-ranges',
 	'cache-control',
@@ -124,7 +127,10 @@ export const FORWARDED_RESPONSE_HEADERS: ReadonlySet<string> = new Set([
 	'last-modified',
 	'retry-after',
 	'warning',
-	'www-authenticate'
+	'www-authenticate',
+	'xratelimitlimit',
+	'xratelimitremaining',
+	'xratelimitreset'
 ]);
 
 /** Headers a page can't set, which reach the relay prefixed with {@link RelayHeader.tunneled}. */

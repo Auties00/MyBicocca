@@ -37,8 +37,9 @@
 
 	let { controller, onretry, level = 2 }: Props = $props();
 
-	/** The course whose split is being chosen. */
-	let picking = $state.raw<CatalogCourse>();
+	/** The course whose split is being chosen, by `adCod`: its options can narrow while it is open. */
+	let pickingCode = $state<string>();
+	const picking = $derived(controller.courses.find((course) => course.code === pickingCode));
 	let pickerOpen = $state(false);
 
 	/** The year a course of another programme is being added to. */
@@ -46,7 +47,8 @@
 	let addOpen = $state(false);
 
 	function pick(course: CatalogCourse) {
-		picking = course;
+		void controller.narrow(course);
+		pickingCode = course.code;
 		pickerOpen = true;
 	}
 

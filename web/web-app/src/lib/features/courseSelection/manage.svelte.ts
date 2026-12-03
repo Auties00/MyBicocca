@@ -13,15 +13,15 @@ export class ManageCoursesController {
 	readonly courses = new CourseSelectionController();
 	saving = $state(false);
 
-	/** The selection it opened on; undefined until the courses are in. */
-	#opened = $state.raw<readonly SavedCourse[]>();
+	/** Whether the courses it opened on are in: nothing has changed before that. */
+	#opened = $state(false);
 	/** The career whose courses are loaded. */
 	#career: string | undefined;
 	#run = 0;
 
 	/** Whether the selection differs from the one it opened on. */
 	readonly dirty: boolean = $derived(
-		this.#opened !== undefined && !sameSelection(this.#opened, this.courses.selection)
+		this.#opened && !sameSelection(this.courses.initial, this.courses.selection)
 	);
 
 	/** How many courses are checked; undefined until the courses are in. */
@@ -34,7 +34,7 @@ export class ManageCoursesController {
 		const scope = session.current;
 		if (!scope) return;
 		const run = ++this.#run;
-		this.#opened = undefined;
+		this.#opened = false;
 		const saved = await selectionStore(scope).load();
 		if (run !== this.#run) return;
 		this.courses.reset(saved);
@@ -78,7 +78,7 @@ export class ManageCoursesController {
 	}
 
 	#mark(): void {
-		if (this.#opened === undefined && this.courses.ready) this.#opened = this.courses.selection;
+		if (this.courses.ready) this.#opened = true;
 	}
 }
 

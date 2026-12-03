@@ -3,6 +3,7 @@
 	import Button from '#lib/ui/Button.svelte';
 	import Overlay from '#lib/ui/Overlay.svelte';
 	import RadioGroup from '#lib/ui/RadioGroup.svelte';
+	import Spinner from '#lib/ui/Spinner.svelte';
 	import type { CourseSelectionController, SplitPart } from '../controller.svelte.ts';
 	import { courseName } from '../labels.ts';
 	import type { CatalogCourse } from '../queries.ts';
@@ -19,6 +20,8 @@
 	const ALL = '*';
 
 	const parts = $derived(controller.parts(course));
+	/** Which partitions have lessons is still being read: the options aren't final yet. */
+	const loading = $derived(controller.control(course).kind === 'loading');
 
 	const titles: Record<SplitPart, () => string> = {
 		stream: m.courses_split_stream,
@@ -36,8 +39,14 @@
 
 <!-- A bottom sheet on phones, a small dialog elsewhere: the stream, then its groups. -->
 <Overlay bind:open {title} subtitle={courseName(course.name)} size="sm">
-	<div class="parts">
-		{#each parts as part (part.part)}
+	<div class="parts" aria-busy={loading}>
+		{#if loading}
+			<p class="loading" role="status">
+				<Spinner size={16} />
+				{m.courses_loading_details()}
+			</p>
+		{/if}
+		{#each loading ? [] : parts as part (part.part)}
 			<RadioGroup
 				label={titles[part.part]()}
 				hideLabel={parts.length === 1}
@@ -64,6 +73,14 @@
 	.parts {
 		display: grid;
 		gap: 20px;
+	}
+
+	.loading {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		color: var(--text-muted);
+		font: var(--type-meta);
 	}
 
 	.hint {

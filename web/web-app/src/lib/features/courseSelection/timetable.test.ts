@@ -4,7 +4,8 @@ import {
 	applySplit,
 	areaIdOf,
 	courseCells,
-	partitionsWithLessons,
+	lessonCodes,
+	partitionsWithLessonCodes,
 	timetableCells,
 	type TimetableCell,
 	type WireScheduleCell
@@ -152,12 +153,37 @@ describe('applySplit', () => {
 	});
 
 	it('finds the partitions that have lessons: the lab groups have none', () => {
-		expect(partitionsWithLessons(course, cells)).toEqual(new Set(['T1', 'T1GEA', 'T2', 'T2GEA']));
+		const codes = cells.map(({ subjectCode }) => subjectCode);
+		expect(partitionsWithLessonCodes(partitions, codes)).toEqual(
+			new Set(['T1', 'T1GEA', 'T2', 'T2GEA'])
+		);
+		/* The same partitions the lessons themselves name. */
+		expect(new Set(matched.flatMap(({ partition }) => partition?.code ?? []))).toEqual(
+			partitionsWithLessonCodes(partitions, codes)
+		);
+		expect(partitionsWithLessonCodes(partitions, ['EC509281-GR2', 'EC509285_1'])).toEqual(
+			new Set(['T1', 'T2GEA'])
+		);
 	});
 
 	it('cannot tell while nothing is published, or nothing names a partition', () => {
-		expect(partitionsWithLessons(course, [])).toBeUndefined();
-		expect(partitionsWithLessons(course, [cell('5', 'EC999999', 'E3101Q128')])).toBeUndefined();
+		expect(partitionsWithLessonCodes(partitions, [])).toBeUndefined();
+		expect(partitionsWithLessonCodes(partitions, ['EC999999', 'OPENDAY'])).toBeUndefined();
+	});
+});
+
+describe('lessonCodes', () => {
+	it('lists each subject with lessons once, closures and events left out', () => {
+		expect(
+			lessonCodes([
+				{ type: 'Lezione', subjectCode: 'EC509281' },
+				{ type: 'Lezione', subjectCode: 'EC509281' },
+				{ type: 'Lezione', subjectCode: 'EC509282-GR1' },
+				{ type: 'Chiusura', subjectCode: 'EC509283' },
+				{ type: 'Lezione', subjectCode: null },
+				{ type: 'Lezione', subjectCode: '' }
+			])
+		).toEqual(['EC509281', 'EC509282-GR1']);
 	});
 });
 
