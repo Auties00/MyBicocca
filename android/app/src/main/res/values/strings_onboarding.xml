@@ -31,6 +31,8 @@
     <string name="onboarding_elearning_title">Collega E-Learning</string>
     <string name="onboarding_elearning_body">Accedi tramite il tuo browser preferito su UniMiB: puoi usare sessioni già salvate, SPID o CIE senza condividere la password con l\'app.</string>
     <string name="onboarding_elearning_cta">Accedi con UniMiB</string>
+    <string name="onboarding_elearning_signed_in_as">Hai appena effettuato l\'accesso come</string>
+    <string name="onboarding_elearning_change_account">Cambia account</string>
     <string name="onboarding_elearning_browser_error">Impossibile aprire il browser. Controlla di avere un browser installato e riprova.</string>
     <string name="onboarding_elearning_error_invalid">Sessione E-Learning non valida o scaduta. Riprova ad accedere.</string>
     <!-- Error screens -->
@@ -40,6 +42,9 @@
     <string name="onboarding_error_esse3_unknown">Esse3 ha risposto in modo inatteso. Potrebbe essere in manutenzione: riprova tra qualche minuto.</string>
     <string name="onboarding_error_elearning_title">Accesso a E-Learning non riuscito</string>
     <string name="onboarding_error_elearning_unknown">E-Learning non ha confermato l\'accesso. Riprova; se continua a fallire, il servizio potrebbe non essere disponibile.</string>
+    <string name="onboarding_error_elearning_mismatch_title">Account E-Learning diverso</string>
+    <string name="onboarding_error_elearning_mismatch_body">Hai fatto l\'accesso a E-Learning come %2$s, ma il tuo account Esse3 è %1$s. Accedi a E-Learning con lo stesso account.</string>
+    <string name="onboarding_error_elearning_mismatch_retry">Accedi con un altro account</string>
     <string name="onboarding_error_browser_title">Nessun browser disponibile</string>
     <string name="onboarding_error_link_not_opened_body">Apri il link nell\'email di Affluences, poi torna qui e controlla di nuovo.</string>
     <string name="onboarding_error_mensa_credentials_title">Email o password errate</string>
@@ -47,26 +52,19 @@
     <string name="onboarding_error_commit_title">Impossibile completare la configurazione</string>
 
     <!-- Affluences (Biblioteca) -->
-    <string name="onboarding_affluences_eyebrow">Biblioteche &amp; Sale studio</string>
     <string name="onboarding_affluences_title">Biblioteche sempre sotto mano</string>
     <string name="onboarding_affluences_body">Scopri l\'affluenza in tempo reale delle biblioteche Bicocca e prenota il tuo posto studio in un tap.</string>
     <string name="onboarding_affluences_open_cta">Accedi con Affluences</string>
-    <string name="onboarding_affluences_send_cta">Invia link di verifica</string>
-    <string name="onboarding_affluences_verify_cta">Ho aperto il link</string>
     <string name="onboarding_affluences_no_bookings_title">Nessuna prenotazione ancora</string>
     <string name="onboarding_affluences_no_bookings_body">Non ci sono ancora prenotazioni per %1$s. Prenota il tuo primo posto dalla sezione Biblioteca di MyBicocca, poi collegalo lì.</string>
     <string name="onboarding_affluences_use_another_email">Usa un\'altra email</string>
-    <string name="onboarding_affluences_nothing_to_link">Affluences collega il tuo account tramite le prenotazioni, e %1$s non ne ha ancora. Quando prenoterai il tuo primo posto da Biblioteca, l\'app ti manderà il link per collegarlo.</string>
+    <string name="onboarding_affluences_nothing_to_link">Per creare un account devi prima fare una prenotazione.</string>
     <string name="onboarding_affluences_booked_elsewhere">Hai prenotato con un\'altra email?</string>
 
     <!-- Mensa (Fresh & Natural) -->
-    <string name="onboarding_mensa_eyebrow">Mense &amp; Takeaway</string>
     <string name="onboarding_mensa_title">La mensa senza fila</string>
     <string name="onboarding_mensa_body">Sfoglia il menù del giorno, filtra gli allergeni e prenota il tuo pasto d\'asporto prima di uscire da lezione.</string>
-    <string name="onboarding_mensa_email_label">Email Fresh &amp; Natural</string>
-    <string name="onboarding_mensa_password_label">Password Fresh &amp; Natural</string>
     <string name="onboarding_mensa_open_cta">Accedi con Fresh &amp; Natural</string>
-    <string name="onboarding_mensa_cta">Connetti Fresh &amp; Natural</string>
 
     <!-- Account protection (progressive step) -->
     <string name="onboarding_protection_lock_title">Bloccare MyBicocca?</string>
@@ -107,12 +105,9 @@
     <string name="onboarding_complete_feedback_note">Se trovi qualche bug o qualcosa che possiamo migliorare, segnalacelo: la qualità dell\'esperienza è la nostra priorità.</string>
     <string name="onboarding_complete_cta">Entra nell\'app</string>
 
-    <!-- Streamlined optional services step (Add Account) -->
-    <string name="onboarding_optional_title">Servizi aggiuntivi</string>
-    <string name="onboarding_optional_body">Collega subito Affluences e Fresh &amp; Natural oppure aggiungili in qualsiasi momento dalla scheda Servizi.</string>
-    <string name="onboarding_optional_finish_cta">Aggiungi account</string>
-
-    <!-- Service names -->
-    <string name="onboarding_service_affluences">Affluences</string>
-    <string name="onboarding_service_mensa">Fresh &amp; Natural</string>
+    <!-- Leaving add-account after a sign-in -->
+    <string name="account_switcher_discard_title">Annullare il nuovo account?</string>
+    <string name="account_switcher_discard_body">Hai già effettuato l\'accesso ad alcuni servizi. Se esci ora, l\'account e quegli accessi non verranno salvati.</string>
+    <string name="account_switcher_discard_confirm">Annulla account</string>
+    <string name="account_switcher_discard_keep">Continua</string>
 </resources>

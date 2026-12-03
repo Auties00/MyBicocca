@@ -1,26 +1,20 @@
 package it.attendance100.mybicocca.ui.screen.onboarding.component
 
 import androidx.compose.animation.AnimatedContent
-import it.attendance100.mybicocca.ui.screen.onboarding.AffluencesBookings
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Icon
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,15 +24,20 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LocalLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
@@ -63,15 +62,17 @@ import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
+import it.attendance100.mybicocca.ui.screen.onboarding.AffluencesBookings
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingError
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryPreviewDefaults
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.LibraryDetailPage
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.LoginPage as LibraryLoginPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.LibraryLoginFeedback
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.LibraryLoginPhase
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.LoginPage as LibraryLoginPage
 
 /**
  * Links the student's library bookings; the e-mail link sign-in happens in [AffluencesLoginModalSheet]. The first launch shows the tour mockup; adding an account shows just the service icon.
@@ -86,7 +87,7 @@ internal fun AffluencesStepPage(
     onSkip: () -> Unit,
     onUseAnotherEmail: () -> Unit,
     modifier: Modifier = Modifier,
-    email: String = "",
+    finishing: Boolean = false,
 ) {
     val nothingToLink = bookings == AffluencesBookings.None
     OnboardingUnifiedStepLayout(
@@ -103,7 +104,6 @@ internal fun AffluencesStepPage(
             AffluencesStepCopy()
             AnimatedVisibility(visible = nothingToLink, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                 AffluencesNothingToLinkNote(
-                    email = email,
                     onUseAnotherEmail = onUseAnotherEmail,
                     modifier = Modifier.padding(top = 16.dp),
                 )
@@ -116,7 +116,7 @@ internal fun AffluencesStepPage(
                     if (nothingToLink) R.string.onboarding_continue else R.string.onboarding_affluences_open_cta,
                 ),
                 primaryLeadingIcon = Icons.Outlined.LocalLibrary.takeUnless { nothingToLink },
-                primaryLoading = bookings == AffluencesBookings.Checking,
+                primaryLoading = bookings == AffluencesBookings.Checking || finishing,
                 primaryTestTag = if (nothingToLink) {
                     OnboardingTestTags.AFFLUENCES_STEP_CONTINUE
                 } else {
@@ -145,7 +145,6 @@ internal fun AffluencesStepCopy(
 /** Why there is nothing to link yet, and how the first booking will link the account later. */
 @Composable
 private fun AffluencesNothingToLinkNote(
-    email: String,
     onUseAnotherEmail: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -160,37 +159,40 @@ private fun AffluencesNothingToLinkNote(
             .widthIn(max = 420.dp)
             .testTag(OnboardingTestTags.AFFLUENCES_NOTHING_TO_LINK),
     ) {
-        Row(
+        Column(
             modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(
-                imageVector = Icons.Outlined.Info,
-                contentDescription = null,
-                tint = scheme.primary,
-                modifier = Modifier.size(20.dp),
-            )
-            Column {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Info,
+                    contentDescription = null,
+                    tint = scheme.primary,
+                    modifier = Modifier.padding(top = 8.dp).size(20.dp),
+                )
                 Text(
-                    text = stringResource(R.string.onboarding_affluences_nothing_to_link, email),
+                    text = stringResource(R.string.onboarding_affluences_nothing_to_link),
                     style = MaterialTheme.typography.bodyMedium,
                     color = scheme.onSurfaceVariant,
                 )
-                TextButton(
-                    onClick = {
-                        haptic.tap()
-                        onUseAnotherEmail()
-                    },
-                    contentPadding = PaddingValues(horizontal = 0.dp),
-                    modifier = Modifier
-                        .heightIn(min = 40.dp)
-                        .testTag(OnboardingTestTags.AFFLUENCES_STEP_OTHER_EMAIL),
-                ) {
-                    Text(
-                        text = stringResource(R.string.onboarding_affluences_booked_elsewhere),
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
+            }
+
+            TextButton(
+                onClick = {
+                    haptic.tap()
+                    onUseAnotherEmail()
+                },
+                contentPadding = PaddingValues(horizontal = 0.dp),
+                modifier = Modifier
+                    .padding(start = 32.dp)
+                    .heightIn(min = 40.dp)
+                    .testTag(OnboardingTestTags.AFFLUENCES_STEP_OTHER_EMAIL),
+            ) {
+                Text(
+                    text = stringResource(R.string.onboarding_affluences_booked_elsewhere),
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
         }
     }
@@ -206,14 +208,14 @@ internal fun AffluencesPreviewScene(
 
     LaunchedEffect(Unit) {
         while (true) {
-            delay(1800L)
+            delay(1800L.milliseconds)
             if (scrollState.maxValue > 0) {
                 scrollState.animateScrollTo(
                     value = scrollState.maxValue,
                     animationSpec = tween(durationMillis = 1400, easing = FastOutSlowInEasing),
                 )
             }
-            delay(1800L)
+            delay(1800L.milliseconds)
             scrollState.animateScrollTo(
                 value = 0,
                 animationSpec = tween(durationMillis = 1300, easing = FastOutSlowInEasing),
@@ -513,7 +515,6 @@ private fun AffluencesStepPageNothingToLinkPreview() {
             applySystemBarPadding = false,
             showTourMedia = true,
             bookings = AffluencesBookings.None,
-            email = "m.rossi@campus.unimib.it",
             onSignIn = {},
             onSkip = {},
             onUseAnotherEmail = {},

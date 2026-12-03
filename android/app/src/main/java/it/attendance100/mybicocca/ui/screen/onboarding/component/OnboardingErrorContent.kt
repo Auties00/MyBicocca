@@ -44,6 +44,7 @@ internal val OnboardingError.home: OnboardingErrorHome
         -> OnboardingErrorHome.Affluences
         is OnboardingError.MensaLoginFailed -> OnboardingErrorHome.Mensa
         is OnboardingError.ElearningFailed,
+        is OnboardingError.ElearningAccountMismatch,
         OnboardingError.ElearningBrowserUnavailable,
         is OnboardingError.CommitFailed,
         -> OnboardingErrorHome.None
@@ -89,6 +90,14 @@ internal fun OnboardingErrorContent(
             title = stringResource(R.string.onboarding_error_elearning_title),
             body = stringResource(error.reason.toServiceBody(R.string.onboarding_error_elearning_unknown)),
         )
+
+        is OnboardingError.ElearningAccountMismatch -> {
+            outcome = SheetOutcome.Error(
+                title = stringResource(R.string.onboarding_error_elearning_mismatch_title),
+                body = stringResource(R.string.onboarding_error_elearning_mismatch_body, error.esse3, error.elearning),
+            )
+            actionText = stringResource(R.string.onboarding_error_elearning_mismatch_retry)
+        }
 
         OnboardingError.ElearningBrowserUnavailable -> {
             outcome = SheetOutcome.Error(
@@ -274,6 +283,38 @@ private fun OnboardingErrorOfflinePreview() {
     BicoccaTheme(dark = false) {
         OnboardingErrorContent(
             error = OnboardingError.AffluencesVerifyFailed(IOException()),
+            insideForm = false,
+            onDismiss = {},
+            onRetry = {},
+        )
+    }
+}
+
+@Preview(name = "E-Learning other account · Light", showBackground = true)
+@Composable
+private fun OnboardingErrorElearningMismatchLightPreview() {
+    BicoccaTheme(dark = false) {
+        OnboardingErrorContent(
+            error = OnboardingError.ElearningAccountMismatch(
+                esse3 = "m.rossi@campus.unimib.it",
+                elearning = "l.bianchi@campus.unimib.it",
+            ),
+            insideForm = false,
+            onDismiss = {},
+            onRetry = {},
+        )
+    }
+}
+
+@Preview(name = "E-Learning other account · Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES, backgroundColor = PreviewBgDark)
+@Composable
+private fun OnboardingErrorElearningMismatchDarkPreview() {
+    BicoccaTheme(dark = true) {
+        OnboardingErrorContent(
+            error = OnboardingError.ElearningAccountMismatch(
+                esse3 = "m.rossi@campus.unimib.it",
+                elearning = "l.bianchi@campus.unimib.it",
+            ),
             insideForm = false,
             onDismiss = {},
             onRetry = {},

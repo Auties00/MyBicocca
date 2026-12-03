@@ -28,6 +28,10 @@
   <uses-feature android:name="android.hardware.location" android:required="false" />
 
   <queries>
+    <!-- Custom Tabs browsers, to find one that can open a private tab -->
+    <intent>
+      <action android:name="android.support.customtabs.action.CustomTabsService" />
+    </intent>
     <intent>
       <action android:name="android.speech.RecognitionService" />
     </intent>

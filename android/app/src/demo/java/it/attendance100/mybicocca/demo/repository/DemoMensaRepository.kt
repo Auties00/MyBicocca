@@ -27,6 +27,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
+import it.attendance100.mybicocca.domain.model.account.AccountId
+import it.attendance100.mybicocca.domain.model.account.ServiceSlot
 
 /** The invented canteen week of [DemoMensa], with a signed-in account and one booked order. */
 @Singleton
@@ -40,8 +42,20 @@ class DemoMensaRepository @Inject constructor() : MensaRepository {
 
     override suspend fun isLoggedIn(): Boolean = session.value != null
 
-    override suspend fun login(email: String, password: String): MensaSession =
-        DemoMensa.session.copy(email = email.trim()).also { session.value = it }
+    override suspend fun login(email: String, password: String, slot: ServiceSlot): MensaSession =
+        DemoMensa.session.copy(email = email.trim()).also { if (slot == ServiceSlot.Active) session.value = it else staged = it }
+
+    /** The demo has one student, so a staged sign-in simply becomes theirs. */
+    private var staged: MensaSession? = null
+
+    override suspend fun adoptStagedSignIn(accountId: AccountId) {
+        staged?.let { session.value = it }
+        staged = null
+    }
+
+    override suspend fun discardStagedSignIn() {
+        staged = null
+    }
 
     private var pendingResetEmail: String? = null
 
@@ -82,7 +96,7 @@ class DemoMensaRepository @Inject constructor() : MensaRepository {
     override suspend fun changeEmail(newEmail: String): MensaSession =
         (session.value ?: DemoMensa.session).copy(email = newEmail).also { session.value = it }
 
-    override suspend fun changePassword(oldPassword: String, newPassword: String) = Unit
+    override suspend fun changePassword(oldPassword: String, newPassword: String, slot: ServiceSlot) = Unit
 
     override suspend fun canDeleteAccount(): Boolean = true
 

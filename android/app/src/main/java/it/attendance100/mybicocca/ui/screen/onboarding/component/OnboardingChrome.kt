@@ -44,7 +44,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
@@ -64,11 +63,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -91,7 +92,6 @@ internal fun OnboardingTopBar(
     totalSteps: Int,
     currentSegmentFill: Float,
     onBack: () -> Unit,
-    onClose: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -106,13 +106,14 @@ internal fun OnboardingTopBar(
         modifier = modifier
             .fillMaxWidth()
             .height(52.dp)
-            .padding(horizontal = 12.dp)
+            .padding(start = 4.dp, end = 20.dp)
             .alpha(barAlpha),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        when {
-            visible && canGoBack -> {
+        // The slot stays when there is no back, so the bar does not jump as the first step is left.
+        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            if (visible && canGoBack) {
                 IconButton(
                     onClick = {
                         haptic.tap()
@@ -128,25 +129,6 @@ internal fun OnboardingTopBar(
                     )
                 }
             }
-
-            visible && onClose != null -> {
-                IconButton(
-                    onClick = {
-                        haptic.tap()
-                        onClose()
-                    },
-                    enabled = enabled,
-                    modifier = Modifier.testTag(OnboardingTestTags.CLOSE_BUTTON),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = stringResource(R.string.onboarding_close),
-                        tint = scheme.onSurface,
-                    )
-                }
-            }
-
-            else -> Spacer(Modifier.size(48.dp))
         }
 
         if (totalSteps > 0) {
@@ -154,31 +136,10 @@ internal fun OnboardingTopBar(
                 currentStep = currentStepNumber,
                 totalSteps = totalSteps,
                 currentSegmentFill = currentSegmentFill,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 4.dp),
+                modifier = Modifier.weight(1f),
             )
         } else {
             Spacer(Modifier.weight(1f))
-        }
-
-        if (visible && onClose != null && canGoBack) {
-            IconButton(
-                onClick = {
-                    haptic.tap()
-                    onClose()
-                },
-                enabled = enabled,
-                modifier = Modifier.testTag(OnboardingTestTags.CLOSE_BUTTON),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = stringResource(R.string.onboarding_close),
-                    tint = scheme.onSurface,
-                )
-            }
-        } else {
-            Spacer(Modifier.size(48.dp))
         }
     }
 }
@@ -324,28 +285,20 @@ internal fun OnboardingUnifiedStepLayout(
                         .fillMaxWidth(),
                 ) {
                     val heroSlotHeight = (maxHeight * heroHeightFraction).coerceIn(250.dp, 620.dp)
-
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        OnboardingHeroCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp)
-                                .widthIn(max = 440.dp)
-                                .height(heroSlotHeight),
-                            content = hero,
-                        )
-                        Spacer(Modifier.height(14.dp))
-                        // Centred in the space left over, so short copy doesn't leave an empty band
-                        // above the actions; long copy still scrolls.
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth(),
-                            contentAlignment = if (centerCopyVertically) Alignment.Center else Alignment.TopCenter,
-                        ) {
+                    HeroOverCopyLayout(
+                        heroMaxHeight = heroSlotHeight,
+                        centerCopyVertically = centerCopyVertically,
+                        hero = {
+                            OnboardingHeroCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp)
+                                    .widthIn(max = 440.dp)
+                                    .fillMaxHeight(),
+                                content = hero,
+                            )
+                        },
+                        copy = {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -355,9 +308,8 @@ internal fun OnboardingUnifiedStepLayout(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 content = copy,
                             )
-                        }
-                        Spacer(Modifier.height(4.dp))
-                    }
+                        },
+                    )
                 }
 
                 OnboardingBottomActionDock(
@@ -370,6 +322,49 @@ internal fun OnboardingUnifiedStepLayout(
         }
     }
 }
+
+/**
+ * The hero on top, the copy below it. The copy is measured first and the hero gives up height to
+ * it, down to [HERO_MIN_HEIGHT], so a sheet shorter than the screen never clips the title; copy
+ * longer than that scrolls. Copy shorter than the space left is centred in it, or sits at its top.
+ */
+@Composable
+private fun HeroOverCopyLayout(
+    heroMaxHeight: Dp,
+    centerCopyVertically: Boolean,
+    hero: @Composable () -> Unit,
+    copy: @Composable () -> Unit,
+) {
+    Layout(
+        contents = listOf(hero, copy),
+        modifier = Modifier.fillMaxSize(),
+    ) { (heroMeasurables, copyMeasurables), constraints ->
+        val gap = HERO_COPY_GAP.roundToPx()
+        val bottomGap = COPY_BOTTOM_GAP.roundToPx()
+        val heroMin = minOf(HERO_MIN_HEIGHT.roundToPx(), heroMaxHeight.roundToPx())
+        val copyRoom = (constraints.maxHeight - gap - bottomGap - heroMin).coerceAtLeast(0)
+        val copyPlaceables = copyMeasurables.map {
+            it.measure(constraints.copy(minWidth = 0, minHeight = 0, maxHeight = copyRoom))
+        }
+        val copyHeight = copyPlaceables.maxOfOrNull { it.height } ?: 0
+        val heroHeight = (constraints.maxHeight - gap - bottomGap - copyHeight)
+            .coerceIn(heroMin, heroMaxHeight.roundToPx().coerceAtLeast(heroMin))
+        val heroPlaceables = heroMeasurables.map {
+            it.measure(Constraints(maxWidth = constraints.maxWidth, minHeight = heroHeight, maxHeight = heroHeight))
+        }
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            heroPlaceables.forEach { it.placeRelative((constraints.maxWidth - it.width) / 2, 0) }
+            val freeTop = heroHeight + gap
+            val free = (constraints.maxHeight - bottomGap - freeTop - copyHeight).coerceAtLeast(0)
+            val copyY = freeTop + if (centerCopyVertically) free / 2 else 0
+            copyPlaceables.forEach { it.placeRelative((constraints.maxWidth - it.width) / 2, copyY) }
+        }
+    }
+}
+
+private val HERO_MIN_HEIGHT = 160.dp
+private val HERO_COPY_GAP = 14.dp
+private val COPY_BOTTOM_GAP = 4.dp
 
 @Composable
 internal fun OnboardingBottomActionDock(
@@ -645,7 +640,15 @@ private fun TopBarPreview() = ChromePreview {
         totalSteps = 8,
         currentSegmentFill = 0.5f,
         onBack = {},
-        onClose = {},
+    )
+    OnboardingTopBar(
+        visible = true,
+        canGoBack = false,
+        enabled = true,
+        currentStepNumber = 1,
+        totalSteps = 4,
+        currentSegmentFill = 1f,
+        onBack = {},
     )
 }
 

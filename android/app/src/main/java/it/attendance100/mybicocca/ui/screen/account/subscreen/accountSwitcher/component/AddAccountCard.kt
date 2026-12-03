@@ -22,7 +22,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import it.attendance100.mybicocca.ui.theme.BicoccaTheme
+import it.attendance100.mybicocca.ui.theme.PreviewBgLowest
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.R
 
@@ -34,11 +37,18 @@ private val CardShape = RoundedCornerShape(28.dp)
  * (`surfaceContainerLow`) with an `outlineVariant` stroke, so the tile is visually
  * identical to an inactive account tile — they form one "outlined slot" family below the
  * filled active card.
+ *
+ * Opening the sign-in morphs the tile into the sign-in's exit button: [morphModifier] carries the
+ * shared bounds, while [glyphModifier] and [labelModifier] let the plus disc shrink away and the
+ * label fade.
  */
 @Composable
 fun AddAccountCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    morphModifier: Modifier = Modifier,
+    glyphModifier: Modifier = Modifier,
+    labelModifier: Modifier = Modifier,
 ) {
     val haptic = rememberHapticManager()
     val scheme = MaterialTheme.colorScheme
@@ -47,7 +57,9 @@ fun AddAccountCard(
         shape = CardShape,
         color = scheme.surfaceContainerLow,
         border = BorderStroke(width = 1.dp, color = scheme.outlineVariant),
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .then(morphModifier)
+            .fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
@@ -55,7 +67,7 @@ fun AddAccountCard(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Box(
-                modifier = Modifier
+                modifier = glyphModifier
                     .size(48.dp)
                     .clip(CircleShape)
                     .background(scheme.primaryContainer),
@@ -72,7 +84,20 @@ fun AddAccountCard(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Medium,
                 color = scheme.onSurface,
+                modifier = labelModifier,
             )
         }
     }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun AddAccountCardPreview() {
+    BicoccaTheme(dark = false) { AddAccountCard(onClick = {}) }
+}
+
+@Preview(showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES, backgroundColor = PreviewBgLowest)
+@Composable
+private fun AddAccountCardDarkPreview() {
+    BicoccaTheme(dark = true) { AddAccountCard(onClick = {}) }
 }

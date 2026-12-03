@@ -19,7 +19,6 @@ enum class OnboardingStep {
     AccountProtection,
     Notifications,
     Complete,
-    OptionalServices,
 }
 
 /**
@@ -75,6 +74,8 @@ data class OnboardingUiState(
     /** Verified, still on the Esse3 sheet while the password manager offers to save. */
     val esse3AwaitingSave: Boolean = false,
     val elearningState: ServiceConnectionState = ServiceConnectionState.Idle,
+    /** The Moodle account the browser signed in as, shown so a wrong one can be changed. */
+    val elearningUsername: String? = null,
     val affluencesState: ServiceConnectionState = ServiceConnectionState.Idle,
     val affluencesPhase: LibraryLoginPhase = LibraryLoginPhase.EnterEmail,
     val affluencesFeedback: LibraryLoginFeedback? = null,
@@ -144,6 +145,11 @@ data class OnboardingUiState(
             1f
         }
 
+    /** Some service is already signed in, so leaving the flow would throw that away. */
+    val hasSignedIn: Boolean
+        get() = listOf(esse3State, elearningState, mensaState, affluencesState)
+            .any { it == ServiceConnectionState.Connected }
+
     val hasInFlightWork: Boolean
         get() = esse3State == ServiceConnectionState.Loading ||
             esse3AwaitingSave ||
@@ -172,13 +178,23 @@ data class OnboardingUiState(
         val ADD_ACCOUNT_STEPS = listOf(
             OnboardingStep.Esse3,
             OnboardingStep.Elearning,
-            OnboardingStep.OptionalServices,
+            OnboardingStep.Mensa,
+            OnboardingStep.Affluences,
         )
 
         fun normalizeEmail(raw: String): String {
             val trimmed = raw.trim().lowercase()
             if (trimmed.isEmpty()) return ""
             return if ('@' in trimmed) trimmed else "$trimmed@$CAMPUS_DOMAIN"
+        }
+
+        /**
+         * Whether two sign-ins are the same university account. Only the part before the @ is
+         * compared, since one account can appear under more than one university domain.
+         */
+        fun isSameAccount(a: String, b: String): Boolean {
+            val left = normalizeEmail(a).substringBefore('@')
+            return left.isNotEmpty() && left == normalizeEmail(b).substringBefore('@')
         }
 
         fun isValidEmail(raw: String): Boolean {

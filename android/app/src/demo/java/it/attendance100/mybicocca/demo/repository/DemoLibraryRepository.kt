@@ -38,6 +38,8 @@ import java.time.LocalTime
 import java.time.temporal.TemporalAdjusters
 import javax.inject.Inject
 import javax.inject.Singleton
+import it.attendance100.mybicocca.domain.model.account.AccountId
+import it.attendance100.mybicocca.domain.model.account.ServiceSlot
 
 /**
  * The two real Bicocca libraries (Centrale and Medicina) with null photos so the demo makes no
@@ -284,7 +286,7 @@ class DemoLibraryRepository @Inject constructor() : LibraryRepository {
 
     override suspend fun isLoggedIn(): Boolean = linkedEmail.value != null
 
-    override suspend fun requestEmailValidation(email: String): String {
+    override suspend fun requestEmailValidation(email: String, slot: ServiceSlot): String {
         val uuid = "demo-request"
         storedPendingValidation = LibraryPendingValidation(
             email = email,
@@ -294,8 +296,8 @@ class DemoLibraryRepository @Inject constructor() : LibraryRepository {
         return uuid
     }
 
-    override suspend fun confirmEmailValidation(email: String, requestUuid: String): Boolean {
-        linkedEmail.value = email
+    override suspend fun confirmEmailValidation(email: String, requestUuid: String, slot: ServiceSlot): Boolean {
+        if (slot == ServiceSlot.Active) linkedEmail.value = email else stagedEmail = email
         storedPendingValidation = null
         return true
     }
@@ -306,10 +308,22 @@ class DemoLibraryRepository @Inject constructor() : LibraryRepository {
         storedBookingDraft = null
     }
 
-    override suspend fun pendingValidation(): LibraryPendingValidation? = storedPendingValidation
+    override suspend fun pendingValidation(slot: ServiceSlot): LibraryPendingValidation? = storedPendingValidation
 
-    override suspend fun clearPendingValidation() {
+    override suspend fun clearPendingValidation(slot: ServiceSlot) {
         storedPendingValidation = null
+    }
+
+    /** The demo has one student, so a staged link simply becomes theirs. */
+    private var stagedEmail: String? = null
+
+    override suspend fun adoptStagedSignIn(accountId: AccountId) {
+        stagedEmail?.let { linkedEmail.value = it }
+        stagedEmail = null
+    }
+
+    override suspend fun discardStagedSignIn() {
+        stagedEmail = null
     }
 
     override suspend fun bookingDraft(): LibraryBookingDraft? = storedBookingDraft

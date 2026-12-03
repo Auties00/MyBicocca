@@ -42,7 +42,6 @@ class OnboardingAffluencesTest {
             OnboardingContent(
                 state = state,
                 applySystemBarPadding = true,
-                onClose = null,
                 callbacks = OnboardingCallbacks(
                     onPrepareAffluences = {},
                     onAffluencesEmailChange = { state = state.copy(affluencesEmailInput = it) },
@@ -91,7 +90,6 @@ class OnboardingAffluencesTest {
             OnboardingContent(
                 state = state,
                 applySystemBarPadding = true,
-                onClose = null,
                 callbacks = OnboardingCallbacks(
                     onUseAnotherAffluencesEmail = { state = state.copy(affluencesEditingEmail = true) },
                     onSkipAffluences = { skipped = true },

@@ -62,6 +62,9 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import javax.inject.Inject
 import javax.inject.Singleton
+import it.attendance100.mybicocca.domain.model.account.AccountId
+import it.attendance100.mybicocca.domain.model.account.ServiceSlot
+import kotlinx.coroutines.flow.first
 
 private const val RESERVATION_CONFIRMED_SUCCESS = "reservation_confirmed_send"
 private const val RESERVATION_PENDING_SUCCESS = "reservation_confirm_request_send"
@@ -97,8 +100,19 @@ class LibraryRepositoryImpl @Inject constructor(
     private var lastCheckinAtCache: Instant? = null
 
     init {
+        // Each account has its own link, so switching accounts swaps the e-mail and the bookings.
         appScope.launch {
-            linkedEmail.value = accountStore.email()
+            var previous: AccountId? = null
+            accountStore.activeAccountId.collect { active ->
+                linkedEmail.value = accountStore.email()
+                if (previous != null && active != previous) {
+                    reservationDao.clear()
+                    if (isLoggedIn()) runCatching { refreshReservations() }
+                }
+                previous = active
+            }
+        }
+        appScope.launch {
             syncAppVersion()
             if (accountStore.apiKey() != null) {
                 runDailyCheckInIfDue()
@@ -249,7 +263,7 @@ class LibraryRepositoryImpl @Inject constructor(
     override suspend fun isLoggedIn(): Boolean =
         accountStore.authToken() != null && accountStore.email() != null
 
-    override suspend fun requestEmailValidation(email: String): String {
+    override suspend fun requestEmailValidation(email: String, slot: ServiceSlot): String {
         val apiKey = ensureApiKey()
         val request = try {
             withAppVersionRetry {
@@ -266,6 +280,7 @@ class LibraryRepositoryImpl @Inject constructor(
                 requestUuid = uuid,
                 createdAt = Instant.now(AppClock.clock),
             ),
+            slot,
         )
         return uuid
     }
@@ -275,7 +290,7 @@ class LibraryRepositoryImpl @Inject constructor(
      * opens the e-mailed link maps to a pending `false`. Once a token arrives, the session is
      * stored and the reservation cache syncs.
      */
-    override suspend fun confirmEmailValidation(email: String, requestUuid: String): Boolean {
+    override suspend fun confirmEmailValidation(email: String, requestUuid: String, slot: ServiceSlot): Boolean {
         val apiKey = ensureApiKey()
         val token = try {
             withAppVersionRetry {
@@ -289,12 +304,24 @@ class LibraryRepositoryImpl @Inject constructor(
             }
         }
         if (token.isNullOrBlank()) return false
-        accountStore.setSession(email, token)
-        accountStore.clearPendingValidation()
-        linkedEmail.value = email
-        refreshReservations()
+        accountStore.setSession(email, token, slot)
+        accountStore.clearPendingValidation(slot)
+        if (slot == ServiceSlot.Active) {
+            linkedEmail.value = email
+            refreshReservations()
+        }
         return true
     }
+
+    override suspend fun adoptStagedSignIn(accountId: AccountId) {
+        accountStore.adoptStaged(accountId)
+        if (accountStore.activeAccountId.first() == accountId) {
+            linkedEmail.value = accountStore.email()
+            if (isLoggedIn()) runCatching { refreshReservations() }
+        }
+    }
+
+    override suspend fun discardStagedSignIn() = accountStore.clearStaged()
 
     override suspend fun logout() {
         accountStore.clearSession()
@@ -304,9 +331,10 @@ class LibraryRepositoryImpl @Inject constructor(
         reservationDao.clear()
     }
 
-    override suspend fun pendingValidation(): LibraryPendingValidation? = accountStore.pendingValidation()
+    override suspend fun pendingValidation(slot: ServiceSlot): LibraryPendingValidation? =
+        accountStore.pendingValidation(slot)
 
-    override suspend fun clearPendingValidation() = accountStore.clearPendingValidation()
+    override suspend fun clearPendingValidation(slot: ServiceSlot) = accountStore.clearPendingValidation(slot)
 
     override suspend fun bookingDraft(): LibraryBookingDraft? = accountStore.bookingDraft()
 

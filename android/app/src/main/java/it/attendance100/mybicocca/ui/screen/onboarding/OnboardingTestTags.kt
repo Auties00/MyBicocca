@@ -11,6 +11,9 @@ object OnboardingTestTags {
     const val ESSE3_PASSWORD = "onboarding:esse3:password"
     const val ESSE3_CONNECT = "onboarding:esse3:connect"
     const val ELEARNING_LOGIN = "onboarding:elearning:login"
+    const val ELEARNING_CONTINUE = "onboarding:elearning:continue"
+    const val ELEARNING_CHANGE_ACCOUNT = "onboarding:elearning:change-account"
+    const val ELEARNING_SIGNED_IN = "onboarding:elearning:signed-in"
     const val AFFLUENCES_OPEN_MODAL = "onboarding:affluences:openModal"
     const val AFFLUENCES_SEND = "onboarding:affluences:send"
     const val AFFLUENCES_SKIP = "onboarding:affluences:skip"
@@ -30,7 +33,5 @@ object OnboardingTestTags {
     const val PROTECTION_PRIVATE_ENABLE = "onboarding:protection:privateEnable"
     const val PROTECTION_PRIVATE_SKIP = "onboarding:protection:privateSkip"
     const val COMPLETE_ENTER = "onboarding:complete:enter"
-    const val OPTIONAL_FINISH = "onboarding:optional:finish"
     const val BACK_BUTTON = "onboarding:back"
-    const val CLOSE_BUTTON = "onboarding:close"
 }

@@ -42,6 +42,25 @@ import androidx.compose.material3.toShape
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 
 /**
  * Connects E-Learning through the university's web sign-in in a Custom Tab. The first launch shows the tour mockup; adding an account shows just the service icon.
@@ -54,7 +73,14 @@ internal fun ElearningStepPage(
     loading: Boolean,
     onSignIn: () -> Unit,
     modifier: Modifier = Modifier,
+    signedInAs: String? = null,
+    onContinue: () -> Unit = {},
+    onChangeAccount: () -> Unit = {},
 ) {
+    // Kept while the card animates out, so its text does not blank mid-exit.
+    var shownAccount by remember { mutableStateOf(signedInAs.orEmpty()) }
+    if (signedInAs != null) shownAccount = signedInAs
+    val signedIn = signedInAs != null
     OnboardingUnifiedStepLayout(
         applySystemBarPadding = applySystemBarPadding,
         modifier = modifier,
@@ -65,18 +91,72 @@ internal fun ElearningStepPage(
                 ServiceIconHero(icon = Icons.Outlined.PlayCircle, shape = MaterialShapes.Clover4Leaf.toShape())
             }
         },
-        copy = { ElearningStepCopy() },
+        copy = {
+            ElearningStepCopy()
+            AnimatedVisibility(
+                visible = signedIn,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                ElearningSignedInCard(account = shownAccount, modifier = Modifier.padding(top = 16.dp))
+            }
+        },
         bottomActions = {
             OnboardingSegmentedActionRow(
-                primaryText = stringResource(R.string.onboarding_elearning_cta),
-                primaryLeadingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
-                primaryEnabled = LocalIsOnline.current,
+                primaryText = stringResource(if (signedIn) R.string.onboarding_continue else R.string.onboarding_elearning_cta),
+                primaryLeadingIcon = if (signedIn) Icons.AutoMirrored.Rounded.ArrowForward else Icons.AutoMirrored.Rounded.OpenInNew,
+                primaryEnabled = signedIn || LocalIsOnline.current,
                 primaryLoading = loading,
-                primaryTestTag = OnboardingTestTags.ELEARNING_LOGIN,
-                onPrimaryClick = onSignIn,
+                primaryTestTag = if (signedIn) OnboardingTestTags.ELEARNING_CONTINUE else OnboardingTestTags.ELEARNING_LOGIN,
+                onPrimaryClick = if (signedIn) onContinue else onSignIn,
+                secondaryText = stringResource(R.string.onboarding_elearning_change_account).takeIf { signedIn },
+                onSecondaryClick = onChangeAccount.takeIf { signedIn },
+                secondaryTestTag = OnboardingTestTags.ELEARNING_CHANGE_ACCOUNT,
             )
         },
     )
+}
+
+/** Which Moodle account the browser signed in as, so a wrong saved session is caught here. */
+@Composable
+private fun ElearningSignedInCard(account: String, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = scheme.surfaceContainerHigh,
+        contentColor = scheme.onSurface,
+        modifier = modifier
+            .fillMaxWidth()
+            .widthIn(max = 420.dp)
+            .testTag(OnboardingTestTags.ELEARNING_SIGNED_IN),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.CheckCircle,
+                contentDescription = null,
+                tint = scheme.primary,
+                modifier = Modifier.size(22.dp),
+            )
+            Column {
+                Text(
+                    text = stringResource(R.string.onboarding_elearning_signed_in_as),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant,
+                )
+                Text(
+                    text = account,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -206,5 +286,20 @@ private fun ElearningStepPagePreview() {
 private fun ElearningStepPageAddAccountPreview() {
     OnboardingPreviewTheme {
         ElearningStepPage(applySystemBarPadding = false, showTourMedia = false, loading = false, onSignIn = {})
+    }
+}
+
+/** Signed in: the step names the account and offers to change it before moving on. */
+@OnboardingScreenPreviews
+@Composable
+private fun ElearningStepPageSignedInPreview() {
+    OnboardingPreviewTheme {
+        ElearningStepPage(
+            applySystemBarPadding = false,
+            showTourMedia = false,
+            loading = false,
+            onSignIn = {},
+            signedInAs = "m.rossi@campus.unimib.it",
+        )
     }
 }

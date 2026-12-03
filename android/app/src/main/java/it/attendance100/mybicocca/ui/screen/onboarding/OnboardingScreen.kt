@@ -36,7 +36,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
@@ -46,8 +45,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import it.attendance100.mybicocca.core.os.DeviceType
 import it.attendance100.mybicocca.core.os.LocalDeviceType
-import it.attendance100.mybicocca.core.os.launchCustomTab
+import it.attendance100.mybicocca.core.os.rememberBrowserSignIn
 import it.attendance100.mybicocca.core.os.rememberHapticManager
+import it.attendance100.mybicocca.data.auth.ElearningAuthenticator
 import it.attendance100.mybicocca.domain.model.account.Account
 import it.attendance100.mybicocca.domain.model.account.SignInFailure
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
@@ -66,7 +66,6 @@ import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingError
 import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingPreviewTheme
 import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingScreenPreviews
 import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingTopBar
-import it.attendance100.mybicocca.ui.screen.onboarding.component.OptionalServicesStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.PhoneZoomToAppOverlay
 import it.attendance100.mybicocca.ui.screen.onboarding.component.ThemeStep
 import it.attendance100.mybicocca.ui.screen.onboarding.component.WelcomeStepPage
@@ -94,7 +93,6 @@ fun OnboardingScreen(
     ),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
     val toolbarColor = MaterialTheme.colorScheme.surface.toArgb()
     // The committed account waits here until the hand-off animation lets the app in.
     var completion by remember { mutableStateOf<OnboardingEvent.Completed?>(null) }
@@ -103,13 +101,19 @@ fun OnboardingScreen(
         viewModel.configure(OnboardingMode.FirstLaunch)
     }
 
+    val elearningSignIn = rememberBrowserSignIn { viewModel.onElearningRedirect(it.toString()) }
+
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
                 is OnboardingEvent.OpenCustomTab -> {
-                    if (!context.launchCustomTab(event.url, toolbarColor)) {
-                        viewModel.onElearningBrowserUnavailable()
-                    }
+                    val opened = elearningSignIn.launch(
+                        url = event.url,
+                        redirectScheme = ElearningAuthenticator.CALLBACK_SCHEME,
+                        toolbarColor = toolbarColor,
+                        private = event.private,
+                    )
+                    if (!opened) viewModel.onElearningBrowserUnavailable()
                 }
                 is OnboardingEvent.Completed -> completion = event
             }
@@ -123,7 +127,6 @@ fun OnboardingScreen(
     OnboardingContent(
         state = state,
         applySystemBarPadding = true,
-        onClose = null,
         callbacks = viewModel.toCallbacks(),
         readyToEnter = completion != null,
         onEnterApp = { completion?.let { onFinished(it.account, it.requiresCareerPick) } },
@@ -135,15 +138,19 @@ fun OnboardingScreen(
     )
 }
 
+/**
+ * The add-account flow inside the account switcher. [header] sits above the step bar; the switcher
+ * puts its exit button there. Back on the first step is left to the switcher, which seeks its own
+ * transition with the gesture.
+ */
 @Composable
 fun AddAccountOnboardingSheet(
     onFinished: (account: Account, requiresCareerPick: Boolean) -> Unit,
-    onCancel: () -> Unit,
     modifier: Modifier = Modifier,
+    header: @Composable () -> Unit = {},
     viewModel: OnboardingViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
     val toolbarColor = MaterialTheme.colorScheme.surface.toArgb()
 
     LaunchedEffect(viewModel) {
@@ -154,33 +161,35 @@ fun AddAccountOnboardingSheet(
         onDispose { viewModel.reset(OnboardingMode.AddAccount) }
     }
 
+    val elearningSignIn = rememberBrowserSignIn { viewModel.onElearningRedirect(it.toString()) }
+
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
                 is OnboardingEvent.OpenCustomTab -> {
-                    if (!context.launchCustomTab(event.url, toolbarColor)) {
-                        viewModel.onElearningBrowserUnavailable()
-                    }
+                    val opened = elearningSignIn.launch(
+                        url = event.url,
+                        redirectScheme = ElearningAuthenticator.CALLBACK_SCHEME,
+                        toolbarColor = toolbarColor,
+                        private = event.private,
+                    )
+                    if (!opened) viewModel.onElearningBrowserUnavailable()
                 }
                 is OnboardingEvent.Completed -> onFinished(event.account, event.requiresCareerPick)
             }
         }
     }
 
-    BackHandler(enabled = !state.hasInFlightWork) {
-        if (state.canGoBack) {
-            viewModel.previousStep()
-        } else {
-            onCancel()
-        }
+    BackHandler(enabled = state.canGoBack && !state.hasInFlightWork) {
+        viewModel.previousStep()
     }
 
     OnboardingContent(
         state = state,
         applySystemBarPadding = true,
-        onClose = { if (!state.hasInFlightWork) onCancel() },
         callbacks = viewModel.toCallbacks(),
         modifier = modifier,
+        header = header,
     )
 }
 
@@ -194,6 +203,7 @@ internal class OnboardingCallbacks(
     val onDismissError: () -> Unit = {},
     val onRetryError: () -> Unit = {},
     val onLaunchElearning: () -> Unit = {},
+    val onChangeElearningAccount: () -> Unit = {},
     val onPrepareAffluences: () -> Unit = {},
     val onCheckAffluencesBookings: () -> Unit = {},
     val onAffluencesEmailChange: (String) -> Unit = {},
@@ -231,6 +241,7 @@ private fun OnboardingViewModel.toCallbacks(): OnboardingCallbacks = OnboardingC
     onDismissError = ::dismissError,
     onRetryError = ::retryError,
     onLaunchElearning = ::launchElearningBrowserLogin,
+    onChangeElearningAccount = ::changeElearningAccount,
     onPrepareAffluences = ::prepareAffluencesModal,
     onCheckAffluencesBookings = ::checkAffluencesBookings,
     onAffluencesEmailChange = ::setAffluencesEmail,
@@ -263,13 +274,13 @@ private fun OnboardingViewModel.toCallbacks(): OnboardingCallbacks = OnboardingC
 internal fun OnboardingContent(
     state: OnboardingUiState,
     applySystemBarPadding: Boolean,
-    onClose: (() -> Unit)?,
     callbacks: OnboardingCallbacks,
     modifier: Modifier = Modifier,
     readyToEnter: Boolean = false,
     onEnterApp: () -> Unit = {},
     onHandoffStarted: () -> Unit = {},
     onHandoffCancelled: () -> Unit = {},
+    header: @Composable () -> Unit = {},
 ) {
     val deviceType = LocalDeviceType.current
     val isOnline = LocalIsOnline.current
@@ -352,13 +363,6 @@ internal fun OnboardingContent(
         }
     }
 
-    // The link went out as the step opened, so the sheet comes up on its "open the e-mail" page.
-    LaunchedEffect(state.affluencesBookings) {
-        if (state.affluencesBookings == AffluencesBookings.LinkSent && step == OnboardingStep.Affluences) {
-            showAffluencesModal = true
-        }
-    }
-
     // Saves the account while the phone zooms into the wordmark, holds the wordmark a beat, then
     // lets the app in once the save is done; the wordmark then flies into the app bar.
     val startPhoneZoomToApp: () -> Unit = start@{
@@ -406,15 +410,15 @@ internal fun OnboardingContent(
                 .then(if (applySystemBarPadding) Modifier.statusBarsPadding() else Modifier)
                 .alpha(chromeAlpha),
         ) {
+            header()
             OnboardingTopBar(
-                visible = step != OnboardingStep.Welcome || onClose != null,
+                visible = step != OnboardingStep.Welcome,
                 canGoBack = state.canGoBack,
                 enabled = !state.hasInFlightWork && !zoomingToApp,
                 currentStepNumber = state.trackedStepNumber,
                 totalSteps = state.trackedStepTotal,
                 currentSegmentFill = state.currentSegmentFill,
                 onBack = callbacks.onBack,
-                onClose = onClose,
             )
 
             AnimatedContent(
@@ -448,13 +452,16 @@ internal fun OnboardingContent(
                         showTourMedia = showTourMedia,
                         loading = state.elearningState == ServiceConnectionState.Loading,
                         onSignIn = callbacks.onLaunchElearning,
+                        signedInAs = state.elearningUsername,
+                        onContinue = callbacks.onNext,
+                        onChangeAccount = callbacks.onChangeElearningAccount,
                     )
 
                     OnboardingStep.Affluences -> AffluencesStepPage(
                         applySystemBarPadding = applySystemBarPadding,
                         showTourMedia = showTourMedia,
                         bookings = state.affluencesBookings,
-                        email = state.affluencesCheckedEmail,
+                        finishing = state.committing,
                         onSignIn = {
                             callbacks.onPrepareAffluences()
                             showAffluencesModal = true
@@ -496,19 +503,6 @@ internal fun OnboardingContent(
                         onPreviewDayChanged = { completePreviewDayIndex = it },
                         onEnterApp = startPhoneZoomToApp,
                     )
-
-                    OnboardingStep.OptionalServices -> OptionalServicesStepPage(
-                        state = state,
-                        applySystemBarPadding = applySystemBarPadding,
-                        onPrepareAffluences = callbacks.onPrepareAffluences,
-                        onSendAffluences = callbacks.onSendAffluences,
-                        onVerifyAffluences = callbacks.onVerifyAffluences,
-                        onCheckAffluencesSilently = callbacks.onCheckAffluencesSilently,
-                        onMensaEmailChange = callbacks.onMensaEmailChange,
-                        onMensaPasswordChange = callbacks.onMensaPasswordChange,
-                        onConnectMensa = callbacks.onConnectMensa,
-                        onFinish = callbacks.onFinish,
-                    )
                 }
             }
         }
@@ -524,16 +518,25 @@ internal fun OnboardingContent(
         }
     }
 
+    // A sheet closing because the step moved on keeps showing what it showed, not the reset state.
+    val esse3Sheet = rememberHeldWhile(hold = showEsse3Modal && step != OnboardingStep.Esse3, value = state)
+    val affluencesSheet = rememberHeldWhile(
+        // Adding an account ends on this step, so the sheet also stays put while the account saves.
+        hold = showAffluencesModal && (step != OnboardingStep.Affluences || state.committing),
+        value = state,
+    )
+    val mensaSheet = rememberHeldWhile(hold = showMensaModal && step != OnboardingStep.Mensa, value = state)
+
     if (showEsse3Modal) {
         Esse3LoginModalSheet(
-            emailInput = state.emailInput,
-            emailError = state.emailError,
-            esse3Error = state.esse3Error,
-            credentialsRejected = state.esse3CredentialsRejected,
-            password = state.esse3Password,
-            connectionState = state.esse3State,
-            awaitingSave = state.esse3AwaitingSave,
-            error = state.error?.takeIf { it.home == OnboardingErrorHome.Esse3 },
+            emailInput = esse3Sheet.emailInput,
+            emailError = esse3Sheet.emailError,
+            esse3Error = esse3Sheet.esse3Error,
+            credentialsRejected = esse3Sheet.esse3CredentialsRejected,
+            password = esse3Sheet.esse3Password,
+            connectionState = esse3Sheet.esse3State,
+            awaitingSave = esse3Sheet.esse3AwaitingSave,
+            error = esse3Sheet.error?.takeIf { it.home == OnboardingErrorHome.Esse3 },
             controller = esse3SheetController,
             onEmailChange = callbacks.onEmailChange,
             onPasswordChange = callbacks.onEsse3PasswordChange,
@@ -550,12 +553,12 @@ internal fun OnboardingContent(
 
     if (showAffluencesModal) {
         AffluencesLoginModalSheet(
-            email = state.effectiveAffluencesEmail,
-            emailEditable = state.affluencesEditingEmail,
-            noBookingsEmail = state.affluencesNoBookingsEmail,
-            phase = state.affluencesPhase,
-            feedback = state.affluencesFeedback,
-            error = state.error?.takeIf { it.home == OnboardingErrorHome.Affluences },
+            email = affluencesSheet.effectiveAffluencesEmail,
+            emailEditable = affluencesSheet.affluencesEditingEmail,
+            noBookingsEmail = affluencesSheet.affluencesNoBookingsEmail,
+            phase = affluencesSheet.affluencesPhase,
+            feedback = affluencesSheet.affluencesFeedback,
+            error = affluencesSheet.error?.takeIf { it.home == OnboardingErrorHome.Affluences },
             controller = affluencesSheetController,
             onEmailChange = callbacks.onAffluencesEmailChange,
             onUseAnotherEmail = callbacks.onUseAnotherAffluencesEmail,
@@ -577,17 +580,17 @@ internal fun OnboardingContent(
 
     if (showMensaModal) {
         MensaLoginModalSheet(
-            initialEmail = state.effectiveMensaEmail,
-            password = state.mensaPassword,
-            connectionState = state.mensaState,
-            awaitingSave = state.mensaAwaitingSave,
-            error = state.error?.takeIf { it.home == OnboardingErrorHome.Mensa },
+            initialEmail = mensaSheet.effectiveMensaEmail,
+            password = mensaSheet.mensaPassword,
+            connectionState = mensaSheet.mensaState,
+            awaitingSave = mensaSheet.mensaAwaitingSave,
+            error = mensaSheet.error?.takeIf { it.home == OnboardingErrorHome.Mensa },
             controller = mensaSheetController,
             onLogin = callbacks.onLoginMensa,
             onSaveHandled = callbacks.onFinishMensaSignIn,
-            temporaryPassword = state.mensaTemporaryPassword,
-            passwordChanging = state.mensaPasswordChanging,
-            passwordChangeFailed = state.mensaPasswordChangeFailed,
+            temporaryPassword = mensaSheet.mensaTemporaryPassword,
+            passwordChanging = mensaSheet.mensaPasswordChanging,
+            passwordChangeFailed = mensaSheet.mensaPasswordChangeFailed,
             onChangePassword = callbacks.onChangeMensaPassword,
             onKeepTemporaryPassword = callbacks.onKeepTemporaryMensaPassword,
             onDismissError = callbacks.onDismissError,
@@ -607,6 +610,15 @@ internal fun OnboardingContent(
             onSkip = skipAffluencesFromError.takeIf { state.currentStep == OnboardingStep.Affluences },
         )
     }
+}
+
+/** [value] while [hold] is false; the last such value while it is true. */
+@Composable
+private fun <T> rememberHeldWhile(hold: Boolean, value: T): T {
+    val held = remember { arrayOfNulls<Any?>(1).also { it[0] = value } }
+    if (!hold) held[0] = value
+    @Suppress("UNCHECKED_CAST")
+    return held[0] as T
 }
 
 /** How long the wordmark holds after the zoom lands, before the app fades in. */
@@ -632,7 +644,6 @@ private fun StepPreview(state: OnboardingUiState, deviceType: DeviceType = Devic
         OnboardingContent(
             state = state,
             applySystemBarPadding = false,
-            onClose = null,
             callbacks = OnboardingCallbacks(),
         )
     }

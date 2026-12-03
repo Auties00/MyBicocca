@@ -23,7 +23,8 @@ import it.attendance100.mybicocca.domain.usecase.account.VerifyElearningSignInUs
 import it.attendance100.mybicocca.domain.usecase.account.VerifyEsse3SignInUseCase
 import it.attendance100.mybicocca.domain.usecase.library.ConfirmLibraryEmailValidationUseCase
 import it.attendance100.mybicocca.domain.usecase.library.GetLibraryPendingStateUseCase
-import it.attendance100.mybicocca.domain.usecase.library.ObserveLibraryLinkedEmailUseCase
+import it.attendance100.mybicocca.domain.repository.LibraryRepository
+import it.attendance100.mybicocca.domain.model.account.ServiceSlot
 import it.attendance100.mybicocca.domain.usecase.library.RequestLibraryEmailValidationUseCase
 import it.attendance100.mybicocca.domain.usecase.security.SetAppLockEnabledUseCase
 import it.attendance100.mybicocca.domain.usecase.security.SetLockTimeoutUseCase
@@ -51,6 +52,8 @@ sealed interface OnboardingError {
     /** An Esse3 failure the user can't fix by retyping; wrong credentials stay inline. */
     data class Esse3Failed(val reason: SignInFailure) : OnboardingError
     data class ElearningFailed(val reason: SignInFailure) : OnboardingError
+    /** Moodle signed in as [elearning], not the [esse3] account the rest of the sign-in uses. */
+    data class ElearningAccountMismatch(val esse3: String, val elearning: String) : OnboardingError
     data object ElearningBrowserUnavailable : OnboardingError
     data class AffluencesSendFailed(val cause: Throwable) : OnboardingError
     data class AffluencesVerifyFailed(val cause: Throwable) : OnboardingError
@@ -63,7 +66,8 @@ sealed interface OnboardingError {
 internal const val AFFLUENCES_CHECK_TIMEOUT_MS = 8_000L
 
 sealed interface OnboardingEvent {
-    data class OpenCustomTab(val url: String) : OnboardingEvent
+    /** [private] opens the tab without the browser's cookies, so Moodle cannot reuse a signed-in session. */
+    data class OpenCustomTab(val url: String, val private: Boolean = false) : OnboardingEvent
     data class Completed(val account: Account, val requiresCareerPick: Boolean) : OnboardingEvent
 }
 
@@ -77,7 +81,7 @@ class OnboardingViewModel @Inject constructor(
     private val requestLibraryEmailValidation: RequestLibraryEmailValidationUseCase,
     private val confirmLibraryEmailValidation: ConfirmLibraryEmailValidationUseCase,
     private val getLibraryPendingState: GetLibraryPendingStateUseCase,
-    private val observeLibraryLinkedEmail: ObserveLibraryLinkedEmailUseCase,
+    private val libraryRepository: LibraryRepository,
     private val mensaRepository: MensaRepository,
     private val setAppLockEnabled: SetAppLockEnabledUseCase,
     private val setLockTimeoutMinutes: SetLockTimeoutUseCase,
@@ -103,26 +107,13 @@ class OnboardingViewModel @Inject constructor(
     private var affluencesPendingEmail: String? = null
     private var affluencesSilentCheckJob: Job? = null
 
-    /**
-     * The Affluences account this install is already linked to, if any. Linking needs the e-mailed
-     * link only once per install, so a linked install skips it (adding an account, onboarding again).
-     */
-    private var affluencesLinkedEmail: String? = null
-
     init {
-        viewModelScope.launch {
-            observeLibraryLinkedEmail().collect { linked ->
-                affluencesLinkedEmail = linked
-                if (linked != null && _uiState.value.affluencesState == ServiceConnectionState.Idle) {
-                    _uiState.update { it.copy(affluencesState = ServiceConnectionState.Connected) }
-                }
-            }
-        }
         viewModelScope.launch {
             moodleAuthCallback.results.collect { login ->
                 val state = _uiState.value
                 if (state.currentStep == OnboardingStep.Elearning &&
-                    state.elearningState != ServiceConnectionState.Loading
+                    state.elearningState == ServiceConnectionState.AwaitingAction &&
+                    moodleAuthCallback.consume(login)
                 ) {
                     verifyElearningCallback(login)
                 }
@@ -138,6 +129,12 @@ class OnboardingViewModel @Inject constructor(
 
     fun reset(mode: OnboardingMode = _uiState.value.mode) {
         clearStagedState()
+        // Library and Fresh & Natural sign-ins wait in the staging slot until the account is saved,
+        // so a flow that was left drops whatever it had staged.
+        viewModelScope.launch {
+            runCatching { libraryRepository.discardStagedSignIn() }
+            runCatching { mensaRepository.discardStagedSignIn() }
+        }
         _uiState.value = freshState(mode)
     }
 
@@ -189,7 +186,17 @@ class OnboardingViewModel @Inject constructor(
     }
 
     fun nextStep() {
+        val from = _uiState.value.currentStep
         _uiState.update { state -> advanceStep(state) }
+        finishIfLastStep(from)
+    }
+
+    /** Leaving the last step saves the account: adding one has no closing page of its own. */
+    private fun finishIfLastStep(step: OnboardingStep) {
+        val state = _uiState.value
+        if (state.mode == OnboardingMode.AddAccount && state.currentStep == step && state.stepIndex == state.steps.lastIndex) {
+            finishOnboarding()
+        }
     }
 
     fun previousStep() {
@@ -249,6 +256,7 @@ class OnboardingViewModel @Inject constructor(
                             esse3Error = null,
                             esse3CredentialsRejected = false,
                             elearningState = if (identityChanged) ServiceConnectionState.Idle else current.elearningState,
+                            elearningUsername = if (identityChanged) null else current.elearningUsername,
                             affluencesState = if (identityChanged) ServiceConnectionState.Idle else current.affluencesState,
                             affluencesPhase = if (identityChanged) LibraryLoginPhase.EnterEmail else current.affluencesPhase,
                             affluencesFeedback = if (identityChanged) null else current.affluencesFeedback,
@@ -301,6 +309,7 @@ class OnboardingViewModel @Inject constructor(
         when (error) {
             is OnboardingError.Esse3Failed -> connectEsse3()
             is OnboardingError.ElearningFailed -> launchElearningBrowserLogin()
+            is OnboardingError.ElearningAccountMismatch -> changeElearningAccount()
             is OnboardingError.AffluencesSendFailed -> sendAffluencesVerification()
             is OnboardingError.AffluencesVerifyFailed,
             OnboardingError.AffluencesLinkNotOpened,
@@ -314,10 +323,28 @@ class OnboardingViewModel @Inject constructor(
 
     fun launchElearningBrowserLogin() {
         if (_uiState.value.elearningState == ServiceConnectionState.Loading) return
+        // The browser is still signed in as the accounts already in the app, so adding one starts clean.
+        openElearningSignIn(private = _uiState.value.mode == OnboardingMode.AddAccount)
+    }
+
+    /** Forgets the Moodle account just signed in and asks for another, in a tab that cannot reuse it. */
+    fun changeElearningAccount() {
+        if (_uiState.value.elearningState == ServiceConnectionState.Loading) return
+        verifiedElearning = null
+        _uiState.update { it.copy(elearningUsername = null) }
+        openElearningSignIn(private = true)
+    }
+
+    private fun openElearningSignIn(private: Boolean) {
         moodleAuthCallback.clearPending()
         val url = elearningAuthenticator.createBrowserLoginUrl()
         _uiState.update { it.copy(elearningState = ServiceConnectionState.AwaitingAction) }
-        _events.trySend(OnboardingEvent.OpenCustomTab(url))
+        _events.trySend(OnboardingEvent.OpenCustomTab(url, private))
+    }
+
+    /** The sign-in's redirect, when the browser returns it directly rather than as a deep link. */
+    fun onElearningRedirect(uri: String) {
+        moodleAuthCallback.deliverCallbackUri(uri)
     }
 
     fun onElearningBrowserUnavailable() {
@@ -330,16 +357,25 @@ class OnboardingViewModel @Inject constructor(
             _uiState.update { it.copy(elearningState = ServiceConnectionState.Loading) }
             when (val result = verifyElearningSignIn(login.wsToken, login.privateToken)) {
                 is ElearningVerificationResult.Success -> {
-                    verifiedElearning = result.session
-                    _uiState.update { current ->
-                        val connected = current.copy(elearningState = ServiceConnectionState.Connected)
-                        if (connected.currentStep == OnboardingStep.Elearning &&
-                            connected.stepIndex < connected.steps.lastIndex
-                        ) {
-                            advanceStep(connected)
-                        } else {
-                            connected
+                    val esse3 = verifiedEsse3?.username
+                    val elearning = result.session.learning.lmsUsername
+                    if (esse3 != null && !OnboardingUiState.isSameAccount(esse3, elearning)) {
+                        _uiState.update {
+                            it.copy(
+                                elearningState = ServiceConnectionState.Idle,
+                                elearningUsername = null,
+                                error = OnboardingError.ElearningAccountMismatch(esse3, elearning),
+                            )
                         }
+                        return@launch
+                    }
+                    verifiedElearning = result.session
+                    // The step stays put to show which account signed in; Continue moves on.
+                    _uiState.update {
+                        it.copy(
+                            elearningState = ServiceConnectionState.Connected,
+                            elearningUsername = result.session.learning.lmsUsername,
+                        )
                     }
                 }
 
@@ -377,8 +413,8 @@ class OnboardingViewModel @Inject constructor(
 
     fun prepareAffluencesModal() {
         _uiState.update { it.copy(affluencesNoBookingsEmail = null) }
-        if (affluencesLinkedEmail != null && _uiState.value.affluencesState != ServiceConnectionState.Loading) {
-            // Already linked on this install: the sheet opens on its success page, no e-mail needed.
+        if (_uiState.value.affluencesState == ServiceConnectionState.Connected) {
+            // Already linked in this flow: the sheet opens on its success page, no e-mail needed.
             _uiState.update { current ->
                 current.copy(
                     affluencesState = ServiceConnectionState.Connected,
@@ -394,13 +430,10 @@ class OnboardingViewModel @Inject constructor(
         }
         val email = _uiState.value.effectiveAffluencesEmail
         if (email.isBlank()) return
-        if (_uiState.value.affluencesState == ServiceConnectionState.Loading ||
-            _uiState.value.affluencesState == ServiceConnectionState.Connected
-        ) {
-            return
-        }
+        if (_uiState.value.affluencesState == ServiceConnectionState.Loading) return
         viewModelScope.launch {
-            val pending = runCatching { getLibraryPendingState.pendingValidation() }.getOrNull() ?: return@launch
+            val pending = runCatching { getLibraryPendingState.pendingValidation(ServiceSlot.Staged) }.getOrNull()
+                ?: return@launch
             if (pending.email.equals(email, ignoreCase = true) &&
                 _uiState.value.affluencesState == ServiceConnectionState.Idle
             ) {
@@ -426,7 +459,7 @@ class OnboardingViewModel @Inject constructor(
         val state = _uiState.value
         if (state.currentStep != OnboardingStep.Affluences) return
         if (state.affluencesBookings != AffluencesBookings.Unchecked) return
-        if (affluencesLinkedEmail != null || state.affluencesState != ServiceConnectionState.Idle) return
+        if (state.affluencesState != ServiceConnectionState.Idle) return
         val email = state.effectiveAffluencesEmail.trim()
         if (email.isBlank()) return
         _uiState.update { it.copy(affluencesBookings = AffluencesBookings.Checking, affluencesCheckedEmail = email) }
@@ -435,9 +468,9 @@ class OnboardingViewModel @Inject constructor(
                 // Both step buttons wait on the answer, so a slow network falls back to the usual sign-in.
                 withTimeout(AFFLUENCES_CHECK_TIMEOUT_MS) {
                     // A link already sent to this address is still good, so it is not sent again.
-                    val pending = runCatching { getLibraryPendingState.pendingValidation() }.getOrNull()
+                    val pending = runCatching { getLibraryPendingState.pendingValidation(ServiceSlot.Staged) }.getOrNull()
                         ?.takeIf { it.email.equals(email, ignoreCase = true) }
-                    val uuid = pending?.requestUuid ?: requestLibraryEmailValidation(email)
+                    val uuid = pending?.requestUuid ?: requestLibraryEmailValidation(email, ServiceSlot.Staged)
                     affluencesRequestUuid = uuid
                     affluencesPendingEmail = pending?.email ?: email
                     AffluencesBookings.LinkSent
@@ -485,7 +518,7 @@ class OnboardingViewModel @Inject constructor(
             affluencesSilentCheckJob = null
             if (_uiState.value.affluencesFeedback == LibraryLoginFeedback.LoggedIn) return@launch
             try {
-                val uuid = requestLibraryEmailValidation(email)
+                val uuid = requestLibraryEmailValidation(email, ServiceSlot.Staged)
                 affluencesRequestUuid = uuid
                 affluencesPendingEmail = email
                 _uiState.update {
@@ -547,7 +580,7 @@ class OnboardingViewModel @Inject constructor(
             affluencesSilentCheckJob = null
             if (_uiState.value.affluencesFeedback == LibraryLoginFeedback.LoggedIn) return@launch
             try {
-                val validated = confirmLibraryEmailValidation(email, uuid)
+                val validated = confirmLibraryEmailValidation(email, uuid, ServiceSlot.Staged)
                 if (validated) {
                     onAffluencesValidated()
                 } else {
@@ -579,11 +612,7 @@ class OnboardingViewModel @Inject constructor(
 
     fun checkAffluencesSilently() {
         val state = _uiState.value
-        if (state.currentStep != OnboardingStep.Affluences &&
-            state.currentStep != OnboardingStep.OptionalServices
-        ) {
-            return
-        }
+        if (state.currentStep != OnboardingStep.Affluences) return
         if (state.affluencesPhase != LibraryLoginPhase.AwaitingClick) return
         if (state.affluencesFeedback != null) return
         if (affluencesSilentCheckJob?.isActive == true) return
@@ -593,7 +622,7 @@ class OnboardingViewModel @Inject constructor(
 
         affluencesSilentCheckJob = viewModelScope.launch {
             try {
-                val validated = confirmLibraryEmailValidation(email, uuid)
+                val validated = confirmLibraryEmailValidation(email, uuid, ServiceSlot.Staged)
                 if (validated) {
                     onAffluencesValidated()
                 }
@@ -632,6 +661,7 @@ class OnboardingViewModel @Inject constructor(
                 cleared
             }
         }
+        if (feedback == LibraryLoginFeedback.LoggedIn) finishIfLastStep(OnboardingStep.Affluences)
     }
 
     fun skipAffluences() {
@@ -646,6 +676,7 @@ class OnboardingViewModel @Inject constructor(
             )
             if (skipped.currentStep == OnboardingStep.Affluences) advanceStep(skipped) else skipped
         }
+        finishIfLastStep(OnboardingStep.Affluences)
     }
 
     /**
@@ -674,7 +705,7 @@ class OnboardingViewModel @Inject constructor(
                 )
             }
             try {
-                mensaRepository.login(email.asMensaLoginEmail(), password)
+                mensaRepository.login(email.asMensaLoginEmail(), password, ServiceSlot.Staged)
                 val temporary = mensaRepository.consumePendingPasswordReset(email.asMensaLoginEmail())
                 _uiState.update { current ->
                     if (current.currentStep == OnboardingStep.Mensa && temporary) {
@@ -720,7 +751,7 @@ class OnboardingViewModel @Inject constructor(
         _uiState.update { it.copy(mensaPasswordChanging = true, mensaPasswordChangeFailed = false) }
         viewModelScope.launch {
             try {
-                mensaRepository.changePassword(temporary, newPassword)
+                mensaRepository.changePassword(temporary, newPassword, ServiceSlot.Staged)
                 _uiState.update {
                     it.copy(
                         mensaPassword = newPassword,
@@ -752,6 +783,7 @@ class OnboardingViewModel @Inject constructor(
             val updated = current.copy(mensaAwaitingSave = false, mensaPassword = "")
             if (updated.currentStep == OnboardingStep.Mensa) advanceStep(updated) else updated
         }
+        finishIfLastStep(OnboardingStep.Mensa)
     }
 
     fun skipMensa() {
@@ -759,6 +791,7 @@ class OnboardingViewModel @Inject constructor(
             val skipped = current.copy(mensaState = ServiceConnectionState.Skipped)
             if (skipped.currentStep == OnboardingStep.Mensa) advanceStep(skipped) else skipped
         }
+        finishIfLastStep(OnboardingStep.Mensa)
     }
 
     fun enableProtection() {
@@ -833,6 +866,9 @@ class OnboardingViewModel @Inject constructor(
                 }
                 when (val result = completeSignIn(esse3, elearning)) {
                     is SignInResult.Success -> {
+                        // The Library and Fresh & Natural sign-ins made during setup become the account's own.
+                        runCatching { libraryRepository.adoptStagedSignIn(result.account.id) }
+                        runCatching { mensaRepository.adoptStagedSignIn(result.account.id) }
                         clearStagedState()
                         _uiState.update { it.copy(committing = false, completed = true) }
                         _events.send(OnboardingEvent.Completed(result.account, result.requiresCareerPick))

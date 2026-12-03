@@ -12,6 +12,8 @@ import it.attendance100.mybicocca.domain.model.mensa.MensaSession
 import it.attendance100.mybicocca.domain.model.mensa.MensaTakeawayService
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
+import it.attendance100.mybicocca.domain.model.account.AccountId
+import it.attendance100.mybicocca.domain.model.account.ServiceSlot
 
 /** Raised when a mensa operation requires a signed-in RistoCloud session. */
 class MensaNotLoggedInException : IllegalStateException("Not logged in to Fresh & Natural")
@@ -40,7 +42,13 @@ interface MensaRepository {
     suspend fun isLoggedIn(): Boolean
 
     /** Signs in via email & password, fetches profile & wallet balance, and persists the session. */
-    suspend fun login(email: String, password: String): MensaSession
+    suspend fun login(email: String, password: String, slot: ServiceSlot = ServiceSlot.Active): MensaSession
+
+    /** Keeps the sign-in staged during setup as [accountId]'s own, replacing any it had. */
+    suspend fun adoptStagedSignIn(accountId: AccountId)
+
+    /** Forgets a sign-in staged during a setup that was abandoned. */
+    suspend fun discardStagedSignIn()
 
     /** Requests a password-reset link for the Fresh & Natural account associated with [email]. */
     suspend fun requestPasswordReset(email: String): MensaPasswordResetResult
@@ -64,7 +72,7 @@ interface MensaRepository {
     suspend fun changeEmail(newEmail: String): MensaSession
 
     /** Changes the account password; [newPassword] is also sent as its own confirmation. */
-    suspend fun changePassword(oldPassword: String, newPassword: String)
+    suspend fun changePassword(oldPassword: String, newPassword: String, slot: ServiceSlot = ServiceSlot.Active)
 
     /** Whether the signed-in account can be deleted right now (the operator runs checks first). */
     suspend fun canDeleteAccount(): Boolean

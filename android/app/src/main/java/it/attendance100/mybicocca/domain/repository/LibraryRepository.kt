@@ -15,6 +15,8 @@ import it.attendance100.mybicocca.domain.model.library.LibraryZone
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 import java.time.LocalTime
+import it.attendance100.mybicocca.domain.model.account.AccountId
+import it.attendance100.mybicocca.domain.model.account.ServiceSlot
 
 /**
  * Raised when a reservations call needs a logged-in Affluences session and there is none, or the
@@ -122,22 +124,32 @@ interface LibraryRepository {
      * Registers the device if needed and asks the server to e-mail a validation link. Returns
      * the request id used to poll for completion.
      */
-    suspend fun requestEmailValidation(email: String): String
+    suspend fun requestEmailValidation(email: String, slot: ServiceSlot = ServiceSlot.Active): String
 
     /**
      * Polls the validation request. Returns `true` once the user has opened the e-mailed link —
      * storing the session and syncing reservations — and `false` while still pending.
      */
-    suspend fun confirmEmailValidation(email: String, requestUuid: String): Boolean
+    suspend fun confirmEmailValidation(
+        email: String,
+        requestUuid: String,
+        slot: ServiceSlot = ServiceSlot.Active,
+    ): Boolean
+
+    /** Keeps the sign-in staged during setup as [accountId]'s own, replacing any it had. */
+    suspend fun adoptStagedSignIn(accountId: AccountId)
+
+    /** Forgets a sign-in staged during a setup that was abandoned. */
+    suspend fun discardStagedSignIn()
 
     /** Clears the stored session, pending validation, booking draft, and cached reservation list. */
     suspend fun logout()
 
     /** Returns the persisted pending e-mail validation request, if any. */
-    suspend fun pendingValidation(): LibraryPendingValidation?
+    suspend fun pendingValidation(slot: ServiceSlot = ServiceSlot.Active): LibraryPendingValidation?
 
     /** Clears the persisted pending e-mail validation request. */
-    suspend fun clearPendingValidation()
+    suspend fun clearPendingValidation(slot: ServiceSlot = ServiceSlot.Active)
 
     /** Returns the persisted booking wizard draft, if any. */
     suspend fun bookingDraft(): LibraryBookingDraft?

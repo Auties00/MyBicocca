@@ -3,9 +3,13 @@ package it.attendance100.mybicocca.data.local.credentials
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import dagger.Lazy
+import it.attendance100.mybicocca.data.local.settings.ActiveAccountStore
+import it.attendance100.mybicocca.domain.model.account.AccountId
+import it.attendance100.mybicocca.domain.model.account.ServiceSlot
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingDraft
 import it.attendance100.mybicocca.domain.model.library.LibraryPendingValidation
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -20,14 +24,41 @@ import javax.inject.Singleton
 
 /**
  * Stores the Affluences "my reservations" account state: the per-install device id and api key
- * minted via check-in and, once the user validates an e-mail address, the session token and
- * that e-mail. The token grants access to the user's bookings, so everything lives in the
- * encrypted preferences shared with the credential store.
+ * minted via check-in and, for each account, the session token and e-mail it validated, its
+ * pending validation and booking draft. The token grants access to the user's bookings, so
+ * everything lives in the encrypted preferences shared with the credential store.
  */
 @Singleton
 class LibraryAccountStore @Inject constructor(
     @Named(CredentialsStore.EncryptedPrefsName) private val prefs: Lazy<SharedPreferences>,
+    activeAccountStore: ActiveAccountStore,
 ) {
+    private val keys = PerAccountKeys(
+        service = "affluences",
+        names = listOf(NAME_AUTH_TOKEN, NAME_EMAIL, NAME_PENDING_VALIDATION, NAME_BOOKING_DRAFT),
+        prefs = prefs,
+        activeAccountStore = activeAccountStore,
+    )
+
+    val activeAccountId: Flow<AccountId?> get() = keys.activeAccountId
+
+    suspend fun adoptStaged(accountId: AccountId) = keys.adoptStaged(accountId)
+
+    suspend fun clearStaged() = keys.clearStaged()
+
+    suspend fun clearAccount(accountId: AccountId) = keys.clearAccount(accountId)
+
+    private suspend fun read(slot: ServiceSlot, name: String): String? {
+        val key = keys.key(slot, name) ?: return null
+        return withContext(Dispatchers.IO) { prefs.get().getString(key, null) }
+    }
+
+    private suspend fun write(slot: ServiceSlot, name: String, value: String?) {
+        val key = keys.key(slot, name) ?: return
+        withContext(Dispatchers.IO) {
+            prefs.get().edit { if (value != null) putString(key, value) else remove(key) }
+        }
+    }
 
     /** Opaque device id sent on check-in; generated once per install and reused. */
     suspend fun deviceId(): String = withContext(Dispatchers.IO) {
@@ -69,27 +100,23 @@ class LibraryAccountStore @Inject constructor(
         prefs.get().edit { putLong(KEY_LAST_CHECKIN_AT, value.toEpochMilli()) }
     }
 
-    suspend fun authToken(): String? = withContext(Dispatchers.IO) { prefs.get().getString(KEY_AUTH_TOKEN, null) }
+    suspend fun authToken(slot: ServiceSlot = ServiceSlot.Active): String? = read(slot, NAME_AUTH_TOKEN)
 
-    suspend fun email(): String? = withContext(Dispatchers.IO) { prefs.get().getString(KEY_EMAIL, null) }
+    suspend fun email(slot: ServiceSlot = ServiceSlot.Active): String? = read(slot, NAME_EMAIL)
 
-    suspend fun setSession(email: String, authToken: String): Unit = withContext(Dispatchers.IO) {
-        prefs.get().edit {
-            putString(KEY_EMAIL, email)
-            putString(KEY_AUTH_TOKEN, authToken)
-        }
+    suspend fun setSession(email: String, authToken: String, slot: ServiceSlot = ServiceSlot.Active) {
+        write(slot, NAME_EMAIL, email)
+        write(slot, NAME_AUTH_TOKEN, authToken)
     }
 
-    suspend fun clearSession(): Unit = withContext(Dispatchers.IO) {
-        prefs.get().edit {
-            remove(KEY_EMAIL)
-            remove(KEY_AUTH_TOKEN)
-        }
+    suspend fun clearSession(slot: ServiceSlot = ServiceSlot.Active) {
+        write(slot, NAME_EMAIL, null)
+        write(slot, NAME_AUTH_TOKEN, null)
     }
 
-    suspend fun pendingValidation(): LibraryPendingValidation? = withContext(Dispatchers.IO) {
-        val raw = prefs.get().getString(KEY_PENDING_VALIDATION, null) ?: return@withContext null
-        runCatching {
+    suspend fun pendingValidation(slot: ServiceSlot = ServiceSlot.Active): LibraryPendingValidation? {
+        val raw = read(slot, NAME_PENDING_VALIDATION) ?: return null
+        return runCatching {
             val stored = json.decodeFromString<StoredPendingValidation>(raw)
             LibraryPendingValidation(
                 email = stored.email,
@@ -99,7 +126,7 @@ class LibraryAccountStore @Inject constructor(
         }.getOrNull()
     }
 
-    suspend fun setPendingValidation(value: LibraryPendingValidation): Unit = withContext(Dispatchers.IO) {
+    suspend fun setPendingValidation(value: LibraryPendingValidation, slot: ServiceSlot = ServiceSlot.Active) {
         val encoded = json.encodeToString(
             StoredPendingValidation(
                 email = value.email,
@@ -107,16 +134,15 @@ class LibraryAccountStore @Inject constructor(
                 createdAt = value.createdAt.toString(),
             ),
         )
-        prefs.get().edit { putString(KEY_PENDING_VALIDATION, encoded) }
+        write(slot, NAME_PENDING_VALIDATION, encoded)
     }
 
-    suspend fun clearPendingValidation(): Unit = withContext(Dispatchers.IO) {
-        prefs.get().edit { remove(KEY_PENDING_VALIDATION) }
-    }
+    suspend fun clearPendingValidation(slot: ServiceSlot = ServiceSlot.Active) =
+        write(slot, NAME_PENDING_VALIDATION, null)
 
-    suspend fun bookingDraft(): LibraryBookingDraft? = withContext(Dispatchers.IO) {
-        val raw = prefs.get().getString(KEY_BOOKING_DRAFT, null) ?: return@withContext null
-        runCatching {
+    suspend fun bookingDraft(): LibraryBookingDraft? {
+        val raw = read(ServiceSlot.Active, NAME_BOOKING_DRAFT) ?: return null
+        return runCatching {
             val stored = json.decodeFromString<StoredBookingDraft>(raw)
             LibraryBookingDraft(
                 libraryId = stored.libraryId,
@@ -133,7 +159,7 @@ class LibraryAccountStore @Inject constructor(
         }.getOrNull()
     }
 
-    suspend fun setBookingDraft(value: LibraryBookingDraft): Unit = withContext(Dispatchers.IO) {
+    suspend fun setBookingDraft(value: LibraryBookingDraft) {
         val encoded = json.encodeToString(
             StoredBookingDraft(
                 libraryId = value.libraryId,
@@ -148,12 +174,10 @@ class LibraryAccountStore @Inject constructor(
                 phone = value.phone,
             ),
         )
-        prefs.get().edit { putString(KEY_BOOKING_DRAFT, encoded) }
+        write(ServiceSlot.Active, NAME_BOOKING_DRAFT, encoded)
     }
 
-    suspend fun clearBookingDraft(): Unit = withContext(Dispatchers.IO) {
-        prefs.get().edit { remove(KEY_BOOKING_DRAFT) }
-    }
+    suspend fun clearBookingDraft() = write(ServiceSlot.Active, NAME_BOOKING_DRAFT, null)
 
     @Serializable
     private data class StoredPendingValidation(
@@ -182,10 +206,10 @@ class LibraryAccountStore @Inject constructor(
         const val KEY_APP_VERSION = "affluences:app_version"
         const val KEY_LATEST_BUILD = "affluences:latest_build"
         const val KEY_LAST_CHECKIN_AT = "affluences:last_checkin_at"
-        const val KEY_AUTH_TOKEN = "affluences:auth_token"
-        const val KEY_EMAIL = "affluences:email"
-        const val KEY_PENDING_VALIDATION = "affluences:pending_validation"
-        const val KEY_BOOKING_DRAFT = "affluences:booking_draft"
+        const val NAME_AUTH_TOKEN = "auth_token"
+        const val NAME_EMAIL = "email"
+        const val NAME_PENDING_VALIDATION = "pending_validation"
+        const val NAME_BOOKING_DRAFT = "booking_draft"
         val json = Json { ignoreUnknownKeys = true }
     }
 }

@@ -14,10 +14,12 @@ import it.attendance100.mybicocca.data.local.transcript.TranscriptSyncStateDao
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import javax.inject.Inject
 import javax.inject.Singleton
+import it.attendance100.mybicocca.data.local.credentials.CompassAccountStore
+import it.attendance100.mybicocca.data.local.credentials.LibraryAccountStore
 
 /**
  * Deletes every account-scoped cached row (calendar, elearning content, transcript, and their
- * sync state) when an account is removed. Each table wipe is independent and best-effort, so a
+ * sync state) and its Library and Fresh & Natural sign-ins when an account is removed. Each table wipe is independent and best-effort, so a
  * single failing DAO cannot keep the rest of the data from being cleared.
  */
 @Singleton
@@ -33,10 +35,14 @@ class AccountWiper @Inject constructor(
     private val elearningSyncStateDao: ElearningSyncStateDao,
     private val transcriptDao: TranscriptDao,
     private val transcriptSyncStateDao: TranscriptSyncStateDao,
+    private val libraryAccountStore: LibraryAccountStore,
+    private val compassAccountStore: CompassAccountStore,
 ) {
     suspend fun wipe(accountId: AccountId) {
         wipeEsse3(accountId)
         wipeElearning(accountId)
+        runCatching { libraryAccountStore.clearAccount(accountId) }
+        runCatching { compassAccountStore.clearAccount(accountId) }
     }
 
     private suspend fun wipeEsse3(accountId: AccountId) {
