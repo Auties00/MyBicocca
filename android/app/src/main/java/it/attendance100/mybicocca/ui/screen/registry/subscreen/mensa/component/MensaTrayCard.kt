@@ -343,7 +343,7 @@ private fun DrawScope.drawTray() {
     )
 }
 
-@Preview(name = "Menu tray card", widthDp = MENSA_PREVIEW_WIDTH, heightDp = 250)
+@Preview(name = "Menu tray card", widthDp = MENSA_PREVIEW_WIDTH, heightDp = 265)
 @Composable
 private fun MenuTrayCardPreview(@PreviewParameter(MensaPreviewThemeProvider::class) theme: MensaPreviewTheme) {
     MensaPreviewHost(theme) {

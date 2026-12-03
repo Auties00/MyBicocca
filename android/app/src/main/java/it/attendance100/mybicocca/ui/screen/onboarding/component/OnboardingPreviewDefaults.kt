@@ -4,12 +4,17 @@ import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.core.os.DeviceType
 import it.attendance100.mybicocca.core.os.LocalDeviceType
 import it.attendance100.mybicocca.core.os.ProvideHapticManager
@@ -19,14 +24,9 @@ import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingStep
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingUiState
 import it.attendance100.mybicocca.ui.theme.BicoccaTheme
 import it.attendance100.mybicocca.ui.theme.PreviewBgDark
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Surface
-import androidx.compose.ui.unit.dp
 
 /** A whole onboarding screen on a phone, in light and dark. */
-@Preview(name = "Light", showBackground = true, widthDp = 390, heightDp = 844)
+//@Preview(name = "Light", showBackground = true, widthDp = 390, heightDp = 844)
 @Preview(
     name = "Dark",
     showBackground = true,
@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.dp
 internal annotation class OnboardingScreenPreviews
 
 /** A single onboarding part (a hero, a copy block, a button row) in light and dark. */
-@Preview(name = "Light", showBackground = true, widthDp = 390)
+//@Preview(name = "Light", showBackground = true, widthDp = 390)
 @Preview(
     name = "Dark",
     showBackground = true,
