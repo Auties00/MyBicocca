@@ -182,11 +182,28 @@ class SessionManager @Inject constructor(
         )
     }
 
+    /**
+     * A client for an Esse3 sign-in that is verified and not saved yet, for what onboarding reads
+     * before the account exists. It never raises a re-authentication event; the caller closes it.
+     */
+    fun stagedEsse3(session: VerifiedEsse3Session): Esse3Api =
+        buildEsse3Api(CompletableDeferred(), AccountCredentials(session.username, session.password))
+
+    /** A Moodle client for a sign-in that is not saved yet; the caller closes it. */
+    fun stagedElearning(): ElearningApi = elearningApiFactory.create()
+
+    /**
+     * Saves and activates the account. [selectedCareerId] is the career the student picked while
+     * signing in: it becomes the account's career, and the post-sign-in career pick is not asked.
+     */
     suspend fun completeSignIn(
         esse3: VerifiedEsse3Session,
         elearning: VerifiedElearningSession,
+        selectedCareerId: CareerId? = null,
     ): SignInResult {
         val now = Instant.now(clock)
+        val pickedCareerId = selectedCareerId?.takeIf { picked -> esse3.academic.careers.any { it.id == picked } }
+        val academic = if (pickedCareerId != null) esse3.academic.copy(selectedCareerId = pickedCareerId) else esse3.academic
         val existing = accountDao.findByRecordUserId(esse3.academic.recordUserId)
         val accountId = existing?.let { AccountId(it.account.id) } ?: AccountId(UUID.randomUUID().toString())
         val createdAt = existing?.let { Instant.ofEpochMilli(it.account.createdAtEpochMillis) } ?: now
@@ -195,7 +212,7 @@ class SessionManager @Inject constructor(
             id = accountId,
             username = esse3.username,
             displayName = esse3.displayName,
-            academic = esse3.academic,
+            academic = academic,
             learning = elearning.learning,
             createdAt = createdAt,
             lastUsedAt = now,
@@ -228,7 +245,7 @@ class SessionManager @Inject constructor(
             elearningAutologinCooldownUntil.remove(accountId)
         }
 
-        val requiresPick = esse3.academic.careers.count { it.status.isOpen } > 1
+        val requiresPick = pickedCareerId == null && esse3.academic.careers.count { it.status.isOpen } > 1
         // Mark the career pick before activating the account so RootViewModel resolves straight
         // to NeedsCareerPick without a transient frame of MainShell.
         if (requiresPick) {

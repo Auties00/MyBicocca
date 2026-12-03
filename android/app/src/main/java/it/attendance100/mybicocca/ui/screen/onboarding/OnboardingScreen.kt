@@ -36,6 +36,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
@@ -45,16 +46,23 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import it.attendance100.mybicocca.core.os.DeviceType
 import it.attendance100.mybicocca.core.os.LocalDeviceType
+import it.attendance100.mybicocca.core.os.launchCustomTab
 import it.attendance100.mybicocca.core.os.rememberBrowserSignIn
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.data.auth.ElearningAuthenticator
 import it.attendance100.mybicocca.domain.model.account.Account
 import it.attendance100.mybicocca.domain.model.account.SignInFailure
+import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.courseselection.ElearningSpace
+import it.attendance100.mybicocca.domain.model.courseselection.SplitChoice
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.screen.onboarding.component.AccountProtectionStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.AffluencesLoginModalSheet
 import it.attendance100.mybicocca.ui.screen.onboarding.component.AffluencesStepPage
+import it.attendance100.mybicocca.ui.screen.onboarding.component.CareerStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.CompleteStepPage
+import it.attendance100.mybicocca.ui.screen.onboarding.component.CoursesStepPage
+import it.attendance100.mybicocca.ui.screen.onboarding.component.ElearningCoursesStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.ElearningStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.Esse3LoginModalSheet
 import it.attendance100.mybicocca.ui.screen.onboarding.component.Esse3StepPage
@@ -94,6 +102,7 @@ fun OnboardingScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val toolbarColor = MaterialTheme.colorScheme.surface.toArgb()
+    val context = LocalContext.current
     // The committed account waits here until the hand-off animation lets the app in.
     var completion by remember { mutableStateOf<OnboardingEvent.Completed?>(null) }
 
@@ -115,6 +124,7 @@ fun OnboardingScreen(
                     )
                     if (!opened) viewModel.onElearningBrowserUnavailable()
                 }
+                is OnboardingEvent.OpenUrl -> context.launchCustomTab(event.url, toolbarColor)
                 is OnboardingEvent.Completed -> completion = event
             }
         }
@@ -152,6 +162,7 @@ fun AddAccountOnboardingSheet(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val toolbarColor = MaterialTheme.colorScheme.surface.toArgb()
+    val context = LocalContext.current
 
     LaunchedEffect(viewModel) {
         viewModel.configure(OnboardingMode.AddAccount)
@@ -175,6 +186,7 @@ fun AddAccountOnboardingSheet(
                     )
                     if (!opened) viewModel.onElearningBrowserUnavailable()
                 }
+                is OnboardingEvent.OpenUrl -> context.launchCustomTab(event.url, toolbarColor)
                 is OnboardingEvent.Completed -> onFinished(event.account, event.requiresCareerPick)
             }
         }
@@ -202,6 +214,13 @@ internal class OnboardingCallbacks(
     val onFinishEsse3SignIn: () -> Unit = {},
     val onDismissError: () -> Unit = {},
     val onRetryError: () -> Unit = {},
+    val onSelectCareer: (CareerId) -> Unit = {},
+    val onToggleCourse: (String) -> Unit = {},
+    val onCourseSplitChange: (String, SplitChoice) -> Unit = { _, _ -> },
+    val onRetryCourses: () -> Unit = {},
+    val onSubscribeToSpace: (ElearningSpace) -> Unit = {},
+    val onSubscribeToAllSpaces: () -> Unit = {},
+    val onRetryElearningCourses: () -> Unit = {},
     val onLaunchElearning: () -> Unit = {},
     val onChangeElearningAccount: () -> Unit = {},
     val onPrepareAffluences: () -> Unit = {},
@@ -240,6 +259,13 @@ private fun OnboardingViewModel.toCallbacks(): OnboardingCallbacks = OnboardingC
     onFinishEsse3SignIn = ::finishEsse3SignIn,
     onDismissError = ::dismissError,
     onRetryError = ::retryError,
+    onSelectCareer = ::selectCareer,
+    onToggleCourse = ::toggleCourse,
+    onCourseSplitChange = ::setCourseSplit,
+    onRetryCourses = ::retryCourses,
+    onSubscribeToSpace = ::subscribeToSpace,
+    onSubscribeToAllSpaces = ::subscribeToAllSpaces,
+    onRetryElearningCourses = ::retryElearningCourses,
     onLaunchElearning = ::launchElearningBrowserLogin,
     onChangeElearningAccount = ::changeElearningAccount,
     onPrepareAffluences = ::prepareAffluencesModal,
@@ -445,6 +471,32 @@ internal fun OnboardingContent(
                         applySystemBarPadding = applySystemBarPadding,
                         showTourMedia = showTourMedia,
                         onSignIn = { showEsse3Modal = true },
+                    )
+
+                    OnboardingStep.Career -> CareerStepPage(
+                        careers = state.careers,
+                        selectedCareerId = state.selectedCareerId,
+                        applySystemBarPadding = applySystemBarPadding,
+                        onSelect = callbacks.onSelectCareer,
+                        onContinue = callbacks.onNext,
+                    )
+
+                    OnboardingStep.Courses -> CoursesStepPage(
+                        state = state.courses,
+                        applySystemBarPadding = applySystemBarPadding,
+                        onToggleCourse = callbacks.onToggleCourse,
+                        onSplitChange = callbacks.onCourseSplitChange,
+                        onRetry = callbacks.onRetryCourses,
+                        onContinue = callbacks.onNext,
+                    )
+
+                    OnboardingStep.ElearningCourses -> ElearningCoursesStepPage(
+                        state = state.elearningCourses,
+                        applySystemBarPadding = applySystemBarPadding,
+                        onSubscribe = callbacks.onSubscribeToSpace,
+                        onSubscribeAll = callbacks.onSubscribeToAllSpaces,
+                        onRetry = callbacks.onRetryElearningCourses,
+                        onContinue = callbacks.onNext,
                     )
 
                     OnboardingStep.Elearning -> ElearningStepPage(

@@ -573,6 +573,59 @@ class SessionManagerMoodleWebTest {
         }
     }
 
+    @Test
+    fun `completeSignIn with a career picked while signing in selects it and asks for no pick`() = runTest {
+        val h = Harness(this)
+        fun career(id: Long) = Career(
+            id = CareerId(id),
+            enrollmentTraitId = id,
+            programId = id,
+            easyStaffProgramCode = "P$id",
+            academicYearEnrollmentId = id,
+            studentNumber = "90000$id",
+            description = "Informatica",
+            academicYear = 2024,
+            status = CareerStatus.ACTIVE,
+        )
+        val esse3 = VerifiedEsse3Session(
+            username = "m.rossi@campus.unimib.it",
+            password = "secret",
+            displayName = "Mario Rossi",
+            academic = AcademicIdentity(
+                recordUserId = "rec-picked",
+                personId = 99L,
+                fiscalCode = null,
+                careers = listOf(career(1L), career(2L)),
+                selectedCareerId = CareerId(1L),
+            ),
+            jwt = "jwt-new",
+        )
+        val elearning = VerifiedElearningSession(
+            wsToken = "ws-new",
+            privateToken = null,
+            learning = LearningIdentity(
+                lmsUserId = 4242,
+                lmsUsername = "m.rossi@campus.unimib.it",
+                locale = "it",
+                isSiteAdmin = false,
+                maxUploadFileSizeBytes = 1024L,
+                storageQuotaBytes = 2048L,
+            ),
+        )
+
+        val picked = h.sessionManager.completeSignIn(esse3, elearning, selectedCareerId = CareerId(2L)) as SignInResult.Success
+        advanceUntilIdle()
+
+        assertThat(picked.requiresCareerPick).isFalse()
+        assertThat(picked.account.academic.selectedCareerId).isEqualTo(CareerId(2L))
+        assertThat(h.careerPickStore.pendingAccountIds.first()).doesNotContain(picked.account.id.value)
+
+        // A career that is not one of the account's is ignored.
+        val unknown = h.sessionManager.completeSignIn(esse3, elearning, selectedCareerId = CareerId(9L)) as SignInResult.Success
+        assertThat(unknown.requiresCareerPick).isTrue()
+        assertThat(unknown.account.academic.selectedCareerId).isEqualTo(CareerId(1L))
+    }
+
     private companion object {
         fun accountRow(id: AccountId, lmsUserId: Int): AccountWithCareers = AccountWithCareers(
             account = AccountEntity(

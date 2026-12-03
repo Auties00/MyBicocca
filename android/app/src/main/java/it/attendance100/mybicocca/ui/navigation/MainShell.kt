@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.ui.navigation
 
+import it.attendance100.mybicocca.ui.component.bar.TopBarAction
 import androidx.core.net.toUri
 import android.net.Uri
 import android.content.Intent
@@ -102,6 +103,7 @@ import it.attendance100.mybicocca.ui.screen.calendar.CalendarScreen
 import it.attendance100.mybicocca.ui.screen.calendar.CalendarViewModel
 import it.attendance100.mybicocca.ui.screen.calendar.calendarSheetEntries
 import it.attendance100.mybicocca.ui.screen.calendar.openReservation
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.manageCourses.ManageCoursesViewModel
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.teacherDetail.TeacherDetailScreen
 import it.attendance100.mybicocca.ui.screen.elearning.ElearningScreen
 import it.attendance100.mybicocca.ui.screen.elearning.ElearningViewModel
@@ -265,6 +267,7 @@ fun MainShell(
     }
 
     val calendarViewModel: CalendarViewModel = hiltViewModel()
+    val manageCoursesViewModel: ManageCoursesViewModel = hiltViewModel()
     val elearningViewModel: ElearningViewModel = hiltViewModel()
     val addCourseViewModel: AddCourseViewModel = hiltViewModel()
     val mapViewModel: MapViewModel = hiltViewModel()
@@ -480,7 +483,7 @@ fun MainShell(
      */
     val searchQuery by searchViewModel.query.collectAsStateWithLifecycle()
     val searchDictating by searchViewModel.dictating.collectAsStateWithLifecycle()
-    var filterToggle by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var topBarAction by remember { mutableStateOf<TopBarAction?>(null) }
     var filterActive by remember { mutableStateOf(false) }
 
     /** Null = use the route's static title; non-null = the sub-page is driving it at runtime. */
@@ -733,7 +736,7 @@ fun MainShell(
                         onNavigateBack = { navigator.pop(navigator.currentPage.id) },
                         photo = photo,
                         globalAlpha = if (immersive) 0f else 1f,
-                        onFilterToggle = filterToggle,
+                        action = topBarAction,
                         filterActive = filterActive,
                         trailingActions = subPageActions,
                         transparentBackground = currentRoute.extendsBehindTopBar == true &&
@@ -798,8 +801,8 @@ fun MainShell(
                                         ) { page ->
                                             val pageTab = ShellTab.entries[page]
                                             val isActive = page == pagerState.settledPage
-                                            val onProvideFilterToggle: ((() -> Unit)?) -> Unit =
-                                                { filterToggle = it }
+                                            val onProvideTopBarAction: (TopBarAction?) -> Unit =
+                                                { topBarAction = it }
 
                                             /** The map renders behind the floating top bar; other tabs inset under both bars. */
                                             val pagePadding = if (pageTab == ShellTab.Map) {
@@ -826,7 +829,7 @@ fun MainShell(
                                                                 )
                                                             }
                                                         },
-                                                        onProvideFilterToggle = onProvideFilterToggle,
+                                                        onProvideTopBarAction = onProvideTopBarAction,
                                                         onOpenCourse = { courseId ->
                                                             navigator.navigate(
                                                                 AppRoute.CourseDetail(
@@ -849,7 +852,7 @@ fun MainShell(
                                                     ShellTab.Elearning -> ElearningScreen(
                                                         viewModel = elearningViewModel,
                                                         isActive = isActive,
-                                                        onProvideFilterToggle = onProvideFilterToggle,
+                                                        onProvideTopBarAction = onProvideTopBarAction,
                                                         onOpenCourse = { courseId ->
                                                             navigator.navigate(
                                                                 AppRoute.CourseDetail(
@@ -879,7 +882,7 @@ fun MainShell(
                                                         viewModel = mapViewModel,
                                                         isActive = isActive,
                                                         contentInsets = innerPadding,
-                                                        onProvideFilterToggle = onProvideFilterToggle,
+                                                        onProvideTopBarAction = onProvideTopBarAction,
                                                         onOpenMensa = { place ->
                                                             mensaViewModel.preselectPlace(place)
                                                             navigator.navigate(SheetRoute.Mensa)
@@ -893,7 +896,7 @@ fun MainShell(
                                                         examResultsViewModel = examResultsViewModel,
                                                         studyPlanViewModel = studyPlanViewModel,
                                                         isActive = isActive,
-                                                        onProvideFilterToggle = onProvideFilterToggle,
+                                                        onProvideTopBarAction = onProvideTopBarAction,
                                                     )
                                                 }
                                             }
@@ -1036,6 +1039,7 @@ fun MainShell(
                                 )
                                 calendarSheetEntries(
                                     calendarViewModel = calendarViewModel,
+                                    manageCoursesViewModel = manageCoursesViewModel,
                                     examBookingTotals = examBookingTotals,
                                     onExamEventShown = onExamEventShown,
                                 )

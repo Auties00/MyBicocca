@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Course selection: the list of a career's courses and the split picker -->
+    <string name="course_selection_year_1">%1$dst year</string>
+    <string name="course_selection_year_2">%1$dnd year</string>
+    <string name="course_selection_year_3">%1$drd year</string>
+    <string name="course_selection_year_n">%1$dth year</string>
+    <string name="course_selection_year_none">Other activities</string>
+    <string name="course_selection_status_passed">Passed</string>
+    <string name="course_selection_status_passed_grade">Passed · %1$s</string>
+    <string name="course_selection_grade_laude">%1$d cum laude</string>
+    <string name="course_selection_status_attended">Attended</string>
+    <string name="course_selection_status_planned">Planned</string>
+    <string name="course_selection_status_not_started">Not started</string>
+    <string name="course_selection_split_single">Single</string>
+    <string name="course_selection_split_choose">Choose</string>
+    <string name="course_selection_split_change">Change the split of %1$s</string>
+    <string name="course_selection_stream_n">Stream %1$d</string>
+    <string name="course_selection_stream_single">Single stream</string>
+    <string name="course_selection_stream_none">Not split</string>
+    <string name="course_selection_surnames">Surnames %1$s</string>
+    <string name="course_selection_group_exercise">Exercises · group %1$s</string>
+    <string name="course_selection_group_lab">Lab · group %1$s</string>
+    <string name="course_selection_group_field">Field · group %1$s</string>
+    <string name="course_selection_group_other">Group %1$s</string>
+    <string name="course_selection_group_exercise_short">Ex. %1$s</string>
+    <string name="course_selection_group_lab_short">Lab %1$s</string>
+    <string name="course_selection_picker_subtitle">With nothing chosen you see every lesson of the course</string>
+    <string name="course_selection_picker_stream">Stream</string>
+    <string name="course_selection_picker_exercise">Exercise group</string>
+    <string name="course_selection_picker_lab">Lab group</string>
+    <string name="course_selection_picker_all">All</string>
+    <string name="course_selection_picker_done">Done</string>
+    <string name="course_selection_loading">Loading your courses…</string>
+    <string name="course_selection_error_title">Couldn\'t load your courses</string>
+    <string name="course_selection_empty_title">No courses in your study plan</string>
+    <string name="course_selection_empty_body">Once your plan is approved, its courses will show up here.</string>
+    <string name="manage_courses_title">Manage courses</string>
+    <string name="manage_courses_subtitle_loading">Lessons of the courses you pick go in the calendar</string>
+    <plurals name="manage_courses_subtitle">
+        <item quantity="one">%1$d course in the calendar</item>
+        <item quantity="other">%1$d courses in the calendar</item>
+    </plurals>
+    <string name="manage_courses_save">Save</string>
+    <string name="manage_courses_save_failed">Couldn\'t save your courses</string>
+    <!-- The e-learning spaces of a course -->
+    <string name="course_space_base">Course</string>
+    <string name="course_space_module">Module %1$s</string>
+    <string name="course_space_variant">Space %1$s</string>
+    <string name="course_space_host">Course hosting the lessons</string>
+    <string name="course_space_yours">Your stream</string>
+    <string name="course_space_enrolled">Enrolled</string>
+    <string name="course_space_subscribe">Subscribe</string>
+    <string name="course_space_closed">Enrolment closed</string>
+    <string name="course_space_none">No e-learning course</string>
+    <string name="course_space_subscribe_all">Subscribe to all</string>
+    <plurals name="course_space_picker_count">
+        <item quantity="one">%1$d space</item>
+        <item quantity="other">%1$d spaces</item>
+    </plurals>
+</resources>

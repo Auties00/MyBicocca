@@ -10,6 +10,11 @@ object OnboardingTestTags {
     const val ESSE3_EMAIL = "onboarding:esse3:email"
     const val ESSE3_PASSWORD = "onboarding:esse3:password"
     const val ESSE3_CONNECT = "onboarding:esse3:connect"
+    const val CAREER_CONTINUE = "onboarding:career:continue"
+    const val COURSES_CONTINUE = "onboarding:courses:continue"
+    const val ELEARNING_COURSES_CONTINUE = "onboarding:elearningCourses:continue"
+    const val ELEARNING_COURSES_SUBSCRIBE_ALL = "onboarding:elearningCourses:subscribeAll"
+    const val ELEARNING_COURSES_LIST = "onboarding:elearningCourses:list"
     const val ELEARNING_LOGIN = "onboarding:elearning:login"
     const val ELEARNING_CONTINUE = "onboarding:elearning:continue"
     const val ELEARNING_CHANGE_ACCOUNT = "onboarding:elearning:change-account"
@@ -34,4 +39,8 @@ object OnboardingTestTags {
     const val PROTECTION_PRIVATE_SKIP = "onboarding:protection:privateSkip"
     const val COMPLETE_ENTER = "onboarding:complete:enter"
     const val BACK_BUTTON = "onboarding:back"
+
+    fun career(careerId: Long) = "onboarding:career:$careerId"
+    fun elearningSpace(courseId: Int) = "onboarding:elearningCourses:space:$courseId"
+    fun elearningSubscribe(courseId: Int) = "onboarding:elearningCourses:subscribe:$courseId"
 }

@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.ui.component.bar
 
+import androidx.compose.runtime.Immutable
+import androidx.annotation.StringRes
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
@@ -29,7 +31,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Search
@@ -108,6 +109,10 @@ private fun MorphIcon(
     )
 }
 
+/** A button a tab page puts in the top bar's trailing slot. */
+@Immutable
+data class TopBarAction(val icon: ImageVector, @StringRes val label: Int, val onClick: () -> Unit)
+
 /**
  * The single morphing top bar for the whole shell. Three modes share one surface — the
  * collapsed search pill on a tab page, the full-width sub-page header, and the open search
@@ -166,7 +171,7 @@ fun MyBicoccaTopBar(
     onNavigateBack: () -> Unit,
     photo: File?,
     modifier: Modifier = Modifier,
-    onFilterToggle: (() -> Unit)? = null,
+    action: TopBarAction? = null,
     filterActive: Boolean = false,
     trailingActions: (@Composable () -> Unit)? = null,
     globalAlpha: Float = 1f,
@@ -334,7 +339,7 @@ fun MyBicoccaTopBar(
                         p = p,
                         photo = photo,
                         onProfileClick = onProfileClick,
-                        onFilterToggle = onFilterToggle,
+                        action = action,
                         filterActive = filterActive,
                         trailingActions = trailingActions,
                         searchQueryEmpty = searchState.query.isEmpty(),
@@ -505,7 +510,7 @@ private fun TrailingSlot(
     p: Float,
     photo: File?,
     onProfileClick: () -> Unit,
-    onFilterToggle: (() -> Unit)?,
+    action: TopBarAction?,
     filterActive: Boolean,
     trailingActions: (@Composable () -> Unit)?,
     searchQueryEmpty: Boolean,
@@ -534,13 +539,13 @@ private fun TrailingSlot(
                     trailingActions()
                 }
 
-                onFilterToggle != null -> IconButton(
-                    onClick = { haptic.tap(); onFilterToggle() },
+                action != null -> IconButton(
+                    onClick = { haptic.tap(); action.onClick() },
                     modifier = Modifier.size(40.dp)
                 ) {
                     MorphIcon(
-                        imageVector = Icons.Outlined.FilterList,
-                        contentDescription = stringResource(R.string.topbar_filters),
+                        imageVector = action.icon,
+                        contentDescription = stringResource(action.label),
                         tint = if (filterActive) scheme.primary else scheme.onSurface,
                         alpha = fadeThroughExpanded(p),
                     )

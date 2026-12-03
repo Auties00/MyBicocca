@@ -38,8 +38,8 @@ object RemoteClientModule {
     fun provideEasyStaffApi(): EasyStaffApi = EasyStaffApi {
         install(HttpTimeout) {
             connectTimeoutMillis = HTTP_TIMEOUT_MS
-            socketTimeoutMillis = HTTP_TIMEOUT_MS
-            requestTimeoutMillis = HTTP_TIMEOUT_MS
+            socketTimeoutMillis = EASYSTAFF_TIMEOUT_MS
+            requestTimeoutMillis = EASYSTAFF_TIMEOUT_MS
         }
         install(HttpMetrics)
     }
@@ -81,6 +81,9 @@ object RemoteClientModule {
         GithubReleaseApi(owner = GITHUB_OWNER, repo = GITHUB_REPO)
 
     private const val HTTP_TIMEOUT_MS = 30_000L
+
+    /** A programme's timetable for a whole academic year runs to several megabytes. */
+    private const val EASYSTAFF_TIMEOUT_MS = 60_000L
     private const val GITHUB_OWNER = "Auties00"
     private const val GITHUB_REPO = "MyBicocca"
 }

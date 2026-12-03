@@ -72,9 +72,6 @@ class DemoTranscriptRepository @Inject constructor() : TranscriptRepository {
     override suspend fun getPrerequisiteStatus(careerId: CareerId, activityChoiceId: Long): PrerequisiteStatus =
         PrerequisiteStatus.Satisfied
 
-    override suspend fun getPassedCourseNames(careerId: CareerId): Set<String> =
-        DemoCareer.activities.filter { it.passed }.map { it.name }.toSet()
-
     private fun DemoActivity.toRow(careerId: CareerId) = TranscriptRow(
         id = id,
         careerId = careerId,

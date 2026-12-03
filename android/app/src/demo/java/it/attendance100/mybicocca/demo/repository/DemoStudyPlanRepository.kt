@@ -30,13 +30,9 @@ class DemoStudyPlanRepository @Inject constructor() : StudyPlanRepository {
     override suspend fun getPlannedCoursesForActiveCareer(careerId: CareerId): List<PlannedCourse> =
         DemoCourses.current.map { course ->
             PlannedCourse(
-                easyStaffSubjectId = "EC${course.moodleCourseId}",
-                easyStaffSubjectCode = course.code,
-                activityCode = course.code,
                 name = course.name,
                 normalizedName = normalizeSubjectName(course.name),
                 teacherName = course.teacher,
-                periodId = "S2",
                 semester = Semester.Second,
                 studyYear = StudyYear(course.year),
                 cfu = course.cfu,

@@ -15,12 +15,24 @@ import it.attendance100.mybicocca.domain.model.account.SignInFailure
 import it.attendance100.mybicocca.domain.model.account.SignInResult
 import it.attendance100.mybicocca.domain.model.account.VerifiedElearningSession
 import it.attendance100.mybicocca.domain.model.account.VerifiedEsse3Session
+import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.courseselection.CourseSelection
+import it.attendance100.mybicocca.domain.model.courseselection.CourseSelectionDraft
+import it.attendance100.mybicocca.domain.model.courseselection.CourseSession
+import it.attendance100.mybicocca.domain.model.courseselection.ElearningEnrolment
+import it.attendance100.mybicocca.domain.model.courseselection.ElearningSpace
+import it.attendance100.mybicocca.domain.model.courseselection.SplitChoice
 import it.attendance100.mybicocca.domain.model.mensa.asMensaLoginEmail
 import it.attendance100.mybicocca.domain.repository.LibraryNoReservationsException
 import it.attendance100.mybicocca.domain.repository.MensaRepository
 import it.attendance100.mybicocca.domain.usecase.account.CompleteSignInUseCase
 import it.attendance100.mybicocca.domain.usecase.account.VerifyElearningSignInUseCase
 import it.attendance100.mybicocca.domain.usecase.account.VerifyEsse3SignInUseCase
+import it.attendance100.mybicocca.domain.usecase.courseselection.GetCourseCatalogUseCase
+import it.attendance100.mybicocca.domain.usecase.courseselection.GetCourseElearningSpacesUseCase
+import it.attendance100.mybicocca.domain.usecase.courseselection.ReleaseStagedCourseSessionUseCase
+import it.attendance100.mybicocca.domain.usecase.courseselection.SaveCourseSelectionUseCase
+import it.attendance100.mybicocca.domain.usecase.courseselection.SubscribeToElearningSpaceUseCase
 import it.attendance100.mybicocca.domain.usecase.library.ConfirmLibraryEmailValidationUseCase
 import it.attendance100.mybicocca.domain.usecase.library.GetLibraryPendingStateUseCase
 import it.attendance100.mybicocca.domain.repository.LibraryRepository
@@ -68,6 +80,8 @@ internal const val AFFLUENCES_CHECK_TIMEOUT_MS = 8_000L
 sealed interface OnboardingEvent {
     /** [private] opens the tab without the browser's cookies, so Moodle cannot reuse a signed-in session. */
     data class OpenCustomTab(val url: String, val private: Boolean = false) : OnboardingEvent
+    /** Opens a page in the browser: the e-learning space the app could not subscribe to itself. */
+    data class OpenUrl(val url: String) : OnboardingEvent
     data class Completed(val account: Account, val requiresCareerPick: Boolean) : OnboardingEvent
 }
 
@@ -89,6 +103,11 @@ class OnboardingViewModel @Inject constructor(
     private val unlockApp: UnlockAppUseCase,
     private val notificationPermissions: NotificationPermissions,
     private val notificationSettings: NotificationSettingsStore,
+    private val getCourseCatalog: GetCourseCatalogUseCase,
+    private val getCourseElearningSpaces: GetCourseElearningSpacesUseCase,
+    private val subscribeToElearningSpace: SubscribeToElearningSpaceUseCase,
+    private val saveCourseSelection: SaveCourseSelectionUseCase,
+    private val releaseStagedCourseSession: ReleaseStagedCourseSessionUseCase,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(freshState(OnboardingMode.FirstLaunch))
@@ -106,6 +125,8 @@ class OnboardingViewModel @Inject constructor(
     private var affluencesRequestUuid: String? = null
     private var affluencesPendingEmail: String? = null
     private var affluencesSilentCheckJob: Job? = null
+    private var coursesJob: Job? = null
+    private var elearningCoursesJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -134,6 +155,7 @@ class OnboardingViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching { libraryRepository.discardStagedSignIn() }
             runCatching { mensaRepository.discardStagedSignIn() }
+            runCatching { releaseStagedCourseSession() }
         }
         _uiState.value = freshState(mode)
     }
@@ -188,7 +210,17 @@ class OnboardingViewModel @Inject constructor(
     fun nextStep() {
         val from = _uiState.value.currentStep
         _uiState.update { state -> advanceStep(state) }
+        onStepEntered()
         finishIfLastStep(from)
+    }
+
+    /** Starts what the step just reached shows: both course steps read the network. */
+    private fun onStepEntered() {
+        when (_uiState.value.currentStep) {
+            OnboardingStep.Courses -> loadCourses(force = false)
+            OnboardingStep.ElearningCourses -> loadElearningCourses(force = false)
+            else -> Unit
+        }
     }
 
     /** Leaving the last step saves the account: adding one has no closing page of its own. */
@@ -249,12 +281,19 @@ class OnboardingViewModel @Inject constructor(
                     // the credentials the fields still hold. A password the manager filled in is
                     // already saved there, so the step moves on without asking again.
                     val offerSave = !esse3Filled.matches(email, password)
+                    val careers = result.session.academic.careers
                     _uiState.update { current ->
                         val connected = current.copy(
                             esse3State = ServiceConnectionState.Connected,
                             esse3AwaitingSave = offerSave,
                             esse3Error = null,
                             esse3CredentialsRejected = false,
+                            careers = careers,
+                            selectedCareerId = current.selectedCareerId
+                                ?.takeIf { id -> !identityChanged && careers.any { it.id == id } }
+                                ?: OnboardingUiState.preselectedCareer(careers),
+                            courses = if (identityChanged) CoursesStepState() else current.courses,
+                            elearningCourses = if (identityChanged) ElearningCoursesStepState() else current.elearningCourses,
                             elearningState = if (identityChanged) ServiceConnectionState.Idle else current.elearningState,
                             elearningUsername = if (identityChanged) null else current.elearningUsername,
                             affluencesState = if (identityChanged) ServiceConnectionState.Idle else current.affluencesState,
@@ -272,6 +311,9 @@ class OnboardingViewModel @Inject constructor(
                             else -> connected.copy(esse3Password = "")
                         }
                     }
+                    // The courses take several Esse3 calls: they start loading while the student
+                    // is still on the career step.
+                    loadCourses(force = false)
                 }
 
                 is Esse3VerificationResult.Failure -> {
@@ -297,6 +339,150 @@ class OnboardingViewModel @Inject constructor(
             if (updated.currentStep == OnboardingStep.Esse3) advanceStep(updated) else updated
         }
     }
+
+    fun selectCareer(careerId: CareerId) {
+        _uiState.update { state ->
+            if (state.careers.none { it.id == careerId }) state else state.copy(selectedCareerId = careerId)
+        }
+    }
+
+    /** The sign-in the course steps read as: verified here, saved only when onboarding ends. */
+    private fun courseSession(): CourseSession.Staged? =
+        verifiedEsse3?.let { CourseSession.Staged(it, verifiedElearning) }
+
+    /**
+     * Loads the courses of the picked career, unless they are loaded or loading already. A
+     * career other than the one last loaded starts over, with that career's default checks.
+     */
+    private fun loadCourses(force: Boolean) {
+        val state = _uiState.value
+        val session = courseSession() ?: return
+        val career = state.careers.firstOrNull { it.id == state.selectedCareerId } ?: return
+        val current = state.courses
+        if (!force && current.careerId == career.id && (current.loading || current.catalog != null)) return
+        coursesJob?.cancel()
+        _uiState.update {
+            it.copy(
+                courses = CoursesStepState(careerId = career.id, loading = true),
+                elearningCourses = ElearningCoursesStepState(),
+            )
+        }
+        coursesJob = viewModelScope.launch {
+            try {
+                val catalog = getCourseCatalog(session, career, force)
+                _uiState.update { latest ->
+                    if (latest.courses.careerId != career.id) latest
+                    else latest.copy(
+                        courses = latest.courses.copy(
+                            loading = false,
+                            error = null,
+                            catalog = catalog,
+                            draft = CourseSelectionDraft.defaultOf(catalog),
+                        ),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                _uiState.update { latest ->
+                    if (latest.courses.careerId != career.id) latest
+                    else latest.copy(courses = latest.courses.copy(loading = false, error = e))
+                }
+            }
+        }
+    }
+
+    fun retryCourses() = loadCourses(force = true)
+
+    fun toggleCourse(activityCode: String) {
+        _uiState.update { it.copy(courses = it.courses.copy(draft = it.courses.draft.toggle(activityCode))) }
+    }
+
+    fun setCourseSplit(activityCode: String, split: SplitChoice) {
+        _uiState.update { it.copy(courses = it.courses.copy(draft = it.courses.draft.withSplit(activityCode, split))) }
+    }
+
+    /**
+     * Finds the e-learning spaces of the picked courses, unless they are known for this very
+     * selection. With no course picked there is nothing to look for.
+     */
+    private fun loadElearningCourses(force: Boolean) {
+        val state = _uiState.value
+        val session = courseSession()?.takeIf { it.elearning != null } ?: return
+        val career = state.careers.firstOrNull { it.id == state.selectedCareerId } ?: return
+        val selection = state.courses.selection ?: CourseSelection.Empty
+        val current = state.elearningCourses
+        if (!force && current.selection == selection && (current.loading || current.courses != null)) return
+        elearningCoursesJob?.cancel()
+        if (selection.courses.isEmpty()) {
+            _uiState.update { it.copy(elearningCourses = ElearningCoursesStepState(selection = selection, courses = emptyList())) }
+            return
+        }
+        _uiState.update { it.copy(elearningCourses = ElearningCoursesStepState(selection = selection, loading = true)) }
+        elearningCoursesJob = viewModelScope.launch {
+            try {
+                val courses = getCourseElearningSpaces(session, career, selection)
+                _uiState.update { latest ->
+                    if (latest.elearningCourses.selection != selection) latest
+                    else latest.copy(elearningCourses = latest.elearningCourses.copy(loading = false, error = null, courses = courses))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                _uiState.update { latest ->
+                    if (latest.elearningCourses.selection != selection) latest
+                    else latest.copy(elearningCourses = latest.elearningCourses.copy(loading = false, error = e))
+                }
+            }
+        }
+    }
+
+    fun retryElearningCourses() = loadElearningCourses(force = true)
+
+    /** Subscribes to one space; when Moodle wants a key or refuses, its page opens in the browser. */
+    fun subscribeToSpace(space: ElearningSpace) = subscribe(listOf(space), openPageOnFailure = true)
+
+    /**
+     * Subscribes to every open space of the student's own split. A space that cannot be
+     * subscribed to stays open in the list, to be opened one at a time.
+     */
+    fun subscribeToAllSpaces() = subscribe(_uiState.value.elearningCourses.subscribable, openPageOnFailure = false)
+
+    private fun subscribe(spaces: List<ElearningSpace>, openPageOnFailure: Boolean) {
+        val session = courseSession()?.takeIf { it.elearning != null } ?: return
+        val busy = _uiState.value.elearningCourses.subscribing
+        val pending = spaces
+            .filter { it.enrolment == ElearningEnrolment.Open && it.courseId !in busy }
+            .distinctBy { it.courseId }
+        if (pending.isEmpty()) return
+        _uiState.update {
+            it.copy(elearningCourses = it.elearningCourses.copy(subscribing = busy + pending.map { space -> space.courseId }))
+        }
+        viewModelScope.launch {
+            pending.forEach { space ->
+                val enrolled = try {
+                    subscribeToElearningSpace(session, space)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    false
+                }
+                _uiState.update { it.copy(elearningCourses = it.elearningCourses.afterSubscribing(space, enrolled)) }
+                if (!enrolled && openPageOnFailure) _events.send(OnboardingEvent.OpenUrl(space.url))
+            }
+        }
+    }
+
+    private fun ElearningCoursesStepState.afterSubscribing(space: ElearningSpace, enrolled: Boolean) = copy(
+        subscribing = subscribing - space.courseId,
+        courses = if (!enrolled) courses else courses?.map { course ->
+            course.copy(
+                spaces = course.spaces.map {
+                    if (it.courseId == space.courseId) it.copy(enrolment = ElearningEnrolment.Enrolled, enrolInstanceId = null) else it
+                },
+            )
+        },
+    )
 
     fun dismissError() {
         _uiState.update { it.copy(error = null) }
@@ -864,11 +1050,20 @@ class OnboardingViewModel @Inject constructor(
                     // triggers an immediate lock prompt on entry.
                     unlockApp()
                 }
-                when (val result = completeSignIn(esse3, elearning)) {
+                val picked = _uiState.value
+                when (val result = completeSignIn(esse3, elearning, picked.selectedCareerId)) {
                     is SignInResult.Success -> {
                         // The Library and Fresh & Natural sign-ins made during setup become the account's own.
                         runCatching { libraryRepository.adoptStagedSignIn(result.account.id) }
                         runCatching { mensaRepository.adoptStagedSignIn(result.account.id) }
+                        // The courses picked on the way in become the account's selection. Courses
+                        // that never loaded save nothing: the calendar then works out the default.
+                        val courses = picked.courses
+                        val selection = courses.selection
+                        if (selection != null && courses.careerId != null && courses.careerId == picked.selectedCareerId) {
+                            runCatching { saveCourseSelection(result.account.id, courses.careerId, selection) }
+                        }
+                        runCatching { releaseStagedCourseSession() }
                         clearStagedState()
                         _uiState.update { it.copy(committing = false, completed = true) }
                         _events.send(OnboardingEvent.Completed(result.account, result.requiresCareerPick))
@@ -897,6 +1092,10 @@ class OnboardingViewModel @Inject constructor(
 
     private fun clearDownstreamSessions() {
         verifiedElearning = null
+        coursesJob?.cancel()
+        coursesJob = null
+        elearningCoursesJob?.cancel()
+        elearningCoursesJob = null
         affluencesSilentCheckJob?.cancel()
         affluencesSilentCheckJob = null
         affluencesRequestUuid = null

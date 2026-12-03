@@ -57,7 +57,7 @@ import kotlinx.coroutines.CancellationException
  * Live implementation of the study-plan contract over Esse3's plans, choice-rules and
  * structure APIs plus EasyStaff's study-program catalog. Plan data is not persisted in
  * Room: the only caching is a short in-memory TTL on the Esse3 activities, the EasyStaff
- * program and their planned-courses intersection, which calendar/attendance poll
+ * program and their planned-courses intersection, which the attendance page polls
  * frequently; a per-career mutex keeps concurrent intersection computations from
  * duplicating work.
  */
@@ -550,21 +550,17 @@ class StudyPlanRepositoryImpl @Inject constructor(
         return program.years
             .filter { it.number == year }
             .flatMap { it.subjects }
+            .distinctBy { it.code }
             .map { subject ->
                 PlannedCourse(
-                    easyStaffSubjectId = subject.id,
-                    easyStaffSubjectCode = subject.code,
-                    activityCode = null,
                     name = subject.name,
                     normalizedName = normalizeSubjectName(subject.name),
                     teacherName = subject.teacherName,
-                    periodId = subject.periodId,
                     semester = semesters[subject.periodId] ?: Semester.Unknown,
                     studyYear = StudyYear(year),
                     cfu = null,
                 )
             }
-            .distinctBy { it.easyStaffSubjectCode }
     }
 
     /** The program's "S1"/"S2" teaching periods, keyed by their opaque period id. */
@@ -584,7 +580,7 @@ class StudyPlanRepositoryImpl @Inject constructor(
      * Intersects the Esse3 plan activities with the EasyStaff program's subjects,
      * joining by activity code first and by normalized name as fallback; the semester
      * comes from the program's teaching periods, whose "S1"/"S2" codes are keyed by
-     * their opaque period id. The result is de-duplicated by EasyStaff subject code.
+     * their opaque period id. The result has one course per EasyStaff subject.
      */
     private fun intersect(
         activities: List<Esse3StudyPlanActivity>,
@@ -601,19 +597,15 @@ class StudyPlanRepositoryImpl @Inject constructor(
             val subject = (activityCode?.let(byCode::get))
                 ?: byName[normalizeSubjectName(activityName)]
                 ?: return@mapNotNull null
-            PlannedCourse(
-                easyStaffSubjectId = subject.id,
-                easyStaffSubjectCode = subject.code,
-                activityCode = activityCode,
+            subject.code to PlannedCourse(
                 name = subject.name.ifBlank { activityName },
                 normalizedName = normalizeSubjectName(activityName),
                 teacherName = subject.teacherName,
-                periodId = subject.periodId,
                 semester = semesterByPeriodId[subject.periodId] ?: Semester.Unknown,
                 studyYear = activity.courseYear?.let(::StudyYear) ?: StudyYear.Unknown,
                 cfu = activity.weight?.toInt(),
             )
-        }.distinctBy { it.easyStaffSubjectCode }
+        }.distinctBy { it.first }.map { it.second }
     }
 
     private fun activeCareer(careerId: CareerId): Career? {

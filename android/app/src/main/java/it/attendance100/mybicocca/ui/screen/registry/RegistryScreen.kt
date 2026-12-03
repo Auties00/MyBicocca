@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.ui.screen.registry
 
+import it.attendance100.mybicocca.ui.component.bar.TopBarAction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -78,9 +79,9 @@ fun RegistryScreen(
     studyPlanViewModel: StudyPlanViewModel,
     modifier: Modifier = Modifier,
     isActive: Boolean = true,
-    onProvideFilterToggle: ((() -> Unit)?) -> Unit = {},
+    onProvideTopBarAction: (TopBarAction?) -> Unit = {},
 ) {
-    LaunchedEffect(isActive) { if (isActive) onProvideFilterToggle(null) }
+    LaunchedEffect(isActive) { if (isActive) onProvideTopBarAction(null) }
 
     val navigator = LocalAppNavigator.current
     fun open(route: SheetRoute): () -> Unit = { navigator?.navigate(route) }

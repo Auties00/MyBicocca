@@ -41,7 +41,8 @@ import it.attendance100.mybicocca.domain.usecase.calendar.ObserveMonthEventsUseC
 import it.attendance100.mybicocca.domain.usecase.calendar.ObserveMonthHydratedUseCase
 import it.attendance100.mybicocca.domain.usecase.calendar.PrefetchAdjacentMonthsUseCase
 import it.attendance100.mybicocca.domain.usecase.calendar.RefreshCalendarMonthUseCase
-import it.attendance100.mybicocca.domain.usecase.elearning.course.ObserveCoursesByActivityCodeUseCase
+import it.attendance100.mybicocca.domain.model.courseselection.CalendarCourseSpaces
+import it.attendance100.mybicocca.domain.usecase.courseselection.ObserveCalendarCourseSpacesUseCase
 import it.attendance100.mybicocca.testing.setBicoccaContent
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetPage
@@ -123,14 +124,14 @@ class CalendarScreenTest {
     private val isMonthFresh: IsCalendarMonthFreshUseCase = mockk()
     private val refreshMonth: RefreshCalendarMonthUseCase = mockk(relaxed = true)
     private val prefetchAdjacent: PrefetchAdjacentMonthsUseCase = mockk(relaxed = true)
-    private val observeCoursesByActivityCode: ObserveCoursesByActivityCodeUseCase = mockk()
+    private val observeCalendarCourseSpaces: ObserveCalendarCourseSpacesUseCase = mockk()
 
     private fun viewModel(): CalendarViewModel {
         every { observeActiveAccount() } returns flowOf(account)
         every { observeMonthEvents(any(), any()) } returns flowOf(Loadable.Loaded(emptyList()))
         every { observeDayEvents(any(), any()) } returns flowOf(Loadable.Loaded(emptyList()))
         every { observeMonthHydrated(any(), any()) } returns flowOf(true)
-        every { observeCoursesByActivityCode(any()) } returns flowOf(emptyMap())
+        every { observeCalendarCourseSpaces(any(), any()) } returns flowOf(CalendarCourseSpaces.Empty)
         coEvery { isMonthFresh(any(), any()) } returns true
         return CalendarViewModel(
             savedState = SavedStateHandle(),
@@ -141,7 +142,7 @@ class CalendarScreenTest {
             isMonthFresh = isMonthFresh,
             refreshMonth = refreshMonth,
             prefetchAdjacent = prefetchAdjacent,
-            observeCoursesByActivityCode = observeCoursesByActivityCode,
+            observeCalendarCourseSpaces = observeCalendarCourseSpaces,
         )
     }
 
@@ -200,7 +201,7 @@ class CalendarScreenTest {
         every { observeMonthEvents(any(), any()) } returns flowOf(Loadable.Loaded(emptyList()))
         every { observeDayEvents(any(), any()) } returns flowOf(Loadable.Loaded(emptyList()))
         every { observeMonthHydrated(any(), any()) } returns flowOf(false)
-        every { observeCoursesByActivityCode(any()) } returns flowOf(emptyMap())
+        every { observeCalendarCourseSpaces(any(), any()) } returns flowOf(CalendarCourseSpaces.Empty)
         coEvery { isMonthFresh(any(), any()) } returns false
         val vm = CalendarViewModel(
             savedState = SavedStateHandle(),
@@ -211,7 +212,7 @@ class CalendarScreenTest {
             isMonthFresh = isMonthFresh,
             refreshMonth = refreshMonth,
             prefetchAdjacent = prefetchAdjacent,
-            observeCoursesByActivityCode = observeCoursesByActivityCode,
+            observeCalendarCourseSpaces = observeCalendarCourseSpaces,
         )
 
         setScreen(vm)
@@ -256,7 +257,7 @@ class CalendarScreenTest {
         every { observeMonthEvents(any(), any()) } returns flowOf(Loadable.Loaded(emptyList()))
         every { observeDayEvents(any(), any()) } returns flowOf(Loadable.Loaded(emptyList()))
         every { observeMonthHydrated(any(), any()) } returns flowOf(hydrated)
-        every { observeCoursesByActivityCode(any()) } returns flowOf(emptyMap())
+        every { observeCalendarCourseSpaces(any(), any()) } returns flowOf(CalendarCourseSpaces.Empty)
         coEvery { isMonthFresh(any(), any()) } returns false
         coEvery { refreshMonth(any(), any(), any()) } throws IOException("offline")
         return CalendarViewModel(
@@ -268,7 +269,7 @@ class CalendarScreenTest {
             isMonthFresh = isMonthFresh,
             refreshMonth = refreshMonth,
             prefetchAdjacent = prefetchAdjacent,
-            observeCoursesByActivityCode = observeCoursesByActivityCode,
+            observeCalendarCourseSpaces = observeCalendarCourseSpaces,
         )
     }
 
@@ -319,7 +320,7 @@ class CalendarScreenTest {
                     event = lesson("lesson_2"),
                     elearningCourses = listOf(course(42)),
                     onOpenCourse = onOpenCourse,
-                    onPickCourseEdition = mockk(relaxed = true),
+                    onPickCourseSpace = mockk(relaxed = true),
                     onOpenAssignment = mockk(relaxed = true),
                     onOpenReservation = mockk(relaxed = true),
                 )
@@ -338,16 +339,16 @@ class CalendarScreenTest {
     }
 
     @Test
-    fun tapping_the_lesson_primary_action_with_several_editions_opens_the_edition_picker() {
+    fun tapping_the_lesson_primary_action_with_several_spaces_opens_the_space_picker() {
         val onOpenCourse: (CourseId) -> Unit = mockk(relaxed = true)
-        val onPickCourseEdition: (String) -> Unit = mockk(relaxed = true)
+        val onPickCourseSpace: (CalendarEvent) -> Unit = mockk(relaxed = true)
         compose.setBicoccaContent {
             Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                 EventDetailContent(
                     event = lesson("lesson_3"),
                     elearningCourses = listOf(course(42), course(43)),
                     onOpenCourse = onOpenCourse,
-                    onPickCourseEdition = onPickCourseEdition,
+                    onPickCourseSpace = onPickCourseSpace,
                     onOpenAssignment = mockk(relaxed = true),
                     onOpenReservation = mockk(relaxed = true),
                 )
@@ -362,7 +363,7 @@ class CalendarScreenTest {
         compose.onNodeWithTag(CalendarTestTags.EVENT_PRIMARY_ACTION).performScrollTo().performClick()
         compose.waitForIdle()
 
-        verify { onPickCourseEdition("E3101Q123") }
+        verify { onPickCourseSpace(match { it.activityCode == "E3101Q123" }) }
         verify(exactly = 0) { onOpenCourse(any()) }
     }
 }

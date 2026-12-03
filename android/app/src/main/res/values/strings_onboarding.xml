@@ -110,4 +110,15 @@
     <string name="account_switcher_discard_body">Hai già effettuato l\'accesso ad alcuni servizi. Se esci ora, l\'account e quegli accessi non verranno salvati.</string>
     <string name="account_switcher_discard_confirm">Annulla account</string>
     <string name="account_switcher_discard_keep">Continua</string>
+    <!-- Career, courses and e-learning courses steps -->
+    <string name="onboarding_career_title">Scegli la tua carriera</string>
+    <string name="onboarding_career_body">È il percorso di studi che l\'app usa per calendario, libretto e servizi. Potrai cambiarlo in qualsiasi momento.</string>
+    <string name="onboarding_courses_title">Scegli i tuoi corsi</string>
+    <string name="onboarding_courses_body">Le lezioni dei corsi che scegli vanno nel calendario. Potrai cambiarli quando vuoi.</string>
+    <string name="onboarding_courses_skip">Salta</string>
+    <string name="onboarding_elearning_courses_title">I tuoi corsi su E-Learning</string>
+    <string name="onboarding_elearning_courses_body">Gli spazi e-learning dei corsi che hai scelto. Iscriviti a quelli che ti mancano.</string>
+    <string name="onboarding_elearning_courses_loading">Cerco i tuoi corsi su E-Learning…</string>
+    <string name="onboarding_elearning_courses_error">Impossibile leggere i corsi da E-Learning</string>
+    <string name="onboarding_elearning_courses_empty">Non hai scelto corsi: potrai iscriverti in seguito dalla scheda E-Learning.</string>
 </resources>

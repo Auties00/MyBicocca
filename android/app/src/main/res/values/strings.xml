@@ -149,9 +149,7 @@
 
     <!-- Course edition picker -->
     <string name="course_picker_title">Apri corso</string>
-    <string name="course_picker_editions">%1$d edizioni</string>
     <string name="course_picker_available">disponibili su e-learning</string>
-    <string name="course_picker_transversal">Trasversale</string>
 
     <!-- Month agenda sheet -->
     <string name="agenda_date_today">OGGI</string>

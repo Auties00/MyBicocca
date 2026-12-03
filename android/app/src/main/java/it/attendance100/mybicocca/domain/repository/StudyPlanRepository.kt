@@ -13,13 +13,14 @@ import it.attendance100.mybicocca.domain.model.studyplan.StudyPlan
  *
  * Plan data is NOT persisted in Room: reads hit Esse3 (and EasyStaff for
  * [getPlannedCoursesForActiveCareer]) live, with only a short-lived in-memory cache on
- * the planned-courses intersection that other repositories poll frequently. All methods
+ * the planned-courses intersection the attendance page reads. All methods
  * throw on network failure unless noted.
  */
 interface StudyPlanRepository {
     /**
-     * The Esse3 plan activities matched to their EasyStaff timetable subjects, the
-     * course set the calendar and attendance features operate on. Returns an empty list
+     * The Esse3 plan activities with the semester and lecturer the EasyStaff study-program
+     * catalog lists for them: what the attendance page adds to its courses. The calendar does
+     * not read this; its courses come from the student's course selection. Returns an empty list
      * when the career has no plan or no EasyStaff program; failures degrade to an empty
      * list rather than throwing.
      */

@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.ui.screen.calendar
 
+import androidx.compose.material.icons.outlined.EditCalendar
+import it.attendance100.mybicocca.ui.component.bar.TopBarAction
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -80,7 +82,8 @@ import it.attendance100.mybicocca.ui.component.feedback.LocalAppSnackbarControll
  * draggable agenda sheet for the selected day. A "go to today" FAB floats whenever today
  * is off-screen, mode changes slide the content horizontally toward the picked mode, and
  * the whole tab is pull-to-refresh. Tapping any event opens its detail sheet
- * ([SheetRoute.CalendarEvent]).
+ * ([SheetRoute.CalendarEvent]). The shell's filter affordance opens "Gestisci corsi"
+ * ([SheetRoute.ManageCourses]), where the student picks the courses whose lessons show up.
  *
  * A month's first-ever load renders the empty calendar with the refresh indicator pinned
  * for the entire initial fetch (the same language as the e-learning tab), driven by
@@ -96,8 +99,7 @@ import it.attendance100.mybicocca.ui.component.feedback.LocalAppSnackbarControll
  *
  * @param isActive true only while this is the visible tab. The shell keeps every tab
  *   composed in its pager cache, so per-tab chrome must be claimed on each activation
- *   rather than once on composition; the calendar offers no filter chrome and clears any
- *   registration another tab left behind.
+ *   rather than once on composition; the calendar registers its "Gestisci corsi" sheet there.
  * @param coverProgress how far shell-level chrome covers the tab — the max of the
  *   sub-page transition and the search-overlay open fraction, 0 when the tab root is
  *   fully on top. Gating the popups on it hides them the instant a sub-page push/pop or a
@@ -110,7 +112,7 @@ fun CalendarScreen(
     modifier: Modifier = Modifier,
     isActive: Boolean = true,
     coverProgress: State<Float>? = null,
-    onProvideFilterToggle: ((() -> Unit)?) -> Unit = {},
+    onProvideTopBarAction: (TopBarAction?) -> Unit = {},
     onOpenCourse: (CourseId) -> Unit = {},
     onOpenAssignment: (assignmentId: Int, courseId: Int) -> Unit = { _, _ -> },
     onOpenReservation: (CalendarEvent) -> Unit = {},
@@ -144,9 +146,17 @@ fun CalendarScreen(
     viewModel.events.collectAsStateWithLifecycle()
     viewModel.dayEvents.collectAsStateWithLifecycle()
     val selectedEventId by viewModel.selectedEventId.collectAsStateWithLifecycle()
-    val coursesByActivityCode by viewModel.coursesByActivityCode.collectAsStateWithLifecycle()
+    val courseSpaces by viewModel.courseSpaces.collectAsStateWithLifecycle()
 
-    LaunchedEffect(isActive) { if (isActive) onProvideFilterToggle(null) }
+    LaunchedEffect(isActive, navigator) {
+        if (isActive) {
+            onProvideTopBarAction(
+                navigator?.let { nav ->
+                    TopBarAction(Icons.Outlined.EditCalendar, R.string.manage_courses_title) { nav.navigate(SheetRoute.ManageCourses) }
+                },
+            )
+        }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.oneShotEvents.collect { event ->
@@ -318,12 +328,12 @@ fun CalendarScreen(
                     selectedDay = selectedDay,
                     events = (eventsByDay[selectedDay] ?: emptyList()),
                     onEventClick = { viewModel.openEventDetail(it.id) },
-                    elearningCoursesFor = {
-                        it.activityCode?.let(coursesByActivityCode::get).orEmpty()
-                    },
+                    elearningCoursesFor = { event -> courseSpaces.coursesFor(event) },
                     onOpenCourse = onOpenCourse,
-                    onPickCourseEdition = { activityCode ->
-                        navigator?.navigate(SheetRoute.CourseEditionPicker(activityCode))
+                    onPickCourseSpace = { event ->
+                        event.activityCode?.let {
+                            navigator?.navigate(SheetRoute.CourseSpacePicker(it, event.date.toString()))
+                        }
                     },
                     onOpenAssignment = onOpenAssignment,
                     onOpenReservation = onOpenReservation,

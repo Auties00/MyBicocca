@@ -69,7 +69,8 @@
     { "name": "Screenshot_SettingsAppInfo", "tab": "Calendar", "routes": [{ "type": "AppRoute.Settings" }, { "type": "SheetRoute.AppInfo" }] },
 
     { "name": "Screenshot_Calendar2", "tab": "Calendar", "tap": ["calendar_view_week"] },
-    { "name": "Screenshot_Calendar3", "tab": "Calendar", "tap": ["calendar_view_month"] }
+    { "name": "Screenshot_Calendar3", "tab": "Calendar", "tap": ["calendar_view_month"] },
+    { "name": "Screenshot_ManageCourses", "tab": "Calendar", "routes": [{ "type": "SheetRoute.ManageCourses" }] }
   ],
   "exempt": [
     { "type": "AppRoute.TabRoot", "reason": "The root under every tab; the four tab shots cover it." },
@@ -77,7 +78,7 @@
     { "type": "AppRoute.TeacherDetail", "reason": "Loads the teacher from the public EasyStaff directory, not from demo data." },
     { "type": "SheetRoute.FileOpenChooser", "reason": "Transient chooser shown while opening a file." },
     { "type": "SheetRoute.OfficeOpen", "reason": "Transient prompt shown while opening an Office file." },
-    { "type": "SheetRoute.CourseEditionPicker", "reason": "Only appears for courses with several editions; the demo has none." },
+    { "type": "SheetRoute.CourseSpacePicker", "reason": "Only appears for courses with several e-learning spaces; the demo has none." },
     { "type": "SheetRoute.FileAssociationChooser", "reason": "Second page of the file associations sheet, reached by tapping a row." },
     { "type": "SheetRoute.NotificationDebug", "reason": "Developer tool, not shown in screenshots." }
   ]

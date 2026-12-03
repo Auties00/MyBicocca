@@ -1,0 +1,387 @@
+package it.attendance100.mybicocca.ui.screen.onboarding
+
+import com.google.common.truth.Truth.assertThat
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import it.attendance100.mybicocca.data.auth.ElearningAuthenticator
+import it.attendance100.mybicocca.data.auth.MoodleAuthCallback
+import it.attendance100.mybicocca.domain.model.account.AcademicIdentity
+import it.attendance100.mybicocca.domain.model.account.Account
+import it.attendance100.mybicocca.domain.model.account.AccountId
+import it.attendance100.mybicocca.domain.model.account.ElearningVerificationResult
+import it.attendance100.mybicocca.domain.model.account.Esse3VerificationResult
+import it.attendance100.mybicocca.domain.model.account.LearningIdentity
+import it.attendance100.mybicocca.domain.model.account.SignInResult
+import it.attendance100.mybicocca.domain.model.account.VerifiedElearningSession
+import it.attendance100.mybicocca.domain.model.account.VerifiedEsse3Session
+import it.attendance100.mybicocca.domain.model.career.Career
+import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.career.CareerStatus
+import it.attendance100.mybicocca.domain.model.courseselection.CourseCatalog
+import it.attendance100.mybicocca.domain.model.courseselection.CourseEdition
+import it.attendance100.mybicocca.domain.model.courseselection.CourseElearningSpaces
+import it.attendance100.mybicocca.domain.model.courseselection.CoursePartition
+import it.attendance100.mybicocca.domain.model.courseselection.CourseSelection
+import it.attendance100.mybicocca.domain.model.courseselection.CourseSession
+import it.attendance100.mybicocca.domain.model.courseselection.CourseStatus
+import it.attendance100.mybicocca.domain.model.courseselection.ElearningEnrolment
+import it.attendance100.mybicocca.domain.model.courseselection.ElearningSpace
+import it.attendance100.mybicocca.domain.model.courseselection.MoodleSpaceRole
+import it.attendance100.mybicocca.domain.model.courseselection.PlanCourse
+import it.attendance100.mybicocca.domain.model.courseselection.SelectableCourse
+import it.attendance100.mybicocca.domain.model.courseselection.SelectedCourse
+import it.attendance100.mybicocca.domain.model.courseselection.SplitChoice
+import it.attendance100.mybicocca.domain.usecase.account.CompleteSignInUseCase
+import it.attendance100.mybicocca.domain.usecase.account.VerifyElearningSignInUseCase
+import it.attendance100.mybicocca.domain.usecase.account.VerifyEsse3SignInUseCase
+import it.attendance100.mybicocca.domain.usecase.courseselection.GetCourseCatalogUseCase
+import it.attendance100.mybicocca.domain.usecase.courseselection.GetCourseElearningSpacesUseCase
+import it.attendance100.mybicocca.domain.usecase.courseselection.ReleaseStagedCourseSessionUseCase
+import it.attendance100.mybicocca.domain.usecase.courseselection.SaveCourseSelectionUseCase
+import it.attendance100.mybicocca.domain.usecase.courseselection.SubscribeToElearningSpaceUseCase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import java.io.IOException
+import java.time.Instant
+import java.time.LocalDate
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
+
+/** The career, courses and e-learning courses steps of onboarding. */
+@OptIn(ExperimentalCoroutinesApi::class, ExperimentalEncodingApi::class)
+class OnboardingCourseStepsTest {
+
+    private val dispatcher = StandardTestDispatcher()
+
+    private fun career(id: Long, status: CareerStatus, enrolledIn: Long) = Career(
+        id = CareerId(id),
+        enrollmentTraitId = id * 10,
+        programId = id * 100,
+        easyStaffProgramCode = "P$id",
+        academicYearEnrollmentId = enrolledIn,
+        studentNumber = "9$id",
+        description = "INFORMATICA",
+        academicYear = enrolledIn.toInt(),
+        status = status,
+    )
+
+    private val bachelor = career(1, CareerStatus.GRADUATED, enrolledIn = 2025)
+    private val master = career(2, CareerStatus.ACTIVE, enrolledIn = 2026)
+    private val olderActive = career(3, CareerStatus.ACTIVE, enrolledIn = 2024)
+
+    private val academic = AcademicIdentity(
+        recordUserId = "rec-1",
+        personId = 10L,
+        fiscalCode = null,
+        careers = listOf(bachelor, olderActive, master),
+        selectedCareerId = bachelor.id,
+    )
+
+    private val learning = LearningIdentity(
+        lmsUserId = 42,
+        lmsUsername = "m.rossi@campus.unimib.it",
+        locale = "it",
+        isSiteAdmin = false,
+        maxUploadFileSizeBytes = 0L,
+        storageQuotaBytes = 0L,
+    )
+
+    private val account = Account(
+        id = AccountId("acc-1"),
+        username = "m.rossi@campus.unimib.it",
+        displayName = "Mario Rossi",
+        academic = academic,
+        learning = learning,
+        createdAt = Instant.EPOCH,
+        lastUsedAt = Instant.EPOCH,
+        lastSyncedAt = Instant.EPOCH,
+    )
+
+    private val verifiedEsse3 = VerifiedEsse3Session("m.rossi@campus.unimib.it", "secret", "Mario Rossi", academic, "jwt")
+    private val verifiedElearning = VerifiedElearningSession("ws-tok", "priv-tok", learning)
+
+    private val today = LocalDate.of(2026, 12, 3)
+
+    private fun course(code: String, status: CourseStatus, vararg partitions: String) = SelectableCourse(
+        course = PlanCourse(code, code, 1, 2026, "P2", status),
+        editions = mapOf(2026 to CourseEdition(2026, partitions.map { CoursePartition(code = it, start = today.minusMonths(2)) })),
+    )
+
+    private fun catalog(careerId: CareerId) = CourseCatalog(
+        careerId = careerId,
+        currentAcademicYear = 2026,
+        today = today,
+        courses = listOf(
+            course("PASSED", CourseStatus.Passed, "N0"),
+            course("CURRENT", CourseStatus.Planned, "N0"),
+            course("SPLIT", CourseStatus.Planned, "T1", "T2"),
+        ),
+    )
+
+    private val openSpace = ElearningSpace(
+        courseId = 7,
+        shortName = "2627-1-CURRENT",
+        name = "Current",
+        role = MoodleSpaceRole.Base,
+        enrolment = ElearningEnrolment.Open,
+        enrolInstanceId = 70,
+        url = "https://elearning.unimib.it/course/view.php?id=7",
+    )
+    private val otherStream = openSpace.copy(courseId = 8, shortName = "2627-1-SPLIT-T2", role = MoodleSpaceRole.Variant, variant = "T2")
+    private val spaces = listOf(
+        CourseElearningSpaces("CURRENT", "Current", listOf(openSpace)),
+        CourseElearningSpaces("SPLIT", "Split", listOf(otherStream)),
+    )
+
+    private val verifyEsse3SignIn: VerifyEsse3SignInUseCase = mockk()
+    private val verifyElearningSignIn: VerifyElearningSignInUseCase = mockk()
+    private val completeSignIn: CompleteSignInUseCase = mockk()
+    private val getCourseCatalog: GetCourseCatalogUseCase = mockk()
+    private val getCourseElearningSpaces: GetCourseElearningSpacesUseCase = mockk()
+    private val subscribeToElearningSpace: SubscribeToElearningSpaceUseCase = mockk()
+    private val saveCourseSelection: SaveCourseSelectionUseCase = mockk(relaxed = true)
+    private val releaseStagedCourseSession: ReleaseStagedCourseSessionUseCase = mockk(relaxed = true)
+    private val callback = MoodleAuthCallback(ElearningAuthenticator())
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(dispatcher)
+        coEvery { verifyEsse3SignIn(any(), any()) } returns Esse3VerificationResult.Success(verifiedEsse3)
+        coEvery { verifyElearningSignIn(any(), any()) } returns ElearningVerificationResult.Success(verifiedElearning)
+        coEvery { completeSignIn(any(), any(), any()) } returns SignInResult.Success(account, requiresCareerPick = false)
+        coEvery { getCourseCatalog(any(), any(), any()) } answers { catalog(secondArg<Career>().id) }
+        coEvery { getCourseElearningSpaces(any(), any(), any()) } returns spaces
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private fun viewModel() = OnboardingViewModel(
+        elearningAuthenticator = ElearningAuthenticator(),
+        moodleAuthCallback = callback,
+        verifyEsse3SignIn = verifyEsse3SignIn,
+        verifyElearningSignIn = verifyElearningSignIn,
+        completeSignIn = completeSignIn,
+        requestLibraryEmailValidation = mockk(relaxed = true),
+        confirmLibraryEmailValidation = mockk(relaxed = true),
+        getLibraryPendingState = mockk { coEvery { pendingValidation(any()) } returns null },
+        libraryRepository = mockk(relaxed = true),
+        mensaRepository = mockk(relaxed = true),
+        setAppLockEnabled = mockk(relaxed = true),
+        setLockTimeoutMinutes = mockk(relaxed = true),
+        setSecureScreenEnabled = mockk(relaxed = true),
+        unlockApp = mockk(relaxed = true),
+        notificationPermissions = mockk { every { needsPermissionRequest() } returns false },
+        notificationSettings = mockk(relaxed = true),
+        getCourseCatalog = getCourseCatalog,
+        getCourseElearningSpaces = getCourseElearningSpaces,
+        subscribeToElearningSpace = subscribeToElearningSpace,
+        saveCourseSelection = saveCourseSelection,
+        releaseStagedCourseSession = releaseStagedCourseSession,
+    )
+
+    /** Signs in to Esse3 in the add-account flow, which starts there, and lands on the career step. */
+    private fun TestScope.signedIn(): OnboardingViewModel {
+        val vm = viewModel()
+        runCurrent()
+        vm.configure(OnboardingMode.AddAccount)
+        vm.setEmail("m.rossi")
+        vm.setEsse3Password("secret")
+        vm.connectEsse3()
+        advanceUntilIdle()
+        vm.finishEsse3SignIn()
+        advanceUntilIdle()
+        return vm
+    }
+
+    private suspend fun TestScope.signInToElearning(vm: OnboardingViewModel) {
+        vm.launchElearningBrowserLogin()
+        vm.events.first()
+        callback.deliverCallbackUri("mybicocca://token=" + Base64.encode("sig:::ws-tok:::priv-tok".encodeToByteArray()))
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `the active career with the latest enrolment starts selected`() = runTest(dispatcher) {
+        val vm = signedIn()
+
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Career)
+        assertThat(vm.uiState.value.careers).containsExactly(bachelor, olderActive, master).inOrder()
+        assertThat(vm.uiState.value.selectedCareerId).isEqualTo(master.id)
+    }
+
+    @Test
+    fun `an account with no active career starts on its latest one`() {
+        val ended = listOf(career(1, CareerStatus.GRADUATED, 2021), career(2, CareerStatus.INTERRUPTED, 2024))
+        assertThat(OnboardingUiState.preselectedCareer(ended)).isEqualTo(CareerId(2))
+        assertThat(OnboardingUiState.preselectedCareer(emptyList())).isNull()
+    }
+
+    @Test
+    fun `the courses of the preselected career load while the student is on the career step`() = runTest(dispatcher) {
+        val vm = signedIn()
+
+        val courses = vm.uiState.value.courses
+        assertThat(courses.careerId).isEqualTo(master.id)
+        assertThat(courses.loading).isFalse()
+        assertThat(courses.catalog?.careerId).isEqualTo(master.id)
+        // The default checks: not passed, with lessons, started.
+        assertThat(courses.draft.checked).containsExactly("CURRENT", "SPLIT")
+
+        vm.nextStep()
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Courses)
+        coVerify(exactly = 1) { getCourseCatalog(any(), any(), any()) }
+    }
+
+    @Test
+    fun `picking another career loads its courses when the step is confirmed`() = runTest(dispatcher) {
+        val vm = signedIn()
+
+        vm.selectCareer(olderActive.id)
+        vm.selectCareer(CareerId(999))
+        assertThat(vm.uiState.value.selectedCareerId).isEqualTo(olderActive.id)
+        vm.nextStep()
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.courses.catalog?.careerId).isEqualTo(olderActive.id)
+        coVerify { getCourseCatalog(any<CourseSession.Staged>(), olderActive, false) }
+    }
+
+    @Test
+    fun `courses that cannot be read show the error, and a retry reads them again`() = runTest(dispatcher) {
+        coEvery { getCourseCatalog(any(), any(), false) } throws IOException("offline")
+        val vm = signedIn()
+        vm.nextStep()
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.courses.error).isInstanceOf(IOException::class.java)
+        assertThat(vm.uiState.value.courses.catalog).isNull()
+        assertThat(vm.uiState.value.courses.selection).isNull()
+
+        vm.retryCourses()
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.courses.error).isNull()
+        assertThat(vm.uiState.value.courses.catalog).isNotNull()
+        coVerify { getCourseCatalog(any(), master, true) }
+    }
+
+    @Test
+    fun `checks and splits are kept in the draft`() = runTest(dispatcher) {
+        val vm = signedIn()
+
+        vm.toggleCourse("CURRENT")
+        vm.toggleCourse("PASSED")
+        vm.setCourseSplit("SPLIT", SplitChoice(stream = "T2"))
+
+        assertThat(vm.uiState.value.courses.selection).isEqualTo(
+            CourseSelection(listOf(SelectedCourse("PASSED"), SelectedCourse("SPLIT", SplitChoice(stream = "T2")))),
+        )
+    }
+
+    @Test
+    fun `leaving the e-learning step finds the spaces of the picked courses`() = runTest(dispatcher) {
+        val vm = signedIn()
+        vm.nextStep()
+        vm.nextStep()
+        signInToElearning(vm)
+
+        vm.nextStep()
+        advanceUntilIdle()
+
+        val state = vm.uiState.value
+        assertThat(state.currentStep).isEqualTo(OnboardingStep.ElearningCourses)
+        assertThat(state.elearningCourses.courses).isEqualTo(spaces)
+        // The other stream's space is listed and is not one of the student's own.
+        assertThat(state.elearningCourses.subscribable).containsExactly(openSpace)
+        coVerify(exactly = 1) {
+            getCourseElearningSpaces(match { it is CourseSession.Staged && it.elearning == verifiedElearning }, master, any())
+        }
+    }
+
+    @Test
+    fun `subscribing marks the space enrolled`() = runTest(dispatcher) {
+        coEvery { subscribeToElearningSpace(any(), openSpace) } returns true
+        val vm = signedIn()
+        vm.nextStep()
+        vm.nextStep()
+        signInToElearning(vm)
+        vm.nextStep()
+        advanceUntilIdle()
+
+        vm.subscribeToAllSpaces()
+        advanceUntilIdle()
+
+        val state = vm.uiState.value.elearningCourses
+        assertThat(state.courses!!.first().spaces.single().enrolment).isEqualTo(ElearningEnrolment.Enrolled)
+        assertThat(state.subscribing).isEmpty()
+        assertThat(state.subscribable).isEmpty()
+        coVerify(exactly = 0) { subscribeToElearningSpace(any(), otherStream) }
+    }
+
+    @Test
+    fun `a space the app cannot subscribe to opens in the browser`() = runTest(dispatcher) {
+        coEvery { subscribeToElearningSpace(any(), openSpace) } returns false
+        val vm = signedIn()
+        vm.nextStep()
+        vm.nextStep()
+        signInToElearning(vm)
+        vm.nextStep()
+        advanceUntilIdle()
+
+        vm.subscribeToSpace(openSpace)
+        advanceUntilIdle()
+
+        assertThat(vm.events.first()).isEqualTo(OnboardingEvent.OpenUrl(openSpace.url))
+        val state = vm.uiState.value.elearningCourses
+        assertThat(state.courses!!.first().spaces.single().enrolment).isEqualTo(ElearningEnrolment.Open)
+        assertThat(state.subscribing).isEmpty()
+    }
+
+    @Test
+    fun `finishing saves the account on the picked career with the picked courses`() = runTest(dispatcher) {
+        val vm = signedIn()
+        vm.toggleCourse("SPLIT")
+        vm.nextStep()
+        vm.nextStep()
+        signInToElearning(vm)
+
+        vm.finishOnboarding()
+        advanceUntilIdle()
+
+        coVerify { completeSignIn(verifiedEsse3, verifiedElearning, master.id) }
+        coVerify { saveCourseSelection(account.id, master.id, CourseSelection(listOf(SelectedCourse("CURRENT")))) }
+        coVerify { releaseStagedCourseSession() }
+    }
+
+    @Test
+    fun `courses that never loaded save no selection`() = runTest(dispatcher) {
+        coEvery { getCourseCatalog(any(), any(), any()) } throws IOException("offline")
+        val vm = signedIn()
+        vm.nextStep()
+        vm.nextStep()
+        signInToElearning(vm)
+
+        vm.finishOnboarding()
+        advanceUntilIdle()
+
+        coVerify { completeSignIn(verifiedEsse3, verifiedElearning, master.id) }
+        coVerify(exactly = 0) { saveCourseSelection(any(), any(), any()) }
+    }
+}

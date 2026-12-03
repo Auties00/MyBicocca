@@ -9,19 +9,22 @@ import io.mockk.mockk
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.time.StalePolicy
 import it.attendance100.mybicocca.data.auth.SessionManager
+import it.attendance100.mybicocca.data.courseselection.CourseLessonSource
 import it.attendance100.mybicocca.data.local.calendar.CalendarDao
 import it.attendance100.mybicocca.data.local.calendar.CalendarEventDiscriminator
 import it.attendance100.mybicocca.data.local.calendar.CalendarEventEntity
 import it.attendance100.mybicocca.data.local.calendar.CalendarSyncStateDao
 import it.attendance100.mybicocca.data.local.elearning.deadline.DeadlineDao
 import it.attendance100.mybicocca.data.local.elearning.deadline.DeadlineEntity
-import it.attendance100.mybicocca.data.remote.easystaff.api.EasyStaffApi
 import it.attendance100.mybicocca.domain.model.account.AcademicIdentity
 import it.attendance100.mybicocca.domain.model.account.Account
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.account.LearningIdentity
 import it.attendance100.mybicocca.domain.model.appointment.AppointmentReservation
+import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
+import it.attendance100.mybicocca.domain.model.calendar.CalendarEventId
 import it.attendance100.mybicocca.domain.model.calendar.EventSource
+import it.attendance100.mybicocca.domain.model.calendar.EventStatus
 import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.career.CareerStatus
@@ -30,7 +33,6 @@ import it.attendance100.mybicocca.domain.repository.ElearningCourseRepository
 import it.attendance100.mybicocca.domain.repository.ExamRepository
 import it.attendance100.mybicocca.domain.repository.LibraryNotLoggedInException
 import it.attendance100.mybicocca.domain.repository.LibraryRepository
-import it.attendance100.mybicocca.domain.repository.StudyPlanRepository
 import it.attendance100.mybicocca.domain.repository.TranscriptRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -100,11 +102,10 @@ class CalendarRepositoryImplTest {
     )
 
     private val sessionManager = mockk<SessionManager>(relaxed = true)
-    private val easyStaffApi = mockk<EasyStaffApi>(relaxed = true)
+    private val lessonSource = mockk<CourseLessonSource>(relaxed = true)
     private val dao = mockk<CalendarDao>(relaxed = true)
     private val syncStateDao = mockk<CalendarSyncStateDao>(relaxed = true)
     private val deadlineDao = mockk<DeadlineDao>(relaxed = true)
-    private val studyPlanRepository = mockk<StudyPlanRepository>(relaxed = true)
     private val transcriptRepository = mockk<TranscriptRepository>(relaxed = true)
     private val examRepository = mockk<ExamRepository>(relaxed = true)
     private val elearningCourseRepository = mockk<ElearningCourseRepository>(relaxed = true)
@@ -116,8 +117,8 @@ class CalendarRepositoryImplTest {
     /**
      * Wires every collaborator to its inert default and returns the repository under test on the
      * supplied scope. With `getState` null every source reads stale, so refreshes run their full
-     * path; with an empty study plan the lesson job clears the slice without ever touching
-     * EasyStaff; and the merge-at-observe streams start empty.
+     * path; with no lessons for the selected courses the lesson job just clears the slice; and
+     * the merge-at-observe streams start empty.
      */
     private fun newRepository(scope: CoroutineScope): CalendarRepositoryImpl {
         every { sessionManager.activeAccount } returns MutableStateFlow(account)
@@ -126,17 +127,15 @@ class CalendarRepositoryImplTest {
         every { deadlineDao.observeForAccount(any()) } returns flowOf(emptyList())
         every { appointmentRepository.observeReservations() } returns flowOf(emptyList())
         every { libraryRepository.observeReservations() } returns flowOf(emptyList())
-        coEvery { studyPlanRepository.getPlannedCoursesForActiveCareer(any()) } returns emptyList()
-        coEvery { transcriptRepository.getPassedCourseNames(any()) } returns emptySet()
+        coEvery { lessonSource.lessons(any(), any(), any(), any()) } returns emptyList()
         every { transcriptRepository.observeRows(any()) } returns flowOf(Loadable.Loaded(emptyList()))
         coEvery { examRepository.getBookings(any()) } returns emptyList()
         return CalendarRepositoryImpl(
             sessionManager = sessionManager,
-            easyStaffApi = easyStaffApi,
+            lessonSource = lessonSource,
             dao = dao,
             syncStateDao = syncStateDao,
             deadlineDao = deadlineDao,
-            studyPlanRepository = studyPlanRepository,
             transcriptRepository = transcriptRepository,
             examRepository = examRepository,
             elearningCourseRepository = elearningCourseRepository,
@@ -360,10 +359,76 @@ class CalendarRepositoryImplTest {
         val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
         newRepository(scope)
 
-        invalidator.invalidate(careerId, EventSource.LESSON)
+        invalidator.invalidate(careerId, EventSource.APPOINTMENT)
 
         coVerify {
-            syncStateDao.deleteStatesForSource(careerId.value, EventSource.LESSON.code)
+            syncStateDao.deleteStatesForSource(careerId.value, EventSource.APPOINTMENT.code)
         }
     }
+
+    @Test
+    fun `refreshMonth writes the lessons of the selected courses and stamps the month`() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+        val repository = newRepository(scope)
+        coEvery { lessonSource.lessons(accountId, career, month, refetch = true) } returns listOf(lesson("EC1"))
+
+        repository.refreshMonth(careerId, month, force = true)
+
+        coVerify {
+            dao.replaceSource(
+                careerId = careerId.value,
+                source = EventSource.LESSON.code,
+                startIso = "2026-06-01",
+                endIso = "2026-06-30",
+                rows = match { rows -> rows.map { it.id } == listOf(CalendarEventId.of(EventSource.LESSON, "EC1").value) && rows.single().activityCode == "E3101Q130" },
+            )
+        }
+        coVerify { syncStateDao.upsertState(match { it.source == EventSource.LESSON.code && it.yearMonth == "2026-06" }) }
+    }
+
+    @Test
+    fun `refreshMonth propagates a lesson-source failure and leaves the month unstamped`() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+        val repository = newRepository(scope)
+        coEvery { lessonSource.lessons(any(), any(), any(), any()) } throws IOException("esse3 down")
+
+        val thrown = runCatching { repository.refreshMonth(careerId, month, force = true) }.exceptionOrNull()
+
+        assertThat(thrown).hasMessageThat().contains("esse3 down")
+        coVerify(exactly = 0) { syncStateDao.upsertState(match { it.source == EventSource.LESSON.code }) }
+    }
+
+    @Test
+    fun `a changed course selection rewrites every month already synced without refetching`() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+        newRepository(scope)
+        coEvery { syncStateDao.getScopesForSource(careerId.value, EventSource.LESSON.code) } returns
+            listOf("2026-05", "2026-06")
+        coEvery { lessonSource.lessons(accountId, career, YearMonth.of(2026, 5), refetch = false) } throws IOException("offline")
+
+        invalidator.invalidate(careerId, EventSource.LESSON)
+
+        coVerify { lessonSource.lessons(accountId, career, YearMonth.of(2026, 6), refetch = false) }
+        coVerify { dao.replaceSource(careerId.value, EventSource.LESSON.code, "2026-06-01", "2026-06-30", any()) }
+        // The month that could not be rewritten syncs again when next shown.
+        coVerify { syncStateDao.deleteState(careerId.value, EventSource.LESSON.code, "2026-05") }
+        coVerify(exactly = 0) { syncStateDao.deleteStatesForSource(careerId.value, EventSource.LESSON.code) }
+    }
+
+    private fun lesson(nativeId: String) = CalendarEvent.Lesson(
+        id = CalendarEventId.of(EventSource.LESSON, nativeId),
+        careerId = careerId,
+        date = java.time.LocalDate.of(2026, 6, 15),
+        start = java.time.LocalTime.of(9, 0),
+        end = java.time.LocalTime.of(11, 0),
+        title = "Fisica",
+        shortLabel = "Fis",
+        location = null,
+        status = EventStatus.CONFIRMED,
+        notes = null,
+        activityCode = "E3101Q130",
+        subjectCode = nativeId,
+        teachers = emptyList(),
+        cfu = null,
+    )
 }

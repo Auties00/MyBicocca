@@ -10,6 +10,9 @@ import androidx.navigation3.runtime.NavKey
 import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEventId
+import it.attendance100.mybicocca.domain.model.courseselection.CalendarCourseSpace
+import it.attendance100.mybicocca.domain.model.courseselection.CalendarCourseSpaces
+import it.attendance100.mybicocca.domain.model.elearning.course.EnrolledCourse
 import it.attendance100.mybicocca.ui.component.modal.rememberLastNonNull
 import it.attendance100.mybicocca.ui.navigation.AppNavigator
 import it.attendance100.mybicocca.ui.navigation.LocalDestination
@@ -19,19 +22,25 @@ import it.attendance100.mybicocca.ui.navigation.requireAppNavigator
 import it.attendance100.mybicocca.ui.navigation.route.AppRoute
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.navigation.sheetHeader
-import it.attendance100.mybicocca.ui.screen.calendar.subscreen.coursePicker.CourseEditionPickerPage
-import it.attendance100.mybicocca.ui.screen.calendar.subscreen.coursePicker.courseEditionPickerHeader
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.courseSpaces.CourseSpacePickerPage
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.courseSpaces.courseSpacePickerHeader
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.manageCourses.ManageCoursesPage
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.manageCourses.ManageCoursesViewModel
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.manageCourses.manageCoursesHeader
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventDetail.EventDetailPage
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventDetail.eventDetailHeader
+import java.time.LocalDate
 
 /**
- * The calendar's sheets: an event's detail and the course-edition picker it can open. Both read
- * the shell-scoped [calendarViewModel] the tab renders from. [examBookingTotals] holds the seat
+ * The calendar's sheets: an event's detail, the e-learning space picker it can open, and
+ * "Gestisci corsi", backed by [manageCoursesViewModel]. The first two read the shell-scoped
+ * [calendarViewModel] the tab renders from. [examBookingTotals] holds the seat
  * totals per exam event; [onExamEventShown] lazily fetches the total of an exam once its detail
  * shows.
  */
 fun EntryProviderScope<NavKey>.calendarSheetEntries(
     calendarViewModel: CalendarViewModel,
+    manageCoursesViewModel: ManageCoursesViewModel,
     examBookingTotals: State<Map<CalendarEventId, Int>>,
     onExamEventShown: (CalendarEvent.Exam) -> Unit,
 ) {
@@ -42,7 +51,7 @@ fun EntryProviderScope<NavKey>.calendarSheetEntries(
     ) { route ->
         val navigator = requireAppNavigator()
         val monthEvents by calendarViewModel.events.collectAsStateWithLifecycle()
-        val coursesByActivityCode by calendarViewModel.coursesByActivityCode.collectAsStateWithLifecycle()
+        val courseSpaces by calendarViewModel.courseSpaces.collectAsStateWithLifecycle()
         val liveEvent = liveEvent(calendarViewModel, route.eventId)
         PopWhenMissing(loaded = monthEvents.valueOrNull() != null, missing = liveEvent == null, onlyAfterSeen = true)
         // Keep showing the event while it closes (or while a sheet stacked above removed it, e.g.
@@ -53,7 +62,7 @@ fun EntryProviderScope<NavKey>.calendarSheetEntries(
         EventDetailPage(
             event = event,
             examTotalBookings = (event as? CalendarEvent.Exam)?.let { examBookingTotals.value[it.id] },
-            elearningCourses = event.activityCode?.let(coursesByActivityCode::get).orEmpty(),
+            elearningCourses = courseSpaces.coursesFor(event),
             onOpenCourse = { course ->
                 closeEvent()
                 navigator.navigate(AppRoute.CourseDetail(course.value))
@@ -65,17 +74,17 @@ fun EntryProviderScope<NavKey>.calendarSheetEntries(
             onOpenReservation = navigator::openReservation,
         )
     }
-    entry<SheetRoute.CourseEditionPicker>(
-        metadata = sheetHeader<SheetRoute.CourseEditionPicker> { route ->
-            val coursesByActivityCode by calendarViewModel.coursesByActivityCode.collectAsStateWithLifecycle()
-            courseEditionPickerHeader(count = coursesByActivityCode[route.activityCode].orEmpty().size)
+    entry<SheetRoute.CourseSpacePicker>(
+        metadata = sheetHeader<SheetRoute.CourseSpacePicker> { route ->
+            val courseSpaces by calendarViewModel.courseSpaces.collectAsStateWithLifecycle()
+            courseSpacePickerHeader(count = courseSpaces.spacesFor(route).size)
         },
     ) { route ->
         val navigator = requireAppNavigator()
         val self = checkNotNull(LocalDestination.current)
-        val coursesByActivityCode by calendarViewModel.coursesByActivityCode.collectAsStateWithLifecycle()
-        CourseEditionPickerPage(
-            courses = coursesByActivityCode[route.activityCode].orEmpty(),
+        val courseSpaces by calendarViewModel.courseSpaces.collectAsStateWithLifecycle()
+        CourseSpacePickerPage(
+            spaces = courseSpaces.spacesFor(route),
             onPick = { courseId ->
                 // Leave the whole sheet the picker belongs to (the event sheet when it was opened
                 // from there).
@@ -84,7 +93,32 @@ fun EntryProviderScope<NavKey>.calendarSheetEntries(
             },
         )
     }
+    entry<SheetRoute.ManageCourses>(
+        metadata = sheetHeader<SheetRoute.ManageCourses> {
+            val state by manageCoursesViewModel.uiState.collectAsStateWithLifecycle()
+            manageCoursesHeader(state)
+        },
+    ) {
+        val state by manageCoursesViewModel.uiState.collectAsStateWithLifecycle()
+        val close = rememberPopSelf()
+        LaunchedEffect(Unit) { manageCoursesViewModel.open() }
+        ManageCoursesPage(
+            state = state,
+            onToggleCourse = manageCoursesViewModel::toggleCourse,
+            onSplitChange = manageCoursesViewModel::setSplit,
+            onRetry = manageCoursesViewModel::retry,
+            onSave = { manageCoursesViewModel.save(onSaved = close) },
+        )
+    }
 }
+
+/** The e-learning courses [event] can open, best first; empty for an event with no course. */
+internal fun CalendarCourseSpaces.coursesFor(event: CalendarEvent): List<EnrolledCourse> =
+    event.activityCode?.let { spacesFor(it, event.date) }.orEmpty().map { it.course }
+
+/** The spaces a picker route asks for; empty when its date does not parse. */
+private fun CalendarCourseSpaces.spacesFor(route: SheetRoute.CourseSpacePicker): List<CalendarCourseSpace> =
+    runCatching { LocalDate.parse(route.date) }.getOrNull()?.let { spacesFor(route.activityCode, it) }.orEmpty()
 
 /**
  * "Vai alla prenotazione" on a calendar event: the sheet managing the booking (appelli,

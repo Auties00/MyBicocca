@@ -42,11 +42,13 @@ interface AccountRepository {
 
     /**
      * Persists credentials, tokens, account metadata, and careers for a verified Esse3 +
-     * E-Learning pair and switches the active account to it.
+     * E-Learning pair and switches the active account to it. [selectedCareerId] is the career
+     * picked while signing in: it becomes the account's career and no career pick is asked after.
      */
     suspend fun completeSignIn(
         esse3: VerifiedEsse3Session,
         elearning: VerifiedElearningSession,
+        selectedCareerId: CareerId? = null,
     ): SignInResult
 
     /** Removes the account together with its credentials, cached sessions, and cached data. */

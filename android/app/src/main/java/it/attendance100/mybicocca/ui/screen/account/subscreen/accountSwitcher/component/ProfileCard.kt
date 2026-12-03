@@ -208,13 +208,15 @@ private fun ProfileHeader(
 /**
  * One career under the active account: description, matricola and academic year, with a
  * status chip for noteworthy statuses. Selected = primary container plus a trailing check;
- * open = neutral container; ended careers sit muted but can still be picked.
+ * open = neutral container; ended careers sit muted but can still be picked. [detail] adds a
+ * line under the matricola, for where a career is being chosen and needs telling apart.
  */
 @Composable
 internal fun CareerSubCard(
     career: Career,
     selected: Boolean,
     onClick: () -> Unit,
+    detail: String? = null,
 ) {
     val haptic = rememberHapticManager()
     val scheme = MaterialTheme.colorScheme
@@ -277,6 +279,15 @@ internal fun CareerSubCard(
                             status = career.status,
                         )
                     }
+                }
+                if (detail != null) {
+                    Text(
+                        text = detail,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = supportColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
 

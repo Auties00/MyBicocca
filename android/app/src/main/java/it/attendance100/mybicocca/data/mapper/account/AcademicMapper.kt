@@ -10,7 +10,8 @@ import it.attendance100.mybicocca.domain.model.career.isOpen
 /**
  * [courseTypeCodes] maps a career id (`stuId`) to its Esse3 course-type code. It comes from a
  * separate call because the careers endpoint does not return it; a career missing from the map
- * simply gets no degree level.
+ * gets no degree level. The year of course of each career comes from the sign-in session's own
+ * career list.
  */
 internal fun buildAcademicIdentity(
     session: Esse3UserSession,
@@ -20,7 +21,10 @@ internal fun buildAcademicIdentity(
     require(careers.isNotEmpty()) {
         "Cannot build AcademicIdentity: getCareers() returned no rows for user '${session.user.userId}'."
     }
-    val mappedCareers = careers.map { toDomainCareer(it, courseTypeCodes[it.studentId]) }
+    val courseYears = session.user.careerSegments.associate { it.studentId to it.segmentDetail?.courseYear }
+    val mappedCareers = careers.map { career ->
+        toDomainCareer(career, courseTypeCodes[career.studentId]).copy(courseYear = courseYears[career.studentId])
+    }
     return AcademicIdentity(
         recordUserId = session.user.userId,
         personId = session.user.personId ?: 0L,
