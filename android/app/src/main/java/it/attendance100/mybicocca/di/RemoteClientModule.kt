@@ -7,6 +7,7 @@ import dagger.hilt.components.SingletonComponent
 import io.ktor.client.plugins.HttpTimeout
 import it.attendance100.mybicocca.data.observability.HttpMetrics
 import it.attendance100.mybicocca.data.remote.affluences.api.AffluencesApi
+import it.attendance100.mybicocca.data.remote.coffeecapp.CoffeecAppApi
 import it.attendance100.mybicocca.data.remote.compass.api.CompassApi
 import it.attendance100.mybicocca.data.remote.easystaff.api.EasyStaffApi
 import it.attendance100.mybicocca.data.remote.easystaff.api.EasyStaffPlanningApi
@@ -69,6 +70,11 @@ object RemoteClientModule {
     fun provideCompassApi(): CompassApi = CompassApi {
         install(HttpMetrics)
     }
+
+    /** Coffee cApp: OAuth + vending machines, independent of the university backends. */
+    @Provides
+    @Singleton
+    fun provideCoffeecAppApi(): CoffeecAppApi = CoffeecAppApi()
 
     /**
      * The GitHub Releases client behind the app-update check. Unauthenticated;

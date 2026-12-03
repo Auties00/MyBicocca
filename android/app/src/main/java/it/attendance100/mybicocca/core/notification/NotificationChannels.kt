@@ -22,6 +22,7 @@ enum class NotificationChannelGroupId(
     ACADEMIC("academic", R.string.notification_group_academic),
     CALENDAR("calendar", R.string.notification_group_calendar),
     PAYMENTS("payments", R.string.notification_group_payments),
+    SERVICES("services", R.string.notification_group_services),
 }
 
 /**
@@ -126,6 +127,18 @@ enum class NotificationChannelId(
         importance = NotificationImportance.DEFAULT,
         nameRes = R.string.notification_channel_payment_deadlines_name,
         descriptionRes = R.string.notification_channel_payment_deadlines_desc,
+    ),
+
+    /**
+     * The one-time Wireless Debugging pairing code, typed straight into the notification while
+     * Settings stays in front. High importance so the reply action is hard to miss.
+     */
+    COFFEECAPP_PAIRING(
+        id = "coffeecapp_pairing_v1",
+        group = NotificationChannelGroupId.SERVICES,
+        importance = NotificationImportance.HIGH,
+        nameRes = R.string.notification_channel_coffeecapp_pairing_name,
+        descriptionRes = R.string.notification_channel_coffeecapp_pairing_desc,
     ),
 }
 

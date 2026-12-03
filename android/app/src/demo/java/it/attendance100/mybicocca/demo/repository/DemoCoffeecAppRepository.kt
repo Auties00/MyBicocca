@@ -1,0 +1,88 @@
+package it.attendance100.mybicocca.demo.repository
+
+import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppSession
+import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppSubWallet
+import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppTag
+import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppTransaction
+import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppTransactionStatus
+import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppWallet
+import it.attendance100.mybicocca.domain.model.coffeecapp.OfflineDispensePhase
+import it.attendance100.mybicocca.domain.model.coffeecapp.OfflineDispenseResult
+import it.attendance100.mybicocca.domain.model.coffeecapp.OfflineDispenserQr
+import it.attendance100.mybicocca.domain.repository.CoffeecAppRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** The invented Coffee cApp account of the demo build: linked tag and a small wallet balance. */
+@Singleton
+class DemoCoffeecAppRepository @Inject constructor() : CoffeecAppRepository {
+
+    private val tag = CoffeecAppTag("04123456789ABC")
+    private val wallet = CoffeecAppWallet(
+        totalBalanceMilliEuros = 2_850,
+        subWallets = listOf(
+            CoffeecAppSubWallet(
+                id = "demo-wallet",
+                type = "shared",
+                balanceMilliEuros = 2_850,
+                currency = "EUR",
+                displayName = "Portafoglio condiviso",
+                isPrivate = false,
+            ),
+        ),
+    )
+    private val session = MutableStateFlow<CoffeecAppSession?>(
+        CoffeecAppSession(
+            phone = "+39 000 000 0000",
+            uid = "demo-coffeecapp",
+            wallet = wallet,
+            tag = tag,
+        ),
+    )
+    private var linkedTag: CoffeecAppTag? = tag
+
+    override fun observeSession(): Flow<CoffeecAppSession?> = session.asStateFlow()
+
+    override suspend fun isLoggedIn(): Boolean = session.value != null
+
+    override suspend fun login(phone: String, password: String): CoffeecAppSession =
+        CoffeecAppSession(
+            phone = phone,
+            uid = "demo-coffeecapp",
+            wallet = wallet,
+            tag = linkedTag,
+        ).also { session.value = it }
+
+    override suspend fun logout() {
+        session.value = null
+    }
+
+    override suspend fun refresh(): CoffeecAppSession? = session.value
+
+    override suspend fun linkTag(tagUidHex: String): CoffeecAppTag =
+        CoffeecAppTag(tagUidHex).also { linkedTag = it; session.value = session.value?.copy(tag = it) }
+
+    override suspend fun removeTag() {
+        linkedTag = null
+        session.value = session.value?.copy(tag = null)
+    }
+
+    override suspend fun openDispenser(sticker: String): CoffeecAppTransaction =
+        CoffeecAppTransaction(id = "demo-transaction", subWalletId = "demo-wallet", maxCashInsertAmountMilliEuros = 2_000)
+
+    override suspend fun dispenserStatus(transactionId: String): CoffeecAppTransactionStatus =
+        CoffeecAppTransactionStatus.OPEN
+
+    override suspend fun closeDispenser(transactionId: String) = Unit
+
+    override suspend fun offlineDispense(
+        qr: OfflineDispenserQr,
+        onPhase: (OfflineDispensePhase) -> Unit,
+    ): OfflineDispenseResult {
+        OfflineDispensePhase.entries.forEach(onPhase)
+        return OfflineDispenseResult("demo-offline-transaction", qr.machineId)
+    }
+}

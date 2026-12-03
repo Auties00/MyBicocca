@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.di
 
+import it.attendance100.mybicocca.demo.repository.DemoCoffeecAppRepository
 import it.attendance100.mybicocca.demo.repository.DemoMensaPickupPointRepository
 import dagger.Binds
 import dagger.Module
@@ -50,6 +51,7 @@ import it.attendance100.mybicocca.domain.repository.AppearanceSettingsRepository
 import it.attendance100.mybicocca.domain.repository.AppointmentRepository
 import it.attendance100.mybicocca.domain.repository.AttendanceRepository
 import it.attendance100.mybicocca.domain.repository.CalendarRepository
+import it.attendance100.mybicocca.domain.repository.CoffeecAppRepository
 import it.attendance100.mybicocca.domain.repository.ConnectivityRepository
 import it.attendance100.mybicocca.domain.repository.DeepLinkRepository
 import it.attendance100.mybicocca.domain.repository.DocumentRepository
@@ -114,6 +116,10 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindCalendarRepository(impl: DemoCalendarRepository): CalendarRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindCoffeecAppRepository(impl: DemoCoffeecAppRepository): CoffeecAppRepository
 
     @Binds
     @Singleton

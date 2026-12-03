@@ -500,6 +500,17 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$cameraX")
     implementation("androidx.camera:camera-view:$cameraX")
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
+
+    // Same-device Wireless Debugging -> WRITE_SECURE_SETTINGS (NFC-A UID emulation onboarding).
+    // SPAKE2 pairing, TLS connection and mDNS discovery.
+    implementation("com.github.MuntashirAkon:libadb-android:3.1.1") {
+        // Avoid duplicate BouncyCastle classes from libadb transitive dependencies.
+        exclude(group = "org.bouncycastle")
+    }
+    implementation("org.conscrypt:conscrypt-android:2.5.3")
+    implementation("org.bouncycastle:bcpkix-jdk18on:1.81")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.81")
+    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
 }
 
 // The shared suite already runs against debug; under demo only the demo-specific tests are useful,

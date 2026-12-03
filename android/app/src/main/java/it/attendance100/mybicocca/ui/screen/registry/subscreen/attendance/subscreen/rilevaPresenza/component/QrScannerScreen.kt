@@ -94,6 +94,9 @@ import it.attendance100.mybicocca.R
 fun QrScannerScreen(
     onResult: (String) -> Unit,
     onClose: () -> Unit,
+    hint: String? = null,
+    manualDescription: String? = null,
+    manualLabel: String? = null,
 ) {
     Dialog(
         onDismissRequest = onClose,
@@ -153,7 +156,7 @@ fun QrScannerScreen(
                     onDispose { controller.unbind() }
                 }
                 ScannerReticle()
-                ScannerHint(stringResource(R.string.attendance_qr_hint))
+                ScannerHint(hint ?: stringResource(R.string.attendance_qr_hint))
             } else {
                 PermissionDenied(onRequest = { permissionLauncher.launch(Manifest.permission.CAMERA) })
             }
@@ -175,6 +178,8 @@ fun QrScannerScreen(
                     }
                 },
                 onDismiss = { showCodeDialog = false },
+                description = manualDescription,
+                label = manualLabel,
             )
         }
     }
@@ -191,6 +196,8 @@ fun QrScannerScreen(
 private fun ManualCodeDialog(
     onSubmit: (String) -> Unit,
     onDismiss: () -> Unit,
+    description: String? = null,
+    label: String? = null,
 ) {
     var code by remember { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
@@ -203,14 +210,14 @@ private fun ManualCodeDialog(
         title = { Text(stringResource(R.string.attendance_manual_code_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(stringResource(R.string.attendance_manual_code_description))
+                Text(description ?: stringResource(R.string.attendance_manual_code_description))
                 OutlinedTextField(
                     value = code,
                     onValueChange = { code = it },
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusRequester(focusRequester),
-                    label = { Text(stringResource(R.string.attendance_activity_code)) },
+                    label = { Text(label ?: stringResource(R.string.attendance_activity_code)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(
