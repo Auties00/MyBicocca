@@ -294,7 +294,7 @@ internal fun CareerSubCard(
  * pip, so it sits in the same place whatever the title's length, read out as the full level name.
  */
 @Composable
-private fun LevelPip(level: CourseLevel, active: Boolean) {
+internal fun LevelPip(level: CourseLevel, active: Boolean) {
     val scheme = MaterialTheme.colorScheme
     val fullName = stringResource(
         when (level) {

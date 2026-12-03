@@ -18,11 +18,8 @@
 	let { ctl, ondrag }: Props = $props();
 
 	const compact = $derived(ctl.compact);
-	/* Room at the foot for what floats there: the phone's tab bar, and the turno prompt. */
-	const prompt = $derived(ctl.prompt ? 72 : 0);
-	const bottomInset = $derived(
-		compact ? `calc(var(--shell-inset-bottom) + ${prompt + 10}px)` : `${prompt ? prompt + 16 : 0}px`
-	);
+	/* Room at the foot for what floats there: the phone's tab bar. */
+	const bottomInset = $derived(compact ? 'calc(var(--shell-inset-bottom) + 10px)' : '0px');
 </script>
 
 {#snippet weekHeads(page: IsoDate[])}

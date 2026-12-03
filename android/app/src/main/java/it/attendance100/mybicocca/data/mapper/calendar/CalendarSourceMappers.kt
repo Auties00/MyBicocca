@@ -38,13 +38,13 @@ fun examCalendarEventId(key: ExamCallKey): CalendarEventId = CalendarEventId.of(
  * the title prefers the activity description over the call description; the end time is the
  * nominal exam block, clamped to 23:59 when it would spill past midnight.
  *
- * Bookings carry course names but no activity codes, so the code is looked up in
- * [activityCodeByNormalizedName] — a normalized-name join against the cached transcript —
- * which is what lets exam events deep-link to their e-learning course.
+ * Bookings carry no activity code, but name the transcript row they were made on (`adsceId`):
+ * the code is looked up in [activityCodeByTranscriptRow], which is what lets exam events
+ * deep-link to their e-learning course.
  */
 internal fun BookedExam.toCalendarEvent(
     careerId: CareerId,
-    activityCodeByNormalizedName: Map<String, String>,
+    activityCodeByTranscriptRow: Map<Long, String>,
 ): CalendarEvent.Exam? {
     val startDateTime = examDateTime ?: return null
     val title = activityDescription?.takeIf { it.isNotBlank() }
@@ -69,7 +69,7 @@ internal fun BookedExam.toCalendarEvent(
         location = location,
         status = EventStatus.CONFIRMED,
         notes = studentNote,
-        activityCode = activityCodeByNormalizedName[normalizeSubjectName(title)],
+        activityCode = activityChoiceId?.let(activityCodeByTranscriptRow::get),
         examTypeLabel = examTypeLabel(),
         bookingPosition = position,
         bookedAt = bookingDate,

@@ -1,6 +1,13 @@
 package it.attendance100.mybicocca.ui.screen.onboarding
 
 import it.attendance100.mybicocca.domain.model.account.SignInFailure
+import it.attendance100.mybicocca.domain.model.career.Career
+import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.career.CareerStatus
+import it.attendance100.mybicocca.domain.model.courseselection.CourseCatalog
+import it.attendance100.mybicocca.domain.model.courseselection.CourseElearningSpaces
+import it.attendance100.mybicocca.domain.model.courseselection.CourseSelection
+import it.attendance100.mybicocca.domain.model.courseselection.CourseSelectionDraft
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.LibraryLoginFeedback
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.LibraryLoginPhase
 
@@ -13,7 +20,16 @@ enum class OnboardingStep {
     Welcome,
     Theme,
     Esse3,
+
+    /** The student picks the career the account works in. */
+    Career,
+
+    /** The student picks the courses whose lessons go in the calendar, and the split of each. */
+    Courses,
     Elearning,
+
+    /** The e-learning spaces of the picked courses, with the ones still to subscribe to. */
+    ElearningCourses,
     Mensa,
     Affluences,
     AccountProtection,
@@ -53,6 +69,42 @@ enum class ServiceConnectionState {
     Skipped,
 }
 
+/**
+ * The Courses step: the courses of [careerId] once [catalog] has loaded, and what the student
+ * checked so far. The catalog takes several Esse3 calls, so the step also shows it loading and
+ * failing. While it loads, [catalog] may hold the plan alone ([CourseCatalog.outline]): enough to
+ * list the courses, not to check them.
+ */
+data class CoursesStepState(
+    val careerId: CareerId? = null,
+    val loading: Boolean = false,
+    val error: Throwable? = null,
+    val catalog: CourseCatalog? = null,
+    val draft: CourseSelectionDraft = CourseSelectionDraft(),
+) {
+    /** The selection to save with the account; null when the courses never loaded. */
+    val selection: CourseSelection? get() = catalog?.takeIf { !it.outline }?.let(draft::toSelection)
+}
+
+/**
+ * The Elearning courses step: the Moodle spaces of the picked courses.
+ *
+ * @property selection The selection [courses] were found for, so a changed one is looked up again.
+ * @property subscribing The spaces being subscribed to right now, by Moodle course id.
+ * @property failed The spaces whose last subscription did not go through, by Moodle course id.
+ */
+data class ElearningCoursesStepState(
+    val selection: CourseSelection? = null,
+    val loading: Boolean = false,
+    val error: Throwable? = null,
+    val courses: List<CourseElearningSpaces>? = null,
+    val subscribing: Set<Int> = emptySet(),
+    val failed: Set<Int> = emptySet(),
+) {
+    /** The spaces of the student's own split that are still open to subscribe to. */
+    val subscribable get() = courses.orEmpty().flatMap { it.spaces }.filter { it.canSubscribeAsOwn }
+}
+
 data class AccountProtectionDraft(
     val lockEnabled: Boolean = false,
     val timeoutMinutes: Int = 5,
@@ -73,6 +125,11 @@ data class OnboardingUiState(
     val esse3State: ServiceConnectionState = ServiceConnectionState.Idle,
     /** Verified, still on the Esse3 sheet while the password manager offers to save. */
     val esse3AwaitingSave: Boolean = false,
+    /** The careers of the account that signed in to Esse3. */
+    val careers: List<Career> = emptyList(),
+    val selectedCareerId: CareerId? = null,
+    val courses: CoursesStepState = CoursesStepState(),
+    val elearningCourses: ElearningCoursesStepState = ElearningCoursesStepState(),
     val elearningState: ServiceConnectionState = ServiceConnectionState.Idle,
     /** The Moodle account the browser signed in as, shown so a wrong one can be changed. */
     val elearningUsername: String? = null,
@@ -167,7 +224,10 @@ data class OnboardingUiState(
             OnboardingStep.Welcome,
             OnboardingStep.Theme,
             OnboardingStep.Esse3,
+            OnboardingStep.Career,
+            OnboardingStep.Courses,
             OnboardingStep.Elearning,
+            OnboardingStep.ElearningCourses,
             OnboardingStep.Mensa,
             OnboardingStep.Affluences,
             OnboardingStep.AccountProtection,
@@ -177,10 +237,22 @@ data class OnboardingUiState(
 
         val ADD_ACCOUNT_STEPS = listOf(
             OnboardingStep.Esse3,
+            OnboardingStep.Career,
+            OnboardingStep.Courses,
             OnboardingStep.Elearning,
+            OnboardingStep.ElearningCourses,
             OnboardingStep.Mensa,
             OnboardingStep.Affluences,
         )
+
+        /**
+         * The career a sign-in starts on: the active one with the latest enrolment year. An account
+         * with no active career starts on its latest one, so the step always has a selection.
+         */
+        fun preselectedCareer(careers: List<Career>): CareerId? {
+            val pool = careers.filter { it.status == CareerStatus.ACTIVE }.ifEmpty { careers }
+            return pool.maxWithOrNull(compareBy({ it.academicYearEnrollmentId }, { it.academicYear }))?.id
+        }
 
         fun normalizeEmail(raw: String): String {
             val trimmed = raw.trim().lowercase()

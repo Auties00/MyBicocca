@@ -21,6 +21,11 @@ export interface DeviceClients {
 	kaltura: KalturaApi;
 	/** Timetables, rooms, exams calendar and EasyBadge. */
 	easyStaff: EasyStaffApi;
+	/**
+	 * EasyStaff for the calendar's timetables, asked a week at a time: six in flight, counted
+	 * apart from the other calls' two, so the weeks of a month go out together.
+	 */
+	easyStaffWeeks: EasyStaffApi;
 	/** Information desk appointments (portal 2), with its guest token in a jar of this browser. */
 	planning: EasyStaffPlanningApi;
 	/** Library seats; the account's auth objects come from the library feature. */
@@ -43,6 +48,9 @@ export function deviceClients(transport: Transport): DeviceClients {
 		clients = {
 			kaltura: createKalturaApi({ fetch: send }),
 			easyStaff: createEasyStaffApi({ fetch: send }),
+			easyStaffWeeks: createEasyStaffApi({
+				fetch: transport.fetch({ timeoutMs: 30_000, lane: { name: 'weeks', limit: 6 } })
+			}),
 			planning: createEasyStaffPlanningApi(
 				{ portalId: 2, portalCode: 'unimib-segreteria' },
 				{ fetch: transport.fetch({ jar: new CookieJar(), timeoutMs: 30_000 }) }

@@ -324,6 +324,47 @@ internal fun OnboardingUnifiedStepLayout(
 }
 
 /**
+ * A step that is a list rather than a picture: the title and one line of explanation on top, the
+ * list filling the page, the actions docked at the bottom. On a wide window the column keeps a
+ * readable width instead of stretching.
+ */
+@Composable
+internal fun OnboardingListStepLayout(
+    applySystemBarPadding: Boolean,
+    title: String,
+    body: String,
+    bottomActions: @Composable ColumnScope.() -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    Column(
+        modifier = modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        CenteredServiceStepCopy(
+            title = title,
+            body = body,
+            modifier = Modifier
+                .padding(horizontal = 24.dp)
+                .padding(top = 8.dp, bottom = 12.dp)
+                .widthIn(max = 420.dp),
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .widthIn(max = 560.dp)
+                .fillMaxWidth(),
+            content = content,
+        )
+        OnboardingBottomActionDock(
+            applySystemBarPadding = applySystemBarPadding,
+            modifier = Modifier.widthIn(max = 460.dp),
+            content = bottomActions,
+        )
+    }
+}
+
+/**
  * The hero on top, the copy below it. The copy is measured first and the hero gives up height to
  * it, down to [HERO_MIN_HEIGHT], so a sheet shorter than the screen never clips the title; copy
  * longer than that scrolls. Copy shorter than the space left is centred in it, or sits at its top.

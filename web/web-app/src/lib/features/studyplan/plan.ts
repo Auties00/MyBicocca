@@ -1,8 +1,8 @@
-import type {
+import {
 	Esse3State3,
-	Esse3StudyPlan,
-	Esse3StudyPlanActivity,
-	Esse3StudyPlanHeader
+	type Esse3StudyPlan,
+	type Esse3StudyPlanActivity,
+	type Esse3StudyPlanHeader
 } from '@mybicocca/data-api/esse3';
 import type { LocalDate } from '@mybicocca/data-api/runtime';
 import { esse3Date } from '#lib/data/esse3/dates.ts';
@@ -39,6 +39,21 @@ export interface PlanYear {
 	credits: number;
 	/** Credits of the year's passed activities. */
 	earned: number;
+}
+
+/** The plan to read: the approved one, else the latest. */
+export function pickPlanHeader(
+	headers: readonly Esse3StudyPlanHeader[]
+): Esse3StudyPlanHeader | undefined {
+	const approved = headers.find((header) => header.state === Esse3State3.Approved);
+	if (approved) return approved;
+	return headers.reduce<Esse3StudyPlanHeader | undefined>(
+		(best, header) =>
+			best === undefined || (header.planId ?? -Infinity) > (best.planId ?? -Infinity)
+				? header
+				: best,
+		undefined
+	);
 }
 
 function planType(type: string | null): PlanType {

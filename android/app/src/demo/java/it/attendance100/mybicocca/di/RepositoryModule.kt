@@ -39,6 +39,7 @@ import it.attendance100.mybicocca.data.repository.PrivacySettingsRepositoryImpl
 import it.attendance100.mybicocca.demo.repository.DemoQuestionnaireRepository
 import it.attendance100.mybicocca.data.repository.SearchHistoryRepositoryImpl
 import it.attendance100.mybicocca.data.repository.SecuritySettingsRepositoryImpl
+import it.attendance100.mybicocca.demo.repository.DemoCourseSelectionRepository
 import it.attendance100.mybicocca.demo.repository.DemoStudyPlanRepository
 import it.attendance100.mybicocca.demo.repository.DemoTaxRepository
 import it.attendance100.mybicocca.demo.repository.DemoTranscriptRepository
@@ -83,6 +84,7 @@ import it.attendance100.mybicocca.domain.repository.PrivacySettingsRepository
 import it.attendance100.mybicocca.domain.repository.QuestionnaireRepository
 import it.attendance100.mybicocca.domain.repository.SearchHistoryRepository
 import it.attendance100.mybicocca.domain.repository.SecuritySettingsRepository
+import it.attendance100.mybicocca.domain.repository.CourseSelectionRepository
 import it.attendance100.mybicocca.domain.repository.StudyPlanRepository
 import it.attendance100.mybicocca.domain.repository.TaxRepository
 import it.attendance100.mybicocca.domain.repository.TranscriptRepository
@@ -122,6 +124,10 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindStudyPlanRepository(impl: DemoStudyPlanRepository): StudyPlanRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindCourseSelectionRepository(impl: DemoCourseSelectionRepository): CourseSelectionRepository
 
     @Binds
     @Singleton

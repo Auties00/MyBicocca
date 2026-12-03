@@ -3,12 +3,10 @@ import { courseDeadlinesQuery } from '#lib/features/elearning/queries.ts';
 import { bookingsQuery } from '#lib/features/exams/queries.ts';
 import { libraryLinks } from '#lib/features/library/account.svelte.ts';
 import { myReservationsQuery } from '#lib/features/library/queries.ts';
-import { recordBookRowsQuery } from '#lib/features/profile/queries.ts';
 import { cache, policies, type QueryOptions } from '#lib/data/query.svelte.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
 import type { YearMonth } from '#lib/format/days.ts';
 import {
-	activityCodesByName,
 	appointmentFromStore,
 	deadlineFromCourseDeadline,
 	examFromBooking,
@@ -28,18 +26,16 @@ function peek<T>(options: QueryOptions<T> | undefined): Promise<T | undefined> {
 
 async function read(scope: SessionScope, months: readonly YearMonth[]): Promise<CalendarEvent[]> {
 	const link = libraryLinks.of(scope.account);
-	const [bookings, records, deadlines, library, appointments, ...lessons] = await Promise.all([
+	const [bookings, deadlines, library, appointments, ...lessons] = await Promise.all([
 		peek(bookingsQuery(scope)),
-		peek(recordBookRowsQuery(scope)),
 		peek(courseDeadlinesQuery(scope)),
 		peek(link && myReservationsQuery(scope, link)),
 		peek(reservationsQuery(scope)),
 		...months.map((month) => peek(lessonsQuery(scope, month)))
 	]);
-	const codes = activityCodesByName(records ?? []);
 	return mergeEvents<CalendarEvent>(
 		...lessons.map((list) => list ?? []),
-		mergeEvents((bookings ?? []).flatMap((booking) => examFromBooking(booking, codes) ?? [])),
+		mergeEvents((bookings ?? []).flatMap((booking) => examFromBooking(booking) ?? [])),
 		(deadlines ?? []).flatMap((deadline) => deadlineFromCourseDeadline(deadline) ?? []),
 		(library ?? []).flatMap((reservation) => libraryFromReservation(reservation) ?? []),
 		(appointments ?? []).map(appointmentFromStore)

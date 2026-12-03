@@ -36,12 +36,6 @@ interface TranscriptDao {
     )
     fun observeGradeRollup(careerId: Long): Flow<GradeRollupProjection?>
 
-    @Query(
-        "SELECT activity_name FROM transcript_rows " +
-            "WHERE career_id = :careerId AND state = 'Passed'"
-    )
-    suspend fun getPassedActivityNames(careerId: Long): List<String>
-
     @Upsert
     suspend fun upsertRows(rows: List<TranscriptRowEntity>)
 

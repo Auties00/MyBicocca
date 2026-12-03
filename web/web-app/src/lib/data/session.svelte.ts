@@ -40,6 +40,10 @@ export interface CommitOnboardingInput {
 	esse3: VerifiedEsse3Session;
 	elearning: VerifiedElearningSession;
 	remember: boolean;
+	/** The id onboarding staged the account under, so what it already read stays cached. */
+	accountId?: string;
+	/** The career picked in onboarding; without one the default is taken and may ask for a pick. */
+	careerId?: number;
 	affluences?: { email: string; authToken: string } | null;
 	compassToken?: string | null;
 }
@@ -157,6 +161,38 @@ class Session {
 	}
 
 	/**
+	 * The scope onboarding works in before anything is stored: the verified sign-ins as an account
+	 * under `accountId`, with `careerId` selected. Its clients keep nothing in the vault; what its
+	 * queries cache is the account's own once `completeOnboarding` commits under the same id.
+	 */
+	async stagedScope(
+		accountId: string,
+		careerId: number,
+		esse3: VerifiedEsse3Session,
+		elearning: () => VerifiedElearningSession | null
+	): Promise<SessionScope | undefined> {
+		const career = esse3.careers.find((item) => item.id === careerId);
+		if (career === undefined) return undefined;
+		const { stagedApi } = await import('./stagedSession.ts');
+		const transport = __DEMO__ ? (await demoTransport()).demoTransport : liveTransport;
+		const account: Account = {
+			id: accountId,
+			username: esse3.username,
+			displayName: displayNameOf(esse3.user),
+			recordUserId: esse3.user.userId,
+			personId: esse3.user.personId ?? 0,
+			fiscalCode: esse3.user.fiscalCode,
+			careers: esse3.careers,
+			selectedCareerId: careerId,
+			learning: elearning()?.learning ?? null,
+			createdAt: 0,
+			lastUsedAt: 0,
+			lastSyncedAt: 0
+		};
+		return { account, career, api: stagedApi(transport, esse3, elearning) };
+	}
+
+	/**
 	 * Commits a completed onboarding flow (staged Esse3 + E-Learning + optional services) to the
 	 * encrypted vault and activates the new account.
 	 */
@@ -168,8 +204,9 @@ class Session {
 		const transport = __DEMO__ ? (await demoTransport()).demoTransport : liveTransport;
 		const { esse3, elearning, remember, affluences, compassToken } = input;
 		const existing = this.accounts.find((acct) => acct.recordUserId === esse3.user.userId);
-		const id = existing?.id ?? crypto.randomUUID();
+		const id = existing?.id ?? input.accountId ?? crypto.randomUUID();
 		const now = Date.now();
+		const picked = esse3.careers.find((career) => career.id === input.careerId)?.id;
 		const kept =
 			existing !== undefined &&
 			esse3.careers.some((career) => career.id === existing.selectedCareerId);
@@ -182,7 +219,8 @@ class Session {
 			personId: esse3.user.personId ?? 0,
 			fiscalCode: esse3.user.fiscalCode,
 			careers: esse3.careers,
-			selectedCareerId: kept ? existing.selectedCareerId : defaultCareerId(esse3.careers),
+			selectedCareerId:
+				picked ?? (kept ? existing.selectedCareerId : defaultCareerId(esse3.careers)),
 			learning: elearning.learning,
 			createdAt: existing?.createdAt ?? now,
 			lastUsedAt: now,
@@ -207,7 +245,7 @@ class Session {
 		}
 
 		await this.#save(account);
-		const pick = existing === undefined && needsCareerPick(esse3.careers);
+		const pick = picked === undefined && existing === undefined && needsCareerPick(esse3.careers);
 		this.#setApi(id, await this.#createApi(account, transport));
 		const pending = this.pendingPicks.filter((item) => item !== id);
 		await this.#setMeta(id, pick ? [...pending, id] : pending);

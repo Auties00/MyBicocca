@@ -1,6 +1,10 @@
-import { decodeEsse3StudyPlan, decodeEsse3StudyPlanHeader } from '@mybicocca/data-api/esse3';
+import {
+	decodeEsse3StudyPlan,
+	decodeEsse3StudyPlanHeader,
+	type Esse3StudyPlanHeader
+} from '@mybicocca/data-api/esse3';
 import { describe, expect, it } from 'vitest';
-import { groupByYear, sentenceCase, toStudyPlan } from './plan.ts';
+import { groupByYear, pickPlanHeader, sentenceCase, toStudyPlan } from './plan.ts';
 
 function wire<T>(decode: (json: unknown) => T | undefined, json: unknown): T {
 	const value = decode(json);
@@ -75,5 +79,17 @@ describe('sentenceCase', () => {
 	it('turns capitals into a sentence and leaves mixed case alone', () => {
 		expect(sentenceCase('PERCORSO COMUNE')).toBe('Percorso comune');
 		expect(sentenceCase('Data Science')).toBe('Data Science');
+	});
+});
+
+describe('pickPlanHeader', () => {
+	const planHeader = (planId: number, state: string) => ({ planId, state }) as Esse3StudyPlanHeader;
+
+	it('prefers the approved plan, else the latest', () => {
+		expect(pickPlanHeader([planHeader(1, 'A'), planHeader(2, 'P')])?.planId).toBe(1);
+		expect(
+			pickPlanHeader([planHeader(1, 'P'), planHeader(3, 'B'), planHeader(2, 'P')])?.planId
+		).toBe(3);
+		expect(pickPlanHeader([])).toBeUndefined();
 	});
 });

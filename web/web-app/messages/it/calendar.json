@@ -99,7 +99,6 @@
 	"calendar_action_go_to_booking": "Vai alla prenotazione",
 	"calendar_action_maps": "Maps",
 	"calendar_course_picker_title": "Apri corso",
-	"calendar_course_picker_transversal": "Trasversale",
 	"calendar_course_picker_hidden": "Nascosto",
 	"calendar_back_to_agenda": "Torna all’agenda",
 	"calendar_detail_close": "Chiudi il dettaglio",
@@ -113,9 +112,6 @@
 	"calendar_today_suffix": "oggi",
 	"calendar_has_exam": "con un esame",
 	"calendar_type_lesson_with_group": "Lezione · {group}",
-	"calendar_detail_turno": "Il tuo turno",
-	"calendar_turno_all": "Tutti",
-	"calendar_turno_hint": "Le lezioni degli altri turni restano nascoste su questo browser.",
 	"calendar_course_picker_subtitle": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
@@ -127,10 +123,6 @@
 		}
 	],
 	"calendar_library_hint": "Collega l’account della biblioteca per vedere qui i tuoi posti",
-	"calendar_turno_prompt_title": "{course} è divisa in {count} turni",
-	"calendar_turno_prompt_message": "Scegli il tuo per nascondere le lezioni degli altri.",
-	"calendar_turno_prompt_label": "Il tuo turno di {course}",
-	"calendar_turno_only": "Ora vedi solo il turno {turno} di {course}",
 	"calendar_upcoming": "In arrivo",
 	"calendar_show_on_map": "Mostra sulla mappa del campus",
 	"calendar_keys_views": "Vista giorno, settimana o mese",

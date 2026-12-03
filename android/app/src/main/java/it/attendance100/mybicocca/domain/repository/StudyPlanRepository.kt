@@ -2,7 +2,6 @@ package it.attendance100.mybicocca.domain.repository
 
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.studyplan.EditableRule
-import it.attendance100.mybicocca.domain.model.studyplan.PlannedCourse
 import it.attendance100.mybicocca.domain.model.studyplan.StudyPath
 import it.attendance100.mybicocca.domain.model.studyplan.StudyPathOption
 import it.attendance100.mybicocca.domain.model.studyplan.StudyPlan
@@ -11,20 +10,10 @@ import it.attendance100.mybicocca.domain.model.studyplan.StudyPlan
  * The student's study plan: in-plan activities, path configuration and the compilation
  * (plan-edit) flow.
  *
- * Plan data is NOT persisted in Room: reads hit Esse3 (and EasyStaff for
- * [getPlannedCoursesForActiveCareer]) live, with only a short-lived in-memory cache on
- * the planned-courses intersection that other repositories poll frequently. All methods
- * throw on network failure unless noted.
+ * Plan data is NOT persisted in Room: reads hit Esse3 live. All methods throw on network
+ * failure unless noted.
  */
 interface StudyPlanRepository {
-    /**
-     * The Esse3 plan activities matched to their EasyStaff timetable subjects, the
-     * course set the calendar and attendance features operate on. Returns an empty list
-     * when the career has no plan or no EasyStaff program; failures degrade to an empty
-     * list rather than throwing.
-     */
-    suspend fun getPlannedCoursesForActiveCareer(careerId: CareerId): List<PlannedCourse>
-
     /**
      * The student's chosen plan (approved if present, else the most recent) with its
      * in-plan activities, or null when the career has no plan.

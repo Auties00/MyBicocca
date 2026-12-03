@@ -3,6 +3,7 @@ import { days, epochSeconds } from '../../dates.ts';
 import { DemoCourses, DemoElearning, type DemoCourse } from '../../persona.ts';
 import { json, moodleError, route } from '../../router.ts';
 import { demoState } from '../../state.ts';
+import { demoSpaces } from './spaces.ts';
 
 /**
  * The e-learning course list (`core_enrol_get_users_courses`) and self-enrolment
@@ -135,6 +136,24 @@ async function catalogCourse(id: number): Promise<WireCourse | undefined> {
 	);
 }
 
+/** A space of one of the persona's courses the student subscribes to from the course selection. */
+function selectionSpace(id: number): WireCourse | undefined {
+	const space = demoSpaces().find((candidate) => candidate.id === id);
+	return (
+		space &&
+		wireCourse({
+			id: space.id,
+			fullName: space.fullName,
+			shortName: space.shortName,
+			idNumber: space.shortName,
+			progress: 0,
+			favourite: false,
+			yearsAgo: 0,
+			lastAccess: null
+		})
+	);
+}
+
 const english = (url: URL) => url.searchParams.get('moodlewssettinglang') === 'en';
 
 export const routes = [
@@ -168,7 +187,7 @@ export const routes = [
 				en ? 'Incorrect enrolment key, please try again' : 'Chiave di iscrizione errata, riprova'
 			);
 		}
-		const course = await catalogCourse(id);
+		const course = selectionSpace(id) ?? (await catalogCourse(id));
 		if (!course) {
 			return moodleError(
 				'invalidrecord',

@@ -1,10 +1,9 @@
 import type { DataError } from '#lib/data/errors.ts';
 import { query } from '#lib/data/query.svelte.ts';
 import { session } from '#lib/data/session.svelte.ts';
-import { pickPlanHeader } from '#lib/features/calendar/subjects.ts';
 import { planHeadersQuery, studentPlanQuery } from '#lib/features/services/sources.ts';
 import type { StudyPath } from './path.ts';
-import { toStudyPlan, type StudyPlan } from './plan.ts';
+import { pickPlanHeader, type StudyPlan, toStudyPlan } from './plan.ts';
 import { studyPathQuery, type DraftRequest } from './queries.ts';
 
 /**

@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import IconCalendarDots from '~icons/ph/calendar-dots';
+	import IconListChecks from '~icons/ph/list-checks';
 	import { monthOf } from '#lib/format/days.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
+	import IconButton from '#lib/ui/IconButton.svelte';
 	import Overlay from '#lib/ui/Overlay.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import SegmentedControl from '#lib/ui/SegmentedControl.svelte';
@@ -17,7 +19,6 @@
 	import MonthGrid from './MonthGrid.svelte';
 	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
 	import SyncStatus from './SyncStatus.svelte';
-	import TurnoPrompt from './TurnoPrompt.svelte';
 	import WeekStrip from './WeekStrip.svelte';
 
 	interface Props {
@@ -90,13 +91,23 @@
 	onclick={segmentClick}
 	onkeydown={segmentKey}
 >
-	<SegmentedControl
-		options={segments}
-		value={view}
-		label={m.calendar_view_label()}
+	<div class="views">
+		<SegmentedControl
+			options={segments}
+			value={view}
+			label={m.calendar_view_label()}
+			size="lg"
+			full
+			onchange={(value) => ctl.setView(value)}
+		/>
+	</div>
+	<!-- Beside the views, so the header keeps taking no room on phones. -->
+	<IconButton
+		icon={IconListChecks}
+		label={m.courses_manage()}
+		variant="outline"
 		size="lg"
-		full
-		onchange={(value) => ctl.setView(value)}
+		onclick={() => (ctl.managing = true)}
 	/>
 </div>
 <SyncStatus {data} />
@@ -166,16 +177,6 @@
 			</Button>
 		</div>
 	{/if}
-	{#if ctl.prompt && !data.failed}
-		{@const course = ctl.prompt}
-		<div class="prompt">
-			<TurnoPrompt
-				{course}
-				compact
-				onchoose={(choice) => ctl.chooseTurno(course.activityCode, choice)}
-			/>
-		</div>
-	{/if}
 </div>
 
 <Overlay
@@ -204,8 +205,16 @@
 		position: relative;
 		z-index: 1;
 		flex: none;
+		display: flex;
+		align-items: center;
+		gap: var(--sp-2);
 		padding: var(--page-padding-top) var(--gutter) var(--sp-3);
 		background: var(--calendar-bg, var(--bg));
+	}
+
+	.views {
+		flex: 1;
+		min-inline-size: 0;
 	}
 
 	.week {
@@ -227,12 +236,6 @@
 
 	.dock > * {
 		pointer-events: auto;
-	}
-
-	.prompt {
-		align-self: stretch;
-		border-radius: var(--r-md);
-		box-shadow: var(--elev-3);
 	}
 
 	.mode {

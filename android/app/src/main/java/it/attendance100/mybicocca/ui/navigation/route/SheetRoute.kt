@@ -136,11 +136,16 @@ sealed interface SheetRoute : Route {
     data class CalendarEvent(val eventId: String) : SheetRoute
 
     /**
-     * Which e-learning edition "Apri corso" opens when an event's activity code matches several:
-     * a page inside the event sheet, or its own sheet from the month agenda.
+     * Which e-learning space "Apri corso" opens when an event's course has several: a page inside
+     * the event sheet, or its own sheet from the month agenda. [date] is the event's day, as an
+     * ISO date: it picks the edition of the course.
      */
     @Serializable
-    data class CourseEditionPicker(val activityCode: String) : InSheetPage
+    data class CourseSpacePicker(val activityCode: String, val date: String) : InSheetPage
+
+    /** Gestisci corsi: which courses, and which split of each, put their lessons in the calendar. */
+    @Serializable
+    data object ManageCourses : SheetRoute
 
     /** Account switcher (avatar in the top bar): accounts list plus the add-account sign-in. */
     @Serializable

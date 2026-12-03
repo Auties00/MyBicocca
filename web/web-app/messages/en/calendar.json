@@ -99,7 +99,6 @@
 	"calendar_action_go_to_booking": "Go to booking",
 	"calendar_action_maps": "Maps",
 	"calendar_course_picker_title": "Open course",
-	"calendar_course_picker_transversal": "Transversal",
 	"calendar_course_picker_hidden": "Hidden",
 	"calendar_back_to_agenda": "Back to the agenda",
 	"calendar_detail_close": "Close the details",
@@ -113,9 +112,6 @@
 	"calendar_today_suffix": "today",
 	"calendar_has_exam": "with an exam",
 	"calendar_type_lesson_with_group": "Lecture · {group}",
-	"calendar_detail_turno": "Your section",
-	"calendar_turno_all": "All",
-	"calendar_turno_hint": "Lessons of the other sections stay hidden on this browser.",
 	"calendar_course_picker_subtitle": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
@@ -127,10 +123,6 @@
 		}
 	],
 	"calendar_library_hint": "Link your library account to see your seats here",
-	"calendar_turno_prompt_title": "{course} is taught in {count} sections",
-	"calendar_turno_prompt_message": "Pick yours to hide the lessons of the others.",
-	"calendar_turno_prompt_label": "Your section of {course}",
-	"calendar_turno_only": "Showing only {turno} of {course}",
 	"calendar_upcoming": "Coming up",
 	"calendar_show_on_map": "Show on the campus map",
 	"calendar_keys_views": "Day, week or month view",

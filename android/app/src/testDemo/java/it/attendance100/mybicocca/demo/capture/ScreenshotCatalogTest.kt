@@ -9,6 +9,7 @@ import it.attendance100.mybicocca.demo.DemoCourses
 import it.attendance100.mybicocca.demo.DemoElearning
 import it.attendance100.mybicocca.demo.DemoStudent
 import it.attendance100.mybicocca.demo.repository.DemoCalendarRepository
+import it.attendance100.mybicocca.demo.repository.DemoCourseSelectionRepository
 import it.attendance100.mybicocca.demo.repository.DemoDocumentRepository
 import it.attendance100.mybicocca.demo.repository.DemoEnrollmentRepository
 import it.attendance100.mybicocca.demo.repository.DemoTaxRepository
@@ -85,7 +86,7 @@ class ScreenshotCatalogTest {
             File("src/main/assets/buildings.json").readText(),
         ).buildings.map { it.code }.toSet()
         val calendarEvents = (
-            DemoCalendarRepository()
+            DemoCalendarRepository(DemoCourseSelectionRepository())
                 .observeMonth(DemoStudent.careerId, YearMonth.from(DemoClock.now))
                 .first() as Loadable.Loaded
             ).value.map { it.id.value }.toSet()
@@ -111,7 +112,7 @@ class ScreenshotCatalogTest {
                         is AppRoute.VideoPlayback -> DemoElearning.course(CourseId(route.courseId)) != null
                         is AppRoute.TeacherDetail -> route.teacherCode.isNotBlank()
                         is SheetRoute.CalendarEvent -> route.eventId in calendarEvents
-                        is SheetRoute.CourseEditionPicker -> DemoCourses.all.any { it.code == route.activityCode }
+                        is SheetRoute.CourseSpacePicker -> DemoCourses.all.any { it.code == route.activityCode }
                         is SheetRoute.QuizDetail ->
                             DemoElearning.course(CourseId(route.courseId))?.let { DemoElearning.quizId(it) == route.quizId } == true
                         is SheetRoute.AssignmentDetail ->

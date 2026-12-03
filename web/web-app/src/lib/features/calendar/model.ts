@@ -32,17 +32,26 @@ interface EventBase {
 	shortLabel: string | null;
 	location: EventLocation | null;
 	cancelled: boolean;
-	/** The Esse3 activity code, which links the event to its e-learning course editions. */
+	/** The Esse3 activity code (`adCod`), which links the event to its e-learning courses. */
 	activityCode: string | null;
+}
+
+/** The stream or group of a split course a lesson is taught to, as Esse3's logistics name it. */
+export interface LessonPartition {
+	/** `domPartCod`: `T1`, `T1GEA`, `A-L`. */
+	code: string;
+	/** `domPartDes`. */
+	description: string | null;
+	/** `fatPartCod`. */
+	factor: string;
 }
 
 export interface LessonEvent extends EventBase {
 	source: 'lesson';
+	/** EasyStaff's code of the lesson's subject (`EC509287`). */
 	subjectCode: string | null;
-	/** The turno the lesson belongs to, when the course is taught in several. */
-	turno: number | null;
-	/** The turno, group or kind of class, when EasyStaff splits the course: "T1", "Lab · Gruppo A". */
-	group: string | null;
+	/** The partition the lesson belongs to; null for a course that isn't split. */
+	partition: LessonPartition | null;
 	teachers: string[];
 }
 

@@ -28,6 +28,11 @@ import it.attendance100.mybicocca.domain.repository.MensaRepository
 import it.attendance100.mybicocca.domain.usecase.account.CompleteSignInUseCase
 import it.attendance100.mybicocca.domain.usecase.account.VerifyElearningSignInUseCase
 import it.attendance100.mybicocca.domain.usecase.account.VerifyEsse3SignInUseCase
+import it.attendance100.mybicocca.domain.usecase.courseselection.GetCourseCatalogUseCase
+import it.attendance100.mybicocca.domain.usecase.courseselection.GetCourseElearningSpacesUseCase
+import it.attendance100.mybicocca.domain.usecase.courseselection.ReleaseStagedCourseSessionUseCase
+import it.attendance100.mybicocca.domain.usecase.courseselection.SaveCourseSelectionUseCase
+import it.attendance100.mybicocca.domain.usecase.courseselection.SubscribeToElearningSpaceUseCase
 import it.attendance100.mybicocca.domain.usecase.library.ConfirmLibraryEmailValidationUseCase
 import it.attendance100.mybicocca.domain.usecase.library.GetLibraryPendingStateUseCase
 import it.attendance100.mybicocca.domain.repository.LibraryRepository
@@ -118,6 +123,11 @@ class OnboardingViewModelTest {
     private lateinit var notificationPermissions: NotificationPermissions
     private lateinit var notificationSettings: NotificationSettingsStore
     private val libraryRepository: LibraryRepository = mockk(relaxed = true)
+    private val getCourseCatalog: GetCourseCatalogUseCase = mockk()
+    private val getCourseElearningSpaces: GetCourseElearningSpacesUseCase = mockk()
+    private val subscribeToElearningSpace: SubscribeToElearningSpaceUseCase = mockk()
+    private val saveCourseSelection: SaveCourseSelectionUseCase = mockk(relaxed = true)
+    private val releaseStagedCourseSession: ReleaseStagedCourseSessionUseCase = mockk(relaxed = true)
 
     @Before
     fun setUp() {
@@ -175,21 +185,43 @@ class OnboardingViewModelTest {
             unlockApp = unlockApp,
             notificationPermissions = notificationPermissions,
             notificationSettings = notificationSettings,
+            getCourseCatalog = getCourseCatalog,
+            getCourseElearningSpaces = getCourseElearningSpaces,
+            subscribeToElearningSpace = subscribeToElearningSpace,
+            saveCourseSelection = saveCourseSelection,
+            releaseStagedCourseSession = releaseStagedCourseSession,
         )
         return vm to callback
+    }
+
+    /** Confirms the career and the courses, when the flow is on those steps: these tests are about the rest. */
+    private fun OnboardingViewModel.passCareerAndCourses() {
+        if (uiState.value.currentStep == OnboardingStep.Career) {
+            nextStep()
+            nextStep()
+        }
+    }
+
+    /** Leaves the e-learning step and the list of its courses that follows it. */
+    private fun OnboardingViewModel.leaveElearning() {
+        nextStep()
+        if (uiState.value.currentStep == OnboardingStep.ElearningCourses) nextStep()
     }
 
     private fun encodedMoodleToken(ws: String = "ws-tok", priv: String = "priv-tok"): String =
         Base64.encode("sig:::$ws:::$priv".encodeToByteArray())
 
     @Test
-    fun `first launch flow follows welcome, theme, esse3, elearning, mensa, affluences, protection, complete order`() = runTest(dispatcher) {
+    fun `first launch flow follows welcome, theme, esse3, career, courses, elearning, its courses, mensa, affluences, protection, complete order`() = runTest(dispatcher) {
         val (vm, _) = createViewModel()
         assertThat(vm.uiState.value.steps).containsExactly(
             OnboardingStep.Welcome,
             OnboardingStep.Theme,
             OnboardingStep.Esse3,
+            OnboardingStep.Career,
+            OnboardingStep.Courses,
             OnboardingStep.Elearning,
+            OnboardingStep.ElearningCourses,
             OnboardingStep.Mensa,
             OnboardingStep.Affluences,
             OnboardingStep.AccountProtection,
@@ -197,7 +229,7 @@ class OnboardingViewModelTest {
             OnboardingStep.Complete,
         ).inOrder()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Welcome)
-        assertThat(vm.uiState.value.trackedStepTotal).isEqualTo(8)
+        assertThat(vm.uiState.value.trackedStepTotal).isEqualTo(11)
     }
 
     @Test
@@ -239,6 +271,7 @@ class OnboardingViewModelTest {
         vm.setEsse3Password("wrong")
         vm.connectEsse3()
         advanceUntilIdle()
+        vm.passCareerAndCourses()
         assertThat(vm.uiState.value.emailError).isTrue()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Esse3)
         coVerify(exactly = 0) { verifyEsse3SignIn(any(), any()) }
@@ -246,6 +279,7 @@ class OnboardingViewModelTest {
         vm.setEmail("m.rossi")
         vm.connectEsse3()
         advanceUntilIdle()
+        vm.passCareerAndCourses()
         assertThat(vm.uiState.value.esse3Error).isEqualTo(SignInFailure.BadCredentials)
         assertThat(vm.uiState.value.esse3CredentialsRejected).isTrue()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Esse3)
@@ -258,6 +292,7 @@ class OnboardingViewModelTest {
 
         vm.connectEsse3()
         advanceUntilIdle()
+        vm.passCareerAndCourses()
         // Holds on Esse3 with the password intact until the save-password prompt is over.
         assertThat(vm.uiState.value.esse3State).isEqualTo(ServiceConnectionState.Connected)
         assertThat(vm.uiState.value.esse3AwaitingSave).isTrue()
@@ -265,6 +300,7 @@ class OnboardingViewModelTest {
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Esse3)
 
         vm.finishEsse3SignIn()
+        vm.passCareerAndCourses()
         assertThat(vm.uiState.value.esse3AwaitingSave).isFalse()
         assertThat(vm.uiState.value.esse3Password).isEmpty()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Elearning)
@@ -284,7 +320,7 @@ class OnboardingViewModelTest {
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Elearning)
         coVerify(exactly = 1) { verifyElearningSignIn("ws-tok", "priv-tok") }
 
-        vm.nextStep()
+        vm.leaveElearning()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Mensa)
     }
 
@@ -301,6 +337,7 @@ class OnboardingViewModelTest {
         adding.connectEsse3()
         advanceUntilIdle()
         adding.finishEsse3SignIn()
+        adding.passCareerAndCourses()
         assertThat(adding.uiState.value.currentStep).isEqualTo(OnboardingStep.Elearning)
         adding.launchElearningBrowserLogin()
         adding.events.first()
@@ -322,6 +359,7 @@ class OnboardingViewModelTest {
         vm.setEsse3Password("secret")
         vm.connectEsse3()
         advanceUntilIdle()
+        vm.passCareerAndCourses()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Elearning)
         vm.launchElearningBrowserLogin()
         vm.events.first()
@@ -354,6 +392,7 @@ class OnboardingViewModelTest {
         vm.connectEsse3()
         advanceUntilIdle()
         vm.finishEsse3SignIn()
+        vm.passCareerAndCourses()
 
         vm.launchElearningBrowserLogin()
         vm.events.first() // OpenCustomTab
@@ -384,6 +423,7 @@ class OnboardingViewModelTest {
         vm.connectEsse3()
         advanceUntilIdle()
         vm.finishEsse3SignIn()
+        vm.passCareerAndCourses()
         vm.launchElearningBrowserLogin()
         vm.events.first()
 
@@ -429,12 +469,13 @@ class OnboardingViewModelTest {
         vm.connectEsse3()
         advanceUntilIdle()
         vm.finishEsse3SignIn()
+        vm.passCareerAndCourses()
 
         vm.launchElearningBrowserLogin()
         vm.events.first()
         callback.deliverCallbackUri("mybicocca://token=${encodedMoodleToken()}")
         advanceUntilIdle()
-        vm.nextStep()
+        vm.leaveElearning()
         vm.skipMensa()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Affluences)
 
@@ -498,12 +539,13 @@ class OnboardingViewModelTest {
         vm.connectEsse3()
         advanceUntilIdle()
         vm.finishEsse3SignIn()
+        vm.passCareerAndCourses()
 
         vm.launchElearningBrowserLogin()
         vm.events.first()
         callback.deliverCallbackUri("mybicocca://token=${encodedMoodleToken()}")
         advanceUntilIdle()
-        vm.nextStep()
+        vm.leaveElearning()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Mensa)
 
         vm.connectMensa("m.rossi", "wrong")
@@ -542,11 +584,12 @@ class OnboardingViewModelTest {
         vm.setEsse3Password("secret")
         vm.connectEsse3()
         advanceUntilIdle()
+        vm.passCareerAndCourses()
         vm.launchElearningBrowserLogin()
         vm.events.first()
         callback.deliverCallbackUri("mybicocca://token=${encodedMoodleToken()}")
         advanceUntilIdle()
-        vm.nextStep()
+        vm.leaveElearning()
 
         vm.connectMensa("m.rossi", "goodpass", offerSave = false)
         advanceUntilIdle()
@@ -572,12 +615,13 @@ class OnboardingViewModelTest {
         vm.connectEsse3()
         advanceUntilIdle()
         vm.finishEsse3SignIn()
+        vm.passCareerAndCourses()
 
         vm.launchElearningBrowserLogin()
         vm.events.first()
         callback.deliverCallbackUri("mybicocca://token=${encodedMoodleToken()}")
         advanceUntilIdle()
-        vm.nextStep()
+        vm.leaveElearning()
 
         vm.skipMensa()
         vm.skipAffluences()
@@ -623,7 +667,10 @@ class OnboardingViewModelTest {
 
         assertThat(vm.uiState.value.steps).containsExactly(
             OnboardingStep.Esse3,
+            OnboardingStep.Career,
+            OnboardingStep.Courses,
             OnboardingStep.Elearning,
+            OnboardingStep.ElearningCourses,
             OnboardingStep.Mensa,
             OnboardingStep.Affluences,
         ).inOrder()
@@ -634,12 +681,13 @@ class OnboardingViewModelTest {
         vm.connectEsse3()
         advanceUntilIdle()
         vm.finishEsse3SignIn()
+        vm.passCareerAndCourses()
 
         vm.launchElearningBrowserLogin()
         vm.events.first()
         callback.deliverCallbackUri("mybicocca://token=${encodedMoodleToken()}")
         advanceUntilIdle()
-        vm.nextStep()
+        vm.leaveElearning()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Mensa)
         vm.skipMensa()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Affluences)
@@ -687,6 +735,7 @@ class OnboardingViewModelTest {
         vm.setEsse3Password("secret")
         vm.connectEsse3()
         advanceUntilIdle()
+        vm.passCareerAndCourses()
 
         assertThat(vm.uiState.value.esse3AwaitingSave).isFalse()
         assertThat(vm.uiState.value.esse3Password).isEmpty()
@@ -705,6 +754,7 @@ class OnboardingViewModelTest {
         vm.setEsse3Password("secret")
         vm.connectEsse3()
         advanceUntilIdle()
+        vm.passCareerAndCourses()
 
         assertThat(vm.uiState.value.esse3AwaitingSave).isTrue()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Esse3)
@@ -722,6 +772,7 @@ class OnboardingViewModelTest {
         vm.setEsse3Password("secret")
         vm.connectEsse3()
         advanceUntilIdle()
+        vm.passCareerAndCourses()
 
         assertThat(vm.uiState.value.esse3AwaitingSave).isFalse()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Elearning)
@@ -741,6 +792,7 @@ class OnboardingViewModelTest {
         "l.bianchi".indices.forEach { vm.setEmail("l.bianchi".substring(0, it + 1)) }
         vm.connectEsse3()
         advanceUntilIdle()
+        vm.passCareerAndCourses()
 
         assertThat(vm.uiState.value.esse3AwaitingSave).isTrue()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Esse3)
@@ -763,11 +815,12 @@ class OnboardingViewModelTest {
         vm.connectEsse3()
         advanceUntilIdle()
         vm.finishEsse3SignIn()
+        vm.passCareerAndCourses()
         vm.launchElearningBrowserLogin()
         vm.events.first()
         callback.deliverCallbackUri("mybicocca://token=${encodedMoodleToken()}")
         advanceUntilIdle()
-        vm.nextStep()
+        vm.leaveElearning()
         vm.skipMensa()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Affluences)
 
@@ -838,10 +891,11 @@ class OnboardingViewModelTest {
         vm.setEsse3Password("secret")
         vm.connectEsse3()
         advanceUntilIdle()
+        vm.passCareerAndCourses()
         vm.launchElearningBrowserLogin()
         callback.deliverCallbackUri("mybicocca://token=${encodedMoodleToken()}")
         advanceUntilIdle()
-        vm.nextStep()
+        vm.leaveElearning()
         vm.connectMensa("m.rossi", "TempPw1!")
         advanceUntilIdle()
     }
@@ -855,10 +909,11 @@ class OnboardingViewModelTest {
         vm.connectEsse3()
         advanceUntilIdle()
         vm.finishEsse3SignIn()
+        vm.passCareerAndCourses()
         vm.launchElearningBrowserLogin()
         callback.deliverCallbackUri("mybicocca://token=${encodedMoodleToken()}")
         advanceUntilIdle()
-        vm.nextStep()
+        vm.leaveElearning()
         vm.skipMensa()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Affluences)
     }
@@ -977,6 +1032,7 @@ class OnboardingViewModelTest {
         vm.setEsse3Password("secret")
         vm.connectEsse3()
         advanceUntilIdle()
+        vm.passCareerAndCourses()
 
         // Only wrong credentials stay inline under the fields.
         assertThat(vm.uiState.value.esse3Error).isNull()

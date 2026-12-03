@@ -77,6 +77,5 @@
 	"auth_error_unknown": "Accesso non riuscito. Riprova tra qualche istante.",
 	"auth_career_title": "Scegli una carriera",
 	"auth_career_instruction": "Seleziona la carriera con cui vuoi iniziare. Potrai cambiarla in qualsiasi momento dal tuo account.",
-	"auth_career_details": "Matricola {number} · A.A. {year}",
 	"auth_career_fallback": "Carriera {id}"
 }

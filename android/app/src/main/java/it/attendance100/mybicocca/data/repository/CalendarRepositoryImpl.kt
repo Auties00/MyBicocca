@@ -4,39 +4,34 @@ import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.core.time.StalePolicy
 import it.attendance100.mybicocca.data.auth.SessionManager
+import it.attendance100.mybicocca.data.courseselection.CourseLessonSource
 import it.attendance100.mybicocca.data.local.calendar.CalendarDao
 import it.attendance100.mybicocca.data.local.calendar.CalendarSyncStateDao
 import it.attendance100.mybicocca.data.local.calendar.CalendarSyncStateEntity
 import it.attendance100.mybicocca.data.local.elearning.deadline.DeadlineDao
-import it.attendance100.mybicocca.data.mapper.calendar.normalizeSubjectName
 import it.attendance100.mybicocca.data.mapper.calendar.toCalendarEvent
 import it.attendance100.mybicocca.data.mapper.calendar.toDomain
-import it.attendance100.mybicocca.data.mapper.calendar.toLesson
 import it.attendance100.mybicocca.data.mapper.calendar.toEntity
-import it.attendance100.mybicocca.data.remote.easystaff.api.EasyStaffApi
-import it.attendance100.mybicocca.data.remote.easystaff.dto.EasyStaffScheduleCell
 import it.attendance100.mybicocca.di.ApplicationScope
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
 import it.attendance100.mybicocca.domain.model.calendar.EventSource
 import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.career.CareerId
-import it.attendance100.mybicocca.domain.model.studyplan.PlannedCourse
 import it.attendance100.mybicocca.domain.repository.AppointmentRepository
 import it.attendance100.mybicocca.domain.repository.CalendarRepository
 import it.attendance100.mybicocca.domain.repository.ElearningCourseRepository
 import it.attendance100.mybicocca.domain.repository.ExamRepository
 import it.attendance100.mybicocca.domain.repository.LibraryNotLoggedInException
 import it.attendance100.mybicocca.domain.repository.LibraryRepository
-import it.attendance100.mybicocca.domain.repository.StudyPlanRepository
 import it.attendance100.mybicocca.domain.repository.TranscriptRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -47,37 +42,34 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
-import java.time.temporal.TemporalAdjusters
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Aggregates five sources behind one stream: EasyStaff lessons (weekly schedule grid) and
- * Esse3 exam bookings are materialized into calendar_events — month-keyed and career-global
- * respectively — while elearning deadlines, segreteria appointments and library seats are
+ * Aggregates five sources behind one stream. The EasyStaff lessons of the courses the student
+ * selected (keyed by month) and the Esse3 exam bookings (one set per career) are materialized
+ * into calendar_events. Elearning deadlines, segreteria appointments and library seats are
  * merged in at observe time from the stores their own features already maintain. Each source
- * refreshes through its own deduplicated job so a slow source never delays the others; the
- * UI hydrates as rows land in Room.
+ * refreshes through its own deduplicated job so a slow source never delays the others; the UI
+ * hydrates as rows land in Room.
  *
  * Cross-feature invalidation rides the [CalendarSyncInvalidator] bus: feature repositories
- * signal it after writes the calendar mirrors (e.g. booking an exam), and this repository
- * reacts by dropping the affected source's sync stamps and re-syncing it right away instead
- * of waiting out the TTL.
+ * signal it after writes the calendar mirrors (booking an exam, changing the selected courses),
+ * and this repository reacts by re-syncing the affected source right away instead of waiting
+ * out the TTL.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @Singleton
 class CalendarRepositoryImpl @Inject constructor(
     private val sessionManager: SessionManager,
-    private val easyStaffApi: EasyStaffApi,
+    private val lessonSource: CourseLessonSource,
     private val dao: CalendarDao,
     private val syncStateDao: CalendarSyncStateDao,
     private val deadlineDao: DeadlineDao,
-    private val studyPlanRepository: StudyPlanRepository,
     private val transcriptRepository: TranscriptRepository,
     private val examRepository: ExamRepository,
     private val elearningCourseRepository: ElearningCourseRepository,
@@ -94,6 +86,10 @@ class CalendarRepositoryImpl @Inject constructor(
         applicationScope.launch {
             invalidator.invalidations.collect { invalidation ->
                 runCatching {
+                    if (invalidation.source == EventSource.LESSON) {
+                        resyncLessons(invalidation.careerId)
+                        return@runCatching
+                    }
                     syncStateDao.deleteStatesForSource(
                         invalidation.careerId.value,
                         invalidation.source.code,
@@ -227,9 +223,33 @@ class CalendarRepositoryImpl @Inject constructor(
     private fun lessonSourceJob(career: Career, yearMonth: YearMonth, force: Boolean): Deferred<Unit> =
         refreshSourceJob(SourceKey(career.id, EventSource.LESSON, yearMonth.toString())) {
             if (force || isStale(career.id, EventSource.LESSON, yearMonth.toString())) {
-                refreshLessons(career, yearMonth)
+                refreshLessons(career, yearMonth, refetch = force)
             }
         }
+
+    /**
+     * Rewrites the lessons of every month already synced, after the student changed which
+     * courses they follow. The timetables still in memory are reused, so this is mostly local
+     * work. A month that cannot be rewritten loses its stamp and syncs again when next shown.
+     */
+    private suspend fun resyncLessons(careerId: CareerId) {
+        val career = activeCareer(careerId)
+        val months = syncStateDao.getScopesForSource(careerId.value, EventSource.LESSON.code)
+            .mapNotNull { runCatching { YearMonth.parse(it) }.getOrNull() }
+        if (career == null) {
+            syncStateDao.deleteStatesForSource(careerId.value, EventSource.LESSON.code)
+            return
+        }
+        months.forEach { month ->
+            try {
+                refreshLessons(career, month, refetch = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                syncStateDao.deleteState(careerId.value, EventSource.LESSON.code, month.toString())
+            }
+        }
+    }
 
     private fun examSourceJob(careerId: CareerId, force: Boolean): Deferred<Unit> =
         refreshSourceJob(SourceKey(careerId, EventSource.EXAM, GLOBAL_SCOPE)) {
@@ -271,41 +291,15 @@ class CalendarRepositoryImpl @Inject constructor(
     }
 
     /**
-     * Syncs the lesson layer of one month from the EasyStaff weekly grid. The subject set is
-     * the study plan minus courses already passed per the transcript (their lessons are
-     * noise); an empty set still clears the slice and stamps the sync so the month counts as
-     * hydrated. One batched request covers each week touching the month — the grid endpoint
-     * merges all the subjects into a single grid, returning the same cells as per-subject
-     * calls at a fraction of the round-trips. Fetched cells are clipped to the month,
-     * de-duplicated by id across the overlapping edge weeks, and splice-replaced into the
-     * lesson slice.
+     * Syncs the lesson layer of one month: the timetable cells of the courses the student
+     * selected, for the edition of each course taught that academic year. An empty selection
+     * still clears the slice and stamps the sync, so the month counts as hydrated. The cells come
+     * from the programme timetables, read for the weeks the month touches; [refetch] reads them
+     * again instead of reusing the weeks in memory.
      */
-    private suspend fun refreshLessons(career: Career, yearMonth: YearMonth) {
-        val raw = studyPlanRepository.getPlannedCoursesForActiveCareer(career.id)
-        val passed = transcriptRepository.getPassedCourseNames(career.id)
-        val plannedSubjects = raw.filterNot { it.normalizedName in passed }
-        if (plannedSubjects.isEmpty()) {
-            replaceSourceRange(career.id, EventSource.LESSON, yearMonth, emptyList())
-            stampSync(career.id, EventSource.LESSON, yearMonth.toString())
-            return
-        }
-        val academicYear = academicYearFor(yearMonth)
-        val subjects = plannedSubjects.map { it.easyStaffSubjectCode }
-        val activityCodeBySubjectCode = plannedSubjects
-            .mapNotNull { pc -> pc.activityCode?.let { pc.easyStaffSubjectCode to it } }
-            .toMap()
-        val events = coroutineScope {
-            yearMonth.coveringMondays().map { monday ->
-                async {
-                    easyStaffApi.schedule.getScheduleBySubjects(academicYear = academicYear, subjects = subjects, week = monday)
-                }
-            }.awaitAll()
-        }.asSequence()
-            .flatten()
-            .mapNotNull { it.toLesson(career.id, activityCodeBySubjectCode[it.subjectCode]) }
-            .filter { it.date in yearMonth.startDate()..yearMonth.endDate() }
-            .distinctBy { it.id }
-            .toList()
+    private suspend fun refreshLessons(career: Career, yearMonth: YearMonth, refetch: Boolean) {
+        val accountId = sessionManager.activeAccount.value?.id ?: return
+        val events = lessonSource.lessons(accountId, career, yearMonth, refetch)
         replaceSourceRange(career.id, EventSource.LESSON, yearMonth, events)
         stampSync(career.id, EventSource.LESSON, yearMonth.toString())
     }
@@ -313,8 +307,8 @@ class CalendarRepositoryImpl @Inject constructor(
     /**
      * Syncs the exam layer from the Esse3 bookings endpoint, which returns the student's
      * whole booking history in one response — so the layer is career-global: everything is
-     * replaced, not a month slice. Booked exams join to their activity codes by normalized
-     * course name against the cached transcript.
+     * replaced, not a month slice. A booked exam gets its activity code from the transcript row
+     * it was booked on.
      */
     private suspend fun refreshExams(careerId: CareerId) {
         val bookings = examRepository.getBookings(careerId)
@@ -331,14 +325,14 @@ class CalendarRepositoryImpl @Inject constructor(
     }
 
     /**
-     * Bookings carry no activity code, but the cached transcript has both names and codes;
-     * a name join lets exam events deep-link to their elearning course. Best-effort: an
-     * empty map just means no "open course" action.
+     * The activity code of each transcript row, by row id (`adsceId`): a booking names the row it
+     * was made on, which is what lets an exam event link to its e-learning course. Best-effort:
+     * an empty map just means no "open course" action.
      */
-    private suspend fun transcriptActivityCodes(careerId: CareerId): Map<String, String> =
+    private suspend fun transcriptActivityCodes(careerId: CareerId): Map<Long, String> =
         runCatching {
             transcriptRepository.observeRows(careerId).first().valueOrNull().orEmpty()
-                .mapNotNull { row -> row.activityCode?.let { normalizeSubjectName(row.activityName) to it } }
+                .mapNotNull { row -> row.activityCode?.let { row.id to it } }
                 .toMap()
         }.getOrDefault(emptyMap())
 
@@ -395,24 +389,3 @@ class CalendarRepositoryImpl @Inject constructor(
 private fun YearMonth.bounds(): Pair<LocalDate, LocalDate> = atDay(1) to atEndOfMonth()
 private fun YearMonth.startDate(): LocalDate = atDay(1)
 private fun YearMonth.endDate(): LocalDate = atEndOfMonth()
-
-/**
- * Mondays of every week overlapping the month, including the spill-over weeks at both edges;
- * EasyStaff schedules are fetched per week starting on Monday.
- */
-private fun YearMonth.coveringMondays(): List<LocalDate> {
-    val firstMonday = atDay(1).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-    val lastDay = atEndOfMonth()
-    return generateSequence(firstMonday) { it.plusWeeks(1) }
-        .takeWhile { !it.isAfter(lastDay) }
-        .toList()
-}
-
-/**
- * The academic year EasyStaff searches take, as its first calendar year. Italian academic years
- * roll over in September: months before it belong to the prior start year.
- */
-private fun academicYearFor(yearMonth: YearMonth): String {
-    val startYear = if (yearMonth.monthValue >= 9) yearMonth.year else yearMonth.year - 1
-    return startYear.toString()
-}

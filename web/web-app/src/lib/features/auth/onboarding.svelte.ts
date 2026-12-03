@@ -3,13 +3,21 @@ import { AffluencesError } from '@mybicocca/data-api/affluences';
 import { openRemoteMoodleLoginPopup, type MoodleTokens } from '#lib/api/auth/moodleAuth.ts';
 import { deviceClients } from '#lib/api/clients.ts';
 import { liveTransport } from '#lib/api/transport.ts';
-import { normalizeUsername } from '#lib/data/account.ts';
+import { isOpen, normalizeUsername, preselectedCareerId, type Career } from '#lib/data/account.ts';
+import { accountPrefix } from '#lib/data/keys.ts';
+import { cache } from '#lib/data/query.svelte.ts';
 import {
 	session,
+	type SessionScope,
 	type VerifiedElearningSession,
 	type VerifiedEsse3Session
 } from '#lib/data/session.svelte.ts';
 import type { SignInFailure } from '#lib/data/signIn.ts';
+import {
+	CourseSelectionController,
+	ElearningCoursesController
+} from '#lib/features/courseSelection/controller.svelte.ts';
+import { selectionStore } from '#lib/features/courseSelection/store.svelte.ts';
 import { libraryLinks } from '#lib/features/library/account.svelte.ts';
 import { asMensaLoginEmail } from '#lib/features/mensa/model.ts';
 import { consumePendingPasswordReset } from '#lib/features/mensa/passwordReset.ts';
@@ -21,7 +29,10 @@ export type OnboardingStep =
 	| 'welcome'
 	| 'theme'
 	| 'esse3'
+	| 'career'
+	| 'courses'
 	| 'elearning'
+	| 'elearning_courses'
 	| 'affluences'
 	| 'mensa'
 	| 'protection'
@@ -40,7 +51,10 @@ export const FIRST_LAUNCH_STEPS: readonly OnboardingStep[] = [
 	'welcome',
 	'theme',
 	'esse3',
+	'career',
+	'courses',
 	'elearning',
+	'elearning_courses',
 	'mensa',
 	'affluences',
 	'protection',
@@ -49,7 +63,10 @@ export const FIRST_LAUNCH_STEPS: readonly OnboardingStep[] = [
 
 export const ADD_ACCOUNT_STEPS: readonly OnboardingStep[] = [
 	'esse3',
+	'career',
+	'courses',
 	'elearning',
+	'elearning_courses',
 	'optional_services'
 ];
 
@@ -86,6 +103,16 @@ export class OnboardingController {
 	esse3Status = $state<ServiceStepStatus>('idle');
 	esse3Failure = $state<SignInFailure | null>(null);
 	verifiedEsse3 = $state.raw<VerifiedEsse3Session | null>(null);
+
+	// Career and courses staged state
+	/** The career picked for the account; preselected once Esse3 is connected. */
+	careerId = $state<number | null>(null);
+	readonly courses = new CourseSelectionController();
+	readonly spaces = new ElearningCoursesController();
+	/** The id the account is staged under and committed with, so its cached reads carry over. */
+	#accountId = crypto.randomUUID();
+	#scope: { careerId: number; scope: Promise<SessionScope | undefined> } | undefined;
+	#committed = false;
 
 	// E-Learning staged state
 	elearningStatus = $state<ServiceStepStatus>('idle');
@@ -155,6 +182,14 @@ export class OnboardingController {
 			(this.esse3Email.trim() ? normalizeUsername(this.esse3Email.trim().toLowerCase()) : '')
 	);
 
+	/** The verified account's careers, the open ones first, as the career picker lists them. */
+	readonly careers: Career[] = $derived(
+		[...(this.verifiedEsse3?.careers ?? [])].sort(
+			(a, b) =>
+				Number(isOpen(b.status)) - Number(isOpen(a.status)) || b.academicYear - a.academicYear
+		)
+	);
+
 	readonly effectiveAffluencesEmail: string = $derived(
 		this.affluencesEmail.trim() || this.normalizedEmail
 	);
@@ -186,10 +221,22 @@ export class OnboardingController {
 		return 1;
 	}
 
+	/**
+	 * Whether a step is part of this run: the e-learning courses only once e-learning is connected
+	 * and some course is selected to look up.
+	 */
+	#shows(step: OnboardingStep): boolean {
+		if (step !== 'elearning_courses') return true;
+		return this.elearningStatus === 'connected' && this.courses.selection.length > 0;
+	}
+
 	next(): void {
-		if (this.stepIndex < this.steps.length - 1) {
+		let index = this.stepIndex + 1;
+		while (index < this.steps.length - 1 && !this.#shows(this.steps[index])) index += 1;
+		if (index < this.steps.length) {
 			this.direction = 1;
-			this.stepIndex += 1;
+			this.stepIndex = index;
+			this.#entered();
 		}
 	}
 
@@ -199,9 +246,11 @@ export class OnboardingController {
 			this.protectionStage = 'ask_lock';
 			return;
 		}
-		if (this.stepIndex > 0) {
+		let index = this.stepIndex - 1;
+		while (index > 0 && !this.#shows(this.steps[index])) index -= 1;
+		if (index >= 0) {
 			this.direction = -1;
-			this.stepIndex -= 1;
+			this.stepIndex = index;
 		}
 	}
 
@@ -210,6 +259,56 @@ export class OnboardingController {
 		if (idx === -1) return;
 		this.direction = idx >= this.stepIndex ? 1 : -1;
 		this.stepIndex = idx;
+		this.#entered();
+	}
+
+	#entered(): void {
+		if (this.step === 'courses') void this.loadCourses();
+		else if (this.step === 'elearning_courses') void this.loadSpaces();
+	}
+
+	/** The staged account as a scope for the picked career, its clients built once per career. */
+	#stagedScope(): Promise<SessionScope | undefined> {
+		const esse3 = this.verifiedEsse3;
+		const careerId = this.careerId;
+		if (esse3 === null || careerId === null) return Promise.resolve(undefined);
+		if (this.#scope?.careerId !== careerId) {
+			this.#scope = {
+				careerId,
+				scope: session
+					.stagedScope(this.#accountId, careerId, esse3, () => this.verifiedElearning)
+					.catch(() => undefined)
+			};
+		}
+		return this.#scope.scope;
+	}
+
+	/** Loads the picked career's courses; again after a failure, or for another career. */
+	async loadCourses(): Promise<void> {
+		const scope = await this.#stagedScope();
+		if (scope !== undefined) await this.courses.load(scope);
+	}
+
+	async loadSpaces(): Promise<void> {
+		const scope = await this.#stagedScope();
+		if (scope !== undefined) await this.spaces.load(scope, this.courses.selection);
+	}
+
+	/** Picks a career, whose courses start loading at once, as the preselected one's did. */
+	selectCareer(careerId: number): void {
+		if (careerId === this.careerId) return;
+		this.careerId = careerId;
+		void this.loadCourses();
+	}
+
+	confirmCareer(): void {
+		if (this.careerId === null) return;
+		if (this.step === 'career') this.next();
+	}
+
+	/** Forgets what a sign-in never committed left in the cache. */
+	dispose(): void {
+		if (!this.#committed) void cache.remove(accountPrefix(this.#accountId));
 	}
 
 	async submitEsse3(): Promise<boolean> {
@@ -235,6 +334,10 @@ export class OnboardingController {
 
 		// Clear downstream sessions if the student went back and signed in with a different identity.
 		if (previousUsername && previousUsername !== result.session.username) {
+			void cache.remove(accountPrefix(this.#accountId));
+			this.#accountId = crypto.randomUUID();
+			this.#scope = undefined;
+			this.careerId = null;
 			this.verifiedElearning = null;
 			this.elearningStatus = 'idle';
 			this.elearningError = null;
@@ -252,6 +355,11 @@ export class OnboardingController {
 		this.esse3Status = 'connected';
 		this.esse3Password = '';
 		this.esse3ModalOpen = false;
+		if (!result.session.careers.some((career) => career.id === this.careerId)) {
+			this.careerId = preselectedCareerId(result.session.careers);
+		}
+		/* The preselected career's courses load while the student confirms it: Esse3 takes seconds. */
+		void this.loadCourses();
 		if (this.step === 'esse3') this.next();
 		return true;
 	}
@@ -568,9 +676,19 @@ export class OnboardingController {
 				esse3: this.verifiedEsse3,
 				elearning: this.verifiedElearning,
 				remember: this.esse3Remember,
+				accountId: this.#accountId,
+				...(this.careerId === null ? {} : { careerId: this.careerId }),
 				affluences: this.affluencesLinked,
 				compassToken: this.compassToken
 			});
+			this.#committed = true;
+			/* Courses that never loaded leave nothing saved: the calendar starts from the defaults. */
+			if (this.courses.ready) {
+				await selectionStore({
+					account: committed.account,
+					career: { id: committed.account.selectedCareerId }
+				}).save(this.courses.selection);
+			}
 
 			if (this.mode === 'first_launch' && this.protectionEnabled && this.protectionPin) {
 				await appLock.enable(this.protectionPin, this.protectionTimeout);

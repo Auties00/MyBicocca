@@ -48,7 +48,8 @@ class AccountRepositoryImpl @Inject constructor(
     override suspend fun completeSignIn(
         esse3: VerifiedEsse3Session,
         elearning: VerifiedElearningSession,
-    ): SignInResult = sessionManager.completeSignIn(esse3, elearning)
+        selectedCareerId: CareerId?,
+    ): SignInResult = sessionManager.completeSignIn(esse3, elearning, selectedCareerId)
 
     override suspend fun signOut(accountId: AccountId) =
         sessionManager.signOut(accountId)

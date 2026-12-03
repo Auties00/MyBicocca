@@ -66,7 +66,11 @@ class DemoAccountRepository @Inject constructor(
     override suspend fun completeSignIn(
         esse3: VerifiedEsse3Session,
         elearning: VerifiedElearningSession,
-    ): SignInResult = SignInResult.Success(account.value, requiresCareerPick = false)
+        selectedCareerId: CareerId?,
+    ): SignInResult {
+        selectedCareerId?.let { selectCareer(account.value.id, it) }
+        return SignInResult.Success(account.value, requiresCareerPick = false)
+    }
 
     override suspend fun signOut(accountId: AccountId) = Unit
 

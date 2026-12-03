@@ -2,10 +2,10 @@ import { LocalDate } from '@mybicocca/data-api/runtime';
 import { careerKey } from '#lib/data/keys.ts';
 import { cache, policies, type QueryKey, type QueryOptions } from '#lib/data/query.svelte.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
-import { pickPlanHeader } from '#lib/features/calendar/subjects.ts';
 import { studentPlanQuery } from '#lib/features/services/sources.ts';
 import { buildStudyPath, pickRegulation, type StudyPath } from './path.ts';
 import { buildRules, type EditableRule } from './rules.ts';
+import { pickPlanHeader } from './plan.ts';
 
 /** The study plan's freshness on Android: 30 minutes in memory. */
 const PLAN = policies.fresh(30);

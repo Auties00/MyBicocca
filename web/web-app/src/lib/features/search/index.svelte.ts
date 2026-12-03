@@ -6,7 +6,6 @@ import { cache, policies, type QueryOptions, type QueryPolicy } from '#lib/data/
 import type { SessionScope } from '#lib/data/session.svelte.ts';
 import { clock } from '#lib/features/calendar/clock.svelte.ts';
 import { lessonsQuery } from '#lib/features/calendar/queries.ts';
-import { TurnoChoices } from '#lib/features/calendar/turni.svelte.ts';
 import { toEnrolledCourses } from '#lib/features/elearning/courses.ts';
 import { courseDeadlinesQuery, enrolledCoursesQuery } from '#lib/features/elearning/queries.ts';
 import { bookingsQuery, examCallsQuery } from '#lib/features/exams/queries.ts';
@@ -130,7 +129,6 @@ function listOf(names: readonly string[]): string {
  */
 export class SearchIndex {
 	#scope: string | undefined;
-	#turni = $state.raw<TurnoChoices>();
 	/** Opens whose stored copies are still being read. */
 	#reading = $state(0);
 	#opened = $state(false);
@@ -217,8 +215,7 @@ export class SearchIndex {
 	readonly #lessonDocs = $derived(
 		lessonDocs(
 			this.#lessons.flatMap((source) => source.data ?? []),
-			clock.now,
-			(lesson) => this.#turni?.hides(lesson) === true
+			clock.now
 		)
 	);
 
@@ -273,7 +270,6 @@ export class SearchIndex {
 				for (const source of this.#sources) source.reset();
 				this.#scope = key;
 			}
-			this.#turni = new TurnoChoices(scope.career.id);
 			this.#opened = true;
 			this.#reading++;
 			// The study plan is found through its headers.
