@@ -1,9 +1,9 @@
 package it.attendance100.mybicocca.ui.screen.settings.subscreen.language.component
 
+import android.annotation.TargetApi
 import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.os.Build
-import androidx.annotation.RequiresApi
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -61,7 +61,7 @@ const val WavyShader = """
  * amplitude the flag renders perfectly still and the render effect is detached entirely, so an
  * idle flag costs nothing per frame.
  */
-@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+@TargetApi(Build.VERSION_CODES.TIRAMISU)
 @Composable
 fun DeformingFlagBox(
     modifier: Modifier = Modifier,
@@ -69,6 +69,10 @@ fun DeformingFlagBox(
     isWaving: Boolean = false,
     flag: @Composable BoxScope.() -> Unit
 ) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        Box(modifier = modifier, content = flag)
+        return
+    }
     val infiniteTransition = rememberInfiniteTransition(label = "wave")
     val phase by infiniteTransition.animateFloat(
         initialValue = 0f,
