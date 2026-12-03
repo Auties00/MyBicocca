@@ -7,6 +7,41 @@ import java.time.LocalTime
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
+/** A recurring weekly slot of a subject in the timetable's list layout. Slots without a subject code are events such as open days. */
+@Serializable
+data class EasyStaffScheduleSlot(
+    /** The EasyStaff code of the subject (`EC516916`, `EC509287-GR1`). */
+    @Serializable(with = EasyStaffBlankAsNullSerializer::class)
+    @SerialName("codice_insegnamento")
+    val subjectCode: String? = null,
+
+    @Serializable(with = EasyStaffBlankAsNullSerializer::class)
+    @SerialName("nome_insegnamento")
+    val subjectName: String? = null,
+
+    @SerialName("giorno")
+    val dayOfWeek: EasyStaffDayOfWeek? = null,
+
+    /** `HH:mm`. */
+    @Serializable(with = EasyStaffBlankAsNullSerializer::class)
+    @SerialName("ora_inizio")
+    val startTime: String? = null,
+
+    /** `HH:mm`. */
+    @Serializable(with = EasyStaffBlankAsNullSerializer::class)
+    @SerialName("ora_fine")
+    val endTime: String? = null,
+
+    /** Comma-separated, surname first (`FERSINI ELISABETTA, ZOPPIS ITALO FRANCESCO`). */
+    @Serializable(with = EasyStaffBlankAsNullSerializer::class)
+    @SerialName("docente")
+    val teachers: String? = null,
+
+    @Serializable(with = EasyStaffBlankAsNullSerializer::class)
+    @SerialName("aula")
+    val room: String? = null
+)
+
 /** A cell of a weekly schedule: a lesson, a closure of the university, or a kind this SDK doesn't know, which has none of the values below. */
 @Serializable
 data class EasyStaffScheduleCell(

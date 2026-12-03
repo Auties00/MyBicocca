@@ -293,7 +293,7 @@ paths:
       tags: [Schedule]
       operationId: getScheduleByProgram
       x-mb-effect: read
-      summary: The week of lessons of some years of a study program.
+      summary: The lessons of some years of a study program, for one week or the whole academic year.
       x-mb-path: /PortaleStudentiUnimib/grid_call.php
       x-mb-envelope: [celle]
       x-mb-form:
@@ -302,7 +302,6 @@ paths:
         include: corso
         empty_box: "1"
         highlighted_date: "0"
-        all_events: "1"
         ar_codes_: ""
         ar_select_: ""
       requestBody:
@@ -333,6 +332,14 @@ paths:
                   type: string
                   format: date
                   x-mb-pattern: dd-MM-yyyy
+                all_events:
+                  x-mb-name: span
+                  description: >-
+                    How much to answer with: the week of `date`, or every lesson of the academic
+                    year (several megabytes for a large program).
+                  default: "1"
+                  allOf:
+                    - $ref: "#/components/schemas/EasyStaffScheduleSpan"
                 _lang:
                   x-mb-name: language
                   default: it
@@ -347,6 +354,69 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/EasyStaffScheduleCell"
+  /PortaleStudentiUnimib/grid_call.php?programSlots:
+    post:
+      tags: [Schedule]
+      operationId: getScheduleSlotsByProgram
+      x-mb-effect: read
+      summary: >-
+        The weekly slots of the lessons of some years of a study program over the academic year,
+        as the timetable's list layout shows them: one cell per recurring slot, with no dates and
+        no event ids. About a tenth of the size of the year's lessons.
+      x-mb-path: /PortaleStudentiUnimib/grid_call.php
+      x-mb-envelope: [celle]
+      x-mb-form:
+        view: easycourse
+        form-type: corso
+        include: corso
+        empty_box: "1"
+        highlighted_date: "0"
+        all_events: "1"
+        visualizzazione_orario: list
+        ar_codes_: ""
+        ar_select_: ""
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [anno, corso, "anno2[]", date]
+              properties:
+                anno:
+                  x-mb-name: academicYear
+                  description: The first calendar year of the academic year.
+                  type: string
+                corso:
+                  x-mb-name: program
+                  description: The code of the study program.
+                  type: string
+                anno2[]:
+                  x-mb-name: years
+                  x-mb-repeated: true
+                  description: The codes of the years of the study program.
+                  type: array
+                  items:
+                    type: string
+                date:
+                  x-mb-name: week
+                  description: Any day of the academic year.
+                  type: string
+                  format: date
+                  x-mb-pattern: dd-MM-yyyy
+                _lang:
+                  x-mb-name: language
+                  default: it
+                  allOf:
+                    - $ref: "#/components/schemas/EasyStaffLanguage"
+      responses:
+        "200":
+          description: The weekly slots.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/EasyStaffScheduleSlot"
   /PortaleStudentiUnimib/grid_call.php?teacher:
     post:
       tags: [Schedule]
@@ -770,6 +840,10 @@ components:
       type: string
       enum: [it, en, es, de, fr]
       x-enum-varnames: [Italian, English, Spanish, German, French]
+    EasyStaffScheduleSpan:
+      type: string
+      enum: ["0", "1"]
+      x-enum-varnames: [Week, AcademicYear]
     EasyStaffDayOfWeek:
       type: string
       enum: ["1", "2", "3", "4", "5", "6", "7"]
@@ -967,6 +1041,44 @@ components:
         valore: { type: string, x-mb-name: code }
         label: { type: string, x-mb-name: name }
 
+    EasyStaffScheduleSlot:
+      description: >-
+        A recurring weekly slot of a subject in the timetable's list layout. Slots without a
+        subject code are events such as open days.
+      type: object
+      properties:
+        codice_insegnamento:
+          x-mb-name: subjectCode
+          description: The EasyStaff code of the subject (`EC516916`, `EC509287-GR1`).
+          type: string
+          x-mb-blank-as-null: true
+        nome_insegnamento:
+          x-mb-name: subjectName
+          type: string
+          x-mb-blank-as-null: true
+        giorno:
+          x-mb-name: dayOfWeek
+          allOf:
+            - $ref: "#/components/schemas/EasyStaffDayOfWeek"
+        ora_inizio:
+          x-mb-name: startTime
+          description: "`HH:mm`."
+          type: string
+          x-mb-blank-as-null: true
+        ora_fine:
+          x-mb-name: endTime
+          description: "`HH:mm`."
+          type: string
+          x-mb-blank-as-null: true
+        docente:
+          x-mb-name: teachers
+          description: Comma-separated, surname first (`FERSINI ELISABETTA, ZOPPIS ITALO FRANCESCO`).
+          type: string
+          x-mb-blank-as-null: true
+        aula:
+          x-mb-name: room
+          type: string
+          x-mb-blank-as-null: true
     EasyStaffScheduleCell:
       description: >-
         A cell of a weekly schedule: a lesson, a closure of the university, or a kind this SDK

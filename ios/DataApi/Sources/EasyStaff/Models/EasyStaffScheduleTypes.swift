@@ -3,6 +3,85 @@
 import DataApiRuntime
 import Foundation
 
+/// A recurring weekly slot of a subject in the timetable's list layout. Slots without a subject code are events such as open days.
+public struct EasyStaffScheduleSlot: Codable, Hashable, Sendable {
+    /// The EasyStaff code of the subject (`EC516916`, `EC509287-GR1`).
+    public var subjectCode: String?
+    public var subjectName: String?
+    public var dayOfWeek: EasyStaffDayOfWeek?
+    /// `HH:mm`.
+    public var startTime: String?
+    /// `HH:mm`.
+    public var endTime: String?
+    /// Comma-separated, surname first (`FERSINI ELISABETTA, ZOPPIS ITALO FRANCESCO`).
+    public var teachers: String?
+    public var room: String?
+
+    public init(
+        subjectCode: String? = nil,
+        subjectName: String? = nil,
+        dayOfWeek: EasyStaffDayOfWeek? = nil,
+        startTime: String? = nil,
+        endTime: String? = nil,
+        teachers: String? = nil,
+        room: String? = nil
+    ) {
+        self.subjectCode = subjectCode
+        self.subjectName = subjectName
+        self.dayOfWeek = dayOfWeek
+        self.startTime = startTime
+        self.endTime = endTime
+        self.teachers = teachers
+        self.room = room
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case subjectCode = "codice_insegnamento"
+        case subjectName = "nome_insegnamento"
+        case dayOfWeek = "giorno"
+        case startTime = "ora_inizio"
+        case endTime = "ora_fine"
+        case teachers = "docente"
+        case room = "aula"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.subjectCode = container.decodeBlankAsNull(forKey: .subjectCode)
+        self.subjectName = container.decodeBlankAsNull(forKey: .subjectName)
+        self.dayOfWeek = container.decodeLenient(EasyStaffDayOfWeek.self, forKey: .dayOfWeek)
+        self.startTime = container.decodeBlankAsNull(forKey: .startTime)
+        self.endTime = container.decodeBlankAsNull(forKey: .endTime)
+        self.teachers = container.decodeBlankAsNull(forKey: .teachers)
+        self.room = container.decodeBlankAsNull(forKey: .room)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        if subjectCode != nil {
+            try container.encode(subjectCode, forKey: .subjectCode)
+        }
+        if subjectName != nil {
+            try container.encode(subjectName, forKey: .subjectName)
+        }
+        if dayOfWeek != nil {
+            try container.encode(dayOfWeek, forKey: .dayOfWeek)
+        }
+        if startTime != nil {
+            try container.encode(startTime, forKey: .startTime)
+        }
+        if endTime != nil {
+            try container.encode(endTime, forKey: .endTime)
+        }
+        if teachers != nil {
+            try container.encode(teachers, forKey: .teachers)
+        }
+        if room != nil {
+            try container.encode(room, forKey: .room)
+        }
+    }
+}
+
 /// A cell of a weekly schedule: a lesson, a closure of the university, or a kind this SDK doesn't know, which has none of the values below.
 public struct EasyStaffScheduleCell: Codable, Hashable, Sendable {
     public var type: EasyStaffScheduleCellType
