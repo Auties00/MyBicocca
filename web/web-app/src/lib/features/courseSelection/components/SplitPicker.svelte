@@ -25,17 +25,28 @@
 		exerciseGroup: m.courses_split_exercise,
 		labGroup: m.courses_split_lab
 	};
+
+	/** A single stream with groups has only a group to choose. */
+	const title = $derived(
+		parts.some(({ part }) => part === 'stream')
+			? m.courses_split_title()
+			: m.courses_split_title_group()
+	);
 </script>
 
 <!-- A bottom sheet on phones, a small dialog elsewhere: the stream, then its groups. -->
-<Overlay bind:open title={m.courses_split_title()} subtitle={courseName(course.name)} size="sm">
+<Overlay bind:open {title} subtitle={courseName(course.name)} size="sm">
 	<div class="parts">
 		{#each parts as part (part.part)}
 			<RadioGroup
 				label={titles[part.part]()}
+				hideLabel={parts.length === 1}
 				options={[
 					...part.options.map((option) => ({ value: option.code, label: option.label })),
-					{ value: ALL, label: m.courses_split_all() }
+					{
+						value: ALL,
+						label: part.part === 'stream' ? m.courses_split_all() : m.courses_split_all_groups()
+					}
 				]}
 				value={part.chosen ?? ALL}
 				onchange={(value) =>

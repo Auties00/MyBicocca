@@ -159,3 +159,17 @@ export function groupByCourseYear<T extends PlanCourse>(
 			)
 		}));
 }
+
+/**
+ * The year of the degree a course offered in `offerYear` is listed under: the first whose
+ * academic year it is; 0, the activities tied to no year, when none is.
+ */
+export function courseYearOffered(
+	groups: readonly Pick<CourseYearGroup, 'courseYear' | 'academicYear'>[],
+	offerYear: number
+): number {
+	return (
+		groups.find((group) => group.courseYear > 0 && group.academicYear === offerYear)?.courseYear ??
+		0
+	);
+}

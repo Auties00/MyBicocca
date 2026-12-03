@@ -22,6 +22,8 @@
 		/** Shows a back arrow, for a page pushed inside the overlay. */
 		onback?: () => void;
 		dismissible?: boolean;
+		/** Asked when the user dismisses it: false keeps it open, as over unsaved changes. */
+		onbeforeclose?: () => boolean;
 		/** Show the sheet and backdrop immediately when opened. */
 		instantEntrance?: boolean;
 		/** The user dismissed it (close button, Escape, outside click, drag down). */
@@ -39,6 +41,7 @@
 		size = 'md',
 		onback,
 		dismissible = true,
+		onbeforeclose,
 		instantEntrance = false,
 		onclose
 	}: Props = $props();
@@ -62,6 +65,10 @@
 
 	async function requestDismiss() {
 		if (!open || !dismissible || closing) return;
+		if (onbeforeclose?.() === false) {
+			drag = 0;
+			return;
+		}
 		const dialog = sheet;
 		if (compact.current && dialog?.open) {
 			// Keep the sheet and its content mounted until it slides offscreen.

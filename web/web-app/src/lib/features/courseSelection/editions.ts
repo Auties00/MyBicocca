@@ -1,5 +1,5 @@
 import { esse3Date } from '#lib/data/esse3/dates.ts';
-import { addDays, type IsoDate } from '#lib/format/days.ts';
+import type { IsoDate } from '#lib/format/days.ts';
 import type { OwnPartition, Partition } from './model.ts';
 
 /** `chiavePartizione`, as the SDK decodes it. */
@@ -224,24 +224,17 @@ export function ownUnitIds(
 const PERIOD_RANKS: Readonly<Record<string, number>> = { S1: 1, A1: 2, S2: 3 };
 const NO_PERIOD = 9;
 
+/** The period a rank stands for (`S1`, `A1`, `S2`); undefined for any other, or none. */
+export function rankedPeriod(rank: number): string | undefined {
+	return Object.keys(PERIOD_RANKS).find((period) => PERIOD_RANKS[period] === rank);
+}
+
 /** The rank of the earliest period a course is taught in; last when it has no lessons. */
 export function semesterRank(partitions: readonly Pick<Partition, 'period'>[]): number {
 	return partitions.reduce(
 		(best, { period }) => Math.min(best, PERIOD_RANKS[period] ?? NO_PERIOD - 1),
 		NO_PERIOD
 	);
-}
-
-/** How long before its first lesson a course already counts as started. */
-const STARTING_SOON_DAYS = 14;
-
-/** Whether one of the partitions has started, or starts within two weeks of `today`. */
-export function hasStarted(
-	partitions: readonly Pick<Partition, 'start'>[],
-	today: IsoDate
-): boolean {
-	const horizon = addDays(today, STARTING_SOON_DAYS);
-	return partitions.some(({ start }) => start !== null && start <= horizon);
 }
 
 /** The programmes whose EasyStaff timetable holds the edition's lessons. */

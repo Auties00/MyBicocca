@@ -2,9 +2,9 @@ import { academicYear } from '#lib/data/academicYear.ts';
 import { careerKey } from '#lib/data/keys.ts';
 import { invalidate, policies, type QueryOptions } from '#lib/data/query.svelte.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
-import { programmesOf } from '#lib/features/courseSelection/editions.ts';
 import {
 	activeSelection,
+	lessonProgrammes,
 	programmeCells,
 	selectedEditions
 } from '#lib/features/courseSelection/queries.ts';
@@ -28,9 +28,10 @@ const LESSONS = 'lessons.v2';
 /**
  * One month of lessons of the selected courses. A course shows the edition of the month's
  * academic year, whichever year the student took it in: an overdue exam gets this year's
- * lessons. Its lessons are looked for in the timetables of the career's programme and of the
- * programmes that teach its partitions (the host's, for a shared course), then narrowed to the
- * student's split. A month EasyStaff has no timetable for is empty.
+ * lessons. Its lessons are looked for in the timetables of the career's programme (its own, for a
+ * course added from another programme) and of the programmes that teach its partitions (the
+ * host's, for a shared course), then narrowed to the student's split. A month EasyStaff has no
+ * timetable for is empty.
  */
 export function lessonsQuery(scope: SessionScope, month: YearMonth): QueryOptions<LessonEvent[]> {
 	return {
@@ -45,9 +46,7 @@ export function lessonsQuery(scope: SessionScope, month: YearMonth): QueryOption
 				await programmeCells(
 					scope,
 					year,
-					editions.flatMap(({ partitions }) =>
-						programmesOf(scope.career.easyStaffProgramCode, partitions)
-					)
+					editions.flatMap(({ course, partitions }) => lessonProgrammes(scope, course, partitions))
 				)
 			).filter((cell) => cell.date >= first && cell.date <= last);
 			const lessons = new Map<string, LessonEvent>();

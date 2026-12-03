@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-	hasStarted,
 	ownPartitions,
 	ownUnitIds,
 	partitionsFromRows,
 	programmesOf,
+	rankedPeriod,
 	semesterRank,
 	withHostDates,
 	withUnitDetails,
@@ -203,7 +203,7 @@ describe('own partitions', () => {
 	});
 });
 
-describe('semesters and dates', () => {
+describe('semesters and programmes', () => {
 	it('ranks the first semester first and a course with no lessons last', () => {
 		const ranks = [
 			[{ period: 'S2' }],
@@ -214,12 +214,10 @@ describe('semesters and dates', () => {
 		expect(ranks.map(semesterRank)).toEqual([3, 1, 2, 9]);
 	});
 
-	it('counts a partition as started from two weeks before its first day', () => {
-		const partitions = [{ start: '2027-03-01' }, { start: null }];
-		expect(hasStarted(partitions, '2027-02-14')).toBe(false);
-		expect(hasStarted(partitions, '2027-02-15')).toBe(true);
-		expect(hasStarted(partitions, '2027-07-01')).toBe(true);
-		expect(hasStarted([{ start: null }], '2027-07-01')).toBe(false);
+	it('names the period a rank stands for', () => {
+		expect([1, 2, 3].map(rankedPeriod)).toEqual(['S1', 'A1', 'S2']);
+		expect(rankedPeriod(8)).toBeUndefined();
+		expect(rankedPeriod(9)).toBeUndefined();
 	});
 
 	it("reads the career's programme and the partitions' own, each once", () => {

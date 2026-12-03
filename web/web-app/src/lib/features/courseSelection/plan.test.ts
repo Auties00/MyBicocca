@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	courseYearOffered,
 	groupByCourseYear,
 	planCourses,
 	type WireActivityKey,
@@ -197,5 +198,14 @@ describe('groupByCourseYear', () => {
 		]);
 		const [, second] = groupByCourseYear(courses, (course) => semester.get(course.code) ?? 9);
 		expect(second.courses.map((course) => course.name)).toEqual(['BETA', 'GAMMA', 'ALFA']);
+	});
+
+	it('lists a course of another programme under the year of the degree of its academic year', () => {
+		const groups = groupByCourseYear(courses, () => 1);
+		expect(courseYearOffered(groups, 2024)).toBe(2);
+		expect(courseYearOffered(groups, 2023)).toBe(1);
+		/* 2025 is the academic year of the activities tied to no year only. */
+		expect(courseYearOffered(groups, 2025)).toBe(0);
+		expect(courseYearOffered(groups, 2019)).toBe(0);
 	});
 });

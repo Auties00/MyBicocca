@@ -8,8 +8,6 @@ import type { SessionScope } from '#lib/data/session.svelte.ts';
 import { enrolledCoursesQuery } from '#lib/features/elearning/queries.ts';
 import { recordBookRowsQuery } from '#lib/features/profile/queries.ts';
 import { planHeadersQuery, studentPlanQuery } from '#lib/features/services/sources.ts';
-import type { IsoDate } from '#lib/format/days.ts';
-import { romeWallClock } from '#lib/format/rome.ts';
 import {
 	ownPartitions,
 	ownUnitIds,
@@ -21,11 +19,24 @@ import {
 	type WireLogisticsRow,
 	type WireUnitDetail
 } from './editions.ts';
-import type { OwnPartition, Partition, PlanCourse, SavedCourse, SplitSelection } from './model.ts';
+import type {
+	AddedCourse,
+	OwnPartition,
+	Partition,
+	PlanCourse,
+	SavedCourse,
+	SplitSelection
+} from './model.ts';
 import { courseSpaces, type CourseSpace, type MoodleCandidate } from './moodle.ts';
 import { distinctOptions, hasChoice, knownSplit, type SplitOption } from './partitions.ts';
 import { planCourses } from './plan.ts';
-import { defaultSelection, selectedByDefault, splitEditionYear } from './selection.ts';
+import { foundCourses, type FoundCourse } from './search.ts';
+import {
+	addedPlanCourse,
+	defaultSelection,
+	selectedByDefault,
+	splitEditionYear
+} from './selection.ts';
 import { selectionStore } from './store.svelte.ts';
 import { partitionsWithLessons, timetableCells, type TimetableCell } from './timetable.ts';
 
@@ -81,11 +92,6 @@ async function pooled<T, R>(
 	};
 	await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
 	return results;
-}
-
-/** Today on the university's clock. */
-function today(): IsoDate {
-	return romeWallClock(Date.now()).date;
 }
 
 /**
@@ -205,6 +211,7 @@ function unitQuery(scope: SessionScope, unitId: number): QueryOptions<WireUnitDe
 }
 
 type EditionCourse = Pick<PlanCourse, 'code' | 'rowId'>;
+type OfferedCourse = EditionCourse & Pick<PlanCourse, 'added' | 'programCode'>;
 
 /**
  * The partitions of the edition of `course` in `year`: those Esse3 lists for its `adCod`, plus
@@ -323,6 +330,21 @@ export async function programmeCells(
 	return lists.flat();
 }
 
+/**
+ * The programmes whose EasyStaff timetables hold a course's lessons: the career's, or the
+ * course's own when it was added from another programme, and those that teach its partitions.
+ */
+export function lessonProgrammes(
+	scope: SessionScope,
+	course: Pick<PlanCourse, 'added' | 'programCode'>,
+	partitions: readonly Pick<Partition, 'programCode'>[]
+): string[] {
+	return programmesOf(
+		course.added === undefined ? scope.career.easyStaffProgramCode : course.programCode,
+		partitions
+	);
+}
+
 /** A course as the Courses step lists it. */
 export interface CatalogCourse extends PlanCourse {
 	/** Whether any edition has partitions; a final exam, an internship or a language test has none. */
@@ -352,7 +374,7 @@ export interface CourseCatalog {
  */
 async function offeredPartitions(
 	scope: SessionScope,
-	course: EditionCourse,
+	course: OfferedCourse,
 	year: number,
 	own: readonly OwnPartition[],
 	partitions: readonly Partition[]
@@ -360,11 +382,7 @@ async function offeredPartitions(
 	if (!hasChoice(partitions)) return partitions;
 	try {
 		const detailed = await loadEdition(scope, course, year, own, true);
-		const cells = await programmeCells(
-			scope,
-			year,
-			programmesOf(scope.career.easyStaffProgramCode, detailed)
-		);
+		const cells = await programmeCells(scope, year, lessonProgrammes(scope, course, detailed));
 		const withLessons = partitionsWithLessons({ code: course.code, partitions: detailed }, cells);
 		return withLessons === undefined
 			? partitions
@@ -372,6 +390,36 @@ async function offeredPartitions(
 	} catch {
 		return partitions;
 	}
+}
+
+/** What the Courses step shows of one course: whether it has lessons, its split, its default check. */
+async function catalogCourse(
+	scope: SessionScope,
+	course: PlanCourse,
+	currentYear: number,
+	own: readonly OwnPartition[]
+): Promise<CatalogCourse> {
+	const current = await loadEdition(scope, course, currentYear, own, false);
+	const splitYear = splitEditionYear(course, currentYear, current.length > 0);
+	const edition =
+		splitYear === currentYear ? current : await loadEdition(scope, course, splitYear, own, false);
+	const offered = await offeredPartitions(scope, course, splitYear, own, edition);
+	const options = distinctOptions(offered);
+	const hasLessons = current.length > 0 || edition.length > 0;
+	return {
+		...course,
+		hasLessons,
+		semester: semesterRank(edition),
+		splitYear,
+		options,
+		known: knownSplit(
+			options,
+			own
+				.filter((entry) => entry.rowId === course.rowId && entry.year === splitYear)
+				.map((entry) => entry.code)
+		),
+		selectedByDefault: selectedByDefault({ ...course, hasLessons }, currentYear)
+	};
 }
 
 /**
@@ -385,40 +433,90 @@ export function courseCatalogQuery(scope: SessionScope): QueryOptions<CourseCata
 		key: careerKey(scope, 'courses', 'catalog'),
 		load: async () => {
 			const currentYear = academicYear();
-			const day = today();
 			const [courses, own] = await Promise.all([
 				fetchQuery(planCoursesQuery(scope)),
 				fetchQuery(ownPartitionsQuery(scope))
 			]);
-			const catalog = await pooled(courses, FAN_OUT, async (course): Promise<CatalogCourse> => {
-				const current = await loadEdition(scope, course, currentYear, own, false);
-				const splitYear = splitEditionYear(course, currentYear, current.length > 0);
-				const edition =
-					splitYear === currentYear
-						? current
-						: await loadEdition(scope, course, splitYear, own, false);
-				const offered = await offeredPartitions(scope, course, splitYear, own, edition);
-				const options = distinctOptions(offered);
-				const hasLessons = current.length > 0 || edition.length > 0;
-				return {
-					...course,
-					hasLessons,
-					semester: semesterRank(edition),
-					splitYear,
-					options,
-					known: knownSplit(
-						options,
-						own
-							.filter((entry) => entry.rowId === course.rowId && entry.year === splitYear)
-							.map((entry) => entry.code)
-					),
-					selectedByDefault: selectedByDefault({ ...course, hasLessons, current }, currentYear, day)
-				};
-			});
+			const catalog = await pooled(courses, FAN_OUT, (course) =>
+				catalogCourse(scope, course, currentYear, own)
+			);
 			return { currentYear, courses: catalog };
 		},
 		policy: policies.memory(10)
 	};
+}
+
+/**
+ * A course of another programme as the Courses step lists it. Nothing of it depends on the
+ * student, whose transcript names no partition of it, so it is the same for everyone.
+ */
+export function addedCourseQuery(
+	scope: SessionScope,
+	adCod: string,
+	added: AddedCourse
+): QueryOptions<CatalogCourse> {
+	return {
+		key: publicKey('courses', 'added', adCod, added.offerYear),
+		load: () => catalogCourse(scope, addedPlanCourse(adCod, added), academicYear(), []),
+		policy: policies.memory(10)
+	};
+}
+
+/** What a search for courses of other programmes found. */
+export interface CourseSearch {
+	courses: FoundCourse[];
+	/** Whether Esse3 had more rows than it gave: the name is to be made more precise. */
+	more: boolean;
+}
+
+/**
+ * The courses offered in `year` whose name matches `pattern` (see `searchPattern`), in every
+ * degree programme: one page of logistics rows by name, which is some forty to ninety courses.
+ * Kept for the visit only: a search is typed once.
+ *
+ * @param listed The `adCod`s the student already has in the list: left out of the answer.
+ */
+export async function searchCourses(
+	scope: SessionScope,
+	year: number,
+	pattern: string,
+	listed: ReadonlySet<string>
+): Promise<CourseSearch> {
+	const rows = await fetchQuery({
+		key: publicKey('courses', 'search', year, pattern),
+		load: async () => {
+			const page = await patient(() =>
+				scope.api.esse3.logistics.getLogistics({
+					academicYearOfferId: year,
+					activityDescription: pattern,
+					limit: PAGE,
+					order: '+adDes'
+				})
+			);
+			return page.map(({ physicalTeachingActivityKey: key, partitionKey }) => ({
+				physicalTeachingActivityKey:
+					key === null
+						? null
+						: {
+								activityCode: key.activityCode,
+								activityDescription: key.activityDescription,
+								courseOfStudyCode: key.courseOfStudyCode,
+								courseOfStudyDescription: key.courseOfStudyDescription
+							},
+				/* The SDK types it as always there, but decodes a row without one. */
+				partitionKey: (partitionKey as typeof partitionKey | null) && {
+					academicYearOfferId: partitionKey.academicYearOfferId,
+					activityLogId: partitionKey.activityLogId,
+					domicilePartialCode: partitionKey.domicilePartialCode,
+					domicilePartialDescription: partitionKey.domicilePartialDescription,
+					invoicePartialCode: partitionKey.invoicePartialCode,
+					partialCode: partitionKey.partialCode
+				}
+			}));
+		},
+		policy: policies.memory(10)
+	});
+	return { courses: foundCourses(rows, year, listed), more: rows.length >= PAGE };
 }
 
 /**
@@ -438,14 +536,13 @@ function defaultSelectionQuery(scope: SessionScope): QueryOptions<SavedCourse[]>
 				({ status, offerYear }) => status !== 'passed' && offerYear > 0 && offerYear <= currentYear
 			);
 			const selectable = await pooled(pending, FAN_OUT, async (course) => {
-				const current = await loadEdition(scope, course, currentYear, own, false);
 				const hasLessons =
-					current.length > 0 ||
+					(await loadEdition(scope, course, currentYear, own, false)).length > 0 ||
 					(course.offerYear !== currentYear &&
 						(await loadEdition(scope, course, course.offerYear, own, false)).length > 0);
-				return { ...course, hasLessons, current };
+				return { ...course, hasLessons };
 			});
-			return defaultSelection(selectable, currentYear, today());
+			return defaultSelection(selectable, currentYear);
 		},
 		policy: policies.fresh(60)
 	};
@@ -468,8 +565,8 @@ export interface SelectedEdition {
 }
 
 /**
- * The edition of each selected course in `year`, units included; a course no longer in the plan
- * is left out.
+ * The edition of each selected course in `year`, units included. A course of another programme
+ * is read from what was saved of it; any other course no longer in the plan is left out.
  */
 export async function selectedEditions(
 	scope: SessionScope,
@@ -483,7 +580,8 @@ export async function selectedEditions(
 	]);
 	const byCode = new Map(courses.map((course) => [course.code, course]));
 	const editions = await pooled(selection, FAN_OUT, async (saved) => {
-		const course = byCode.get(saved.adCod);
+		const course =
+			byCode.get(saved.adCod) ?? (saved.added && addedPlanCourse(saved.adCod, saved.added));
 		return course === undefined
 			? undefined
 			: { saved, course, partitions: await loadEdition(scope, course, year, own, true) };
@@ -642,8 +740,11 @@ export function enrolledSpacesQuery(
 				fetchQuery(ownPartitionsQuery(scope)).catch(() => []),
 				activeSelection(scope).catch(() => [])
 			]);
-			const course = courses.find((item) => item.code === adCod);
-			const stream = selection.find((saved) => saved.adCod === adCod)?.stream;
+			const saved = selection.find((item) => item.adCod === adCod);
+			const course =
+				courses.find((item) => item.code === adCod) ??
+				(saved?.added && addedPlanCourse(adCod, saved.added));
+			const stream = saved?.stream;
 			const candidates = enrolled.map((item) => ({
 				id: item.id,
 				shortName: item.shortName,

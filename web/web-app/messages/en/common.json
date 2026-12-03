@@ -77,6 +77,5 @@
 	"auth_error_unknown": "Sign-in failed. Please try again in a moment.",
 	"auth_career_title": "Choose a career",
 	"auth_career_instruction": "Select the career you want to start with. You can switch at any time from your account.",
-	"auth_career_details": "Student ID {number} · A.Y. {year}",
 	"auth_career_fallback": "Career {id}"
 }

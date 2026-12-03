@@ -1,9 +1,12 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import IconArrowSquareOut from '~icons/ph/arrow-square-out';
 	import IconGraduationCap from '~icons/ph/graduation-cap-duotone';
-	import IconPlus from '~icons/ph/plus';
+	import IconLock from '~icons/ph/lock-simple-fill';
 	import { moodleCourseUrl } from '#lib/features/elearning/links.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import Badge from '#lib/ui/Badge.svelte';
+	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
@@ -12,8 +15,8 @@
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import StatusChip from '#lib/ui/StatusChip.svelte';
 	import type { ElearningCoursesController } from '../controller.svelte.ts';
-	import { courseName, spaceRoleLabel } from '../labels.ts';
-	import type { SpaceEntry } from '../queries.ts';
+	import { courseName, spaceLabels } from '../labels.ts';
+	import { holdsMaterial } from '../spaces.ts';
 
 	interface Props {
 		controller: ElearningCoursesController;
@@ -25,22 +28,21 @@
 
 	let { controller, onretry, level = 2 }: Props = $props();
 
-	/** "Modulo · 2627-1-F1802Q151-F1802Q15101": what the space is to the course, and its code. */
-	function line(space: SpaceEntry, refused: boolean): string {
-		if (refused) return m.courses_elearning_needs_browser();
-		const role = spaceRoleLabel(space.role, space.suffix, space.own);
-		return role === null ? space.course.shortName : `${role} · ${space.course.shortName}`;
-	}
+	let summary = $state<HTMLElement>();
 
-	/* A space Moodle won't enrol in from here (it asks a key) opens in the browser instead. */
-	async function subscribe(space: SpaceEntry) {
-		const enrolled = await controller.subscribe(space);
-		if (!enrolled) window.open(moodleCourseUrl(space.course.id), '_blank', 'noopener');
+	/*
+	 * The button pressed is gone once its space is settled: the focus goes to the summary, which
+	 * says what changed, instead of being lost.
+	 */
+	async function settle(action: Promise<unknown>) {
+		await action;
+		await tick();
+		if (document.activeElement === document.body) summary?.focus();
 	}
 </script>
 
-{#if controller.courses}
-	{#if controller.courses.length === 0}
+{#if controller.groups}
+	{#if controller.groups.length === 0}
 		<EmptyState
 			title={m.courses_elearning_none()}
 			body={m.courses_elearning_none_selected()}
@@ -48,34 +50,98 @@
 			tone="neutral"
 		/>
 	{:else}
+		{@const missing = controller.pending.length}
+		{@const progress = controller.progress}
 		<div class="courses">
-			{#if controller.pending.length > 0}
-				<Button
-					variant="tonal"
-					icon={IconPlus}
-					full
-					loading={controller.busy}
-					onclick={() => void controller.subscribeAll()}
+			<!-- Always there, so what a subscription changes is announced. -->
+			<div class="summary" role="status" tabindex="-1" bind:this={summary}>
+				{#if progress || missing > 0}
+					<Banner
+						tone="accent"
+						icon={IconGraduationCap}
+						title={progress
+							? m.courses_elearning_progress({
+									done: Math.min(progress.done + 1, progress.total),
+									total: progress.total
+								})
+							: m.courses_elearning_missing_title({ count: missing })}
+						message={m.courses_elearning_missing_body()}
+					>
+						{#snippet actions()}
+							<Button
+								variant="solid"
+								size="sm"
+								loading={progress !== undefined}
+								disabled={!progress && controller.busy}
+								onclick={() => void settle(controller.subscribeAll())}
+							>
+								{m.courses_elearning_subscribe_all({ count: progress?.total ?? missing })}
+							</Button>
+						{/snippet}
+					</Banner>
+				{:else if controller.complete}
+					<Banner tone="success" title={m.courses_elearning_complete()} />
+				{:else if controller.refused.length === 0}
+					<Banner tone="neutral" message={m.courses_elearning_nothing()} />
+				{/if}
+				{#if controller.refused.length > 0}
+					<Banner
+						tone="warning"
+						title={m.courses_elearning_refused_title({ count: controller.refused.length })}
+						message={m.courses_elearning_refused_body()}
+					/>
+				{/if}
+			</div>
+			{#each controller.groups as group (group.course.code)}
+				{@const course = courseName(group.course.name)}
+				{#snippet todo()}
+					{#if group.missing > 0}
+						<Badge tone="accent">
+							{m.courses_elearning_course_missing({ count: group.missing })}
+						</Badge>
+					{/if}
+				{/snippet}
+				<ListGroup
+					title={course}
+					description={group.shared ? m.courses_elearning_shared() : undefined}
+					size="sm"
+					{level}
+					actions={todo}
 				>
-					{m.courses_elearning_subscribe_all({ count: controller.pending.length })}
-				</Button>
-			{/if}
-			{#each controller.courses as entry (entry.course.code)}
-				<ListGroup title={courseName(entry.course.name)} size="sm" {level}>
-					{#each entry.spaces as space (space.course.id)}
+					{#each group.spaces as space (space.course.id)}
 						{@const status = controller.statusOf(space)}
+						{@const labels = spaceLabels(course, space)}
 						{@const name = courseName(space.course.name)}
+						{#snippet mark()}
+							{#if holdsMaterial(space)}
+								<Badge tone="accent">{m.courses_elearning_material_here()}</Badge>
+							{:else if space.own && space.role === 'variant'}
+								<Badge tone="accent">{m.courses_elearning_role_yours()}</Badge>
+							{/if}
+						{/snippet}
+						{#snippet detail()}
+							{#if status === 'browser'}
+								<span class="failed">{m.courses_elearning_needs_browser()}</span>
+							{:else}
+								<span translate="no">{labels.detail}</span>
+							{/if}
+						{/snippet}
 						{#snippet chip()}
 							{#if status === 'enrolled'}
 								<StatusChip status="success" label={m.courses_elearning_enrolled()} size="sm" />
 							{:else}
-								<StatusChip status="neutral" label={m.courses_elearning_closed()} size="sm" />
+								<StatusChip
+									status="neutral"
+									icon={IconLock}
+									label={m.courses_elearning_closed()}
+									size="sm"
+								/>
 							{/if}
 						{/snippet}
 						{#snippet action()}
 							{#if status === 'browser'}
 								<Button
-									variant="ghost"
+									variant="tonal"
 									size="sm"
 									trailingIcon={IconArrowSquareOut}
 									href={moodleCourseUrl(space.course.id)}
@@ -84,27 +150,30 @@
 									{m.courses_elearning_open_moodle()}
 								</Button>
 							{:else}
+								<!-- The spaces to follow ask for it; the other splits only offer it. -->
 								<Button
-									variant="tonal"
+									variant={space.own ? 'tonal' : 'outline'}
 									size="sm"
 									loading={status === 'subscribing'}
 									label={m.courses_elearning_subscribe_to({ course: name })}
-									onclick={() => void subscribe(space)}
+									onclick={() => void settle(controller.subscribe(space))}
 								>
 									{m.courses_elearning_subscribe()}
 								</Button>
 							{/if}
 						{/snippet}
 						<ListRow
-							title={name}
+							title={labels.title}
 							titleLang="it"
-							description={line(space, status === 'browser')}
+							badge={mark}
+							description={detail}
 							lines={status === 'browser' ? 3 : 2}
+							muted={!space.own && status !== 'enrolled'}
 							trailing={status === 'enrolled' || status === 'closed' ? chip : undefined}
 							actions={status === 'enrolled' || status === 'closed' ? undefined : action}
 						/>
 					{:else}
-						<ListRow title={m.courses_elearning_none()} muted />
+						<ListRow title={m.courses_elearning_no_space()} muted />
 					{/each}
 				</ListGroup>
 			{/each}
@@ -115,15 +184,18 @@
 {:else}
 	<div class="courses" role="status" aria-busy="true">
 		<span class="sr-only">{m.courses_elearning_loading()}</span>
-		{#each [0, 1, 2] as group (group)}
+		{#each [2, 1, 2] as rows, group (group)}
 			<div class="placeholder" aria-hidden="true">
-				<div class="placeholder-row"><Skeleton variant="text" width="46%" /></div>
-				<div class="placeholder-row">
-					<div class="placeholder-text">
-						<Skeleton variant="text" width="64%" />
-						<Skeleton variant="text" width="34%" />
+				<div class="placeholder-head"><Skeleton variant="text" width="46%" /></div>
+				{#each { length: rows }, row (row)}
+					<div class="placeholder-row">
+						<div class="placeholder-text">
+							<Skeleton variant="text" width={row === 0 ? '40%' : '28%'} />
+							<Skeleton variant="text" width="34%" />
+						</div>
+						<Skeleton width="76px" height="26px" radius="var(--r-pill)" />
 					</div>
-				</div>
+				{/each}
 			</div>
 		{/each}
 	</div>
@@ -136,6 +208,19 @@
 		inline-size: 100%;
 	}
 
+	.summary {
+		display: grid;
+		gap: 8px;
+	}
+
+	.summary:focus-visible {
+		border-radius: var(--r-md);
+	}
+
+	.failed {
+		color: var(--danger);
+	}
+
 	.placeholder {
 		display: grid;
 		gap: 2px;
@@ -143,13 +228,23 @@
 		border-radius: var(--r-lg);
 	}
 
+	.placeholder-head,
+	.placeholder-row {
+		background: var(--row-fill, var(--surface));
+		box-shadow: var(--inner-light);
+	}
+
+	.placeholder-head {
+		padding: 16px;
+	}
+
 	.placeholder-row {
 		display: flex;
 		align-items: center;
-		min-block-size: 56px;
-		padding: 10px 16px;
-		background: var(--surface);
-		box-shadow: var(--inner-light);
+		gap: 12px;
+		min-block-size: 60px;
+		/* Where a row's text starts: after the empty leading column. */
+		padding: 10px 16px 10px 28px;
 	}
 
 	.placeholder-text {

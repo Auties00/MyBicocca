@@ -82,13 +82,6 @@
 
 <PageHeader title={m.calendar_title()}>
 	{#snippet subtitle()}<span aria-live="polite">{ctl.title}</span>{/snippet}
-	{#snippet actions()}
-		<IconButton
-			icon={IconListChecks}
-			label={m.courses_manage()}
-			onclick={() => (ctl.managing = true)}
-		/>
-	{/snippet}
 </PageHeader>
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
@@ -98,13 +91,23 @@
 	onclick={segmentClick}
 	onkeydown={segmentKey}
 >
-	<SegmentedControl
-		options={segments}
-		value={view}
-		label={m.calendar_view_label()}
+	<div class="views">
+		<SegmentedControl
+			options={segments}
+			value={view}
+			label={m.calendar_view_label()}
+			size="lg"
+			full
+			onchange={(value) => ctl.setView(value)}
+		/>
+	</div>
+	<!-- Beside the views, so the header keeps taking no room on phones. -->
+	<IconButton
+		icon={IconListChecks}
+		label={m.courses_manage()}
+		variant="outline"
 		size="lg"
-		full
-		onchange={(value) => ctl.setView(value)}
+		onclick={() => (ctl.managing = true)}
 	/>
 </div>
 <SyncStatus {data} />
@@ -202,8 +205,16 @@
 		position: relative;
 		z-index: 1;
 		flex: none;
+		display: flex;
+		align-items: center;
+		gap: var(--sp-2);
 		padding: var(--page-padding-top) var(--gutter) var(--sp-3);
 		background: var(--calendar-bg, var(--bg));
+	}
+
+	.views {
+		flex: 1;
+		min-inline-size: 0;
 	}
 
 	.week {

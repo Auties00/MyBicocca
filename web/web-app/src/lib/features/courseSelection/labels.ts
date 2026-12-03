@@ -1,12 +1,16 @@
 import { academicYearLabel } from '#lib/data/academicYear.ts';
+import { bareCode } from '#lib/features/elearning/courseCode.ts';
 import { formatGradeValue } from '#lib/format/grades.ts';
 import { italianTitleCase } from '#lib/format/names.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
+import { rankedPeriod } from './editions.ts';
 import type { PlanCourse, SplitSelection } from './model.ts';
-import type { SpaceRole } from './moodle.ts';
+import type { CourseSpace, SpaceRole } from './moodle.ts';
 import { chosenOptions, partitionLabel, type SplitOption } from './partitions.ts';
 import type { CourseYearGroup } from './plan.ts';
+import type { FoundCourse } from './search.ts';
+import { spaceTitle } from './spaces.ts';
 
 /** A course's name as the app shows it: Esse3 writes them in capitals. */
 export function courseName(name: string): string {
@@ -45,18 +49,54 @@ export function courseYearLabel(courseYear: number): string {
 	return m.courses_year_group({ ordinal: ordinal(courseYear) });
 }
 
-/** "2° anno · 2024/25": a year of the degree with the academic year it was offered in. */
-export function yearGroupLabel(
-	group: Pick<CourseYearGroup, 'courseYear' | 'academicYear'>
+/** "2° anno", or "Altre attività" for the activities tied to no year of the degree. */
+export function yearGroupTitle(group: Pick<CourseYearGroup, 'courseYear'>): string {
+	return group.courseYear <= 0 ? m.courses_year_other() : courseYearLabel(group.courseYear);
+}
+
+/** "2024/25 · 3 selezionati": a year's academic year and how many of its courses are checked. */
+export function yearGroupSummary(
+	group: Pick<CourseYearGroup, 'academicYear'>,
+	selected: number
 ): string {
-	if (group.courseYear <= 0) return m.courses_year_other();
-	const number = ordinal(group.courseYear);
-	return group.academicYear > 0
-		? m.courses_year_group_with_year({
-				ordinal: number,
-				year: academicYearLabel(group.academicYear)
-			})
-		: m.courses_year_group({ ordinal: number });
+	const count = m.courses_year_selected({ count: selected });
+	return group.academicYear > 0 ? `${academicYearLabel(group.academicYear)} · ${count}` : count;
+}
+
+/** "1° semestre", "Annuale", "2° semestre"; null for any other `partCod`. */
+export function periodLabel(period: string | undefined): string | null {
+	switch (period) {
+		case 'S1':
+			return m.courses_period_first();
+		case 'S2':
+			return m.courses_period_second();
+		case 'A1':
+			return m.courses_period_year();
+		default:
+			return null;
+	}
+}
+
+/**
+ * The line under a course's name: when it is taught, then what the transcript says of it, or the
+ * programme that offers it for a course added from another one.
+ */
+export function courseLine(
+	course: Pick<PlanCourse, 'status' | 'grade' | 'cumLaude' | 'added'> & { semester: number }
+): string {
+	const origin =
+		course.added === undefined
+			? statusLabel(course)
+			: course.added.programName && courseName(course.added.programName);
+	return [periodLabel(rankedPeriod(course.semester)), origin].filter((part) => part).join(' · ');
+}
+
+/** "Statistica · 1° semestre, 2° semestre": the programme and periods of a course a search found. */
+export function foundCourseLine(course: Pick<FoundCourse, 'programName' | 'periods'>): string {
+	const periods = course.periods.map(periodLabel).filter((label) => label !== null);
+	return [course.programName && courseName(course.programName), periods.join(', ')]
+		.filter((part) => part)
+		.join(' · ');
 }
 
 function groupText(kind: 'exercise' | 'lab' | 'field' | 'other', letter: string): string {
@@ -104,22 +144,32 @@ export function splitText(
 	return chosen.length === 0 ? null : chosen.map(partitionText).join(', ');
 }
 
-/** What a Moodle space is to its course, for the line under its name; null for the base space. */
-export function spaceRoleLabel(
-	role: SpaceRole,
-	suffix: string | null,
-	own: boolean
-): string | null {
+function spaceRoleLabel(role: SpaceRole, suffix: string | null): string {
 	switch (role) {
 		case 'base':
-			return null;
+			return m.courses_elearning_role_base();
 		case 'module':
 			return m.courses_elearning_role_module();
 		case 'variant':
-			return own && suffix !== null
-				? m.courses_elearning_role_yours()
-				: m.courses_elearning_role_variant({ suffix: suffix ?? '' });
+			return m.courses_elearning_role_variant({ suffix: suffix ?? '' });
 		case 'host':
 			return m.courses_elearning_role_host();
 	}
+}
+
+/**
+ * How a Moodle space is worded under its course's heading. The title is what its name adds to
+ * the course's ("Turno 1"), else what it is to the course ("Spazio del corso"); the detail is
+ * its code as the catalog lists it, after what a module or a host is when the title doesn't say.
+ */
+export function spaceLabels(
+	course: string,
+	space: Pick<CourseSpace, 'role' | 'suffix' | 'course'>
+): { title: string; detail: string } {
+	const role = spaceRoleLabel(space.role, space.suffix);
+	const code = bareCode(space.course.shortName);
+	const added = spaceTitle(course, courseName(space.course.name));
+	if (added === null) return { title: role, detail: code };
+	const named = space.role === 'module' || space.role === 'host';
+	return { title: added, detail: named ? `${role} · ${code}` : code };
 }

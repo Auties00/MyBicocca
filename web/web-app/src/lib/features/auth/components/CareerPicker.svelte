@@ -2,19 +2,15 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import IconStudent from '~icons/ph/student';
-	import { isOpen } from '#lib/data/account.ts';
 	import { CareerPick } from '#lib/data/careerPick.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
-	import CareerOption from './CareerOption.svelte';
+	import CareerList from './CareerList.svelte';
 
 	const id = $props.id();
 	const pick = new CareerPick();
-
-	const open = $derived(pick.careers.filter((career) => isOpen(career.status)));
-	const ended = $derived(pick.careers.filter((career) => !isOpen(career.status)));
 
 	let failed = $state(false);
 	let leaving = $state(false);
@@ -46,19 +42,6 @@
 	}
 </script>
 
-{#snippet options(careers: typeof pick.careers)}
-	<div class="options">
-		{#each careers as career (career.id)}
-			<CareerOption
-				{career}
-				name="{id}-career"
-				checked={pick.selected === career.id}
-				onselect={() => (pick.selected = career.id)}
-			/>
-		{/each}
-	</div>
-{/snippet}
-
 <section class="picker" aria-labelledby="{id}-title" data-auth-column="wide">
 	<header class="head">
 		<span class="emblem" aria-hidden="true"><IconStudent /></span>
@@ -67,14 +50,13 @@
 	</header>
 
 	<form class="form" onsubmit={confirm}>
-		<fieldset class="careers" disabled={pick.pending || leaving}>
-			<legend class="sr-only">{m.auth_career_title()}</legend>
-			{@render options(open)}
-			{#if ended.length > 0}
-				<p class="group">{m.auth_career_ended_group()}</p>
-				{@render options(ended)}
-			{/if}
-		</fieldset>
+		<CareerList
+			careers={pick.careers}
+			selected={pick.selected}
+			label={m.auth_career_title()}
+			disabled={pick.pending || leaving}
+			onselect={(careerId) => (pick.selected = careerId)}
+		/>
 
 		{#if failed}
 			<Banner tone="danger" role="alert" message={m.auth_career_error()} />
@@ -160,24 +142,6 @@
 	.form {
 		display: grid;
 		gap: 20px;
-	}
-
-	.careers {
-		display: grid;
-		gap: 10px;
-	}
-
-	.options {
-		display: grid;
-		gap: 10px;
-	}
-
-	.group {
-		margin-block-start: 10px;
-		color: var(--text-muted);
-		font: var(--type-overline);
-		letter-spacing: var(--track-overline);
-		text-transform: uppercase;
 	}
 
 	/*

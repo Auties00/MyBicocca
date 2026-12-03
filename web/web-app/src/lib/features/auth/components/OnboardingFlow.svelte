@@ -13,7 +13,6 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { prewarmRemoteMoodleBrowser } from '#lib/api/auth/moodleAuth.ts';
-	import { isOpen } from '#lib/data/account.ts';
 	import CourseSelection from '#lib/features/courseSelection/components/CourseSelection.svelte';
 	import ElearningCourses from '#lib/features/courseSelection/components/ElearningCourses.svelte';
 	import { modeLabels, paletteNames } from '#lib/features/settings/labels.ts';
@@ -38,7 +37,7 @@
 		type OnboardingMode,
 		type OnboardingStep
 	} from '../onboarding.svelte.ts';
-	import CareerOption from './CareerOption.svelte';
+	import CareerList from './CareerList.svelte';
 	import OnboardingChrome from './OnboardingChrome.svelte';
 	import OnboardingModals from './OnboardingModals.svelte';
 	import OnboardingPreviewScenes, { type PreviewSceneKind } from './OnboardingPreviewScenes.svelte';
@@ -50,7 +49,6 @@
 
 	let { mode, onclose }: Props = $props();
 
-	const id = $props.id();
 	const flow = new OnboardingController(untrack(() => mode));
 	onDestroy(() => flow.dispose());
 
@@ -118,8 +116,6 @@
 		SCENES[flow.step] ?? (flow.step as PreviewSceneKind)
 	);
 
-	const openCareers = $derived(flow.careers.filter((career) => isOpen(career.status)));
-	const endedCareers = $derived(flow.careers.filter((career) => !isOpen(career.status)));
 	/* Continue waits for the courses only while they load: a failure never blocks the setup. */
 	const coursesPending = $derived(!flow.courses.ready && flow.courses.error === undefined);
 
@@ -196,32 +192,19 @@
 	/>
 {/snippet}
 
-{#snippet careerOptions(careers: typeof flow.careers)}
-	<div class="career-options">
-		{#each careers as career (career.id)}
-			<CareerOption
-				{career}
-				name="{id}-career"
-				checked={flow.careerId === career.id}
-				onselect={() => (flow.careerId = career.id)}
-			/>
-		{/each}
-	</div>
-{/snippet}
-
 {#snippet careerStep()}
 	<h1 class="step-title" tabindex="-1">{m.courses_career_title()}</h1>
 	<p class="step-body">
 		{flow.careers.length > 1 ? m.courses_career_body() : m.courses_career_single_body()}
 	</p>
-	<fieldset class="step-list careers">
-		<legend class="sr-only">{m.courses_career_title()}</legend>
-		{@render careerOptions(openCareers)}
-		{#if endedCareers.length > 0}
-			<p class="career-group">{m.auth_career_ended_group()}</p>
-			{@render careerOptions(endedCareers)}
-		{/if}
-	</fieldset>
+	<div class="step-list">
+		<CareerList
+			careers={flow.careers}
+			selected={flow.careerId}
+			label={m.courses_career_title()}
+			onselect={(careerId) => (flow.careerId = careerId)}
+		/>
+	</div>
 {/snippet}
 
 {#snippet coursesStep()}
@@ -888,19 +871,6 @@
 		border: 0;
 	}
 
-	.career-options {
-		display: grid;
-		gap: 10px;
-	}
-
-	.career-group {
-		margin: 10px 0 0;
-		color: var(--text-muted);
-		font: var(--type-overline);
-		letter-spacing: var(--track-overline);
-		text-transform: uppercase;
-	}
-
 	.editorial-step.is-list {
 		grid-template-rows: minmax(0, 1fr);
 	}
@@ -1176,6 +1146,11 @@
 
 		.card-dock {
 			--bar: var(--surface);
+		}
+
+		/* The lists of a step sit on the card: their rows are tinted apart from it. */
+		.card-shell .step-list {
+			--row-fill: color-mix(in oklch, var(--bg) 75%, var(--surface));
 		}
 
 		.editorial-step {

@@ -1,7 +1,11 @@
 <script lang="ts">
+	import IconArrowClockwise from '~icons/ph/arrow-clockwise';
 	import IconBooks from '~icons/ph/books-duotone';
 	import IconCaretDown from '~icons/ph/caret-down';
+	import IconPlus from '~icons/ph/plus';
+	import { academicYearLabel } from '#lib/data/academicYear.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import Badge from '#lib/ui/Badge.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Checkbox from '#lib/ui/Checkbox.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
@@ -9,9 +13,18 @@
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
+	import Spinner from '#lib/ui/Spinner.svelte';
 	import type { CourseSelectionController } from '../controller.svelte.ts';
-	import { courseName, statusLabel, yearGroupLabel } from '../labels.ts';
+	import {
+		courseLine,
+		courseName,
+		statusLabel,
+		yearGroupSummary,
+		yearGroupTitle
+	} from '../labels.ts';
+	import type { CourseYearGroup } from '../plan.ts';
 	import type { CatalogCourse } from '../queries.ts';
+	import AddCourse from './AddCourse.svelte';
 	import SplitPicker from './SplitPicker.svelte';
 
 	interface Props {
@@ -28,9 +41,18 @@
 	let picking = $state.raw<CatalogCourse>();
 	let pickerOpen = $state(false);
 
+	/** The year a course of another programme is being added to. */
+	let addingTo = $state.raw<CourseYearGroup>();
+	let addOpen = $state(false);
+
 	function pick(course: CatalogCourse) {
 		picking = course;
 		pickerOpen = true;
+	}
+
+	function addTo(group: CourseYearGroup) {
+		addingTo = group;
+		addOpen = true;
 	}
 </script>
 
@@ -45,45 +67,88 @@
 	{:else}
 		<div class="years">
 			{#each controller.groups as group (group.courseYear)}
-				<ListGroup title={yearGroupLabel(group)} size="sm" {level}>
+				{@const title = yearGroupTitle(group)}
+				{#snippet add()}
+					<Button
+						variant="ghost"
+						size="sm"
+						icon={IconPlus}
+						label={m.courses_add_to({ group: title })}
+						aria-haspopup="dialog"
+						onclick={() => addTo(group)}
+					>
+						{m.courses_add()}
+					</Button>
+				{/snippet}
+				<ListGroup
+					{title}
+					description={yearGroupSummary(group, controller.checkedIn(group))}
+					size="sm"
+					{level}
+					actions={controller.canAddTo(group) ? add : undefined}
+				>
 					{#each group.courses as course (course.code)}
 						{@const split = controller.control(course)}
 						{@const name = courseName(course.name)}
+						{@const checked = controller.isChecked(course.code)}
 						{#snippet checkbox()}
 							<Checkbox
-								checked={controller.isChecked(course.code)}
+								{checked}
 								onchange={(event) => controller.toggle(course.code, event.currentTarget.checked)}
 							/>
 						{/snippet}
-						{#snippet single()}
-							<span class="single">{m.courses_split_single()}</span>
+						{#snippet addedBadge()}
+							<Badge tone="accent">{m.courses_added_badge()}</Badge>
 						{/snippet}
-						{#snippet choose()}
-							<Button
-								variant="ghost"
-								size="sm"
-								trailingIcon={IconCaretDown}
-								label={m.courses_split_button({
-									course: name,
-									value:
-										split.kind === 'choice' && split.label ? split.label : m.courses_split_choose()
-								})}
-								aria-haspopup="dialog"
-								onclick={() => pick(course)}
-							>
-								<span class={['split', { unset: split.kind === 'choice' && !split.label }]}>
-									{split.kind === 'choice' && split.label ? split.label : m.courses_split_choose()}
+						<!-- What needs no choice says so: an empty end of the row would read as a question. -->
+						{#snippet fixed()}
+							{#if split.kind === 'loading'}
+								<Spinner size={18} label={m.courses_loading_details()} />
+							{:else}
+								<span class="fixed">
+									{split.kind === 'single' ? m.courses_partition_none() : m.courses_no_lessons()}
 								</span>
-							</Button>
+							{/if}
+						{/snippet}
+						{#snippet action()}
+							{#if split.kind === 'failed'}
+								<Button
+									variant="ghost"
+									size="sm"
+									icon={IconArrowClockwise}
+									label={m.courses_added_retry_for({ course: name })}
+									onclick={() => void controller.retry(course)}
+								>
+									{m.common_retry()}
+								</Button>
+							{:else if split.kind === 'choice'}
+								{@const value =
+									split.label ??
+									(split.first === 'stream'
+										? m.courses_split_choose()
+										: m.courses_split_choose_group())}
+								<!-- A selected course still without its split is the one thing left to do here. -->
+								<Button
+									variant={checked && split.label === null ? 'tonal' : 'ghost'}
+									size="sm"
+									trailingIcon={IconCaretDown}
+									label={m.courses_split_button({ course: name, value })}
+									aria-haspopup="dialog"
+									onclick={() => pick(course)}
+								>
+									<span class="split">{value}</span>
+								</Button>
+							{/if}
 						{/snippet}
 						<ListRow
 							title={name}
 							titleLang="it"
-							description={statusLabel(course)}
+							badge={course.added ? addedBadge : undefined}
+							description={split.kind === 'failed' ? m.courses_added_failed() : courseLine(course)}
 							control={checkbox}
 							controlStart
-							trailing={split.kind === 'single' ? single : undefined}
-							actions={split.kind === 'choice' ? choose : undefined}
+							trailing={split.kind === 'choice' || split.kind === 'failed' ? undefined : fixed}
+							actions={split.kind === 'choice' || split.kind === 'failed' ? action : undefined}
 						/>
 					{/each}
 				</ListGroup>
@@ -92,12 +157,43 @@
 	{/if}
 {:else if controller.error}
 	<ErrorState message={m.courses_error()} {onretry} retrying={controller.loading} />
+{:else if controller.plan && controller.plan.length > 0}
+	<!-- The plan is in, its lessons and splits still coming: the courses can already be read. -->
+	<div class="years" aria-busy="true">
+		<p class="progress" role="status">
+			<Spinner size={16} />
+			{m.courses_loading_details()}
+		</p>
+		{#each controller.planGroups as group (group.courseYear)}
+			<ListGroup
+				title={yearGroupTitle(group)}
+				description={group.academicYear > 0 ? academicYearLabel(group.academicYear) : undefined}
+				size="sm"
+				{level}
+			>
+				{#each group.courses as course (course.code)}
+					{#snippet pending()}
+						<Skeleton width="22px" height="22px" radius="7px" />
+					{/snippet}
+					<ListRow
+						title={courseName(course.name)}
+						titleLang="it"
+						description={statusLabel(course)}
+						leading={pending}
+					/>
+				{/each}
+			</ListGroup>
+		{/each}
+	</div>
 {:else}
 	<div class="years" role="status" aria-busy="true">
 		<span class="sr-only">{m.courses_loading()}</span>
 		{#each [4, 3] as rows (rows)}
 			<div class="placeholder" aria-hidden="true">
-				<div class="placeholder-head"><Skeleton variant="text" width="38%" /></div>
+				<div class="placeholder-head">
+					<Skeleton variant="text" width="30%" />
+					<Skeleton variant="text" width="46%" />
+				</div>
 				{#each { length: rows }, row (row)}
 					<div class="placeholder-row">
 						<Skeleton width="22px" height="22px" radius="7px" />
@@ -116,6 +212,12 @@
 	<SplitPicker {controller} course={picking} bind:open={pickerOpen} />
 {/if}
 
+{#if addingTo}
+	{#key addingTo.courseYear}
+		<AddCourse {controller} group={addingTo} bind:open={addOpen} />
+	{/key}
+{/if}
+
 <style>
 	.years {
 		display: grid;
@@ -123,9 +225,10 @@
 		inline-size: 100%;
 	}
 
-	.single {
+	.fixed {
 		color: var(--text-muted);
 		font: var(--type-meta);
+		letter-spacing: var(--track-meta);
 		white-space: nowrap;
 	}
 
@@ -138,8 +241,13 @@
 		white-space: nowrap;
 	}
 
-	.split.unset {
-		color: var(--accent-text);
+	.progress {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		color: var(--text-muted);
+		font: var(--type-meta);
+		letter-spacing: var(--track-meta);
 	}
 
 	.placeholder {
@@ -156,7 +264,9 @@
 	}
 
 	.placeholder-head {
-		padding: 16px;
+		display: grid;
+		gap: 6px;
+		padding: 14px 16px 10px;
 	}
 
 	.placeholder-row {

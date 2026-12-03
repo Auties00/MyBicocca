@@ -27,6 +27,23 @@ export interface PlanCourse {
 	cumLaude: boolean;
 	/** `adsceId` of the transcript row; null while the course has none. */
 	rowId: number | null;
+	/** Set on a course the student added from another degree programme, which no plan lists. */
+	added?: AddedCourse;
+}
+
+/**
+ * What is kept of a course of another degree programme, as Esse3's logistics named it when the
+ * student added it: the plan and the transcript know nothing of it.
+ */
+export interface AddedCourse {
+	/** `adDes`. */
+	name: string;
+	/** `aaOffId` of the edition it was picked from. */
+	offerYear: number;
+	/** `cdsCod` of the programme that offers it. */
+	programCode: string | null;
+	/** `cdsDes`. */
+	programName: string | null;
 }
 
 /** One logistic partition of a course's edition: a lecture stream or a group. */
@@ -81,4 +98,6 @@ export interface SplitSelection {
 /** One course of the saved selection. */
 export interface SavedCourse extends SplitSelection {
 	adCod: string;
+	/** Only on a course added from another degree programme. */
+	added?: AddedCourse;
 }
