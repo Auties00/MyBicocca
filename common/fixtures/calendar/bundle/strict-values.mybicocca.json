@@ -1,0 +1,290 @@
+{
+  "format": "mybicocca.calendars",
+  "version": 1.0,
+  "purpose": "gift",
+  "generator": {
+    "platform": 3,
+    "appVersion": "9.9"
+  },
+  "folders": [
+    {
+      "id": "f0000000-0000-4000-8000-000000000001",
+      "name": "   ",
+      "sortOrder": 1,
+      "collapsed": false,
+      "createdAt": "2026-09-28T08:00:00.000Z",
+      "updatedAt": "2026-09-28T08:00:00.000Z"
+    },
+    {
+      "id": "f0000000-0000-4000-8000-000000000002",
+      "name": "Cartella 2",
+      "sortOrder": "2",
+      "collapsed": false,
+      "createdAt": "2026-09-28T08:00:00.000Z",
+      "updatedAt": "2026-09-28T08:00:00.000Z"
+    },
+    {
+      "id": "f0000000-0000-4000-8000-000000000003",
+      "name": "Cartella 3",
+      "sortOrder": -1,
+      "collapsed": false,
+      "createdAt": "2026-09-28T08:00:00.000Z",
+      "updatedAt": "2026-09-28T08:00:00.000Z"
+    },
+    {
+      "id": "f0000000-0000-4000-8000-000000000004",
+      "name": "Cartella 4",
+      "sortOrder": 4,
+      "collapsed": null,
+      "createdAt": "2026-09-28T08:00:00.000Z",
+      "updatedAt": "2026-09-28T08:00:00.000Z",
+      "deletedAt": null
+    }
+  ],
+  "calendars": [
+    {
+      "id": "c0000000-0000-4000-8000-000000000001",
+      "name": "Calendario 1",
+      "createdAt": "2026-09-28T08:00:00.000Z",
+      "updatedAt": "2026-09-28T08:00:00.000Z"
+    },
+    {
+      "id": "c0000000-0000-4000-8000-000000000002",
+      "kind": "",
+      "name": "Calendario 2",
+      "createdAt": "2026-09-28T08:00:00.000Z",
+      "updatedAt": "2026-09-28T08:00:00.000Z"
+    },
+    {
+      "id": "c0000000-0000-4000-8000-000000000003",
+      "kind": "LOCAL",
+      "name": "Calendario 3",
+      "createdAt": "2026-09-28",
+      "updatedAt": "2026-09-28T08:00:00.000Z"
+    },
+    {
+      "id": "c0000000-0000-4000-8000-000000000004",
+      "kind": "LOCAL",
+      "name": "Calendario 4",
+      "createdAt": "2026-09-28T08:00:00.000Z",
+      "updatedAt": "2026-02-30T00:00:00.000Z"
+    },
+    {
+      "id": "c0000000-0000-4000-8000-000000000005",
+      "kind": "LOCAL",
+      "name": "Calendario 5",
+      "createdAt": "2026-09-28T10:00:00+02:00",
+      "updatedAt": "2026-09-28T08:00:00.000Z"
+    },
+    {
+      "id": "c0000000-0000-4000-8000-000000000006",
+      "kind": "LOCAL",
+      "name": "Calendario 6",
+      "createdAt": "2026-09-28T08:00:00.000Z",
+      "updatedAt": "2026-09-28T24:00:00Z"
+    },
+    {
+      "id": "c0000000-0000-4000-8000-000000000007",
+      "kind": "LOCAL",
+      "name": "Calendario 7",
+      "createdAt": "2026-09-28T08:00:00.000Z",
+      "updatedAt": "2026-09-28T08:00:00.000Z",
+      "description": null,
+      "origin": {
+        "fileName": "amici.mybicocca.json",
+        "prodId": null
+      }
+    }
+  ],
+  "settings": [
+    {
+      "calendarId": "3f2a1b0c-9d8e-4f7a-b6c5-d4e3f2a1b0c9",
+      "colorKey": "teal",
+      "visible": "true",
+      "sortOrder": 1,
+      "updatedAt": "2026-09-28T08:00:00.000Z"
+    },
+    {
+      "calendarId": "3f2a1b0c-9d8e-4f7a-b6c5-d4e3f2a1b0c9",
+      "colorKey": "teal",
+      "visible": true,
+      "sortOrder": 1.5,
+      "updatedAt": "2026-09-28T08:00:00.000Z"
+    },
+    {
+      "calendarId": "3f2a1b0c-9d8e-4f7a-b6c5-d4e3f2a1b0c9",
+      "colorKey": 7,
+      "visible": true,
+      "sortOrder": 3,
+      "updatedAt": "2026-09-28T08:00:00.000Z"
+    },
+    {
+      "calendarId": "3f2a1b0c-9d8e-4f7a-b6c5-d4e3f2a1b0c9",
+      "colorKey": "magenta",
+      "visible": null,
+      "sortOrder": 4,
+      "updatedAt": "2026-09-28T08:00:00.000Z"
+    }
+  ],
+  "events": [
+    {
+      "id": "e0000000-0000-4000-8000-000000000001",
+      "calendarId": "3f2a1b0c-9d8e-4f7a-b6c5-d4e3f2a1b0c9",
+      "uid": "e0000000-0000-4000-8000-000000000001@mybicocca",
+      "title": "Evento 1",
+      "startDate": "2026-11-10",
+      "endDate": "2026-11-10",
+      "allDay": true,
+      "startTime": "25:00",
+      "endTime": null,
+      "createdAt": "2026-09-28T08:00:00.000Z",
+      "updatedAt": "2026-09-28T08:00:00.000Z"
+    },
+    {
+      "id": "e0000000-0000-4000-8000-000000000002",
+      "calendarId": "3f2a1b0c-9d8e-4f7a-b6c5-d4e3f2a1b0c9",
+      "uid": "e0000000-0000-4000-8000-000000000002@mybicocca",
+      "title": "Evento 2",
+      "startDate": "2026-11-10",
+      "endDate": "2026-11-10",
+      "allDay": false,
+      "startTime": "09:00",
+      "endTime": "10:00",
+      "createdAt": "2026-09-28T08:00:00.000Z",
+      "updatedAt": "2026-09-28T08:00:00.000Z",
+      "rrule": "FREQ=WEEKLY;COUNT=4",
+      "exDates": [
+        "2026-11-24",
+        "2026-11-17",
+        "2026-11-24"
+      ],
+      "recurrenceDate": ""
+    },
+    {
+      "id": "e0000000-0000-4000-8000-000000000003",
+      "calendarId": "3f2a1b0c-9d8e-4f7a-b6c5-d4e3f2a1b0c9",
+      "uid": "   ",
+      "title": "Evento 3",
+      "startDate": "2026-11-10",
+      "endDate": "2026-11-10",
+      "allDay": false,
+      "startTime": "09:00",
+      "endTime": "10:00",
+      "createdAt": "2026-09-28T08:00:00.000Z",
+      "updatedAt": "2026-09-28T08:00:00.000Z"
+    },
+    {
+      "id": "e0000000-0000-4000-8000-000000000004",
+      "calendarId": "3f2a1b0c-9d8e-4f7a-b6c5-d4e3f2a1b0c9",
+      "uid": "e0000000-0000-4000-8000-000000000004@mybicocca",
+      "title": "Evento 4",
+      "startDate": "2026-11-10",
+      "endDate": "2026-11-10",
+      "allDay": false,
+      "startTime": "09:00",
+      "endTime": "10:00",
+      "createdAt": "2026-09-28T08:00:00.000Z",
+      "updatedAt": "2026-09-28T08:00:00.000Z",
+      "sequence": "3"
+    },
+    {
+      "id": "e0000000-0000-4000-8000-000000000005",
+      "calendarId": "3f2a1b0c-9d8e-4f7a-b6c5-d4e3f2a1b0c9",
+      "uid": "e0000000-0000-4000-8000-000000000005@mybicocca",
+      "title": "Evento 5",
+      "startDate": "2026-11-10",
+      "endDate": "2026-11-10",
+      "allDay": false,
+      "startTime": "09:00",
+      "endTime": "10:00",
+      "createdAt": "2026-09-28T08:00:00.000Z",
+      "updatedAt": "2026-09-28T08:00:00.000Z",
+      "sequence": 2147483648
+    },
+    {
+      "id": "e0000000-0000-4000-8000-000000000006",
+      "calendarId": "3f2a1b0c-9d8e-4f7a-b6c5-d4e3f2a1b0c9",
+      "uid": "e0000000-0000-4000-8000-000000000006@mybicocca",
+      "title": "Evento 6",
+      "startDate": "2026-11-10",
+      "endDate": "2026-11-10",
+      "allDay": false,
+      "startTime": "09:00",
+      "endTime": "10:00",
+      "createdAt": "2026-09-28T08:00:00.000Z",
+      "updatedAt": "2026-09-28T08:00:00.000Z",
+      "course": {
+        "activityCode": "",
+        "name": "Basi di dati"
+      }
+    },
+    {
+      "id": "e0000000-0000-4000-8000-000000000007",
+      "calendarId": "3f2a1b0c-9d8e-4f7a-b6c5-d4e3f2a1b0c9",
+      "uid": "e0000000-0000-4000-8000-000000000007@mybicocca",
+      "title": "Evento 7",
+      "startDate": "2026-11-10",
+      "endDate": "2026-11-10",
+      "allDay": false,
+      "startTime": "09:00",
+      "endTime": null,
+      "createdAt": "2026-09-28T08:00:00.000Z",
+      "updatedAt": "2026-09-28T08:00:00.000Z"
+    },
+    {
+      "id": "e0000000-0000-4000-8000-000000000008",
+      "calendarId": "3f2a1b0c-9d8e-4f7a-b6c5-d4e3f2a1b0c9",
+      "uid": "e0000000-0000-4000-8000-000000000008@mybicocca",
+      "title": "Evento 8",
+      "startDate": "2026-11-10",
+      "endDate": "2026-11-10",
+      "allDay": null,
+      "startTime": "09:00",
+      "endTime": "10:00",
+      "createdAt": "2026-09-28T08:00:00.000Z",
+      "updatedAt": "2026-09-28T08:00:00.000Z",
+      "exDates": null,
+      "status": null,
+      "sequence": null
+    },
+    {
+      "id": "e0000000-0000-4000-8000-000000000009",
+      "calendarId": "3f2a1b0c-9d8e-4f7a-b6c5-d4e3f2a1b0c9",
+      "uid": "e0000000-0000-4000-8000-000000000009@mybicocca",
+      "title": 5,
+      "startDate": "2026-11-10",
+      "endDate": "2026-11-10",
+      "allDay": false,
+      "startTime": "09:00",
+      "endTime": "10:00",
+      "createdAt": "2026-09-28T08:00:00.000Z",
+      "updatedAt": "2026-09-28T08:00:00.000Z"
+    },
+    {
+      "id": "e0000000-0000-4000-8000-000000000010",
+      "calendarId": "3f2a1b0c-9d8e-4f7a-b6c5-d4e3f2a1b0c9",
+      "uid": "e0000000-0000-4000-8000-000000000010@mybicocca",
+      "title": "Evento 10",
+      "startDate": "2026-1-10",
+      "endDate": "2026-11-10",
+      "allDay": false,
+      "startTime": "09:00",
+      "endTime": "10:00",
+      "createdAt": "2026-09-28T08:00:00.000Z",
+      "updatedAt": "2026-09-28T08:00:00.000Z"
+    },
+    {
+      "id": "e0000000-0000-4000-8000-000000000011",
+      "calendarId": "3f2a1b0c-9d8e-4f7a-b6c5-d4e3f2a1b0c9",
+      "uid": "e0000000-0000-4000-8000-000000000011@mybicocca",
+      "title": "Evento 11",
+      "startDate": "2026-11-10",
+      "endDate": "2026-11-10",
+      "allDay": true,
+      "startTime": 9,
+      "endTime": "10:00",
+      "createdAt": "2026-09-28T08:00:00.000Z",
+      "updatedAt": "2026-09-28T08:00:00.000Z"
+    }
+  ]
+}

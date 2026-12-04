@@ -1,0 +1,150 @@
+{
+  "error": null,
+  "bundle": {
+    "format": "mybicocca.calendars",
+    "version": 1,
+    "purpose": "share",
+    "exportedAt": "",
+    "generator": {
+      "platform": "",
+      "appVersion": "9.9"
+    },
+    "timeZone": "Europe/Rome",
+    "folders": [
+      {
+        "id": "f0000000-0000-4000-8000-000000000004",
+        "name": "Cartella 4",
+        "sortOrder": 4,
+        "collapsed": false,
+        "createdAt": "2026-09-28T08:00:00.000Z",
+        "updatedAt": "2026-09-28T08:00:00.000Z"
+      }
+    ],
+    "calendars": [
+      {
+        "id": "c0000000-0000-4000-8000-000000000001",
+        "kind": "LOCAL",
+        "name": "Calendario 1",
+        "createdAt": "2026-09-28T08:00:00.000Z",
+        "updatedAt": "2026-09-28T08:00:00.000Z"
+      },
+      {
+        "id": "c0000000-0000-4000-8000-000000000002",
+        "kind": "LOCAL",
+        "name": "Calendario 2",
+        "createdAt": "2026-09-28T08:00:00.000Z",
+        "updatedAt": "2026-09-28T08:00:00.000Z"
+      },
+      {
+        "id": "c0000000-0000-4000-8000-000000000007",
+        "kind": "LOCAL",
+        "name": "Calendario 7",
+        "origin": {
+          "fileName": "amici.mybicocca.json"
+        },
+        "createdAt": "2026-09-28T08:00:00.000Z",
+        "updatedAt": "2026-09-28T08:00:00.000Z"
+      }
+    ],
+    "settings": [
+      {
+        "calendarId": "3f2a1b0c-9d8e-4f7a-b6c5-d4e3f2a1b0c9",
+        "visible": true,
+        "sortOrder": 4,
+        "updatedAt": "2026-09-28T08:00:00.000Z"
+      }
+    ],
+    "events": [
+      {
+        "id": "e0000000-0000-4000-8000-000000000001",
+        "calendarId": "3f2a1b0c-9d8e-4f7a-b6c5-d4e3f2a1b0c9",
+        "uid": "e0000000-0000-4000-8000-000000000001@mybicocca",
+        "title": "Evento 1",
+        "startDate": "2026-11-10",
+        "endDate": "2026-11-10",
+        "allDay": true,
+        "timeZone": "Europe/Rome",
+        "exDates": [],
+        "status": "CONFIRMED",
+        "sequence": 0,
+        "createdAt": "2026-09-28T08:00:00.000Z",
+        "updatedAt": "2026-09-28T08:00:00.000Z"
+      },
+      {
+        "id": "e0000000-0000-4000-8000-000000000002",
+        "calendarId": "3f2a1b0c-9d8e-4f7a-b6c5-d4e3f2a1b0c9",
+        "uid": "e0000000-0000-4000-8000-000000000002@mybicocca",
+        "title": "Evento 2",
+        "startDate": "2026-11-10",
+        "endDate": "2026-11-10",
+        "allDay": false,
+        "startTime": "09:00",
+        "endTime": "10:00",
+        "timeZone": "Europe/Rome",
+        "rrule": "FREQ=WEEKLY;COUNT=4",
+        "exDates": ["2026-11-17", "2026-11-24"],
+        "status": "CONFIRMED",
+        "sequence": 0,
+        "createdAt": "2026-09-28T08:00:00.000Z",
+        "updatedAt": "2026-09-28T08:00:00.000Z"
+      },
+      {
+        "id": "e0000000-0000-4000-8000-000000000003",
+        "calendarId": "3f2a1b0c-9d8e-4f7a-b6c5-d4e3f2a1b0c9",
+        "uid": "e0000000-0000-4000-8000-000000000003@mybicocca",
+        "title": "Evento 3",
+        "startDate": "2026-11-10",
+        "endDate": "2026-11-10",
+        "allDay": false,
+        "startTime": "09:00",
+        "endTime": "10:00",
+        "timeZone": "Europe/Rome",
+        "exDates": [],
+        "status": "CONFIRMED",
+        "sequence": 0,
+        "createdAt": "2026-09-28T08:00:00.000Z",
+        "updatedAt": "2026-09-28T08:00:00.000Z"
+      },
+      {
+        "id": "e0000000-0000-4000-8000-000000000007",
+        "calendarId": "3f2a1b0c-9d8e-4f7a-b6c5-d4e3f2a1b0c9",
+        "uid": "e0000000-0000-4000-8000-000000000007@mybicocca",
+        "title": "Evento 7",
+        "startDate": "2026-11-10",
+        "endDate": "2026-11-10",
+        "allDay": false,
+        "startTime": "09:00",
+        "endTime": "09:00",
+        "timeZone": "Europe/Rome",
+        "exDates": [],
+        "status": "CONFIRMED",
+        "sequence": 0,
+        "createdAt": "2026-09-28T08:00:00.000Z",
+        "updatedAt": "2026-09-28T08:00:00.000Z"
+      },
+      {
+        "id": "e0000000-0000-4000-8000-000000000008",
+        "calendarId": "3f2a1b0c-9d8e-4f7a-b6c5-d4e3f2a1b0c9",
+        "uid": "e0000000-0000-4000-8000-000000000008@mybicocca",
+        "title": "Evento 8",
+        "startDate": "2026-11-10",
+        "endDate": "2026-11-10",
+        "allDay": false,
+        "startTime": "09:00",
+        "endTime": "10:00",
+        "timeZone": "Europe/Rome",
+        "exDates": [],
+        "status": "CONFIRMED",
+        "sequence": 0,
+        "createdAt": "2026-09-28T08:00:00.000Z",
+        "updatedAt": "2026-09-28T08:00:00.000Z"
+      }
+    ]
+  },
+  "skipped": {
+    "folders": 3,
+    "calendars": 4,
+    "settings": 3,
+    "events": 6
+  }
+}

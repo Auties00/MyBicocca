@@ -1,0 +1,511 @@
+{
+  "cases": [
+    {
+      "name": "weekly-interval-2-wkst-sunday",
+      "start": "1997-08-05",
+      "rrule": "FREQ=WEEKLY;INTERVAL=2;COUNT=4;BYDAY=TU,SU;WKST=SU",
+      "windowStart": "1997-01-01",
+      "windowEnd": "1998-12-31",
+      "kept": false,
+      "expected": ["1997-08-05", "1997-08-17", "1997-08-19", "1997-08-31"]
+    },
+    {
+      "name": "weekly-interval-2-wkst-monday",
+      "start": "1997-08-05",
+      "rrule": "FREQ=WEEKLY;INTERVAL=2;COUNT=4;BYDAY=TU,SU;WKST=MO",
+      "windowStart": "1997-01-01",
+      "windowEnd": "1998-12-31",
+      "kept": true,
+      "expected": ["1997-08-05", "1997-08-10", "1997-08-19", "1997-08-24"]
+    },
+    {
+      "name": "weekly-wkst-sunday-interval-1-is-kept",
+      "start": "2026-01-06",
+      "rrule": "FREQ=WEEKLY;BYDAY=TU,SU;WKST=SU;COUNT=4",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2026-12-31",
+      "kept": true,
+      "expected": ["2026-01-06", "2026-01-11", "2026-01-13", "2026-01-18"]
+    },
+    {
+      "name": "weekly-byday-kept",
+      "start": "2026-01-05",
+      "rrule": "FREQ=WEEKLY;BYDAY=FR,MO,WE;COUNT=7",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2026-12-31",
+      "kept": true,
+      "expected": [
+        "2026-01-05",
+        "2026-01-07",
+        "2026-01-09",
+        "2026-01-12",
+        "2026-01-14",
+        "2026-01-16",
+        "2026-01-19"
+      ]
+    },
+    {
+      "name": "weekly-bysetpos-last",
+      "start": "2026-01-09",
+      "rrule": "FREQ=WEEKLY;BYDAY=MO,WE,FR;BYSETPOS=-1;COUNT=3",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2026-12-31",
+      "kept": false,
+      "expected": ["2026-01-09", "2026-01-16", "2026-01-23"]
+    },
+    {
+      "name": "weekly-bymonth",
+      "start": "2026-02-02",
+      "rrule": "FREQ=WEEKLY;BYDAY=MO;BYMONTH=2,3;UNTIL=20270315",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2027-12-31",
+      "kept": false,
+      "expected": [
+        "2026-02-02",
+        "2026-02-09",
+        "2026-02-16",
+        "2026-02-23",
+        "2026-03-02",
+        "2026-03-09",
+        "2026-03-16",
+        "2026-03-23",
+        "2026-03-30",
+        "2027-02-01",
+        "2027-02-08",
+        "2027-02-15",
+        "2027-02-22",
+        "2027-03-01",
+        "2027-03-08",
+        "2027-03-15"
+      ]
+    },
+    {
+      "name": "daily-byday-weekends",
+      "start": "2026-01-03",
+      "rrule": "FREQ=DAILY;BYDAY=SA,SU;COUNT=5",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2026-12-31",
+      "kept": false,
+      "expected": ["2026-01-03", "2026-01-04", "2026-01-10", "2026-01-11", "2026-01-17"]
+    },
+    {
+      "name": "daily-bymonth",
+      "start": "2026-01-30",
+      "rrule": "FREQ=DAILY;BYMONTH=1;UNTIL=20270103",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2027-12-31",
+      "kept": false,
+      "expected": ["2026-01-30", "2026-01-31", "2027-01-01", "2027-01-02", "2027-01-03"]
+    },
+    {
+      "name": "daily-interval-3-until",
+      "start": "2026-01-01",
+      "rrule": "FREQ=DAILY;INTERVAL=3;UNTIL=20260120",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2026-12-31",
+      "kept": true,
+      "expected": [
+        "2026-01-01",
+        "2026-01-04",
+        "2026-01-07",
+        "2026-01-10",
+        "2026-01-13",
+        "2026-01-16",
+        "2026-01-19"
+      ]
+    },
+    {
+      "name": "daily-count-across-window-start",
+      "start": "2026-01-01",
+      "rrule": "FREQ=DAILY;COUNT=10",
+      "windowStart": "2026-01-05",
+      "windowEnd": "2026-01-31",
+      "kept": true,
+      "expected": ["2026-01-05", "2026-01-06", "2026-01-07", "2026-01-08", "2026-01-09", "2026-01-10"]
+    },
+    {
+      "name": "daily-bymonthday",
+      "start": "2026-01-10",
+      "rrule": "FREQ=DAILY;BYMONTHDAY=10,20;COUNT=4",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2026-12-31",
+      "kept": false,
+      "expected": ["2026-01-10", "2026-01-20", "2026-02-10", "2026-02-20"]
+    },
+    {
+      "name": "monthly-31st-kept",
+      "start": "2026-01-31",
+      "rrule": "FREQ=MONTHLY;COUNT=4",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2026-12-31",
+      "kept": true,
+      "expected": ["2026-01-31", "2026-03-31", "2026-05-31", "2026-07-31"]
+    },
+    {
+      "name": "monthly-last-friday",
+      "start": "2026-01-30",
+      "rrule": "FREQ=MONTHLY;BYDAY=-1FR;COUNT=4",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2026-12-31",
+      "kept": false,
+      "expected": ["2026-01-30", "2026-02-27", "2026-03-27", "2026-04-24"]
+    },
+    {
+      "name": "monthly-second-tuesday",
+      "start": "2026-01-13",
+      "rrule": "FREQ=MONTHLY;BYDAY=2TU;COUNT=4",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2026-12-31",
+      "kept": false,
+      "expected": ["2026-01-13", "2026-02-10", "2026-03-10", "2026-04-14"]
+    },
+    {
+      "name": "monthly-every-monday",
+      "start": "2026-01-05",
+      "rrule": "FREQ=MONTHLY;BYDAY=MO;COUNT=6",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2026-12-31",
+      "kept": false,
+      "expected": ["2026-01-05", "2026-01-12", "2026-01-19", "2026-01-26", "2026-02-02", "2026-02-09"]
+    },
+    {
+      "name": "monthly-last-weekday",
+      "start": "2026-01-30",
+      "rrule": "FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1;COUNT=5",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2026-12-31",
+      "kept": false,
+      "expected": ["2026-01-30", "2026-02-27", "2026-03-31", "2026-04-30", "2026-05-29"]
+    },
+    {
+      "name": "monthly-two-days",
+      "start": "2026-01-01",
+      "rrule": "FREQ=MONTHLY;BYMONTHDAY=1,15;COUNT=5",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2026-12-31",
+      "kept": false,
+      "expected": ["2026-01-01", "2026-01-15", "2026-02-01", "2026-02-15", "2026-03-01"]
+    },
+    {
+      "name": "monthly-last-day",
+      "start": "2026-01-31",
+      "rrule": "FREQ=MONTHLY;BYMONTHDAY=-1;COUNT=4",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2026-12-31",
+      "kept": false,
+      "expected": ["2026-01-31", "2026-02-28", "2026-03-31", "2026-04-30"]
+    },
+    {
+      "name": "monthly-friday-13th",
+      "start": "2026-02-13",
+      "rrule": "FREQ=MONTHLY;BYDAY=FR;BYMONTHDAY=13;COUNT=3",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2030-12-31",
+      "kept": false,
+      "expected": ["2026-02-13", "2026-03-13", "2026-11-13"]
+    },
+    {
+      "name": "monthly-interval-2-second-sunday",
+      "start": "2026-01-11",
+      "rrule": "FREQ=MONTHLY;INTERVAL=2;BYDAY=SU;BYSETPOS=2;COUNT=4",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2027-12-31",
+      "kept": false,
+      "expected": ["2026-01-11", "2026-03-08", "2026-05-10", "2026-07-12"]
+    },
+    {
+      "name": "monthly-bymonth",
+      "start": "2026-01-15",
+      "rrule": "FREQ=MONTHLY;BYMONTH=1,6;COUNT=4",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2030-12-31",
+      "kept": false,
+      "expected": ["2026-01-15", "2026-06-15", "2027-01-15", "2027-06-15"]
+    },
+    {
+      "name": "yearly-feb-29-kept",
+      "start": "2024-02-29",
+      "rrule": "FREQ=YEARLY;COUNT=3",
+      "windowStart": "2024-01-01",
+      "windowEnd": "2040-12-31",
+      "kept": true,
+      "expected": ["2024-02-29", "2028-02-29", "2032-02-29"]
+    },
+    {
+      "name": "yearly-last-sunday-of-march",
+      "start": "2026-03-29",
+      "rrule": "FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU;COUNT=4",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2035-12-31",
+      "kept": false,
+      "expected": ["2026-03-29", "2027-03-28", "2028-03-26", "2029-03-25"]
+    },
+    {
+      "name": "yearly-fourth-thursday-of-november",
+      "start": "2026-11-26",
+      "rrule": "FREQ=YEARLY;BYMONTH=11;BYDAY=4TH;COUNT=3",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2035-12-31",
+      "kept": false,
+      "expected": ["2026-11-26", "2027-11-25", "2028-11-23"]
+    },
+    {
+      "name": "yearly-20th-monday",
+      "start": "1997-05-19",
+      "rrule": "FREQ=YEARLY;BYDAY=20MO;COUNT=3",
+      "windowStart": "1997-01-01",
+      "windowEnd": "2005-12-31",
+      "kept": false,
+      "expected": ["1997-05-19", "1998-05-18", "1999-05-17"]
+    },
+    {
+      "name": "yearly-byweekno-monday",
+      "start": "2026-05-11",
+      "rrule": "FREQ=YEARLY;BYWEEKNO=20;BYDAY=MO;COUNT=4",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2035-12-31",
+      "kept": false,
+      "expected": ["2026-05-11", "2027-05-17", "2028-05-15", "2029-05-14"]
+    },
+    {
+      "name": "yearly-byweekno-first-week",
+      "start": "2026-12-28",
+      "rrule": "FREQ=YEARLY;BYWEEKNO=1;BYDAY=MO,TH;COUNT=4",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2035-12-31",
+      "kept": false,
+      "expected": ["2026-12-28", "2027-01-04", "2027-01-07", "2028-01-03"]
+    },
+    {
+      "name": "yearly-byweekno-bymonth",
+      "start": "2026-01-05",
+      "rrule": "FREQ=YEARLY;BYWEEKNO=2,27;BYMONTH=1;BYDAY=MO,FR;COUNT=5",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2035-12-31",
+      "kept": false,
+      "expected": ["2026-01-05", "2026-01-09", "2027-01-11", "2027-01-15", "2028-01-10"]
+    },
+    {
+      "name": "yearly-byweekno-last-week",
+      "start": "2026-12-25",
+      "rrule": "FREQ=YEARLY;BYWEEKNO=-1;BYDAY=FR;COUNT=4",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2035-12-31",
+      "kept": false,
+      "expected": ["2026-12-25", "2027-01-01", "2027-12-31", "2028-12-29"]
+    },
+    {
+      "name": "yearly-byyearday",
+      "start": "2026-01-01",
+      "rrule": "FREQ=YEARLY;BYYEARDAY=1,100,-1;COUNT=6",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2035-12-31",
+      "kept": false,
+      "expected": ["2026-01-01", "2026-04-10", "2026-12-31", "2027-01-01", "2027-04-10", "2027-12-31"]
+    },
+    {
+      "name": "yearly-bymonth-two-months",
+      "start": "2026-01-15",
+      "rrule": "FREQ=YEARLY;BYMONTH=1,7;COUNT=4",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2035-12-31",
+      "kept": false,
+      "expected": ["2026-01-15", "2026-07-15", "2027-01-15", "2027-07-15"]
+    },
+    {
+      "name": "yearly-bymonth-bymonthday",
+      "start": "2026-05-31",
+      "rrule": "FREQ=YEARLY;BYMONTH=2,4,5;BYMONTHDAY=31;COUNT=2",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2035-12-31",
+      "kept": false,
+      "expected": ["2026-05-31", "2027-05-31"]
+    },
+    {
+      "name": "yearly-until-date",
+      "start": "2026-06-15",
+      "rrule": "FREQ=YEARLY;UNTIL=20280615",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2035-12-31",
+      "kept": true,
+      "expected": ["2026-06-15", "2027-06-15", "2028-06-15"]
+    },
+    {
+      "name": "start-off-rule-weekly-counts",
+      "start": "2026-01-07",
+      "rrule": "FREQ=WEEKLY;BYDAY=MO;COUNT=3",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2026-12-31",
+      "kept": true,
+      "expected": ["2026-01-07", "2026-01-12", "2026-01-19"]
+    },
+    {
+      "name": "start-off-rule-monthly-bysetpos",
+      "start": "2026-01-10",
+      "rrule": "FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=1;COUNT=3",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2026-12-31",
+      "kept": false,
+      "expected": ["2026-01-10", "2026-02-02", "2026-03-02"]
+    },
+    {
+      "name": "start-after-until",
+      "start": "2026-02-01",
+      "rrule": "FREQ=DAILY;UNTIL=20260101",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2026-12-31",
+      "kept": true,
+      "expected": []
+    },
+    {
+      "name": "endless-weekly-far-window",
+      "start": "2024-01-01",
+      "rrule": "FREQ=WEEKLY",
+      "windowStart": "2025-12-01",
+      "windowEnd": "2026-01-31",
+      "kept": true,
+      "expected": [
+        "2025-12-01",
+        "2025-12-08",
+        "2025-12-15",
+        "2025-12-22",
+        "2025-12-29",
+        "2026-01-05",
+        "2026-01-12",
+        "2026-01-19",
+        "2026-01-26"
+      ]
+    },
+    {
+      "name": "endless-monthly-bysetpos-far-window",
+      "start": "2020-01-31",
+      "rrule": "FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2026-04-30",
+      "kept": false,
+      "expected": ["2026-01-30", "2026-02-27", "2026-03-31", "2026-04-30"]
+    },
+    {
+      "name": "lowercase-names",
+      "start": "2026-01-30",
+      "rrule": "freq=monthly;byday=-1fr;count=2",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2026-12-31",
+      "kept": false,
+      "expected": ["2026-01-30", "2026-02-27"]
+    },
+    {
+      "name": "x-part-ignored",
+      "start": "2026-01-05",
+      "rrule": "FREQ=WEEKLY;X-NAME=1;COUNT=2",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2026-12-31",
+      "kept": true,
+      "expected": ["2026-01-05", "2026-01-12"]
+    },
+    {
+      "name": "invalid-hourly",
+      "start": "2026-01-01",
+      "rrule": "FREQ=HOURLY;COUNT=3",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2026-12-31",
+      "invalid": true
+    },
+    {
+      "name": "invalid-byhour",
+      "start": "2026-01-01",
+      "rrule": "FREQ=DAILY;BYHOUR=9,17",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2026-12-31",
+      "invalid": true
+    },
+    {
+      "name": "invalid-interval-zero",
+      "start": "2026-01-01",
+      "rrule": "FREQ=DAILY;INTERVAL=0",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2026-12-31",
+      "invalid": true
+    },
+    {
+      "name": "invalid-count-zero",
+      "start": "2026-01-01",
+      "rrule": "FREQ=DAILY;COUNT=0",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2026-12-31",
+      "invalid": true
+    },
+    {
+      "name": "invalid-no-freq",
+      "start": "2026-01-01",
+      "rrule": "COUNT=3",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2026-12-31",
+      "invalid": true
+    },
+    {
+      "name": "invalid-unknown-freq",
+      "start": "2026-01-01",
+      "rrule": "FREQ=FORTNIGHTLY",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2026-12-31",
+      "invalid": true
+    },
+    {
+      "name": "invalid-byday-zero-ordinal",
+      "start": "2026-01-01",
+      "rrule": "FREQ=MONTHLY;BYDAY=0MO",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2026-12-31",
+      "invalid": true
+    },
+    {
+      "name": "invalid-bymonthday-32",
+      "start": "2026-01-01",
+      "rrule": "FREQ=MONTHLY;BYMONTHDAY=32",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2026-12-31",
+      "invalid": true
+    },
+    {
+      "name": "invalid-bymonth-13",
+      "start": "2026-01-01",
+      "rrule": "FREQ=YEARLY;BYMONTH=13",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2026-12-31",
+      "invalid": true
+    },
+    {
+      "name": "invalid-part-without-value",
+      "start": "2026-01-01",
+      "rrule": "FREQ=DAILY;COUNT",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2026-12-31",
+      "invalid": true
+    },
+    {
+      "name": "invalid-byweekno-not-yearly",
+      "start": "2026-01-01",
+      "rrule": "FREQ=MONTHLY;BYWEEKNO=20",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2026-12-31",
+      "invalid": true
+    },
+    {
+      "name": "invalid-until-impossible-date",
+      "start": "2026-01-01",
+      "rrule": "FREQ=DAILY;UNTIL=20261340",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2026-12-31",
+      "invalid": true
+    },
+    {
+      "name": "invalid-until-impossible-time",
+      "start": "2026-01-01",
+      "rrule": "FREQ=DAILY;UNTIL=20261231T250000Z",
+      "windowStart": "2026-01-01",
+      "windowEnd": "2026-12-31",
+      "invalid": true
+    }
+  ]
+}

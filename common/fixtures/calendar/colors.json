@@ -600,6 +600,22 @@
     {
       "hex": "#000000",
       "key": "stone"
+    },
+    {
+      "hex": "0D9488",
+      "key": "teal"
+    },
+    {
+      "hex": "#+FFFFF",
+      "key": null
+    },
+    {
+      "hex": "#FFFFFFZZ",
+      "key": null
+    },
+    {
+      "hex": "#FFF",
+      "key": null
     }
   ],
   "colorNames": [
