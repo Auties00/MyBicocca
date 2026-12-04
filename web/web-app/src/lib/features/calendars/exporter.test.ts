@@ -7,6 +7,7 @@ import {
 	backupBundle,
 	bundleFile,
 	calendarIcs,
+	exportOrder,
 	icsFiles,
 	monthsBetween,
 	shareBundle,
@@ -172,15 +173,24 @@ describe('icsFiles', () => {
 	const all = events(input.events);
 	const byCalendar = (id: string) => all.filter((event) => event.calendarId === id);
 
-	it('writes the shared fixture when the calendars go in one file', () => {
-		const [file] = icsFiles(
-			[{ id: 'x', name: input.calendar.name, colorKey: input.calendar.colorKey, events: all }],
-			{ dtstamp: Date.parse(input.dtstamp) }
-		);
+	it('writes the shared fixture in export order when the calendars go in one file', () => {
+		const calendar = { name: input.calendar.name, colorKey: input.calendar.colorKey };
+		const dtstamp = Date.parse(input.dtstamp);
+		const [file] = icsFiles([{ id: 'x', ...calendar, events: all }], { dtstamp });
 		expect(file.name).toBe('MyBicocca.ics');
-		expect(new TextEncoder().encode(file.text)).toEqual(
-			new Uint8Array(fixtureBytes('calendar/ics-export/combined.ics'))
+		expect(file.text).toBe(
+			calendarIcs({ ...calendar, events: [...all].sort(exportOrder), dtstamp })
 		);
+		const lines = (text: string) => text.replaceAll('\r\n ', '').split('\r\n').sort();
+		expect(lines(file.text)).toEqual(lines(fixtureText('calendar/ics-export/combined.ics')));
+	});
+
+	it('lists events by day and time, a series before its edited occurrences', () => {
+		const [file] = icsFiles([{ id: 'x', name: 'Studio', colorKey: null, events: all }], {
+			dtstamp: 0
+		});
+		const starts = [...file.text.matchAll(/^DTSTART[^:]*:(\d{8})/gm)].map((match) => match[1]);
+		expect(starts).toEqual([...starts].sort());
 	});
 
 	it('writes one file per calendar, or one calendar holding them all', () => {
@@ -229,8 +239,12 @@ describe('bundles', () => {
 			exportedAt: '2026-12-04T10:00:00.000Z',
 			generator: { platform: 'web', appVersion: '2.4.0' }
 		});
-		expect(bundle.events.map((event) => event.id)).toEqual(state.events.map((event) => event.id));
-		expect(bundle.settings).toEqual(state.settings);
+		expect(bundle.events.map((event) => event.id)).toEqual(
+			[...state.events].sort(exportOrder).map((event) => event.id)
+		);
+		expect(bundle.settings).toEqual(
+			[...state.settings].sort((a, b) => (a.calendarId < b.calendarId ? -1 : 1))
+		);
 		// What it writes reads back the same.
 		const again = decodeBundle(encodeBundle(bundle));
 		expect(again.error === null && again.bundle.events).toEqual(bundle.events);

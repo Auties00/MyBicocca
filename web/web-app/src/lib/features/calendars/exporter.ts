@@ -21,7 +21,9 @@ import {
 	ROME_ZONE,
 	systemCalendarId,
 	systemEventUid,
+	type CalendarFolder,
 	type CalendarId,
+	type UserCalendar,
 	type UserEventSeries
 } from './model.ts';
 import { minutesToTime, timeToMinutes } from './occurrences.ts';
@@ -214,7 +216,29 @@ export function snapshotSeries(
 	});
 }
 
-/** A calendar on its way out: its name and colour, and its events in the order to write them. */
+/**
+ * The order an export lists events in, as Android's does: by day and time, a series before its
+ * edited occurrences, then by id. Any order imports the same; one order makes the files equal.
+ */
+export function exportOrder(a: UserEventSeries, b: UserEventSeries): number {
+	return (
+		compareText(a.startDate, b.startDate) ||
+		compareText(a.startTime ?? '', b.startTime ?? '') ||
+		Number(a.recurrenceDate !== null) - Number(b.recurrenceDate !== null) ||
+		compareText(a.id, b.id)
+	);
+}
+
+function compareText(a: string, b: string): number {
+	return a < b ? -1 : a > b ? 1 : 0;
+}
+
+const byFolderOrder = (a: CalendarFolder, b: CalendarFolder) =>
+	a.sortOrder - b.sortOrder || compareText(a.id, b.id);
+const byCreation = (a: UserCalendar, b: UserCalendar) =>
+	Date.parse(a.createdAt) - Date.parse(b.createdAt) || compareText(a.id, b.id);
+
+/** A calendar on its way out: its name and colour, and its events. */
 export interface ExportedCalendar {
 	id: CalendarId;
 	name: string;
@@ -260,7 +284,12 @@ export function icsFiles(
 ): ExportFile[] {
 	const file = (name: string, colorKey: ColorKey | null, events: readonly UserEventSeries[]) => ({
 		name: `${fileBase(name)}.ics`,
-		text: calendarIcs({ name, colorKey, events, dtstamp: options.dtstamp }),
+		text: calendarIcs({
+			name,
+			colorKey,
+			events: [...events].sort(exportOrder),
+			dtstamp: options.dtstamp
+		}),
 		type: ICS_TYPE
 	});
 	if (options.single !== undefined) {
@@ -308,10 +337,10 @@ export function backupBundle(
 	return bundleOf(
 		'backup',
 		{
-			folders: kept(state.folders),
-			calendars: kept(state.calendars),
-			settings: [...state.settings],
-			events: kept(state.events)
+			folders: kept(state.folders).sort(byFolderOrder),
+			calendars: kept(state.calendars).sort(byCreation),
+			settings: [...state.settings].sort((a, b) => compareText(a.calendarId, b.calendarId)),
+			events: kept(state.events).sort(exportOrder)
 		},
 		options
 	);
@@ -327,23 +356,25 @@ export function shareBundle(
 	options: { now: number; appVersion: string }
 ): CalendarBundle {
 	const wanted = new Set(ids.filter((id) => !isSystemCalendarId(id)));
-	const calendars = state.calendars.filter(
-		(calendar) => calendar.deletedAt === null && wanted.has(calendar.id)
-	);
+	const calendars = state.calendars
+		.filter((calendar) => calendar.deletedAt === null && wanted.has(calendar.id))
+		.sort(byCreation);
 	const shared = new Set(calendars.map((calendar) => calendar.id));
-	const settings = state.settings.filter((row) => shared.has(row.calendarId));
+	const settings = state.settings
+		.filter((row) => shared.has(row.calendarId))
+		.sort((a, b) => a.sortOrder - b.sortOrder || compareText(a.calendarId, b.calendarId));
 	const folderIds = new Set(settings.map((row) => row.folderId));
 	return bundleOf(
 		'share',
 		{
-			folders: state.folders.filter(
-				(folder) => folder.deletedAt === null && folderIds.has(folder.id)
-			),
+			folders: state.folders
+				.filter((folder) => folder.deletedAt === null && folderIds.has(folder.id))
+				.sort(byFolderOrder),
 			calendars,
 			settings,
-			events: state.events.filter(
-				(event) => event.deletedAt === null && shared.has(event.calendarId)
-			)
+			events: state.events
+				.filter((event) => event.deletedAt === null && shared.has(event.calendarId))
+				.sort(exportOrder)
 		},
 		options
 	);

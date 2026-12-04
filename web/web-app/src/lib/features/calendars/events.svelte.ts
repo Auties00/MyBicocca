@@ -23,7 +23,7 @@ import {
 	type EditTarget,
 	type EventForm
 } from './editor.ts';
-import { calendarIcs } from './exporter.ts';
+import { calendarIcs, exportOrder } from './exporter.ts';
 import type { CalendarsManager } from './manager.svelte.ts';
 import { canAddEvents, newId, type UserCalendar, type UserEventSeries } from './model.ts';
 import type { EventDraft } from './records.ts';
@@ -203,14 +203,15 @@ export class EventActions {
 	exportIcs = (event: UserEvent): void => {
 		const rows = seriesRows(this.#rows(), event.occurrenceId);
 		if (rows.length === 0) return;
-		const name = event.title.trim() || m.calendar_type_event();
+		const entry = this.#manager.catalog.byId.get(event.calendarId);
+		// The file is named after the event; inside, the calendar keeps its own name, as on Android.
 		const text = calendarIcs({
-			name,
-			colorKey: this.#manager.catalog.byId.get(event.calendarId)?.colorKey ?? null,
-			events: rows,
+			name: entry?.calendar?.name ?? event.calendarName,
+			colorKey: entry?.colorKey ?? null,
+			events: [...rows].sort(exportOrder),
 			dtstamp: Date.now()
 		});
-		saveCalendarFile(text, name);
+		saveCalendarFile(text, event.title.trim() || m.calendar_type_event());
 	};
 
 	#start(target: EditTarget, form: EventForm): void {
