@@ -1,9 +1,6 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component
 
 import android.os.Build
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -11,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -63,9 +59,11 @@ import kotlinx.coroutines.launch
 
 internal enum class CoffeecAppSetupPage { Chooser, Wireless, Manual }
 
-private const val HEIGHT_MS = 260
-private const val EXPAND_LEAD_MS = 110L
-private const val COLLAPSE_LEAD_MS = 70L
+/** Let the tapped card's own press morph play before the sheet starts growing. */
+private const val OPEN_DELAY_MS = 100L
+
+/** How long the sheet grows before its body starts to swap, so the expansion reads first. */
+private const val GROW_LEAD_MS = 90
 
 /** Fixed values for the modal previews, where the real device checks are meaningless. */
 internal data class CoffeecAppSetupPreview(
@@ -91,27 +89,21 @@ internal fun CoffeecAppAdbSetupSheet(
         grantState.phase == AdbGrantPhase.PORT_FOUND ||
         grantState.phase == AdbGrantPhase.PAIRING
     var page by rememberSaveable { mutableStateOf(CoffeecAppSetupPage.Chooser) }
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    var transitionJob by remember { mutableStateOf<Job?>(null) }
+    var forwardJob by remember { mutableStateOf<Job?>(null) }
     val controller = remember { ModalSheetController() }
     val scope = rememberCoroutineScope()
 
     fun go(target: CoffeecAppSetupPage) {
-        transitionJob?.cancel()
-        if (target == CoffeecAppSetupPage.Chooser) {
-            page = target
-            transitionJob = scope.launch {
-                delay(COLLAPSE_LEAD_MS)
-                expanded = false
-            }
-        } else {
-            // Start the height change immediately; the page follows a beat later so the sheet is
-            // visibly growing before its body changes.
-            expanded = true
-            transitionJob = scope.launch {
-                delay(EXPAND_LEAD_MS)
+        forwardJob?.cancel()
+        if (page == CoffeecAppSetupPage.Chooser && target != CoffeecAppSetupPage.Chooser) {
+            // Let the card settle, then let SheetPager grow the sheet before swapping the body.
+            forwardJob = scope.launch {
+                delay(OPEN_DELAY_MS)
                 page = target
             }
+        } else {
+            // Back collapses while the body returns; moving between the two flows changes no height.
+            page = target
         }
     }
 
@@ -139,18 +131,11 @@ internal fun CoffeecAppAdbSetupSheet(
         controller = controller,
         confirmDismiss = { !busy },
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .animateContentSize(tween(HEIGHT_MS, easing = FastOutSlowInEasing)),
-        ) {
-            CoffeecAppSetupPager(
-                page = page,
-                onPage = ::go,
-                onClose = ::close,
-                modifier = if (expanded) Modifier.fillMaxHeight() else Modifier,
-            )
-        }
+        CoffeecAppSetupPager(
+            page = page,
+            onPage = ::go,
+            onClose = ::close,
+        )
     }
 }
 
@@ -159,7 +144,6 @@ internal fun CoffeecAppSetupPager(
     page: CoffeecAppSetupPage,
     onPage: (CoffeecAppSetupPage) -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier,
     preview: CoffeecAppSetupPreview? = null,
 ) {
     val haptic = rememberHapticManager()
@@ -168,8 +152,7 @@ internal fun CoffeecAppSetupPager(
         depth = { if (it == CoffeecAppSetupPage.Chooser) 0 else 1 },
         backTo = if (page == CoffeecAppSetupPage.Chooser) null else CoffeecAppSetupPage.Chooser,
         onBack = { onPage(CoffeecAppSetupPage.Chooser) },
-        modifier = modifier,
-        morphHeight = false,
+        growLeadMillis = GROW_LEAD_MS,
         header = { current ->
             when (current) {
                 CoffeecAppSetupPage.Chooser -> SheetHeaderSpec(

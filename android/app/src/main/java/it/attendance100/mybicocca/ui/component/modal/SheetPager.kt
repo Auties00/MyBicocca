@@ -67,6 +67,9 @@ import kotlin.coroutines.cancellation.CancellationException
  * @param morphHeight whether the sheet's height animates between pages of different heights.
  * Off for a pager whose pages all fill the sheet: their height follows the header's, and
  * animating it chased that header frame by frame and stretched the page change to seconds.
+ * @param growLeadMillis, when the sheet grows on a forward change, how long the height morph runs
+ * before the body starts to swap. The sheet visibly expands first, then the page changes; going
+ * back is always concurrent, and a predictive gesture seeks both together.
  * @param holdMillis how long a change from one page to another holds still before moving, so the
  * leaving page can finish something of its own first (the Mensa bag taking its dishes back). Only a
  * back gesture being scrubbed holds; a quick one, or the back arrow, moves at once.
@@ -84,10 +87,24 @@ fun <P : Any> SheetPager(
     slide: SheetPageSlide = SheetPageSlide.Horizontal,
     header: @Composable (P) -> SheetHeaderSpec?,
     morphHeight: Boolean = true,
+    growLeadMillis: Int = 0,
     holdMillis: (from: P, to: P) -> Int = { _, _ -> 0 },
     content: @Composable AnimatedContentScope.(P) -> Unit,
 ) {
-    SheetPagerImpl(page, depth, backTo, onBack, modifier, key, slide, header, morphHeight, holdMillis, content)
+    SheetPagerImpl(
+        page = page,
+        depth = depth,
+        backTo = backTo,
+        onBack = onBack,
+        modifier = modifier,
+        key = key,
+        slide = slide,
+        header = header,
+        morphHeight = morphHeight,
+        growLeadMillis = growLeadMillis,
+        holdMillis = holdMillis,
+        content = content,
+    )
 }
 
 /** How a [SheetPager]'s body moves to a deeper page (and back). */
@@ -132,6 +149,7 @@ internal fun <P : Any> SheetPagerImpl(
     slide: SheetPageSlide,
     header: @Composable (P) -> SheetHeaderSpec?,
     morphHeight: Boolean = true,
+    growLeadMillis: Int = 0,
     holdMillis: (from: P, to: P) -> Int = { _, _ -> 0 },
     content: @Composable AnimatedContentScope.(P) -> Unit,
 ) {
@@ -221,9 +239,17 @@ internal fun <P : Any> SheetPagerImpl(
             // own (held before the change, or played after it), which the header does not wait for.
             progress = {
                 val totalMs = transition.totalDurationNanos / 1_000_000f
+                val growing = depth(transition.targetState) > depth(transition.currentState)
                 val holdMs = holdFor(transition.currentState, transition.targetState).toFloat()
-                val changeMs = minOf(SheetMotion.PAGE_MS.toFloat(), totalMs - holdMs)
-                if (changeMs <= 0f) state.fraction else ((state.fraction * totalMs - holdMs) / changeMs).coerceIn(0f, 1f)
+                // The header waits out the grow lead with the body, so the old page stays put
+                // while the sheet expands around it.
+                val growMs = if (growing && morphHeight) growLeadMillis.toFloat() else 0f
+                val changeMs = minOf(SheetMotion.PAGE_MS.toFloat(), totalMs - holdMs - growMs)
+                if (changeMs <= 0f) {
+                    state.fraction
+                } else {
+                    ((state.fraction * totalMs - holdMs - growMs) / changeMs).coerceIn(0f, 1f)
+                }
             },
             onBack = onBack,
         )
@@ -233,6 +259,7 @@ internal fun <P : Any> SheetPagerImpl(
                     slide = slide,
                     forward = depth(targetState) >= depth(initialState),
                     morphHeight = morphHeight,
+                    growLead = if (morphHeight && depth(targetState) > depth(initialState)) growLeadMillis else 0,
                     hold = holdFor(initialState, targetState),
                 )
             },
@@ -244,15 +271,20 @@ internal fun <P : Any> SheetPagerImpl(
 /**
  * Forward/back page transition for in-sheet navigation: a soft push with a synchronized
  * sheet-height morph.
+ *
+ * @param growLead a forward change lets the height morph run this long before the body starts
+ * moving; going back has no lead, so the sheet collapses while the body returns.
  */
 private fun AnimatedContentTransitionScope<*>.sheetPageTransform(
     slide: SheetPageSlide,
     forward: Boolean,
     morphHeight: Boolean,
+    growLead: Int,
     hold: Int,
 ): ContentTransform {
     val sign = if (forward) 1 else -1
-    val move = tween<IntOffset>(SheetMotion.PAGE_MS, delayMillis = hold)
+    val lead = if (forward) growLead else 0
+    val move = tween<IntOffset>(SheetMotion.PAGE_MS, delayMillis = hold + lead)
     val enter = when (slide) {
         SheetPageSlide.Horizontal -> slideInHorizontally(move) { sign * it / 8 }
         SheetPageSlide.Vertical -> slideInVertically(move) { sign * it / 4 }
@@ -261,8 +293,8 @@ private fun AnimatedContentTransitionScope<*>.sheetPageTransform(
         SheetPageSlide.Horizontal -> slideOutHorizontally(move) { -sign * it / 8 }
         SheetPageSlide.Vertical -> slideOutVertically(move) { -sign * it / 4 }
     }
-    return (fadeIn(tween(SheetMotion.IN_FADE_MS, delayMillis = SheetMotion.IN_FADE_DELAY_MS + hold)) + enter)
-        .togetherWith(fadeOut(tween(SheetMotion.OUT_FADE_MS, delayMillis = hold)) + exit)
+    return (fadeIn(tween(SheetMotion.IN_FADE_MS, delayMillis = SheetMotion.IN_FADE_DELAY_MS + hold + lead)) + enter)
+        .togetherWith(fadeOut(tween(SheetMotion.OUT_FADE_MS, delayMillis = hold + lead)) + exit)
         .using(SizeTransform(clip = true) { _, _ -> if (morphHeight) tween(SheetMotion.PAGE_MS, delayMillis = hold) else snap() })
 }
 
