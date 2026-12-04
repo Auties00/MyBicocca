@@ -147,6 +147,33 @@ sealed interface SheetRoute : Route {
     @Serializable
     data object ManageCourses : SheetRoute
 
+    /** Calendari: the university's calendars and the student's own, shown or hidden, in their folders. */
+    @Serializable
+    data object Calendars : SheetRoute
+
+    /**
+     * One calendar's name, colour and folder, a page inside [Calendars]. A null [calendarId] creates
+     * a calendar, filed in [folderId] when it is created from a folder.
+     */
+    @Serializable
+    data class CalendarEditor(val calendarId: String? = null, val folderId: String? = null) : InSheetPage
+
+    /** A folder's name and calendars, a page inside [Calendars]; a null [folderId] creates one. */
+    @Serializable
+    data class FolderEditor(val folderId: String? = null) : InSheetPage
+
+    /** Asks before a calendar is deleted with its events, over its [CalendarEditor]. */
+    @Serializable
+    data class CalendarDelete(val calendarId: String) : InSheetPage
+
+    /** Asks before a folder is deleted, over its [FolderEditor]. */
+    @Serializable
+    data class FolderDelete(val folderId: String) : InSheetPage
+
+    /** Asks before the edits of the calendar editor, or of the folder one with [folder], are lost. */
+    @Serializable
+    data class CalendarsDiscard(val folder: Boolean = false) : InSheetPage
+
     /** Account switcher (avatar in the top bar): accounts list plus the add-account sign-in. */
     @Serializable
     data object AccountSwitcher : SheetRoute

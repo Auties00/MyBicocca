@@ -15,4 +15,88 @@
     <string name="event_detail_open_link">Open link</string>
     <string name="event_detail_hidden_calendar">Hidden calendar</string>
     <string name="event_detail_show_calendar">Show</string>
+    <!-- Calendari sheet -->
+    <string name="calendars_title">Calendars</string>
+    <string name="calendars_subtitle_loading">Choose what the calendar shows</string>
+    <plurals name="calendars_count">
+        <item quantity="one">%1$d calendar</item>
+        <item quantity="other">%1$d calendars</item>
+    </plurals>
+    <plurals name="calendars_hidden_count">
+        <item quantity="one">%1$d hidden</item>
+        <item quantity="other">%1$d hidden</item>
+    </plurals>
+    <string name="calendars_university">University</string>
+    <string name="calendars_other">Other calendars</string>
+    <string name="calendars_own_empty">Your own calendars show here. Create one for studying, sport or anything else.</string>
+    <string name="calendars_folder_empty">No calendars in this folder</string>
+    <string name="calendars_folder_visibility">Show the calendars in %1$s</string>
+    <string name="calendars_folder_edit">Edit %1$s</string>
+    <string name="calendars_folder_expand">Expand %1$s</string>
+    <string name="calendars_folder_collapse">Collapse %1$s</string>
+    <string name="calendars_new_calendar">New calendar</string>
+    <string name="calendars_new_folder">New folder</string>
+    <string name="calendars_lessons">Lessons</string>
+    <string name="calendars_exams">Exams</string>
+    <string name="calendars_deadlines">Deadlines</string>
+    <string name="calendars_appointments">Appointments</string>
+    <string name="calendars_library">Library</string>
+    <string name="calendars_course_colors">One colour per course</string>
+    <string name="calendars_imported_from">Imported from %1$s</string>
+    <string name="calendars_read_only">Read only</string>
+    <string name="calendars_kind_university">University calendar</string>
+    <string name="calendars_kind_personal">Personal calendar</string>
+    <string name="calendars_new_calendar_subtitle">For studying, sport or anything else</string>
+
+    <!-- Calendar and folder editors -->
+    <string name="calendars_editor_name">Name</string>
+    <string name="calendars_editor_name_required">Enter a name</string>
+    <string name="calendars_editor_name_too_long">At most %1$d characters</string>
+    <string name="calendars_editor_color">Colour</string>
+    <string name="calendars_editor_folder">Folder</string>
+    <string name="calendars_editor_no_folder">No folder</string>
+    <string name="calendars_editor_system">A university calendar: it updates by itself. You can choose its colour and folder.</string>
+    <string name="calendars_editor_exam_color">Exams always stay red, so you never lose sight of them.</string>
+    <string name="calendars_color_default">Default</string>
+    <string name="calendars_color_orange">Orange</string>
+    <string name="calendars_color_amber">Amber</string>
+    <string name="calendars_color_yellow">Yellow</string>
+    <string name="calendars_color_lime">Lime</string>
+    <string name="calendars_color_green">Green</string>
+    <string name="calendars_color_teal">Teal</string>
+    <string name="calendars_color_cyan">Cyan</string>
+    <string name="calendars_color_sky">Sky</string>
+    <string name="calendars_color_blue">Blue</string>
+    <string name="calendars_color_indigo">Indigo</string>
+    <string name="calendars_color_violet">Violet</string>
+    <string name="calendars_color_purple">Purple</string>
+    <string name="calendars_color_fuchsia">Fuchsia</string>
+    <string name="calendars_color_pink">Pink</string>
+    <string name="calendars_color_stone">Stone</string>
+    <string name="calendars_color_zinc">Zinc</string>
+    <string name="calendars_save">Save</string>
+    <string name="calendars_create_calendar">Create calendar</string>
+    <string name="calendars_create_folder">Create folder</string>
+    <string name="calendars_save_failed">Change not saved. Try again.</string>
+    <string name="calendars_delete_calendar">Delete calendar</string>
+    <string name="calendars_delete_folder">Delete folder</string>
+    <string name="calendars_folder_members">Calendars in this folder</string>
+    <string name="calendars_folder_members_hint">Each calendar sits in one folder at most.</string>
+    <string name="calendars_folder_now_in">Now in %1$s</string>
+    <string name="calendars_manage_courses_subtitle">Choose whose lessons you see</string>
+    <string name="calendars_new_folder_subtitle">Group the calendars you use together</string>
+
+    <!-- Calendari confirmations -->
+    <string name="calendars_delete_title">Delete the calendar?</string>
+    <string name="calendars_delete_body_empty">The calendar will be deleted. This can\'t be undone.</string>
+    <plurals name="calendars_delete_body">
+        <item quantity="one">The calendar will be deleted with its event. This can\'t be undone.</item>
+        <item quantity="other">The calendar will be deleted with its %1$d events. This can\'t be undone.</item>
+    </plurals>
+    <string name="calendars_folder_delete_title">Delete the folder?</string>
+    <string name="calendars_folder_delete_body">Its calendars stay, outside any folder.</string>
+    <string name="calendars_discard_title">Leave without saving?</string>
+    <string name="calendars_discard_body">Changes you haven\'t saved will be lost.</string>
+    <string name="calendars_discard">Don\'t save</string>
+    <string name="calendars_keep_editing">Keep editing</string>
 </resources>

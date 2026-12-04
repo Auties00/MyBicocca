@@ -103,6 +103,7 @@ import it.attendance100.mybicocca.ui.screen.calendar.CalendarScreen
 import it.attendance100.mybicocca.ui.screen.calendar.CalendarViewModel
 import it.attendance100.mybicocca.ui.screen.calendar.calendarSheetEntries
 import it.attendance100.mybicocca.ui.screen.calendar.openReservation
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.CalendarsViewModel
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.manageCourses.ManageCoursesViewModel
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.teacherDetail.TeacherDetailScreen
 import it.attendance100.mybicocca.ui.screen.elearning.ElearningScreen
@@ -269,6 +270,7 @@ fun MainShell(
 
     val calendarViewModel: CalendarViewModel = hiltViewModel()
     val manageCoursesViewModel: ManageCoursesViewModel = hiltViewModel()
+    val calendarsViewModel: CalendarsViewModel = hiltViewModel()
     val elearningViewModel: ElearningViewModel = hiltViewModel()
     val addCourseViewModel: AddCourseViewModel = hiltViewModel()
     val mapViewModel: MapViewModel = hiltViewModel()
@@ -486,6 +488,8 @@ fun MainShell(
     val searchDictating by searchViewModel.dictating.collectAsStateWithLifecycle()
     var topBarAction by remember { mutableStateOf<TopBarAction?>(null) }
     var filterActive by remember { mutableStateOf(false) }
+    // The calendar's action lights up while a calendar is hidden, so missing events are explained.
+    val calendarFiltered by calendarViewModel.anyHidden.collectAsStateWithLifecycle()
 
     /** Null = use the route's static title; non-null = the sub-page is driving it at runtime. */
     var subPageTitleOverride by remember { mutableStateOf<String?>(null) }
@@ -738,7 +742,8 @@ fun MainShell(
                         photo = photo,
                         globalAlpha = if (immersive) 0f else 1f,
                         action = topBarAction,
-                        filterActive = filterActive,
+                        filterActive = filterActive ||
+                                (calendarFiltered && ShellTab.entries[pagerState.settledPage] == ShellTab.Calendar),
                         trailingActions = subPageActions,
                         transparentBackground = currentRoute.extendsBehindTopBar == true &&
                                 subPageTitleOverride == null,
@@ -1041,6 +1046,7 @@ fun MainShell(
                                 calendarSheetEntries(
                                     calendarViewModel = calendarViewModel,
                                     manageCoursesViewModel = manageCoursesViewModel,
+                                    calendarsViewModel = calendarsViewModel,
                                     examBookingTotals = examBookingTotals,
                                     onExamEventShown = onExamEventShown,
                                     onCoursesSaved = { scope.launch { snackbarController.showInfo(strCoursesSaved) } },

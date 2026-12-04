@@ -71,7 +71,14 @@
 
     { "name": "Screenshot_Calendar2", "tab": "Calendar", "tap": ["calendar_view_week"] },
     { "name": "Screenshot_Calendar3", "tab": "Calendar", "tap": ["calendar_view_month"] },
-    { "name": "Screenshot_ManageCourses", "tab": "Calendar", "routes": [{ "type": "SheetRoute.ManageCourses" }] }
+    { "name": "Screenshot_ManageCourses", "tab": "Calendar", "routes": [{ "type": "SheetRoute.ManageCourses" }] },
+    { "name": "Screenshot_Calendars", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }] },
+    { "name": "Screenshot_CalendarEditor", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.CalendarEditor", "calendarId": "4f1c2a9e-5d1b-4c8e-9a51-2b7d0c3e6f10" }] },
+    { "name": "Screenshot_CalendarEditorLessons", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.CalendarEditor", "calendarId": "system:lesson" }] },
+    { "name": "Screenshot_CalendarNew", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.CalendarEditor" }] },
+    { "name": "Screenshot_CalendarDelete", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.CalendarEditor", "calendarId": "4f1c2a9e-5d1b-4c8e-9a51-2b7d0c3e6f10" }, { "type": "SheetRoute.CalendarDelete", "calendarId": "4f1c2a9e-5d1b-4c8e-9a51-2b7d0c3e6f10" }] },
+    { "name": "Screenshot_FolderEditor", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.FolderEditor", "folderId": "c3e5a7b9-2d4f-4e6a-8b0c-1d2e3f4a5b6c" }] },
+    { "name": "Screenshot_FolderDelete", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.FolderEditor", "folderId": "c3e5a7b9-2d4f-4e6a-8b0c-1d2e3f4a5b6c" }, { "type": "SheetRoute.FolderDelete", "folderId": "c3e5a7b9-2d4f-4e6a-8b0c-1d2e3f4a5b6c" }] }
   ],
   "exempt": [
     { "type": "AppRoute.TabRoot", "reason": "The root under every tab; the four tab shots cover it." },
@@ -81,6 +88,7 @@
     { "type": "SheetRoute.OfficeOpen", "reason": "Transient prompt shown while opening an Office file." },
     { "type": "SheetRoute.CourseSpacePicker", "reason": "Only appears for courses with several e-learning spaces; the demo has none." },
     { "type": "SheetRoute.FileAssociationChooser", "reason": "Second page of the file associations sheet, reached by tapping a row." },
+    { "type": "SheetRoute.CalendarsDiscard", "reason": "Only shown over an editor holding unsaved edits, which a shot cannot type." },
     { "type": "SheetRoute.NotificationDebug", "reason": "Developer tool, not shown in screenshots." }
   ]
 }

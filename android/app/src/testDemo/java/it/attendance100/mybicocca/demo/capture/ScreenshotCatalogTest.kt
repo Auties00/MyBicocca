@@ -14,6 +14,7 @@ import it.attendance100.mybicocca.demo.repository.DemoDocumentRepository
 import it.attendance100.mybicocca.demo.repository.DemoEnrollmentRepository
 import it.attendance100.mybicocca.demo.repository.DemoTaxRepository
 import it.attendance100.mybicocca.demo.repository.DemoUserCalendarRepository
+import it.attendance100.mybicocca.domain.model.calendar.CatalogCalendar
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
 import it.attendance100.mybicocca.ui.navigation.route.AppRoute
 import it.attendance100.mybicocca.ui.navigation.route.Route
@@ -91,6 +92,10 @@ class ScreenshotCatalogTest {
                 .observeMonth(DemoStudent.careerId, YearMonth.from(DemoClock.now))
                 .first() as Loadable.Loaded
             ).value.map { it.id.value }.toSet()
+        val calendars = DemoUserCalendarRepository().observeCatalog(DemoStudent.accountId).first()
+        val calendarIds = calendars.calendars.map { it.id.value }.toSet()
+        val ownCalendarIds = calendars.calendars.filterIsInstance<CatalogCalendar.User>().map { it.id.value }.toSet()
+        val folderIds = calendars.folders.map { it.id }.toSet()
         val enrollmentIds = DemoEnrollmentRepository().getHistory(DemoStudent.careerId).years.map { it.id.value }.toSet()
         val titleIds = DemoDocumentRepository().getTitles(DemoStudent.careerId).map { it.id }.toSet()
         val taxRepository = DemoTaxRepository()
@@ -127,6 +132,10 @@ class ScreenshotCatalogTest {
                         is SheetRoute.FileOpenChooser -> demoFiles.any { it.fileName == route.file.fileName && it.fileUrl == route.file.fileUrl }
                         is SheetRoute.OfficeOpen -> demoFiles.any { it.fileName == route.file.fileName && it.fileUrl == route.file.fileUrl }
                         is SheetRoute.FileAssociationChooser -> route.preferenceKey.isNotBlank()
+                        is SheetRoute.CalendarEditor -> route.calendarId == null || route.calendarId in calendarIds
+                        is SheetRoute.CalendarDelete -> route.calendarId in ownCalendarIds
+                        is SheetRoute.FolderEditor -> route.folderId == null || route.folderId in folderIds
+                        is SheetRoute.FolderDelete -> route.folderId in folderIds
                         is SheetRoute.HypotheticalGrade, is SheetRoute.ExamsByYear -> true
                         else -> route.javaClass.declaredFields.any { it.name == "INSTANCE" }
                     }

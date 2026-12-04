@@ -1,6 +1,6 @@
 package it.attendance100.mybicocca.ui.screen.calendar
 
-import androidx.compose.material.icons.outlined.EditCalendar
+import androidx.compose.material.icons.outlined.Layers
 import it.attendance100.mybicocca.ui.component.bar.TopBarAction
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
@@ -83,8 +83,9 @@ import it.attendance100.mybicocca.ui.component.feedback.LocalAppSnackbarControll
  * draggable agenda sheet for the selected day. A "go to today" FAB floats whenever today
  * is off-screen, mode changes slide the content horizontally toward the picked mode, and
  * the whole tab is pull-to-refresh. Tapping any event opens its detail sheet
- * ([SheetRoute.CalendarEvent]). The tab's top bar action opens "Gestisci corsi"
- * ([SheetRoute.ManageCourses]), where the student picks the courses whose lessons show up.
+ * ([SheetRoute.CalendarEvent]). The tab's top bar action opens Calendari
+ * ([SheetRoute.Calendars]), where the student shows, hides, colours and files their calendars and
+ * reaches "Gestisci corsi"; the shell lights the action up while a calendar is hidden.
  *
  * A month's first-ever load renders the empty calendar with the refresh indicator pinned
  * for the entire initial fetch (the same language as the e-learning tab), driven by
@@ -154,7 +155,7 @@ fun CalendarScreen(
         if (isActive) {
             onProvideTopBarAction(
                 navigator?.let { nav ->
-                    TopBarAction(Icons.Outlined.EditCalendar, R.string.manage_courses_title) { nav.navigate(SheetRoute.ManageCourses) }
+                    TopBarAction(Icons.Outlined.Layers, R.string.calendars_title) { nav.navigate(SheetRoute.Calendars) }
                 },
             )
         }
