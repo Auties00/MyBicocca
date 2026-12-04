@@ -1,11 +1,31 @@
-import { addDays } from '#lib/format/days.ts';
+import { displayTitle, personName } from '#lib/features/calendar/format.ts';
+import { locationLine, type ExamEvent, type LessonEvent } from '#lib/features/calendar/model.ts';
+import {
+	addDays,
+	addMonths,
+	lastOfMonth,
+	monthOf,
+	sameDayIn,
+	type IsoDate,
+	type YearMonth
+} from '#lib/format/days.ts';
 import { icsCalendar } from '#lib/format/ics.ts';
 import { compactDate, compactDateTime, escapeText, utcStamp } from '#lib/format/icsText.ts';
 import { ROME_VTIMEZONE } from '#lib/format/icsZones.ts';
 import { romeInstant } from '#lib/format/rome.ts';
+import { BUNDLE_EXTENSION, BUNDLE_FORMAT, BUNDLE_VERSION, type CalendarBundle } from './bundle.ts';
 import { colorKeyCss, colorKeyHex, type ColorKey } from './colors.ts';
-import { ROME_ZONE, type UserEventSeries } from './model.ts';
-import { timeToMinutes } from './occurrences.ts';
+import type { CalendarsState } from './importer.ts';
+import {
+	isSystemCalendarId,
+	ROME_ZONE,
+	systemCalendarId,
+	systemEventUid,
+	type CalendarId,
+	type UserEventSeries
+} from './model.ts';
+import { minutesToTime, timeToMinutes } from './occurrences.ts';
+import { TOMBSTONE_TTL_MS } from './records.ts';
 import { formatRule, parseRule } from './recurrence.ts';
 
 /*
@@ -113,4 +133,223 @@ export function calendarIcs(input: IcsExport): string {
 		components: events.some((event) => !event.allDay) ? [ROME_VTIMEZONE] : [],
 		events: events.map((event) => eventLines(event, events, dtstamp))
 	});
+}
+
+/** How far ahead a snapshot of the university calendars reaches. */
+export type SnapshotRange = 'semester' | 'three-months' | 'six-months';
+
+/**
+ * The days a snapshot covers, from today: to the end of the semester (February's for the first,
+ * with its exam session, August's for the second), or three or six months on.
+ */
+export function snapshotDates(
+	range: SnapshotRange,
+	today: IsoDate
+): { first: IsoDate; last: IsoDate } {
+	const month = monthOf(today);
+	if (range !== 'semester') {
+		const ahead = addMonths(month, range === 'three-months' ? 3 : 6);
+		return { first: today, last: addDays(sameDayIn(today, ahead), -1) };
+	}
+	const year = Number(today.slice(0, 4));
+	const number = Number(today.slice(5, 7));
+	const end = number <= 2 ? `${year}-02` : number <= 8 ? `${year}-08` : `${year + 1}-02`;
+	return { first: today, last: lastOfMonth(end) };
+}
+
+/** The months from `first` to `last`, both included. */
+export function monthsBetween(first: IsoDate, last: IsoDate): YearMonth[] {
+	const months: YearMonth[] = [];
+	for (let month = monthOf(first); month <= monthOf(last); month = addMonths(month, 1)) {
+		months.push(month);
+	}
+	return months;
+}
+
+/**
+ * Lessons and booked exams as the series an .ics snapshot writes. Their UIDs are the calendar's
+ * event ids and their SEQUENCE grows with time, so a later snapshot updates the events an earlier
+ * one added instead of doubling them. A cancelled lesson goes out cancelled. Esse3 gives no
+ * duration, so an exam is a point in time.
+ *
+ * @param examNote Said under every exam: that its duration is unknown.
+ */
+export function snapshotSeries(
+	events: readonly (LessonEvent | ExamEvent)[],
+	options: { now: number; examNote: string }
+): UserEventSeries[] {
+	const stamp = new Date(options.now).toISOString();
+	const sequence = snapshotSequence(options.now);
+	return events.map((event) => {
+		const start = minutesToTime(event.start);
+		const notes =
+			event.source === 'exam'
+				? [event.examTypeLabel, options.examNote].filter(Boolean).join('\n')
+				: event.teachers.map(personName).join(', ');
+		return {
+			id: event.id,
+			calendarId: systemCalendarId(event.source),
+			uid: systemEventUid(event.id),
+			title: displayTitle(event),
+			notes: notes || null,
+			location: locationLine(event) || null,
+			url: null,
+			course: null,
+			startDate: event.date,
+			endDate: event.date,
+			allDay: false,
+			startTime: start,
+			endTime: event.source === 'exam' ? start : minutesToTime(event.end),
+			timeZone: ROME_ZONE,
+			rrule: null,
+			exDates: [],
+			seriesId: null,
+			recurrenceDate: null,
+			status: event.cancelled ? 'CANCELLED' : 'CONFIRMED',
+			sequence,
+			createdAt: stamp,
+			updatedAt: stamp,
+			deletedAt: null
+		};
+	});
+}
+
+/** A calendar on its way out: its name and colour, and its events in the order to write them. */
+export interface ExportedCalendar {
+	id: CalendarId;
+	name: string;
+	colorKey: ColorKey | null;
+	events: readonly UserEventSeries[];
+}
+
+export interface ExportFile {
+	name: string;
+	text: string;
+	type: string;
+}
+
+const ICS_TYPE = 'text/calendar;charset=utf-8';
+const BUNDLE_TYPE = 'application/json;charset=utf-8';
+
+/** `name` kept to letters and digits, as a file name every system takes. */
+export function fileBase(name: string): string {
+	return name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'MyBicocca';
+}
+
+/** Gives each name a number when another file has it already: "Studio.ics", "Studio-2.ics". */
+function uniqueNames(files: ExportFile[]): ExportFile[] {
+	const taken = new Set<string>();
+	return files.map((file) => {
+		const dot = file.name.indexOf('.');
+		const base = file.name.slice(0, dot);
+		const extension = file.name.slice(dot);
+		let name = file.name;
+		for (let copy = 2; taken.has(name.toLowerCase()); copy++) name = `${base}-${copy}${extension}`;
+		taken.add(name.toLowerCase());
+		return { ...file, name };
+	});
+}
+
+/**
+ * The .ics files of `calendars`: one each, or a single calendar named `single` holding them all.
+ * Google, Apple and Outlook import a file into one calendar of theirs, so one file mixes them.
+ */
+export function icsFiles(
+	calendars: readonly ExportedCalendar[],
+	options: { dtstamp: number; single?: string }
+): ExportFile[] {
+	const file = (name: string, colorKey: ColorKey | null, events: readonly UserEventSeries[]) => ({
+		name: `${fileBase(name)}.ics`,
+		text: calendarIcs({ name, colorKey, events, dtstamp: options.dtstamp }),
+		type: ICS_TYPE
+	});
+	if (options.single !== undefined) {
+		return [
+			file(
+				options.single,
+				calendars.length === 1 ? calendars[0].colorKey : null,
+				calendars.flatMap((calendar) => calendar.events)
+			)
+		];
+	}
+	return uniqueNames(
+		calendars.map((calendar) => file(calendar.name, calendar.colorKey, calendar.events))
+	);
+}
+
+function bundleOf(
+	purpose: CalendarBundle['purpose'],
+	parts: Pick<CalendarBundle, 'folders' | 'calendars' | 'settings' | 'events'>,
+	options: { now: number; appVersion: string }
+): CalendarBundle {
+	return {
+		format: BUNDLE_FORMAT,
+		version: BUNDLE_VERSION,
+		purpose,
+		exportedAt: new Date(options.now).toISOString(),
+		generator: { platform: 'web', appVersion: options.appVersion },
+		timeZone: ROME_ZONE,
+		...parts
+	};
+}
+
+/**
+ * Everything of the account, to restore here or on another device: the university calendars'
+ * colours and visibility too, and what was deleted in the last {@link TOMBSTONE_TTL_MS}, so the
+ * deletion carries over instead of the record coming back.
+ */
+export function backupBundle(
+	state: CalendarsState,
+	options: { now: number; appVersion: string }
+): CalendarBundle {
+	const cutoff = options.now - TOMBSTONE_TTL_MS;
+	const kept = <T extends { deletedAt: string | null }>(records: readonly T[]) =>
+		records.filter((record) => record.deletedAt === null || Date.parse(record.deletedAt) >= cutoff);
+	return bundleOf(
+		'backup',
+		{
+			folders: kept(state.folders),
+			calendars: kept(state.calendars),
+			settings: [...state.settings],
+			events: kept(state.events)
+		},
+		options
+	);
+}
+
+/**
+ * The user's calendars `ids` as a file for a friend, who imports it as a copy: their events, their
+ * colours and the folders they are in, nothing deleted and nothing of the university's.
+ */
+export function shareBundle(
+	state: CalendarsState,
+	ids: readonly CalendarId[],
+	options: { now: number; appVersion: string }
+): CalendarBundle {
+	const wanted = new Set(ids.filter((id) => !isSystemCalendarId(id)));
+	const calendars = state.calendars.filter(
+		(calendar) => calendar.deletedAt === null && wanted.has(calendar.id)
+	);
+	const shared = new Set(calendars.map((calendar) => calendar.id));
+	const settings = state.settings.filter((row) => shared.has(row.calendarId));
+	const folderIds = new Set(settings.map((row) => row.folderId));
+	return bundleOf(
+		'share',
+		{
+			folders: state.folders.filter(
+				(folder) => folder.deletedAt === null && folderIds.has(folder.id)
+			),
+			calendars,
+			settings,
+			events: state.events.filter(
+				(event) => event.deletedAt === null && shared.has(event.calendarId)
+			)
+		},
+		options
+	);
+}
+
+/** A bundle as the file to save, named `<name>.mybicocca.json`. */
+export function bundleFile(text: string, name: string): ExportFile {
+	return { name: `${fileBase(name)}${BUNDLE_EXTENSION}`, text, type: BUNDLE_TYPE };
 }

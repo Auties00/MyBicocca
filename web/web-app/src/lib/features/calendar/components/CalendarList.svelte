@@ -9,6 +9,8 @@
 	import IconPencilSimple from '~icons/ph/pencil-simple';
 	import IconPlus from '~icons/ph/plus';
 	import IconTrash from '~icons/ph/trash';
+	import IconTrayArrowDown from '~icons/ph/tray-arrow-down';
+	import IconTrayArrowUp from '~icons/ph/tray-arrow-up';
 	import type { CatalogCalendar } from '#lib/features/calendars/catalog.ts';
 	import { calendarName, type CalendarsManager } from '#lib/features/calendars/manager.svelte.ts';
 	import type { CalendarFolder, CalendarId } from '#lib/features/calendars/model.ts';
@@ -84,6 +86,14 @@
 		if (dense && entry.source === 'lesson' && onmanagecourses) {
 			items.push({ label: m.courses_manage(), icon: IconListChecks, onselect: onmanagecourses });
 		}
+		/* Lessons and exams go out as a copy of today; the other feeds are not exported. */
+		if (entry.source === null || entry.source === 'lesson' || entry.source === 'exam') {
+			items.push({
+				label: m.calendars_export(),
+				icon: IconTrayArrowUp,
+				onselect: () => manager.showExport({ format: 'ics', ids: [entry.id] })
+			});
+		}
 		if (entry.editable) {
 			items.push(
 				{ separator: true },
@@ -136,7 +146,9 @@
 			label: m.calendars_new_folder(),
 			icon: IconFolderSimplePlus,
 			onselect: () => manager.editFolder(null)
-		}
+		},
+		{ separator: true },
+		{ label: m.calendars_import(), icon: IconTrayArrowDown, onselect: manager.showImport }
 	]);
 </script>
 

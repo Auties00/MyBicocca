@@ -18,6 +18,7 @@ import {
 import type { CalendarFolder, CalendarId } from './model.ts';
 import { calendarSections, showOnly } from './sections.ts';
 import { calendarsStore, type CalendarsStore } from './store.svelte.ts';
+import { CalendarExport, CalendarImport, type ExportPreset } from './transfer.svelte.ts';
 
 /** The name a calendar shows under: the user's own, or the feed's for a university one. */
 export function calendarName(entry: CatalogCalendar): string {
@@ -150,6 +151,12 @@ export class CalendarsManager {
 	readonly listed: boolean;
 	deleting = $state(false);
 	pendingDelete = $state.raw<PendingDelete | null>(null);
+	/** Whether the import dialog is open, and its files. */
+	importing = $state(false);
+	imports = $state.raw<CalendarImport | null>(null);
+	/** Whether the export dialog is open, and its choices. */
+	exporting = $state(false);
+	exports = $state.raw<CalendarExport | null>(null);
 
 	constructor(options: { listed?: boolean } = {}) {
 		this.listed = options.listed ?? true;
@@ -177,6 +184,20 @@ export class CalendarsManager {
 		if (id !== null && !folder) return;
 		this.page = { kind: 'folder', editing: new FolderEditing(this.catalog, folder) };
 		this.open = true;
+	};
+
+	/** Opens the import dialog in place of the Calendari sheet, so two sheets never stack. */
+	showImport = (): void => {
+		this.open = false;
+		this.imports = new CalendarImport(this);
+		this.importing = true;
+	};
+
+	/** Opens the export dialog, on `preset`'s format and calendars. */
+	showExport = (preset: ExportPreset = {}): void => {
+		this.open = false;
+		this.exports = new CalendarExport(this, preset);
+		this.exporting = true;
 	};
 
 	/** Leaves an editor: to the list beneath it, or closing the sheet where there is none. */

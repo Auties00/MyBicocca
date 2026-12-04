@@ -87,8 +87,13 @@ export function weekTitle(date: IsoDate, month: 'long' | 'short' = 'long'): stri
 }
 
 /** "1 novembre 2026". */
-function dayMonthYear(date: IsoDate): string {
+export function dayMonthYear(date: IsoDate): string {
 	return intl({ day: 'numeric', month: 'long', year: 'numeric' }).format(toJsDate(date));
+}
+
+/** "ottobre 2026", inside a sentence. */
+export function monthYearInline(date: IsoDate): string {
+	return intl({ month: 'long', year: 'numeric' }).format(toJsDate(date));
 }
 
 /** "09:30". */

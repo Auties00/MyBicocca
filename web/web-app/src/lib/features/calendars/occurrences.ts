@@ -54,6 +54,12 @@ export function timeToMinutes(time: string | null): number {
 	return hours * 60 + minutes;
 }
 
+/** Minutes from midnight as `HH:mm`. */
+export function minutesToTime(minutes: number): string {
+	const pad = (value: number) => String(value).padStart(2, '0');
+	return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
+}
+
 export function occurrenceId(seriesId: string, date: IsoDate): string {
 	return `user_${seriesId}_${date.replaceAll('-', '')}`;
 }

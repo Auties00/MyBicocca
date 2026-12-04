@@ -87,6 +87,16 @@
 				{ "click": ".calendars button" },
 				{ "click": "dialog[open] footer button:last-child" }
 			]
+		},
+		{
+			"name": "Screenshot_CalendarImport",
+			"route": "settings/calendars",
+			"steps": [{ "click": "[data-transfer='import']" }]
+		},
+		{
+			"name": "Screenshot_CalendarExport",
+			"route": "settings/calendars",
+			"steps": [{ "click": "[data-transfer='export']" }]
 		}
 	],
 	"exempt": [

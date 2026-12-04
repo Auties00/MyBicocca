@@ -63,3 +63,19 @@ export function saveCalendarFile(text: string, name: string): void {
 	const base = name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'MyBicocca';
 	download(new Blob([text], { type: 'text/calendar;charset=utf-8' }), `${base}.ics`);
 }
+
+/** Whether the device's share sheet takes `files` (phones, some desktops). */
+export function canShareFiles(files: readonly File[]): boolean {
+	return typeof navigator.canShare === 'function' && navigator.canShare({ files: [...files] });
+}
+
+/** Hands `files` to the share sheet; false when the user closed it without sharing. */
+export async function shareFiles(files: readonly File[]): Promise<boolean> {
+	try {
+		await navigator.share({ files: [...files] });
+		return true;
+	} catch (error) {
+		if (error instanceof DOMException && error.name === 'AbortError') return false;
+		throw error;
+	}
+}

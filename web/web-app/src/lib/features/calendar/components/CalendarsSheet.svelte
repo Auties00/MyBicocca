@@ -2,6 +2,8 @@
 	import IconCalendarPlus from '~icons/ph/calendar-plus';
 	import IconFolderSimplePlus from '~icons/ph/folder-simple-plus';
 	import IconTrash from '~icons/ph/trash';
+	import IconTrayArrowDown from '~icons/ph/tray-arrow-down';
+	import IconTrayArrowUp from '~icons/ph/tray-arrow-up';
 	import { beforeNavigate } from '$app/navigation';
 	import { calendarName, type CalendarsManager } from '#lib/features/calendars/manager.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -11,7 +13,9 @@
 	import Overlay from '#lib/ui/Overlay.svelte';
 	import CalendarEditor from './CalendarEditor.svelte';
 	import CalendarList from './CalendarList.svelte';
+	import ExportDialog from './ExportDialog.svelte';
 	import FolderEditor from './FolderEditor.svelte';
+	import ImportDialog from './ImportDialog.svelte';
 
 	interface Props {
 		manager: CalendarsManager;
@@ -118,6 +122,17 @@
 	{#snippet actions()}
 		{#if deletable}
 			<IconButton icon={IconTrash} label={m.calendars_delete()} onclick={askDelete} />
+		{:else if page.kind === 'list'}
+			<IconButton
+				icon={IconTrayArrowDown}
+				label={m.calendars_import()}
+				onclick={manager.showImport}
+			/>
+			<IconButton
+				icon={IconTrayArrowUp}
+				label={m.calendars_export()}
+				onclick={() => manager.showExport()}
+			/>
 		{/if}
 	{/snippet}
 	{#if manager.open}
@@ -163,6 +178,9 @@
 		{/if}
 	{/snippet}
 </Overlay>
+
+<ImportDialog {manager} />
+<ExportDialog {manager} />
 
 <ConfirmDialog
 	bind:open={discarding}

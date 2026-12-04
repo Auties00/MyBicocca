@@ -27,7 +27,7 @@
 	"shell_add_account": "Aggiungi un altro account",
 	"shell_sign_out": "Esci",
 	"shell_sign_out_title": "Uscire da {name}?",
-	"shell_sign_out_message": "Dati salvati, accessi e preferenze di questo account verranno rimossi da questo browser.",
+	"shell_sign_out_message": "Dati salvati, calendari ed eventi personali, accessi e preferenze di questo account verranno rimossi da questo browser.",
 	"shell_switch_account": "Passa a {name}",
 	"shell_career_active": "Carriera attiva",
 	"shell_career_details": "Matricola {number} · A.A. {year}",
