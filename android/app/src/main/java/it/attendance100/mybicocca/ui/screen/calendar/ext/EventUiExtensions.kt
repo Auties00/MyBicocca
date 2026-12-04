@@ -62,11 +62,13 @@ fun CalendarEvent.compactLabel(): String =
 /**
  * Hash key into the lesson color pool: the normalized title, so recurring lessons of one course
  * share a swatch; the id when blank. A personal event hashes the course it is linked to, so a
- * study session wears its course's colour, and its own title otherwise.
+ * study session wears its course's colour, and its own title otherwise, falling back to its series
+ * so every day of it keeps one colour.
  */
 private fun CalendarEvent.colorVariantKey(): String {
-    val name = (this as? CalendarEvent.UserEvent)?.courseName ?: title
-    return name.trim().lowercase().ifBlank { id.value }
+    if (this !is CalendarEvent.UserEvent) return title.trim().lowercase().ifBlank { id.value }
+    val name = courseName?.takeIf { it.isNotEmpty() } ?: title
+    return name.trim().lowercase().ifBlank { seriesId }
 }
 
 /** Deterministic pool pick: hashes [key] onto [EventPalette.variants], so equal keys always land on the same swatch. */

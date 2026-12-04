@@ -134,6 +134,16 @@ class EventColorsTest {
     }
 
     @Test
+    fun `an untitled personal event hashes its series, so every day of it matches`() {
+        val plain = catalog()
+        val first = personal("  ", courseName = "")
+        val later = first.copy(id = CalendarEventId("user_s1_20260625"), date = day.plusDays(7))
+
+        assertThat(palette.colorsOf(first, morning, plain)).isEqualTo(palette.colorVariantFor("s1"))
+        assertThat(palette.colorsOf(later, morning, plain)).isEqualTo(palette.colorsOf(first, morning, plain))
+    }
+
+    @Test
     fun `in progress overrides the calendar's colour but never marks an all-day event`() {
         val colored = catalog(CalendarSettings(account, study, colorKey = CalendarColorKey.TEAL))
         val evening = LocalDateTime.of(2026, 6, 18, 18, 0)
