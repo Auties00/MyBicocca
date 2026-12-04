@@ -171,7 +171,7 @@
 					{#if section.kind === 'folder'}
 						<div class="folder">
 							{@render folderCheck(section)}
-							<h3 id={headingId} class="folder-heading">
+							<h2 id={headingId} class="folder-heading">
 								<button
 									type="button"
 									class="folder-name"
@@ -181,13 +181,13 @@
 									<span class="folder-title">{section.folder.name}</span>
 									<IconCaretDown class={['caret', { collapsed }]} aria-hidden="true" />
 								</button>
-							</h3>
+							</h2>
 							<span class="more"
 								>{@render more(folderMenu(section.folder), section.folder.name)}</span
 							>
 						</div>
 					{:else}
-						<h3 id={headingId} class="title">{sectionTitle(section)}</h3>
+						<h2 id={headingId} class="title">{sectionTitle(section)}</h2>
 					{/if}
 					{#if !collapsed}
 						<ul class={['rows', { nested: section.kind === 'folder' }]}>
@@ -366,6 +366,8 @@
 	.folder-heading {
 		display: flex;
 		min-inline-size: 0;
+		font: inherit;
+		letter-spacing: inherit;
 	}
 
 	.folder-name {

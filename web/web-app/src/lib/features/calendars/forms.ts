@@ -3,7 +3,7 @@ import { nextFreeColorKey, type ColorKey } from './colors.ts';
 import type { CalendarFolder, CalendarId, UserCalendar } from './model.ts';
 import type { SettingsPatch } from './records.ts';
 
-/** The longest name a calendar or folder takes; the field counts down to it. */
+/** The longest name a calendar or folder takes. */
 export const NAME_MAX = 60;
 
 export type NameProblem = 'required' | 'too-long';
