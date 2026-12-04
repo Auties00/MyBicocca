@@ -9,8 +9,10 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -19,9 +21,11 @@ import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.state.valueOrNull
+import it.attendance100.mybicocca.domain.model.calendar.CalendarCatalog
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEventId
 import it.attendance100.mybicocca.domain.model.calendar.CalendarId
+import it.attendance100.mybicocca.domain.model.calendar.CatalogCalendar
 import it.attendance100.mybicocca.domain.model.calendar.calendarId
 import it.attendance100.mybicocca.domain.model.courseselection.CalendarCourseSpace
 import it.attendance100.mybicocca.domain.model.courseselection.CalendarCourseSpaces
@@ -50,17 +54,9 @@ import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.display
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.folderEditorHeader
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.courseSpaces.CourseSpacePickerPage
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.courseSpaces.courseSpacePickerHeader
-import it.attendance100.mybicocca.ui.screen.calendar.subscreen.manageCourses.ManageCoursesPage
-import it.attendance100.mybicocca.ui.screen.calendar.subscreen.manageCourses.ManageCoursesViewModel
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventDetail.EventDetailPage
-import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventDetail.eventDetailHeader
-import it.attendance100.mybicocca.ui.screen.calendar.theme.LocalCalendarCatalog
-import it.attendance100.mybicocca.ui.screen.calendar.theme.ProvideEventPalette
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.platform.LocalContext
-import it.attendance100.mybicocca.domain.model.calendar.CalendarCatalog
-import it.attendance100.mybicocca.domain.model.calendar.CatalogCalendar
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventDetail.UserEventActions
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventDetail.eventDetailHeader
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventEditor.EventEditorActions
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventEditor.EventEditorPage
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventEditor.EventEditorRequest
@@ -70,6 +66,10 @@ import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventEditor.Event
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventEditor.SavedEvent
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventEditor.eventEditorHeader
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventEditor.eventScopeHeader
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.manageCourses.ManageCoursesPage
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.manageCourses.ManageCoursesViewModel
+import it.attendance100.mybicocca.ui.screen.calendar.theme.LocalCalendarCatalog
+import it.attendance100.mybicocca.ui.screen.calendar.theme.ProvideEventPalette
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 

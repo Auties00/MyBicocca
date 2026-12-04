@@ -94,7 +94,7 @@ interface UserCalendarRepository {
      *
      * With [SeriesScope.All], [series] is stored as given: a new event when its id is new, else the
      * new version of the stored one, whose changed occurrences follow it to another calendar and go
-     * away when it stops repeating.
+     * away when it stops repeating or no longer falls on their day.
      *
      * With [SeriesScope.Only], [series] carries the id of a repeating series and the new content of
      * its occurrence on that day: the series skips the day and a changed occurrence holds the

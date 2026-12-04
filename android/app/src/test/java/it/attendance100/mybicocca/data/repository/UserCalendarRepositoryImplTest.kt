@@ -261,6 +261,20 @@ class UserCalendarRepositoryImplTest {
     }
 
     @Test
+    fun `a changed occurrence goes once its series no longer falls on its day`() = runTest {
+        val study = repository.createCalendar(A, "Studio", null)
+        val weekly = repository.upsertSeries(series(study.id, rrule = "FREQ=WEEKLY;BYDAY=TU"))
+        val day = LocalDate.of(2026, 12, 15)
+        val override = repository.upsertSeries(weekly.copy(startDate = day.plusDays(1), endDate = day.plusDays(1)), SeriesScope.Only(day))
+
+        repository.upsertSeries(repository.series(A, weekly.id)!!.copy(title = "Ripasso", rrule = "FREQ=WEEKLY;BYDAY=TU;COUNT=3"))
+        assertThat(repository.series(A, override.id)).isNotNull()
+
+        repository.upsertSeries(repository.series(A, weekly.id)!!.copy(rrule = "FREQ=WEEKLY;BYDAY=TU;COUNT=2"))
+        assertThat(repository.series(A, override.id)).isNull()
+    }
+
+    @Test
     fun `events cannot go into a university calendar or a deleted one`() = runTest {
         val lessons = runCatching { repository.upsertSeries(series(SystemCalendar.LESSONS.id)) }
         val deleted = repository.createCalendar(A, "Vecchio", null)
@@ -469,6 +483,17 @@ class UserCalendarRepositoryImplTest {
         assertThat(text).contains("SUMMARY:Ripasso spostato\r\n")
         assertThat(text).contains("RECURRENCE-ID;TZID=Europe/Rome:20261208T100000\r\n")
         assertThat(text).doesNotContain("UID:${other.uid}")
+    }
+
+    @Test
+    fun `an event with a long title exports under a name any file system takes`() = runTest {
+        val calendar = repository.createCalendar(A, "Studio", null)
+        val event = repository.upsertSeries(series(calendar.id).copy(title = "è".repeat(200)))
+
+        val file = repository.exportEvent(A, event.id)
+
+        assertThat(file.fileName.toByteArray(Charsets.UTF_8).size).isAtMost(255)
+        assertThat(file.fileName).endsWith("è.ics")
     }
 
     @Test

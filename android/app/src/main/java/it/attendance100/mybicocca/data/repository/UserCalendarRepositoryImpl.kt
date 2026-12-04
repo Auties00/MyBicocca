@@ -239,7 +239,7 @@ open class UserCalendarRepositoryImpl(
             storage.overridesOf(accountId, row.id).mapNotNull { override ->
                 var next = override
                 if (moved) next = next.copy(calendarId = row.calendarId, uid = row.uid)
-                if (row.rrule == null && next.deletedAt == null) next = next.copy(deletedAt = now)
+                if (next.deletedAt == null && !row.fallsOn(override.recurrenceDate)) next = next.copy(deletedAt = now)
                 if (next == override) null else next.copy(updatedAt = stamp(override.updatedAt, now))
             }
         }
@@ -537,6 +537,12 @@ open class UserCalendarRepositoryImpl(
 
     private val UserEventSeries.repeats get() = !isOverride && rrule != null
 
+    /** Whether this repeating series has an occurrence due on [day], skipped or not. */
+    private fun UserEventSeries.fallsOn(day: LocalDate?): Boolean {
+        val rule = rrule?.let(RecurrenceRule::parse) ?: return false
+        return day != null && day in RecurrenceExpander.starts(startDate, endDate, rule, emptyList(), day, day)
+    }
+
     private suspend fun saveOccurrence(
         series: UserEventSeries,
         edited: UserEventSeries,
@@ -657,11 +663,19 @@ open class UserCalendarRepositoryImpl(
 
     private fun fileStem(fileName: String) = fileName.substringBeforeLast('.').ifBlank { fileName }
 
-    private fun safeFileStem(name: String) = name.replace(UNSAFE_FILE_CHARACTERS, "_").trim().ifEmpty { DEFAULT_EXPORT_NAME }
+    /** [name] as a file name: no path or reserved characters, and short enough for any file system. */
+    private fun safeFileStem(name: String): String {
+        val stem = name.replace(UNSAFE_FILE_CHARACTERS, "_").trim()
+        val end = if (stem.length > MAX_FILE_STEM && stem[MAX_FILE_STEM - 1].isHighSurrogate()) MAX_FILE_STEM - 1 else MAX_FILE_STEM
+        return stem.take(end).trim().ifEmpty { DEFAULT_EXPORT_NAME }
+    }
 
     private companion object {
         val TOMBSTONE_LIFETIME: Duration = Duration.ofDays(180)
         const val DEFAULT_EXPORT_NAME = "MyBicocca"
+
+        // Up to 4 UTF-8 bytes a character keeps the name with its extension under 255 bytes.
+        const val MAX_FILE_STEM = 60
         const val BUNDLE_EXTENSION = ".mybicocca.json"
         val UNSAFE_FILE_CHARACTERS = Regex("""[\\/:*?"<>|\u0000-\u001f]""")
         val SNAPSHOT_ACCOUNT = AccountId("")
