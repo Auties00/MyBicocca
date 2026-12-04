@@ -161,10 +161,8 @@
 	"calendars_import_name": "Name of the new calendar",
 	"calendars_import_untitled": "Imported calendar",
 	"calendars_import_events": "Events",
-	"calendars_import_period": "Dates",
 	"calendars_import_period_range": "{first} to {last}",
 	"calendars_import_period_open": "From {first}, no end",
-	"calendars_import_calendars": "Calendars",
 	"calendars_import_new": "To add",
 	"calendars_import_updated": "To update",
 	"calendars_import_unchanged": "Already there",
@@ -204,7 +202,6 @@
 			}
 		}
 	],
-	"calendars_import_done_settings": "Import complete",
 	"calendars_import_failed": "Import failed. Try again.",
 	"calendars_export": "Export",
 	"calendars_export_title": "Export calendars",

@@ -22,6 +22,7 @@ import type { BundlePlan, CalendarsState, SystemEventKey } from './importer.ts';
 import {
 	defaultIcsTarget,
 	importTargets,
+	MAX_BUNDLE_BYTES,
 	newCalendarName,
 	planBundleFile,
 	planIcsFile,
@@ -217,7 +218,11 @@ export class CalendarImport {
 				picked.map(async (file): Promise<ImportFile> => {
 					let source: ImportSource;
 					try {
-						source = readImportFile(file.name, new Uint8Array(await file.arrayBuffer()), today);
+						// Past the larger of the two limits the file isn't even read into memory.
+						source =
+							file.size > MAX_BUNDLE_BYTES
+								? { kind: 'problem', problem: 'too-large' }
+								: readImportFile(file.name, new Uint8Array(await file.arrayBuffer()), today);
 					} catch {
 						source = { kind: 'problem', problem: 'not-a-calendar' };
 					}
@@ -434,16 +439,23 @@ export class CalendarExport {
 		try {
 			const files = await this.#files();
 			if (!files) return false;
+			let shared = false;
 			if (how === 'share') {
-				const shared = await shareFiles(
-					files.map((file) => new File([file.text], file.name, { type: file.type }))
-				);
-				if (!shared) return false;
-			} else {
+				try {
+					shared = await shareFiles(
+						files.map((file) => new File([file.text], file.name, { type: file.type }))
+					);
+					if (!shared) return false;
+				} catch (error) {
+					// Loading the lessons can outlast the tap the share sheet needs: save them instead.
+					if (!(error instanceof DOMException && error.name === 'NotAllowedError')) throw error;
+				}
+			}
+			if (!shared) {
 				for (const file of files) download(new Blob([file.text], { type: file.type }), file.name);
 			}
 			this.#partial = null;
-			toast.success(how === 'share' ? m.calendars_export_shared() : m.calendars_export_done());
+			toast.success(shared ? m.calendars_export_shared() : m.calendars_export_done());
 			return true;
 		} catch {
 			toast.error(m.calendars_export_failed());

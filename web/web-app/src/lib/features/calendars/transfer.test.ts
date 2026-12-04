@@ -16,11 +16,12 @@ vi.mock('#lib/features/settings/about.ts', () => ({ appVersion: '9.9.9' }));
 const toast = { success: vi.fn(), error: vi.fn() };
 vi.mock('#lib/ui/toast.svelte.ts', () => ({ toast }));
 const saved: { name: string; text: string }[] = [];
+const shareFiles = vi.fn<(files: File[]) => Promise<boolean>>();
 vi.mock('#lib/ui/files.ts', () => ({
 	download: (blob: Blob, name: string) =>
 		void blob.text().then((text) => saved.push({ name, text })),
 	canShareFiles: () => false,
-	shareFiles: async () => false
+	shareFiles
 }));
 
 const { CalendarsStore } = await import('./store.svelte.ts');
@@ -70,6 +71,8 @@ beforeEach(() => {
 	saved.length = 0;
 	toast.success.mockClear();
 	toast.error.mockClear();
+	shareFiles.mockReset();
+	shareFiles.mockResolvedValue(false);
 });
 
 describe('CalendarImport', () => {
@@ -179,5 +182,20 @@ describe('CalendarExport', () => {
 		const shared = decodeBundle(saved[0].text);
 		expect(shared.bundle?.purpose).toBe('share');
 		expect(shared.bundle?.events.map((event) => event.title)).toEqual(['Ripasso']);
+	});
+
+	it('saves the files when the share sheet is closed to it, and not when the user closes it', async () => {
+		const { store, manager } = await setup();
+		const studio = await store.createCalendar({ name: 'Studio' });
+		const exports = new CalendarExport(manager, { ids: [studio.id] });
+
+		expect(await exports.run('share')).toBe(false);
+		expect(saved).toHaveLength(0);
+
+		shareFiles.mockRejectedValue(new DOMException('No user activation', 'NotAllowedError'));
+		expect(await exports.run('share')).toBe(true);
+		await vi.waitFor(() => expect(saved.map((item) => item.name)).toEqual(['Studio.ics']));
+		expect(toast.success).toHaveBeenCalledOnce();
+		expect(toast.error).not.toHaveBeenCalled();
 	});
 });

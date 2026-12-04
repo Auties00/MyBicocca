@@ -304,12 +304,14 @@
 									{
 										value: 'restore',
 										label: m.calendars_import_mode_restore(),
-										description: m.calendars_import_mode_restore_description()
+										description: m.calendars_import_mode_restore_description(),
+										disabled: busy
 									},
 									{
 										value: 'copy',
 										label: m.calendars_import_mode_copy(),
-										description: m.calendars_import_mode_copy_description()
+										description: m.calendars_import_mode_copy_description(),
+										disabled: busy
 									}
 								]}
 							/>

@@ -203,6 +203,14 @@ describe('planIcsFile', () => {
 		expect(writesAnything(second.write)).toBe(false);
 		expect(calendars.calendars).toHaveLength(1);
 		expect(calendars.events.filter((event) => event.seriesId === null)).toHaveLength(3);
+
+		// Another calendar under the same file name gets one of its own.
+		const other = { ...parsed, calendar: { ...parsed.calendar, name: 'Sport' } };
+		expect(defaultIcsTarget(other, 'google.ics', calendars.state, 'x')).toEqual({
+			kind: 'new',
+			name: 'Sport',
+			folderId: null
+		});
 	});
 });
 

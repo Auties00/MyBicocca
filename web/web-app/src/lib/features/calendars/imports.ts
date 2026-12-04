@@ -73,7 +73,8 @@ export type IcsTarget =
 /**
  * The calendar a file imported before went into, found by its file name, else by its calendar's
  * name, so that importing it again updates that calendar; otherwise a new one named as the file
- * names it.
+ * names it. A file name match needs the calendar names to agree too: Google hands out every
+ * calendar's private address as "basic.ics".
  */
 export function defaultIcsTarget(
 	parsed: ParsedCalendar,
@@ -84,8 +85,11 @@ export function defaultIcsTarget(
 	const icsName = parsed.calendar.name;
 	const targets = importTargets(state);
 	const earlier =
-		targets.find((calendar) => calendar.origin?.fileName === fileName) ??
-		targets.find((calendar) => icsName !== null && calendar.origin?.icsName === icsName);
+		targets.find(
+			(calendar) =>
+				calendar.origin?.fileName === fileName &&
+				(icsName === null || (calendar.origin.icsName ?? icsName) === icsName)
+		) ?? targets.find((calendar) => icsName !== null && calendar.origin?.icsName === icsName);
 	if (earlier) return { kind: 'existing', calendarId: earlier.id };
 	return { kind: 'new', name: newCalendarName(parsed, fileName, fallbackName), folderId: null };
 }

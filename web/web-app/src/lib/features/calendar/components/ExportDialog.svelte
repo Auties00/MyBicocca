@@ -136,7 +136,7 @@
 					() => exports.format,
 					(format: ExportFormat | undefined) => (exports.format = format ?? 'ics')
 				}
-				options={formats}
+				options={formats.map((option) => ({ ...option, disabled: busy }))}
 			/>
 
 			{#if exports.format !== 'backup'}
@@ -176,7 +176,7 @@
 						() => (exports.single ? 'single' : 'separate'),
 						(layout) => (exports.single = layout === 'single')
 					}
-					options={layouts}
+					options={layouts.map((option) => ({ ...option, disabled: busy }))}
 				/>
 			{/if}
 
