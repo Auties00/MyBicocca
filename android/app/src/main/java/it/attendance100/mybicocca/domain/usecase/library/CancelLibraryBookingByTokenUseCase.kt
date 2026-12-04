@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.domain.usecase.library
 
+import it.attendance100.mybicocca.core.observability.Journey
+import it.attendance100.mybicocca.core.observability.Telemetry
 import it.attendance100.mybicocca.domain.repository.LibraryRepository
 import javax.inject.Inject
 
@@ -11,5 +13,6 @@ import javax.inject.Inject
 class CancelLibraryBookingByTokenUseCase @Inject constructor(
     private val repository: LibraryRepository,
 ) {
-    suspend operator fun invoke(token: String) = repository.cancelByToken(token)
+    suspend operator fun invoke(token: String) =
+        Telemetry.trace(Journey.LIBRARY_CANCEL) { repository.cancelByToken(token) }
 }

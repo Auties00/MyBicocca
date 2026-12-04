@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.domain.usecase.elearning.quiz
 
+import it.attendance100.mybicocca.core.observability.Journey
+import it.attendance100.mybicocca.core.observability.Telemetry
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptAnswer
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptId
@@ -20,5 +22,7 @@ class SubmitQuizAttemptUseCase @Inject constructor(
         attemptId: AttemptId,
         answers: List<AttemptAnswer>,
         timeUp: Boolean = false,
-    ) = repository.submitAttempt(accountId, attemptId, answers, timeUp)
+    ) = Telemetry.trace(Journey.QUIZ_SUBMIT) {
+        repository.submitAttempt(accountId, attemptId, answers, timeUp)
+    }
 }

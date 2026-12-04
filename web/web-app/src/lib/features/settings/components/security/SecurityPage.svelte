@@ -3,14 +3,22 @@
 	import IconPassword from '~icons/ph/password';
 	import IconLockSimple from '~icons/ph/lock-simple';
 	import IconShieldCheck from '~icons/ph/shield-check';
+	import IconPulse from '~icons/ph/pulse';
+	import IconLifebuoy from '~icons/ph/lifebuoy';
+	import IconCopy from '~icons/ph/copy';
+	import IconCheck from '~icons/ph/check';
 	import { m } from '#lib/paraglide/messages.js';
+	import { supportCode, telemetry, usageData } from '#lib/telemetry/index.ts';
 	import { theme } from '#lib/ui/theme.svelte.ts';
 	import { haptics } from '#lib/ui/haptics.svelte.ts';
+	import IconButton from '#lib/ui/IconButton.svelte';
 	import IconChip from '#lib/ui/IconChip.svelte';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
 	import SectionHeader from '#lib/ui/SectionHeader.svelte';
 	import Select from '#lib/ui/Select.svelte';
+	import Switch from '#lib/ui/Switch.svelte';
+	import { toast } from '#lib/ui/toast.svelte.ts';
 	import { appLock, LOCK_TIMEOUTS, type LockTimeout } from '../../lock/appLock.svelte.ts';
 	import { timeoutLabel } from '../../lock/labels.ts';
 	import ChoiceCard from '../ChoiceCard.svelte';
@@ -48,6 +56,30 @@
 		haptics.tap();
 		if (value === actual) return;
 		ask(value === 'on' ? 'create' : 'disable', value);
+	}
+
+	/** The code to quote in a bug report, while usage data is on; a new one after each off and on. */
+	const code = $derived(usageData.enabled ? supportCode(usageData.id) : '');
+	let codeElement = $state<HTMLElement>();
+	let copied = $state(false);
+
+	/** Turns usage data on or off; off, what was waiting to be sent goes too. */
+	function setUsageData(on: boolean) {
+		usageData.enabled = on;
+		if (!on) telemetry.clear();
+	}
+
+	async function copyCode() {
+		try {
+			await navigator.clipboard.writeText(code);
+			copied = true;
+			toast.success(m.settings_support_code_copied());
+			setTimeout(() => (copied = false), 1600);
+		} catch {
+			/* Selected, the code is one Ctrl+C away. */
+			if (codeElement) window.getSelection()?.selectAllChildren(codeElement);
+			toast.error(m.settings_support_code_copy_failed());
+		}
 	}
 </script>
 
@@ -124,6 +156,44 @@
 		</section>
 	{/if}
 
+	<section class="options" aria-labelledby="usage-data">
+		<SectionHeader
+			id="usage-data"
+			title={m.settings_usage_title()}
+			description={m.settings_usage_description()}
+		/>
+		<ListGroup label={m.settings_usage_title()}>
+			<ListRow
+				title={m.settings_usage_toggle()}
+				description={m.settings_usage_toggle_description()}
+				icon={IconPulse}
+				iconTone="accent"
+			>
+				{#snippet control()}
+					<Switch bind:checked={() => usageData.enabled, setUsageData} />
+				{/snippet}
+			</ListRow>
+			{#if usageData.enabled}
+				<ListRow title={m.settings_support_code_title()} icon={IconLifebuoy} iconTone="accent">
+					{#snippet description()}
+						<span class="code" translate="no" bind:this={codeElement}>{code}</span>
+					{/snippet}
+					{#snippet actions()}
+						<IconButton
+							icon={copied ? IconCheck : IconCopy}
+							label={m.settings_support_code_copy()}
+							size="sm"
+							onclick={copyCode}
+						/>
+					{/snippet}
+				</ListRow>
+			{/if}
+		</ListGroup>
+		{#if usageData.enabled}
+			<p class="hint">{m.settings_support_code_hint()}</p>
+		{/if}
+	</section>
+
 	<aside class="note">
 		<IconShieldCheck aria-hidden="true" />
 		<p>{m.settings_lock_note()}</p>
@@ -188,6 +258,22 @@
 			grid-template-areas: 'icon text select';
 			padding-block: 10px;
 		}
+	}
+
+	/* Monospaced, so similar characters can't be confused when the code is read out or retyped. */
+	.code {
+		color: var(--text);
+		font-family: var(--font-mono, ui-monospace, monospace);
+		font-variant-numeric: tabular-nums slashed-zero;
+		letter-spacing: 0.04em;
+	}
+
+	.hint {
+		padding-inline: 16px;
+		color: var(--text-muted);
+		font: var(--type-meta);
+		letter-spacing: var(--track-meta);
+		text-wrap: pretty;
 	}
 
 	.note {

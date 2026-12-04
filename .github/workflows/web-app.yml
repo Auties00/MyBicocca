@@ -6,12 +6,14 @@ on:
     paths:
       - 'web/web-app/**'
       - 'android/app/src/main/assets/map/**'
+      - 'common/telemetry/**'
       - '.github/workflows/web-app.yml'
   # Every PR, whatever its base: stacked PRs (based on another feature branch) need CI too.
   pull_request:
     paths:
       - 'web/web-app/**'
       - 'android/app/src/main/assets/map/**'
+      - 'common/telemetry/**'
       - '.github/workflows/web-app.yml'
   workflow_dispatch:
 

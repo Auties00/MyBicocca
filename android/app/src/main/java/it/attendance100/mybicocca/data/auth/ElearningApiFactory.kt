@@ -3,6 +3,7 @@ package it.attendance100.mybicocca.data.auth
 import io.ktor.client.plugins.HttpTimeout
 import it.attendance100.mybicocca.data.observability.HttpMetrics
 import it.attendance100.mybicocca.data.elearning.ElearningApi
+import it.attendance100.mybicocca.data.observability.elearningService
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -25,7 +26,7 @@ class ElearningApiFactory @Inject constructor() {
                 socketTimeoutMillis = HTTP_TIMEOUT_MS
                 requestTimeoutMillis = HTTP_TIMEOUT_MS
             }
-            install(HttpMetrics)
+            install(HttpMetrics) { serviceOf = ::elearningService }
         }
 
     /**

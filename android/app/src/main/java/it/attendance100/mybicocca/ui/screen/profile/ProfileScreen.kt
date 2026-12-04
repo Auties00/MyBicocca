@@ -33,9 +33,12 @@ import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.domain.model.transcript.TranscriptStats
 import it.attendance100.mybicocca.ui.component.feedback.ErrorBanner
+import it.attendance100.mybicocca.ui.component.screen.TrackScreenContent
 import it.attendance100.mybicocca.ui.component.text.SectionHeader
 import it.attendance100.mybicocca.ui.navigation.LocalAppNavigator
+import it.attendance100.mybicocca.ui.navigation.route.AppRoute
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
+import it.attendance100.mybicocca.ui.navigation.route.screenName
 import it.attendance100.mybicocca.ui.screen.profile.component.GradeTrendChart
 import it.attendance100.mybicocca.ui.screen.profile.component.ProgressStatCard
 import it.attendance100.mybicocca.ui.screen.profile.component.SkeletonProfileContent
@@ -62,6 +65,7 @@ fun ProfileScreen(
     ),
 ) {
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
+    TrackScreenContent(AppRoute.Profile.screenName, viewModel.stats, viewModel.syncStatus, cached = true)
 
     Box(modifier) {
         PullToRefreshBox(

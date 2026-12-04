@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.domain.usecase.appointment
 
+import it.attendance100.mybicocca.core.observability.Journey
+import it.attendance100.mybicocca.core.observability.Telemetry
 import it.attendance100.mybicocca.domain.model.appointment.AppointmentForm
 import it.attendance100.mybicocca.domain.model.appointment.AppointmentOffering
 import it.attendance100.mybicocca.domain.model.appointment.AppointmentReservation
@@ -23,6 +25,7 @@ class BookAppointmentUseCase @Inject constructor(
         form: AppointmentForm,
         slotStart: LocalDateTime,
         values: Map<String, String>,
-    ): AppointmentReservation =
+    ): AppointmentReservation = Telemetry.trace(Journey.APPOINTMENT_BOOK) {
         repository.bookAppointment(service, offering, form, slotStart, values)
+    }
 }

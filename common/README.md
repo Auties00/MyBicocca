@@ -6,6 +6,9 @@ Everything here is shared by the Android, iOS and web apps.
 - [`codegen/`](codegen) turns those descriptions into the Kotlin, Swift and TypeScript code the
   apps use, and the data they ship.
 - [`screenshots/`](screenshots) holds the images the READMEs share.
+- [`telemetry/`](telemetry) is the catalog of the usage and performance data the apps may send:
+  every journey, event and attribute value. `codegen/` turns it into each app's telemetry types,
+  and the web relay, where every app sends its data, drops anything it doesn't name.
 
 ## The APIs
 

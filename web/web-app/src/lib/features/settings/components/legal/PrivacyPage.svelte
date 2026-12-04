@@ -2,10 +2,11 @@
 	import IconHardDrives from '~icons/ph/hard-drives';
 	import IconArrowsLeftRight from '~icons/ph/arrows-left-right';
 	import IconGlobe from '~icons/ph/globe-hemisphere-west';
-	import IconEyeSlash from '~icons/ph/eye-slash';
+	import IconPulse from '~icons/ph/pulse';
 	import IconSignOut from '~icons/ph/sign-out';
 	import IconChatCircle from '~icons/ph/chat-circle-text';
 	import { m } from '#lib/paraglide/messages.js';
+	import { usageData } from '#lib/telemetry/index.ts';
 	import IconChip from '#lib/ui/IconChip.svelte';
 	import type { Icon } from '#lib/ui/types.ts';
 	import { REPOSITORY_URL } from '../../releases/releases.ts';
@@ -40,10 +41,16 @@
 			paragraphs: () => [m.settings_privacy_others_body(), m.settings_privacy_others_local()]
 		},
 		{
-			id: 'tracking',
-			icon: IconEyeSlash,
-			title: m.settings_privacy_tracking_title,
-			paragraphs: () => [m.settings_privacy_tracking_body()]
+			id: 'diagnostics',
+			icon: IconPulse,
+			title: m.settings_privacy_diagnostics_title,
+			paragraphs: () => [
+				m.settings_privacy_diagnostics_body(),
+				m.settings_privacy_diagnostics_usage(),
+				usageData.enabled
+					? m.settings_privacy_diagnostics_on()
+					: m.settings_privacy_diagnostics_off()
+			]
 		},
 		{
 			id: 'control',

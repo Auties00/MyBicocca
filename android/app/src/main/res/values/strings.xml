@@ -950,7 +950,7 @@
     <string name="settings_theme_mode_light">Chiaro</string>
     <string name="settings_theme_mode_dark">Scuro</string>
     <string name="settings_security_sheet_title">Sicurezza</string>
-    <string name="settings_security_sheet_subtitle">Blocco app</string>
+    <string name="settings_security_sheet_subtitle">Blocco app e privacy</string>
     <string name="settings_security_timeout_immediately">Immediatamente</string>
     <string name="settings_security_timeout_1hour">1 ora</string>
     <string name="settings_security_timeout_4hours">4 ore</string>
@@ -959,6 +959,12 @@
     <string name="settings_security_private_screen_subtitle">Nascondi l\'app nelle anteprime e blocca gli screenshot</string>
     <string name="settings_security_crash_reporting_title">Segnalazione arresti anomali</string>
     <string name="settings_security_crash_reporting_subtitle">Invia rapporti anonimi sugli arresti anomali per aiutare a migliorare l\'app</string>
+    <string name="settings_security_usage_data_title">Dati di utilizzo e prestazioni</string>
+    <string name="settings_security_usage_data_subtitle">Invia tempi di caricamento e schermate visitate, in forma anonima, per trovare le parti lente o che non funzionano. Nessun dato personale</string>
+    <string name="settings_security_support_code_title">Codice di supporto</string>
+    <string name="settings_security_support_code_subtitle">Indicalo quando segnali un problema, così possiamo trovare i rapporti inviati da questa app</string>
+    <string name="settings_security_support_code_copy">Copia il codice di supporto</string>
+    <string name="settings_security_support_code_copied">Codice di supporto copiato</string>
 
     <!-- Crash screen -->
     <string-array name="crash_screen_titles">
@@ -2062,6 +2068,10 @@
     <string name="search_dest_settings_security_alias_3">blocco</string>
     <string name="search_dest_settings_security_alias_4">sblocco</string>
     <string name="search_dest_settings_security_alias_5">fingerprint</string>
+    <string name="search_dest_settings_security_alias_6">privacy</string>
+    <string name="search_dest_settings_security_alias_7">dati di utilizzo</string>
+    <string name="search_dest_settings_security_alias_8">codice di supporto</string>
+    <string name="search_dest_settings_security_alias_9">arresti anomali</string>
     <string name="search_dest_settings_language_title">Lingua</string>
     <string name="search_dest_settings_language_subtitle">Impostazioni</string>
     <string name="search_dest_settings_language_alias_1">language</string>

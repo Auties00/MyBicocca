@@ -103,6 +103,27 @@ describe('Esse3Token', () => {
 		expect(server.mints).toEqual([]);
 	});
 
+	it('traces the mints it makes, not a token another tab stored', async () => {
+		const server = esse3();
+		let stored: Esse3Jwt | undefined;
+		const traced: string[] = [];
+		const options = {
+			send: server.send,
+			credentials: async () => credentials,
+			store: { read: async () => stored, write: async (token: Esse3Jwt) => void (stored = token) },
+			trace: <T>(run: () => Promise<T>) => {
+				traced.push('mint');
+				return run();
+			},
+			now: () => 0
+		};
+		await new Esse3Token(options).authorization();
+		expect(traced).toEqual(['mint']);
+		await new Esse3Token(options).authorization();
+		expect(traced).toEqual(['mint']);
+		expect(server.mints).toEqual(['Basic']);
+	});
+
 	it('asks for the user when the token lapsed and no password is stored', async () => {
 		const server = esse3();
 		const reported: Error[] = [];

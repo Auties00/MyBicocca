@@ -51,9 +51,10 @@ results on your device, nowhere else.
 - <img src="https://api.iconify.design/material-symbols/key.svg?color=%23e61953" width="21" height="21" align="absmiddle" />&nbsp;**Credentials encrypted on-device**, never sent anywhere but the platforms they belong to;
 - <img src="https://api.iconify.design/material-symbols/lock.svg?color=%23e61953" width="21" height="21" align="absmiddle" />&nbsp;**HTTPS everywhere**, every request and every response;
 - <img src="https://api.iconify.design/material-symbols/privacy-tip.svg?color=%23e61953" width="21" height="21" align="absmiddle" />&nbsp;**Your university data is never shared**: no ads, nothing sold;
-- <img src="https://api.iconify.design/material-symbols/language.svg?color=%23e61953" width="21" height="21" align="absmiddle" />&nbsp;**Stateless web relay**: on the web app, cross-origin university requests pass through a stateless relay that returns cookies to your browser and stores nothing; the web app sends no Firebase telemetry;
-- <img src="https://api.iconify.design/material-symbols/bug-report.svg?color=%23e61953" width="21" height="21" align="absmiddle" />&nbsp;**Anonymous crash reports (Android)** go to Firebase Crashlytics to help fix bugs; turn them off in Settings > Security;
-- <img src="https://api.iconify.design/material-symbols/monitoring.svg?color=%23e61953" width="21" height="21" align="absmiddle" />&nbsp;**Anonymous usage and speed statistics (Android)** go to Firebase Analytics and Performance Monitoring; request timings carry only the address's host and path, never your tokens or what you asked for.
+- <img src="https://api.iconify.design/material-symbols/language.svg?color=%23e61953" width="21" height="21" align="absmiddle" />&nbsp;**Stateless web relay**: on the web app, cross-origin university requests pass through a stateless relay that returns cookies to your browser and stores nothing of those requests;
+- <img src="https://api.iconify.design/material-symbols/analytics.svg?color=%23e61953" width="21" height="21" align="absmiddle" />&nbsp;**Anonymous usage and speed statistics** (screens viewed, how long actions such as booking an exam, loading a screen or a request to a university service take, kinds of errors and, on the web, where in the app's code unexpected ones happened and Web Vitals; never the content you see or type, nor any address or token) go only to MyBicocca's own relay, hosted on Cloudflare like the web app, from the web and Android alike, never to Firebase or any other analytics service; they are on by default, and you can turn them off in Settings > Security;
+- <img src="https://api.iconify.design/material-symbols/bug-report.svg?color=%23e61953" width="21" height="21" align="absmiddle" />&nbsp;**Anonymous crash reports (Android)** go to Firebase Crashlytics to help fix bugs, with breadcrumbs of what led up to a crash (screen names, which actions and background tasks ran, how long they took and how they ended, never their content) and reports of unexpected errors the app recovered from (their kind and where they happened, never their message); turn them off in Settings > Security;
+- <img src="https://api.iconify.design/material-symbols/sell.svg?color=%23e61953" width="21" height="21" align="absmiddle" />&nbsp;**Support code**: a random code that groups the reports one install sends, shown in Settings > Security so you can quote it in a bug report; it isn't linked to your identity, and turning usage data off replaces it.
 
 ---
 
@@ -1605,7 +1606,7 @@ Use the app in Italian or English, or follow the system, and choose whether it v
 
 #### Security
 
-Lock the app behind your fingerprint or device password (or a PIN/passkey on the web), and choose whether anonymous crash reports are sent on Android.
+Lock the app behind your fingerprint or device password (or a PIN/passkey on the web), choose whether anonymous crash reports (Android) and usage & performance data (Android and web) are sent, and find the support code to quote in a bug report.
 
 </td>
 </tr>

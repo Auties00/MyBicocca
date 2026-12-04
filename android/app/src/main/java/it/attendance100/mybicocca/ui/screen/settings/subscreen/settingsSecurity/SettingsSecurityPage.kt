@@ -1,5 +1,8 @@
 package it.attendance100.mybicocca.ui.screen.settings.subscreen.settingsSecurity
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,9 +15,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
@@ -28,12 +35,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -44,6 +54,7 @@ import it.attendance100.mybicocca.core.os.LocalDeviceType
 import it.attendance100.mybicocca.core.os.currentLocale
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.security.UnlockResult
+import it.attendance100.mybicocca.ui.component.feedback.LocalAppSnackbarController
 import it.attendance100.mybicocca.ui.component.input.PasswordTextField
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.screen.lock.BiometricCapability
@@ -51,7 +62,9 @@ import it.attendance100.mybicocca.ui.screen.lock.errorMessageRes
 import it.attendance100.mybicocca.ui.screen.lock.findFragmentActivity
 import it.attendance100.mybicocca.ui.screen.lock.promptBiometric
 import it.attendance100.mybicocca.ui.screen.lock.rememberBiometricCapability
+import it.attendance100.mybicocca.ui.screen.settings.SettingsTestTags
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.settingsSecurity.component.UnlockPreview
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 private val TIMEOUT_STEPS = listOf(0, 1, 5, 10, 15, 30, 60, 240)
@@ -64,9 +77,10 @@ private val TIMEOUT_STEPS = listOf(0, 1, 5, 10, 15, 30, 60, 240)
  * a password [AlertDialog] as fallback (and as the prompt's "Usa password" escape); only a
  * successful authorization commits the change. While the lock is on, an inactivity-timeout
  * slider and the "Schermo privato" switch (hide previews / block screenshots) reveal themselves
- * beneath the cells. The crash-reporting toggle (Crashlytics opt-out) sits below regardless of
- * the lock state. A caption explains when biometrics are unenrolled or unavailable and the
- * password will be used.
+ * beneath the cells. The privacy block sits below regardless of the lock state: the
+ * crash-reporting toggle (Crashlytics opt-out), the usage-data toggle (opt-out of the journeys and
+ * events sent to MyBicocca's relay) and the support code, which the user can copy into a bug report. A caption explains
+ * when biometrics are unenrolled or unavailable and the password will be used.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -81,6 +95,8 @@ fun SettingsSecurityPage(
     val timeoutMinutes by viewModel.timeoutMinutes.collectAsStateWithLifecycle()
     val secureScreen by viewModel.secureScreen.collectAsStateWithLifecycle()
     val crashReporting by viewModel.crashReporting.collectAsStateWithLifecycle()
+    val usageData by viewModel.usageData.collectAsStateWithLifecycle()
+    val supportCode by viewModel.supportCode.collectAsStateWithLifecycle()
 
     var showPasswordDialog by remember { mutableStateOf(false) }
     var pendingTarget by remember { mutableStateOf(false) }
@@ -173,6 +189,21 @@ fun SettingsSecurityPage(
                 checked = crashReporting,
                 onCheckedChange = { viewModel.setCrashReporting(it) },
             )
+            Spacer(Modifier.height(20.dp))
+            SettingToggleRow(
+                title = stringResource(R.string.settings_security_usage_data_title),
+                subtitle = stringResource(R.string.settings_security_usage_data_subtitle),
+                checked = usageData,
+                onCheckedChange = { viewModel.setUsageData(it) },
+                modifier = Modifier.testTag(SettingsTestTags.SECURITY_USAGE_DATA),
+            )
+            supportCode?.let { code ->
+                Spacer(Modifier.height(20.dp))
+                SupportCodeRow(
+                    code = code,
+                    modifier = Modifier.testTag(SettingsTestTags.SECURITY_SUPPORT_CODE),
+                )
+            }
             Spacer(Modifier.height(4.dp))
         }
 
@@ -329,10 +360,11 @@ private fun SettingToggleRow(
     subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val haptic = rememberHapticManager()
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -353,6 +385,66 @@ private fun SettingToggleRow(
             haptic.tap()
         })
     }
+}
+
+/**
+ * The support code, in monospace so look-alike characters stay apart, with a button that copies
+ * it to the clipboard and confirms with a snackbar, ready to paste into a bug report.
+ */
+@Composable
+private fun SupportCodeRow(
+    code: String,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val haptic = rememberHapticManager()
+    val snackbar = LocalAppSnackbarController.current
+    val scope = rememberCoroutineScope()
+    val title = stringResource(R.string.settings_security_support_code_title)
+    val copiedMessage = stringResource(R.string.settings_security_support_code_copied)
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = stringResource(R.string.settings_security_support_code_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = code,
+                style = MaterialTheme.typography.titleMedium,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        IconButton(
+            onClick = {
+                haptic.tap()
+                copyToClipboard(context, title, code)
+                scope.launch { snackbar.showInfo(copiedMessage) }
+            },
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.ContentCopy,
+                contentDescription = stringResource(R.string.settings_security_support_code_copy),
+            )
+        }
+    }
+}
+
+/** Puts [text] on the clipboard under [label], as LinkSheet does for links. */
+private fun copyToClipboard(context: Context, label: String, text: String) {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
 }
 
 /**

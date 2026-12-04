@@ -273,6 +273,10 @@ class SearchDestinationsUseCase @Inject constructor(
                     R.string.search_dest_settings_security_alias_3,
                     R.string.search_dest_settings_security_alias_4,
                     R.string.search_dest_settings_security_alias_5,
+                    R.string.search_dest_settings_security_alias_6,
+                    R.string.search_dest_settings_security_alias_7,
+                    R.string.search_dest_settings_security_alias_8,
+                    R.string.search_dest_settings_security_alias_9,
                 ),
             ),
             Entry(

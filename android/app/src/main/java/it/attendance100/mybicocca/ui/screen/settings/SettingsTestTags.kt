@@ -12,4 +12,10 @@ object SettingsTestTags {
 
     /** Tag of a single directory row, keyed by the entry id (e.g. `appearance`, `language`, `about`). */
     fun entry(id: String): String = "settings:entry:$id"
+
+    /** The usage-and-performance-data toggle row on the security page. */
+    const val SECURITY_USAGE_DATA = "settings:security:usage_data"
+
+    /** The support-code row on the security page, holding the code and its copy button. */
+    const val SECURITY_SUPPORT_CODE = "settings:security:support_code"
 }

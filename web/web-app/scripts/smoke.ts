@@ -1,7 +1,7 @@
 /**
  * Smoke-tests a deployed web-app origin (a Cloudflare Version URL, PR preview, or production).
  * Verifies the HTML shell, an immutable JS bundle, the service worker, SPA fallback routing, and
- * the Worker CORS relay before or after promoting traffic.
+ * the Worker CORS relay and its telemetry endpoint before or after promoting traffic.
  */
 
 const rawBaseUrl = process.argv[2];
@@ -127,6 +127,24 @@ async function main(): Promise<void> {
 		`GET /relay/example.com/ expected host_not_allowed error, got "${relayBody}"`
 	);
 	console.log('PASS GET /relay/example.com/ (403 JSON host_not_allowed)');
+
+	// 6. Telemetry endpoint (a Worker route taking POST only; a GET must not write anything).
+	const telemetryRes = await fetchWithTimeout(`${baseUrl}/relay/x/telemetry`);
+	const telemetryBody = await telemetryRes.text();
+	assert(
+		telemetryRes.status === 405,
+		`GET /relay/x/telemetry expected 405, got ${telemetryRes.status}`
+	);
+	const telemetryType = telemetryRes.headers.get('content-type') ?? '';
+	assert(
+		telemetryType.includes('application/json'),
+		`GET /relay/x/telemetry expected application/json, got "${telemetryType}"`
+	);
+	assert(
+		telemetryBody.includes('method_not_allowed'),
+		`GET /relay/x/telemetry expected method_not_allowed error, got "${telemetryBody}"`
+	);
+	console.log('PASS GET /relay/x/telemetry (405 JSON method_not_allowed)');
 
 	console.log('All smoke checks passed.');
 }

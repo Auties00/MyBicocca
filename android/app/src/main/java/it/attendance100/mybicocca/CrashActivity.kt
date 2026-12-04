@@ -25,10 +25,12 @@ class CrashActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         val stackTrace = GlobalExceptionHandler.stackTraceFromIntent(intent)
+        val supportCode = GlobalExceptionHandler.supportCodeFromIntent(intent)
         setContent {
             BicoccaTheme(dark = isSystemInDarkTheme()) {
                 CrashScreen(
                     stackTrace = stackTrace,
+                    supportCode = supportCode,
                     onRestart = {
                         finishAffinity()
                         startActivity(

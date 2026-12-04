@@ -6,6 +6,7 @@ import type { JsonValue } from '@mybicocca/data-api/runtime';
 import { toDataError } from '#lib/data/errors.ts';
 import type { IsoDate } from '#lib/format/days.ts';
 import { romeInstant } from '#lib/format/rome.ts';
+import { telemetry } from '#lib/telemetry/index.ts';
 import { sectionValues, type FieldValues } from './form.ts';
 import type { Reservation } from './reservation.ts';
 import type { Offering, Slot } from './slots.ts';
@@ -108,10 +109,31 @@ function reservationFrom(
  * @throws ConfirmationFailed When the slot was held but not confirmed.
  * @throws What the portal or the network threw otherwise.
  */
-export async function bookAppointment(
+export function bookAppointment(
 	planning: EasyStaffPlanningApi,
 	request: BookingRequest,
 	onStep: (step: BookingStep) => void = () => {}
+): Promise<Reservation> {
+	const span = telemetry.start('appointment_book');
+	return book(planning, request, onStep).then(
+		(reservation) => {
+			span.stop('ok');
+			return reservation;
+		},
+		(error: unknown) => {
+			// The portal's refusals are its answer; a failed confirmation fails as its cause did.
+			if (error instanceof BookingRefused) span.stop('rejected');
+			else span.fail(error instanceof ConfirmationFailed ? error.cause : error);
+			throw error;
+		}
+	);
+}
+
+/** {@link bookAppointment}'s steps, untimed. */
+async function book(
+	planning: EasyStaffPlanningApi,
+	request: BookingRequest,
+	onStep: (step: BookingStep) => void
 ): Promise<Reservation> {
 	const email = request.email.trim();
 	if (email === '') throw new BookingRefused('email');
@@ -206,17 +228,19 @@ export function failureOutcome(error: unknown, stillFree: boolean): FailureOutco
 }
 
 /** Cancels a booking at the portal; one it no longer knows is as good as cancelled. */
-export async function cancelAppointment(
+export function cancelAppointment(
 	planning: EasyStaffPlanningApi,
 	reservation: Pick<Reservation, 'code' | 'email'>
 ): Promise<void> {
-	try {
-		await planning.reservations.deleteReservation(
-			reservation.code,
-			{ force: null },
-			reservation.email
-		);
-	} catch (error) {
-		if (toDataError(error).kind !== 'not_found') throw error;
-	}
+	return telemetry.trace('appointment_cancel', async () => {
+		try {
+			await planning.reservations.deleteReservation(
+				reservation.code,
+				{ force: null },
+				reservation.email
+			);
+		} catch (error) {
+			if (toDataError(error).kind !== 'not_found') throw error;
+		}
+	});
 }

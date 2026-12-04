@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.domain.usecase.tax
 
+import it.attendance100.mybicocca.core.observability.Journey
+import it.attendance100.mybicocca.core.observability.Telemetry
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.tax.InvoiceId
 import it.attendance100.mybicocca.domain.repository.TaxRepository
@@ -14,5 +16,7 @@ class StartPagoPaPaymentUseCase @Inject constructor(
     private val repository: TaxRepository,
 ) {
     suspend operator fun invoke(careerId: CareerId, invoiceId: InvoiceId, returnUrl: String): String =
-        repository.startPagoPaPayment(careerId, invoiceId, returnUrl)
+        Telemetry.trace(Journey.PAYMENT_START) {
+            repository.startPagoPaPayment(careerId, invoiceId, returnUrl)
+        }
 }

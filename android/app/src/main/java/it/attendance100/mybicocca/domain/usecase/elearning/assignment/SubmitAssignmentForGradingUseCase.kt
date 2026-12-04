@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.domain.usecase.elearning.assignment
 
+import it.attendance100.mybicocca.core.observability.Journey
+import it.attendance100.mybicocca.core.observability.Telemetry
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.elearning.assignment.AssignmentId
 import it.attendance100.mybicocca.domain.repository.ElearningAssignmentRepository
@@ -17,5 +19,7 @@ class SubmitAssignmentForGradingUseCase @Inject constructor(
         accountId: AccountId,
         assignmentId: AssignmentId,
         acceptStatement: Boolean,
-    ) = repository.submitForGrading(accountId, assignmentId, acceptStatement)
+    ) = Telemetry.trace(Journey.ASSIGNMENT_SUBMIT) {
+        repository.submitForGrading(accountId, assignmentId, acceptStatement)
+    }
 }

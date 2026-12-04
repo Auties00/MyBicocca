@@ -8,7 +8,10 @@ import io.mockk.every
 import io.mockk.mockk
 import it.attendance100.mybicocca.domain.model.security.UnlockResult
 import it.attendance100.mybicocca.domain.usecase.privacy.ObserveCrashReportingEnabledUseCase
+import it.attendance100.mybicocca.domain.usecase.privacy.ObserveSupportCodeUseCase
+import it.attendance100.mybicocca.domain.usecase.privacy.ObserveUsageDataEnabledUseCase
 import it.attendance100.mybicocca.domain.usecase.privacy.SetCrashReportingEnabledUseCase
+import it.attendance100.mybicocca.domain.usecase.privacy.SetUsageDataEnabledUseCase
 import it.attendance100.mybicocca.domain.usecase.security.ObserveAppLockEnabledUseCase
 import it.attendance100.mybicocca.domain.usecase.security.ObserveLockTimeoutUseCase
 import it.attendance100.mybicocca.domain.usecase.security.ObserveSecureScreenUseCase
@@ -20,16 +23,17 @@ import it.attendance100.mybicocca.domain.usecase.security.VerifyAppLockPasswordU
 import it.attendance100.mybicocca.testing.MainDispatcherRule
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
 
 /**
- * Coverage for the security settings ViewModel: the three persisted preference streams (master
- * toggle, timeout, secure screen) are mirrored, enabling the lock also unlocks so the user is not
- * re-challenged, setters forward to persistence, and password verification toggles [verifying],
- * reports the outcome and drops re-entrant attempts.
+ * Coverage for the security settings ViewModel: the persisted preference streams (master toggle,
+ * timeout, secure screen, crash reporting, usage data) and the support code are mirrored, enabling
+ * the lock also unlocks so the user is not re-challenged, setters forward to persistence, and
+ * password verification toggles [verifying], reports the outcome and drops re-entrant attempts.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsSecurityViewModelTest {
@@ -41,10 +45,13 @@ class SettingsSecurityViewModelTest {
     private val observeLockTimeout: ObserveLockTimeoutUseCase = mockk()
     private val observeSecureScreen: ObserveSecureScreenUseCase = mockk()
     private val observeCrashReporting: ObserveCrashReportingEnabledUseCase = mockk()
+    private val observeUsageData: ObserveUsageDataEnabledUseCase = mockk()
+    private val observeSupportCode: ObserveSupportCodeUseCase = mockk()
     private val setAppLockEnabled: SetAppLockEnabledUseCase = mockk(relaxed = true)
     private val setLockTimeoutMinutes: SetLockTimeoutUseCase = mockk(relaxed = true)
     private val setSecureScreenEnabled: SetSecureScreenUseCase = mockk(relaxed = true)
     private val setCrashReportingEnabled: SetCrashReportingEnabledUseCase = mockk(relaxed = true)
+    private val setUsageDataEnabled: SetUsageDataEnabledUseCase = mockk(relaxed = true)
     private val verifyAppLockPassword: VerifyAppLockPasswordUseCase = mockk()
     private val unlockApp: UnlockAppUseCase = mockk(relaxed = true)
 
@@ -52,20 +59,28 @@ class SettingsSecurityViewModelTest {
         enabled: Boolean = false,
         timeoutMinutes: Int = 0,
         secureScreen: Boolean = false,
+        crashReporting: Boolean = true,
+        usageData: Boolean = true,
+        supportCode: String? = "ABCDE-12345",
     ): SettingsSecurityViewModel {
         every { observeAppLockEnabled() } returns flowOf(enabled)
         every { observeLockTimeout() } returns flowOf(timeoutMinutes)
         every { observeSecureScreen() } returns flowOf(secureScreen)
-        every { observeCrashReporting() } returns flowOf(true)
+        every { observeCrashReporting() } returns flowOf(crashReporting)
+        every { observeUsageData() } returns flowOf(usageData)
+        every { observeSupportCode() } returns (supportCode?.let { flowOf(it) } ?: emptyFlow())
         return SettingsSecurityViewModel(
             observeAppLockEnabled,
             observeLockTimeout,
             observeSecureScreen,
             observeCrashReporting,
+            observeUsageData,
+            observeSupportCode,
             setAppLockEnabled,
             setLockTimeoutMinutes,
             setSecureScreenEnabled,
             setCrashReportingEnabled,
+            setUsageDataEnabled,
             verifyAppLockPassword,
             unlockApp,
         )
@@ -90,6 +105,51 @@ class SettingsSecurityViewModelTest {
         val vm = viewModel(secureScreen = true)
 
         assertThat(vm.secureScreen.value).isTrue()
+    }
+
+    @Test
+    fun `crashReporting mirrors the persisted crash-reporting opt-in`() = runTest {
+        val vm = viewModel(crashReporting = false)
+
+        assertThat(vm.crashReporting.value).isFalse()
+    }
+
+    @Test
+    fun `usageData mirrors the persisted usage-data opt-in`() = runTest {
+        assertThat(viewModel(usageData = false).usageData.value).isFalse()
+        assertThat(viewModel(usageData = true).usageData.value).isTrue()
+    }
+
+    @Test
+    fun `supportCode mirrors the formatted diagnostic id`() = runTest {
+        val vm = viewModel(supportCode = "7QW2M-K9X4P")
+
+        assertThat(vm.supportCode.value).isEqualTo("7QW2M-K9X4P")
+    }
+
+    @Test
+    fun `supportCode is null until the id has been read`() = runTest {
+        val vm = viewModel(supportCode = null)
+
+        assertThat(vm.supportCode.value).isNull()
+    }
+
+    @Test
+    fun `setCrashReporting persists the crash-reporting opt-in`() = runTest {
+        val vm = viewModel()
+
+        vm.setCrashReporting(false)
+
+        coVerify { setCrashReportingEnabled(false) }
+    }
+
+    @Test
+    fun `setUsageData persists the usage-data opt-in`() = runTest {
+        val vm = viewModel()
+
+        vm.setUsageData(false)
+
+        coVerify { setUsageDataEnabled(false) }
     }
 
     @Test

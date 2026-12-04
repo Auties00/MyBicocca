@@ -27,6 +27,7 @@ If applicable, add screenshots to help explain your problem.
  - App Version [e.g. v0.0.2]
  - Device Model: [e.g. Samsung Galaxy S24 Ultra]
  - OS: [e.g. Android 16 (One UI 8.5)]
+ - Support code (optional, from Settings › Security): [e.g. ABCDE-12345]
 
 **Additional context**
 Add any other context about the problem here.

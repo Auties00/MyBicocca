@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.R
+import it.attendance100.mybicocca.core.observability.Telemetry
 import kotlinx.coroutines.delay
 import java.io.IOException
 import java.net.ConnectException
@@ -83,7 +84,13 @@ class AppSnackbarController internal constructor(private val context: Context) {
         )
     }
 
+    /**
+     * Shows [message] as an error. A [cause] is also reported as a handled error on behalf of the
+     * current screen (its kind only: never [message] nor the cause's own message), since nearly
+     * every error the user sees passes through here.
+     */
     suspend fun showError(message: String, cause: Throwable? = null) {
+        cause?.let { Telemetry.handled(it) }
         val friendly = cause?.friendlyShortReason()?.let { context.getString(it) }
         val title = if (friendly != null) "$message · $friendly" else message
         hostState.currentSnackbarData?.dismiss()

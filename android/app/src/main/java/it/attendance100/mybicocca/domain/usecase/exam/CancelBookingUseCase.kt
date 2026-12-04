@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.domain.usecase.exam
 
+import it.attendance100.mybicocca.core.observability.Journey
+import it.attendance100.mybicocca.core.observability.Telemetry
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.exam.ExamCallKey
 import it.attendance100.mybicocca.domain.repository.ExamRepository
@@ -15,5 +17,5 @@ class CancelBookingUseCase @Inject constructor(
     private val repository: ExamRepository,
 ) {
     suspend operator fun invoke(careerId: CareerId, key: ExamCallKey, studentId: Long) =
-        repository.cancelBooking(careerId, key, studentId)
+        Telemetry.trace(Journey.EXAM_CANCEL) { repository.cancelBooking(careerId, key, studentId) }
 }

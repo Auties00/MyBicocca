@@ -22,6 +22,7 @@ import io.ktor.http.URLBuilder
 import io.ktor.http.Url
 import io.ktor.http.content.TextContent
 import io.ktor.utils.io.jvm.javaio.toInputStream
+import it.attendance100.mybicocca.core.observability.Service
 import it.attendance100.mybicocca.data.observability.HttpMetrics
 import io.ktor.client.plugins.UserAgent
 import it.attendance100.mybicocca.data.elearning.ElearningApi
@@ -99,7 +100,7 @@ class ElearningAuthenticator @Inject constructor() {
                         socketTimeoutMillis = TIMEOUT_MS
                         requestTimeoutMillis = TIMEOUT_MS
                     }
-                    install(HttpMetrics)
+                    install(HttpMetrics) { service = Service.MOODLE }
                 },
             ).use { moodle ->
                 try {
@@ -272,7 +273,7 @@ class ElearningAuthenticator @Inject constructor() {
             socketTimeoutMillis = TIMEOUT_MS
             requestTimeoutMillis = TIMEOUT_MS
         }
-        install(HttpMetrics)
+        install(HttpMetrics) { service = Service.MOODLE_WEB }
         followRedirects = true
     }
 

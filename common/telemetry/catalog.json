@@ -1,0 +1,147 @@
+{
+	"version": 1,
+	"attributes": {
+		"outcome": {
+			"description": "How a journey ended: ok, cancelled by the user or the app, or the kind of error that ended it. A handled_error carries the error kind here.",
+			"values": [
+				"ok",
+				"cancelled",
+				"offline",
+				"network",
+				"timeout",
+				"relay",
+				"auth",
+				"forbidden",
+				"not_found",
+				"rejected",
+				"unavailable",
+				"no_file",
+				"decode",
+				"unknown"
+			]
+		},
+		"source": {
+			"description": "Where the data on screen came from: already in memory, read from the on-device cache, or fetched from the network.",
+			"values": ["memory", "cache", "network"]
+		},
+		"service": {
+			"description": "The backend a renewal or an error belongs to; none when no single service is to blame.",
+			"values": [
+				"esse3",
+				"esse3_web",
+				"moodle",
+				"moodle_web",
+				"kaltura",
+				"easystaff",
+				"planning",
+				"affluences",
+				"compass",
+				"mensa",
+				"github",
+				"none"
+			]
+		},
+		"career_pick": {
+			"description": "Whether signing in ended at the career picker because the account has more than one open career.",
+			"values": ["yes", "no"]
+		},
+		"screen": {
+			"description": "A screen's fixed name, never its address: no course, exam or booking id ever goes in it.",
+			"pattern": "^[a-z][a-z0-9_]{0,39}$"
+		},
+		"feature": {
+			"description": "What a web query loads, by its cache key's feature part (such as esse3.transcript.getBookingsByMatId), never its parameters.",
+			"pattern": "^[a-z][A-Za-z0-9_.]{0,59}$"
+		},
+		"error_name": {
+			"description": "The class or constructor name of an uncaught error, never its message.",
+			"pattern": "^[A-Za-z_$][A-Za-z0-9_$.]{0,59}$"
+		}
+	},
+	"journeys": {
+		"app_start": {
+			"description": "From the process (Android, iOS) or page (web) starting to the first calendar content on screen.",
+			"attributes": ["source", "outcome"],
+			"platforms": ["android", "ios", "web"]
+		},
+		"sign_in": {
+			"description": "From submitting the credentials to the account being saved (or the sign-in failing).",
+			"attributes": ["outcome", "career_pick"],
+			"platforms": ["android", "ios", "web"]
+		},
+		"first_content": {
+			"description": "From submitting the credentials of a new account to its first calendar content on screen, career pick included.",
+			"attributes": ["outcome"],
+			"platforms": ["android", "ios", "web"]
+		},
+		"screen_content": {
+			"description": "From opening a screen to its content showing, and where that content came from.",
+			"attributes": ["screen", "source", "outcome"],
+			"platforms": ["android", "ios", "web"]
+		},
+		"request": {
+			"description": "One HTTP request a native app makes, from sending it to the response's headers: only the service it went to and how it ended, never its address.",
+			"attributes": ["service", "outcome"],
+			"platforms": ["android", "ios"]
+		},
+		"data_load": {
+			"description": "One query loading on the web, from the cache or the network.",
+			"attributes": ["feature", "source", "outcome"],
+			"platforms": ["web"]
+		},
+		"session_renew": {
+			"description": "Renewing a session behind the user's back: an Esse3 token, a Moodle token or session, the Esse3 portal's cookies.",
+			"attributes": ["service", "outcome"],
+			"platforms": ["android", "ios", "web"]
+		},
+		"exam_book": { "description": "Booking an exam call.", "attributes": ["outcome"], "platforms": ["android", "ios", "web"] },
+		"exam_cancel": { "description": "Cancelling an exam booking.", "attributes": ["outcome"], "platforms": ["android", "ios", "web"] },
+		"exam_result_accept": { "description": "Accepting an exam result.", "attributes": ["outcome"], "platforms": ["android", "ios", "web"] },
+		"exam_result_reject": { "description": "Rejecting an exam result.", "attributes": ["outcome"], "platforms": ["android", "ios", "web"] },
+		"library_book": { "description": "Booking a library seat.", "attributes": ["outcome"], "platforms": ["android", "ios", "web"] },
+		"library_cancel": { "description": "Cancelling a library reservation.", "attributes": ["outcome"], "platforms": ["android", "ios", "web"] },
+		"appointment_book": { "description": "Booking a student desk appointment.", "attributes": ["outcome"], "platforms": ["android", "ios", "web"] },
+		"appointment_cancel": { "description": "Cancelling a student desk appointment.", "attributes": ["outcome"], "platforms": ["android", "ios", "web"] },
+		"questionnaire_confirm": { "description": "Confirming a course questionnaire.", "attributes": ["outcome"], "platforms": ["android", "ios", "web"] },
+		"quiz_submit": { "description": "Submitting a quiz attempt.", "attributes": ["outcome"], "platforms": ["android", "ios", "web"] },
+		"assignment_submit": { "description": "Submitting an assignment for grading.", "attributes": ["outcome"], "platforms": ["android", "ios", "web"] },
+		"forum_post": { "description": "Posting a forum discussion or reply.", "attributes": ["outcome"], "platforms": ["android", "ios", "web"] },
+		"course_enrol": { "description": "Enrolling into a Moodle course.", "attributes": ["outcome"], "platforms": ["android", "ios", "web"] },
+		"presence_mark": { "description": "Marking attendance from a lesson's code.", "attributes": ["outcome"], "platforms": ["android", "ios", "web"] },
+		"studyplan_submit": { "description": "Submitting a study plan.", "attributes": ["outcome"], "platforms": ["android", "ios", "web"] },
+		"payment_start": { "description": "Starting a pagoPA payment.", "attributes": ["outcome"], "platforms": ["android", "ios", "web"] },
+		"career_switch": { "description": "Switching to another career, until its data is asked for again.", "attributes": ["outcome"], "platforms": ["android", "ios", "web"] },
+		"mensa_order": { "description": "Ordering a canteen takeaway.", "attributes": ["outcome"], "platforms": ["android", "ios", "web"] },
+		"mensa_cancel": { "description": "Cancelling a canteen takeaway.", "attributes": ["outcome"], "platforms": ["android", "ios", "web"] },
+		"mensa_signup": { "description": "Signing up to the canteen service.", "attributes": ["outcome"], "platforms": ["android", "ios", "web"] }
+	},
+	"events": {
+		"screen_view": {
+			"description": "A screen was opened.",
+			"attributes": ["screen"],
+			"platforms": ["android", "ios", "web"]
+		},
+		"handled_error": {
+			"description": "An error the app caught and showed or recovered from; outcome holds its kind.",
+			"attributes": ["outcome", "service", "screen"],
+			"platforms": ["android", "ios", "web"]
+		},
+		"uncaught_error": {
+			"description": "An error nothing caught (the web's equivalent of a crash; the native apps' crashes go to Crashlytics).",
+			"attributes": ["error_name", "screen"],
+			"platforms": ["web"]
+		}
+	},
+	"vitals": {
+		"description": "Core Web Vitals and their companions, in milliseconds except cls, which has no unit.",
+		"names": ["lcp", "inp", "cls", "fcp", "ttfb"],
+		"attributes": ["screen"],
+		"platforms": ["web"]
+	},
+	"limits": {
+		"maxDurationMs": 600000,
+		"maxEventsPerBatch": 50,
+		"maxBatchBytes": 32768,
+		"maxStackChars": 600
+	}
+}

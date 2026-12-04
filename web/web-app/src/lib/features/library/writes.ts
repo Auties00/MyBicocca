@@ -6,6 +6,7 @@ import { mutate } from '#lib/data/query.svelte.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
 import type { IsoDate } from '#lib/format/days.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { telemetry } from '#lib/telemetry/index.ts';
 import { libraryLinks, type LibraryLink } from './account.svelte.ts';
 import { endMinutes } from './model.ts';
 import { reservationWrites } from './queries.ts';
@@ -60,7 +61,7 @@ export async function bookSeat(
 				},
 				{ auth }
 			),
-		{ invalidate: reservationWrites(scope, request.siteId) }
+		{ invalidate: reservationWrites(scope, request.siteId), name: 'library_book' }
 	);
 	return result.reservationId;
 }
@@ -74,14 +75,17 @@ const alreadyGone = (error: DataError) =>
  *
  * @throws DataFailure When Affluences refuses or can't be reached.
  */
-export async function cancelBooking(scope: SessionScope, cancellationToken: string): Promise<void> {
-	try {
-		await mutate(() => scope.api.affluences.reservations.cancelReservation(cancellationToken), {
-			invalidate: reservationWrites(scope)
-		});
-	} catch (error) {
-		if (!alreadyGone(toDataError(error))) throw error;
-	}
+export function cancelBooking(scope: SessionScope, cancellationToken: string): Promise<void> {
+	// Timed around the whole cancel, so a booking already gone counts as the success it is here.
+	return telemetry.trace('library_cancel', async () => {
+		try {
+			await mutate(() => scope.api.affluences.reservations.cancelReservation(cancellationToken), {
+				invalidate: reservationWrites(scope)
+			});
+		} catch (error) {
+			if (!alreadyGone(toDataError(error))) throw error;
+		}
+	});
 }
 
 /**

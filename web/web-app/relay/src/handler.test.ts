@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createRelay } from './handler.ts';
-import { AUTOLOGIN_PATH, decodeSetCookies, RelayHeader } from './protocol.ts';
+import { AUTOLOGIN_PATH, decodeSetCookies, RelayHeader, TELEMETRY_PATH } from './protocol.ts';
 
 type Upstream = (url: URL, init: RequestInit) => Response | Promise<Response>;
 
@@ -269,5 +269,53 @@ describe('moodle autologin', () => {
 			request(AUTOLOGIN_PATH, { method: 'POST', body: '{"wstoken":"x","userid":1}' })
 		);
 		expect(bad.headers.get(RelayHeader.error)).toBe('bad_request');
+	});
+});
+
+describe('telemetry route', () => {
+	const body = JSON.stringify({
+		v: 1,
+		id: '0123456789',
+		platform: 'web',
+		app: '1.4.0',
+		entries: [{ type: 'event', name: 'screen_view', attributes: { screen: 'home' } }]
+	});
+
+	it("writes to the env's dataset, never going upstream", async () => {
+		const { handle, calls } = relayWith(() => new Response('ok'));
+		const writeDataPoint = vi.fn();
+		const response = await handle(
+			request(TELEMETRY_PATH, {
+				method: 'POST',
+				headers: { 'sec-fetch-site': 'same-origin' },
+				body
+			}),
+			{ TELEMETRY: { writeDataPoint } }
+		);
+		expect(response.status).toBe(204);
+		expect(writeDataPoint).toHaveBeenCalledOnce();
+		expect(calls).toHaveLength(0);
+	});
+
+	it('answers without an env, as the Vite servers call it', async () => {
+		const { handle } = relayWith(() => new Response('ok'));
+		const response = await handle(request(TELEMETRY_PATH, { method: 'POST', body }));
+		expect(response.status).toBe(204);
+	});
+
+	it('refuses cross-site callers before reading the batch', async () => {
+		const { handle } = relayWith(() => new Response('ok'));
+		const writeDataPoint = vi.fn();
+		const response = await handle(
+			request(TELEMETRY_PATH, {
+				method: 'POST',
+				headers: { 'sec-fetch-site': 'cross-site' },
+				body
+			}),
+			{ TELEMETRY: { writeDataPoint } }
+		);
+		expect(response.status).toBe(403);
+		expect(response.headers.get(RelayHeader.error)).toBe('cross_site');
+		expect(writeDataPoint).not.toHaveBeenCalled();
 	});
 });

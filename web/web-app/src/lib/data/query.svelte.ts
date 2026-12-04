@@ -1,4 +1,6 @@
 import { untrack } from 'svelte';
+import { telemetry, type Journey } from '#lib/telemetry/index.ts';
+import { onQuerySettle } from '#lib/telemetry/install.ts';
 import { DataFailure, toDataError, type DataError } from './errors.ts';
 import {
 	QueryCache,
@@ -34,7 +36,8 @@ export const policies = {
 /** The app's query cache; `query`, `mutate` and the helpers below are what components use. */
 export const cache = new QueryCache({
 	toError: toDataError,
-	persistence: typeof indexedDB === 'undefined' ? undefined : idbPersistence
+	persistence: typeof indexedDB === 'undefined' ? undefined : idbPersistence,
+	onSettle: onQuerySettle
 });
 
 if (typeof document !== 'undefined') {
@@ -144,6 +147,8 @@ export function prefetch<T>(options: QueryOptions<T>): Promise<void> {
 export interface MutateOptions {
 	/** Prefixes to invalidate once the write ends, whether or not it succeeded. */
 	invalidate?: readonly QueryKey[];
+	/** The catalog journey the write is, timed with its outcome; untimed without one. */
+	name?: Journey;
 }
 
 /**
@@ -153,9 +158,13 @@ export interface MutateOptions {
  * @throws DataFailure Carrying the {@link DataError}.
  */
 export async function mutate<T>(run: () => Promise<T>, options: MutateOptions = {}): Promise<T> {
+	const span = options.name === undefined ? undefined : telemetry.start(options.name);
 	try {
-		return await run();
+		const value = await run();
+		span?.stop('ok');
+		return value;
 	} catch (error) {
+		span?.fail(error);
 		throw new DataFailure(toDataError(error), { cause: error });
 	} finally {
 		for (const prefix of options.invalidate ?? []) cache.invalidate(prefix);

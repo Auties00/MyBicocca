@@ -2,6 +2,7 @@ package it.attendance100.mybicocca
 
 import android.app.Application
 import androidx.hilt.work.HiltWorkerFactory
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.work.Configuration
 import dagger.hilt.android.HiltAndroidApp
 import it.attendance100.mybicocca.core.crash.GlobalExceptionHandler
@@ -13,6 +14,7 @@ import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.data.notification.AppForegroundState
 import it.attendance100.mybicocca.data.notification.NotificationChannelRegistrar
 import it.attendance100.mybicocca.data.observability.CrashReportingController
+import it.attendance100.mybicocca.data.observability.TelemetryController
 import it.attendance100.mybicocca.data.observability.UnknownValueReporting
 import java.time.Clock
 import javax.inject.Inject
@@ -25,6 +27,9 @@ class MyBicoccaApplication : Application(), Configuration.Provider {
 
     @Inject
     lateinit var crashReportingController: CrashReportingController
+
+    @Inject
+    lateinit var telemetryController: TelemetryController
 
     @Inject
     lateinit var unknownValueReporting: UnknownValueReporting
@@ -54,6 +59,10 @@ class MyBicoccaApplication : Application(), Configuration.Provider {
         if (currentProcessName()?.endsWith(":crash") == true) return
 
         crashReportingController.start()
+        // Right after crash reporting, so the app-start journey begins as early as it can and
+        // breadcrumbs reach the crash reports of everything that follows.
+        telemetryController.start()
+        ProcessLifecycleOwner.get().lifecycle.addObserver(telemetryController)
         unknownValueReporting.start()
         GlobalExceptionHandler.initialize(this, CrashActivity::class.java)
 

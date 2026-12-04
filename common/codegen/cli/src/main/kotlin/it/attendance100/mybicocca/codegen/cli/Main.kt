@@ -18,6 +18,7 @@ import it.attendance100.mybicocca.codegen.core.Generator
 import it.attendance100.mybicocca.codegen.core.PluginRegistry
 import it.attendance100.mybicocca.codegen.core.SyncPlan
 import it.attendance100.mybicocca.codegen.core.TestPlanReport
+import it.attendance100.mybicocca.codegen.telemetry.TelemetryGenerator
 import java.nio.file.Path
 import kotlin.io.path.Path
 import kotlin.io.path.exists
@@ -48,22 +49,29 @@ private class Codegen : CoreCliktCommand(name = "codegen") {
         .choice(*PluginRegistry.targets.keys.sorted().toTypedArray())
         .multiple()
 
-    private val specDirs by argument(name = "spec dir", help = "Directories each holding an API's codegen.json.")
+    private val specDirs by argument(
+        name = "spec dir",
+        help = "Directories each holding an API's codegen.json, or the telemetry catalog's (with its catalog.json).",
+    )
         .path(mustExist = true, canBeFile = false)
         .multiple()
 
     override fun help(context: Context): String =
-        "Generates the SDKs of the APIs whose spec directories are given, or of every API under ./$DEFAULT_SPECS_ROOT when none is."
+        "Generates the SDKs of the APIs whose spec directories are given, and the telemetry vocabulary when its directory is; " +
+            "with none given, every API under ./$DEFAULT_SPECS_ROOT and the catalog in ./$DEFAULT_TELEMETRY_DIR."
 
     override fun run() {
         if (resources && (check || plan)) throw UsageError("--resources writes the resources' data; it can't go with --check or --plan")
+        val (telemetryDirs, apiDirs) = specDirs.ifEmpty { allSpecDirs() + defaultTelemetryDirs() }.partition(TelemetryGenerator::isCatalogDir)
         if (plan) {
-            for (specDir in specDirs.ifEmpty { allSpecDirs() }) {
+            for (specDir in apiDirs) {
                 Generator(log = {}).plan(specDir)?.let { echo(TestPlanReport.text(it)) }
             }
             return
         }
-        val plans = Generator().run(specDirs.ifEmpty { allSpecDirs() }, targets.toSet().ifEmpty { null }, check, refreshResources = resources)
+        val targetIds = targets.toSet().ifEmpty { null }
+        val plans = Generator().run(apiDirs, targetIds, check, refreshResources = resources) +
+            telemetryDirs.flatMap { TelemetryGenerator().run(it, targetIds, check) }
         if (!check) return
 
         val stale = plans.filterNot(SyncPlan::isUpToDate)
@@ -85,7 +93,11 @@ private class Codegen : CoreCliktCommand(name = "codegen") {
             .sortedBy { it.name }
     }
 
+    /** The telemetry catalog's directory, when it exists. */
+    private fun defaultTelemetryDirs(): List<Path> = listOf(DEFAULT_TELEMETRY_DIR).filter(TelemetryGenerator::isCatalogDir)
+
     private companion object {
         val DEFAULT_SPECS_ROOT = Path("specs")
+        val DEFAULT_TELEMETRY_DIR = Path("telemetry")
     }
 }
