@@ -10,6 +10,7 @@ import {
 import { DAY_MINUTES, occurrenceId, parseOccurrenceId, timeToMinutes } from './occurrences.ts';
 import {
 	formatRule,
+	occurrenceDates,
 	parseRule,
 	weekdays,
 	type RecurrenceRule,
@@ -65,7 +66,8 @@ export interface EventForm {
  */
 export type EditTarget =
 	| { kind: 'new' }
-	| { kind: 'series'; row: UserEventSeries }
+	/** `slotDate`: the occurrence it was opened from, when it was. */
+	| { kind: 'series'; row: UserEventSeries; slotDate?: IsoDate }
 	| {
 			kind: 'occurrence';
 			master: UserEventSeries;
@@ -429,7 +431,9 @@ export function editTarget(
 ): Exclude<EditTarget, { kind: 'new' }> | null {
 	const found = findOccurrence(rows, occurrenceId);
 	if (!found) return null;
-	if (scope === 'all' || !repeats(found.master)) return { kind: 'series', row: found.master };
+	if (scope === 'all' || !repeats(found.master)) {
+		return { kind: 'series', row: found.master, slotDate: found.slotDate };
+	}
 	return { kind: 'occurrence', ...found };
 }
 
@@ -480,18 +484,26 @@ export function defaultCalendarId(
 	return latest?.calendarId ?? calendars.find(isEditable)?.id ?? '';
 }
 
-/** Where the occurrence a save wrote now is: its first day and its id, for opening it again. */
+/**
+ * Where the occurrence a save wrote now is: its first day and its id, for opening it again. A series
+ * edited from one of its occurrences shows that one, or the next one when the edit moved it.
+ */
 export function savedOccurrence(
 	target: EditTarget,
 	saved: readonly UserEventSeries[]
 ): { date: IsoDate; occurrenceId: string } | null {
-	const row =
-		target.kind === 'occurrence'
-			? saved.find((item) => item.seriesId === target.master.id)
-			: saved.find((item) => item.seriesId === null);
+	if (target.kind === 'occurrence') {
+		const row = saved.find((item) => item.seriesId === target.master.id);
+		if (!row) return null;
+		const slot = row.recurrenceDate ?? row.startDate;
+		return { date: row.startDate, occurrenceId: occurrenceId(target.master.id, slot) };
+	}
+	const row = saved.find((item) => item.seriesId === null);
 	if (!row) return null;
-	return {
-		date: row.startDate,
-		occurrenceId: occurrenceId(row.seriesId ?? row.id, row.recurrenceDate ?? row.startDate)
-	};
+	const from = target.kind === 'series' ? target.slotDate : undefined;
+	const date =
+		(from && from > row.startDate
+			? occurrenceDates(row, from, addDays(from, 366)).find((day) => day >= from)
+			: undefined) ?? row.startDate;
+	return { date, occurrenceId: occurrenceId(row.id, date) };
 }

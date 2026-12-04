@@ -169,7 +169,7 @@ describe('EventActions', () => {
 		expect(store.deleteEvents).toHaveBeenCalledWith([SERIES]);
 	});
 
-	it('saves, closes the editor and shows the occurrence saved', async () => {
+	it('saves, closes the editor and shows the occurrence it was opened from', async () => {
 		const { actions, hooks } = setup();
 		actions.edit(occurrence('2026-12-08'));
 		actions.scope = 'all';
@@ -177,7 +177,14 @@ describe('EventActions', () => {
 		actions.editing!.form.title = 'Ripasso';
 		await actions.save();
 		expect(actions.open).toBe(false);
-		expect(hooks.saved).toHaveBeenCalledWith('2026-12-01', occurrenceId(SERIES, '2026-12-01'));
+		expect(hooks.saved).toHaveBeenCalledWith('2026-12-08', occurrenceId(SERIES, '2026-12-08'));
+
+		actions.edit(occurrence('2026-12-08'));
+		actions.scope = 'all';
+		await actions.answer();
+		actions.editing!.setStart('2026-11-26', '17:00');
+		await actions.save();
+		expect(hooks.saved).toHaveBeenLastCalledWith('2026-12-10', occurrenceId(SERIES, '2026-12-10'));
 	});
 
 	it('exports the series as an .ics file named after it', () => {
@@ -222,7 +229,10 @@ describe('EventEditing', () => {
 				notes: ''
 			}
 		);
+		store.saveEvents.mockRejectedValueOnce(new Error('quota'));
+		await expect(editing.save(store, 'Personale')).rejects.toThrow('quota');
 		const saved = await editing.save(store, 'Personale');
+		expect(store.createCalendar).toHaveBeenCalledOnce();
 		expect(store.createCalendar).toHaveBeenCalledWith({ name: 'Personale' });
 		expect(saved?.[0].calendarId).toBe('11111111-2222-4333-8444-555555555555');
 	});

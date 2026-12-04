@@ -247,7 +247,8 @@ describe('one occurrence of a series ("Solo questo")', () => {
 		const master = series();
 		expect(editTarget([master], occurrenceId(SERIES, '2026-12-08'), 'all')).toEqual({
 			kind: 'series',
-			row: master
+			row: master,
+			slotDate: '2026-12-08'
 		});
 		const single = series({ rrule: null });
 		expect(editTarget([single], occurrenceId(SERIES, '2026-12-01'), 'only')?.kind).toBe('series');

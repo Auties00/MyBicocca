@@ -68,7 +68,12 @@ export class EventEditing {
 		this.saving = true;
 		try {
 			const form = $state.snapshot(this.form) as EventForm;
-			const calendarId = form.calendarId || (await writer.createCalendar({ name: personal })).id;
+			if (!form.calendarId) {
+				// Kept in the form, so that trying again after a failed save makes no second one.
+				form.calendarId = (await writer.createCalendar({ name: personal })).id;
+				this.form.calendarId = form.calendarId;
+			}
+			const calendarId = form.calendarId;
 			return await writer.saveEvents(eventDrafts(this.target, form, { newId, calendarId }));
 		} finally {
 			this.saving = false;

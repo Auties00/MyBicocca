@@ -428,6 +428,29 @@ describe('CalendarsStore', () => {
 		).rejects.toMatchObject({ reason: 'deleted' });
 	});
 
+	it('drops an edited occurrence once its series no longer falls on its day', async () => {
+		const { open } = setup();
+		const store = open();
+		const calendar = await store.createCalendar({ name: 'Studio' });
+		const weekly = (fields: Partial<UserEventSeries> = {}) =>
+			draft(calendar.id, { rrule: 'FREQ=WEEKLY', exDates: ['2026-12-14'], ...fields });
+		await store.saveEvents([
+			weekly(),
+			draft(calendar.id, {
+				id: 'e2',
+				seriesId: 'e1',
+				recurrenceDate: '2026-12-14',
+				startDate: '2026-12-15',
+				endDate: '2026-12-15'
+			})
+		]);
+		await store.saveEvents([weekly({ title: 'Ripasso', rrule: 'FREQ=WEEKLY;COUNT=3' })]);
+		expect(store.events.map((event) => event.id)).toEqual(['e1', 'e2']);
+
+		await store.saveEvents([weekly({ rrule: 'FREQ=WEEKLY;COUNT=1' })]);
+		expect(store.events.map((event) => event.id)).toEqual(['e1']);
+	});
+
 	it('takes the day of an edited occurrence deleted on its own out of the series', async () => {
 		const { open } = setup();
 		const store = open();

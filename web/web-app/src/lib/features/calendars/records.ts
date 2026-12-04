@@ -3,7 +3,7 @@ import { accountKey } from '#lib/data/keys.ts';
 import { withLock } from '#lib/data/locks.ts';
 import { keyString } from '#lib/data/queryCache.ts';
 import { idbPersistence, type RecordPersistence } from '#lib/data/queryStore.ts';
-import { toIsoDate } from '#lib/format/days.ts';
+import { toIsoDate, type IsoDate } from '#lib/format/days.ts';
 import { decodeRecord, type RecordKind, type RecordOf } from './bundle.ts';
 import { nextFreeColorKey, type ColorKey } from './colors.ts';
 import type { BundlePlan, CalendarsState } from './importer.ts';
@@ -22,6 +22,7 @@ import {
 	type UserCalendar,
 	type UserEventSeries
 } from './model.ts';
+import { occurrenceDates } from './recurrence.ts';
 
 /*
  * The user's calendars, folders, settings and events of one account, kept on this browser one
@@ -113,6 +114,11 @@ export const alive = <T extends { deletedAt: string | null }>(record: T | undefi
 	record !== undefined && record.deletedAt === null;
 
 /** Whether a change to a series moves its occurrences, which calendar apps need a SEQUENCE for. */
+/** Whether `series` still has an occurrence due on `day`, skipped or not. */
+function hasSlot(series: UserEventSeries, day: IsoDate | null): boolean {
+	return day !== null && occurrenceDates({ ...series, exDates: [] }, day, day).includes(day);
+}
+
 function timingChanged(before: UserEventSeries, after: Omit<EventDraft, 'uid'>): boolean {
 	return (
 		before.startDate !== after.startDate ||
@@ -402,7 +408,7 @@ export abstract class CalendarRecords {
 	 * SEQUENCE grows whenever a series' timing or rule changes. Every series must belong to a
 	 * calendar that takes events, and one deleted meanwhile is not brought back. An edited
 	 * occurrence stays in its master's calendar with its UID; a master's other edited occurrences
-	 * follow it to another calendar, and go when it stops repeating.
+	 * follow it to another calendar, and go when it stops repeating or no longer falls on their day.
 	 */
 	async saveEvents(drafts: readonly EventDraft[]): Promise<UserEventSeries[]> {
 		this.#askPersistence();
@@ -454,11 +460,8 @@ export abstract class CalendarRecords {
 					if (master.seriesId !== null) continue;
 					for (const row of tables.event.values()) {
 						if (row.seriesId !== master.id || saved.has(row.id) || !alive(row)) continue;
-						if (
-							master.rrule !== null &&
-							row.calendarId === master.calendarId &&
-							row.uid === master.uid
-						) {
+						const slotKept = master.rrule !== null && hasSlot(master, row.recurrenceDate);
+						if (slotKept && row.calendarId === master.calendarId && row.uid === master.uid) {
 							continue;
 						}
 						const stamp = this.#stamp(row.updatedAt);
@@ -467,7 +470,7 @@ export abstract class CalendarRecords {
 							calendarId: master.calendarId,
 							uid: master.uid,
 							updatedAt: stamp,
-							deletedAt: master.rrule === null ? stamp : null
+							deletedAt: slotKept ? null : stamp
 						};
 						changes.push({ kind: 'event', record });
 					}
