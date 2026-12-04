@@ -167,10 +167,18 @@ describe('CalendarExport', () => {
 		expect(exports.chosen.map((choice) => choice.events)).toEqual([1, 0]);
 		expect(exports.snapshot).toBe(false);
 		expect(exports.personal).toBe(true);
-		expect(await exports.run('download')).toBe(true);
-		await vi.waitFor(() => expect(saved).toHaveLength(2));
-		expect(saved.map((item) => item.name)).toEqual(['Studio.ics', 'Palestra.ics']);
+		// Browsers hold back downloads that follow one another: each file waits for a tap.
+		expect(await exports.run('download')).toBe(false);
+		expect(exports.ready.map((item) => item.name)).toEqual(['Studio.ics', 'Palestra.ics']);
+		expect(saved).toHaveLength(0);
+		expect(toast.success).not.toHaveBeenCalled();
+		expect(exports.save(exports.ready[0])).toBe(false);
+		expect(exports.save(exports.ready[0])).toBe(false);
+		expect(exports.save(exports.ready[1])).toBe(true);
+		await vi.waitFor(() => expect(saved).toHaveLength(3));
+		expect(saved.map((item) => item.name)).toEqual(['Studio.ics', 'Studio.ics', 'Palestra.ics']);
 		expect(saved[0].text).toContain('SUMMARY:Ripasso');
+		expect(toast.success).toHaveBeenCalledOnce();
 
 		exports.format = 'share';
 		expect(exports.choices.every((choice) => choice.entry.source === null)).toBe(true);

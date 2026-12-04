@@ -142,8 +142,16 @@ export interface CalendarFolder {
 	deletedAt: string | null;
 }
 
-/** Open, like {@link CalendarKind}. */
+/** What files bring is read through {@link eventStatus}, so stored values are one of the three. */
 export type EventStatus = 'CONFIRMED' | 'CANCELLED' | 'TENTATIVE' | (string & {});
+
+const statuses: readonly string[] = ['CONFIRMED', 'CANCELLED', 'TENTATIVE'];
+
+/** `value` in any case as one of the three statuses an iCalendar event may have; CONFIRMED else. */
+export function eventStatus(value: string | null | undefined): EventStatus {
+	const status = value?.trim().toUpperCase() ?? '';
+	return statuses.includes(status) ? status : 'CONFIRMED';
+}
 
 /** A course an event is about. The name is a snapshot, since activity codes are per career. */
 export interface CourseLink {

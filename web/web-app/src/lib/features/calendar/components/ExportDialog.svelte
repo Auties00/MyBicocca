@@ -1,8 +1,14 @@
 <script lang="ts">
+	import IconCheck from '~icons/ph/check';
+	import IconDownloadSimple from '~icons/ph/download-simple';
 	import IconLock from '~icons/ph/lock-simple';
 	import IconInfo from '~icons/ph/info';
 	import IconShare from '~icons/ph/share-network';
-	import { snapshotDates, type SnapshotRange } from '#lib/features/calendars/exporter.ts';
+	import {
+		snapshotDates,
+		type ExportFile,
+		type SnapshotRange
+	} from '#lib/features/calendars/exporter.ts';
 	import type { CalendarsManager } from '#lib/features/calendars/manager.svelte.ts';
 	import { calendarSwatch } from '#lib/features/calendars/sections.ts';
 	import { sharesFiles, type ExportFormat } from '#lib/features/calendars/transfer.svelte.ts';
@@ -99,6 +105,10 @@
 	async function run(how: 'download' | 'share') {
 		if (await exports?.run(how)) manager.exporting = false;
 	}
+
+	function save(file: ExportFile) {
+		if (exports?.save(file)) manager.exporting = false;
+	}
 </script>
 
 {#snippet choices(list: NonNullable<typeof exports>['choices'], title: string)}
@@ -127,7 +137,28 @@
 {/snippet}
 
 <Overlay bind:open={manager.exporting} title={m.calendars_export_title()} dismissible={!busy}>
-	{#if manager.exporting && exports}
+	{#if manager.exporting && exports && exports.ready.length > 0}
+		<!-- Several files: the browser saves each on a tap of its own. -->
+		<div class="group">
+			<p class="note">{m.calendars_export_ready()}</p>
+			<ListGroup size="sm" label={m.calendars_export_layout()}>
+				{#each exports.ready as file (file.name)}
+					{@const done = exports.saved.includes(file.name)}
+					{#snippet actions()}
+						<Button
+							variant={done ? 'ghost' : 'tonal'}
+							size="sm"
+							icon={done ? IconCheck : IconDownloadSimple}
+							onclick={() => save(file)}
+						>
+							{done ? m.calendars_export_file_saved() : m.calendars_export_file_save()}
+						</Button>
+					{/snippet}
+					<ListRow title={file.name} {actions} />
+				{/each}
+			</ListGroup>
+		</div>
+	{:else if manager.exporting && exports}
 		<div class="export">
 			<RadioGroup
 				label={m.calendars_export_format()}
@@ -195,27 +226,31 @@
 		</div>
 	{/if}
 	{#snippet footer()}
-		<Button variant="ghost" disabled={busy} onclick={() => (manager.exporting = false)}>
-			{m.ui_cancel()}
-		</Button>
-		{#if shareable}
+		{#if exports && exports.ready.length > 0}
+			<Button variant="ghost" onclick={() => (manager.exporting = false)}>{m.ui_close()}</Button>
+		{:else}
+			<Button variant="ghost" disabled={busy} onclick={() => (manager.exporting = false)}>
+				{m.ui_cancel()}
+			</Button>
+			{#if shareable}
+				<Button
+					variant="tonal"
+					icon={IconShare}
+					disabled={!exports?.canExport || busy}
+					onclick={() => void run('share')}
+				>
+					{m.calendars_export_share()}
+				</Button>
+			{/if}
 			<Button
-				variant="tonal"
-				icon={IconShare}
-				disabled={!exports?.canExport || busy}
-				onclick={() => void run('share')}
+				variant="solid"
+				loading={busy}
+				disabled={!exports?.canExport}
+				onclick={() => void run('download')}
 			>
-				{m.calendars_export_share()}
+				{exports?.partial ? m.calendars_export_anyway() : m.calendars_export()}
 			</Button>
 		{/if}
-		<Button
-			variant="solid"
-			loading={busy}
-			disabled={!exports?.canExport}
-			onclick={() => void run('download')}
-		>
-			{exports?.partial ? m.calendars_export_anyway() : m.calendars_export()}
-		</Button>
 	{/snippet}
 </Overlay>
 

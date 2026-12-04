@@ -264,7 +264,11 @@
 								/>
 							</div>
 							<div class="legends">
-								<CalendarChips manager={ctl.calendars} counts={ctl.periodCounts} />
+								<CalendarChips
+									manager={ctl.calendars}
+									counts={ctl.periodCounts}
+									libraryLinked={data.libraryLinked}
+								/>
 							</div>
 						</div>
 						{#if !docked}

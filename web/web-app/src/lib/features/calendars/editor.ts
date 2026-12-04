@@ -47,7 +47,10 @@ export interface EventForm {
 	endDate: IsoDate;
 	endTime: string;
 	repeat: RepeatPreset;
-	/** The days a weekly repeat falls on, Monday first. */
+	/**
+	 * The days a weekly repeat falls on, Monday first. The start's weekday is one of them whatever
+	 * this says, as calendar apps want the first occurrence to follow the rule.
+	 */
 	weekdays: Weekday[];
 	ends: RepeatEnd;
 	until: IsoDate;
@@ -66,8 +69,16 @@ export interface EventForm {
  */
 export type EditTarget =
 	| { kind: 'new' }
-	/** `slotDate`: the occurrence it was opened from, when it was. */
-	| { kind: 'series'; row: UserEventSeries; slotDate?: IsoDate }
+	/**
+	 * `slotDate`: the occurrence it was opened from, when it was; `override`, that occurrence's row
+	 * when it was edited on its own before.
+	 */
+	| {
+			kind: 'series';
+			row: UserEventSeries;
+			slotDate?: IsoDate;
+			override?: UserEventSeries | null;
+	  }
 	| {
 			kind: 'occurrence';
 			master: UserEventSeries;
@@ -113,7 +124,11 @@ export function presetOf(rule: RecurrenceRule | null, startDate: IsoDate): Repea
 	if (!rule) return 'none';
 	const { freq, interval } = rule;
 	if (freq === 'DAILY' && interval === 1) return 'daily';
-	if (freq === 'WEEKLY' && interval <= 2) return interval === 1 ? 'weekly' : 'biweekly';
+	// A weekly rule that skips the start's own weekday is kept as imported.
+	const startsOnRule = !rule.byDay.length || rule.byDay.includes(weekdayOf(startDate));
+	if (freq === 'WEEKLY' && interval <= 2 && startsOnRule) {
+		return interval === 1 ? 'weekly' : 'biweekly';
+	}
 	const day = Number(startDate.slice(8));
 	if (freq === 'MONTHLY' && interval === 1 && (rule.byMonthDay ?? day) === day) return 'monthly';
 	if (freq === 'YEARLY' && interval === 1) return 'yearly';
@@ -194,13 +209,19 @@ export function duplicateForm(
 	return formOf(source, occurrence.firstDate, found.master.rrule);
 }
 
-/** `form` starting on `date` at `time`: the end keeps the event's length, the weekday follows. */
+/**
+ * `form` starting on `date` at `time`: the end keeps the event's length, and the repeat's weekdays
+ * take the new start's.
+ */
 export function withStart(form: EventForm, date: IsoDate, time: string): EventForm {
 	const next = { ...form, startDate: date, startTime: time };
 	if (!isIsoDate(date) || !isIsoDate(form.startDate) || !isIsoDate(form.endDate)) return next;
 	const before = weekdayOf(form.startDate);
+	const after = weekdayOf(date);
 	if (form.weekdays.length === 1 && form.weekdays[0] === before) {
-		next.weekdays = [weekdayOf(date)];
+		next.weekdays = [after];
+	} else if (!form.weekdays.includes(after)) {
+		next.weekdays = weekdays.filter((day) => day === after || form.weekdays.includes(day));
 	}
 	if (form.allDay) {
 		next.endDate = addDays(date, daysBetween(form.startDate, form.endDate));
@@ -275,7 +296,8 @@ export function ruleOf(form: EventForm): RecurrenceRule | null {
 			return { ...plain, freq: 'DAILY' };
 		case 'weekly':
 		case 'biweekly': {
-			const days = form.weekdays.length ? form.weekdays : [weekdayOf(form.startDate)];
+			const start = isIsoDate(form.startDate) ? [weekdayOf(form.startDate)] : [];
+			const days = [...form.weekdays, ...start];
 			return {
 				...plain,
 				freq: 'WEEKLY',
@@ -432,7 +454,12 @@ export function editTarget(
 	const found = findOccurrence(rows, occurrenceId);
 	if (!found) return null;
 	if (scope === 'all' || !repeats(found.master)) {
-		return { kind: 'series', row: found.master, slotDate: found.slotDate };
+		return {
+			kind: 'series',
+			row: found.master,
+			slotDate: found.slotDate,
+			override: found.override
+		};
 	}
 	return { kind: 'occurrence', ...found };
 }
@@ -501,6 +528,14 @@ export function savedOccurrence(
 	const row = saved.find((item) => item.seriesId === null);
 	if (!row) return null;
 	const from = target.kind === 'series' ? target.slotDate : undefined;
+	// An occurrence edited on its own before stays, while the series still falls on its day.
+	const override = target.kind === 'series' ? target.override : null;
+	if (from && override && repeats(row)) {
+		const slots = occurrenceDates({ ...row, exDates: [] }, from, from);
+		if (slots.includes(from)) {
+			return { date: override.startDate, occurrenceId: occurrenceId(row.id, from) };
+		}
+	}
 	const date =
 		(from && from > row.startDate
 			? occurrenceDates(row, from, addDays(from, 366)).find((day) => day >= from)

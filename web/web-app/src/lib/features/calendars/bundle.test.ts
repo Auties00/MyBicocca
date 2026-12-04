@@ -115,6 +115,32 @@ describe('decodeBundle', () => {
 		expect(decoded.bundle?.events[0].uid).toBe('e@mybicocca');
 	});
 
+	it('reads a status as one of the three an event may have', () => {
+		const event = (id: string, status: string) => ({
+			id,
+			calendarId: 'c',
+			title: 'x',
+			startDate: '2026-11-10',
+			endDate: '2026-11-10',
+			allDay: true,
+			status,
+			createdAt: '2026-09-28T08:00:00.000Z',
+			updatedAt: '2026-09-28T08:00:00.000Z'
+		});
+		const decoded = decodeBundle(
+			JSON.stringify({
+				format: 'mybicocca.calendars',
+				version: 1,
+				events: [event('a', 'cancelled'), event('b', ''), event('c', 'X-POSTPONED')]
+			})
+		);
+		expect(decoded.bundle?.events.map(({ status }) => status)).toEqual([
+			'CANCELLED',
+			'CONFIRMED',
+			'CONFIRMED'
+		]);
+	});
+
 	it('refuses a record whose rule this app cannot follow', () => {
 		const decoded = decodeBundle(
 			JSON.stringify({

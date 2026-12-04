@@ -7,7 +7,7 @@ import type {
 	UserCalendar,
 	UserEventSeries
 } from './model.ts';
-import { ROME_ZONE } from './model.ts';
+import { eventStatus, ROME_ZONE } from './model.ts';
 import { parseRule } from './recurrence.ts';
 
 /*
@@ -235,7 +235,7 @@ function decodeEvent(record: Json): UserEventSeries {
 		exDates: [...new Set(exDates as string[])].sort(),
 		seriesId: optional(record, 'seriesId'),
 		recurrenceDate,
-		status: optional(record, 'status') ?? 'CONFIRMED',
+		status: eventStatus(optional(record, 'status')),
 		sequence: whole(record, 'sequence', 0),
 		createdAt: instant(record, 'createdAt'),
 		updatedAt: instant(record, 'updatedAt'),

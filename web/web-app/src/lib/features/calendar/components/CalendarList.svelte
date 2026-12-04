@@ -320,7 +320,7 @@
 {/if}
 
 <style>
-	/* The side column's list, as dense as the legend it replaces. */
+	/* The side column's list: compact rows, so it fits beside the timeline. */
 	.side {
 		display: grid;
 		gap: var(--sp-4);

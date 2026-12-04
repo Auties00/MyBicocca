@@ -39,6 +39,8 @@
 
 	let drag = $state(0);
 	let agendaProgress = $state(0);
+	/* The floating buttons fade and shrink as the month's agenda opens over them, as on Android. */
+	const fabFade = $derived(view === 'month' ? agendaProgress : 0);
 	let sheetRoom = $state(220);
 
 	const segments = $derived([
@@ -174,17 +176,13 @@
 <!-- Floating over the timeline's foot, above the tab bar: back to today, and a new event. -->
 <div class="dock">
 	{#if !ctl.todayOnScreen && !data.failed}
-		<div
-			class="fab"
-			style:opacity={view === 'month' ? 1 - agendaProgress : 1}
-			style:--fab-scale={view === 'month' ? 1 - agendaProgress * 0.2 : 1}
-		>
+		<div class="fab" style:opacity={1 - fabFade} style:--fab-scale={1 - fabFade * 0.2}>
 			<Button variant="tonal" size="lg" icon={IconCalendarDots} onclick={() => ctl.goTo(ctl.today)}>
 				{m.calendar_go_to_today()}
 			</Button>
 		</div>
 	{/if}
-	<div class="fab add">
+	<div class="fab add" style:opacity={1 - fabFade} style:--fab-scale={1 - fabFade * 0.2}>
 		<IconButton
 			icon={IconPlus}
 			label={m.calendars_event_new()}

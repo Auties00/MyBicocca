@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ExamEvent, LessonEvent } from '#lib/features/calendar/model.ts';
+import { snapshotSequence } from '#lib/format/ics.ts';
 import { fixtureBytes, fixtureJson, fixtureText } from '#lib/testing/fixtures.ts';
 import { BUNDLE_FORMAT, decodeBundle, encodeBundle } from './bundle.ts';
 import type { ColorKey } from './colors.ts';
@@ -12,7 +13,6 @@ import {
 	monthsBetween,
 	shareBundle,
 	snapshotDates,
-	snapshotSequence,
 	snapshotSeries
 } from './exporter.ts';
 import type { CalendarsState } from './importer.ts';
@@ -219,6 +219,25 @@ describe('icsFiles', () => {
 		expect(single.text.match(/BEGIN:VEVENT/g)).toHaveLength(
 			calendars.reduce((total, calendar) => total + calendar.events.length, 0)
 		);
+	});
+
+	it('keeps UIDs unique when two calendars in one file share one', () => {
+		const studio = byCalendar(all[0].calendarId);
+		const uids = new Set(studio.map((event) => event.uid));
+		const copy = studio.map((event) => ({ ...event, id: `copy-${event.id}`, calendarId: 'b' }));
+		const calendars = [
+			{ id: 'a', name: 'Studio', colorKey: null, events: studio },
+			{ id: 'b', name: 'Studio (2)', colorKey: null, events: copy }
+		];
+		const [single] = icsFiles(calendars, { dtstamp: 0, single: 'MyBicocca' });
+		const written = [...single.text.replaceAll('\r\n ', '').matchAll(/^UID:(.+)$/gm)].map(
+			(match) => match[1]
+		);
+		expect(written).toHaveLength(studio.length * 2);
+		expect(written.filter((uid) => uids.has(uid))).toHaveLength(studio.length);
+		expect(written.filter((uid) => uid.startsWith('b.'))).toHaveLength(studio.length);
+		// An edited occurrence keeps its series' UID, the renamed one included.
+		expect(new Set(written).size).toBe(uids.size * 2);
 	});
 });
 

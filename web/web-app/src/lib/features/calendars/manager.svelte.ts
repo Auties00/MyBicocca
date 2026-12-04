@@ -81,6 +81,8 @@ export class FolderEditing {
 	readonly dirty = $derived.by(() => !sameFolderForm(this.initial, this.form));
 	readonly problem = $derived(nameProblem(this.form.name));
 	readonly idle = $derived.by(() => this.folder !== null && !this.dirty);
+	/** The folder an earlier save created before failing: saving again updates it. */
+	#created: CalendarFolder | null = null;
 
 	constructor(catalog: Parameters<typeof folderForm>[0], folder: CalendarFolder | null) {
 		this.folder = folder;
@@ -98,7 +100,11 @@ export class FolderEditing {
 		if (this.problem !== null || this.saving) return false;
 		this.saving = true;
 		try {
-			await saveFolder(writer, this.folder, this.initial, this.form);
+			const created = this.#created;
+			const initial = created ? { ...this.initial, name: created.name } : this.initial;
+			await saveFolder(writer, this.folder ?? created, initial, this.form, (folder) => {
+				this.#created = folder;
+			});
 			toast.success(this.folder ? m.calendars_folder_updated() : m.calendars_folder_created());
 			return true;
 		} catch {

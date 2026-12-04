@@ -91,7 +91,7 @@ describe('new event form', () => {
 		expect(moved.weekdays).toEqual(['TH']);
 
 		const picked = withStart({ ...form, weekdays: ['TU', 'TH'] }, '2026-12-02', '17:00');
-		expect(picked.weekdays).toEqual(['TU', 'TH']);
+		expect(picked.weekdays).toEqual(['TU', 'WE', 'TH']);
 
 		const allDay = withStart(
 			{ ...form, allDay: true, endDate: '2026-12-03' },
@@ -99,6 +99,38 @@ describe('new event form', () => {
 			form.startTime
 		);
 		expect(allDay.endDate).toBe('2026-12-12');
+	});
+});
+
+describe('weekly repeats', () => {
+	it('always fall on the weekday the event starts on, so the first occurrence follows the rule', () => {
+		const form = {
+			...newEventForm({ date: '2026-12-01', startMinutes: 17 * 60, calendarId: CALENDAR }),
+			title: 'Ripasso',
+			repeat: 'weekly' as const,
+			weekdays: ['MO' as const, 'WE' as const]
+		};
+		const [draft] = eventDrafts({ kind: 'new' }, form, {
+			newId: ids(SERIES),
+			calendarId: CALENDAR
+		});
+		expect(draft.rrule).toBe('FREQ=WEEKLY;BYDAY=MO,TU,WE');
+	});
+
+	it('keep an imported rule that skips the weekday the event starts on as it is', () => {
+		const row = series({ rrule: 'FREQ=WEEKLY;BYDAY=MO,WE' });
+		const target = { kind: 'series' as const, row };
+		const form = formFor(target);
+		expect(form.repeat).toBe('custom');
+		const [draft] = eventDrafts(
+			target,
+			{ ...form, title: 'Ripasso' },
+			{
+				newId: ids(),
+				calendarId: CALENDAR
+			}
+		);
+		expect(draft.rrule).toBe('FREQ=WEEKLY;BYDAY=MO,WE');
 	});
 });
 
@@ -248,7 +280,8 @@ describe('one occurrence of a series ("Solo questo")', () => {
 		expect(editTarget([master], occurrenceId(SERIES, '2026-12-08'), 'all')).toEqual({
 			kind: 'series',
 			row: master,
-			slotDate: '2026-12-08'
+			slotDate: '2026-12-08',
+			override: null
 		});
 		const single = series({ rrule: null });
 		expect(editTarget([single], occurrenceId(SERIES, '2026-12-01'), 'only')?.kind).toBe('series');
@@ -427,5 +460,35 @@ describe('saving through the store', () => {
 		await store.deleteEvents(deletion.remove);
 		expect(userOccurrences(store.events, '2026-12-07', '2026-12-13')).toEqual([]);
 		expect(userOccurrences(store.events, '2026-12-14', '2026-12-20')).toHaveLength(1);
+	});
+});
+
+describe('the occurrence shown after a save', () => {
+	it('stays on an occurrence edited on its own when the whole series changes', () => {
+		const master = series({ exDates: ['2026-12-08'] });
+		const override = series({
+			id: OVERRIDE,
+			rrule: null,
+			seriesId: SERIES,
+			recurrenceDate: '2026-12-08',
+			startDate: '2026-12-08',
+			endDate: '2026-12-08',
+			title: 'Cambiato'
+		});
+		const target = editTarget([master, override], occurrenceId(SERIES, '2026-12-08'), 'all');
+		if (target?.kind !== 'series') throw new Error('expected the series');
+		const [draft] = eventDrafts(
+			target,
+			{ ...formFor(target), location: 'Aula U6' },
+			{ newId: ids(), calendarId: CALENDAR }
+		);
+		const saved = { ...master, ...draft } as UserEventSeries;
+		expect(savedOccurrence(target, [saved])).toEqual({
+			date: '2026-12-08',
+			occurrenceId: occurrenceId(SERIES, '2026-12-08')
+		});
+
+		const moved = { ...saved, rrule: 'FREQ=WEEKLY;BYDAY=WE' };
+		expect(savedOccurrence(target, [moved])?.occurrenceId).toBe(occurrenceId(SERIES, '2026-12-09'));
 	});
 });

@@ -13,14 +13,16 @@ import { unescapeText } from '#lib/format/icsText.ts';
 import { resolveTimeZone, zonedInstant } from '#lib/format/icsZones.ts';
 import { romeInstant, romeWallClock } from '#lib/format/rome.ts';
 import { colorKeyFromName, snapToColorKey, type ColorKey } from './colors.ts';
-import { isSystemEventUid, ROME_ZONE, type EventStatus } from './model.ts';
+import { eventStatus, isSystemEventUid, ROME_ZONE, type EventStatus } from './model.ts';
 import {
 	EXPANSION_CAP,
 	expandIcsRule,
 	formatRule,
 	readIcsRule,
 	supportedRule,
-	type IcsRule
+	weekdays,
+	type IcsRule,
+	type RecurrenceRule
 } from './recurrence.ts';
 
 /*
@@ -86,7 +88,6 @@ export const MAX_ICS_BYTES = 2 * 1024 * 1024;
 export const MAX_ICS_EVENTS = 5000;
 
 const UNSUPPORTED_COMPONENTS = new Set(['VTODO', 'VJOURNAL', 'VFREEBUSY']);
-const STATUSES = new Set(['CONFIRMED', 'CANCELLED', 'TENTATIVE']);
 
 /** A wall-clock time in Rome, with the instant it stands for. */
 interface RomeTime {
@@ -104,6 +105,11 @@ interface Draft {
 	location: string | null;
 	url: string | null;
 	startDate: IsoDate;
+	/**
+	 * The start's day in the zone the file gives it, which its rule's weekdays and days of the
+	 * month are read in; the Rome day for an all-day, floating or Rome event.
+	 */
+	zoneDate: IsoDate;
 	endDate: IsoDate;
 	allDay: boolean;
 	startMinutes: number | null;
@@ -210,11 +216,13 @@ function readEvent(component: IcsComponent): Draft | null {
 	if (durationProperty && !duration) return null;
 
 	let startDate: IsoDate;
+	let zoneDate: IsoDate;
 	let endDate: IsoDate;
 	let startMinutes: number | null = null;
 	let endMinutes: number | null = null;
 	if (start.kind === 'date') {
 		startDate = start.date;
+		zoneDate = start.date;
 		const exclusive = end
 			? end.kind === 'date'
 				? end.date
@@ -235,6 +243,8 @@ function readEvent(component: IcsComponent): Draft | null {
 		}
 		if (to.epochMs < from.epochMs) return null;
 		startDate = from.date;
+		zoneDate =
+			start.kind === 'utc' ? new Date(start.epochMs).toISOString().slice(0, 10) : start.date;
 		endDate = to.date;
 		startMinutes = from.minutes;
 		endMinutes = to.minutes;
@@ -250,7 +260,6 @@ function readEvent(component: IcsComponent): Draft | null {
 
 	const ruleProperty = property(component, 'RRULE');
 	const rule = ruleProperty ? readIcsRule(ruleProperty.value) : null;
-	const status = property(component, 'STATUS')?.value.trim().toUpperCase() ?? '';
 	const sequence = property(component, 'SEQUENCE')?.value.trim() ?? '';
 	const exDates = dateList(properties(component, 'EXDATE'), toRome);
 
@@ -262,6 +271,7 @@ function readEvent(component: IcsComponent): Draft | null {
 		location: text(component, 'LOCATION'),
 		url: property(component, 'URL')?.value.trim() || null,
 		startDate,
+		zoneDate,
 		endDate,
 		allDay,
 		startMinutes,
@@ -270,7 +280,7 @@ function readEvent(component: IcsComponent): Draft | null {
 		invalidRule: ruleProperty !== undefined && rule === null,
 		rDates: recurrenceDate === null ? dateList(properties(component, 'RDATE'), toRome) : [],
 		exDates,
-		status: STATUSES.has(status) ? status : 'CONFIRMED',
+		status: eventStatus(property(component, 'STATUS')?.value),
 		sequence: /^\d{1,9}$/.test(sequence) ? Number(sequence) : 0,
 		lastModified: instant(property(component, 'LAST-MODIFIED')),
 		warnings
@@ -374,7 +384,8 @@ function resolve(drafts: Draft[], today: IsoDate, result: ParsedCalendar): void 
 			? untilDate(draft.rule.until, draft.allDay ? null : draft.startMinutes)
 			: null;
 		const supported = draft.rule ? supportedRule(draft.rule, until) : null;
-		if (supported && !draft.rDates.length) live.set(draft, formatRule(supported));
+		const rome = supported ? romeRule(supported, draft) : null;
+		if (rome && !draft.rDates.length) live.set(draft, formatRule(rome));
 		else expanded.set(draft, until);
 	}
 	const expandedUids = new Set([...expanded.keys()].map((draft) => draft.uid));
@@ -422,16 +433,18 @@ function resolve(drafts: Draft[], today: IsoDate, result: ParsedCalendar): void 
 			warn('expanded-rule', draft.uid);
 			const until = expanded.get(draft) ?? null;
 			const skip = new Set(excluded);
-			// Excluded days must not use up the cap, so the rule gives that many more.
+			// The rule runs on the days of its own zone; its occurrences then move to Rome's.
+			const shift = daysBetween(draft.zoneDate, draft.startDate);
 			const ruled = draft.rule
 				? expandIcsRule(
 						draft.rule,
-						draft.startDate,
-						until,
-						windowStart,
-						windowEnd,
+						draft.zoneDate,
+						until === null ? null : addDays(until, -shift),
+						addDays(windowStart, -shift),
+						addDays(windowEnd, -shift),
+						// Excluded days must not use up the cap, so the rule gives that many more.
 						EXPANSION_CAP + skip.size
-					)
+					).map((date) => addDays(date, shift))
 				: draft.startDate >= windowStart && draft.startDate <= windowEnd
 					? [draft.startDate]
 					: [];
@@ -452,6 +465,41 @@ function resolve(drafts: Draft[], today: IsoDate, result: ParsedCalendar): void 
 			}
 		} else {
 			result.events.push(event(draft, {}));
+		}
+	}
+}
+
+/**
+ * `rule`, written for the days of the start's own zone, as the same rule on Rome's days: when the
+ * start falls on another day in Rome (an evening in New York is the next morning here), its
+ * weekdays and day of the month move with it. Null when no rule of the subset says the same, and
+ * the series is expanded instead.
+ */
+function romeRule(rule: RecurrenceRule, draft: Draft): RecurrenceRule | null {
+	const shift = daysBetween(draft.zoneDate, draft.startDate);
+	if (shift === 0) return rule;
+	const dayOf = (date: IsoDate) => Number(date.slice(8, 10));
+	const plainDay = (day: number) => day >= 1 && day <= 28;
+	switch (rule.freq) {
+		case 'DAILY':
+			return rule;
+		case 'WEEKLY': {
+			if (!rule.byDay.length) return rule;
+			const moved = rule.byDay.map((day) => weekdays.indexOf(day) + shift);
+			// Every other week or more, a day moved past Sunday night would land in another week.
+			if (rule.interval > 1 && moved.some((index) => index < 0 || index > 6)) return null;
+			return { ...rule, byDay: moved.map((index) => weekdays[(index + 7) % 7]) };
+		}
+		case 'MONTHLY': {
+			const day = rule.byMonthDay ?? dayOf(draft.zoneDate);
+			if (!plainDay(day) || !plainDay(day + shift)) return null;
+			return { ...rule, byMonthDay: rule.byMonthDay === null ? null : day + shift };
+		}
+		case 'YEARLY': {
+			const sameMonth = draft.zoneDate.slice(0, 7) === draft.startDate.slice(0, 7);
+			return sameMonth && plainDay(dayOf(draft.zoneDate)) && plainDay(dayOf(draft.startDate))
+				? rule
+				: null;
 		}
 	}
 }

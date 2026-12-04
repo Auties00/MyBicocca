@@ -13,7 +13,7 @@
 	import type { EventActions } from '#lib/features/calendars/events.svelte.ts';
 	import type { CourseLink } from '#lib/features/calendars/model.ts';
 	import { weekdays, type Weekday } from '#lib/features/calendars/recurrence.ts';
-	import { addDays, isIsoDate, startOfWeek } from '#lib/format/days.ts';
+	import { addDays, isIsoDate, startOfWeek, weekdayIndex } from '#lib/format/days.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
@@ -121,6 +121,12 @@
 					? linked
 					: (courses.find((course) => course.activityCode === code) ?? null);
 	}
+
+	const startWeekday = $derived(
+		editing && isIsoDate(editing.form.startDate)
+			? weekdays[weekdayIndex(editing.form.startDate)]
+			: null
+	);
 
 	function toggleDay(day: Weekday, on: boolean) {
 		if (!editing) return;
@@ -254,10 +260,13 @@
 					/>
 					{#if form.repeat === 'weekly' || form.repeat === 'biweekly'}
 						<div class="days" role="group" aria-label={m.calendars_event_weekdays()}>
+							<!-- The start's weekday stays on: the first occurrence has to follow the rule. -->
 							{#each weekdayLabels as { day, label } (day)}
+								{@const starts = startWeekday === day}
 								<FilterChip
 									{label}
-									selected={form.weekdays.includes(day)}
+									selected={starts || form.weekdays.includes(day)}
+									disabled={starts}
 									onchange={(on) => toggleDay(day, on)}
 								/>
 							{/each}
@@ -373,7 +382,7 @@
 	confirmLabel={deleting ? m.calendars_event_delete_confirm() : m.calendars_scope_continue()}
 	tone={deleting ? 'danger' : 'default'}
 	onconfirm={actions.answer}
-	errorMessage={() => m.calendars_failed()}
+	errorMessage={() => (deleting ? m.calendars_event_delete_failed() : m.calendars_failed())}
 >
 	{#if question}
 		<RadioGroup
@@ -408,7 +417,7 @@
 	confirmLabel={m.calendars_event_delete_confirm()}
 	tone="danger"
 	onconfirm={actions.answer}
-	errorMessage={() => m.calendars_failed()}
+	errorMessage={() => m.calendars_event_delete_failed()}
 />
 
 <style>

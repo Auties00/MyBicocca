@@ -9,7 +9,7 @@ import {
 	type IsoDate,
 	type YearMonth
 } from '#lib/format/days.ts';
-import { icsCalendar } from '#lib/format/ics.ts';
+import { icsCalendar, snapshotSequence } from '#lib/format/ics.ts';
 import { compactDate, compactDateTime, escapeText, utcStamp } from '#lib/format/icsText.ts';
 import { ROME_VTIMEZONE } from '#lib/format/icsZones.ts';
 import { romeInstant } from '#lib/format/rome.ts';
@@ -35,16 +35,6 @@ import { formatRule, parseRule } from './recurrence.ts';
  * (TZID=Europe/Rome with its VTIMEZONE), so a weekly event keeps its hour across daylight saving
  * wherever the file is opened.
  */
-
-const SNAPSHOT_EPOCH = Date.UTC(2025, 0, 1);
-
-/**
- * The SEQUENCE of a snapshot of university events: minutes since 2025, so each export supersedes
- * the previous one in the calendar app that imported it.
- */
-export function snapshotSequence(now: number): number {
-	return Math.floor((now - SNAPSHOT_EPOCH) / 60_000);
-}
 
 export interface IcsExport {
 	name: string;
@@ -275,6 +265,28 @@ function uniqueNames(files: ExportFile[]): ExportFile[] {
 }
 
 /**
+ * The events of several calendars as one file holds them. A UID is unique only within its
+ * calendar, and an importing app takes a second event under it for an update of the first, so
+ * the first calendar listed keeps it and a later one's events under it, edited occurrences
+ * included, are written as `<calendar id>.<uid>`, as Android writes them.
+ */
+function withUniqueUids(calendars: readonly ExportedCalendar[]): UserEventSeries[] {
+	const owners = new Map<string, CalendarId>();
+	for (const calendar of calendars) {
+		for (const event of calendar.events) {
+			if (!owners.has(event.uid)) owners.set(event.uid, calendar.id);
+		}
+	}
+	return calendars.flatMap((calendar) =>
+		calendar.events.map((event) =>
+			owners.get(event.uid) === calendar.id
+				? event
+				: { ...event, uid: `${calendar.id}.${event.uid}` }
+		)
+	);
+}
+
+/**
  * The .ics files of `calendars`: one each, or a single calendar named `single` holding them all.
  * Google, Apple and Outlook import a file into one calendar of theirs, so one file mixes them.
  */
@@ -297,7 +309,7 @@ export function icsFiles(
 			file(
 				options.single,
 				calendars.length === 1 ? calendars[0].colorKey : null,
-				calendars.flatMap((calendar) => calendar.events)
+				withUniqueUids(calendars)
 			)
 		];
 	}

@@ -352,6 +352,51 @@ describe('CalendarsStore', () => {
 		expect(moved).toMatchObject({ sequence: 1, exDates: ['2026-12-14', '2026-12-21'] });
 	});
 
+	it('gives an event moved next to another with its UID a UID of its own', async () => {
+		const { open } = setup();
+		const store = open();
+		const first = await store.createCalendar({ name: 'Associazione' });
+		const second = await store.createCalendar({ name: 'Associazione (2)' });
+		const shared = { uid: 'x@example.com', rrule: 'FREQ=WEEKLY' };
+		await store.saveEvents([
+			draft(first.id, shared),
+			draft(second.id, { ...shared, id: 'e2' }),
+			draft(first.id, {
+				id: 'o1',
+				seriesId: 'e1',
+				recurrenceDate: '2026-12-14',
+				startDate: '2026-12-15',
+				endDate: '2026-12-15'
+			})
+		]);
+		const [moved] = await store.saveEvents([draft(second.id, shared)]);
+		expect(moved).toMatchObject({ calendarId: second.id, uid: 'e1@mybicocca' });
+		expect(store.events.find((row) => row.id === 'o1')).toMatchObject({
+			calendarId: second.id,
+			uid: 'e1@mybicocca'
+		});
+		expect(store.events.find((row) => row.id === 'e2')?.uid).toBe('x@example.com');
+	});
+
+	it('keeps one event per UID and day in a calendar when applying a plan', async () => {
+		const { open } = setup();
+		const store = open();
+		const calendar = calendarRecord('c1', 'Studio');
+		const event = (id: string): UserEventSeries => ({
+			...draft('c1', { id }),
+			uid: 'x@example.com',
+			sequence: 0,
+			createdAt: calendar.createdAt,
+			updatedAt: calendar.updatedAt,
+			deletedAt: null
+		});
+		await store.apply({ calendars: [calendar], events: [event('e1')] });
+		expect(await store.apply({ events: [event('e2'), event('e3')] })).toBe(0);
+		const newer = { ...event('e1'), title: 'Nuovo', updatedAt: '2026-11-02T10:00:00.000Z' };
+		expect(await store.apply({ events: [newer] })).toBe(1);
+		expect(store.events.map((row) => [row.id, row.title])).toEqual([['e1', 'Nuovo']]);
+	});
+
 	it('refuses events for a system calendar or a calendar it can’t edit', async () => {
 		const { open } = setup();
 		const store = open();

@@ -268,7 +268,7 @@ describe('planBundleFile', () => {
 });
 
 describe('systemEventKeys', () => {
-	it('keys lessons and exams by day, times and title, leaving cancelled lessons out', () => {
+	it('keys lessons and exams by day, times and title, cancelled lessons too', () => {
 		const lesson = (id: string, cancelled: boolean): LessonEvent => ({
 			id,
 			source: 'lesson',
@@ -284,14 +284,10 @@ describe('systemEventKeys', () => {
 			partition: null,
 			teachers: []
 		});
+		const key = { title: 'BASI DI DATI', date: '2026-10-12', startTime: '10:30', endTime: '12:30' };
 		expect(systemEventKeys([lesson('lesson_1', false), lesson('lesson_2', true)])).toEqual([
-			{
-				id: 'lesson_1',
-				title: 'BASI DI DATI',
-				date: '2026-10-12',
-				startTime: '10:30',
-				endTime: '12:30'
-			}
+			{ id: 'lesson_1', ...key },
+			{ id: 'lesson_2', ...key }
 		]);
 	});
 });

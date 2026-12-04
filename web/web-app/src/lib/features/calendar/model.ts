@@ -6,15 +6,6 @@ export type SystemSource = 'lesson' | 'exam' | 'deadline' | 'appointment' | 'lib
 /** Where an event comes from: a built-in feed, or one of the user's calendars. */
 export type EventSource = SystemSource | 'user';
 
-/** The built-in feeds, each with its own query; the user's events come from the calendars store. */
-export const eventSources: readonly SystemSource[] = [
-	'lesson',
-	'exam',
-	'deadline',
-	'appointment',
-	'library'
-];
-
 export interface EventLocation {
 	room: string | null;
 	building: string | null;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fixtureBytes, fixtureFiles, fixtureJson, fixtureText } from '#lib/testing/fixtures.ts';
-import { EXPANSION_CAP } from './recurrence.ts';
+import { EXPANSION_CAP, occurrenceDates } from './recurrence.ts';
 import { MAX_ICS_EVENTS, parseIcs, type ParsedCalendar } from './parse.ts';
 
 type Expected = ParsedCalendar & { today: string };
@@ -106,5 +106,79 @@ describe('parseIcs', () => {
 		const parsed = parseIcs(`BEGIN:VCALENDAR\r\n${events}END:VCALENDAR\r\n`, '2026-10-01');
 		expect(parsed.events).toHaveLength(MAX_ICS_EVENTS);
 		expect(parsed.warnings[0]).toEqual({ code: 'too-many-events', uid: '' });
+	});
+
+	it('moves the weekdays of a rule to the day the start falls on in Rome', () => {
+		const file = [
+			'BEGIN:VEVENT',
+			'UID:ny',
+			'DTSTART;TZID=America/New_York:20261005T200000',
+			'DTEND;TZID=America/New_York:20261005T210000',
+			'RRULE:FREQ=WEEKLY;BYDAY=MO,WE;COUNT=4',
+			'EXDATE;TZID=America/New_York:20261007T200000',
+			'SUMMARY:Call',
+			'END:VEVENT'
+		].join('\r\n');
+		const [event] = parseIcs(file, '2026-10-01').events;
+		expect(event).toMatchObject({
+			startDate: '2026-10-06',
+			startTime: '02:00',
+			rrule: 'FREQ=WEEKLY;BYDAY=TU,TH;COUNT=4',
+			exDates: ['2026-10-08']
+		});
+		expect(occurrenceDates(event, '2026-10-01', '2026-12-31')).toEqual([
+			'2026-10-06',
+			'2026-10-13',
+			'2026-10-15'
+		]);
+	});
+
+	it('reads the weekdays of a rule in UTC for a start in UTC', () => {
+		const file = [
+			'BEGIN:VEVENT',
+			'UID:utc',
+			'DTSTART:20261004T233000Z',
+			'RRULE:FREQ=WEEKLY;BYDAY=SU;COUNT=2',
+			'SUMMARY:Notte',
+			'END:VEVENT'
+		].join('\r\n');
+		const [event] = parseIcs(file, '2026-10-01').events;
+		expect(event).toMatchObject({
+			startDate: '2026-10-05',
+			rrule: 'FREQ=WEEKLY;BYDAY=MO;COUNT=2'
+		});
+	});
+
+	it('expands a rule whose days cross into another week or month in Rome', () => {
+		const file = [
+			'BEGIN:VCALENDAR',
+			'BEGIN:VEVENT',
+			'UID:fortnight',
+			'DTSTART;TZID=America/New_York:20261004T200000',
+			'RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=SU,TU;COUNT=4',
+			'SUMMARY:Ogni due settimane',
+			'END:VEVENT',
+			'BEGIN:VEVENT',
+			'UID:monthly',
+			'DTSTART;TZID=America/New_York:20261031T200000',
+			'RRULE:FREQ=MONTHLY;COUNT=3',
+			'SUMMARY:Fine mese',
+			'END:VEVENT',
+			'END:VCALENDAR'
+		].join('\r\n');
+		const parsed = parseIcs(file, '2026-10-01');
+		expect(parsed.events.map(({ uid, startDate }) => [uid, startDate])).toEqual([
+			['fortnight#20261005', '2026-10-05'],
+			['fortnight#20261014', '2026-10-14'],
+			['fortnight#20261019', '2026-10-19'],
+			['fortnight#20261028', '2026-10-28'],
+			['monthly#20261101', '2026-11-01'],
+			['monthly#20270101', '2027-01-01'],
+			['monthly#20270201', '2027-02-01']
+		]);
+		expect(parsed.warnings).toEqual([
+			{ code: 'expanded-rule', uid: 'fortnight' },
+			{ code: 'expanded-rule', uid: 'monthly' }
+		]);
 	});
 });

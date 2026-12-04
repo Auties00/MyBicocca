@@ -321,6 +321,13 @@ export class CalendarExport {
 	examsFailed = $state(false);
 	/** Files made without what could not be read, kept until the user exports them anyway. */
 	#partial = $state.raw<{ key: string; files: ExportFile[] } | null>(null);
+	/**
+	 * Several files to save, one per tap: browsers hold back or drop downloads that follow one
+	 * another without the user asking for each.
+	 */
+	ready = $state.raw<ExportFile[]>([]);
+	/** The names of the ready files saved so far. */
+	saved = $state.raw<string[]>([]);
 
 	constructor(manager: CalendarsManager, preset: ExportPreset = {}) {
 		this.#manager = manager;
@@ -451,10 +458,13 @@ export class CalendarExport {
 					if (!(error instanceof DOMException && error.name === 'NotAllowedError')) throw error;
 				}
 			}
-			if (!shared) {
-				for (const file of files) download(new Blob([file.text], { type: file.type }), file.name);
-			}
 			this.#partial = null;
+			if (!shared && files.length > 1) {
+				this.ready = files;
+				this.saved = [];
+				return false;
+			}
+			if (!shared) saveFile(files[0]);
 			toast.success(shared ? m.calendars_export_shared() : m.calendars_export_done());
 			return true;
 		} catch {
@@ -464,6 +474,19 @@ export class CalendarExport {
 			this.preparing = false;
 		}
 	};
+
+	/** Saves `file`, one of the {@link CalendarExport.ready} files; true once every one of them is. */
+	save = (file: ExportFile): boolean => {
+		saveFile(file);
+		if (!this.saved.includes(file.name)) this.saved = [...this.saved, file.name];
+		const done = this.ready.every((item) => this.saved.includes(item.name));
+		if (done) toast.success(m.calendars_export_done());
+		return done;
+	};
+}
+
+function saveFile(file: ExportFile): void {
+	download(new Blob([file.text], { type: file.type }), file.name);
 }
 
 /** Whether this device shares files through its share sheet, as phones do. */

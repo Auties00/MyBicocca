@@ -72,7 +72,7 @@
         "timeZone": "Europe/Rome",
         "rrule": "FREQ=WEEKLY;BYDAY=TU,TH",
         "exDates": [],
-        "status": "X-POSTPONED",
+        "status": "CONFIRMED",
         "sequence": 0,
         "createdAt": "2026-09-28T08:10:00.000Z",
         "updatedAt": "2026-09-28T08:10:00.000Z"

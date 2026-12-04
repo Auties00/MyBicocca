@@ -117,14 +117,16 @@ export function sameFolderForm(a: FolderForm, b: FolderForm): boolean {
 }
 
 /**
- * Writes what changed from `initial` to `form`, creating the folder when `folder` is null. A
+ * Writes what changed from `initial` to `form`, creating the folder when `folder` is null and
+ * handing it to `created` at once, so a save that fails after that does not create it again. A
  * calendar added leaves whatever folder it was in; one taken out goes to no folder. Returns its id.
  */
 export async function saveFolder(
 	writer: CalendarsWriter,
-	folder: CalendarFolder | null,
+	folder: Pick<CalendarFolder, 'id'> | null,
 	initial: FolderForm,
-	form: FolderForm
+	form: FolderForm,
+	created?: (folder: CalendarFolder) => void
 ): Promise<string> {
 	let id: string;
 	if (folder) {
@@ -132,7 +134,9 @@ export async function saveFolder(
 		if (form.name.trim() !== initial.name.trim())
 			await writer.updateFolder(id, { name: form.name });
 	} else {
-		id = (await writer.createFolder(form.name)).id;
+		const made = await writer.createFolder(form.name);
+		created?.(made);
+		id = made.id;
 	}
 	const added = form.members.filter((member) => !initial.members.includes(member));
 	const removed = initial.members.filter((member) => !form.members.includes(member));

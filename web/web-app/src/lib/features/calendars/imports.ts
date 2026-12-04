@@ -231,11 +231,12 @@ export function writesAnything(plan: Partial<BundlePlan>): boolean {
 
 /**
  * The lessons and exams an imported event may repeat: the university's own .ics, re-imported,
- * has the same days, times and titles under UIDs of its own. Cancelled lessons don't count.
+ * has the same days, times and titles under UIDs of its own. Cancelled lessons count too, as on
+ * Android: the timetable they come from may still list them.
  */
 export function systemEventKeys(events: readonly CalendarEvent[]): SystemEventKey[] {
 	return events.flatMap((event) =>
-		(event.source === 'lesson' || event.source === 'exam') && !event.cancelled
+		event.source === 'lesson' || event.source === 'exam'
 			? [
 					{
 						id: event.id,

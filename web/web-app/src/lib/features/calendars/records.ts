@@ -134,6 +134,18 @@ function timingChanged(before: UserEventSeries, after: Omit<EventDraft, 'uid'>):
 
 const sortedDays = (days: readonly string[]): string[] => [...new Set(days)].sort();
 
+/** What makes an event unique in its calendar: its UID and, for an edited occurrence, its day. */
+const uidKey = (row: Pick<UserEventSeries, 'calendarId' | 'uid' | 'recurrenceDate'>) =>
+	JSON.stringify([row.calendarId, row.uid, row.recurrenceDate ?? '']);
+
+/** Whether an event of `calendarId` other than `id`, deleted ones included, has `uid`. */
+function uidTaken(tables: Tables, calendarId: CalendarId, uid: string, id: string): boolean {
+	for (const row of tables.event.values()) {
+		if (row.calendarId === calendarId && row.uid === uid && row.id !== id) return true;
+	}
+	return false;
+}
+
 export abstract class CalendarRecords {
 	readonly accountId: string;
 	readonly #deps: CalendarsStoreDeps;
@@ -442,9 +454,15 @@ export abstract class CalendarRecords {
 					if (!alive(calendar)) throw new CalendarsStoreError('missing-calendar');
 					if (!canAddEvents(calendar)) throw new CalendarsStoreError('read-only');
 					const stamp = this.#stamp(before?.updatedAt ?? null);
+					let eventUid = master?.uid ?? before?.uid ?? uid ?? `${draft.id}@mybicocca`;
+					// An imported event can share its UID with one already in the calendar it moves to.
+					const moved = !master && before && before.calendarId !== fields.calendarId;
+					if (moved && uidTaken(tables, fields.calendarId, eventUid, draft.id)) {
+						eventUid = `${draft.id}@mybicocca`;
+					}
 					const record: UserEventSeries = {
 						...fields,
-						uid: master?.uid ?? before?.uid ?? uid ?? `${draft.id}@mybicocca`,
+						uid: eventUid,
 						sequence: before
 							? before.sequence + (timingChanged(before, fields) ? 1 : 0)
 							: (master?.sequence ?? 0),
@@ -578,11 +596,15 @@ export abstract class CalendarRecords {
 		for (const row of plan.settings ?? []) {
 			if (this.#hasCalendar(tables, row.calendarId)) take('settings', row);
 		}
+		// One event per UID and day in a calendar, as Android keeps them: the first one stays.
+		const owners = new Map([...tables.event.values()].map((row) => [uidKey(row), row.id]));
 		for (const event of plan.events ?? []) {
 			const calendar = tables.calendar.get(event.calendarId);
+			const owner = owners.get(uidKey(event));
+			if (owner !== undefined && owner !== event.id) continue;
 			// A deleted calendar's events stay deleted.
 			if (calendar && (calendar.deletedAt === null || event.deletedAt !== null)) {
-				take('event', event);
+				if (take('event', event)) owners.set(uidKey(event), event.id);
 			}
 		}
 		for (const calendar of plan.calendars ?? []) {

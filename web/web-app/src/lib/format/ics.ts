@@ -20,6 +20,16 @@ export interface IcsEvent {
 
 export const ICS_PRODUCT_ID = '-//MyBicocca//MyBicocca//IT';
 
+const SEQUENCE_EPOCH = Date.UTC(2025, 0, 1);
+
+/**
+ * The SEQUENCE of a university event written at `now`: minutes since 2025, so each file supersedes
+ * the ones saved before it in the calendar app that imported them, whichever button wrote them.
+ */
+export function snapshotSequence(now: number): number {
+	return Math.floor((now - SEQUENCE_EPOCH) / 60_000);
+}
+
 /** A VCALENDAR as {@link icsCalendar} writes it. */
 export interface IcsCalendar {
 	/** METHOD:PUBLISH, which marks a file of events to add rather than an invitation. */
@@ -69,7 +79,10 @@ function when(event: IcsEvent): string[] {
 		: [start, `DTEND:${utcStamp(Math.max(event.end, event.start))}`];
 }
 
-/** An iCalendar file holding `event`, which calendar apps open as "add this event". */
+/**
+ * An iCalendar file holding `event`, which calendar apps open as "add this event". Its UID is the
+ * one a snapshot of the calendar writes, so the SEQUENCE grows the same way.
+ */
 export function icsFile(event: IcsEvent, now = Date.now()): string {
 	return icsCalendar({
 		events: [
@@ -80,7 +93,9 @@ export function icsFile(event: IcsEvent, now = Date.now()): string {
 				`SUMMARY:${escapeText(event.title)}`,
 				...(event.location ? [`LOCATION:${escapeText(event.location)}`] : []),
 				...(event.description ? [`DESCRIPTION:${escapeText(event.description)}`] : []),
-				...(event.url ? [`URL:${event.url}`] : [])
+				...(event.url ? [`URL:${event.url}`] : []),
+				`SEQUENCE:${snapshotSequence(now)}`,
+				`LAST-MODIFIED:${utcStamp(now)}`
 			]
 		]
 	});

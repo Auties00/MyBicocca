@@ -205,4 +205,25 @@ describe('FolderEditing', () => {
 		expect(page.editing.form.members).toEqual(['system:exam']);
 		expect(page.editing.dirty).toBe(true);
 	});
+
+	it('updates the folder a failed save created instead of creating another', async () => {
+		const sport = { ...personal, id: 'sport', name: 'Sport' };
+		store.createFolder.mockResolvedValueOnce(sport);
+		store.updateSettings.mockRejectedValueOnce(new Error('quota'));
+		const manager = new CalendarsManager();
+		manager.editFolder(null);
+		const page = manager.page;
+		if (page.kind !== 'folder') throw new Error('not an editor');
+		page.editing.form.name = 'Sport';
+		page.editing.toggle(GYM, true);
+		await manager.save();
+		expect(toast.error).toHaveBeenCalledOnce();
+		expect(manager.page).toBe(page);
+
+		await manager.save();
+		expect(store.createFolder).toHaveBeenCalledOnce();
+		expect(store.updateFolder).not.toHaveBeenCalled();
+		expect(store.updateSettings).toHaveBeenLastCalledWith([GYM], { folderId: 'sport' });
+		expect(toast.success).toHaveBeenCalledOnce();
+	});
 });
