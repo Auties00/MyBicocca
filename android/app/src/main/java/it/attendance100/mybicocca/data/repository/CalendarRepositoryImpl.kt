@@ -12,10 +12,12 @@ import it.attendance100.mybicocca.data.local.elearning.deadline.DeadlineDao
 import it.attendance100.mybicocca.data.mapper.calendar.toCalendarEvent
 import it.attendance100.mybicocca.data.mapper.calendar.toDomain
 import it.attendance100.mybicocca.data.mapper.calendar.toEntity
+import it.attendance100.mybicocca.data.mapper.calendar.userCalendarEvents
 import it.attendance100.mybicocca.di.ApplicationScope
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
 import it.attendance100.mybicocca.domain.model.calendar.EventSource
+import it.attendance100.mybicocca.domain.model.calendar.isAllDay
 import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.repository.AppointmentRepository
@@ -25,6 +27,7 @@ import it.attendance100.mybicocca.domain.repository.ExamRepository
 import it.attendance100.mybicocca.domain.repository.LibraryNotLoggedInException
 import it.attendance100.mybicocca.domain.repository.LibraryRepository
 import it.attendance100.mybicocca.domain.repository.TranscriptRepository
+import it.attendance100.mybicocca.domain.repository.UserCalendarRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -50,10 +53,11 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Aggregates five sources behind one stream. The EasyStaff lessons of the courses the student
- * selected (keyed by month) and the Esse3 exam bookings (one set per career) are materialized
- * into calendar_events. Elearning deadlines, segreteria appointments and library seats are
- * merged in at observe time from the stores their own features already maintain. Each source
+ * Aggregates five university sources and the student's own events behind one stream. The
+ * EasyStaff lessons of the courses the student selected (keyed by month) and the Esse3 exam
+ * bookings (one set per career) are materialized into calendar_events. Elearning deadlines,
+ * segreteria appointments, library seats and the student's events are merged in at observe time
+ * from the stores their own features already maintain. Each source
  * refreshes through its own deduplicated job so a slow source never delays the others; the UI
  * hydrates as rows land in Room.
  *
@@ -75,6 +79,7 @@ class CalendarRepositoryImpl @Inject constructor(
     private val elearningCourseRepository: ElearningCourseRepository,
     private val appointmentRepository: AppointmentRepository,
     private val libraryRepository: LibraryRepository,
+    private val userCalendarRepository: UserCalendarRepository,
     private val invalidator: CalendarSyncInvalidator,
     private val stalePolicy: StalePolicy,
     @ApplicationScope private val applicationScope: CoroutineScope,
@@ -160,9 +165,10 @@ class CalendarRepositoryImpl @Inject constructor(
     }
 
     /**
-     * The merge point of the five sources: materialized rows from calendar_events combined
-     * with the live deadline, appointment and library flows, sorted chronologically. Rows
-     * that fail to rehydrate are dropped silently.
+     * The merge point of the sources: materialized rows from calendar_events combined with the
+     * live deadline, appointment, library and personal-event flows, sorted by day with all-day
+     * entries first, then by time. Rows that fail to rehydrate are dropped silently. Events of
+     * hidden calendars are kept: hiding only filters the view.
      */
     private fun observeRange(careerId: CareerId, start: LocalDate, end: LocalDate): Flow<List<CalendarEvent>> =
         combine(
@@ -171,30 +177,48 @@ class CalendarRepositoryImpl @Inject constructor(
             observeDeadlineEvents(careerId, start, end),
             observeAppointmentEvents(careerId, start, end),
             observeLibraryEvents(careerId, start, end),
-        ) { stored, deadlines, appointments, library ->
-            (stored + deadlines + appointments + library)
-                .sortedWith(compareBy({ it.date }, { it.start }))
+            observeUserEvents(careerId, start, end),
+        ) { stored, deadlines, appointments, library, personal ->
+            (stored + deadlines + appointments + library + personal)
+                .sortedWith(compareBy({ it.date }, { !it.isAllDay }, { it.start }, { it.end }))
         }.flowOn(Dispatchers.Default)
 
     /**
-     * Deadlines are cached per account, not per career, so the stream follows the active
-     * account — but only while the observed career belongs to it, and it falls back to empty
-     * otherwise. Filtering to the date range happens after mapping to the device zone.
+     * The active account's id while the observed career belongs to it, else null: deadlines and
+     * personal events are kept per account, not per career.
      */
-    private fun observeDeadlineEvents(careerId: CareerId, start: LocalDate, end: LocalDate): Flow<List<CalendarEvent>> =
+    private fun accountOf(careerId: CareerId): Flow<AccountId?> =
         sessionManager.activeAccount
             .map { account ->
                 account?.takeIf { it.academic.careers.any { career -> career.id == careerId } }?.id
             }
             .distinctUntilChanged()
-            .flatMapLatest { accountId ->
-                if (accountId == null) flowOf(emptyList())
-                else deadlineDao.observeForAccount(accountId.value).map { rows ->
-                    val zone = ZoneId.systemDefault()
-                    rows.mapNotNull { it.toCalendarEvent(careerId, zone) }
-                        .filter { it.date in start..end }
-                }
+
+    /**
+     * Deadlines are cached per account, not per career, so the stream follows the active
+     * account, falling back to empty when the observed career is not one of its own. Filtering
+     * to the date range happens after mapping to the device zone.
+     */
+    private fun observeDeadlineEvents(careerId: CareerId, start: LocalDate, end: LocalDate): Flow<List<CalendarEvent>> =
+        accountOf(careerId).flatMapLatest { accountId ->
+            if (accountId == null) flowOf(emptyList())
+            else deadlineDao.observeForAccount(accountId.value).map { rows ->
+                val zone = ZoneId.systemDefault()
+                rows.mapNotNull { it.toCalendarEvent(careerId, zone) }
+                    .filter { it.date in start..end }
             }
+        }
+
+    /**
+     * The student's own events on the days of the range, one entry per day of each occurrence,
+     * attributed to [careerId] like appointments. Per account, so they survive a career switch.
+     */
+    private fun observeUserEvents(careerId: CareerId, start: LocalDate, end: LocalDate): Flow<List<CalendarEvent>> =
+        accountOf(careerId).flatMapLatest { accountId ->
+            if (accountId == null) flowOf(emptyList())
+            else userCalendarRepository.observeSeriesInRange(accountId, start, end)
+                .map { rows -> userCalendarEvents(rows, careerId, start, end) }
+        }
 
     /** Device-local appointment reservations clipped to the range, attributed to [careerId]. */
     private fun observeAppointmentEvents(careerId: CareerId, start: LocalDate, end: LocalDate): Flow<List<CalendarEvent>> =

@@ -23,6 +23,8 @@ import it.attendance100.mybicocca.domain.model.account.LearningIdentity
 import it.attendance100.mybicocca.domain.model.appointment.AppointmentReservation
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEventId
+import it.attendance100.mybicocca.domain.model.calendar.CalendarId
+import it.attendance100.mybicocca.domain.model.calendar.UserEventSeries
 import it.attendance100.mybicocca.domain.model.calendar.EventSource
 import it.attendance100.mybicocca.domain.model.calendar.EventStatus
 import it.attendance100.mybicocca.domain.model.career.Career
@@ -34,6 +36,7 @@ import it.attendance100.mybicocca.domain.repository.ExamRepository
 import it.attendance100.mybicocca.domain.repository.LibraryNotLoggedInException
 import it.attendance100.mybicocca.domain.repository.LibraryRepository
 import it.attendance100.mybicocca.domain.repository.TranscriptRepository
+import it.attendance100.mybicocca.domain.repository.UserCalendarRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -44,6 +47,8 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.io.IOException
 import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
 import java.time.YearMonth
 
 /**
@@ -111,6 +116,7 @@ class CalendarRepositoryImplTest {
     private val elearningCourseRepository = mockk<ElearningCourseRepository>(relaxed = true)
     private val appointmentRepository = mockk<AppointmentRepository>(relaxed = true)
     private val libraryRepository = mockk<LibraryRepository>(relaxed = true)
+    private val userCalendarRepository = mockk<UserCalendarRepository>(relaxed = true)
     private val invalidator = CalendarSyncInvalidator()
     private val stalePolicy = StalePolicy(defaultTtlMs = 60_000L)
 
@@ -127,6 +133,7 @@ class CalendarRepositoryImplTest {
         every { deadlineDao.observeForAccount(any()) } returns flowOf(emptyList())
         every { appointmentRepository.observeReservations() } returns flowOf(emptyList())
         every { libraryRepository.observeReservations() } returns flowOf(emptyList())
+        every { userCalendarRepository.observeSeriesInRange(any(), any(), any()) } returns flowOf(emptyList())
         coEvery { lessonSource.lessons(any(), any(), any(), any()) } returns emptyList()
         every { transcriptRepository.observeRows(any()) } returns flowOf(Loadable.Loaded(emptyList()))
         coEvery { examRepository.getBookings(any()) } returns emptyList()
@@ -141,6 +148,7 @@ class CalendarRepositoryImplTest {
             elearningCourseRepository = elearningCourseRepository,
             appointmentRepository = appointmentRepository,
             libraryRepository = libraryRepository,
+            userCalendarRepository = userCalendarRepository,
             invalidator = invalidator,
             stalePolicy = stalePolicy,
             applicationScope = scope,
@@ -217,6 +225,81 @@ class CalendarRepositoryImplTest {
                 "appointment_APT-08:00",
                 "lesson_b",
             ).inOrder()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    private fun series(
+        id: String,
+        start: String,
+        end: String = start,
+        from: LocalTime? = null,
+        to: LocalTime? = null,
+        rrule: String? = null,
+    ) = UserEventSeries(
+        accountId = accountId,
+        id = id,
+        calendarId = CalendarId("cal-1"),
+        uid = UserEventSeries.uidFor(id),
+        title = "Studio",
+        startDate = LocalDate.parse(start),
+        endDate = LocalDate.parse(end),
+        allDay = from == null,
+        startTime = from,
+        endTime = to,
+        rrule = rrule,
+        createdAt = Instant.EPOCH,
+        updatedAt = Instant.EPOCH,
+    )
+
+    @Test
+    fun `observeRange merges the student's events one entry per day, all-day ones first`() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+        val repository = newRepository(scope)
+        every { dao.observeInRange(any(), any(), any()) } returns flowOf(
+            listOf(lessonRow(id = "lesson_a", date = "2026-06-10", startTime = "09:00")),
+        )
+        every { userCalendarRepository.observeSeriesInRange(accountId, month.atDay(1), month.atEndOfMonth()) } returns flowOf(
+            listOf(
+                series("essay", start = "2026-06-10"),
+                series("trip", start = "2026-06-29", end = "2026-07-02", from = LocalTime.of(18, 0), to = LocalTime.of(9, 0)),
+                series("gym", start = "2026-06-24", from = LocalTime.of(19, 0), to = LocalTime.of(20, 0), rrule = "FREQ=WEEKLY"),
+            ),
+        )
+
+        repository.observeMonth(careerId, month).test {
+            val events = (awaitItem() as Loadable.Loaded).value
+            assertThat(events.map { it.id.value }).containsExactly(
+                "user_essay_20260610",
+                "lesson_a",
+                "user_gym_20260624",
+                "user_trip_20260629",
+                "user_trip_20260629_20260630",
+            ).inOrder()
+            val user = events.filterIsInstance<CalendarEvent.UserEvent>()
+            assertThat(user.map { it.calendarId }.toSet()).containsExactly(CalendarId("cal-1"))
+            assertThat(user.map { it.careerId }.toSet()).containsExactly(careerId)
+            val tripFirst = user.first { it.id.value == "user_trip_20260629" }
+            assertThat(tripFirst.end).isEqualTo(LocalTime.MAX)
+            assertThat(tripFirst.continuesAfter).isTrue()
+            val tripMiddle = user.first { it.id.value == "user_trip_20260629_20260630" }
+            assertThat(tripMiddle.allDay).isTrue()
+            assertThat(tripMiddle.occurrenceId).isEqualTo(CalendarEventId("user_trip_20260629"))
+            assertThat(user.first { it.seriesId == "gym" }.recurring).isTrue()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `observeRange leaves the student's events out when the career is not the active account's`() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+        val repository = newRepository(scope)
+        every { userCalendarRepository.observeSeriesInRange(any(), any(), any()) } returns flowOf(
+            listOf(series("essay", start = "2026-06-10")),
+        )
+
+        repository.observeMonth(CareerId(999L), month).test {
+            assertThat((awaitItem() as Loadable.Loaded).value).isEmpty()
             cancelAndIgnoreRemainingEvents()
         }
     }

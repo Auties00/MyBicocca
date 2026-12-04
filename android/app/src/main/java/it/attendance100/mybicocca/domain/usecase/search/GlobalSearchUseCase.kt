@@ -178,7 +178,9 @@ class GlobalSearchUseCase @Inject constructor(
             else -> emptyList()
         }
         val codes = listOfNotNull(shortLabel, (this as? CalendarEvent.Lesson)?.subjectCode)
-        val score = SearchMatcher.score(query, MatchInput(title, codes + people)) ?: return null
+        // A study session is found by the course it is linked to as well.
+        val course = listOfNotNull((this as? CalendarEvent.UserEvent)?.courseName)
+        val score = SearchMatcher.score(query, MatchInput(title, codes + people + course)) ?: return null
         val place = location?.room ?: location?.building
         val subtitle = listOfNotNull(date.format(eventDateFormat), place).joinToString(" · ")
         return SearchResult.CalendarEntry(id, this is CalendarEvent.Exam, date, title, subtitle, score)

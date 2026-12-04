@@ -2,6 +2,7 @@
   "shots": [
     { "name": "Screenshot_Calendar1", "tab": "Calendar" },
     { "name": "Screenshot_CalendarEvent", "tab": "Calendar", "routes": [{ "type": "SheetRoute.CalendarEvent", "eventId": "lesson_E3101Q107-2026-06-18-09:30" }] },
+    { "name": "Screenshot_CalendarUserEvent", "tab": "Calendar", "routes": [{ "type": "SheetRoute.CalendarEvent", "eventId": "user_0b9e8d7c-6a5f-4e3d-9c2b-1a0f9e8d7c6b_20260618" }] },
 
     { "name": "Screenshot_Elearning", "tab": "Elearning" },
     { "name": "Screenshot_ElearningAddCourse", "tab": "Elearning", "routes": [{ "type": "SheetRoute.AddCourse" }] },

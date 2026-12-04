@@ -17,8 +17,8 @@ private const val LIST_DELIMITER = "\n"
 /**
  * Maps a domain event to its Room row, or null for events that are never materialized: only
  * lessons and exams are stored in calendar_events, while the other sources (deadlines,
- * appointments, library seats) are merged in at observe time from their own feature stores,
- * which remain their single source of truth.
+ * appointments, library seats, the student's own events) are merged in at observe time from
+ * their own stores, which remain their single source of truth.
  */
 internal fun CalendarEvent.toEntity(): CalendarEventEntity? {
     val (discriminator, extras) = when (this) {
@@ -36,6 +36,7 @@ internal fun CalendarEvent.toEntity(): CalendarEventEntity? {
         is CalendarEvent.AssignmentDeadline,
         is CalendarEvent.Appointment,
         is CalendarEvent.LibraryReservation,
+        is CalendarEvent.UserEvent,
         -> return null
     }
     return CalendarEventEntity(

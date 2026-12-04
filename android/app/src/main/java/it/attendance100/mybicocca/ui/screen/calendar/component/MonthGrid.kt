@@ -38,9 +38,10 @@ import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
 import it.attendance100.mybicocca.domain.model.calendar.EventSource
-import it.attendance100.mybicocca.ui.screen.calendar.ext.durationMinutes
 import it.attendance100.mybicocca.ui.screen.calendar.ext.monthGridCells
 import it.attendance100.mybicocca.ui.screen.calendar.ext.rememberCurrentTime
+import it.attendance100.mybicocca.ui.screen.calendar.state.BusyLevel
+import it.attendance100.mybicocca.ui.screen.calendar.state.busyLevelOf
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -186,20 +187,6 @@ private val WeekHeaderDays: List<DayOfWeek> = listOf(
 )
 
 private const val MonthCellAspectRatio = 1f / 1.05f
-
-/** Buckets of a day's total scheduled hours, driving the strength of the heat-map tint. */
-private enum class BusyLevel { NONE, LIGHT, MODERATE, HEAVY, FULL }
-
-private fun busyLevelOf(events: List<CalendarEvent>): BusyLevel {
-    if (events.isEmpty()) return BusyLevel.NONE
-    val hours = events.sumOf { it.durationMinutes() } / 60f
-    return when {
-        hours <= 2f -> BusyLevel.LIGHT
-        hours <= 4f -> BusyLevel.MODERATE
-        hours <= 6f -> BusyLevel.HEAVY
-        else -> BusyLevel.FULL
-    }
-}
 
 /** Base of the heat tint: brand primary in light theme, the softer primary container in dark. */
 @Composable

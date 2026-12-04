@@ -8,9 +8,9 @@ import java.time.LocalDate
 import java.time.YearMonth
 
 /**
- * Unified calendar over five sources: EasyStaff lessons, Esse3 booked exams, Moodle
- * assignment deadlines, planning-portal appointments and Affluences library seat
- * reservations.
+ * Unified calendar over five university sources (EasyStaff lessons, Esse3 booked exams, Moodle
+ * assignment deadlines, planning-portal appointments and Affluences library seat reservations)
+ * and the student's own events, every calendar included whether shown or hidden.
  *
  * The `observe*` methods are hot, Room-backed flows — they emit on local writes, never touch
  * the network, and merge all sources into chronologically sorted lists. Lessons and exams are

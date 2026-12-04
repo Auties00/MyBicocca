@@ -3,4 +3,16 @@
     <!-- Calendar event -->
     <string name="event_detail_title_fallback">Event</string>
     <string name="event_detail_cancelled">Event cancelled</string>
+
+    <!-- Personal events -->
+    <string name="calendar_all_day">All day</string>
+    <string name="event_type_user">Event</string>
+    <string name="event_detail_type_user">Event</string>
+    <string name="event_detail_type_user_recurring">Recurring event</string>
+    <string name="event_detail_course_label">COURSE</string>
+    <string name="event_detail_calendar_label">CALENDAR</string>
+    <string name="event_detail_notes_label">NOTES</string>
+    <string name="event_detail_open_link">Open link</string>
+    <string name="event_detail_hidden_calendar">Hidden calendar</string>
+    <string name="event_detail_show_calendar">Show</string>
 </resources>

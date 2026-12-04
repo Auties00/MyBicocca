@@ -3,8 +3,10 @@ package it.attendance100.mybicocca.ui.screen.calendar.theme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import it.attendance100.mybicocca.domain.model.calendar.CalendarCatalog
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 
 /**
@@ -93,15 +95,27 @@ val DarkEventPalette = EventPalette(
 val LocalEventPalette = staticCompositionLocalOf { LightEventPalette }
 
 /**
- * Installs the light or dark [EventPalette] into [LocalEventPalette] for the calendar
- * screen and its sub-screens. The event swatch set has no consumers outside the calendar,
- * so the provider stays screen-scoped and the app-wide theme stays narrow.
+ * The student's calendars, for the colours they picked and the names of their own calendars.
+ * Null outside the calendar, where every event keeps its default colour.
+ */
+val LocalCalendarCatalog = compositionLocalOf<CalendarCatalog?> { null }
+
+/**
+ * Installs the light or dark [EventPalette] into [LocalEventPalette], and the student's
+ * [catalog] into [LocalCalendarCatalog], for the calendar screen and its sub-screens. The
+ * event swatch set has no consumers outside the calendar, so the provider stays screen-scoped
+ * and the app-wide theme stays narrow.
  */
 @Composable
 fun ProvideEventPalette(
     dark: Boolean = LocalDarkTheme.current,
+    catalog: CalendarCatalog? = null,
     content: @Composable () -> Unit,
 ) {
     val palette = if (dark) DarkEventPalette else LightEventPalette
-    CompositionLocalProvider(LocalEventPalette provides palette, content = content)
+    CompositionLocalProvider(
+        LocalEventPalette provides palette,
+        LocalCalendarCatalog provides catalog,
+        content = content,
+    )
 }

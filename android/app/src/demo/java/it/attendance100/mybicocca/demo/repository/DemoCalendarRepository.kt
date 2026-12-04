@@ -1,19 +1,24 @@
 package it.attendance100.mybicocca.demo.repository
 
 import it.attendance100.mybicocca.core.state.Loadable
+import it.attendance100.mybicocca.data.mapper.calendar.userCalendarEvents
 import it.attendance100.mybicocca.demo.DemoClock
 import it.attendance100.mybicocca.demo.DemoCourse
 import it.attendance100.mybicocca.demo.DemoCourses
 import it.attendance100.mybicocca.demo.DemoElearning
+import it.attendance100.mybicocca.demo.DemoStudent
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEventId
 import it.attendance100.mybicocca.domain.model.calendar.EventLocation
 import it.attendance100.mybicocca.domain.model.calendar.EventSource
 import it.attendance100.mybicocca.domain.model.calendar.EventStatus
+import it.attendance100.mybicocca.domain.model.calendar.isAllDay
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSelection
 import it.attendance100.mybicocca.domain.repository.CalendarRepository
+import it.attendance100.mybicocca.domain.repository.UserCalendarRepository
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import java.time.DayOfWeek
@@ -26,21 +31,23 @@ import javax.inject.Singleton
 /**
  * A weekly timetable repeated across the semester, plus a handful of one-off exams, deadlines,
  * an appointment and a library seat placed around [DemoClock.now]. The lessons are those of the
- * courses picked in "Gestisci corsi", and the lab slot follows the lab group chosen there.
+ * courses picked in "Gestisci corsi", and the lab slot follows the lab group chosen there. The
+ * demo student's own events come from [userCalendars], as on a real build.
  */
 @Singleton
 class DemoCalendarRepository @Inject constructor(
     private val courseSelection: DemoCourseSelectionRepository,
+    private val userCalendars: UserCalendarRepository,
 ) : CalendarRepository {
 
     override fun observeMonth(careerId: CareerId, yearMonth: YearMonth): Flow<Loadable<List<CalendarEvent>>> =
-        loaded { eventsBetween(careerId, yearMonth.atDay(1), yearMonth.atEndOfMonth(), it) }
+        eventsBetween(careerId, yearMonth.atDay(1), yearMonth.atEndOfMonth()).map { Loadable.Loaded(it) }
 
     override fun observeDay(careerId: CareerId, date: LocalDate): Flow<Loadable<List<CalendarEvent>>> =
-        loaded { eventsBetween(careerId, date, date, it) }
+        eventsBetween(careerId, date, date).map { Loadable.Loaded(it) }
 
     override fun observeUpcoming(careerId: CareerId, from: LocalDate, limit: Int): Flow<Loadable<List<CalendarEvent>>> =
-        loaded { eventsBetween(careerId, from, from.plusMonths(3), it).take(limit) }
+        eventsBetween(careerId, from, from.plusMonths(3)).map { Loadable.Loaded(it.take(limit)) }
 
     override fun observeMonthHydrated(careerId: CareerId, yearMonth: YearMonth): Flow<Boolean> = flowOf(true)
 
@@ -50,10 +57,16 @@ class DemoCalendarRepository @Inject constructor(
 
     override suspend fun prefetchAdjacent(careerId: CareerId, yearMonth: YearMonth) = Unit
 
-    private fun loaded(events: (CourseSelection) -> List<CalendarEvent>): Flow<Loadable<List<CalendarEvent>>> =
-        courseSelection.selection.map { Loadable.Loaded(events(it)) }
+    private fun eventsBetween(careerId: CareerId, from: LocalDate, to: LocalDate): Flow<List<CalendarEvent>> =
+        combine(
+            courseSelection.selection,
+            userCalendars.observeSeriesInRange(DemoStudent.accountId, from, to),
+        ) { selection, rows ->
+            (universityEvents(careerId, from, to, selection) + userCalendarEvents(rows, careerId, from, to))
+                .sortedWith(compareBy({ it.date }, { !it.isAllDay }, { it.start }, { it.end }))
+        }
 
-    private fun eventsBetween(
+    private fun universityEvents(
         careerId: CareerId,
         from: LocalDate,
         to: LocalDate,
@@ -70,7 +83,7 @@ class DemoCalendarRepository @Inject constructor(
             .flatMap { date -> slots.filter { it.day == date.dayOfWeek }.map { it.toEvent(careerId, date) } }
             .toList()
         val oneOffs = oneOffs(careerId).filter { !it.date.isBefore(from) && !it.date.isAfter(to) }
-        return (lessons + oneOffs).sortedWith(compareBy({ it.date }, { it.start }))
+        return lessons + oneOffs
     }
 
     private data class Slot(

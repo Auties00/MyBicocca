@@ -13,6 +13,7 @@ import it.attendance100.mybicocca.demo.repository.DemoCourseSelectionRepository
 import it.attendance100.mybicocca.demo.repository.DemoDocumentRepository
 import it.attendance100.mybicocca.demo.repository.DemoEnrollmentRepository
 import it.attendance100.mybicocca.demo.repository.DemoTaxRepository
+import it.attendance100.mybicocca.demo.repository.DemoUserCalendarRepository
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
 import it.attendance100.mybicocca.ui.navigation.route.AppRoute
 import it.attendance100.mybicocca.ui.navigation.route.Route
@@ -86,7 +87,7 @@ class ScreenshotCatalogTest {
             File("src/main/assets/buildings.json").readText(),
         ).buildings.map { it.code }.toSet()
         val calendarEvents = (
-            DemoCalendarRepository(DemoCourseSelectionRepository())
+            DemoCalendarRepository(DemoCourseSelectionRepository(), DemoUserCalendarRepository())
                 .observeMonth(DemoStudent.careerId, YearMonth.from(DemoClock.now))
                 .first() as Loadable.Loaded
             ).value.map { it.id.value }.toSet()

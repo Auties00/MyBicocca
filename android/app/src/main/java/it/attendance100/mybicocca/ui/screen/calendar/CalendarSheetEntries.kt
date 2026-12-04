@@ -1,15 +1,18 @@
 package it.attendance100.mybicocca.ui.screen.calendar
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEventId
+import it.attendance100.mybicocca.domain.model.calendar.calendarId
 import it.attendance100.mybicocca.domain.model.courseselection.CalendarCourseSpace
 import it.attendance100.mybicocca.domain.model.courseselection.CalendarCourseSpaces
 import it.attendance100.mybicocca.domain.model.elearning.course.EnrolledCourse
@@ -29,6 +32,7 @@ import it.attendance100.mybicocca.ui.screen.calendar.subscreen.manageCourses.Man
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.manageCourses.ManageCoursesViewModel
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventDetail.EventDetailPage
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventDetail.eventDetailHeader
+import it.attendance100.mybicocca.ui.screen.calendar.theme.LocalCalendarCatalog
 import java.time.LocalDate
 
 /**
@@ -52,8 +56,9 @@ fun EntryProviderScope<NavKey>.calendarSheetEntries(
         },
     ) { route ->
         val navigator = requireAppNavigator()
-        val monthEvents by calendarViewModel.events.collectAsStateWithLifecycle()
+        val monthEvents by calendarViewModel.allEvents.collectAsStateWithLifecycle()
         val courseSpaces by calendarViewModel.courseSpaces.collectAsStateWithLifecycle()
+        val catalog by calendarViewModel.catalog.collectAsStateWithLifecycle()
         val liveEvent = liveEvent(calendarViewModel, route.eventId)
         PopWhenMissing(loaded = monthEvents.valueOrNull() != null, missing = liveEvent == null, onlyAfterSeen = true)
         // Keep showing the event while it closes (or while a sheet stacked above removed it, e.g.
@@ -61,20 +66,23 @@ fun EntryProviderScope<NavKey>.calendarSheetEntries(
         val event = rememberLastNonNull(liveEvent) ?: return@entry
         LaunchedEffect(event.id) { (event as? CalendarEvent.Exam)?.let(onExamEventShown) }
         val closeEvent = rememberPopSelf()
-        EventDetailPage(
-            event = event,
-            examTotalBookings = (event as? CalendarEvent.Exam)?.let { examBookingTotals.value[it.id] },
-            elearningCourses = courseSpaces.coursesFor(event),
-            onOpenCourse = { course ->
-                closeEvent()
-                navigator.navigate(AppRoute.CourseDetail(course.value))
-            },
-            onOpenAssignment = { assignmentId, courseId ->
-                closeEvent()
-                navigator.navigate(SheetRoute.AssignmentDetail(assignmentId, courseId))
-            },
-            onOpenReservation = navigator::openReservation,
-        )
+        CompositionLocalProvider(LocalCalendarCatalog provides catalog) {
+            EventDetailPage(
+                event = event,
+                examTotalBookings = (event as? CalendarEvent.Exam)?.let { examBookingTotals.value[it.id] },
+                elearningCourses = courseSpaces.coursesFor(event),
+                onOpenCourse = { course ->
+                    closeEvent()
+                    navigator.navigate(AppRoute.CourseDetail(course.value))
+                },
+                onOpenAssignment = { assignmentId, courseId ->
+                    closeEvent()
+                    navigator.navigate(SheetRoute.AssignmentDetail(assignmentId, courseId))
+                },
+                onOpenReservation = navigator::openReservation,
+                onShowCalendar = { calendarViewModel.showCalendar(it.calendarId) },
+            )
+        }
     }
     entry<SheetRoute.CourseSpacePicker>(
         metadata = sheetHeader<SheetRoute.CourseSpacePicker> { route ->
@@ -140,11 +148,13 @@ fun AppNavigator.openReservation(event: CalendarEvent) {
     }
 }
 
-/** The event [eventId] from the month list, or from the selected day's list. */
+/**
+ * The event [eventId] from the month list, or from the selected day's list, hidden calendars
+ * included: an event found through search opens even when its calendar is hidden.
+ */
 @Composable
 private fun liveEvent(calendarViewModel: CalendarViewModel, eventId: String): CalendarEvent? {
-    val monthEvents by calendarViewModel.events.collectAsStateWithLifecycle()
-    val dayEvents by calendarViewModel.dayEvents.collectAsStateWithLifecycle()
-    return monthEvents.valueOrNull()?.firstOrNull { it.id.value == eventId }
-        ?: dayEvents.valueOrNull()?.firstOrNull { it.id.value == eventId }
+    val monthEvents by calendarViewModel.allEvents.collectAsStateWithLifecycle()
+    val dayEvents by calendarViewModel.allDayEvents.collectAsStateWithLifecycle()
+    return remember(monthEvents, dayEvents, eventId) { calendarViewModel.liveEvent(CalendarEventId(eventId)) }
 }

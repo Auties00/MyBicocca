@@ -75,8 +75,9 @@ import java.time.ZoneId
 import it.attendance100.mybicocca.ui.component.feedback.LocalAppSnackbarController
 
 /**
- * The calendar tab: the student's unified schedule — lessons, booked exams, assignment
- * deadlines, segreteria appointments and library seat reservations — switchable between
+ * The calendar tab: the student's unified schedule (lessons, booked exams, assignment
+ * deadlines, segreteria appointments, library seat reservations and their own events, in the
+ * colours they picked for each calendar and without the calendars they hid), switchable between
  * day, week and month layouts through the segmented control on top. Day and week are
  * pinch-zoomable timelines sharing one zoom level; month is a busy-tinted grid with a
  * draggable agenda sheet for the selected day. A "go to today" FAB floats whenever today
@@ -143,8 +144,9 @@ fun CalendarScreen(
     val eventsByDay by viewModel.eventsByDay.collectAsStateWithLifecycle()
     // The event sheet resolves its event from these lists: keep them subscribed while the tab is
     // shown, so a tapped event opens with its data instead of an empty first frame.
-    viewModel.events.collectAsStateWithLifecycle()
-    viewModel.dayEvents.collectAsStateWithLifecycle()
+    viewModel.allEvents.collectAsStateWithLifecycle()
+    viewModel.allDayEvents.collectAsStateWithLifecycle()
+    val catalog by viewModel.catalog.collectAsStateWithLifecycle()
     val selectedEventId by viewModel.selectedEventId.collectAsStateWithLifecycle()
     val courseSpaces by viewModel.courseSpaces.collectAsStateWithLifecycle()
 
@@ -219,7 +221,7 @@ fun CalendarScreen(
         }
     }
 
-    ProvideEventPalette {
+    ProvideEventPalette(catalog = catalog) {
         Box(
             modifier = modifier
                 .testTag(CalendarTestTags.ROOT)

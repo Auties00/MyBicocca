@@ -6,9 +6,10 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 
 /**
- * One entry of the unified university calendar. Five sources feed it, each with its own
+ * One entry of the unified calendar. Five university sources feed it, each with its own
  * subtype: EasyStaff timetable lessons, Esse3 booked exams, Moodle assignment deadlines,
- * planning-portal segreteria appointments and Affluences library seat reservations.
+ * planning-portal segreteria appointments and Affluences library seat reservations. The
+ * student's own events join them as [UserEvent], one per day they fall on.
  *
  * Consumed by the calendar tab (month/week/day views, agenda sheet and event detail) and
  * indexed by the global search.
@@ -198,4 +199,74 @@ sealed interface CalendarEvent {
         override val source: EventSource get() = EventSource.LIBRARY
         override val activityCode: String? get() = null
     }
+
+    /**
+     * One day of an occurrence of the student's own event. An occurrence over several days is
+     * one entry per day: a timed one runs to the end of its first day ([end] is
+     * [LocalTime.MAX]) and from midnight on its last, and fills the days between as all-day.
+     *
+     * @property id Unique per day: [occurrenceId] on the occurrence's first day, with the day
+     *   added on the following ones.
+     * @property calendarId The user calendar the event is in.
+     * @property seriesId The event as the student edits it: the series a changed occurrence
+     *   belongs to, else the event itself.
+     * @property rowId The stored row this entry comes from: the changed occurrence's own row, or
+     *   [seriesId].
+     * @property occurrenceId `user_<series>_<yyyymmdd>`, the same on every day of the occurrence
+     *   and when the event later gains a repeat rule or another day.
+     * @property occurrenceDate The day of the series the occurrence stands for: its start day,
+     *   or for a changed occurrence the day it replaces.
+     * @property allDay Whether this entry fills its day: all-day events, and the middle days of
+     *   a timed one spanning several.
+     * @property recurring Whether the occurrence belongs to a repeating series.
+     * @property continuesBefore Whether the occurrence started on an earlier day.
+     * @property continuesAfter Whether the occurrence goes on to a later day.
+     * @property firstDate The occurrence's first day.
+     * @property lastDate The occurrence's last day, inclusive.
+     * @property startTime The occurrence's start on [firstDate]; null when it is all-day.
+     * @property endTime The occurrence's end on [lastDate]; null when it is all-day.
+     * @property url A link the student attached; taken as written.
+     * @property courseName The linked course's name as it was when linked; null with no course.
+     */
+    data class UserEvent(
+        override val id: CalendarEventId,
+        override val careerId: CareerId,
+        override val date: LocalDate,
+        override val start: LocalTime,
+        override val end: LocalTime,
+        override val title: String,
+        override val shortLabel: String?,
+        override val location: EventLocation?,
+        override val status: EventStatus,
+        override val notes: String?,
+        override val activityCode: String?,
+        val calendarId: CalendarId,
+        val seriesId: String,
+        val rowId: String,
+        val occurrenceId: CalendarEventId,
+        val occurrenceDate: LocalDate,
+        val allDay: Boolean,
+        val recurring: Boolean,
+        val continuesBefore: Boolean,
+        val continuesAfter: Boolean,
+        val firstDate: LocalDate,
+        val lastDate: LocalDate,
+        val startTime: LocalTime?,
+        val endTime: LocalTime?,
+        val url: String?,
+        val courseName: String?,
+    ) : CalendarEvent {
+        override val source: EventSource get() = EventSource.USER
+    }
 }
+
+/**
+ * The calendar [this] event belongs to: the user calendar of a [CalendarEvent.UserEvent], else
+ * the system calendar of its source.
+ */
+val CalendarEvent.calendarId: CalendarId
+    get() = if (this is CalendarEvent.UserEvent) calendarId else CalendarId.system(source)
+
+/** Whether the event fills its day instead of taking hours on the timeline. */
+val CalendarEvent.isAllDay: Boolean
+    get() = this is CalendarEvent.UserEvent && allDay
