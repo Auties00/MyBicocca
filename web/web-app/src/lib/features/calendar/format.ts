@@ -1,5 +1,6 @@
 import { formatTime } from '#lib/format/dates.ts';
 import { addDays, monthOf, startOfWeek, toJsDate, type IsoDate } from '#lib/format/days.ts';
+import { timeToMinutes } from '#lib/features/calendars/occurrences.ts';
 import { partitionText } from '#lib/features/courseSelection/labels.ts';
 import { cached, intlLocale } from '#lib/format/locale.ts';
 import { capitalize, italianTitleCase } from '#lib/format/names.ts';
@@ -116,7 +117,7 @@ export function duration(minutes: number): string {
 export function detailTime(event: CalendarEvent): string {
 	if (event.source === 'user' && event.firstDate !== event.lastDate) {
 		const end = (date: string, time: string | null) =>
-			time === null ? shortDate(date) : `${shortDate(date)}, ${time}`;
+			time === null ? shortDate(date) : `${shortDate(date)}, ${clockTime(timeToMinutes(time))}`;
 		return `${end(event.firstDate, event.startTime)} – ${end(event.lastDate, event.endTime)}`;
 	}
 	if (isAllDay(event)) return m.calendar_all_day();

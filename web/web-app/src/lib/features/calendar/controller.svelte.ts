@@ -178,7 +178,9 @@ export class CalendarController {
 		);
 	}
 
+	/* Opening from a card, or closing, forgets the dialog: the card anchors a popover again. */
 	open = (event: CalendarEvent): void => {
+		this.#cardless = null;
 		this.modalPage = 'event';
 		this.#focusPane = this.docked;
 		void this.nav.go({ event: event.id });
@@ -186,12 +188,14 @@ export class CalendarController {
 
 	/** Opens an event from the month grid, which also selects its day. */
 	openOnDay = (event: CalendarEvent): void => {
+		this.#cardless = null;
 		this.#focusPane = this.docked;
 		void this.nav.go({ date: event.date, event: event.id });
 	};
 
 	/** Closes the open event; `refocus` returns focus to its card. */
 	close = (refocus = false): void => {
+		this.#cardless = null;
 		const id = this.nav.eventId;
 		if (refocus && id) this.#focusAfterClose = () => this.cardOf(id);
 		void this.nav.go({ event: null });

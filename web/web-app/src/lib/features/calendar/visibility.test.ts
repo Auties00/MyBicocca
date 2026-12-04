@@ -165,6 +165,13 @@ describe('eventSwatch', () => {
 		);
 		expect(eventSwatch(system('exam_1', 'exam'))).toEqual(sourceSwatches.exam);
 	});
+
+	it('keeps an untitled event spanning days one colour', () => {
+		const days = ['20261204', '20261205', '20261206'].map((day) =>
+			eventSwatch(user({ id: `user_${GYM}_${day}`, title: '' }))
+		);
+		expect(new Set(days).size).toBe(1);
+	});
 });
 
 describe('all-day events', () => {

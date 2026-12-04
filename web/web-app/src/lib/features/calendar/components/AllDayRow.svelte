@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { IsoDate } from '#lib/format/days.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import { displayTitle, kindLabel } from '../format.ts';
 	import { compactLabel, type CalendarEvent } from '../model.ts';
 	import { eventSwatch, type CalendarColors } from '../palette.ts';
@@ -12,12 +13,14 @@
 		byDay: ReadonlyMap<IsoDate, readonly CalendarEvent[]>;
 		/** The lines every page keeps, so the pages of a swipe line up. */
 		lines: number;
+		/** Placeholders where the chips go, as the cards below wait too. */
+		loading?: boolean;
 		colors?: CalendarColors;
 		selectedId: string | null;
 		onopen: (event: CalendarEvent, chip: HTMLElement) => void;
 	}
 
-	let { days, byDay, lines, colors, selectedId, onopen }: Props = $props();
+	let { days, byDay, lines, loading = false, colors, selectedId, onopen }: Props = $props();
 
 	function label(event: CalendarEvent): string {
 		const continues = event.source === 'user' ? event : null;
@@ -38,34 +41,40 @@
 <div class="row" role="group" aria-label={m.calendar_all_day_label()} style:--lines={lines}>
 	{#each days as day (day)}
 		<ul class="day">
-			{#each byDay.get(day) ?? [] as event (event.id)}
-				{@const swatch = eventSwatch(event, false, colors)}
-				{@const span = event.source === 'user' ? event : null}
-				<li>
-					<button
-						type="button"
-						class={[
-							'chip',
-							'calendar-swatch',
-							{
-								before: span?.continuesBefore,
-								after: span?.continuesAfter,
-								cancelled: event.cancelled,
-								selected: event.id === selectedId
-							}
-						]}
-						style:--sw-h={swatch.hue}
-						style:--sw-c={swatch.chroma}
-						style:anchor-name={event.id === selectedId ? '--calendar-event' : undefined}
-						data-event={event.id}
-						aria-label={label(event)}
-						onclick={(click) => onopen(event, click.currentTarget)}
-					>
-						<span class="title" lang="it" aria-hidden="true">{displayTitle(event)}</span>
-						<span class="short" aria-hidden="true">{compactLabel(event)}</span>
-					</button>
-				</li>
-			{/each}
+			{#if loading}
+				{#each byDay.get(day) ?? [] as event (event.id)}
+					<li class="placeholder"><Skeleton width="100%" height="20px" radius="6px" /></li>
+				{/each}
+			{:else}
+				{#each byDay.get(day) ?? [] as event (event.id)}
+					{@const swatch = eventSwatch(event, false, colors)}
+					{@const span = event.source === 'user' ? event : null}
+					<li>
+						<button
+							type="button"
+							class={[
+								'chip',
+								'calendar-swatch',
+								{
+									before: span?.continuesBefore,
+									after: span?.continuesAfter,
+									cancelled: event.cancelled,
+									selected: event.id === selectedId
+								}
+							]}
+							style:--sw-h={swatch.hue}
+							style:--sw-c={swatch.chroma}
+							style:anchor-name={event.id === selectedId ? '--calendar-event' : undefined}
+							data-event={event.id}
+							aria-label={label(event)}
+							onclick={(click) => onopen(event, click.currentTarget)}
+						>
+							<span class="title" lang="it" aria-hidden="true">{displayTitle(event)}</span>
+							<span class="short" aria-hidden="true">{compactLabel(event)}</span>
+						</button>
+					</li>
+				{/each}
+			{/if}
 		</ul>
 	{/each}
 </div>
@@ -94,6 +103,10 @@
 	.day li {
 		display: flex;
 		min-inline-size: 0;
+	}
+
+	.placeholder {
+		margin-inline: 2px;
 	}
 
 	.chip {

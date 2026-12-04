@@ -65,15 +65,14 @@ export function lessonDocs(lessons: readonly LessonEvent[], now: WallClock): Sea
 }
 
 /**
- * The user's own events still to come, each series once: its next occurrence, found by its
- * title, calendar, place, notes and course. Hidden calendars are searched too.
+ * The user's own events still to come or under way, each series once: its next day, found by
+ * its title, notes and course. Hidden calendars are searched too.
  */
 export function userEventDocs(events: readonly UserEvent[], now: WallClock): SearchDoc[] {
 	const upcoming = events
 		.filter(
 			(event) =>
 				!event.cancelled &&
-				!event.continuesBefore &&
 				(event.date > now.date ||
 					(event.date === now.date && (event.allDay || event.end > now.minutes)))
 		)
@@ -90,7 +89,7 @@ export function userEventDocs(events: readonly UserEvent[], now: WallClock): Sea
 				{
 					id: `event:${event.seriesId}`,
 					title: displayTitle(event) || kindLabel(event),
-					subtitle: [when, event.calendarName, locationLine(event)]
+					subtitle: [when, kindLabel(event), locationLine(event)]
 						.filter((part) => part !== '')
 						.join(' · '),
 					icon: IconCalendarBlank,

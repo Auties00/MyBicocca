@@ -504,6 +504,7 @@
 											days={page}
 											byDay={allDay}
 											lines={allDayLines}
+											{loading}
 											{colors}
 											{selectedId}
 											{onopen}

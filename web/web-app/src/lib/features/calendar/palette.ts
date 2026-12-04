@@ -86,7 +86,7 @@ export function eventSwatch(
 		case 'lesson':
 			return lessonPool[lessonSwatchIndex(event.title, event.id)];
 		case 'user':
-			return lessonPool[lessonSwatchIndex(event.courseName ?? event.title, event.id)];
+			return lessonPool[lessonSwatchIndex(event.courseName || event.title, event.seriesId)];
 		default:
 			return sourceSwatches[event.source];
 	}
