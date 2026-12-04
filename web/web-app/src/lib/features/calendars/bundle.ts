@@ -261,6 +261,34 @@ function decodeList<T>(
 	return { records, skipped };
 }
 
+/** The kinds of record a bundle lists, as the store keys them. */
+export type RecordKind = 'folder' | 'calendar' | 'settings' | 'event';
+
+export interface RecordOf {
+	folder: CalendarFolder;
+	calendar: UserCalendar;
+	settings: CalendarSettings;
+	event: UserEventSeries;
+}
+
+const decoders: { [K in RecordKind]: (record: Json) => RecordOf[K] } = {
+	folder: decodeFolder,
+	calendar: decodeCalendar,
+	settings: decodeSettings,
+	event: decodeEvent
+};
+
+/** One record read with the bundle's rules; null when it breaks one. */
+export function decodeRecord<K extends RecordKind>(kind: K, value: unknown): RecordOf[K] | null {
+	if (!isObject(value)) return null;
+	try {
+		return decoders[kind](value);
+	} catch (error) {
+		if (!(error instanceof InvalidRecord)) throw error;
+		return null;
+	}
+}
+
 const failure = (error: BundleError): DecodedBundle => ({ error, bundle: null, skipped: null });
 
 /** Reads a bundle file's text. A newer version is refused whole: its meaning may have changed. */

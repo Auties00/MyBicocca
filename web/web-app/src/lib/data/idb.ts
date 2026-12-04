@@ -29,6 +29,7 @@ interface Backend {
 }
 
 let opening: Promise<Backend> | undefined;
+let inMemory = false;
 
 function backend(): Promise<Backend> {
 	opening ??= openDatabase().then(
@@ -40,7 +41,10 @@ function backend(): Promise<Backend> {
 			};
 			return idbBackend(db);
 		},
-		() => memoryBackend()
+		() => {
+			inMemory = true;
+			return memoryBackend();
+		}
 	);
 	return opening;
 }
@@ -157,4 +161,10 @@ export async function idbDeletePrefix(store: StoreName, prefix: string): Promise
 /** The records whose key starts with `prefix`, by key. */
 export async function idbEntries<T>(store: StoreName, prefix: string): Promise<Array<[string, T]>> {
 	return (await backend()).entries<T>(store, prefix);
+}
+
+/** Whether this tab keeps the stores in memory, IndexedDB having failed to open: they end with it. */
+export async function idbVolatile(): Promise<boolean> {
+	await backend();
+	return inMemory;
 }
