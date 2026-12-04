@@ -1,6 +1,9 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component
 
 import android.os.Build
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -8,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -53,9 +57,15 @@ import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetPager
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 internal enum class CoffeecAppSetupPage { Chooser, Wireless, Manual }
+
+private const val HEIGHT_MS = 260
+private const val EXPAND_LEAD_MS = 110L
+private const val COLLAPSE_LEAD_MS = 70L
 
 /** Fixed values for the modal previews, where the real device checks are meaningless. */
 internal data class CoffeecAppSetupPreview(
@@ -81,8 +91,29 @@ internal fun CoffeecAppAdbSetupSheet(
         grantState.phase == AdbGrantPhase.PORT_FOUND ||
         grantState.phase == AdbGrantPhase.PAIRING
     var page by rememberSaveable { mutableStateOf(CoffeecAppSetupPage.Chooser) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var transitionJob by remember { mutableStateOf<Job?>(null) }
     val controller = remember { ModalSheetController() }
     val scope = rememberCoroutineScope()
+
+    fun go(target: CoffeecAppSetupPage) {
+        transitionJob?.cancel()
+        if (target == CoffeecAppSetupPage.Chooser) {
+            page = target
+            transitionJob = scope.launch {
+                delay(COLLAPSE_LEAD_MS)
+                expanded = false
+            }
+        } else {
+            // Start the height change immediately; the page follows a beat later so the sheet is
+            // visibly growing before its body changes.
+            expanded = true
+            transitionJob = scope.launch {
+                delay(EXPAND_LEAD_MS)
+                page = target
+            }
+        }
+    }
 
     fun close() {
         scope.launch {
@@ -108,11 +139,18 @@ internal fun CoffeecAppAdbSetupSheet(
         controller = controller,
         confirmDismiss = { !busy },
     ) {
-        CoffeecAppSetupPager(
-            page = page,
-            onPage = { page = it },
-            onClose = ::close,
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .animateContentSize(tween(HEIGHT_MS, easing = FastOutSlowInEasing)),
+        ) {
+            CoffeecAppSetupPager(
+                page = page,
+                onPage = ::go,
+                onClose = ::close,
+                modifier = if (expanded) Modifier.fillMaxHeight() else Modifier,
+            )
+        }
     }
 }
 
@@ -121,6 +159,7 @@ internal fun CoffeecAppSetupPager(
     page: CoffeecAppSetupPage,
     onPage: (CoffeecAppSetupPage) -> Unit,
     onClose: () -> Unit,
+    modifier: Modifier = Modifier,
     preview: CoffeecAppSetupPreview? = null,
 ) {
     val haptic = rememberHapticManager()
@@ -129,6 +168,8 @@ internal fun CoffeecAppSetupPager(
         depth = { if (it == CoffeecAppSetupPage.Chooser) 0 else 1 },
         backTo = if (page == CoffeecAppSetupPage.Chooser) null else CoffeecAppSetupPage.Chooser,
         onBack = { onPage(CoffeecAppSetupPage.Chooser) },
+        modifier = modifier,
+        morphHeight = false,
         header = { current ->
             when (current) {
                 CoffeecAppSetupPage.Chooser -> SheetHeaderSpec(
