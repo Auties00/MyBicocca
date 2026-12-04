@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import IconPlus from '~icons/ph/plus';
-	import IconStack from '~icons/ph/stack';
+	import IconSlidersHorizontal from '~icons/ph/sliders-horizontal';
 	import { monthOf } from '#lib/format/days.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -106,7 +106,7 @@
 	<!-- Beside the views, so the header keeps taking no room on phones. -->
 	<span class={['calendars', { flagged: ctl.anyHidden }]}>
 		<IconButton
-			icon={IconStack}
+			icon={IconSlidersHorizontal}
 			label={ctl.anyHidden
 				? `${m.calendars_title()} · ${m.calendars_some_hidden()}`
 				: m.calendars_title()}

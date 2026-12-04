@@ -5,7 +5,7 @@
 	import IconMagnifyingGlassMinus from '~icons/ph/magnifying-glass-minus';
 	import IconMagnifyingGlassPlus from '~icons/ph/magnifying-glass-plus';
 	import IconPlus from '~icons/ph/plus';
-	import IconStack from '~icons/ph/stack';
+	import IconSlidersHorizontal from '~icons/ph/sliders-horizontal';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
@@ -113,7 +113,12 @@
 					/>
 				</span>
 				<span class={['calendars', 'named', { flagged: hidden }]}>
-					<Button variant="ghost" icon={IconStack} onclick={oncalendars} aria-keyshortcuts="C">
+					<Button
+						variant="ghost"
+						icon={IconSlidersHorizontal}
+						onclick={oncalendars}
+						aria-keyshortcuts="C"
+					>
 						{m.calendars_title()}{#if hidden}<span class="sr-only"
 								>, {m.calendars_some_hidden()}</span
 							>{/if}
@@ -121,7 +126,7 @@
 				</span>
 				<span class={['calendars', 'icon', { flagged: hidden }]}>
 					<IconButton
-						icon={IconStack}
+						icon={IconSlidersHorizontal}
 						label={hidden
 							? `${m.calendars_title()} · ${m.calendars_some_hidden()}`
 							: m.calendars_title()}

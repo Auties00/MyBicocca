@@ -19,7 +19,7 @@ import IconPalette from '~icons/ph/palette';
 import IconTranslate from '~icons/ph/translate';
 import IconLock from '~icons/ph/lock-simple';
 import IconFolder from '~icons/ph/folder-simple';
-import IconStack from '~icons/ph/stack';
+import IconSlidersHorizontal from '~icons/ph/sliders-horizontal';
 import IconInfo from '~icons/ph/info';
 import IconShieldCheck from '~icons/ph/shield-check';
 import IconCertificate from '~icons/ph/certificate';
@@ -257,7 +257,7 @@ const subPages: readonly PageEntry[] = [
 	{
 		id: 'settings-calendars',
 		path: 'settings/calendars',
-		icon: IconStack,
+		icon: IconSlidersHorizontal,
 		label: m.calendars_title,
 		parent: m.shell_settings,
 		keywords: m.calendars_keywords
