@@ -45,8 +45,9 @@ private val StripBottomSpacing = 12.dp
  * timeline around the gesture's focal point, compensating the scroll offset so the
  * content under the fingers stays anchored.
  *
- * Settling on a new page moves the selection — today when the page is the current week,
- * its Monday otherwise — while external week changes animate the pager into place.
+ * Settling on a new page moves the selection (today when the page is the current week,
+ * its Monday otherwise), while external week changes animate the pager into place. A long press
+ * on an empty hour calls [onLongPressSlot] with the day and the half hour, to create an event there.
  *
  * The pinch handler reads zoom through a mutable ref that is rewritten on every
  * composition and synchronously during the gesture, because `pointerInput(Unit)` captures
@@ -62,6 +63,7 @@ fun WeekView(
     modifier: Modifier = Modifier,
     zoom: Float = TIMELINE_ZOOM_DEFAULT,
     onZoomChange: (Float) -> Unit = {},
+    onLongPressSlot: ((LocalDate, Int) -> Unit)? = null,
 ) {
     val anchorWeekStart = remember { weekStart }
     val pagerState = rememberPagerState(initialPage = PAGER_ANCHOR) { PAGER_COUNT }
@@ -149,6 +151,7 @@ fun WeekView(
                     onEventClick = onEventClick,
                     minuteHeight = minuteHeight,
                     window = window,
+                    onLongPressSlot = onLongPressSlot,
                 )
             }
         }

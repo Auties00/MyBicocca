@@ -104,6 +104,7 @@ import it.attendance100.mybicocca.ui.screen.calendar.CalendarViewModel
 import it.attendance100.mybicocca.ui.screen.calendar.calendarSheetEntries
 import it.attendance100.mybicocca.ui.screen.calendar.openReservation
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.CalendarsViewModel
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventEditor.EventEditorViewModel
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.manageCourses.ManageCoursesViewModel
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.teacherDetail.TeacherDetailScreen
 import it.attendance100.mybicocca.ui.screen.elearning.ElearningScreen
@@ -271,6 +272,7 @@ fun MainShell(
     val calendarViewModel: CalendarViewModel = hiltViewModel()
     val manageCoursesViewModel: ManageCoursesViewModel = hiltViewModel()
     val calendarsViewModel: CalendarsViewModel = hiltViewModel()
+    val eventEditorViewModel: EventEditorViewModel = hiltViewModel()
     val elearningViewModel: ElearningViewModel = hiltViewModel()
     val addCourseViewModel: AddCourseViewModel = hiltViewModel()
     val mapViewModel: MapViewModel = hiltViewModel()
@@ -1047,9 +1049,11 @@ fun MainShell(
                                     calendarViewModel = calendarViewModel,
                                     manageCoursesViewModel = manageCoursesViewModel,
                                     calendarsViewModel = calendarsViewModel,
+                                    eventEditorViewModel = eventEditorViewModel,
                                     examBookingTotals = examBookingTotals,
                                     onExamEventShown = onExamEventShown,
                                     onCoursesSaved = { scope.launch { snackbarController.showInfo(strCoursesSaved) } },
+                                    onMessage = { message -> scope.launch { snackbarController.showInfo(message) } },
                                 )
                                 elearningSheetEntries(
                                     elearningViewModel = elearningViewModel,

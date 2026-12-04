@@ -92,7 +92,8 @@ class ScreenshotCatalogTest {
                 .observeMonth(DemoStudent.careerId, YearMonth.from(DemoClock.now))
                 .first() as Loadable.Loaded
             ).value.map { it.id.value }.toSet()
-        val calendars = DemoUserCalendarRepository().observeCatalog(DemoStudent.accountId).first()
+        val userCalendars = DemoUserCalendarRepository()
+        val calendars = userCalendars.observeCatalog(DemoStudent.accountId).first()
         val calendarIds = calendars.calendars.map { it.id.value }.toSet()
         val ownCalendarIds = calendars.calendars.filterIsInstance<CatalogCalendar.User>().map { it.id.value }.toSet()
         val folderIds = calendars.folders.map { it.id }.toSet()
@@ -136,6 +137,8 @@ class ScreenshotCatalogTest {
                         is SheetRoute.CalendarDelete -> route.calendarId in ownCalendarIds
                         is SheetRoute.FolderEditor -> route.folderId == null || route.folderId in folderIds
                         is SheetRoute.FolderDelete -> route.folderId in folderIds
+                        is SheetRoute.EventEditor -> route.rowId == null || userCalendars.series(DemoStudent.accountId, route.rowId) != null
+                        is SheetRoute.EventScope -> route.eventId in calendarEvents
                         is SheetRoute.HypotheticalGrade, is SheetRoute.ExamsByYear -> true
                         else -> route.javaClass.declaredFields.any { it.name == "INSTANCE" }
                     }

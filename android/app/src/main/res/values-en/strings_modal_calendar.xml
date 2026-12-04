@@ -99,4 +99,70 @@
     <string name="calendars_discard_body">Changes you haven\'t saved will be lost.</string>
     <string name="calendars_discard">Don\'t save</string>
     <string name="calendars_keep_editing">Keep editing</string>
+
+    <!-- Personal event actions -->
+    <string name="calendar_new_event">New event</string>
+    <string name="event_detail_edit">Edit</string>
+    <string name="event_detail_more">More actions</string>
+    <string name="event_detail_duplicate">Duplicate</string>
+    <string name="event_detail_export">Export .ics</string>
+    <string name="event_detail_delete">Delete</string>
+    <string name="event_created">Event created</string>
+    <string name="event_updated">Event updated</string>
+    <string name="event_deleted">Event deleted</string>
+    <string name="event_delete_failed">Event not deleted. Try again.</string>
+    <string name="event_export_failed">The event could not be exported</string>
+
+    <!-- Event editor -->
+    <string name="event_editor_new">New event</string>
+    <string name="event_editor_edit">Edit event</string>
+    <string name="event_editor_duplicate">Copy of the event</string>
+    <string name="event_editor_whole_series">The whole series</string>
+    <string name="event_editor_only_on">Only %1$s</string>
+    <string name="event_editor_title">Title</string>
+    <string name="event_editor_title_required">Write a title</string>
+    <string name="event_editor_calendar">Calendar</string>
+    <string name="event_editor_personal">Personal</string>
+    <string name="event_editor_personal_new">Personal (will be created)</string>
+    <string name="event_editor_only_calendar">A single occurrence stays in the series\' calendar.</string>
+    <string name="event_editor_when">When</string>
+    <string name="event_editor_start">Starts</string>
+    <string name="event_editor_end">Ends</string>
+    <string name="event_editor_end_before_start">The end comes before the start</string>
+    <string name="event_editor_pick_time">Pick a time</string>
+    <string name="event_editor_repeat">Repeat</string>
+    <string name="event_repeat_none">Never</string>
+    <string name="event_repeat_daily">Every day</string>
+    <string name="event_repeat_weekly">Every week</string>
+    <string name="event_repeat_biweekly">Every 2 weeks</string>
+    <string name="event_repeat_monthly">Every month</string>
+    <string name="event_repeat_yearly">Every year</string>
+    <string name="event_repeat_custom">As in the imported file</string>
+    <string name="event_editor_weekdays">On</string>
+    <string name="event_editor_repeat_end">Ends</string>
+    <string name="event_repeat_end_never">Never</string>
+    <string name="event_repeat_end_until">On a date</string>
+    <string name="event_repeat_end_count">After a number of times</string>
+    <string name="event_editor_until">Last day</string>
+    <string name="event_editor_until_before_start">It comes before the start</string>
+    <string name="event_editor_count">Times</string>
+    <string name="event_editor_count_invalid">From 1 to %1$d</string>
+    <string name="event_editor_course">Course</string>
+    <string name="event_editor_no_course">No course</string>
+    <string name="event_editor_course_hint">An event linked to a course takes its colour and opens the course on e-learning.</string>
+    <string name="event_editor_location">Location</string>
+    <string name="event_editor_notes">Notes</string>
+    <string name="event_editor_create">Create event</string>
+
+    <!-- Personal event confirmations -->
+    <string name="event_scope_edit_title">Edit recurring event</string>
+    <string name="event_scope_edit_body">Change only this event or the whole series?</string>
+    <string name="event_scope_delete_title">Delete the event?</string>
+    <string name="event_scope_delete_body">The event will be deleted. This cannot be undone.</string>
+    <string name="event_scope_delete_body_recurring">It is a recurring event. This cannot be undone.</string>
+    <string name="event_scope_only">Only this one</string>
+    <string name="event_scope_all">The whole series</string>
+    <string name="event_scope_all_description">Every occurrence, past ones included</string>
+    <string name="event_scope_continue">Continue</string>
+    <string name="event_delete_confirm">Delete event</string>
 </resources>

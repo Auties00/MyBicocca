@@ -451,6 +451,27 @@ class UserCalendarRepositoryImplTest {
     }
 
     @Test
+    fun `one event exports with its changed occurrences and nothing else of its calendar`() = runTest {
+        val calendar = repository.createCalendar(A, "Studio", CalendarColorKey.BLUE)
+        val weekly = repository.upsertSeries(series(calendar.id, rrule = "FREQ=WEEKLY").copy(title = "Ripasso"))
+        val other = repository.upsertSeries(series(calendar.id).copy(id = "other", title = "Altro"))
+        val moved = repository.upsertSeries(
+            weekly.copy(startDate = LocalDate.of(2026, 12, 9), endDate = LocalDate.of(2026, 12, 9), title = "Ripasso spostato"),
+            SeriesScope.Only(LocalDate.of(2026, 12, 8)),
+        )
+
+        val file = repository.exportEvent(A, moved.id)
+
+        val text = file.bytes.toString(Charsets.UTF_8)
+        assertThat(file.fileName).isEqualTo("Ripasso.ics")
+        assertThat(text).contains("X-WR-CALNAME:Studio\r\n")
+        assertThat(text).contains("SUMMARY:Ripasso\r\n")
+        assertThat(text).contains("SUMMARY:Ripasso spostato\r\n")
+        assertThat(text).contains("RECURRENCE-ID;TZID=Europe/Rome:20261208T100000\r\n")
+        assertThat(text).doesNotContain("UID:${other.uid}")
+    }
+
+    @Test
     fun `a snapshot keeps university ids and supersedes earlier exports`() = runTest {
         val cancelled = lesson("lesson_42", "BASI DI DATI", LocalDate.of(2026, 12, 9), LocalTime.of(10, 30), LocalTime.of(12, 30))
             .copy(status = EventStatus.CANCELLED)

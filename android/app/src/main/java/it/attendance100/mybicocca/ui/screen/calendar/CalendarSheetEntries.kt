@@ -56,24 +56,43 @@ import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventDetail.Event
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventDetail.eventDetailHeader
 import it.attendance100.mybicocca.ui.screen.calendar.theme.LocalCalendarCatalog
 import it.attendance100.mybicocca.ui.screen.calendar.theme.ProvideEventPalette
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import it.attendance100.mybicocca.domain.model.calendar.CalendarCatalog
+import it.attendance100.mybicocca.domain.model.calendar.CatalogCalendar
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventDetail.UserEventActions
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventEditor.EventEditorActions
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventEditor.EventEditorPage
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventEditor.EventEditorRequest
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventEditor.EventEditorTestTags
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventEditor.EventEditorViewModel
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventEditor.EventScopePage
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventEditor.SavedEvent
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventEditor.eventEditorHeader
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventEditor.eventScopeHeader
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 /**
  * The calendar's sheets: an event's detail, the e-learning space picker it can open,
- * "Gestisci corsi", backed by [manageCoursesViewModel], and Calendari with its editors and
- * confirmations, backed by [calendarsViewModel]. The first two read the shell-scoped
- * [calendarViewModel] the tab renders from. [examBookingTotals] holds the seat
- * totals per exam event; [onExamEventShown] lazily fetches the total of an exam once its detail
- * shows. [onCoursesSaved] fires as "Gestisci corsi" closes on a save: the shell reports it, since
- * the sheet's own surface is gone by then.
+ * "Gestisci corsi", backed by [manageCoursesViewModel], Calendari with its editors and
+ * confirmations, backed by [calendarsViewModel], and the editor of a personal event with the pages
+ * that ask what an edit or a delete is for, backed by [eventEditorViewModel]. The detail and the
+ * picker read the shell-scoped [calendarViewModel] the tab renders from. [examBookingTotals] holds
+ * the seat totals per exam event; [onExamEventShown] lazily fetches the total of an exam once its
+ * detail shows. [onCoursesSaved] fires as "Gestisci corsi" closes on a save, and [onMessage] reports
+ * what happened to a personal event: the shell shows them, since the sheet's own surface is gone
+ * by then.
  */
 fun EntryProviderScope<NavKey>.calendarSheetEntries(
     calendarViewModel: CalendarViewModel,
     manageCoursesViewModel: ManageCoursesViewModel,
     calendarsViewModel: CalendarsViewModel,
+    eventEditorViewModel: EventEditorViewModel,
     examBookingTotals: State<Map<CalendarEventId, Int>>,
     onExamEventShown: (CalendarEvent.Exam) -> Unit,
     onCoursesSaved: () -> Unit,
+    onMessage: (String) -> Unit,
 ) {
     entry<SheetRoute.CalendarEvent>(
         metadata = sheetHeader<SheetRoute.CalendarEvent> { route ->
@@ -91,6 +110,9 @@ fun EntryProviderScope<NavKey>.calendarSheetEntries(
         val event = rememberLastNonNull(liveEvent) ?: return@entry
         LaunchedEffect(event.id) { (event as? CalendarEvent.Exam)?.let(onExamEventShown) }
         val closeEvent = rememberPopSelf()
+        val userActions = (event as? CalendarEvent.UserEvent)?.let { user ->
+            rememberUserEventActions(user, catalog, eventEditorViewModel, onMessage)
+        }
         CompositionLocalProvider(LocalCalendarCatalog provides catalog) {
             EventDetailPage(
                 event = event,
@@ -106,6 +128,7 @@ fun EntryProviderScope<NavKey>.calendarSheetEntries(
                 },
                 onOpenReservation = navigator::openReservation,
                 onShowCalendar = { calendarViewModel.showCalendar(it.calendarId) },
+                userActions = userActions,
             )
         }
     }
@@ -150,6 +173,228 @@ fun EntryProviderScope<NavKey>.calendarSheetEntries(
         )
     }
     calendarsSheetEntries(calendarsViewModel)
+    eventSheetEntries(calendarViewModel, eventEditorViewModel, onMessage)
+}
+
+/**
+ * The actions of [event]'s detail: edit and delete when its calendar takes them, asking first
+ * whether a repeating event changes on that day alone or as a series; duplicate; export as .ics.
+ */
+@Composable
+private fun rememberUserEventActions(
+    event: CalendarEvent.UserEvent,
+    catalog: CalendarCatalog?,
+    viewModel: EventEditorViewModel,
+    onMessage: (String) -> Unit,
+): UserEventActions {
+    val navigator = requireAppNavigator()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val exportFailed = stringResource(R.string.event_export_failed)
+    val editable = (catalog?.get(event.calendarId) as? CatalogCalendar.User)?.isEditable == true
+    return UserEventActions(
+        onEdit = if (!editable) {
+            null
+        } else {
+            {
+                navigator.navigate(
+                    if (event.recurring) {
+                        SheetRoute.EventScope(event.id.value)
+                    } else {
+                        SheetRoute.EventEditor(rowId = event.rowId, occurrenceDate = event.occurrenceDate.toString())
+                    },
+                )
+            }
+        },
+        onDuplicate = {
+            navigator.navigate(SheetRoute.EventEditor(rowId = event.rowId, occurrenceDate = event.firstDate.toString(), duplicate = true))
+        },
+        onExport = {
+            scope.launch {
+                val file = viewModel.export(event)
+                if (file == null || !shareCalendarFile(context, file)) onMessage(exportFailed)
+            }
+        },
+        onDelete = if (!editable) null else ({ navigator.navigate(SheetRoute.EventScope(event.id.value, delete = true)) }),
+    )
+}
+
+/** The event editor, the page asking what an edit or a delete is for, and the one before edits are lost. */
+private fun EntryProviderScope<NavKey>.eventSheetEntries(
+    calendarViewModel: CalendarViewModel,
+    viewModel: EventEditorViewModel,
+    onMessage: (String) -> Unit,
+) {
+    entry<SheetRoute.EventEditor>(
+        metadata = sheetHeader<SheetRoute.EventEditor> {
+            val navigator = requireAppNavigator()
+            val editor by viewModel.editor.collectAsStateWithLifecycle()
+            eventEditorHeader(
+                state = rememberLastNonNull(editor),
+                onBack = if (editor?.dirty == true) ({ navigator.navigate(SheetRoute.EventDiscard) }) else null,
+            )
+        },
+    ) { route ->
+        val navigator = requireAppNavigator()
+        val self = checkNotNull(LocalDestination.current)
+        val editor by viewModel.editor.collectAsStateWithLifecycle()
+        val missing by viewModel.missing.collectAsStateWithLifecycle()
+        val catalog by viewModel.catalog.collectAsStateWithLifecycle()
+        val courses by viewModel.courses.collectAsStateWithLifecycle()
+        LaunchedEffect(self.id) { viewModel.open(self.id, route.request(calendarViewModel.selectedDay.value)) }
+        PopWhenMissing(loaded = missing == self.id || editor?.session == self.id, missing = missing == self.id)
+        val state = editor?.takeIf { it.session == self.id }
+        LeaveGuard(
+            dirty = state?.dirty == true,
+            saving = state?.saving == true,
+            onAsk = { navigator.navigate(SheetRoute.EventDiscard) },
+        )
+        val personalName = stringResource(R.string.event_editor_personal)
+        val onSaved = rememberEventSaved(calendarViewModel, onMessage)
+        ProvideEventPalette(catalog = catalog) {
+            EventEditorPage(
+                state = state,
+                calendars = catalog?.writable.orEmpty(),
+                courses = courses,
+                actions = EventEditorActions(
+                    onTitleChange = viewModel::setTitle,
+                    onCalendarChange = viewModel::setCalendar,
+                    onAllDayChange = viewModel::setAllDay,
+                    onStartChange = viewModel::setStart,
+                    onEndChange = viewModel::setEnd,
+                    onRepeatChange = viewModel::setRepeat,
+                    onToggleWeekday = viewModel::toggleWeekday,
+                    onEndsChange = viewModel::setEnds,
+                    onUntilChange = viewModel::setUntil,
+                    onCountChange = viewModel::setCount,
+                    onCourseChange = viewModel::setCourse,
+                    onLocationChange = viewModel::setLocation,
+                    onNotesChange = viewModel::setNotes,
+                    onSave = { viewModel.save(personalName) { onSaved(self.id, it) } },
+                ),
+            )
+        }
+    }
+    entry<SheetRoute.EventScope>(
+        metadata = sheetHeader<SheetRoute.EventScope> { route ->
+            eventScopeHeader(rememberLastNonNull(liveEvent(calendarViewModel, route.eventId) as? CalendarEvent.UserEvent), route.delete)
+        },
+    ) { route ->
+        val navigator = requireAppNavigator()
+        val self = checkNotNull(LocalDestination.current)
+        val monthEvents by calendarViewModel.allEvents.collectAsStateWithLifecycle()
+        val live = liveEvent(calendarViewModel, route.eventId) as? CalendarEvent.UserEvent
+        PopWhenMissing(loaded = monthEvents.valueOrNull() != null, missing = live == null, onlyAfterSeen = true)
+        val event = rememberLastNonNull(live) ?: return@entry
+        val popSelf = rememberPopSelf()
+        val deleted = stringResource(R.string.event_deleted)
+        val deleteFailed = stringResource(R.string.event_delete_failed)
+        EventScopePage(
+            event = event,
+            delete = route.delete,
+            onChoose = { onlyThis ->
+                if (route.delete) {
+                    viewModel.delete(
+                        event = event,
+                        onlyThis = onlyThis,
+                        onDeleted = {
+                            navigator.dismissSheetOf(self.id)
+                            onMessage(deleted)
+                        },
+                        onFailed = { onMessage(deleteFailed) },
+                    )
+                } else {
+                    // The editor takes this page's place over the event.
+                    navigator.pop(self.id)
+                    navigator.navigate(
+                        SheetRoute.EventEditor(
+                            rowId = if (onlyThis) event.rowId else event.seriesId,
+                            occurrenceDate = event.occurrenceDate.toString(),
+                            only = onlyThis,
+                        ),
+                    )
+                }
+            },
+            onCancel = popSelf,
+        )
+    }
+    entry<SheetRoute.EventDiscard>(
+        metadata = sheetHeader<SheetRoute.EventDiscard> {
+            val editor by viewModel.editor.collectAsStateWithLifecycle()
+            SheetHeaderSpec(
+                title = stringResource(R.string.calendars_discard_title),
+                subtitle = editor?.initial?.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.event_editor_new),
+            )
+        },
+    ) {
+        val editor by viewModel.editor.collectAsStateWithLifecycle()
+        val canSave = editor?.canSave == true
+        val navigator = requireAppNavigator()
+        val self = checkNotNull(LocalDestination.current)
+        // The editor is found while this page shows, so a save started here still closes it.
+        val editorId = remember(navigator, self) {
+            val stack = navigator.entries
+            stack.getOrNull(stack.indexOfFirst { it.id == self.id } - 1)?.takeIf { it.route is SheetRoute.EventEditor }?.id
+        }
+        val popEditor = rememberPopEditor()
+        val popSelf = rememberPopSelf()
+        val personalName = stringResource(R.string.event_editor_personal)
+        val onSaved = rememberEventSaved(calendarViewModel, onMessage)
+        // Only the two buttons leave this page: swiping the sheet away would drop the edits unasked.
+        val control = LocalSheetDismissControl.current
+        SideEffect { control?.confirmDismiss = { false } }
+        SheetConfirmPage(
+            body = stringResource(R.string.calendars_discard_body),
+            onConfirm = popEditor,
+            onKeep = {
+                popSelf()
+                if (canSave && editorId != null) viewModel.save(personalName) { onSaved(editorId, it) }
+            },
+            confirmLabel = stringResource(R.string.calendars_discard),
+            keepLabel = stringResource(if (canSave) R.string.calendars_save else R.string.calendars_keep_editing),
+            modifier = Modifier.testTag(EventEditorTestTags.CONFIRM_DISCARD),
+        )
+    }
+}
+
+/**
+ * What follows a saved event: back to its detail when the editor was opened from it and the
+ * occurrence kept its id; otherwise the sheet closes on the day the event is now, reopening the
+ * detail of an edited one, and the shell reports the save.
+ */
+@Composable
+private fun rememberEventSaved(calendarViewModel: CalendarViewModel, onMessage: (String) -> Unit): (String, SavedEvent) -> Unit {
+    val navigator = requireAppNavigator()
+    val created = stringResource(R.string.event_created)
+    val updated = stringResource(R.string.event_updated)
+    val latestMessage by rememberUpdatedState(onMessage)
+    return remember(navigator, calendarViewModel, created, updated) {
+        { editorId, saved ->
+            val stack = navigator.entries
+            val below = stack.getOrNull(stack.indexOfFirst { it.id == editorId } - 1)
+            val detail = (below?.route as? SheetRoute.CalendarEvent)?.takeIf { it.eventId == saved.occurrenceId.value }
+            if (!saved.created && detail != null) {
+                // The detail shows the change itself.
+                navigator.pop(editorId)
+            } else {
+                navigator.dismissSheetOf(editorId)
+                calendarViewModel.selectDay(saved.date)
+                if (!saved.created) calendarViewModel.openEventDetail(saved.occurrenceId)
+                latestMessage(if (saved.created) created else updated)
+            }
+        }
+    }
+}
+
+/** What the editor route opens on; a new event goes on [selectedDay] unless the route names a day. */
+private fun SheetRoute.EventEditor.request(selectedDay: LocalDate): EventEditorRequest {
+    fun parse(text: String?) = text?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    val occurrence = parse(occurrenceDate)
+    return when {
+        rowId != null && duplicate -> EventEditorRequest.Duplicate(rowId, occurrence ?: selectedDay)
+        rowId != null -> EventEditorRequest.Edit(rowId, occurrence, only)
+        else -> EventEditorRequest.New(parse(date) ?: selectedDay, startMinute)
+    }
 }
 
 /** The e-learning courses [event] can open, best first; empty for an event with no course. */
@@ -414,7 +659,9 @@ private fun rememberPopEditor(): () -> Unit {
     val target = remember(navigator, self) {
         val stack = navigator.entries
         val parent = stack.getOrNull(stack.indexOfFirst { it.id == self.id } - 1)
-        val editor = parent?.takeIf { it.route is SheetRoute.CalendarEditor || it.route is SheetRoute.FolderEditor }
+        val editor = parent?.takeIf {
+            it.route is SheetRoute.CalendarEditor || it.route is SheetRoute.FolderEditor || it.route is SheetRoute.EventEditor
+        }
         (editor ?: self).id
     }
     return remember(navigator, target) { { navigator.pop(target) } }

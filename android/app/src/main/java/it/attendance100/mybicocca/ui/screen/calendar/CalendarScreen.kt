@@ -71,6 +71,7 @@ import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.monthAgenda.MonthAgendaSheet
 import it.attendance100.mybicocca.ui.screen.calendar.theme.ProvideEventPalette
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import it.attendance100.mybicocca.ui.component.feedback.LocalAppSnackbarController
 
@@ -81,8 +82,9 @@ import it.attendance100.mybicocca.ui.component.feedback.LocalAppSnackbarControll
  * day, week and month layouts through the segmented control on top. Day and week are
  * pinch-zoomable timelines sharing one zoom level; month is a busy-tinted grid with a
  * draggable agenda sheet for the selected day. A "go to today" FAB floats whenever today
- * is off-screen, mode changes slide the content horizontally toward the picked mode, and
- * the whole tab is pull-to-refresh. Tapping any event opens its detail sheet
+ * is off-screen, beside the "+" that opens the event editor ([SheetRoute.EventEditor]) on the
+ * selected day; a long press on an empty hour of the day or week opens it there. Mode changes
+ * slide the content horizontally toward the picked mode, and the whole tab is pull-to-refresh. Tapping any event opens its detail sheet
  * ([SheetRoute.CalendarEvent]). The tab's top bar action opens Calendari
  * ([SheetRoute.Calendars]), where the student shows, hides, colours and files their calendars and
  * reaches "Gestisci corsi"; the shell lights the action up while a calendar is hidden.
@@ -180,6 +182,14 @@ fun CalendarScreen(
     )
     LaunchedEffect(viewMode) {
         if (viewMode != CalendarViewMode.MONTH) agendaProgress.snapTo(0f)
+    }
+
+    // A long press on an empty hour opens the editor on a new event there.
+    val onCreateAt: ((LocalDate, Int) -> Unit)? = navigator?.let { nav ->
+        { day, minute ->
+            haptic.longPress()
+            nav.navigate(SheetRoute.EventEditor(date = day.toString(), startMinute = minute))
+        }
     }
 
     var monthSheetSize by remember { mutableStateOf(IntSize.Zero) }
@@ -291,6 +301,7 @@ fun CalendarScreen(
                                     modifier = Modifier.fillMaxSize(),
                                     zoom = timelineZoom,
                                     onZoomChange = { timelineZoom = it },
+                                    onLongPressSlot = onCreateAt,
                                 )
 
                                 CalendarViewMode.WEEK -> WeekView(
@@ -301,6 +312,7 @@ fun CalendarScreen(
                                     modifier = Modifier.fillMaxSize(),
                                     zoom = timelineZoom,
                                     onZoomChange = { timelineZoom = it },
+                                    onLongPressSlot = onCreateAt,
                                 )
 
                                 CalendarViewMode.MONTH -> MonthView(
@@ -359,6 +371,10 @@ fun CalendarScreen(
                         agendaProgress = agendaProgress.value,
                         bottomNavBarPadding = bottomNavBarPadding,
                         onJumpToToday = { viewModel.selectDay(java.time.LocalDate.now(AppClock.clock)) },
+                        onNewEvent = navigator?.let { nav ->
+                            { nav.navigate(SheetRoute.EventEditor(date = selectedDay.toString())) }
+                        },
+                        snackbarShowing = snackbar.hostState.currentSnackbarData != null,
                     )
                 }
             }

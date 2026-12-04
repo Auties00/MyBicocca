@@ -148,6 +148,22 @@ fun CalendarChip(entry: CatalogCalendar, modifier: Modifier = Modifier, size: Dp
     }
 }
 
+/** A small dot in [entry]'s colour, or in the course colours mixed where it has none, for chips naming a calendar. */
+@Composable
+fun CalendarDot(entry: CatalogCalendar, modifier: Modifier = Modifier, size: Dp = 18.dp) {
+    val palette = LocalEventPalette.current
+    val swatch = palette.swatchOf(entry)
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .then(
+                if (swatch != null) Modifier.background(swatch.accent)
+                else Modifier.background(palette.courseColors { it.accent }),
+            ),
+    )
+}
+
 /**
  * The colour choice of the calendar editor: the calendar's default ([defaultLabel], previewed with
  * [defaultSwatch], or with the course colours when null) above the 16 colours of the pool. Each

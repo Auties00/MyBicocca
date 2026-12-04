@@ -67,7 +67,8 @@ private val CellGapDp = 2.dp
  * whose day pages swipe through a virtually unbounded horizontal pager, the day's all-day
  * events in a strip above its hours. Dragging a day page pulls the header strip along
  * fractionally (crossing a week boundary slides the whole strip to the adjacent week), and
- * tapping a strip day jumps the pager there.
+ * tapping a strip day jumps the pager there. A long press on an empty hour calls
+ * [onLongPressSlot] with the day and the half hour, to create an event there.
  * A vertical two-finger pinch rescales the timeline around the gesture's focal point,
  * compensating the scroll offset so the content under the fingers stays anchored; [zoom]
  * is hoisted so day and week modes share one scale.
@@ -86,6 +87,7 @@ fun DayView(
     modifier: Modifier = Modifier,
     zoom: Float = TIMELINE_ZOOM_DEFAULT,
     onZoomChange: (Float) -> Unit = {},
+    onLongPressSlot: ((LocalDate, Int) -> Unit)? = null,
 ) {
     val anchorDay = remember { selectedDay }
     val anchorWeekStart = remember { weekStartFor(anchorDay) }
@@ -173,6 +175,7 @@ fun DayView(
                         onEventClick = onEventClick,
                         minuteHeight = minuteHeight,
                         window = window,
+                        onLongPressSlot = onLongPressSlot,
                     )
                 }
             }

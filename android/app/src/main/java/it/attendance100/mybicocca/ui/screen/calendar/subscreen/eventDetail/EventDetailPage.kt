@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,20 +25,29 @@ import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Chair
 import androidx.compose.material.icons.outlined.ConfirmationNumber
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EventBusy
+import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -57,6 +67,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -132,6 +143,8 @@ fun EventDetailPage(
     examTotalBookings: Int? = null,
     /** Shows the event's calendar again, when the student opened an event of a hidden one. */
     onShowCalendar: (CalendarEvent) -> Unit = {},
+    /** What the student can do with an event of their own; null leaves it read-only. */
+    userActions: UserEventActions? = null,
 ) {
     val navigator = LocalAppNavigator.current
     EventDetailContent(
@@ -144,6 +157,7 @@ fun EventDetailPage(
         onOpenAssignment = onOpenAssignment,
         onOpenReservation = onOpenReservation,
         onShowCalendar = onShowCalendar,
+        userActions = userActions,
         examTotalBookings = examTotalBookings,
         topSpacing = 4.dp,
         modifier = Modifier
@@ -168,8 +182,10 @@ fun EventDetailPage(
  * e-learning course when one matches, with the map demoted to the secondary slot. A
  * single matching e-learning space opens through [onOpenCourse]; several hand the event to
  * [onPickCourseSpace]. Locations open externally through geo: URIs. The student's own events
- * are read-only here: they add their course, calendar and notes to the rows and offer the map,
- * their link and their course, the last two of those that apply.
+ * add their course, calendar and notes to the rows and offer the map, their link and their
+ * course, the last two of those that apply. With [userActions] "Modifica" takes the primary slot
+ * and a menu beside the buttons holds the rest: the actions left without room, Duplica, Esporta
+ * .ics and Elimina.
  *
  * An event whose calendar the student hid (opened from search or a link) leads with a
  * "Calendario nascosto" card whose "Mostra" calls [onShowCalendar].
@@ -184,6 +200,7 @@ fun EventDetailContent(
     onOpenReservation: (CalendarEvent) -> Unit,
     modifier: Modifier = Modifier,
     onShowCalendar: (CalendarEvent) -> Unit = {},
+    userActions: UserEventActions? = null,
     /** Total students booked on the exam's call, joined from the live bookable list; null when unknown. */
     examTotalBookings: Int? = null,
     /** Gap above the info rows, separating them from whatever heads the body. */
@@ -302,6 +319,16 @@ fun EventDetailContent(
             }
         }
 
+        val userOffered = if (event is CalendarEvent.UserEvent) {
+            listOfNotNull(
+                openMap?.let { EventAction(Icons.Default.Navigation, stringResource(R.string.event_detail_maps), it) },
+                openLink?.let { EventAction(Icons.Outlined.Link, stringResource(R.string.event_detail_open_link), it) },
+                openCourse?.let { EventAction(Icons.Default.School, stringResource(R.string.event_detail_open_course), it) },
+            )
+        } else {
+            emptyList()
+        }
+
         val goToReservation = EventAction(
             icon = Icons.Outlined.ConfirmationNumber,
             label = stringResource(R.string.event_detail_go_to_reservation),
@@ -342,17 +369,86 @@ fun EventDetailContent(
                 if (course != null) course to map else map to null
             }
             is CalendarEvent.UserEvent -> {
-                val offered = listOfNotNull(
-                    openMap?.let { EventAction(Icons.Default.Navigation, stringResource(R.string.event_detail_maps), it) },
-                    openLink?.let { EventAction(Icons.Outlined.Link, stringResource(R.string.event_detail_open_link), it) },
-                    openCourse?.let { EventAction(Icons.Default.School, stringResource(R.string.event_detail_open_course), it) },
-                )
-                offered.lastOrNull() to offered.getOrNull(offered.size - 2)
+                val edit = userActions?.onEdit?.let { EventAction(Icons.Outlined.Edit, stringResource(R.string.event_detail_edit), it) }
+                if (edit != null) edit to userOffered.lastOrNull() else userOffered.lastOrNull() to userOffered.getOrNull(userOffered.size - 2)
             }
         }
-        if (primary != null) {
+        val more = if (event is CalendarEvent.UserEvent && userActions != null) {
+            val shown = setOfNotNull(primary, secondary)
+            buildList {
+                userOffered.filterNot { it in shown }.forEach { add(MenuAction(it.icon, it.label, it.onClick)) }
+                add(MenuAction(Icons.Outlined.ContentCopy, stringResource(R.string.event_detail_duplicate), userActions.onDuplicate))
+                add(MenuAction(Icons.Outlined.IosShare, stringResource(R.string.event_detail_export), userActions.onExport))
+                userActions.onDelete?.let { add(MenuAction(Icons.Outlined.Delete, stringResource(R.string.event_detail_delete), it, destructive = true)) }
+            }
+        } else {
+            emptyList()
+        }
+        if (primary != null || more.isNotEmpty()) {
             Spacer(Modifier.height(24.dp))
-            ActionRow(primary = primary, secondary = secondary)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (primary != null) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        ActionRow(primary = primary, secondary = secondary, balanced = more.isNotEmpty())
+                    }
+                }
+                if (more.isNotEmpty()) {
+                    if (primary != null) Spacer(Modifier.width(6.dp))
+                    MoreActions(more)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * What the student can do with one of their own events from its detail.
+ *
+ * @property onEdit Null when its calendar is read-only.
+ * @property onDelete Null when its calendar is read-only.
+ */
+class UserEventActions(
+    val onEdit: (() -> Unit)?,
+    val onDuplicate: () -> Unit,
+    val onExport: () -> Unit,
+    val onDelete: (() -> Unit)?,
+)
+
+private data class MenuAction(
+    val icon: ImageVector,
+    val label: String,
+    val onClick: () -> Unit,
+    val destructive: Boolean = false,
+)
+
+/** The menu beside the action buttons, as a tonal round button of their height. */
+@Composable
+private fun MoreActions(actions: List<MenuAction>) {
+    val haptic = rememberHapticManager()
+    val scheme = MaterialTheme.colorScheme
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        FilledTonalIconButton(
+            onClick = { haptic.tap(); expanded = true },
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = scheme.surfaceContainerHighest,
+                contentColor = scheme.onSurface,
+            ),
+            modifier = Modifier
+                .size(56.dp)
+                .testTag(CalendarTestTags.EVENT_MORE_ACTIONS),
+        ) {
+            Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.event_detail_more))
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            actions.forEach { action ->
+                val tint = if (action.destructive) scheme.error else scheme.onSurface
+                DropdownMenuItem(
+                    text = { Text(action.label, color = tint) },
+                    onClick = { haptic.tap(); expanded = false; action.onClick() },
+                    leadingIcon = { Icon(action.icon, contentDescription = null, tint = if (action.destructive) scheme.error else scheme.onSurfaceVariant) },
+                )
+            }
         }
     }
 }
@@ -480,11 +576,12 @@ private data class EventAction(
 /**
  * Bottom action area: the kind-specific primary action fills the trailing brand slot of a
  * connected button group, with the optional secondary as its tonal leading half. Alone,
- * the primary spans the row as a single filled button.
+ * the primary spans the row as a single filled button. [balanced] halves the row evenly, with
+ * tighter padding, for when a menu button sits beside it.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ActionRow(primary: EventAction, secondary: EventAction?) {
+private fun ActionRow(primary: EventAction, secondary: EventAction?, balanced: Boolean = false) {
     val haptic = rememberHapticManager()
     val scheme = MaterialTheme.colorScheme
     val dark = LocalDarkTheme.current
@@ -518,6 +615,7 @@ private fun ActionRow(primary: EventAction, secondary: EventAction?) {
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        val padding = if (balanced) PaddingValues(horizontal = 12.dp) else ButtonDefaults.ContentPadding
         FilledTonalButton(
             onClick = { haptic.tap(); secondary.onClick() },
             modifier = Modifier
@@ -529,6 +627,7 @@ private fun ActionRow(primary: EventAction, secondary: EventAction?) {
                 containerColor = scheme.surfaceContainerHighest,
                 contentColor = scheme.onSurface,
             ),
+            contentPadding = padding,
         ) {
             Icon(
                 imageVector = secondary.icon,
@@ -536,12 +635,12 @@ private fun ActionRow(primary: EventAction, secondary: EventAction?) {
                 modifier = Modifier.size(20.dp),
             )
             Spacer(Modifier.width(8.dp))
-            Text(secondary.label, fontWeight = FontWeight.SemiBold)
+            Text(secondary.label, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Button(
             onClick = { haptic.tap(); primary.onClick() },
             modifier = Modifier
-                .weight(1.4f)
+                .weight(if (balanced) 1f else 1.4f)
                 .height(56.dp)
                 .testTag(CalendarTestTags.EVENT_PRIMARY_ACTION),
             shape = ButtonGroupDefaults.connectedTrailingButtonShape,
@@ -549,6 +648,7 @@ private fun ActionRow(primary: EventAction, secondary: EventAction?) {
                 containerColor = primaryBg,
                 contentColor = primaryFg,
             ),
+            contentPadding = padding,
         ) {
             Icon(
                 imageVector = primary.icon,
@@ -556,7 +656,7 @@ private fun ActionRow(primary: EventAction, secondary: EventAction?) {
                 modifier = Modifier.size(20.dp),
             )
             Spacer(Modifier.width(8.dp))
-            Text(primary.label, fontWeight = FontWeight.SemiBold)
+            Text(primary.label, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

@@ -176,6 +176,14 @@ interface UserCalendarRepository {
     suspend fun exportIcs(accountId: AccountId, calendarIds: List<CalendarId>, name: String? = null): ExportedFile
 
     /**
+     * One iCalendar file of the event [id] in its calendar's name and colour: a series comes with
+     * its changed occurrences, a changed occurrence with its series.
+     *
+     * @throws IllegalArgumentException When there is no such event.
+     */
+    suspend fun exportEvent(accountId: AccountId, id: String): ExportedFile
+
+    /**
      * An iCalendar snapshot of university events, as they are now: they keep their ids, and every
      * later export supersedes this one in the calendar app it is imported into.
      */

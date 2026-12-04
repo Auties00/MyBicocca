@@ -1,14 +1,17 @@
 package it.attendance100.mybicocca.ui.screen.calendar.component
 
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalDensity
@@ -31,6 +34,8 @@ import java.time.LocalDate
  * adjacent days and the labels all sit on one scale. [layoutDay] receives it and only grows
  * it when this day's events spill past it — with a window pre-fitted to all loaded days they
  * never do.
+ *
+ * A long press on an empty stretch calls [onLongPressSlot] with the half hour it falls in.
  */
 @Composable
 fun DayEventsLayer(
@@ -40,7 +45,9 @@ fun DayEventsLayer(
     modifier: Modifier = Modifier,
     minuteHeight: Dp = TimelineMinuteHeightDefault,
     window: IntRange = TimelineWindowStart..TimelineWindowEnd,
+    onLongPressSlot: ((LocalDate, Int) -> Unit)? = null,
 ) {
+    val latestLongPress by rememberUpdatedState(onLongPressSlot)
     val layout = remember(events, window) { layoutDay(events, window) }
     val now by rememberCurrentTime()
     val scheme = MaterialTheme.colorScheme
@@ -57,6 +64,23 @@ fun DayEventsLayer(
         modifier = modifier
             .height(timelineHeightFor(minuteHeight, window))
             .fillMaxWidth()
+            .then(
+                if (onLongPressSlot == null) {
+                    Modifier
+                } else {
+                    Modifier.pointerInput(layout, selectedDay, pxPerMinute) {
+                        detectTapGestures(onLongPress = { at ->
+                            val minute = layout.startMinute + at.y / pxPerMinute
+                            val fraction = at.x / size.width
+                            val onCard = layout.items.any { item ->
+                                minute >= item.startMinute && minute < item.endMinute &&
+                                    fraction >= item.laneStart && fraction < item.laneStart + item.laneWidth
+                            }
+                            if (!onCard) latestLongPress?.invoke(selectedDay, slotStartMinute(at.y, layout.startMinute, pxPerMinute))
+                        })
+                    }
+                },
+            )
             .drawBehind {
                 val width = size.width
                 val firstLineMinute = ((layout.startMinute + 59) / 60) * 60

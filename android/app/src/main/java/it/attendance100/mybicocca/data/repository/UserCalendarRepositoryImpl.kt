@@ -372,6 +372,19 @@ open class UserCalendarRepositoryImpl(
         return icsFile(title, IcsWriter.write(title, colorKey, events, now()))
     }
 
+    override suspend fun exportEvent(accountId: AccountId, id: String): ExportedFile {
+        val row = requireNotNull(storage.event(accountId, id)?.takeIf { it.deletedAt == null }) { "No event $id" }
+        val master = row.seriesId?.let { storage.event(accountId, it) }?.takeIf { it.deletedAt == null } ?: row
+        val events = (listOf(master) + storage.overridesOf(accountId, master.id))
+            .filter { it.deletedAt == null }
+            .distinctBy { it.id }
+            .sortedWith(EXPORT_ORDER)
+        val calendar = storage.calendar(accountId, master.calendarId)
+        val colorKey = storage.settings(accountId).firstOrNull { it.calendarId == master.calendarId }?.colorKey
+        val name = calendar?.name ?: DEFAULT_EXPORT_NAME
+        return icsFile(master.title.ifBlank { name }, IcsWriter.write(name, colorKey, events, now()))
+    }
+
     override suspend fun exportSnapshot(name: String, colorKey: CalendarColorKey?, events: List<CalendarEvent>): ExportedFile {
         val now = now()
         val sequence = IcsWriter.snapshotSequence(now)

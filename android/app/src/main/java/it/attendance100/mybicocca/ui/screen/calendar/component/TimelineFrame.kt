@@ -58,6 +58,18 @@ internal fun timelineHeightFor(
     window: IntRange = TimelineWindowStart..TimelineWindowEnd,
 ): Dp = ((window.last - window.first) * minuteHeight.value).dp
 
+/** Minutes a long press on an empty stretch of the timeline snaps to, down to the slot it falls in. */
+internal const val TIMELINE_SLOT_MINUTES = 30
+
+/**
+ * The start of the half hour a long press at [y] falls in, on a timeline drawn from
+ * [windowStartMinute] at [pxPerMinute]; the last slot of the day at most.
+ */
+internal fun slotStartMinute(y: Float, windowStartMinute: Int, pxPerMinute: Float): Int {
+    val minute = windowStartMinute + (y / pxPerMinute).toInt()
+    return (minute / TIMELINE_SLOT_MINUTES * TIMELINE_SLOT_MINUTES).coerceIn(0, 24 * 60 - TIMELINE_SLOT_MINUTES)
+}
+
 /**
  * Detects a vertical two-finger pinch and calls [onZoom] with the new zoom level,
  * the viewport-relative focal Y coordinate, and the per-frame scale factor.

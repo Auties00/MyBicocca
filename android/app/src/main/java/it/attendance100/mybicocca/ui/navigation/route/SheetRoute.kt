@@ -174,6 +174,36 @@ sealed interface SheetRoute : Route {
     @Serializable
     data class CalendarsDiscard(val folder: Boolean = false) : InSheetPage
 
+    /**
+     * The editor of a personal event: a page inside the event's sheet when opened from it, its own
+     * sheet from the calendar's "+" or a long press on an empty hour.
+     *
+     * With no [rowId] it creates an event on [date] (the selected day when null), from [startMinute]
+     * when an hour was picked. Otherwise it edits the stored row [rowId], opened from its occurrence
+     * on [occurrenceDate] (an ISO date), only that occurrence with [only]; with [duplicate] it
+     * creates a copy of that occurrence instead.
+     */
+    @Serializable
+    data class EventEditor(
+        val rowId: String? = null,
+        val occurrenceDate: String? = null,
+        val only: Boolean = false,
+        val duplicate: Boolean = false,
+        val date: String? = null,
+        val startMinute: Int? = null,
+    ) : InSheetPage
+
+    /**
+     * Over a personal event's detail: asks whether an edit, or with [delete] a deletion, is for that
+     * occurrence or the whole series, or confirms deleting an event that does not repeat.
+     */
+    @Serializable
+    data class EventScope(val eventId: String, val delete: Boolean = false) : InSheetPage
+
+    /** Asks before the edits of the event editor are lost. */
+    @Serializable
+    data object EventDiscard : InSheetPage
+
     /** Account switcher (avatar in the top bar): accounts list plus the add-account sign-in. */
     @Serializable
     data object AccountSwitcher : SheetRoute
