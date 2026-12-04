@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -57,6 +58,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.adb.AdbGrantState
 import it.attendance100.mybicocca.core.os.rememberHapticManager
+import it.attendance100.mybicocca.ui.component.modal.LocalSheetPageMaxHeight
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -111,15 +113,19 @@ internal fun CoffeecAppManualSetupContent(
                 .navigationBarsPadding(),
         )
     } else {
+        val pageHeight = LocalSheetPageMaxHeight.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight()
+                .then(
+                    if (pageHeight != null) Modifier.requiredHeight(pageHeight)
+                    else Modifier.fillMaxHeight(),
+                )
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
+        ) {
                 Text(
                     text = stringResource(R.string.coffeecapp_setup_manual_intro),
                     style = MaterialTheme.typography.bodyMedium,

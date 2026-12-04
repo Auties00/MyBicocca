@@ -11,6 +11,10 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +30,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -86,6 +91,7 @@ import it.attendance100.mybicocca.core.adb.AdbGrantPhase
 import it.attendance100.mybicocca.core.adb.AdbGrantState
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.data.notification.NotificationPermissions
+import it.attendance100.mybicocca.ui.component.modal.LocalSheetPageMaxHeight
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppTestTags
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -129,10 +135,10 @@ internal fun CoffeecAppWirelessSetupContent(
     var manualError by remember { mutableStateOf(false) }
     var pendingStart by remember { mutableStateOf(false) }
     val isPreview = previewDevelopmentEnabled != null ||
-        previewNotificationsGranted != null ||
-        previewWirelessEnabled != null ||
-        previewGranted != null ||
-        previewPhase != null
+            previewNotificationsGranted != null ||
+            previewWirelessEnabled != null ||
+            previewGranted != null ||
+            previewPhase != null
 
     fun refreshDeviceState() {
         if (!isPreview) {
@@ -148,8 +154,8 @@ internal fun CoffeecAppWirelessSetupContent(
         ActivityResultContracts.RequestPermission(),
     ) { allowed ->
         notificationsGranted = allowed &&
-            notificationPermissions.hasPostPermission() &&
-            notificationPermissions.areNotificationsEnabled()
+                notificationPermissions.hasPostPermission() &&
+                notificationPermissions.areNotificationsEnabled()
         if (pendingStart) {
             pendingStart = false
             AdbGrantController.start(context)
@@ -214,15 +220,24 @@ internal fun CoffeecAppWirelessSetupContent(
                 .navigationBarsPadding(),
         )
     } else {
+        val pageHeight = LocalSheetPageMaxHeight.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .then(
+                    if (pageHeight != null) Modifier.requiredHeight(pageHeight)
+                    else Modifier.fillMaxHeight(),
+                )
+                .navigationBarsPadding(),
         ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 Text(
                     text = stringResource(R.string.coffeecapp_setup_wizard_intro),
                     style = MaterialTheme.typography.bodyMedium,
@@ -237,8 +252,13 @@ internal fun CoffeecAppWirelessSetupContent(
                     Row(
                         modifier = Modifier.padding(14.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Outlined.Shield, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Icon(
+                            Icons.Outlined.Shield,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
                         Text(
                             text = stringResource(R.string.coffeecapp_setup_warning),
                             style = MaterialTheme.typography.bodySmall,
@@ -262,7 +282,9 @@ internal fun CoffeecAppWirelessSetupContent(
                     Button(
                         onClick = {
                             haptic.tap()
-                            if (developmentEnabled) openDeveloperOptions(context) else openAboutPhone(context)
+                            if (developmentEnabled) openDeveloperOptions(context) else openAboutPhone(
+                                context
+                            )
                         },
                         shapes = ButtonDefaults.shapes(),
                         modifier = Modifier
@@ -291,8 +313,9 @@ internal fun CoffeecAppWirelessSetupContent(
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     if (!notificationsGranted) {
-                        val showAllowButton = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                            (!notificationPermissions.hasPostPermission() || previewNotificationsGranted == false)
+                        val showAllowButton =
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    (!notificationPermissions.hasPostPermission() || previewNotificationsGranted == false)
                         if (showAllowButton) {
                             Button(
                                 onClick = {
@@ -339,7 +362,11 @@ internal fun CoffeecAppWirelessSetupContent(
                         Text(stringResource(R.string.coffeecapp_setup_open_dev))
                     }
                     TextButton(onClick = { openWirelessSetupGuide(context) }) {
-                        Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(
+                            Icons.AutoMirrored.Outlined.OpenInNew,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
                         Text(
                             text = stringResource(R.string.coffeecapp_setup_guide),
                             modifier = Modifier.padding(start = 6.dp),
@@ -372,14 +399,16 @@ internal fun CoffeecAppWirelessSetupContent(
                         },
                     )
                 }
-
-                Text(
-                    text = stringResource(R.string.coffeecapp_setup_nfc_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                )
             }
+
+            Text(
+                text = stringResource(R.string.coffeecapp_setup_nfc_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+            )
         }
+    }
 
     if (showManualCode) {
         PairingCodeDialog(
@@ -422,8 +451,15 @@ private fun PairingStepBody(
             contentColor = scheme.onErrorContainer,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Outlined.Notifications, contentDescription = null, modifier = Modifier.size(18.dp))
+            Row(
+                modifier = Modifier.padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    Icons.Outlined.Notifications,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
                 Text(
                     text = stringResource(R.string.coffeecapp_setup_notifications_needed_hint),
                     style = MaterialTheme.typography.bodySmall,
@@ -445,7 +481,10 @@ private fun PairingStepBody(
         }
 
         AdbGrantPhase.SEARCHING, AdbGrantPhase.PORT_FOUND -> {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                 Text(
                     text = if (phase == AdbGrantPhase.SEARCHING) {
@@ -468,7 +507,10 @@ private fun PairingStepBody(
         }
 
         AdbGrantPhase.PAIRING -> {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                 Text(
                     text = stringResource(R.string.coffeecapp_setup_pairing_active),
@@ -488,7 +530,11 @@ private fun PairingStepBody(
                     modifier = Modifier.padding(14.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Icon(Icons.Outlined.ErrorOutline, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Icon(
+                        Icons.Outlined.ErrorOutline,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
                     Text(
                         text = message.ifBlank { stringResource(R.string.coffeecapp_setup_failed) },
                         style = MaterialTheme.typography.bodySmall,
@@ -547,6 +593,7 @@ private fun SetupStepCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
+
     Surface(
         shape = RoundedCornerShape(28.dp),
         color = if (completed) scheme.surfaceContainerLow else scheme.surfaceContainerHigh,
@@ -568,7 +615,11 @@ private fun SetupStepCard(
                 ) {
                     Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
                         if (completed) {
-                            Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(
+                                Icons.Outlined.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
                         } else {
                             Text(
                                 text = number.toString(),
@@ -584,7 +635,11 @@ private fun SetupStepCard(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
-                    if (completed) {
+                    AnimatedVisibility(
+                        visible = completed,
+                        enter = fadeIn() + slideInVertically(),
+                        exit = fadeOut() + slideOutVertically(),
+                    ) {
                         Text(
                             text = summary,
                             style = MaterialTheme.typography.bodySmall,
@@ -646,7 +701,9 @@ private fun BuildNumberHint() {
                     Icons.Outlined.Build,
                     contentDescription = null,
                     tint = scheme.primary,
-                    modifier = Modifier.padding(9.dp).size(20.dp),
+                    modifier = Modifier
+                        .padding(9.dp)
+                        .size(20.dp),
                 )
             }
             Text(
@@ -708,7 +765,11 @@ internal fun CoffeecAppSetupSuccessBody(
                 },
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.CheckCircle, contentDescription = null, modifier = Modifier.size(60.dp))
+                Icon(
+                    Icons.Outlined.CheckCircle,
+                    contentDescription = null,
+                    modifier = Modifier.size(60.dp)
+                )
             }
         }
         Spacer(Modifier.height(26.dp))
@@ -785,7 +846,7 @@ private fun PairingCodeDialog(
     )
 }
 
-@Preview(name = "Coffee cApp wireless setup", widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 1_500)
+@Preview(name = "Coffee cApp wireless setup", widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 770)
 @Composable
 private fun CoffeecAppWirelessSetupPreview() {
     CoffeecAppPreviewHost {
@@ -800,7 +861,11 @@ private fun CoffeecAppWirelessSetupPreview() {
     }
 }
 
-@Preview(name = "Coffee cApp wireless setup, pairing", widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 1_500)
+@Preview(
+    name = "Coffee cApp wireless setup, pairing",
+    widthDp = COFFEECAPP_PREVIEW_WIDTH,
+    heightDp = 1105
+)
 @Composable
 private fun CoffeecAppWirelessSetupPairingPreview() {
     CoffeecAppPreviewHost {
@@ -816,7 +881,11 @@ private fun CoffeecAppWirelessSetupPairingPreview() {
     }
 }
 
-@Preview(name = "Coffee cApp wireless setup, ready", widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 780)
+@Preview(
+    name = "Coffee cApp wireless setup, ready",
+    widthDp = COFFEECAPP_PREVIEW_WIDTH,
+    heightDp = 780
+)
 @Composable
 private fun CoffeecAppWirelessSetupReadyPreview() {
     CoffeecAppPreviewHost {

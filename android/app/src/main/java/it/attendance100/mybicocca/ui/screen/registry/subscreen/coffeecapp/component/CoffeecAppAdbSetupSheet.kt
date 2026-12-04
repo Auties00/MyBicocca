@@ -53,17 +53,9 @@ import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetPager
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 internal enum class CoffeecAppSetupPage { Chooser, Wireless, Manual }
-
-/** Let the tapped card's own press morph play before the sheet starts growing. */
-private const val OPEN_DELAY_MS = 100L
-
-/** How long the sheet grows before its body starts to swap, so the expansion reads first. */
-private const val GROW_LEAD_MS = 90
 
 /** Fixed values for the modal previews, where the real device checks are meaningless. */
 internal data class CoffeecAppSetupPreview(
@@ -89,23 +81,8 @@ internal fun CoffeecAppAdbSetupSheet(
         grantState.phase == AdbGrantPhase.PORT_FOUND ||
         grantState.phase == AdbGrantPhase.PAIRING
     var page by rememberSaveable { mutableStateOf(CoffeecAppSetupPage.Chooser) }
-    var forwardJob by remember { mutableStateOf<Job?>(null) }
     val controller = remember { ModalSheetController() }
     val scope = rememberCoroutineScope()
-
-    fun go(target: CoffeecAppSetupPage) {
-        forwardJob?.cancel()
-        if (page == CoffeecAppSetupPage.Chooser && target != CoffeecAppSetupPage.Chooser) {
-            // Let the card settle, then let SheetPager grow the sheet before swapping the body.
-            forwardJob = scope.launch {
-                delay(OPEN_DELAY_MS)
-                page = target
-            }
-        } else {
-            // Back collapses while the body returns; moving between the two flows changes no height.
-            page = target
-        }
-    }
 
     fun close() {
         scope.launch {
@@ -133,7 +110,7 @@ internal fun CoffeecAppAdbSetupSheet(
     ) {
         CoffeecAppSetupPager(
             page = page,
-            onPage = ::go,
+            onPage = { page = it },
             onClose = ::close,
         )
     }
@@ -152,7 +129,6 @@ internal fun CoffeecAppSetupPager(
         depth = { if (it == CoffeecAppSetupPage.Chooser) 0 else 1 },
         backTo = if (page == CoffeecAppSetupPage.Chooser) null else CoffeecAppSetupPage.Chooser,
         onBack = { onPage(CoffeecAppSetupPage.Chooser) },
-        growLeadMillis = GROW_LEAD_MS,
         header = { current ->
             when (current) {
                 CoffeecAppSetupPage.Chooser -> SheetHeaderSpec(
