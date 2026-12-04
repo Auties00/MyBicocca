@@ -9,11 +9,14 @@ import it.attendance100.mybicocca.core.text.ContextStringResolver
 import it.attendance100.mybicocca.core.text.StringResolver
 import it.attendance100.mybicocca.core.time.StalePolicy
 import it.attendance100.mybicocca.data.local.elearning.sync.ElearningSyncScope
+import it.attendance100.mybicocca.data.observability.RelayTelemetryTransport
+import it.attendance100.mybicocca.data.observability.TelemetryTransport
 import javax.inject.Singleton
 
 /**
  * Provides cross-cutting configuration singletons: the [StringResolver] used by domain components
- * to resolve localized strings without depending on Android [android.content.Context], and the
+ * to resolve localized strings without depending on Android [android.content.Context], the
+ * [TelemetryTransport] that posts usage data to the relay, and the
  * cache staleness policy, with per-scope TTLs tuned to how quickly each e-learning source goes
  * stale (quiz attempts in the sub-minute range, badges hourly, course content around ten minutes).
  */
@@ -24,6 +27,10 @@ abstract class CoreModule {
     @Binds
     @Singleton
     abstract fun bindStringResolver(impl: ContextStringResolver): StringResolver
+
+    @Binds
+    @Singleton
+    abstract fun bindTelemetryTransport(impl: RelayTelemetryTransport): TelemetryTransport
 
     companion object {
         @Provides

@@ -1,5 +1,8 @@
 package it.attendance100.mybicocca.data.repository
 
+import it.attendance100.mybicocca.core.observability.Journey
+import it.attendance100.mybicocca.core.observability.Outcome
+import it.attendance100.mybicocca.core.observability.Telemetry
 import it.attendance100.mybicocca.data.remote.compass.signup.CompassActivationReply
 import it.attendance100.mybicocca.data.remote.compass.signup.CompassEmailCheck
 import it.attendance100.mybicocca.data.remote.compass.signup.CompassSignUpClient
@@ -36,20 +39,31 @@ class MensaSignUpRepositoryImpl @Inject constructor() : MensaSignUpRepository {
         }
     }
 
+    /**
+     * Timed as the canteen sign-up journey: the form is the step that can fail, while the
+     * activation code arrives by mail at the user's pace. A refusal (a field Compass rejected)
+     * is a rejected outcome, not an error.
+     */
     override suspend fun submit(input: MensaSignUpInput): MensaSignUpResult = call {
-        val reply = requireClient().submit(
-            CompassSignUpInput(
-                firstName = input.firstName.trim(),
-                lastName = input.lastName.trim(),
-                email = input.email.trim(),
-                password = input.password,
-                passwordConfirm = input.passwordConfirm,
-                captcha = input.captcha.trim(),
-            ),
-        )
-        when (reply) {
-            is CompassSignUpReply.NeedsActivation -> MensaSignUpResult.NeedsCode(reply.email.ifBlank { input.email.trim() })
-            is CompassSignUpReply.Refused -> MensaSignUpResult.Refused(reply.reasons)
+        val span = Telemetry.start(Journey.MENSA_SIGNUP)
+        try {
+            val reply = requireClient().submit(
+                CompassSignUpInput(
+                    firstName = input.firstName.trim(),
+                    lastName = input.lastName.trim(),
+                    email = input.email.trim(),
+                    password = input.password,
+                    passwordConfirm = input.passwordConfirm,
+                    captcha = input.captcha.trim(),
+                ),
+            )
+            when (reply) {
+                is CompassSignUpReply.NeedsActivation -> MensaSignUpResult.NeedsCode(reply.email.ifBlank { input.email.trim() })
+                is CompassSignUpReply.Refused -> MensaSignUpResult.Refused(reply.reasons)
+            }.also { span.stop(if (it is MensaSignUpResult.Refused) Outcome.REJECTED else Outcome.OK) }
+        } catch (cause: Throwable) {
+            span.fail(cause)
+            throw cause
         }
     }
 

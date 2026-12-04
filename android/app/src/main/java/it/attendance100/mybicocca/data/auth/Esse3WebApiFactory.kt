@@ -4,6 +4,7 @@ import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.cookies.HttpCookies
 import io.ktor.client.plugins.cookies.addCookie
 import io.ktor.http.Cookie
+import it.attendance100.mybicocca.core.observability.Service
 import it.attendance100.mybicocca.data.observability.HttpMetrics
 import it.attendance100.mybicocca.data.remote.esse3.api.Esse3Api
 import javax.inject.Inject
@@ -28,7 +29,7 @@ class Esse3WebApiFactory @Inject constructor() {
             socketTimeoutMillis = TIMEOUT_MS
             requestTimeoutMillis = TIMEOUT_MS
         }
-        install(HttpMetrics)
+        install(HttpMetrics) { service = Service.ESSE3_WEB }
     }
 
     private companion object {

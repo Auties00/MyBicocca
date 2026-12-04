@@ -2,6 +2,7 @@
 	import { untrack } from 'svelte';
 	import IconArrowsClockwise from '~icons/ph/arrows-clockwise';
 	import { m } from '#lib/paraglide/messages.js';
+	import { telemetry } from '#lib/telemetry/index.ts';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Checkbox from '#lib/ui/Checkbox.svelte';
@@ -177,6 +178,7 @@
 		}
 		busy = true;
 		errors = [];
+		const timing = telemetry.start('mensa_signup');
 		try {
 			const reply = await sessionHelper.submit({
 				firstName,
@@ -186,6 +188,7 @@
 				passwordConfirm,
 				captcha
 			});
+			timing.stop(reply.kind === 'needs_activation' ? 'ok' : 'rejected');
 			if (reply.kind === 'needs_activation') {
 				activationEmail = reply.email || email.trim();
 				step = 'code';
@@ -195,6 +198,8 @@
 				await refreshCaptcha();
 			}
 		} catch (err) {
+			if (err instanceof CompassSignUpUnavailableError) timing.stop('unavailable');
+			else timing.fail(err);
 			if (err instanceof CompassSignUpUnavailableError) {
 				step = 'unavailable';
 			} else {

@@ -48,16 +48,38 @@ export interface QueryPersistence {
 	remove(prefix: string): Promise<void>;
 }
 
+/** Where data handed to a query came from. */
+export type QuerySource = 'memory' | 'cache' | 'network';
+
+/** A query getting its data, or failing to, as {@link QueryCacheOptions.onSettle} hears it. */
+export interface QuerySettle {
+	/** Memory (already loaded when a page asked), the persisted cache, or a load. */
+	source: QuerySource;
+	/** How long it took: 0 from memory, the storage read, or the load from its start. */
+	ms: number;
+	/** The load's failure; undefined when data arrived. */
+	error: DataError | undefined;
+	/** Whether a page was watching the query then, rather than a prefetch alone. */
+	observed: boolean;
+}
+
 export interface QueryCacheOptions {
 	toError: (error: unknown) => DataError;
 	persistence?: QueryPersistence;
 	now?: () => number;
+	/**
+	 * Hears each query settle, for telemetry: persisted data adopted, a load ending either way, and
+	 * a page observing data already in memory. It must not throw; nothing waits for it.
+	 */
+	onSettle?(key: QueryKey, settle: QuerySettle): void;
 }
 
 type Listener = (snapshot: QuerySnapshot<unknown>) => void;
 
 interface Entry {
 	readonly key: string;
+	/** The key as given, for {@link QueryCacheOptions.onSettle}. */
+	readonly parts: QueryKey;
 	data: unknown;
 	error: DataError | undefined;
 	updatedAt: number | undefined;
@@ -122,6 +144,7 @@ export class QueryCache {
 		const callback = listener as Listener;
 		entry.listeners.add(callback);
 		callback(snapshot(entry));
+		if (entry.data !== undefined) this.#settled(entry, 'memory', 0, undefined);
 		void this.#revalidate(entry);
 		return () => entry.listeners.delete(callback);
 	}
@@ -162,7 +185,7 @@ export class QueryCache {
 	/** Replaces `key`'s data, as an optimistic update does; the next load overwrites it. */
 	set<T>(key: QueryKey, update: (current: T | undefined) => T): void {
 		const path = keyString(key);
-		const entry = this.#entries.get(path) ?? this.#create(path, { staleMs: 0 });
+		const entry = this.#entries.get(path) ?? this.#create(key, { staleMs: 0 });
 		entry.data = update(entry.data as T | undefined);
 		entry.updatedAt = this.#now();
 		entry.error = undefined;
@@ -181,7 +204,7 @@ export class QueryCache {
 			this.#entries.delete(entry.key);
 			if (entry.listeners.size === 0) continue;
 			// Whoever still watches sees the data go, and nothing reloads it for a removed account.
-			const replacement = this.#create(entry.key, entry.policy);
+			const replacement = this.#create(entry.parts, entry.policy);
 			for (const listener of entry.listeners) replacement.listeners.add(listener);
 			this.#emit(replacement);
 		}
@@ -210,16 +233,16 @@ export class QueryCache {
 	}
 
 	#use(key: QueryKey, load: () => Promise<unknown>, policy: QueryPolicy): Entry {
-		const path = keyString(key);
-		const entry = this.#entries.get(path) ?? this.#create(path, policy);
+		const entry = this.#entries.get(keyString(key)) ?? this.#create(key, policy);
 		entry.load = load;
 		entry.policy = policy;
 		return entry;
 	}
 
-	#create(key: string, policy: QueryPolicy): Entry {
+	#create(parts: QueryKey, policy: QueryPolicy): Entry {
 		const entry: Entry = {
-			key,
+			key: keyString(parts),
+			parts,
 			data: undefined,
 			error: undefined,
 			updatedAt: undefined,
@@ -231,7 +254,7 @@ export class QueryCache {
 			policy,
 			listeners: new Set()
 		};
-		this.#entries.set(key, entry);
+		this.#entries.set(entry.key, entry);
 		return entry;
 	}
 
@@ -248,6 +271,7 @@ export class QueryCache {
 		const persistence = this.#options.persistence;
 		if (persistence === undefined || entry.policy.persist !== true) return Promise.resolve();
 		if (entry.hydration !== undefined) return entry.hydration;
+		const started = this.#now();
 		const read = Promise.resolve()
 			.then(() => persistence.read(entry.key, entry.policy.encrypt === true))
 			.then((record) => {
@@ -259,6 +283,7 @@ export class QueryCache {
 				entry.updatedAt = record.updatedAt;
 				if (this.#invalidatedSince(entry.key, record.updatedAt)) entry.invalidated = true;
 				this.#emit(entry);
+				this.#settled(entry, 'cache', this.#now() - started, undefined);
 			})
 			.catch(ignore);
 		entry.hydration = new Promise<void>((resolve) => {
@@ -277,6 +302,7 @@ export class QueryCache {
 		if (load === undefined) return Promise.resolve(entry.data);
 		const version = entry.version;
 		const current = () => this.#entries.get(entry.key) === entry;
+		const started = this.#now();
 		entry.fetching = (async () => {
 			try {
 				const data = await load();
@@ -295,6 +321,7 @@ export class QueryCache {
 				entry.fetching = undefined;
 				if (current()) {
 					this.#emit(entry);
+					this.#settled(entry, 'network', this.#now() - started, entry.error);
 					// An invalidation arrived while loading: what was loaded may predate it.
 					if (entry.version !== version && entry.listeners.size > 0)
 						this.#load(entry).catch(ignore);
@@ -335,6 +362,22 @@ export class QueryCache {
 				entry.policy.encrypt === true
 			)
 			.catch(ignore);
+	}
+
+	/** Tells {@link QueryCacheOptions.onSettle}, which may never break the cache. */
+	#settled(entry: Entry, source: QuerySource, ms: number, error: DataError | undefined): void {
+		const onSettle = this.#options.onSettle;
+		if (onSettle === undefined) return;
+		try {
+			onSettle(entry.parts, {
+				source,
+				ms: Math.max(0, ms),
+				error,
+				observed: entry.listeners.size > 0
+			});
+		} catch {
+			// Telemetry never fails a query.
+		}
 	}
 
 	#emit(entry: Entry): void {

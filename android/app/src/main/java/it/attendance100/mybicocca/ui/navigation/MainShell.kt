@@ -65,6 +65,7 @@ import coil.request.ImageRequest
 import coil.size.Size
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.notification.NotificationRoute
+import it.attendance100.mybicocca.core.observability.Telemetry
 import it.attendance100.mybicocca.domain.model.map.BuildingCode
 import it.attendance100.mybicocca.domain.model.update.AppRelease
 import it.attendance100.mybicocca.domain.model.update.UpdateModalKind
@@ -87,6 +88,8 @@ import it.attendance100.mybicocca.ui.navigation.route.AppTitle
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.navigation.route.ShellTab
 import it.attendance100.mybicocca.ui.navigation.route.isSubPage
+import it.attendance100.mybicocca.ui.navigation.route.screenName
+import it.attendance100.mybicocca.ui.navigation.route.tabScreenName
 import it.attendance100.mybicocca.ui.navigation.scene.LocalModalEntries
 import it.attendance100.mybicocca.ui.navigation.scene.ModalSceneStrategy
 import it.attendance100.mybicocca.ui.navigation.transitions.LocalAnimatedContentScope
@@ -638,6 +641,19 @@ fun MainShell(
 
     LaunchedEffect(navigator) {
         snapshotFlow { navigator.entries.map { it.route } }.collect { ShellCommands.stack = it }
+    }
+
+    // Screen views: the page or sheet on top, or the visible tab while nothing is pushed over it.
+    // Only fixed names leave the app ([screenName]), never a route's arguments.
+    LaunchedEffect(navigator, pagerState) {
+        snapshotFlow {
+            val route = navigator.top.route
+            if (route == AppRoute.TabRoot) {
+                tabScreenName(ShellTab.entries[pagerState.settledPage])
+            } else {
+                route.screenName
+            }
+        }.distinctUntilChanged().collect { Telemetry.screen(it) }
     }
 
     LaunchedEffect(navigator, pagerState, scope, mapViewModel) {

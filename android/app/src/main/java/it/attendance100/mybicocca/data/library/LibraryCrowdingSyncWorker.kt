@@ -6,6 +6,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import it.attendance100.mybicocca.core.observability.breadcrumb
 import it.attendance100.mybicocca.domain.usecase.library.CollectLibraryCrowdingUseCase
 import it.attendance100.mybicocca.domain.usecase.library.LibraryCrowdingCollectionOutcome
 
@@ -25,5 +26,5 @@ class LibraryCrowdingSyncWorker @AssistedInject constructor(
         LibraryCrowdingCollectionOutcome.Continue,
         LibraryCrowdingCollectionOutcome.Completed -> Result.success()
         LibraryCrowdingCollectionOutcome.Retry -> Result.retry()
-    }
+    }.breadcrumb("library_crowding")
 }

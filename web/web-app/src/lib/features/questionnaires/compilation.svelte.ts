@@ -262,7 +262,10 @@ export class Compilation {
 							EVALUATION_EVENT
 						)
 					),
-				{ invalidate: sentQuestionnaireKeys(this.#scope, this.target.activityChoiceId) }
+				{
+					invalidate: sentQuestionnaireKeys(this.#scope, this.target.activityChoiceId),
+					name: 'questionnaire_confirm'
+				}
 			);
 			this.step = { kind: 'sent' };
 		} finally {

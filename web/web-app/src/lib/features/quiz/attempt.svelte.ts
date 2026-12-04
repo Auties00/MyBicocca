@@ -7,6 +7,7 @@ import type {
 } from '@mybicocca/data-api/elearning';
 import { DataFailure, toDataError, type DataError } from '#lib/data/errors.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
+import { telemetry } from '#lib/telemetry/index.ts';
 import { invalidateAttempts } from './queries.ts';
 import {
 	answered,
@@ -292,6 +293,14 @@ export class AttemptSession {
 	 * so it accepts the attempt as it stands.
 	 */
 	async submit(timeUp = false): Promise<SubmitResult> {
+		const span = telemetry.start('quiz_submit');
+		const result = await this.#submit(timeUp);
+		span.stop(result.ok ? 'ok' : result.error.kind);
+		return result;
+	}
+
+	/** {@link submit}'s steps, untimed. */
+	async #submit(timeUp: boolean): Promise<SubmitResult> {
 		clearTimeout(this.#timer);
 		await this.#saving?.catch(() => undefined);
 		const slots = [...this.#dirty];

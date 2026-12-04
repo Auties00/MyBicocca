@@ -6,6 +6,7 @@ import type { CourseFile } from '#lib/features/course/content.ts';
 import { withPlaceholders } from '#lib/features/course/editor/editorHtml.ts';
 import { fetchFile, fileMime } from '#lib/features/course/file/opener.svelte.ts';
 import { pluginfilePath } from '#lib/features/course/files.ts';
+import { telemetry } from '#lib/telemetry/index.ts';
 import { ONLINE_TEXT_FILES } from './onlineText.ts';
 
 /** A file of the submission being edited: one already handed in, or one picked now. */
@@ -137,10 +138,22 @@ async function upload(scope: SessionScope, draft: DraftFile): Promise<FileUpload
 
 /**
  * Saves the submission (a draft, or the submission itself without drafts), then submits it for
- * grading when `submit` says so. The files Moodle has are fetched and uploaded again with the new
- * ones, since a save replaces the whole file area.
+ * grading when `submit` says so, which is timed as an assignment submission. The files Moodle has
+ * are fetched and uploaded again with the new ones, since a save replaces the whole file area.
  */
-export async function saveSubmission(
+export function saveSubmission(
+	scope: SessionScope,
+	assignId: number,
+	plan: SavePlan,
+	submit: { acceptStatement: boolean } | null,
+	onstep: (step: SaveStep) => void
+): Promise<void> {
+	const save = () => saveNow(scope, assignId, plan, submit, onstep);
+	return submit === null ? save() : telemetry.trace('assignment_submit', save);
+}
+
+/** {@link saveSubmission}'s steps, untimed. */
+async function saveNow(
 	scope: SessionScope,
 	assignId: number,
 	plan: SavePlan,
@@ -220,8 +233,10 @@ export async function submitForGrading(
 	assignId: number,
 	acceptStatement: boolean
 ): Promise<void> {
-	await scope.api.moodle(async (moodle, auth) =>
-		refused(await moodle.assign.submitForGrading(assignId, acceptStatement, auth))
+	await telemetry.trace('assignment_submit', () =>
+		scope.api.moodle(async (moodle, auth) =>
+			refused(await moodle.assign.submitForGrading(assignId, acceptStatement, auth))
+		)
 	);
 }
 

@@ -1,0 +1,16 @@
+{
+  "targets": {
+    "kotlin": {
+      "outputDir": "../../android/app/src/main/java/it/attendance100/mybicocca/core/observability",
+      "options": {
+        "packageName": "it.attendance100.mybicocca.core.observability"
+      }
+    },
+    "swift": {
+      "outputDir": "../../ios/DataApi/Sources/Telemetry"
+    },
+    "web": {
+      "outputDir": "../../web/web-app/src/lib/telemetry"
+    }
+  }
+}

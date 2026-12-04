@@ -4,6 +4,7 @@ plugins {
 
 dependencies {
     implementation(project(":core"))
+    implementation(project(":telemetry"))
     implementation("com.github.ajalt.clikt:clikt-core:5.1.0")
 
     // Readers, targets and resource builders are discovered at runtime through ServiceLoader.

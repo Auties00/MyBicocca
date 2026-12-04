@@ -33,7 +33,9 @@ export type RelayErrorCode =
 	| 'upstream_timeout'
 	| 'upstream_unreachable'
 	| 'autologin_refused'
-	| 'autologin_too_soon';
+	| 'autologin_too_soon'
+	/** A caller sent more than the relay accepts from it per minute. */
+	| 'too_many_requests';
 
 export interface RelayErrorBody {
 	error: RelayErrorCode;
@@ -251,4 +253,44 @@ export interface AutologinRequest {
 export interface AutologinResponse {
 	/** The new `MoodleSession` cookie value. */
 	moodleSession: string;
+}
+
+/**
+ * Where every app (web, Android, iOS) sends usage and performance data, unless the user has turned
+ * it off. It is a first-party endpoint: the worker checks every event against the shared catalog
+ * (`common/telemetry/catalog.json`) and keeps nothing but the counters it writes.
+ */
+export const TELEMETRY_PATH = `${RELAY_PREFIX}x/telemetry`;
+
+/** A diagnostic id: ten Crockford base32 characters, random, shown to the user as the support code. */
+export const DIAGNOSTIC_ID = /^[0-9A-HJKMNP-TV-Z]{10}$/;
+
+/** Attribute values by key, each key and value from the catalog. */
+export type TelemetryAttributes = Readonly<Record<string, string>>;
+
+/** One entry of a {@link TelemetryBatch}. */
+export type TelemetryEntry =
+	/** A timed journey, named in the catalog's `journeys`. */
+	| { type: 'journey'; name: string; ms: number; attributes: TelemetryAttributes }
+	/**
+	 * A one-off event, named in the catalog's `events`. Only `uncaught_error` carries `stack`:
+	 * frames reduced to file, line and column, with no message.
+	 */
+	| { type: 'event'; name: string; attributes: TelemetryAttributes; stack?: string }
+	/** A Web Vital, named in the catalog's `vitals`; milliseconds except `cls`. */
+	| { type: 'vital'; name: string; value: number; attributes: TelemetryAttributes };
+
+/**
+ * What an app posts to {@link TELEMETRY_PATH}: the web app as a `text/plain` body (a beacon's),
+ * the native apps as JSON.
+ */
+export interface TelemetryBatch {
+	v: 1;
+	/** The install's {@link DIAGNOSTIC_ID}. */
+	id: string;
+	/** The catalog's name of the platform sending it, whose entries the relay checks it against. */
+	platform: 'android' | 'ios' | 'web';
+	/** The app's version, as the about page shows it. */
+	app: string;
+	entries: TelemetryEntry[];
 }

@@ -5,6 +5,7 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import io.ktor.client.plugins.HttpTimeout
+import it.attendance100.mybicocca.core.observability.Service
 import it.attendance100.mybicocca.data.observability.HttpMetrics
 import it.attendance100.mybicocca.data.remote.affluences.api.AffluencesApi
 import it.attendance100.mybicocca.data.remote.compass.api.CompassApi
@@ -41,7 +42,7 @@ object RemoteClientModule {
             socketTimeoutMillis = HTTP_TIMEOUT_MS
             requestTimeoutMillis = HTTP_TIMEOUT_MS
         }
-        install(HttpMetrics)
+        install(HttpMetrics) { service = Service.EASYSTAFF }
     }
 
     /** Portale Planning's information desks, where appointments are booked. */
@@ -53,21 +54,21 @@ object RemoteClientModule {
             socketTimeoutMillis = HTTP_TIMEOUT_MS
             requestTimeoutMillis = HTTP_TIMEOUT_MS
         }
-        install(HttpMetrics)
+        install(HttpMetrics) { service = Service.PLANNING }
     }
 
     /** The browser-like User-Agent the Affluences API requires is set inside [AffluencesApi] itself. */
     @Provides
     @Singleton
     fun provideAffluencesApi(): AffluencesApi = AffluencesApi {
-        install(HttpMetrics)
+        install(HttpMetrics) { service = Service.AFFLUENCES }
     }
 
     /** Fresh & Natural / RistoCloud API client for Bicocca canteens. */
     @Provides
     @Singleton
     fun provideCompassApi(): CompassApi = CompassApi {
-        install(HttpMetrics)
+        install(HttpMetrics) { service = Service.COMPASS }
     }
 
     /**

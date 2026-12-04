@@ -34,6 +34,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { shellHref } from '#lib/shell/nav.ts';
+	import { telemetry } from '#lib/telemetry/index.ts';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
@@ -913,6 +914,7 @@
 		);
 		const pickupLabel =
 			pickupPlaces.find((p) => p.id === selectedPlace)?.name ?? selectedPlaceOption.label;
+		const timing = telemetry.start('mensa_order');
 		try {
 			const result = await withMensaAuth(scope, (auth) =>
 				scope.api.compass.takeaway.submitTakeawayOrder(
@@ -936,8 +938,10 @@
 				result.status.toLowerCase() !== 'success' &&
 				result.reservationId == null
 			) {
+				timing.stop('rejected');
 				throw new Error(result.messaggio || m.mensa_order_failed());
 			}
+			timing.stop('ok');
 			if (result.reservationId != null) {
 				const nextPoints = { ...pickupPoints, [result.reservationId]: pickupLabel };
 				pickupPoints = nextPoints;
@@ -953,6 +957,7 @@
 			flashNotice(m.mensa_order_sent(), false);
 			await orders.refresh();
 		} catch (error) {
+			timing.fail(error);
 			orderError = mensaError(error);
 		} finally {
 			placingOrder = false;
@@ -968,8 +973,10 @@
 		const target = cancelCandidate;
 		if (!scope || !account.data || !target?.status?.deletable) return;
 		orderError = '';
-		await withMensaAuth(scope, (auth) =>
-			scope.api.compass.takeaway.cancelTakeawayOrder(target.id, auth)
+		await telemetry.trace('mensa_cancel', () =>
+			withMensaAuth(scope, (auth) =>
+				scope.api.compass.takeaway.cancelTakeawayOrder(target.id, auth)
+			)
 		);
 		await orders.refresh();
 		if (activeOrderDetailId === target.id) {

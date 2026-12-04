@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.domain.usecase.elearning.forum
 
+import it.attendance100.mybicocca.core.observability.Journey
+import it.attendance100.mybicocca.core.observability.Telemetry
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.elearning.forum.DiscussionId
 import it.attendance100.mybicocca.domain.model.elearning.forum.PostId
@@ -21,7 +23,9 @@ class ReplyToPostUseCase @Inject constructor(
         subject: String,
         message: String,
         attachmentDraftItemId: Int? = null,
-    ): PostId = repository.reply(
-        accountId, discussionId, parentPostId, subject, message, attachmentDraftItemId,
-    )
+    ): PostId = Telemetry.trace(Journey.FORUM_POST) {
+        repository.reply(
+            accountId, discussionId, parentPostId, subject, message, attachmentDraftItemId,
+        )
+    }
 }

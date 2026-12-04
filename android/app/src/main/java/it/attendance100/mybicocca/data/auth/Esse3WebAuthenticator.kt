@@ -16,6 +16,7 @@ import io.ktor.http.Cookie
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.Parameters
 import io.ktor.http.Url
+import it.attendance100.mybicocca.core.observability.Service
 import it.attendance100.mybicocca.data.observability.HttpMetrics
 import org.jsoup.Jsoup
 import org.jsoup.nodes.FormElement
@@ -113,7 +114,7 @@ class Esse3WebAuthenticator @Inject constructor() {
             socketTimeoutMillis = TIMEOUT_MS
             requestTimeoutMillis = TIMEOUT_MS
         }
-        install(HttpMetrics)
+        install(HttpMetrics) { service = Service.ESSE3_WEB }
         followRedirects = true
     }
 

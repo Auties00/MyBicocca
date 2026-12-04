@@ -31,7 +31,10 @@ export function enrolMutation(scope: SessionScope) {
 				message: warning?.message ?? ''
 			});
 		},
-		{ invalidate: [accountKey(scope.account, 'moodle.course.getUsersCourses')] }
+		{
+			invalidate: [accountKey(scope.account, 'moodle.course.getUsersCourses')],
+			name: 'course_enrol'
+		}
 	);
 }
 

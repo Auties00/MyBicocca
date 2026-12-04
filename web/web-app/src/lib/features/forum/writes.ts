@@ -5,6 +5,7 @@ import type {
 	MoodleOption
 } from '@mybicocca/data-api/elearning';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
+import { telemetry } from '#lib/telemetry/index.ts';
 
 /** What the composer sends. */
 export interface Draft {
@@ -62,39 +63,43 @@ function postOptions(draft: Draft, attachments: number | undefined): MoodleOptio
 	return options;
 }
 
-/** Starts a discussion and returns its id. */
-export async function createDiscussion(
+/** Starts a discussion and returns its id; timed, uploads included, as a forum post. */
+export function createDiscussion(
 	scope: SessionScope,
 	forumId: number,
 	draft: Draft,
 	groupId: number | undefined,
 	progress: UploadProgress
 ): Promise<number> {
-	const attachments =
-		draft.files.length > 0 ? await upload(scope, draft.files, 0, progress) : undefined;
-	const created = await scope.api.moodle((moodle, auth) =>
-		moodle.forum.addDiscussion(forumId, draft.subject.trim(), draft.message, auth, {
-			groupId,
-			options: postOptions(draft, attachments)
-		})
-	);
-	return created.discussionId;
+	return telemetry.trace('forum_post', async () => {
+		const attachments =
+			draft.files.length > 0 ? await upload(scope, draft.files, 0, progress) : undefined;
+		const created = await scope.api.moodle((moodle, auth) =>
+			moodle.forum.addDiscussion(forumId, draft.subject.trim(), draft.message, auth, {
+				groupId,
+				options: postOptions(draft, attachments)
+			})
+		);
+		return created.discussionId;
+	});
 }
 
-/** Replies to `parentId`; Moodle answers with the new post. */
-export async function reply(
+/** Replies to `parentId`; Moodle answers with the new post. Timed as a forum post. */
+export function reply(
 	scope: SessionScope,
 	parentId: number,
 	draft: Draft,
 	progress: UploadProgress
 ): Promise<MoodleAddDiscussionPostResponse> {
-	const attachments =
-		draft.files.length > 0 ? await upload(scope, draft.files, 0, progress) : undefined;
-	return scope.api.moodle((moodle, auth) =>
-		moodle.forum.addDiscussionPost(parentId, draft.subject.trim(), draft.message, auth, {
-			options: postOptions(draft, attachments)
-		})
-	);
+	return telemetry.trace('forum_post', async () => {
+		const attachments =
+			draft.files.length > 0 ? await upload(scope, draft.files, 0, progress) : undefined;
+		return scope.api.moodle((moodle, auth) =>
+			moodle.forum.addDiscussionPost(parentId, draft.subject.trim(), draft.message, auth, {
+				options: postOptions(draft, attachments)
+			})
+		);
+	});
 }
 
 /**

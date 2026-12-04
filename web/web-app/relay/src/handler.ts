@@ -1,10 +1,12 @@
 import { createAutologin } from './autologin.ts';
+import type { Env } from './env.ts';
 import { relayError } from './errors.ts';
 import {
 	AUTOLOGIN_PATH,
 	FORWARDED_REQUEST_HEADERS,
 	FORWARDED_RESPONSE_HEADERS,
 	RelayHeader,
+	TELEMETRY_PATH,
 	TUNNELED_HEADERS,
 	acceptsTunneled,
 	encodeSetCookies,
@@ -12,7 +14,9 @@ import {
 	relayTarget,
 	timeoutFor
 } from './protocol.ts';
+import { createTelemetry } from './telemetry.ts';
 
+export type { Env } from './env.ts';
 export { RELAY_PREFIX } from './protocol.ts';
 
 const MAX_BODY_BYTES = 25 * 1024 * 1024;
@@ -23,17 +27,26 @@ export interface RelayOptions {
 	now?: () => number;
 }
 
-/** Creates the relay's request handler. */
-export function createRelay(options: RelayOptions = {}): (request: Request) => Promise<Response> {
+/**
+ * Creates the relay's request handler. `env` carries the Worker's bindings per request, so one
+ * handler (and the per-isolate state of its composite routes, such as autologin's limiter) serves
+ * every request; the Vite servers pass none.
+ */
+export function createRelay(
+	options: RelayOptions = {}
+): (request: Request, env?: Env) => Promise<Response> {
 	const send = options.fetch ?? ((input, init) => fetch(input, init));
-	const autologin = createAutologin(send, options.now ?? Date.now);
+	const now = options.now ?? Date.now;
+	const autologin = createAutologin(send, now);
+	const telemetry = createTelemetry(now);
 
-	return async (request) => {
+	return async (request, env) => {
 		const url = new URL(request.url);
 		const site = request.headers.get('sec-fetch-site');
 		if (site !== null && site !== 'same-origin') {
 			return relayError(403, 'cross_site', 'Only the app may use the relay');
 		}
+		if (url.pathname === TELEMETRY_PATH) return telemetry(request, env?.TELEMETRY);
 		if (url.pathname === AUTOLOGIN_PATH) return autologin(request);
 
 		const target = relayTarget(url.pathname, url.search);

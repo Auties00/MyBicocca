@@ -16,4 +16,11 @@ class PrivacySettingsRepositoryImpl @Inject constructor(
 
     override suspend fun setCrashReportingEnabled(enabled: Boolean) =
         store.setCrashReportingEnabled(enabled)
+
+    override fun observeUsageDataEnabled(): Flow<Boolean> = store.usageDataEnabled
+
+    override suspend fun setUsageDataEnabled(enabled: Boolean) =
+        store.setUsageDataEnabled(enabled)
+
+    override fun observeDiagnosticId(): Flow<String> = store.diagnosticIdUpdates
 }

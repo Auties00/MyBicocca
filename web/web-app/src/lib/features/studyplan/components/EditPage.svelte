@@ -168,7 +168,7 @@
 						current.request.studentId,
 						submitBody(picked, current.chosen)
 					),
-				{ invalidate: planInvalidations(scope) }
+				{ invalidate: planInvalidations(scope), name: 'studyplan_submit' }
 			);
 			const approval = current.chosen?.approval ?? 'unknown';
 			discardEditor(current);

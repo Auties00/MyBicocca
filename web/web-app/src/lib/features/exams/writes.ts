@@ -46,7 +46,7 @@ export async function bookCall(scope: SessionScope, call: ExamCall, note: string
 					compensatoryMeasures: []
 				}
 			),
-		{ invalidate: writeInvalidations(scope, key) }
+		{ invalidate: writeInvalidations(scope, key), name: 'exam_book' }
 	);
 	outcomes.markBooked(scope, call);
 	setQueryData<Esse3ExamSessionTranscript[]>(examCallsQuery(scope).key, (rows = []) =>
@@ -71,7 +71,7 @@ export async function cancelBooking(scope: SessionScope, booking: Booking): Prom
 				key.callId,
 				studentId
 			),
-		{ invalidate: writeInvalidations(scope, key) }
+		{ invalidate: writeInvalidations(scope, key), name: 'exam_cancel' }
 	);
 	outcomes.markCancelled(scope, booking);
 	setQueryData<Esse3ExamSessionEnrollment[]>(bookingsQuery(scope).key, (rows = []) =>

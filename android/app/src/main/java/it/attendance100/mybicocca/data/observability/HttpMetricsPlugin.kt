@@ -1,103 +1,63 @@
 package it.attendance100.mybicocca.data.observability
 
-import com.google.firebase.perf.FirebasePerformance
-import com.google.firebase.perf.metrics.HttpMetric
 import io.ktor.client.plugins.api.Send
 import io.ktor.client.plugins.api.createClientPlugin
-import io.ktor.client.statement.HttpResponse
-import io.ktor.http.HttpMethod
-import io.ktor.http.contentLength
-import io.ktor.http.contentType
-import io.ktor.http.encodedPath
+import io.ktor.http.Url
+import it.attendance100.mybicocca.core.observability.Attr
+import it.attendance100.mybicocca.core.observability.Journey
+import it.attendance100.mybicocca.core.observability.Outcome
+import it.attendance100.mybicocca.core.observability.Service
+import it.attendance100.mybicocca.core.observability.Telemetry
+
+/** Which [Service] a client's requests go to: one for most clients, or one per request's address. */
+class HttpMetricsConfig {
+    /** The service of every request, unless [serviceOf] tells them apart. */
+    var service: Service = Service.NONE
+
+    /** The service of one request from its address, for a client that talks to several. */
+    var serviceOf: ((Url) -> Service)? = null
+}
 
 /**
- * Ktor client plugin that times every outgoing request and reports it to Firebase Performance
- * Monitoring as an HttpMetric. Installed into each data-api client via its httpClientConfig
- * lambda, so it covers Esse3 / Elearning / EasyStaff / Affluences uniformly without touching
- * the libraries.
+ * Ktor client plugin that times every outgoing request and reports it as a [Journey.REQUEST],
+ * carrying only the service it went to and how it ended: never its address, which may hold ids or
+ * a token (Moodle's wstoken rides in the query). Installed into each data-api client through its
+ * httpClientConfig lambda, so it covers Esse3 / Elearning / EasyStaff / Affluences uniformly
+ * without touching the libraries.
  *
  * Timing spans connect + send + time-to-first-byte (proceed() returns once response headers
  * arrive, not after the body is fully read). For these small-JSON APIs that is effectively the
- * request latency, which is what matters.
- *
- * Reported URLs are reduced to scheme + host + normalized path. Query and fragment are dropped
- * because Moodle URLs carry the wstoken in the query (it must not leak to Firebase) and
- * per-call params would explode Firebase's 100-URL-pattern cap; numeric and UUID path segments
- * are collapsed to {id}/{uuid} for the same cap reason — Esse3's ID-heavy paths would otherwise
- * mint a distinct pattern per resource.
- *
- * Metrics never fail a real request: every Firebase call is guarded so a missing
- * google-services.json or an uninitialized SDK degrades to a no-op.
+ * request latency, which is what matters. Reporting never fails a real request.
  */
-val HttpMetrics = createClientPlugin("HttpMetrics") {
+val HttpMetrics = createClientPlugin("HttpMetrics", ::HttpMetricsConfig) {
+    val fixed = pluginConfig.service
+    val serviceOf = pluginConfig.serviceOf
     on(Send) { request ->
-        val path = normalizePath(request.url.encodedPath)
-        val url = "${request.url.protocol.name}://${request.url.host}$path"
-        val metric = runCatching {
-            FirebasePerformance.getInstance()
-                .newHttpMetric(url, firebaseMethod(request.method))
-                .also(HttpMetric::start)
-        }.getOrNull()
-
+        val service = serviceOf?.let { runCatching { it(request.url.build()) }.getOrNull() } ?: fixed
+        val startedAt = Telemetry.clock()
+        fun report(outcome: Outcome) =
+            Telemetry.record(Journey.REQUEST, Telemetry.clock() - startedAt, outcome, Attr.SERVICE to service.id)
         try {
             val call = proceed(request)
-            metric?.record(call.response)
+            report(outcomeOfStatus(call.response.status.value))
             call
         } catch (cause: Throwable) {
-            runCatching { metric?.stop() }
+            report(Telemetry.outcomeOf(cause))
             throw cause
         }
     }
 }
 
-private fun HttpMetric.record(response: HttpResponse) {
-    runCatching {
-        setHttpResponseCode(response.status.value)
-        response.contentLength()?.let(::setResponsePayloadSize)
-        response.contentType()?.let { setResponseContentType(it.toString()) }
-        stop()
-    }
-}
+/** The outcome an HTTP status amounts to: ok below 400, else as [ErrorClassifier] reads an error's. */
+internal fun outcomeOfStatus(status: Int): Outcome =
+    if (status < 400) Outcome.OK else ErrorClassifier.statusOutcome(status)
 
 /**
- * Collapses high-cardinality path segments so Firebase aggregates by route, not by resource.
- * Character-based on purpose: a top-level Regex val risks a static-init crash on Android, whose
- * ICU regex engine rejects patterns the JVM tolerates.
+ * The service of an e-learning request: Kaltura's video hosts, Moodle's web services, or Moodle's
+ * pages (the browser-session surfaces).
  */
-private fun normalizePath(encodedPath: String): String =
-    encodedPath.split('/').joinToString("/") { segment ->
-        when {
-            segment.isEmpty() -> segment
-            segment.all(Char::isDigit) -> "{id}"
-            isUuid(segment) -> "{uuid}"
-            else -> segment
-        }
-    }
-
-/** 8-4-4-4-12 hex, e.g. the Affluences library site UUIDs. */
-private fun isUuid(segment: String): Boolean {
-    if (segment.length != 36) return false
-    segment.forEachIndexed { i, c ->
-        val hyphen = i == 8 || i == 13 || i == 18 || i == 23
-        if (hyphen) {
-            if (c != '-') return false
-        } else if (!isHex(c)) {
-            return false
-        }
-    }
-    return true
-}
-
-private fun isHex(c: Char): Boolean =
-    c in '0'..'9' || c in 'a'..'f' || c in 'A'..'F'
-
-private fun firebaseMethod(method: HttpMethod): String = when (method) {
-    HttpMethod.Get -> FirebasePerformance.HttpMethod.GET
-    HttpMethod.Post -> FirebasePerformance.HttpMethod.POST
-    HttpMethod.Put -> FirebasePerformance.HttpMethod.PUT
-    HttpMethod.Delete -> FirebasePerformance.HttpMethod.DELETE
-    HttpMethod.Head -> FirebasePerformance.HttpMethod.HEAD
-    HttpMethod.Patch -> FirebasePerformance.HttpMethod.PATCH
-    HttpMethod.Options -> FirebasePerformance.HttpMethod.OPTIONS
-    else -> FirebasePerformance.HttpMethod.GET
+internal fun elearningService(url: Url): Service = when {
+    "kaltura" in url.host -> Service.KALTURA
+    url.encodedPath.startsWith("/webservice/") -> Service.MOODLE
+    else -> Service.MOODLE_WEB
 }

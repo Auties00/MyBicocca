@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.domain.usecase.elearning.forum
 
+import it.attendance100.mybicocca.core.observability.Journey
+import it.attendance100.mybicocca.core.observability.Telemetry
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.elearning.forum.DiscussionId
 import it.attendance100.mybicocca.domain.model.elearning.forum.ForumId
@@ -22,7 +24,9 @@ class CreateDiscussionUseCase @Inject constructor(
         message: String,
         groupId: Int? = null,
         attachmentDraftItemId: Int? = null,
-    ): DiscussionId = repository.createDiscussion(
-        accountId, forumId, subject, message, groupId, attachmentDraftItemId,
-    )
+    ): DiscussionId = Telemetry.trace(Journey.FORUM_POST) {
+        repository.createDiscussion(
+            accountId, forumId, subject, message, groupId, attachmentDraftItemId,
+        )
+    }
 }

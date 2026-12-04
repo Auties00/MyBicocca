@@ -116,7 +116,7 @@ export const it = {
 	privacy: {
 		title1: 'I tuoi dati restano',
 		title2: 'sul tuo dispositivo.',
-		lead: 'MyBicocca dialoga esclusivamente con i servizi ufficiali dell’ateneo. Nessun database centrale, nessuna rivendita di dati e codice sorgente pubblico sotto licenza AGPL-3.0.',
+		lead: 'MyBicocca prende i tuoi dati universitari direttamente dai servizi ufficiali dell’ateneo e li conserva sul tuo dispositivo. Nessun database centrale, nessuna rivendita di dati e codice sorgente pubblico sotto licenza AGPL-3.0.',
 		diagram: {
 			clientCaption: 'Il tuo dispositivo',
 			serversCaption: 'Server ufficiali Milano-Bicocca',
@@ -132,12 +132,12 @@ export const it = {
 			{
 				icon: 'lock' as const,
 				title: 'Nessun server di terze parti',
-				body: 'Le tue chiavi restano cifrate sul dispositivo e vengono inviate solo ai servizi ufficiali a cui appartengono. I tuoi dati non passano mai da server di terze parti.'
+				body: 'Le tue chiavi restano cifrate sul dispositivo e vengono inviate solo ai servizi ufficiali a cui appartengono. Le tue credenziali e i tuoi dati universitari non passano mai da server di terze parti.'
 			},
 			{
 				icon: 'shield' as const,
-				title: 'Zero tracking',
-				body: 'Nessuna telemetria personale, nessun cookie di profilazione e nessun tracker nella web app. Su Android i report di crash anonimi sono disattivabili dalle impostazioni.'
+				title: 'Niente pubblicità né tracker',
+				body: 'Nessuna pubblicità, nessun cookie di profilazione e nessun tracker nascosto. I dati anonimi di utilizzo e prestazioni vanno solo al server di MyBicocca, sia dal web sia da Android. Su Android, i report di crash vanno a Firebase Crashlytics. Puoi disattivarli tutti dalle impostazioni.'
 			},
 			{
 				icon: 'code' as const,

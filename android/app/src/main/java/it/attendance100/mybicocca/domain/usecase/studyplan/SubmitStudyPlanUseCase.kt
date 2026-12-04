@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.domain.usecase.studyplan
 
+import it.attendance100.mybicocca.core.observability.Journey
+import it.attendance100.mybicocca.core.observability.Telemetry
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.studyplan.EditableRule
 import it.attendance100.mybicocca.domain.model.studyplan.StudyPathOption
@@ -19,5 +21,7 @@ class SubmitStudyPlanUseCase @Inject constructor(
         careerId: CareerId,
         rules: List<EditableRule>,
         chosenPath: StudyPathOption? = null,
-    ) = repository.submitStudyPlan(careerId, rules, chosenPath)
+    ) = Telemetry.trace(Journey.STUDYPLAN_SUBMIT) {
+        repository.submitStudyPlan(careerId, rules, chosenPath)
+    }
 }

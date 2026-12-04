@@ -3,7 +3,9 @@ import type { DataError } from './errors.ts';
 import {
 	QueryCache,
 	type PersistedEntry,
+	type QueryKey,
 	type QueryPersistence,
+	type QuerySettle,
 	type QuerySnapshot
 } from './queryCache.ts';
 
@@ -258,5 +260,102 @@ describe('QueryCache', () => {
 		cache.observe(['k'], async () => [1], { staleMs: 60_000 }, record(seen));
 		cache.set<number[]>(['k'], (list) => [...(list ?? []), 2]);
 		expect(seen.at(-1)?.data).toEqual([1, 2]);
+	});
+});
+
+describe('QueryCache onSettle', () => {
+	/** A cache whose clock the test moves, and the settles it heard. */
+	function watched(persistence?: QueryPersistence) {
+		let time = 1_000;
+		const settles: Array<[QueryKey, QuerySettle]> = [];
+		const cache = new QueryCache({
+			toError,
+			...(persistence === undefined ? {} : { persistence }),
+			now: () => time,
+			onSettle: (key, settle) => settles.push([key, settle])
+		});
+		return { cache, settles, advance: (ms: number) => void (time += ms) };
+	}
+
+	it('reports a load from the network with its time from the start', async () => {
+		const { cache, settles, advance } = watched();
+		const { load, pending } = deferredLoads<string>();
+		cache.observe(['acct', 'a', '-', 'exams', 7], load, { staleMs: 0 }, () => {});
+		await settle();
+		advance(250);
+		pending[0].resolve('data');
+		await settle();
+		expect(settles).toEqual([
+			[
+				['acct', 'a', '-', 'exams', 7],
+				{ source: 'network', ms: 250, error: undefined, observed: true }
+			]
+		]);
+	});
+
+	it('reports a failed load with its error', async () => {
+		const { cache, settles } = watched();
+		await cache
+			.fetch(['k'], () => Promise.reject(new Error('down')), { staleMs: 0 })
+			.catch(() => {});
+		expect(settles).toEqual([
+			[['k'], { source: 'network', ms: 0, error: toError(new Error('down')), observed: false }]
+		]);
+	});
+
+	it('reports persisted data adopted from the cache, then the reload', async () => {
+		const { persistence } = memoryPersistence({ 'acct/a/-/fees': { data: 'old', updatedAt: 0 } });
+		// Storage takes 40 ms to answer, which is what the cache's settle reports.
+		const slow: QueryPersistence = {
+			...persistence,
+			read: async (key, encrypted) => {
+				advance(40);
+				return persistence.read(key, encrypted);
+			}
+		};
+		const { cache, settles, advance } = watched(slow);
+		const { load, pending } = deferredLoads<string>();
+		cache.observe(['acct', 'a', '-', 'fees'], load, { staleMs: 0, persist: true }, () => {});
+		await settle();
+		pending[0].resolve('new');
+		await settle();
+		expect(settles.map(([, { source, ms, error }]) => [source, ms, error])).toEqual([
+			['cache', 40, undefined],
+			['network', 0, undefined]
+		]);
+	});
+
+	it('reports data already in memory when a page observes it', async () => {
+		const { cache, settles } = watched();
+		await cache.fetch(['k'], async () => 1, { staleMs: 60_000 });
+		cache.observe(
+			['k'],
+			async () => 1,
+			{ staleMs: 60_000 },
+			() => {}
+		);
+		expect(settles.map(([, { source, ms, observed }]) => [source, ms, observed])).toEqual([
+			['network', 0, false],
+			['memory', 0, true]
+		]);
+	});
+
+	it('stays silent for a query that has nothing yet', async () => {
+		const { cache, settles } = watched();
+		const seen: Array<QuerySnapshot<string>> = [];
+		cache.observe(['other'], () => new Promise<string>(() => {}), { staleMs: 0 }, record(seen));
+		await settle();
+		expect(seen.at(-1)?.status).toBe('pending');
+		expect(settles).toEqual([]);
+	});
+
+	it('survives a throwing observer', async () => {
+		const onSettle = vi.fn(() => {
+			throw new Error('observer bug');
+		});
+		const cache = new QueryCache({ toError, onSettle });
+		expect(await cache.fetch(['k'], async () => 'data', { staleMs: 0 })).toBe('data');
+		expect(cache.peek(['k'])?.data).toBe('data');
+		expect(onSettle).toHaveBeenCalledOnce();
 	});
 });

@@ -1,4 +1,5 @@
 import { liveTransport, type Transport } from '#lib/api/transport.ts';
+import { telemetry } from '#lib/telemetry/index.ts';
 import {
 	defaultCareerId,
 	displayNameOf,
@@ -171,18 +172,27 @@ class Session {
 		this.#broadcast();
 	}
 
+	/**
+	 * Selects the account's career: the pick a new account waits for, or a switch, which is timed
+	 * until the app reads the new career's data.
+	 */
 	async selectCareer(accountId: string, careerId: number): Promise<void> {
 		await this.load();
 		const account = this.accounts.find((item) => item.id === accountId);
 		if (account === undefined || !account.careers.some((career) => career.id === careerId)) {
 			throw new Error(`Career ${careerId} is not part of account ${accountId}`);
 		}
-		await this.#save({ ...account, selectedCareerId: careerId, lastUsedAt: Date.now() });
-		await this.#setMeta(
-			this.activeId,
-			this.pendingPicks.filter((id) => id !== accountId)
-		);
-		this.#broadcast();
+		const select = async () => {
+			await this.#save({ ...account, selectedCareerId: careerId, lastUsedAt: Date.now() });
+			await this.#setMeta(
+				this.activeId,
+				this.pendingPicks.filter((id) => id !== accountId)
+			);
+			this.#broadcast();
+		};
+		const switching =
+			!this.pendingPicks.includes(accountId) && account.selectedCareerId !== careerId;
+		await (switching ? telemetry.trace('career_switch', select) : select());
 	}
 
 	/**

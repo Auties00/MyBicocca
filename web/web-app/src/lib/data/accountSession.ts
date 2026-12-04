@@ -21,6 +21,7 @@ import { CookieJar, type Cookie } from '#lib/api/cookies.ts';
 import { LoginError, ReauthRequiredError, type AuthService } from '#lib/api/errors.ts';
 import type { Transport } from '#lib/api/transport.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
+import { telemetry, type Service as TelemetryService } from '#lib/telemetry/index.ts';
 import { learningIdentity, type Account, type LearningIdentity } from './account.ts';
 import { accountStore, type JarName } from './accountStore.ts';
 import { DataFailure } from './errors.ts';
@@ -127,7 +128,8 @@ export class AccountSession implements AccountApi {
 					}
 				},
 				lock: (run) => withLock(`auth:${id}:esse3`, run),
-				onReauthRequired: () => this.#reauthRequired('esse3')
+				onReauthRequired: () => this.#reauthRequired('esse3'),
+				trace: (run) => renewal('esse3', run)
 			},
 			esse3Jwt
 		);
@@ -248,17 +250,19 @@ export class AccountSession implements AccountApi {
 			if (secrets.wsToken !== undefined && secrets.wsToken !== stale) {
 				return { wsToken: secrets.wsToken, privateToken: secrets.privateToken ?? null };
 			}
-			const credentials = await this.#require('moodle');
-			const tokens = await this.#login('moodle', () =>
-				this.#options.transport.moodleSignIn(credentials.username, credentials.password)
-			);
-			if (this.#retired) return tokens;
-			await accountStore.updateSecrets(this.#id, (current) => ({
-				...current,
-				wsToken: tokens.wsToken,
-				privateToken: tokens.privateToken ?? current.privateToken ?? null
-			}));
-			return tokens;
+			return renewal('moodle', async () => {
+				const credentials = await this.#require('moodle');
+				const tokens = await this.#login('moodle', () =>
+					this.#options.transport.moodleSignIn(credentials.username, credentials.password)
+				);
+				if (this.#retired) return tokens;
+				await accountStore.updateSecrets(this.#id, (current) => ({
+					...current,
+					wsToken: tokens.wsToken,
+					privateToken: tokens.privateToken ?? current.privateToken ?? null
+				}));
+				return tokens;
+			});
 		});
 	}
 
@@ -294,48 +298,58 @@ export class AccountSession implements AccountApi {
 				return;
 			}
 
-			const secrets = await accountStore.secrets(this.#id);
-			if (secrets.wsToken === undefined || !secrets.privateToken) {
-				this.#reauthRequired('moodle');
-				throw new MoodleSessionRenewalError(
-					'missing_private_token',
-					'No Moodle mobile private token cached for autologin'
-				);
-			}
-			const userid = await this.#moodleUserId(secrets.wsToken);
-
-			const now = this.#now();
-			if (now < this.#autologinCooldownUntil) {
-				const retryAfterMs = this.#autologinCooldownUntil - now;
-				throw new MoodleSessionRenewalError(
-					'rate_limited',
-					`Moodle autologin cooldown active (${Math.ceil(retryAfterMs / 1000)}s remaining)`,
-					{ retryAfterMs }
-				);
-			}
-
-			let session: string;
+			// Timed by hand: the cooldown below skips the renewal, which then isn't one to report.
+			const renewing = telemetry.start('session_renew', { service: 'moodle_web' });
+			let skipped = false;
 			try {
-				session = await this.#options.transport.autologin({
-					wstoken: secrets.wsToken,
-					privatetoken: secrets.privateToken,
-					userid
-				});
-			} catch (error) {
-				if (error instanceof MoodleSessionRenewalError) {
-					if (error.kind === 'rate_limited') {
-						this.#autologinCooldownUntil =
-							this.#now() + (error.retryAfterMs ?? AUTOLOGIN_COOLDOWN_MS);
-					} else if (error.kind === 'invalid_token') {
-						this.#reauthRequired('moodle');
-					}
+				const secrets = await accountStore.secrets(this.#id);
+				if (secrets.wsToken === undefined || !secrets.privateToken) {
+					this.#reauthRequired('moodle');
+					throw new MoodleSessionRenewalError(
+						'missing_private_token',
+						'No Moodle mobile private token cached for autologin'
+					);
 				}
+				const userid = await this.#moodleUserId(secrets.wsToken);
+
+				const now = this.#now();
+				if (now < this.#autologinCooldownUntil) {
+					skipped = true;
+					const retryAfterMs = this.#autologinCooldownUntil - now;
+					throw new MoodleSessionRenewalError(
+						'rate_limited',
+						`Moodle autologin cooldown active (${Math.ceil(retryAfterMs / 1000)}s remaining)`,
+						{ retryAfterMs }
+					);
+				}
+
+				let session: string;
+				try {
+					session = await this.#options.transport.autologin({
+						wstoken: secrets.wsToken,
+						privatetoken: secrets.privateToken,
+						userid
+					});
+				} catch (error) {
+					if (error instanceof MoodleSessionRenewalError) {
+						if (error.kind === 'rate_limited') {
+							this.#autologinCooldownUntil =
+								this.#now() + (error.retryAfterMs ?? AUTOLOGIN_COOLDOWN_MS);
+						} else if (error.kind === 'invalid_token') {
+							this.#reauthRequired('moodle');
+						}
+					}
+					throw error;
+				}
+
+				renewing.stop('ok');
+				if (this.#retired) return;
+				this.#autologinCooldownUntil = this.#now() + AUTOLOGIN_COOLDOWN_MS;
+				this.#setMoodleSessionCookie(session);
+			} catch (error) {
+				if (!skipped) renewing.fail(error);
 				throw error;
 			}
-
-			if (this.#retired) return;
-			this.#autologinCooldownUntil = this.#now() + AUTOLOGIN_COOLDOWN_MS;
-			this.#setMoodleSessionCookie(session);
 		});
 	}
 
@@ -362,13 +376,15 @@ export class AccountSession implements AccountApi {
 				adoptCookies(this.#jars.esse3Web, stored, host);
 				return;
 			}
-			const credentials = await this.#require('esse3Web');
-			const jar = new CookieJar();
-			const send = this.#options.transport.fetch({ jar, timeoutMs: 60_000 });
-			await this.#login('esse3Web', () =>
-				esse3WebLogin(send, credentials.username, credentials.password)
-			);
-			adoptCookies(this.#jars.esse3Web, jar, host);
+			await renewal('esse3_web', async () => {
+				const credentials = await this.#require('esse3Web');
+				const jar = new CookieJar();
+				const send = this.#options.transport.fetch({ jar, timeoutMs: 60_000 });
+				await this.#login('esse3Web', () =>
+					esse3WebLogin(send, credentials.username, credentials.password)
+				);
+				adoptCookies(this.#jars.esse3Web, jar, host);
+			});
 		});
 	}
 
@@ -426,4 +442,12 @@ function fingerprint(jar: CookieJar, host: string): string {
 		.map((cookie) => `${cookie.name}=${cookie.value}`)
 		.sort()
 		.join('; ');
+}
+
+/**
+ * Times `run`, a session's real renewal against `service` (never one another caller or tab
+ * already did), as the `session_renew` journey.
+ */
+function renewal<T>(service: TelemetryService, run: () => Promise<T>): Promise<T> {
+	return telemetry.trace('session_renew', run, { service });
 }
