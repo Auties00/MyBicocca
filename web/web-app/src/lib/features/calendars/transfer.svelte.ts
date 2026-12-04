@@ -413,7 +413,7 @@ export class CalendarExport {
 			});
 		}
 		const series = university
-			? snapshotSeries(university.events, { now, examNote: m.exams_ics_duration_unknown() })
+			? snapshotSeries(university.events, { now, examStart: m.exams_ics_start({ time: '{time}' }) })
 			: [];
 		const calendars: ExportedCalendar[] = chosen.map(({ entry, name }) => ({
 			id: entry.id,

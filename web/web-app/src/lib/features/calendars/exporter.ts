@@ -162,13 +162,13 @@ export function monthsBetween(first: IsoDate, last: IsoDate): YearMonth[] {
  * Lessons and booked exams as the series an .ics snapshot writes. Their UIDs are the calendar's
  * event ids and their SEQUENCE grows with time, so a later snapshot updates the events an earlier
  * one added instead of doubling them. A cancelled lesson goes out cancelled. Esse3 gives no
- * duration, so an exam is a point in time.
+ * duration, so an exam takes its whole day.
  *
- * @param examNote Said under every exam: that its duration is unknown.
+ * @param examStart Said under every exam: its start time, with `{time}` standing for it.
  */
 export function snapshotSeries(
 	events: readonly (LessonEvent | ExamEvent)[],
-	options: { now: number; examNote: string }
+	options: { now: number; examStart: string }
 ): UserEventSeries[] {
 	const stamp = new Date(options.now).toISOString();
 	const sequence = snapshotSequence(options.now);
@@ -176,7 +176,9 @@ export function snapshotSeries(
 		const start = minutesToTime(event.start);
 		const notes =
 			event.source === 'exam'
-				? [event.examTypeLabel, options.examNote].filter(Boolean).join('\n')
+				? [event.examTypeLabel, options.examStart.replace('{time}', start)]
+						.filter(Boolean)
+						.join('\n')
 				: event.teachers.map(personName).join(', ');
 		return {
 			id: event.id,
@@ -189,9 +191,9 @@ export function snapshotSeries(
 			course: null,
 			startDate: event.date,
 			endDate: event.date,
-			allDay: false,
-			startTime: start,
-			endTime: event.source === 'exam' ? start : minutesToTime(event.end),
+			allDay: event.source === 'exam',
+			startTime: event.source === 'exam' ? null : start,
+			endTime: event.source === 'exam' ? null : minutesToTime(event.end),
 			timeZone: ROME_ZONE,
 			rrule: null,
 			exDates: [],

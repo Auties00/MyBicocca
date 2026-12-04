@@ -69,7 +69,7 @@ import java.time.ZoneOffset
 class RoundTripTest {
 
     @Serializable
-    private data class University(val examNote: String, val lessons: List<UniversityLesson>, val exams: List<UniversityExam>)
+    private data class University(val examStart: String, val lessons: List<UniversityLesson>, val exams: List<UniversityExam>)
 
     @Serializable
     private data class UniversityLesson(
@@ -274,7 +274,7 @@ class RoundTripTest {
     }
 
     private suspend fun snapshot(): ByteArray =
-        repository.exportSnapshot("Università", colorKey = null, events = universityEvents(), examNote = university.examNote).bytes
+        repository.exportSnapshot("Università", colorKey = null, events = universityEvents(), examStart = university.examStart).bytes
 
     private suspend fun restore(account: AccountId, bytes: ByteArray) {
         val preview = repository.commitBundleImport(account, "backup.mybicocca.json", bytes, BundleImportMode.RESTORE, true)

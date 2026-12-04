@@ -52,7 +52,7 @@ interface Expected {
 }
 
 interface University {
-	examNote: string;
+	examStart: string;
 	lessons: {
 		id: string;
 		date: string;
@@ -189,8 +189,8 @@ function universityEvents(): (LessonEvent | ExamEvent)[] {
 
 /** The lessons and exams as one snapshot file, made at `now`. */
 function snapshotFile(now: number): string {
-	const { examNote } = fixtureJson<University>(`${DIR}university.json`);
-	const events = snapshotSeries(universityEvents(), { now, examNote });
+	const { examStart } = fixtureJson<University>(`${DIR}university.json`);
+	const events = snapshotSeries(universityEvents(), { now, examStart });
 	return icsFiles([{ id: 'system:lesson', name: 'Università', colorKey: null, events }], {
 		dtstamp: now
 	})[0].text;

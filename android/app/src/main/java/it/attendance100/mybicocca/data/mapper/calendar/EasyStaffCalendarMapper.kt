@@ -17,12 +17,17 @@ import it.attendance100.mybicocca.domain.model.career.CareerId
  * booking status collapses to confirmed/cancelled, and the curriculum path string becomes the
  * event notes. The activity code is supplied by the caller, which resolves it from the study
  * plan via the cell's EasyStaff subject code; the feed carries no credit information, so cfu
- * stays null.
+ * stays null. The lesson is named [courseName] when the caller knows the course's name, else as
+ * EasyStaff names its subject.
  */
-internal fun EasyStaffScheduleCell.toLesson(careerId: CareerId, activityCode: String?): CalendarEvent.Lesson? {
+internal fun EasyStaffScheduleCell.toLesson(
+    careerId: CareerId,
+    activityCode: String?,
+    courseName: String? = null,
+): CalendarEvent.Lesson? {
     if (type != EasyStaffScheduleCellType.Lesson) return null
     val id = id ?: return null
-    val name = subjectName ?: return null
+    val name = courseName?.takeIf { it.isNotBlank() } ?: subjectName ?: return null
     return CalendarEvent.Lesson(
         id = CalendarEventId.of(EventSource.LESSON, id),
         careerId = careerId,

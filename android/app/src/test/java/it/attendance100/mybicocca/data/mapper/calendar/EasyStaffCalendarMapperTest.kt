@@ -82,6 +82,14 @@ class EasyStaffCalendarMapperTest {
     }
 
     @Test
+    fun `the course name the caller knows names the lesson, else EasyStaff's subject name`() {
+        val subject = "BASI DI DATI - TURNO A"
+        assertThat(cell(name = subject).toLesson(career, activityCode = null, courseName = "Basi di Dati")!!.title).isEqualTo("Basi di Dati")
+        assertThat(cell(name = subject).toLesson(career, activityCode = null, courseName = " ")!!.title).isEqualTo(subject)
+        assertThat(cell(name = subject).toLesson(career, activityCode = null)!!.title).isEqualTo(subject)
+    }
+
+    @Test
     fun `short label is derived from the lesson name`() {
         val event = cell(name = "Algoritmi e Strutture Dati").toLesson(career, activityCode = null)!!
         assertThat(event.shortLabel).isEqualTo("ASD")

@@ -187,22 +187,23 @@ interface UserCalendarRepository {
      * An iCalendar snapshot of university events, as they are now: they keep their ids, and every
      * later export supersedes this one in the calendar app it is imported into.
      *
-     * @param examNote Written under every exam: Esse3 gives no duration, so an exam is a point in time.
+     * @param examStart Written under every exam, which takes its whole day since Esse3 gives no
+     *   duration: the start time, with `{time}` standing for it ("Inizio alle {time}").
      */
-    suspend fun exportSnapshot(name: String, colorKey: CalendarColorKey?, events: List<CalendarEvent>, examNote: String): ExportedFile
+    suspend fun exportSnapshot(name: String, colorKey: CalendarColorKey?, events: List<CalendarEvent>, examStart: String): ExportedFile
 
     /**
      * One iCalendar file called [name] holding the user calendars [calendarIds] and a snapshot of
      * [universityEvents], for a calendar app that should take them all as one calendar.
      *
-     * @param examNote As in [exportSnapshot].
+     * @param examStart As in [exportSnapshot].
      */
     suspend fun exportCombined(
         accountId: AccountId,
         calendarIds: List<CalendarId>,
         universityEvents: List<CalendarEvent>,
         name: String,
-        examNote: String,
+        examStart: String,
     ): ExportedFile
 
     /**

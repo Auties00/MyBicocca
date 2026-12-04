@@ -136,7 +136,7 @@ describe('snapshotSeries', () => {
 		}[];
 		const [lessonRow, examRow] = snapshotSeries([lesson, exam], {
 			now,
-			examNote: 'Durata non indicata.'
+			examStart: 'Inizio alle {time}'
 		});
 		for (const row of [lessonRow, examRow]) {
 			const fixture = expected.find((event) => event.id === row.id)!;
@@ -154,17 +154,19 @@ describe('snapshotSeries', () => {
 			startTime: '14:30',
 			endTime: '16:30'
 		});
-		// Esse3 has no duration: a point in time, as the add-to-calendar button writes it.
+		// Esse3 has no duration: the exam takes its day, with its start time in the notes.
 		expect(examRow).toMatchObject({
 			calendarId: 'system:exam',
-			notes: 'Scritto\nDurata non indicata.',
-			startTime: '09:00',
-			endTime: '09:00'
+			notes: 'Scritto\nInizio alle 09:00',
+			allDay: true,
+			startTime: null,
+			endTime: null
 		});
 		const file = calendarIcs({ name: 'Esami', colorKey: null, events: [examRow], dtstamp: now });
 		expect(file).toContain('UID:exam_10001_25102_3@mybicocca\r\n');
 		expect(file).toContain('SEQUENCE:1011480\r\n');
-		expect(file).not.toContain('DTEND');
+		expect(file).toContain('DTSTART;VALUE=DATE:20270120\r\n');
+		expect(file).toContain('DTEND;VALUE=DATE:20270121\r\n');
 	});
 });
 

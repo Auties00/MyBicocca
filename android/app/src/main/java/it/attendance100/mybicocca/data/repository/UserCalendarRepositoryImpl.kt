@@ -58,6 +58,7 @@ import kotlinx.coroutines.withContext
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
@@ -391,10 +392,10 @@ open class UserCalendarRepositoryImpl(
         name: String,
         colorKey: CalendarColorKey?,
         events: List<CalendarEvent>,
-        examNote: String,
+        examStart: String,
     ): ExportedFile {
         val now = now()
-        return icsFile(name, IcsWriter.write(name, colorKey, snapshotRows(events, now, examNote), now))
+        return icsFile(name, IcsWriter.write(name, colorKey, snapshotRows(events, now, examStart), now))
     }
 
     override suspend fun exportCombined(
@@ -402,14 +403,14 @@ open class UserCalendarRepositoryImpl(
         calendarIds: List<CalendarId>,
         universityEvents: List<CalendarEvent>,
         name: String,
-        examNote: String,
+        examStart: String,
     ): ExportedFile {
         val now = now()
         val own = calendarIds.distinct()
             .filter { id -> storage.calendar(accountId, id)?.let { it.deletedAt == null } == true }
             .flatMap { storage.eventsOf(accountId, it) }
             .filter { it.deletedAt == null }
-        val rows = withUniqueUids(own + snapshotRows(universityEvents, now, examNote)).sortedWith(EXPORT_ORDER)
+        val rows = withUniqueUids(own + snapshotRows(universityEvents, now, examStart)).sortedWith(EXPORT_ORDER)
         return icsFile(name, IcsWriter.write(name, null, rows, now))
     }
 
@@ -431,9 +432,10 @@ open class UserCalendarRepositoryImpl(
      * University events as the rows a snapshot writes: they keep their ids as UIDs, and the
      * sequence grows with time, so a later snapshot supersedes this one where it is imported. The
      * rows are the web app's: names in capitals are title-cased, a lesson's notes name its teachers,
-     * and an exam is a point in time noting [examNote], since Esse3 gives no duration.
+     * and an exam takes its whole day, since Esse3 gives no duration, with its start time in the
+     * notes as [examStart] words it (`{time}` stands for the time).
      */
-    private fun snapshotRows(events: List<CalendarEvent>, now: Instant, examNote: String): List<UserEventSeries> {
+    private fun snapshotRows(events: List<CalendarEvent>, now: Instant, examStart: String): List<UserEventSeries> {
         val sequence = IcsWriter.snapshotSequence(now)
         return events.sortedWith(compareBy({ it.date }, { it.start }, { it.id.value })).map { event ->
             UserEventSeries(
@@ -444,7 +446,9 @@ open class UserCalendarRepositoryImpl(
                 title = SnapshotText.name(event.title),
                 notes = when (event) {
                     is CalendarEvent.Lesson -> event.teachers.joinToString(", ", transform = SnapshotText::name)
-                    is CalendarEvent.Exam -> listOf(event.examTypeLabel.orEmpty(), examNote).filter { it.isNotEmpty() }.joinToString("\n")
+                    is CalendarEvent.Exam -> listOf(event.examTypeLabel.orEmpty(), examStart.replace("{time}", event.start.format(SNAPSHOT_TIME)))
+                        .filter { it.isNotEmpty() }
+                        .joinToString("\n")
                     else -> event.notes.orEmpty()
                 }.ifEmpty { null },
                 location = event.location
@@ -452,9 +456,9 @@ open class UserCalendarRepositoryImpl(
                     ?.ifEmpty { null },
                 startDate = event.date,
                 endDate = event.date,
-                allDay = false,
-                startTime = event.start,
-                endTime = if (event is CalendarEvent.Exam) event.start else event.end,
+                allDay = event is CalendarEvent.Exam,
+                startTime = event.start.takeUnless { event is CalendarEvent.Exam },
+                endTime = event.end.takeUnless { event is CalendarEvent.Exam },
                 status = if (event.status == EventStatus.CANCELLED) UserEventStatus.CANCELLED else UserEventStatus.CONFIRMED,
                 sequence = sequence,
                 createdAt = now,
@@ -738,6 +742,8 @@ open class UserCalendarRepositoryImpl(
         const val BUNDLE_EXTENSION = ".mybicocca.json"
         val UNSAFE_FILE_CHARACTERS = Regex("""[\\/:*?"<>|\u0000-\u001f]""")
         val SNAPSHOT_ACCOUNT = AccountId("")
+
+        private val SNAPSHOT_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
         // The web app writes files in the same order, so the two apps' files are equal.
         val EXPORT_ORDER: Comparator<UserEventSeries> =
             compareBy({ it.startDate }, { it.startTime }, { it.recurrenceDate != null }, { it.id })

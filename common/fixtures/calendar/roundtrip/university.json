@@ -1,5 +1,5 @@
 {
-  "examNote": "Esse3 non indica la durata della prova.",
+  "examStart": "Inizio alle {time}",
   "lessons": [
     {
       "id": "lesson_1460056",

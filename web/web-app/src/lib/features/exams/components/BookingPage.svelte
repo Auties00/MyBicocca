@@ -11,11 +11,10 @@
 	import { query } from '#lib/data/query.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
 	import { systemEventIds, systemEventUid } from '#lib/features/calendars/model.ts';
-	import { formatDate, formatDateTime } from '#lib/format/dates.ts';
+	import { formatDate, formatDateTime, formatTime } from '#lib/format/dates.ts';
 	import { toIsoDate } from '#lib/format/days.ts';
 	import { personName } from '#lib/format/names.ts';
 	import { formatCredits } from '#lib/format/numbers.ts';
-	import { romeInstant } from '#lib/format/rome.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { shellHref } from '#lib/shell/nav.ts';
 	import Banner from '#lib/ui/Banner.svelte';
@@ -175,9 +174,12 @@
 			{
 				uid: systemEventUid(systemEventIds.exam(booking.key)),
 				title: course,
-				start: booking.timed ? romeInstant(booking.at) : toIsoDate(booking.at),
+				start: toIsoDate(booking.at),
 				location: where,
-				description: [callName, booking.timed ? m.exams_ics_duration_unknown() : null]
+				description: [
+					callName,
+					booking.timed ? m.exams_ics_start({ time: formatTime(booking.at) }) : null
+				]
 					.filter(Boolean)
 					.join('\n')
 			},

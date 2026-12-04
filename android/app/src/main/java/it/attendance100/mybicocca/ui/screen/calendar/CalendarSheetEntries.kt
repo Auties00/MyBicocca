@@ -716,7 +716,7 @@ private fun EntryProviderScope<NavKey>.transferSheetEntries(
         val names = ExportNames(
             single = stringResource(R.string.calendars_export_single_name),
             system = SystemCalendar.entries.associateWith { stringResource(it.nameRes()) },
-            examNote = stringResource(R.string.calendars_export_exam_note),
+            examStart = stringResource(R.string.calendars_export_exam_start),
         )
         // Several files are saved one after the other, each where the student picks.
         var queue by remember { mutableStateOf(emptyList<ExportedFile>()) }

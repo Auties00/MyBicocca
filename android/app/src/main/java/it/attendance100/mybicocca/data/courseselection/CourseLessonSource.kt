@@ -69,10 +69,15 @@ class CourseLessonSource @Inject constructor(
         val matched = matchLessons(career, courses, month, refetch) { course ->
             editions[CourseEditionKey(course.activityCode, academicYear)]?.edition
         }
+        // Lessons take the course's name as the plan, or the student when adding it, gives it, as on
+        // the web: EasyStaff may list them under a variant's or a host course's name.
+        val names = selection.courses.mapNotNull { selected ->
+            (planned[selected.activityCode]?.name ?: selected.added?.name)?.let { selected.activityCode to it }
+        }.toMap()
         val start = month.atDay(1)
         val end = month.atEndOfMonth()
         return matched.asSequence()
-            .mapNotNull { (cell, activityCode) -> cell.toLesson(career.id, activityCode) }
+            .mapNotNull { (cell, activityCode) -> cell.toLesson(career.id, activityCode, names[activityCode]) }
             .filter { it.date in start..end }
             .distinctBy { it.id }
             .toList()

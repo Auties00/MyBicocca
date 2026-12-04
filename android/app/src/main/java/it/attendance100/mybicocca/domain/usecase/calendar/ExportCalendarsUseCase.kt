@@ -81,24 +81,24 @@ class ExportCalendarsUseCase @Inject constructor(
     /**
      * One iCalendar file per calendar, each with its name and colour, or with [singleName] one file
      * of them all. University calendars take their events from [universityEvents], each exam with
-     * [examNote] under it.
+     * its start time worded by [examStart] under it.
      */
     suspend fun ics(
         accountId: AccountId,
         chosen: List<ExportCalendar>,
         universityEvents: List<CalendarEvent>,
-        examNote: String,
+        examStart: String,
         singleName: String? = null,
     ): List<ExportedFile> {
         fun eventsOf(id: CalendarId) = universityEvents.filter { CalendarId.system(it.source) == id }
         if (singleName != null && chosen.size > 1) {
             val system = chosen.filter { it.id.isSystem }.flatMap { eventsOf(it.id) }
-            return listOf(repository.exportCombined(accountId, chosen.filterNot { it.id.isSystem }.map { it.id }, system, singleName, examNote))
+            return listOf(repository.exportCombined(accountId, chosen.filterNot { it.id.isSystem }.map { it.id }, system, singleName, examStart))
         }
         return distinctNames(
             chosen.map { calendar ->
                 if (calendar.id.isSystem) {
-                    repository.exportSnapshot(calendar.name, calendar.colorKey, eventsOf(calendar.id), examNote)
+                    repository.exportSnapshot(calendar.name, calendar.colorKey, eventsOf(calendar.id), examStart)
                 } else {
                     repository.exportIcs(accountId, listOf(calendar.id))
                 }
