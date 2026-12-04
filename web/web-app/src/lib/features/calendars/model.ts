@@ -1,5 +1,8 @@
+import type { SystemSource } from '#lib/features/calendar/model.ts';
 import type { IsoDate } from '#lib/format/days.ts';
 import type { ColorKey } from './colors.ts';
+
+export type { SystemSource };
 
 /*
  * The user's calendars, folders and events. Names and id strings match Android's, and match the
@@ -7,9 +10,6 @@ import type { ColorKey } from './colors.ts';
  * ISO instants (`2026-10-19T17:45:12.345Z`); days are `yyyy-MM-dd`; times are `HH:mm`, Rome wall
  * time.
  */
-
-/** The five built-in feeds. Their codes are persisted, so they are never renamed. */
-export type SystemSource = 'lesson' | 'exam' | 'deadline' | 'appointment' | 'library';
 
 /** `system:<source>` for a built-in feed, a lowercase UUID for the user's own. */
 export type CalendarId = string;

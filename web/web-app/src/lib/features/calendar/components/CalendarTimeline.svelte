@@ -59,6 +59,7 @@
 	loading={ctl.loading}
 	empty={freePeriod}
 	selectedId={ctl.nav.eventId}
+	colors={ctl.data.catalog.colors}
 	{bottomInset}
 	label={m.calendar_timeline_label({ period: ctl.title })}
 	onopen={ctl.open}

@@ -16,9 +16,10 @@ export interface EventCourse {
 }
 
 /**
- * The e-learning courses the student follows for the course of a lesson or an exam, found by the
- * course's `adCod` in Moodle's shortnames: those of the edition of the event's academic year, the
- * student's own first. Create it while a component initializes.
+ * The e-learning courses the student follows for the course of a lesson, an exam or an event of
+ * the user's linked to a course, found by the course's `adCod` in Moodle's shortnames: those of
+ * the edition of the event's academic year, the student's own first. Create it while a component
+ * initializes.
  */
 export class EventCourses {
 	readonly list: EventCourse[];
@@ -28,7 +29,9 @@ export class EventCourses {
 			const scope = session.current;
 			const shown = event();
 			if (!scope || !shown?.activityCode) return undefined;
-			if (shown.source !== 'lesson' && shown.source !== 'exam') return undefined;
+			if (shown.source !== 'lesson' && shown.source !== 'exam' && shown.source !== 'user') {
+				return undefined;
+			}
 			return enrolledSpacesQuery(scope, shown.activityCode, academicYear(toJsDate(shown.date)));
 		});
 		this.list = $derived(

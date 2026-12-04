@@ -129,5 +129,16 @@
 	"calendar_keys_step_month": "Previous or next month",
 	"calendar_pane_resize": "Resize the details panel",
 	"calendar_keys_step": "Previous or next period",
-	"calendar_keys_zoom": "More or less detail"
+	"calendar_keys_zoom": "More or less detail",
+	"calendar_all_day": "All day",
+	"calendar_type_event": "Event",
+	"calendar_detail_type_recurring": "Recurring event",
+	"calendar_detail_calendar": "Calendar",
+	"calendar_detail_notes": "Notes",
+	"calendar_detail_hidden": "Hidden calendar",
+	"calendar_detail_show": "Show",
+	"calendar_action_open_link": "Open link",
+	"calendar_all_day_label": "All-day events",
+	"calendar_continues_before": "continues from the day before",
+	"calendar_continues_after": "continues the next day"
 }

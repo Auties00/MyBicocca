@@ -5,7 +5,10 @@ import {
 import type { Esse3ExamSessionEnrollment } from '@mybicocca/data-api/esse3';
 import { esse3Date, esse3DateTime } from '#lib/data/esse3/dates.ts';
 import type { Reservation } from '#lib/features/appointments/reservation.ts';
-import { systemEventIds } from '#lib/features/calendars/model.ts';
+import type { CalendarCatalog } from '#lib/features/calendars/catalog.ts';
+import { systemEventIds, type UserEventSeries } from '#lib/features/calendars/model.ts';
+import { userOccurrences, type UserOccurrence } from '#lib/features/calendars/occurrences.ts';
+import type { IsoDate } from '#lib/format/days.ts';
 import type { CourseDeadline } from '#lib/features/elearning/deadlines.ts';
 import { romeWallClock } from '#lib/format/rome.ts';
 import type { Partition, PlanCourse } from '#lib/features/courseSelection/model.ts';
@@ -18,7 +21,8 @@ import type {
 	EventLocation,
 	ExamEvent,
 	LessonEvent,
-	LibraryEvent
+	LibraryEvent,
+	UserEvent
 } from './model.ts';
 
 function location(
@@ -190,4 +194,54 @@ export function appointmentFromStore(appointment: Reservation): AppointmentEvent
 		activityCode: null,
 		serviceGroup: appointment.serviceGroup
 	};
+}
+
+/** A day of an occurrence of the user's own series, in the calendar named `calendarName`. */
+export function userEventFromOccurrence(
+	occurrence: UserOccurrence,
+	calendarName: string
+): UserEvent {
+	return {
+		id: occurrence.id,
+		source: 'user',
+		date: occurrence.date,
+		start: occurrence.start,
+		end: occurrence.end,
+		title: occurrence.title,
+		shortLabel: shortLabelFor(occurrence.title),
+		location: location(null, occurrence.location),
+		cancelled: occurrence.cancelled,
+		activityCode: occurrence.course?.activityCode ?? null,
+		calendarId: occurrence.calendarId,
+		calendarName,
+		seriesId: occurrence.seriesId,
+		occurrenceId: occurrence.occurrenceId,
+		allDay: occurrence.allDay,
+		recurring: occurrence.recurring,
+		continuesBefore: occurrence.continuesBefore,
+		continuesAfter: occurrence.continuesAfter,
+		firstDate: occurrence.firstDate,
+		lastDate: occurrence.lastDate,
+		startTime: occurrence.startTime,
+		endTime: occurrence.endTime,
+		notes: occurrence.notes,
+		url: occurrence.url,
+		courseName: occurrence.course?.name ?? null
+	};
+}
+
+/**
+ * The user's events on the days `first`..`last`, every calendar of `catalog` included, hidden
+ * ones too; a series whose calendar isn't in the catalog is left out.
+ */
+export function userEvents(
+	series: readonly UserEventSeries[],
+	catalog: CalendarCatalog,
+	first: IsoDate,
+	last: IsoDate
+): UserEvent[] {
+	return userOccurrences(series, first, last).flatMap((occurrence) => {
+		const calendar = catalog.byId.get(occurrence.calendarId)?.calendar;
+		return calendar ? [userEventFromOccurrence(occurrence, calendar.name)] : [];
+	});
 }

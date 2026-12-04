@@ -31,6 +31,11 @@ export interface UserOccurrence {
 	recurring: boolean;
 	continuesBefore: boolean;
 	continuesAfter: boolean;
+	/** The occurrence's first and last day, and its times (null all-day), whichever piece this is. */
+	firstDate: IsoDate;
+	lastDate: IsoDate;
+	startTime: string | null;
+	endTime: string | null;
 	title: string;
 	notes: string | null;
 	location: string | null;
@@ -127,6 +132,7 @@ export function userOccurrences(
 					rangeStart,
 					rangeEnd
 				);
+		const span = daysBetween(row.startDate, row.endDate);
 		for (const date of starts) {
 			const slotDate = override ? row.recurrenceDate! : date;
 			const id = occurrenceId(seriesId, slotDate);
@@ -140,6 +146,10 @@ export function userOccurrences(
 					rowId: row.id,
 					calendarId: row.calendarId,
 					slotDate,
+					firstDate: date,
+					lastDate: addDays(date, span),
+					startTime: row.allDay ? null : row.startTime,
+					endTime: row.allDay ? null : row.endTime,
 					recurring: override || (row.rrule !== null && parseRule(row.rrule) !== null),
 					title: row.title,
 					notes: row.notes,

@@ -1,4 +1,4 @@
-import type { CalendarEvent, EventSource } from './model.ts';
+import { calendarIdOf, type CalendarEvent, type SystemSource } from './model.ts';
 
 /**
  * Event colours. Each swatch is a hue (and a chroma scale for the two greys), rendered with
@@ -38,7 +38,7 @@ export const lessonPool: readonly Swatch[] = [
 	swatch(285, 0.14)
 ];
 
-export const sourceSwatches: Readonly<Record<Exclude<EventSource, 'lesson'>, Swatch>> = {
+export const sourceSwatches: Readonly<Record<Exclude<SystemSource, 'lesson'>, Swatch>> = {
 	exam: swatch(25),
 	deadline: swatch(55),
 	appointment: swatch(276),
@@ -63,14 +63,31 @@ export function lessonSwatchIndex(title: string, id: string): number {
 	return (javaHashCode(key) & 0x7fffffff) % lessonPool.length;
 }
 
+/** The colour the user gave each calendar, by calendar id; calendars without one are absent. */
+export type CalendarColors = ReadonlyMap<string, Swatch>;
+
+const noColors: CalendarColors = new Map();
+
 /**
- * The swatch of `event`; `inProgress` overrides its own colour. A lesson hashes its course's
- * name, so the lectures and the lab of a course match.
+ * The swatch of `event`: in progress first, then its calendar's colour. Without one, a lesson
+ * hashes its course's name, so the lectures and the lab of a course match; the user's event takes
+ * the colour of the course it is linked to, else hashes its own title; the other feeds have their
+ * own swatch.
  */
-export function eventSwatch(event: CalendarEvent, inProgress = false): Swatch {
+export function eventSwatch(
+	event: CalendarEvent,
+	inProgress = false,
+	colors: CalendarColors = noColors
+): Swatch {
 	if (inProgress) return inProgressSwatch;
-	if (event.source === 'lesson') {
-		return lessonPool[lessonSwatchIndex(event.title, event.id)];
+	const chosen = colors.get(calendarIdOf(event));
+	if (chosen) return chosen;
+	switch (event.source) {
+		case 'lesson':
+			return lessonPool[lessonSwatchIndex(event.title, event.id)];
+		case 'user':
+			return lessonPool[lessonSwatchIndex(event.courseName ?? event.title, event.id)];
+		default:
+			return sourceSwatches[event.source];
 	}
-	return sourceSwatches[event.source];
 }

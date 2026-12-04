@@ -7,7 +7,7 @@
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import { clockTime, dayMonth, displayTitle, shortDate, timeRange } from '../format.ts';
 	import { isInProgress, isPointInTime, locationLine, type CalendarEvent } from '../model.ts';
-	import { eventSwatch } from '../palette.ts';
+	import { eventSwatch, type CalendarColors } from '../palette.ts';
 	import EventDetail from './EventDetail.svelte';
 
 	interface Props {
@@ -26,6 +26,8 @@
 		heading?: 'large' | 'medium';
 		/** What comes next beyond the day, such as the next exam and deadline. */
 		upcoming?: readonly CalendarEvent[];
+		/** The colours the user gave their calendars. */
+		colors?: CalendarColors;
 		onopen: (event: CalendarEvent, row: HTMLElement) => void;
 	}
 
@@ -40,6 +42,7 @@
 		selectedId = null,
 		heading = 'large',
 		upcoming = [],
+		colors,
 		onopen
 	}: Props = $props();
 
@@ -55,9 +58,10 @@
 	let detailPage = $state<'event' | 'courses'>('event');
 
 	function when(event: CalendarEvent, withDate: boolean): string {
-		const time = isPointInTime(event)
-			? m.calendar_detail_by_time({ time: clockTime(event.start) })
-			: timeRange(event);
+		const time =
+			isPointInTime(event) && event.source !== 'user'
+				? m.calendar_detail_by_time({ time: clockTime(event.start) })
+				: timeRange(event);
 		return [withDate ? shortDate(event.date) : '', time].filter(Boolean).join(' · ');
 	}
 
@@ -72,7 +76,7 @@
 </script>
 
 {#snippet row(event: CalendarEvent, withDate: boolean)}
-	{@const swatch = eventSwatch(event, isInProgress(event, today, minute))}
+	{@const swatch = eventSwatch(event, isInProgress(event, today, minute), colors)}
 	{@const open = expandable && !withDate && expandedId === event.id}
 	{@const place = locationLine(event)}
 	<li

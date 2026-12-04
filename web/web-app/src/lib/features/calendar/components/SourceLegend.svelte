@@ -3,8 +3,20 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { sourceName } from '../format.ts';
 	import { links } from '../links.ts';
-	import { eventSources, type CalendarEvent, type EventSource } from '../model.ts';
-	import { inProgressSwatch, lessonPool, sourceSwatches, type Swatch } from '../palette.ts';
+	import { systemCalendarId } from '#lib/features/calendars/model.ts';
+	import {
+		eventSources,
+		type CalendarEvent,
+		type EventSource,
+		type SystemSource
+	} from '../model.ts';
+	import {
+		inProgressSwatch,
+		lessonPool,
+		sourceSwatches,
+		type CalendarColors,
+		type Swatch
+	} from '../palette.ts';
 
 	interface Props {
 		/** The events on screen, counted per source. */
@@ -16,9 +28,11 @@
 		libraryLinked: boolean | undefined;
 		/** list: the side column's; inline: one wrapping row under the month grid. */
 		variant?: 'list' | 'inline';
+		/** The colours the user gave the calendars. */
+		colors?: CalendarColors;
 	}
 
-	let { events, libraryLinked, variant = 'list' }: Props = $props();
+	let { events, libraryLinked, variant = 'list', colors }: Props = $props();
 
 	const headingId = $props.id();
 
@@ -32,7 +46,9 @@
 	/* Lessons take a colour per course: three of the pool stand for them all. */
 	const lessonSample: Swatch[] = [lessonPool[3], lessonPool[5], lessonPool[0]];
 
-	function swatches(source: EventSource): Swatch[] {
+	function swatches(source: SystemSource): Swatch[] {
+		const chosen = colors?.get(systemCalendarId(source));
+		if (chosen) return [chosen];
 		return source === 'lesson' ? lessonSample : [sourceSwatches[source]];
 	}
 </script>

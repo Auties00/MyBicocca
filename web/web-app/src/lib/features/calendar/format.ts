@@ -4,7 +4,7 @@ import { partitionText } from '#lib/features/courseSelection/labels.ts';
 import { cached, intlLocale } from '#lib/format/locale.ts';
 import { capitalize, italianTitleCase } from '#lib/format/names.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { isPointInTime, type CalendarEvent } from './model.ts';
+import { isAllDay, isPointInTime, type CalendarEvent, type SystemSource } from './model.ts';
 
 function intl(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
 	const tag = intlLocale();
@@ -90,8 +90,11 @@ export function clockTime(minutes: number): string {
 	return formatTime(new Date(2000, 0, 1, Math.floor(minutes / 60), minutes % 60));
 }
 
-/** "09:30–11:30", or "23:59" for a point in time. */
-export function timeRange(event: Pick<CalendarEvent, 'start' | 'end'>): string {
+/** "09:30–11:30", "23:59" for a point in time, or "Tutto il giorno". */
+export function timeRange(
+	event: Pick<CalendarEvent, 'start' | 'end'> & { allDay?: boolean }
+): string {
+	if (event.allDay) return m.calendar_all_day();
 	if (event.start === event.end) return clockTime(event.start);
 	return `${clockTime(event.start)}–${clockTime(event.end)}`;
 }
@@ -105,9 +108,22 @@ export function duration(minutes: number): string {
 	return m.calendar_duration_hours_minutes({ hours, minutes: rest });
 }
 
-/** The detail's time line: "Entro le 23:59", or "09:30–11:30 · 2 h". */
+/**
+ * The detail's time line: "Entro le 23:59", or "09:30–11:30 · 2 h". The user's events say
+ * "Tutto il giorno", and one over several days gives its first and last: "Ven 4 dic, 19:00 – Sab 5
+ * dic, 02:00", "Lun 7 dic – Mer 9 dic".
+ */
 export function detailTime(event: CalendarEvent): string {
-	if (isPointInTime(event)) return m.calendar_detail_by_time({ time: clockTime(event.start) });
+	if (event.source === 'user' && event.firstDate !== event.lastDate) {
+		const end = (date: string, time: string | null) =>
+			time === null ? shortDate(date) : `${shortDate(date)}, ${time}`;
+		return `${end(event.firstDate, event.startTime)} – ${end(event.lastDate, event.endTime)}`;
+	}
+	if (isAllDay(event)) return m.calendar_all_day();
+	if (event.source !== 'user' && isPointInTime(event)) {
+		return m.calendar_detail_by_time({ time: clockTime(event.start) });
+	}
+	if (isPointInTime(event)) return clockTime(event.start);
 	return m.calendar_detail_time_duration({
 		range: timeRange(event),
 		duration: duration(event.end - event.start)
@@ -131,7 +147,17 @@ export function kindLabel(event: CalendarEvent): string {
 			return m.calendar_type_appointment();
 		case 'library':
 			return m.calendar_type_library();
+		case 'user':
+			return userKind(event);
 	}
+}
+
+/** The calendar the event is in, unless the title says it already ("Palestra" in "Palestra"). */
+function userKind(event: Extract<CalendarEvent, { source: 'user' }>): string {
+	const name = event.calendarName.trim();
+	return !name || name.toLocaleLowerCase() === event.title.trim().toLocaleLowerCase()
+		? m.calendar_type_event()
+		: name;
 }
 
 /** The kind, as the detail's subtitle says it. */
@@ -153,11 +179,13 @@ export function detailKind(event: CalendarEvent): string {
 				: m.calendar_detail_type_appointment();
 		case 'library':
 			return m.calendar_detail_type_library();
+		case 'user':
+			return event.recurring ? m.calendar_detail_type_recurring() : m.calendar_type_event();
 	}
 }
 
 /** "Lezioni", "Esami": a source, as the legend names it. */
-export function sourceName(source: CalendarEvent['source']): string {
+export function sourceName(source: SystemSource): string {
 	switch (source) {
 		case 'lesson':
 			return m.calendar_source_lesson();

@@ -1,9 +1,13 @@
 import type { IsoDate } from '#lib/format/days.ts';
 
-/** Where an event comes from; also the prefix of its id (`lesson_123`). */
-export type EventSource = 'lesson' | 'exam' | 'deadline' | 'appointment' | 'library';
+/** A built-in feed; also the prefix of its events' ids (`lesson_123`). Codes are persisted. */
+export type SystemSource = 'lesson' | 'exam' | 'deadline' | 'appointment' | 'library';
 
-export const eventSources: readonly EventSource[] = [
+/** Where an event comes from: a built-in feed, or one of the user's calendars. */
+export type EventSource = SystemSource | 'user';
+
+/** The built-in feeds, each with its own query; the user's events come from the calendars store. */
+export const eventSources: readonly SystemSource[] = [
 	'lesson',
 	'exam',
 	'deadline',
@@ -80,15 +84,53 @@ export interface LibraryEvent extends EventBase {
 	seatName: string | null;
 }
 
+/**
+ * One day of an occurrence of the user's own series. An occurrence across several days is one
+ * entry per day: a timed one runs to midnight on its first day and from midnight on its last, and
+ * fills the days between as all-day.
+ */
+export interface UserEvent extends EventBase {
+	source: 'user';
+	calendarId: string;
+	calendarName: string;
+	seriesId: string;
+	/** `user_<series>_<yyyymmdd>`, the same on every day of the occurrence. */
+	occurrenceId: string;
+	allDay: boolean;
+	recurring: boolean;
+	continuesBefore: boolean;
+	continuesAfter: boolean;
+	/** The whole occurrence, for the detail: its first and last day and times (null all-day). */
+	firstDate: IsoDate;
+	lastDate: IsoDate;
+	startTime: string | null;
+	endTime: string | null;
+	notes: string | null;
+	url: string | null;
+	/** The course the event is about, named as it was when linked. */
+	courseName: string | null;
+}
+
 export type CalendarEvent =
-	LessonEvent | ExamEvent | DeadlineEvent | AppointmentEvent | LibraryEvent;
+	LessonEvent | ExamEvent | DeadlineEvent | AppointmentEvent | LibraryEvent | UserEvent;
+
+/** The calendar an event belongs to: `system:<source>`, or the user's calendar's id. */
+export function calendarIdOf(event: CalendarEvent): string {
+	return event.source === 'user' ? event.calendarId : `system:${event.source}`;
+}
+
+/** Whether `event` fills its day rather than taking hours on the timeline. */
+export function isAllDay(event: CalendarEvent): boolean {
+	return event.source === 'user' && event.allDay;
+}
 
 export function isPointInTime(event: CalendarEvent): boolean {
 	return event.start === event.end;
 }
 
+/** Minutes of the day taken; none for an all-day event, which the timeline shows apart. */
 export function durationMinutes(event: CalendarEvent): number {
-	return Math.max(0, event.end - event.start);
+	return isAllDay(event) ? 0 : Math.max(0, event.end - event.start);
 }
 
 /** "U24 · U24-C2": building and room, whichever exist. */
@@ -104,13 +146,13 @@ export function compactLabel(event: CalendarEvent): string {
 }
 
 export function isInProgress(event: CalendarEvent, today: IsoDate, minute: number): boolean {
-	return event.date === today && event.start <= minute && minute < event.end;
+	return event.date === today && !isAllDay(event) && event.start <= minute && minute < event.end;
 }
 
-/** By day, then start, then end. */
+/** By day, all-day events first, then by start and end. */
 export function compareEvents(a: CalendarEvent, b: CalendarEvent): number {
 	if (a.date !== b.date) return a.date < b.date ? -1 : 1;
-	return a.start - b.start || a.end - b.end;
+	return Number(isAllDay(b)) - Number(isAllDay(a)) || a.start - b.start || a.end - b.end;
 }
 
 /**

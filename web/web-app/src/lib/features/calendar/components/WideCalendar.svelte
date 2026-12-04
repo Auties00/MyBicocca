@@ -209,7 +209,11 @@
 						byDay={data.byDay}
 						onpick={(day) => ctl.goTo(day)}
 					/>
-					<SourceLegend events={ctl.periodEvents} libraryLinked={data.libraryLinked} />
+					<SourceLegend
+						events={ctl.periodEvents}
+						libraryLinked={data.libraryLinked}
+						colors={data.catalog.colors}
+					/>
 					<div class="zoom" role="group" aria-label={m.calendar_density()}>
 						<IconButton
 							icon={IconMagnifyingGlassMinus}
@@ -248,6 +252,7 @@
 									variant="wide"
 									heads={monthHeads}
 									loading={ctl.loading}
+									colors={data.catalog.colors}
 									onselect={(day) => ctl.goTo(day)}
 									onopen={ctl.openOnDay}
 								/>
@@ -256,6 +261,7 @@
 								<SourceLegend
 									events={ctl.periodEvents}
 									libraryLinked={data.libraryLinked}
+									colors={data.catalog.colors}
 									variant="inline"
 								/>
 							</div>
@@ -269,6 +275,7 @@
 									events={ctl.dayEvents}
 									loading={ctl.loading}
 									courses={data.courses}
+									colors={data.catalog.colors}
 									selectedId={ctl.nav.eventId}
 									heading="medium"
 									onopen={ctl.open}
@@ -321,6 +328,7 @@
 								events={ctl.dayEvents}
 								loading={ctl.loading}
 								courses={data.courses}
+								colors={data.catalog.colors}
 								heading="medium"
 								upcoming={ctl.comingUp}
 								onopen={ctl.open}
@@ -334,9 +342,10 @@
 {/if}
 
 {#if ctl.anchored}
+	<!-- An event of a hidden calendar has no card to anchor to: it opens in a dialog instead. -->
 	<EventPopover
 		eventId={ctl.nav.eventId}
-		event={ctl.selected}
+		event={ctl.overlaid ? undefined : ctl.selected}
 		courses={data.courses}
 		onclose={ctl.close}
 	/>

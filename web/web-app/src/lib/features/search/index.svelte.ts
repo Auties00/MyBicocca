@@ -5,7 +5,10 @@ import { network } from '#lib/data/network.svelte.ts';
 import { cache, policies, type QueryOptions, type QueryPolicy } from '#lib/data/query.svelte.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
 import { clock } from '#lib/features/calendar/clock.svelte.ts';
+import { userEvents } from '#lib/features/calendar/mappers.ts';
 import { lessonsQuery } from '#lib/features/calendar/queries.ts';
+import { calendarCatalog } from '#lib/features/calendars/catalog.ts';
+import { calendarsStore } from '#lib/features/calendars/store.svelte.ts';
 import { toEnrolledCourses } from '#lib/features/elearning/courses.ts';
 import { courseDeadlinesQuery, enrolledCoursesQuery } from '#lib/features/elearning/queries.ts';
 import { bookingsQuery, examCallsQuery } from '#lib/features/exams/queries.ts';
@@ -20,7 +23,7 @@ import {
 	publishedResultsQuery,
 	studentPlanQuery
 } from '#lib/features/services/sources.ts';
-import { addMonths, monthOf, toIsoDate } from '#lib/format/days.ts';
+import { addMonths, lastOfMonth, monthOf, toIsoDate } from '#lib/format/days.ts';
 import { cached, intlLocale } from '#lib/format/locale.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
@@ -29,7 +32,7 @@ import { category } from './categories.ts';
 import { searchMemory, type HistoryEntry } from './history.ts';
 import { prepareQuery } from './match.ts';
 import { itemsById, rank, type SearchDoc } from './rank.ts';
-import { dayRow, lessonDocs } from './sources/calendar.ts';
+import { dayRow, lessonDocs, userEventDocs } from './sources/calendar.ts';
 import { careerDocs } from './sources/career.ts';
 import { catalogDocs, shellDoc } from './sources/catalog.ts';
 import { assignmentDocs, catalogRow, courseDocs } from './sources/elearning.ts';
@@ -129,6 +132,8 @@ function listOf(names: readonly string[]): string {
  */
 export class SearchIndex {
 	#scope: string | undefined;
+	/** The account whose own calendars are searched. */
+	#account = $state<string>();
 	/** Opens whose stored copies are still being read. */
 	#reading = $state(0);
 	#opened = $state(false);
@@ -219,6 +224,22 @@ export class SearchIndex {
 		)
 	);
 
+	/** The user's events from today to the end of next month, as the lessons. */
+	readonly #userDocs = $derived.by(() => {
+		if (this.#account === undefined) return [];
+		const store = calendarsStore(this.#account);
+		const now = clock.now;
+		return userEventDocs(
+			userEvents(
+				store.events,
+				calendarCatalog(store.state),
+				now.date,
+				lastOfMonth(addMonths(monthOf(now.date), 1))
+			),
+			now
+		);
+	});
+
 	/** Every doc, the things to do first. */
 	readonly docs: SearchDoc[] = $derived([
 		...this.#todoDocs,
@@ -227,6 +248,7 @@ export class SearchIndex {
 		...this.#assignmentDocs,
 		...this.#examDocs,
 		...this.#lessonDocs,
+		...this.#userDocs,
 		...this.#placeDocs,
 		...this.#careerDocs
 	]);
@@ -271,6 +293,8 @@ export class SearchIndex {
 				this.#scope = key;
 			}
 			this.#opened = true;
+			this.#account = scope.account.id;
+			void calendarsStore(scope.account.id).load();
 			this.#reading++;
 			// The study plan is found through its headers.
 			const first = this.#sources.filter((source) => source !== this.#plan);

@@ -2,19 +2,25 @@
 	import type { MoodleEnrolledCourse } from '@mybicocca/data-api/elearning';
 	import IconArmchair from '~icons/ph/armchair';
 	import IconBookOpen from '~icons/ph/book-open';
+	import IconCalendarBlank from '~icons/ph/calendar-blank';
 	import IconCalendarX from '~icons/ph/calendar-x';
 	import IconCaretRight from '~icons/ph/caret-right';
 	import IconClock from '~icons/ph/clock';
+	import IconEyeSlash from '~icons/ph/eye-slash';
 	import IconGraduationCap from '~icons/ph/graduation-cap';
 	import IconMapPin from '~icons/ph/map-pin';
+	import IconLink from '~icons/ph/link';
 	import IconNavigationArrow from '~icons/ph/navigation-arrow';
+	import IconNote from '~icons/ph/note';
 	import IconTicket from '~icons/ph/ticket';
 	import IconUser from '~icons/ph/user';
 	import IconUsers from '~icons/ph/users';
 	import { query } from '#lib/data/query.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
+	import { calendarsStore } from '#lib/features/calendars/store.svelte.ts';
 	import { enrolledCountQuery } from '#lib/features/exams/queries.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import IconChip from '#lib/ui/IconChip.svelte';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
@@ -22,9 +28,9 @@
 	import type { ResolvedPathname } from '$app/types';
 	import type { Href, Icon } from '#lib/ui/types.ts';
 	import { EventCourses } from '../eventCourses.svelte.ts';
-	import { dayMonth, detailTime, personName } from '../format.ts';
-	import { campusMapLink, links, mapsLink } from '../links.ts';
-	import { locationLine, type CalendarEvent } from '../model.ts';
+	import { dayMonth, detailTime, displayTitle, personName } from '../format.ts';
+	import { campusMapLink, links, mapsLink, placeSearchLink } from '../links.ts';
+	import { calendarIdOf, locationLine, type CalendarEvent } from '../model.ts';
 
 	interface Props {
 		event: CalendarEvent;
@@ -58,6 +64,14 @@
 	/* The e-learning courses of the event's course, found by its code in Moodle's shortnames. */
 	const eventCourses = new EventCourses(() => event);
 	const editions = $derived(eventCourses.list);
+
+	const store = $derived(session.current && calendarsStore(session.current.account.id));
+	/* Opened from a link or from search: the calendar it belongs to is hidden. */
+	const hidden = $derived(store ? !store.settingsOf(calendarIdOf(event)).visible : false);
+
+	function show() {
+		void store?.updateSettings([calendarIdOf(event)], { visible: true });
+	}
 
 	/* The seat count is a slow Esse3 call: made only for an exam on screen. */
 	const enrolled = query(() => {
@@ -110,6 +124,23 @@
 				list.push({ icon: IconGraduationCap, label: m.calendar_detail_course(), value: name });
 			}
 		}
+		if (event.source === 'user') {
+			if (event.courseName) {
+				list.push({
+					icon: IconGraduationCap,
+					label: m.calendar_detail_course(),
+					value: displayTitle({ title: event.courseName })
+				});
+			}
+			list.push({
+				icon: IconCalendarBlank,
+				label: m.calendar_detail_calendar(),
+				value: event.calendarName
+			});
+			if (event.notes) {
+				list.push({ icon: IconNote, label: m.calendar_detail_notes(), value: event.notes });
+			}
+		}
 		return list;
 	});
 
@@ -145,8 +176,17 @@
 	});
 
 	const maps: Action | null = $derived.by(() => {
-		const href = mapsLink(event.location);
+		const href =
+			event.source === 'user'
+				? event.location?.building && placeSearchLink(event.location.building)
+				: mapsLink(event.location);
 		return href ? { label: m.calendar_action_maps(), icon: IconNavigationArrow, href } : null;
+	});
+
+	/* The user's link, when it is one a browser opens. */
+	const link: Action | null = $derived.by(() => {
+		if (event.source !== 'user' || !event.url || !/^https?:\/\//i.test(event.url)) return null;
+		return { label: m.calendar_action_open_link(), icon: IconLink, href: event.url as Href };
 	});
 
 	/** The one or two actions: [secondary, primary]. */
@@ -178,6 +218,10 @@
 						href: links.assignment(event.courseId, event.assignmentId)
 					}
 				];
+			case 'user': {
+				const offered = [maps, link, openCourse].filter((action) => action !== null);
+				return [offered.at(-2) ?? null, offered.at(-1) ?? null];
+			}
 		}
 	});
 </script>
@@ -197,6 +241,13 @@
 	</ListGroup>
 {:else}
 	<div class={['detail', { inset }]}>
+		{#if hidden}
+			<Banner tone="neutral" icon={IconEyeSlash} message={m.calendar_detail_hidden()}>
+				{#snippet actions()}
+					<Button variant="ghost" size="sm" onclick={show}>{m.calendar_detail_show()}</Button>
+				{/snippet}
+			</Banner>
+		{/if}
 		<ul class="rows" role="list">
 			{#each rows as row (row.label)}
 				<li class="row">

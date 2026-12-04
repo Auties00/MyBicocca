@@ -42,7 +42,7 @@
 	{/if}
 </div>
 
-{#if ctl.modal}
+{#if ctl.overlaid}
 	<EventOverlay {ctl} />
 {/if}
 

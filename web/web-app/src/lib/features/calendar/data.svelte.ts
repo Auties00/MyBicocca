@@ -3,16 +3,29 @@ import { untrack } from 'svelte';
 import { cache, policies, query, type Query } from '#lib/data/query.svelte.ts';
 import { session } from '#lib/data/session.svelte.ts';
 import { reservationsQuery, syncReservations } from '#lib/features/appointments/reservations.ts';
+import {
+	calendarCatalog,
+	emptyCatalog,
+	type CalendarCatalog
+} from '#lib/features/calendars/catalog.ts';
+import { calendarsStore } from '#lib/features/calendars/store.svelte.ts';
 import { courseDeadlinesQuery, enrolledCoursesQuery } from '#lib/features/elearning/queries.ts';
 import { bookingsQuery } from '#lib/features/exams/queries.ts';
 import { libraryLinks } from '#lib/features/library/account.svelte.ts';
 import { myReservationsQuery } from '#lib/features/library/queries.ts';
-import { addMonths, type IsoDate, type YearMonth } from '#lib/format/days.ts';
+import {
+	addMonths,
+	firstOfMonth,
+	lastOfMonth,
+	type IsoDate,
+	type YearMonth
+} from '#lib/format/days.ts';
 import {
 	appointmentFromStore,
 	deadlineFromCourseDeadline,
 	examFromBooking,
-	libraryFromReservation
+	libraryFromReservation,
+	userEvents
 } from './mappers.ts';
 import {
 	groupByDay,
@@ -22,18 +35,22 @@ import {
 	type DeadlineEvent,
 	type ExamEvent,
 	type LessonEvent,
-	type LibraryEvent
+	type LibraryEvent,
+	type UserEvent
 } from './model.ts';
 import { staleTimetable } from '#lib/features/courseSelection/queries.ts';
 import { lessonsQuery } from './queries.ts';
 import { storedEvents } from './stored.ts';
+import { filterVisible, isShown } from './visibility.ts';
 
 /**
  * Everything the calendar shows around `month`: the lessons of the month and of the
  * `neighbours`, by offset (by default both, so views crossing a month edge render whole and paging
  * is instant), booked exams, assignment deadlines, the seats of the library account linked on
- * this browser and the desk appointments booked here. The neighbours load once the month has, so
- * EasyStaff gets the month that is on screen first and alone. Create it while a component initializes.
+ * this browser, the desk appointments booked here and the user's own events over the same months.
+ * The neighbours load once the month has, so EasyStaff gets the month that is on screen first and
+ * alone. Every source loads whatever the user hides; the hidden calendars are left out of
+ * `events` only. Create it while a component initializes.
  */
 export class CalendarData {
 	readonly #lessons: Query<LessonEvent[]>[];
@@ -46,6 +63,7 @@ export class CalendarData {
 		return scope && link && myReservationsQuery(scope, link);
 	});
 	readonly #appointments = query(() => session.current && reservationsQuery(session.current));
+	readonly #store = $derived(session.current && calendarsStore(session.current.account.id));
 	/** The best-effort sources had their time: the calendar shows without them. */
 	#late = $state(false);
 	/** What storage held for the first month shown, until its queries settle. */
@@ -67,11 +85,21 @@ export class CalendarData {
 		const link = session.current && libraryLinks.of(session.current.account);
 		return link && link.auth !== undefined;
 	});
-	/** What the calendar shows: every loaded event, sorted by day and time. */
+	/** The user's calendars, folders and how they show them. */
+	readonly catalog: CalendarCatalog = $derived(
+		this.#store ? calendarCatalog(this.#store.state) : emptyCatalog
+	);
+	/** The user's own events over the months loaded, hidden calendars included. */
+	readonly user: UserEvent[];
+	/** Every loaded event, hidden calendars included, sorted by day and time: what links open. */
+	readonly all: CalendarEvent[];
+	/** What the calendar shows: the loaded events of the calendars not hidden. */
 	readonly events: CalendarEvent[];
 	readonly byDay: Map<IsoDate, CalendarEvent[]>;
 	/** Whether the month's lessons loaded once. */
 	readonly hydrated: boolean;
+	/** Whether an event missing from `all` is really gone: the lessons and the user's calendars are read. */
+	readonly complete: boolean;
 	/**
 	 * Storage was read for the first month shown: render from then on, so the grid takes the
 	 * shape of the cached events (an early lesson, a Saturday seat) before it paints.
@@ -122,12 +150,15 @@ export class CalendarData {
 			(this.#deadlines.data ?? []).flatMap((deadline) => deadlineFromCourseDeadline(deadline) ?? [])
 		);
 		this.hydrated = $derived(focus.data !== undefined);
+		const own = $derived(this.#store?.loaded ?? true);
+		this.complete = $derived(this.hydrated && own);
 		const answered = (source: Query<unknown>) => source.status !== 'pending';
 		const required = $derived(
 			answered(focus) &&
 				(focus.data === undefined || this.#lessons.every(answered)) &&
 				answered(this.#bookings) &&
-				answered(this.#deadlines)
+				answered(this.#deadlines) &&
+				own
 		);
 		/* The library link is read from storage first: unknown is not the same as unlinked. */
 		const link = $derived(session.current && libraryLinks.of(session.current.account));
@@ -138,19 +169,32 @@ export class CalendarData {
 		);
 		this.settled = $derived(required && (optional || this.#late));
 		this.failed = $derived(!this.hydrated && focus.status === 'error');
-		const loaded = $derived(
+		const offsets = [0, ...neighbours];
+		this.user = $derived.by(() => {
+			const store = this.#store;
+			if (!store) return [];
+			const shown = month();
+			return userEvents(
+				store.events,
+				this.catalog,
+				firstOfMonth(addMonths(shown, Math.min(...offsets))),
+				lastOfMonth(addMonths(shown, Math.max(...offsets)))
+			);
+		});
+		this.all = $derived(
 			mergeEvents<CalendarEvent>(
 				...this.#lessons.map((lessons) => lessons.data ?? []),
 				this.exams,
 				this.deadlines,
 				this.library,
-				this.appointments
+				this.appointments,
+				this.user
 			)
 		);
 		this.events = $derived(
 			!this.settled && !this.failed && this.#stored?.month === month()
-				? this.#stored.events
-				: loaded
+				? filterVisible(this.#stored.events, this.catalog.hidden)
+				: filterVisible(this.all, this.catalog.hidden)
 		);
 		this.byDay = $derived(groupByDay(this.events));
 		$effect(() => {
@@ -168,6 +212,10 @@ export class CalendarData {
 		$effect(() => {
 			const scope = session.current;
 			if (scope) void syncReservations(scope);
+		});
+
+		$effect(() => {
+			void this.#store?.load();
 		});
 
 		const [scope, first] = untrack(() => [session.current, month()] as const);
@@ -197,7 +245,15 @@ export class CalendarData {
 		]);
 	};
 
+	/** The event `id` names, hidden or not. */
 	find(id: string): CalendarEvent | undefined {
-		return this.events.find((event) => event.id === id);
+		return (
+			this.all.find((event) => event.id === id) ?? this.events.find((event) => event.id === id)
+		);
+	}
+
+	/** Whether `event` belongs to a calendar the user shows. */
+	shows(event: CalendarEvent): boolean {
+		return isShown(event, this.catalog.hidden);
 	}
 }

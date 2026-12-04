@@ -66,7 +66,22 @@ export class CalendarController {
 	readonly selected = $derived(this.nav.eventId ? this.data.find(this.nav.eventId) : undefined);
 	/** An event the URL names but the calendar doesn't hold (any more): say so, don't vanish. */
 	readonly missing = $derived(
-		this.nav.eventId !== null && this.data.hydrated && this.selected === undefined
+		this.nav.eventId !== null && this.data.complete && this.selected === undefined
+	);
+	/** The open event belongs to a hidden calendar, so no card of it is on screen. */
+	readonly hiddenSelected = $derived(
+		this.selected !== undefined && !this.data.shows(this.selected)
+	);
+	/** The event that opened in a dialog for want of a card: showing its calendar keeps it there. */
+	#cardless = $state<string | null>(null);
+	/**
+	 * The open event shows in a sheet or dialog: where nothing else holds it, and where a popover
+	 * would have no card to anchor to.
+	 */
+	readonly overlaid = $derived(
+		this.modal ||
+			(this.anchored &&
+				(this.hiddenSelected || (this.nav.eventId !== null && this.#cardless === this.nav.eventId)))
 	);
 
 	readonly title = $derived(
@@ -127,6 +142,10 @@ export class CalendarController {
 			if (!this.nav.eventId || !this.#focusPane || !this.pane) return;
 			this.#focusPane = false;
 			this.pane.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
+		});
+
+		$effect(() => {
+			if (this.anchored && this.hiddenSelected) this.#cardless = this.nav.eventId;
 		});
 
 		/* An event the URL names but the calendar doesn't hold has no card to anchor a popover. */
