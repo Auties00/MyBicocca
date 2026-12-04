@@ -53,6 +53,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -355,7 +356,7 @@ class CalendarRepositoryImpl @Inject constructor(
         val events = bookings
             .mapNotNull { it.toCalendarEvent(careerId, activityCodes) }
             .distinctBy { it.id }
-        val reminderOffsets = notificationSettings.reminderOffsetsMinutes(NotificationChannelId.EXAM_CALENDAR).first()
+        val reminderOffsets = notificationSettings.reminderOffsetsMinutes(NotificationChannelId.EXAM_CALENDAR).firstOrNull().orEmpty()
         events.filterIsInstance<CalendarEvent.Exam>()
             .filterNot { notificationSettings.shouldIgnoreExamCourse(it.activityCode) }
             .forEach { event ->

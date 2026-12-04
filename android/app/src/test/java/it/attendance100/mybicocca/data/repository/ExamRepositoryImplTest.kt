@@ -63,6 +63,7 @@ class ExamRepositoryImplTest {
     fun setUp() {
         every { sessionManager.activeAccount } returns MutableStateFlow(RepositoryTestFixtures.account())
         every { notificationSettings.reminderDays(any()) } returns flowOf(setOf(7, 1, 0))
+        every { notificationSettings.reminderOffsetsMinutes(any()) } returns flowOf(emptySet())
         coEvery { notificationSettings.claimReminder(any()) } returns true
         coEvery { sessionManager.esse3() } returns esse3Api
         repository = ExamRepositoryImpl(context, sessionManager, calendarInvalidator, examCacheDao, notifier, notificationSettings)

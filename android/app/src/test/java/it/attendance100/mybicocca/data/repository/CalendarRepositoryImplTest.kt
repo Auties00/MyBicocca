@@ -130,6 +130,7 @@ class CalendarRepositoryImplTest {
     private fun newRepository(scope: CoroutineScope): CalendarRepositoryImpl {
         every { sessionManager.activeAccount } returns MutableStateFlow(account)
         every { notificationSettings.reminderDays(any()) } returns flowOf(setOf(7, 1, 0))
+        every { notificationSettings.reminderOffsetsMinutes(any()) } returns flowOf(emptySet())
         coEvery { notificationSettings.claimReminder(any()) } returns true
         coEvery { syncStateDao.getState(any(), any(), any()) } returns null
         every { dao.observeInRange(any(), any(), any()) } returns flowOf(emptyList())

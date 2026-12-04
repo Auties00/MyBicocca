@@ -8,7 +8,7 @@ import it.attendance100.mybicocca.core.notification.NotificationChannelId
 import it.attendance100.mybicocca.data.local.settings.NotificationSettingsStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -28,7 +28,7 @@ class DeadlineReminderReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                if (offset in settings.reminderOffsetsMinutes(channel).first()) {
+                if (offset in settings.reminderOffsetsMinutes(channel).firstOrNull().orEmpty()) {
                     refreshScheduler.refreshNow()
                 }
             } finally {
