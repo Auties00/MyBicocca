@@ -382,6 +382,91 @@ describe('CalendarsStore', () => {
 		expect(store.events.map((event) => event.id)).toEqual(['e3']);
 	});
 
+	it('keeps an edited occurrence with its master, and its other days with it', async () => {
+		const { open } = setup();
+		const store = open();
+		const first = await store.createCalendar({ name: 'Studio' });
+		const second = await store.createCalendar({ name: 'Ripasso' });
+		await store.saveEvents([draft(first.id, { rrule: 'FREQ=WEEKLY' })]);
+		await store.saveEvents([draft(first.id, { rrule: 'FREQ=WEEKLY', startTime: '15:00' })]);
+		const [, only] = await store.saveEvents([
+			draft(first.id, { rrule: 'FREQ=WEEKLY', startTime: '15:00', exDates: ['2026-12-14'] }),
+			draft(second.id, {
+				id: 'e2',
+				uid: 'other',
+				rrule: 'FREQ=DAILY',
+				exDates: ['2026-12-15'],
+				seriesId: 'e1',
+				recurrenceDate: '2026-12-14',
+				startDate: '2026-12-15',
+				endDate: '2026-12-15'
+			})
+		]);
+		expect(only).toMatchObject({
+			calendarId: first.id,
+			uid: 'e1@mybicocca',
+			rrule: null,
+			exDates: [],
+			sequence: 2
+		});
+
+		await store.saveEvents([
+			draft(second.id, { rrule: 'FREQ=WEEKLY', startTime: '15:00', exDates: ['2026-12-14'] })
+		]);
+		expect(store.events.find((event) => event.id === 'e2')).toMatchObject({
+			calendarId: second.id,
+			uid: 'e1@mybicocca'
+		});
+
+		await store.saveEvents([draft(second.id, { startTime: '15:00', exDates: ['2026-12-14'] })]);
+		expect(store.events.map((event) => event.id)).toEqual(['e1']);
+		await store.deleteEvents(['e1']);
+		await expect(
+			store.saveEvents([
+				draft(second.id, { id: 'e3', seriesId: 'e1', recurrenceDate: '2026-12-21' })
+			])
+		).rejects.toMatchObject({ reason: 'deleted' });
+	});
+
+	it('takes the day of an edited occurrence deleted on its own out of the series', async () => {
+		const { open } = setup();
+		const store = open();
+		const calendar = await store.createCalendar({ name: 'Studio' });
+		const override = (id: string, day: string) =>
+			draft(calendar.id, { id, seriesId: 'e1', recurrenceDate: day, startDate: day, endDate: day });
+		await store.saveEvents([
+			draft(calendar.id, { rrule: 'FREQ=WEEKLY', exDates: ['2026-12-14'] }),
+			override('e2', '2026-12-14'),
+			override('e3', '2026-12-21'),
+			override('e4', '2026-12-28')
+		]);
+		await store.deleteEvents(['e2', 'e3', 'e4']);
+		expect(store.events).toEqual([
+			expect.objectContaining({
+				id: 'e1',
+				exDates: ['2026-12-14', '2026-12-21', '2026-12-28'],
+				sequence: 1
+			})
+		]);
+	});
+
+	it('leaves the order of skipped days and unchanged settings alone', async () => {
+		const { open, channel } = setup();
+		const store = open();
+		const calendar = await store.createCalendar({ name: 'Studio', colorKey: null });
+		expect(store.settingsOf(calendar.id).colorKey).toBeNull();
+		await store.saveEvents([
+			draft(calendar.id, { rrule: 'FREQ=WEEKLY', exDates: ['2026-12-14', '2026-12-21'] })
+		]);
+		const [same] = await store.saveEvents([
+			draft(calendar.id, { rrule: 'FREQ=WEEKLY', exDates: ['2026-12-21', '2026-12-14'] })
+		]);
+		expect(same.sequence).toBe(0);
+		const sent = channel.sent.length;
+		await store.updateSettings([calendar.id], { visible: true, colorKey: null });
+		expect(channel.sent).toHaveLength(sent);
+	});
+
 	it('ungroups the calendars of a deleted folder', async () => {
 		const { open } = setup();
 		const store = open();

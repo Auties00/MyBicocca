@@ -113,17 +113,20 @@ export const alive = <T extends { deletedAt: string | null }>(record: T | undefi
 	record !== undefined && record.deletedAt === null;
 
 /** Whether a change to a series moves its occurrences, which calendar apps need a SEQUENCE for. */
-function timingChanged(before: UserEventSeries, after: EventDraft): boolean {
+function timingChanged(before: UserEventSeries, after: Omit<EventDraft, 'uid'>): boolean {
 	return (
 		before.startDate !== after.startDate ||
 		before.endDate !== after.endDate ||
 		before.allDay !== after.allDay ||
 		before.startTime !== after.startTime ||
 		before.endTime !== after.endTime ||
+		before.timeZone !== after.timeZone ||
 		before.rrule !== after.rrule ||
 		before.exDates.join() !== after.exDates.join()
 	);
 }
+
+const sortedDays = (days: readonly string[]): string[] => [...new Set(days)].sort();
 
 export abstract class CalendarRecords {
 	readonly accountId: string;
@@ -169,7 +172,10 @@ export abstract class CalendarRecords {
 		return this.#loading;
 	}
 
-	/** Creates a calendar of the user's, coloured with a colour no other calendar has yet. */
+	/**
+	 * Creates a calendar of the user's. Without a `colorKey` it takes a colour no other calendar has
+	 * yet; a null one leaves it uncoloured, so its events linked to a course take the course's.
+	 */
 	async createCalendar(input: {
 		name: string;
 		description?: string | null;
@@ -195,7 +201,10 @@ export abstract class CalendarRecords {
 			);
 			const settings: CalendarSettings = {
 				calendarId: calendar.id,
-				colorKey: input.colorKey ?? nextFreeColorKey(userRows.map((row) => row.colorKey)),
+				colorKey:
+					input.colorKey === undefined
+						? nextFreeColorKey(userRows.map((row) => row.colorKey))
+						: input.colorKey,
 				visible: true,
 				folderId: this.#liveFolder(tables, input.folderId ?? null),
 				sortOrder: Math.max(-1, ...userRows.map((row) => row.sortOrder)) + 1,
@@ -264,17 +273,26 @@ export abstract class CalendarRecords {
 					const recolorable =
 						systemCalendars.find((calendar) => calendar.id === id)?.recolorable ?? true;
 					const colorKey = patch.colorKey === undefined ? current.colorKey : patch.colorKey;
-					const next: CalendarSettings = {
-						...current,
+					const next = {
 						colorKey: recolorable ? colorKey : null,
 						visible: patch.visible ?? current.visible,
 						folderId:
 							patch.folderId === undefined
 								? current.folderId
-								: this.#liveFolder(tables, patch.folderId),
+								: this.#liveFolder(tables, patch.folderId)
+					};
+					const same =
+						stored !== undefined &&
+						next.colorKey === stored.colorKey &&
+						next.visible === stored.visible &&
+						next.folderId === stored.folderId;
+					if (same) return [];
+					const record: CalendarSettings = {
+						...current,
+						...next,
 						updatedAt: this.#stamp(stored?.updatedAt ?? null)
 					};
-					return [{ kind: 'settings', record: next }];
+					return [{ kind: 'settings', record }];
 				}),
 				result: undefined
 			})
@@ -382,57 +400,118 @@ export abstract class CalendarRecords {
 	/**
 	 * Creates or updates series together, such as a master and the occurrence edited on its own.
 	 * SEQUENCE grows whenever a series' timing or rule changes. Every series must belong to a
-	 * calendar that takes events, and one deleted meanwhile is not brought back.
+	 * calendar that takes events, and one deleted meanwhile is not brought back. An edited
+	 * occurrence stays in its master's calendar with its UID; a master's other edited occurrences
+	 * follow it to another calendar, and go when it stops repeating.
 	 */
 	async saveEvents(drafts: readonly EventDraft[]): Promise<UserEventSeries[]> {
 		this.#askPersistence();
+		const ids = new Set(drafts.flatMap((draft) => [draft.id, draft.seriesId ?? draft.id]));
+		for (const row of this.#tables.event.values()) {
+			if (row.seriesId !== null && ids.has(row.seriesId)) ids.add(row.id);
+		}
 		return this.#transact(
-			drafts.flatMap((draft) => [
-				['event', draft.id] as const,
-				['calendar', draft.calendarId] as const
-			]),
+			[
+				...[...ids].map((id) => ['event', id] as const),
+				...drafts.map((draft) => ['calendar', draft.calendarId] as const)
+			],
 			(tables) => {
-				const saved = drafts.map((draft): UserEventSeries => {
-					const calendar = tables.calendar.get(draft.calendarId);
-					if (!alive(calendar)) throw new CalendarsStoreError('missing-calendar');
-					if (!canAddEvents(calendar)) throw new CalendarsStoreError('read-only');
+				const saved = new Map<string, UserEventSeries>();
+				// Masters first, so an occurrence saved with its master follows the new master.
+				const ordered = [...drafts].sort(
+					(a, b) => Number(a.seriesId !== null) - Number(b.seriesId !== null)
+				);
+				for (const draft of ordered) {
 					const before = tables.event.get(draft.id);
 					if (before && before.deletedAt !== null) throw new CalendarsStoreError('deleted');
+					const { uid, ...rest } = draft;
+					let fields = { ...rest, exDates: sortedDays(rest.exDates) };
+					let master: UserEventSeries | undefined;
+					if (draft.seriesId !== null) {
+						master = saved.get(draft.seriesId) ?? tables.event.get(draft.seriesId);
+						if (!alive(master)) throw new CalendarsStoreError('deleted');
+						fields = { ...fields, calendarId: master.calendarId, rrule: null, exDates: [] };
+					}
+					const calendar = tables.calendar.get(fields.calendarId);
+					if (!alive(calendar)) throw new CalendarsStoreError('missing-calendar');
+					if (!canAddEvents(calendar)) throw new CalendarsStoreError('read-only');
 					const stamp = this.#stamp(before?.updatedAt ?? null);
-					const { uid, ...fields } = draft;
-					return {
+					const record: UserEventSeries = {
 						...fields,
-						exDates: [...new Set(draft.exDates)].sort(),
-						uid: before?.uid ?? uid ?? `${draft.id}@mybicocca`,
-						sequence: before ? before.sequence + (timingChanged(before, draft) ? 1 : 0) : 0,
+						uid: master?.uid ?? before?.uid ?? uid ?? `${draft.id}@mybicocca`,
+						sequence: before
+							? before.sequence + (timingChanged(before, fields) ? 1 : 0)
+							: (master?.sequence ?? 0),
 						createdAt: before?.createdAt ?? stamp,
 						updatedAt: stamp,
 						deletedAt: null
 					};
-				});
-				return {
-					changes: saved.map((record): Change => ({ kind: 'event', record })),
-					result: saved
-				};
+					saved.set(record.id, record);
+					tables.event.set(record.id, record);
+				}
+				const changes: Change[] = [...saved.values()].map((record) => ({ kind: 'event', record }));
+				for (const master of saved.values()) {
+					if (master.seriesId !== null) continue;
+					for (const row of tables.event.values()) {
+						if (row.seriesId !== master.id || saved.has(row.id) || !alive(row)) continue;
+						if (
+							master.rrule !== null &&
+							row.calendarId === master.calendarId &&
+							row.uid === master.uid
+						) {
+							continue;
+						}
+						const stamp = this.#stamp(row.updatedAt);
+						const record: UserEventSeries = {
+							...row,
+							calendarId: master.calendarId,
+							uid: master.uid,
+							updatedAt: stamp,
+							deletedAt: master.rrule === null ? stamp : null
+						};
+						changes.push({ kind: 'event', record });
+					}
+				}
+				return { changes, result: drafts.map((draft) => saved.get(draft.id)!) };
 			}
 		);
 	}
 
-	/** Deletes series; a master takes its edited occurrences with it. */
+	/**
+	 * Deletes series; a master takes its edited occurrences with it, and an edited occurrence
+	 * deleted on its own leaves its day empty in the series.
+	 */
 	async deleteEvents(ids: readonly string[]): Promise<void> {
 		await this.#transact(['event', 'calendar'], (tables) => {
 			const doomed = new Set(ids);
 			for (const row of tables.event.values()) {
 				if (row.seriesId !== null && doomed.has(row.seriesId)) doomed.add(row.id);
 			}
-			const changes = [...doomed].flatMap((id): Change[] => {
+			const changes: Change[] = [];
+			const skipped = new Map<string, UserEventSeries>();
+			for (const id of doomed) {
 				const row = tables.event.get(id);
-				if (!alive(row)) return [];
+				if (!alive(row)) continue;
 				const calendar = tables.calendar.get(row.calendarId);
 				if (alive(calendar) && !isEditable(calendar)) throw new CalendarsStoreError('read-only');
 				const stamp = this.#stamp(row.updatedAt);
-				return [{ kind: 'event', record: { ...row, updatedAt: stamp, deletedAt: stamp } }];
-			});
+				changes.push({ kind: 'event', record: { ...row, updatedAt: stamp, deletedAt: stamp } });
+				if (row.seriesId === null || row.recurrenceDate === null || doomed.has(row.seriesId)) {
+					continue;
+				}
+				const stored = tables.event.get(row.seriesId);
+				const master = skipped.get(row.seriesId) ?? stored;
+				if (!alive(stored) || !alive(master) || master.exDates.includes(row.recurrenceDate)) {
+					continue;
+				}
+				skipped.set(master.id, {
+					...master,
+					exDates: sortedDays([...master.exDates, row.recurrenceDate]),
+					sequence: stored.sequence + 1,
+					updatedAt: this.#stamp(stored.updatedAt)
+				});
+			}
+			for (const record of skipped.values()) changes.push({ kind: 'event', record });
 			return { changes, result: undefined };
 		});
 	}
@@ -594,7 +673,11 @@ export abstract class CalendarRecords {
 			this.#deps.lock(`calendars:${this.accountId}`, async () => {
 				await this.#reread(reads);
 				const working = this.#copyTables();
-				const { changes, result } = change(working);
+				const { changes: planned, result } = change(working);
+				// One write per key, the last planned, so concurrent writes of a key never race.
+				const changes = [
+					...new Map(planned.map((item) => [this.#keyOf(item), item] as const)).values()
+				];
 				if (changes.length === 0) return result;
 				const written: string[] = [];
 				try {
@@ -602,9 +685,7 @@ export abstract class CalendarRecords {
 						await Promise.all(
 							changes.slice(start, start + WRITE_BATCH).map(async (item) => {
 								await this.#write(item);
-								written.push(
-									this.#key(item.kind, 'drop' in item ? item.drop : idOf(item.kind, item.record))
-								);
+								written.push(this.#keyOf(item));
 							})
 						);
 					}
@@ -645,6 +726,10 @@ export abstract class CalendarRecords {
 
 	#key(kind: RecordKind, id: string): string {
 		return `${this.#prefix}/${kind}/${encodeURIComponent(id)}`;
+	}
+
+	#keyOf(item: Change): string {
+		return this.#key(item.kind, 'drop' in item ? item.drop : idOf(item.kind, item.record));
 	}
 
 	/** The kind and id a key of this account stands for; null for any other key. */
