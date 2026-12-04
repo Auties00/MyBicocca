@@ -8,6 +8,8 @@ import io.mockk.mockk
 import it.attendance100.mybicocca.data.auth.ElearningAuthenticator
 import it.attendance100.mybicocca.data.auth.MoodleAuthCallback
 import it.attendance100.mybicocca.data.local.settings.NotificationSettingsStore
+import it.attendance100.mybicocca.data.local.settings.OnboardingProgress
+import it.attendance100.mybicocca.data.local.settings.OnboardingProgressStore
 import it.attendance100.mybicocca.data.notification.NotificationPermissions
 import it.attendance100.mybicocca.domain.model.account.AcademicIdentity
 import it.attendance100.mybicocca.domain.model.account.Account
@@ -42,6 +44,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.Lib
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.advanceTimeBy
@@ -117,6 +120,7 @@ class OnboardingViewModelTest {
     private lateinit var unlockApp: UnlockAppUseCase
     private lateinit var notificationPermissions: NotificationPermissions
     private lateinit var notificationSettings: NotificationSettingsStore
+    private lateinit var onboardingProgress: OnboardingProgressStore
     private val libraryRepository: LibraryRepository = mockk(relaxed = true)
 
     @Before
@@ -140,6 +144,9 @@ class OnboardingViewModelTest {
         unlockApp = mockk(relaxed = true)
         notificationPermissions = mockk { every { needsPermissionRequest() } returns true }
         notificationSettings = mockk(relaxed = true)
+        onboardingProgress = mockk(relaxed = true) {
+            every { progress } returns flowOf(null)
+        }
 
         coEvery { verifyEsse3SignIn("m.rossi@campus.unimib.it", "secret") } returns
             Esse3VerificationResult.Success(verifiedEsse3)
@@ -175,6 +182,7 @@ class OnboardingViewModelTest {
             unlockApp = unlockApp,
             notificationPermissions = notificationPermissions,
             notificationSettings = notificationSettings,
+            onboardingProgress = onboardingProgress,
         )
         return vm to callback
     }
@@ -997,5 +1005,22 @@ class OnboardingViewModelTest {
         advanceUntilIdle()
         assertThat(vm.uiState.value.error).isNull()
         assertThat(vm.uiState.value.esse3State).isEqualTo(ServiceConnectionState.Connected)
+    }
+
+    @Test
+    fun `first launch resumes at the saved step and email`() = runTest(dispatcher) {
+        every { onboardingProgress.progress } returns flowOf(
+            OnboardingProgress(
+                mode = OnboardingMode.FirstLaunch.name,
+                step = OnboardingStep.Esse3.name,
+                email = "m.rossi@campus.unimib.it",
+            ),
+        )
+
+        val (vm, _) = createViewModel()
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Esse3)
+        assertThat(vm.uiState.value.emailInput).isEqualTo("m.rossi@campus.unimib.it")
     }
 }
