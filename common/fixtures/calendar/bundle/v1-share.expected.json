@@ -1,0 +1,70 @@
+{
+  "error": null,
+  "bundle": {
+    "format": "mybicocca.calendars",
+    "version": 1,
+    "purpose": "share",
+    "exportedAt": "2026-12-04T10:00:00.000Z",
+    "generator": {
+      "platform": "web",
+      "appVersion": "2.4.0"
+    },
+    "timeZone": "Europe/Rome",
+    "folders": [
+      {
+        "id": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+        "name": "Sport",
+        "sortOrder": 0,
+        "collapsed": false,
+        "createdAt": "2026-09-28T08:08:00.000Z",
+        "updatedAt": "2026-09-28T08:08:00.000Z"
+      }
+    ],
+    "calendars": [
+      {
+        "id": "6e5d4c3b-2a1f-4e0d-9c8b-7a6f5e4d3c2b",
+        "kind": "LOCAL",
+        "name": "Palestra",
+        "createdAt": "2026-09-28T08:09:00.000Z",
+        "updatedAt": "2026-09-28T08:09:00.000Z"
+      }
+    ],
+    "settings": [
+      {
+        "calendarId": "6e5d4c3b-2a1f-4e0d-9c8b-7a6f5e4d3c2b",
+        "colorKey": "orange",
+        "visible": true,
+        "folderId": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+        "sortOrder": 0,
+        "updatedAt": "2026-09-28T08:09:00.000Z"
+      }
+    ],
+    "events": [
+      {
+        "id": "d4c3b2a1-f0e9-4d8c-b7a6-f5e4d3c2b1a0",
+        "calendarId": "6e5d4c3b-2a1f-4e0d-9c8b-7a6f5e4d3c2b",
+        "uid": "d4c3b2a1-f0e9-4d8c-b7a6-f5e4d3c2b1a0@mybicocca",
+        "title": "Allenamento",
+        "location": "CUS Bicocca, palestra 2",
+        "startDate": "2026-10-06",
+        "endDate": "2026-10-06",
+        "allDay": false,
+        "startTime": "18:30",
+        "endTime": "20:00",
+        "timeZone": "Europe/Rome",
+        "rrule": "FREQ=WEEKLY;BYDAY=TU,TH",
+        "exDates": [],
+        "status": "CONFIRMED",
+        "sequence": 0,
+        "createdAt": "2026-09-28T08:10:00.000Z",
+        "updatedAt": "2026-09-28T08:10:00.000Z"
+      }
+    ]
+  },
+  "skipped": {
+    "folders": 0,
+    "calendars": 0,
+    "settings": 0,
+    "events": 0
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "today": "2026-10-01",
+  "calendar": {
+    "name": "Associazione Studenti",
+    "prodId": "-//Google Inc//Google Calendar 70.9054//EN",
+    "colorKey": null
+  },
+  "events": [
+    {
+      "uid": "3k9d2f1a8b7c6e5d4c3b2a1f0e@google.com",
+      "recurrenceDate": null,
+      "title": "Riunione associazione",
+      "notes": "Riunione settimanale, aperta a tutti gli iscritti.",
+      "location": "Edificio U6, Aula 4",
+      "url": null,
+      "startDate": "2026-10-06",
+      "endDate": "2026-10-06",
+      "allDay": false,
+      "startTime": "18:30",
+      "endTime": "20:00",
+      "rrule": "FREQ=WEEKLY;BYDAY=TU;UNTIL=20261215",
+      "exDates": [],
+      "status": "CONFIRMED",
+      "sequence": 2,
+      "lastModified": "2026-09-15T12:00:00.000Z"
+    },
+    {
+      "uid": "7h6g5f4e3d2c1b0a9z8y7x6w5v@google.com",
+      "recurrenceDate": null,
+      "title": "Banchetto matricole",
+      "notes": null,
+      "location": "Piazza della Scienza",
+      "url": null,
+      "startDate": "2026-10-20",
+      "endDate": "2026-10-20",
+      "allDay": false,
+      "startTime": "11:00",
+      "endTime": "13:00",
+      "rrule": null,
+      "exDates": [],
+      "status": "CONFIRMED",
+      "sequence": 0,
+      "lastModified": "2026-09-10T08:00:00.000Z"
+    },
+    {
+      "uid": "1q2w3e4r5t6y7u8i9o0p@google.com",
+      "recurrenceDate": null,
+      "title": "Assemblea generale",
+      "notes": "Ordine del giorno: bilancio e nuove cariche.",
+      "location": null,
+      "url": null,
+      "startDate": "2026-11-02",
+      "endDate": "2026-11-02",
+      "allDay": true,
+      "startTime": null,
+      "endTime": null,
+      "rrule": null,
+      "exDates": [],
+      "status": "CONFIRMED",
+      "sequence": 1,
+      "lastModified": "2026-09-21T09:30:00.000Z"
+    }
+  ],
+  "skipped": {
+    "malformed": 0,
+    "unsupportedComponents": 0,
+    "alarms": 0,
+    "systemEvents": 0
+  },
+  "warnings": []
+}

@@ -16,3 +16,6 @@ gradlew text eol=lf
 *.jar  binary
 *.zip  binary
 *.apk  binary
+
+# Calendar fixtures are compared byte for byte, line endings included.
+common/fixtures/calendar/**/*.ics -text

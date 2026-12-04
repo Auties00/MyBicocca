@@ -1,0 +1,89 @@
+{
+  "today": "2026-10-01",
+  "calendar": {
+    "name": "Eventi serali",
+    "prodId": "-//Example//Eventi//IT",
+    "colorKey": null
+  },
+  "events": [
+    {
+      "uid": "night-1@example.com",
+      "recurrenceDate": null,
+      "title": "Notte bianca in biblioteca",
+      "notes": null,
+      "location": null,
+      "url": null,
+      "startDate": "2026-10-09",
+      "endDate": "2026-10-10",
+      "allDay": false,
+      "startTime": "22:00",
+      "endTime": "02:00",
+      "rrule": null,
+      "exDates": [],
+      "status": "CONFIRMED",
+      "sequence": 0,
+      "lastModified": null
+    },
+    {
+      "uid": "night-2@example.com",
+      "recurrenceDate": null,
+      "title": "Cena di corso",
+      "notes": null,
+      "location": null,
+      "url": null,
+      "startDate": "2026-10-16",
+      "endDate": "2026-10-17",
+      "allDay": false,
+      "startTime": "21:00",
+      "endTime": "00:00",
+      "rrule": null,
+      "exDates": [],
+      "status": "CONFIRMED",
+      "sequence": 0,
+      "lastModified": null
+    },
+    {
+      "uid": "night-3@example.com",
+      "recurrenceDate": null,
+      "title": "Convegno di ateneo",
+      "notes": null,
+      "location": null,
+      "url": null,
+      "startDate": "2026-11-05",
+      "endDate": "2026-11-07",
+      "allDay": false,
+      "startTime": "09:00",
+      "endTime": "13:00",
+      "rrule": null,
+      "exDates": [],
+      "status": "CONFIRMED",
+      "sequence": 0,
+      "lastModified": null
+    },
+    {
+      "uid": "night-4@example.com",
+      "recurrenceDate": null,
+      "title": "Festa nella notte del cambio d'ora",
+      "notes": null,
+      "location": null,
+      "url": null,
+      "startDate": "2026-10-24",
+      "endDate": "2026-10-25",
+      "allDay": false,
+      "startTime": "23:00",
+      "endTime": "03:00",
+      "rrule": null,
+      "exDates": [],
+      "status": "CONFIRMED",
+      "sequence": 0,
+      "lastModified": null
+    }
+  ],
+  "skipped": {
+    "malformed": 0,
+    "unsupportedComponents": 0,
+    "alarms": 0,
+    "systemEvents": 0
+  },
+  "warnings": []
+}

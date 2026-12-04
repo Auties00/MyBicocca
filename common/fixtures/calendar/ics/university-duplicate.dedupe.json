@@ -1,0 +1,53 @@
+{
+  "systemEvents": [
+    {
+      "id": "lesson_991",
+      "title": "BASI DI DATI",
+      "date": "2026-10-12",
+      "startTime": "10:30",
+      "endTime": "12:30"
+    },
+    {
+      "id": "lesson_992",
+      "title": "BASI DI DATI",
+      "date": "2026-10-13",
+      "startTime": "14:30",
+      "endTime": "16:30"
+    },
+    {
+      "id": "lesson_993",
+      "title": "BASI DI DATI",
+      "date": "2026-10-14",
+      "startTime": "10:30",
+      "endTime": "12:30"
+    },
+    {
+      "id": "lesson_995",
+      "title": "BASI DI DATI",
+      "date": "2026-10-15",
+      "startTime": "11:30",
+      "endTime": "13:30"
+    },
+    {
+      "id": "lesson_996",
+      "title": "SISTEMI OPERATIVI",
+      "date": "2026-10-16",
+      "startTime": "09:00",
+      "endTime": "11:00"
+    }
+  ],
+  "duplicates": [
+    {
+      "uid": "20261012-1030-E3101Q109-1@orari.example.it",
+      "matches": "lesson_991"
+    },
+    {
+      "uid": "20261013-1430-E3101Q109-2@orari.example.it",
+      "matches": "lesson_992"
+    },
+    {
+      "uid": "20261016-0900-E3101Q114-1@orari.example.it",
+      "matches": "lesson_996"
+    }
+  ]
+}

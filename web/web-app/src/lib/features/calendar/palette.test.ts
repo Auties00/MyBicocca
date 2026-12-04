@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { javaHashCode, lessonPool, lessonSwatchIndex } from './palette.ts';
+import { fixtureJson } from '#lib/testing/fixtures.ts';
+import {
+	inProgressSwatch,
+	javaHashCode,
+	lessonPool,
+	lessonSwatchIndex,
+	sourceSwatches,
+	type Swatch
+} from './palette.ts';
 
 describe('javaHashCode', () => {
 	it('matches Java, overflow included', () => {
@@ -34,5 +42,36 @@ describe('lessonSwatchIndex', () => {
 	it('always lands in the pool', () => {
 		expect(lessonSwatchIndex('polygenelubricants', 'x')).toBe(0);
 		expect(lessonPool).toHaveLength(16);
+	});
+});
+
+/** calendar/colors.json, which Android's palette test reads too. */
+interface Colors {
+	pool: { key: string; index: number; web: Swatch }[];
+	fixed: Record<'inProgress' | 'exam' | 'deadline' | 'appointment' | 'library', { web: Swatch }>;
+	titleHash: { title: string; id: string; hash: number; index: number }[];
+}
+
+describe('parity with the Android palette', () => {
+	const colors = fixtureJson<Colors>('calendar/colors.json');
+
+	it('keeps the pool in the shared order', () => {
+		expect(colors.pool.map(({ index }) => index)).toEqual(colors.pool.map((_, index) => index));
+		expect(lessonPool).toEqual(colors.pool.map(({ web }) => web));
+	});
+
+	it('gives each source the shared swatch', () => {
+		const { inProgress, ...sources } = colors.fixed;
+		expect(inProgressSwatch).toEqual(inProgress.web);
+		expect(sourceSwatches).toEqual(
+			Object.fromEntries(Object.entries(sources).map(([source, { web }]) => [source, web]))
+		);
+	});
+
+	it('hashes a lesson title onto the shared pool index', () => {
+		for (const { title, id, hash, index } of colors.titleHash) {
+			expect(javaHashCode(title.trim().toLowerCase() || id), title).toBe(hash);
+			expect(lessonSwatchIndex(title, id), title).toBe(index);
+		}
 	});
 });

@@ -210,6 +210,8 @@ android {
             getByName(it).java.srcDir("src/live/java")
             getByName(it).kotlin.srcDir("src/live/java")
         }
+        // The golden fixtures the web app's tests read too, so both implementations are held to the same files.
+        getByName("test").resources.srcDir("$rootDir/../common/fixtures")
     }
 
     /**

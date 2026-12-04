@@ -1,0 +1,643 @@
+{
+  "pool": [
+    {
+      "key": "orange",
+      "index": 0,
+      "cssName": "orange",
+      "android": {
+        "light": {
+          "accent": "#FFEA580C",
+          "container": "#FFFED7AA",
+          "onContainer": "#FF9A3412"
+        },
+        "dark": {
+          "accent": "#FFFB923C",
+          "container": "#FF3B1A0E",
+          "onContainer": "#FFFED7AA"
+        }
+      },
+      "web": {
+        "hue": 45,
+        "chroma": 1
+      }
+    },
+    {
+      "key": "amber",
+      "index": 1,
+      "cssName": "goldenrod",
+      "android": {
+        "light": {
+          "accent": "#FFD97706",
+          "container": "#FFFDE68A",
+          "onContainer": "#FF92400E"
+        },
+        "dark": {
+          "accent": "#FFFBBF24",
+          "container": "#FF3F1D08",
+          "onContainer": "#FFFDE68A"
+        }
+      },
+      "web": {
+        "hue": 68,
+        "chroma": 1
+      }
+    },
+    {
+      "key": "yellow",
+      "index": 2,
+      "cssName": "yellow",
+      "android": {
+        "light": {
+          "accent": "#FFCA8A04",
+          "container": "#FFFEF08A",
+          "onContainer": "#FF854D0E"
+        },
+        "dark": {
+          "accent": "#FFFACC15",
+          "container": "#FF3F1F0E",
+          "onContainer": "#FFFEF08A"
+        }
+      },
+      "web": {
+        "hue": 92,
+        "chroma": 1
+      }
+    },
+    {
+      "key": "lime",
+      "index": 3,
+      "cssName": "lime",
+      "android": {
+        "light": {
+          "accent": "#FF65A30D",
+          "container": "#FFD9F99D",
+          "onContainer": "#FF3F6212"
+        },
+        "dark": {
+          "accent": "#FFA3E635",
+          "container": "#FF1A2E05",
+          "onContainer": "#FFD9F99D"
+        }
+      },
+      "web": {
+        "hue": 128,
+        "chroma": 1
+      }
+    },
+    {
+      "key": "green",
+      "index": 4,
+      "cssName": "green",
+      "android": {
+        "light": {
+          "accent": "#FF16A34A",
+          "container": "#FFBBF7D0",
+          "onContainer": "#FF166534"
+        },
+        "dark": {
+          "accent": "#FF4ADE80",
+          "container": "#FF0A2E1E",
+          "onContainer": "#FFBBF7D0"
+        }
+      },
+      "web": {
+        "hue": 150,
+        "chroma": 1
+      }
+    },
+    {
+      "key": "teal",
+      "index": 5,
+      "cssName": "teal",
+      "android": {
+        "light": {
+          "accent": "#FF0D9488",
+          "container": "#FF99F6E4",
+          "onContainer": "#FF115E59"
+        },
+        "dark": {
+          "accent": "#FF2DD4BF",
+          "container": "#FF082F2E",
+          "onContainer": "#FF99F6E4"
+        }
+      },
+      "web": {
+        "hue": 182,
+        "chroma": 1
+      }
+    },
+    {
+      "key": "cyan",
+      "index": 6,
+      "cssName": "cyan",
+      "android": {
+        "light": {
+          "accent": "#FF0891B2",
+          "container": "#FFA5F3FC",
+          "onContainer": "#FF155E75"
+        },
+        "dark": {
+          "accent": "#FF22D3EE",
+          "container": "#FF083344",
+          "onContainer": "#FFA5F3FC"
+        }
+      },
+      "web": {
+        "hue": 212,
+        "chroma": 1
+      }
+    },
+    {
+      "key": "sky",
+      "index": 7,
+      "cssName": "deepskyblue",
+      "android": {
+        "light": {
+          "accent": "#FF0284C7",
+          "container": "#FFBAE6FD",
+          "onContainer": "#FF075985"
+        },
+        "dark": {
+          "accent": "#FF38BDF8",
+          "container": "#FF082F49",
+          "onContainer": "#FFBAE6FD"
+        }
+      },
+      "web": {
+        "hue": 238,
+        "chroma": 1
+      }
+    },
+    {
+      "key": "blue",
+      "index": 8,
+      "cssName": "blue",
+      "android": {
+        "light": {
+          "accent": "#FF2563EB",
+          "container": "#FFBFDBFE",
+          "onContainer": "#FF1E40AF"
+        },
+        "dark": {
+          "accent": "#FF60A5FA",
+          "container": "#FF172554",
+          "onContainer": "#FFBFDBFE"
+        }
+      },
+      "web": {
+        "hue": 262,
+        "chroma": 1
+      }
+    },
+    {
+      "key": "indigo",
+      "index": 9,
+      "cssName": "indigo",
+      "android": {
+        "light": {
+          "accent": "#FF4F46E5",
+          "container": "#FFC7D2FE",
+          "onContainer": "#FF3730A3"
+        },
+        "dark": {
+          "accent": "#FF818CF8",
+          "container": "#FF1E1B4B",
+          "onContainer": "#FFC7D2FE"
+        }
+      },
+      "web": {
+        "hue": 278,
+        "chroma": 1
+      }
+    },
+    {
+      "key": "violet",
+      "index": 10,
+      "cssName": "violet",
+      "android": {
+        "light": {
+          "accent": "#FF7C3AED",
+          "container": "#FFDDD6FE",
+          "onContainer": "#FF5B21B6"
+        },
+        "dark": {
+          "accent": "#FFA78BFA",
+          "container": "#FF2E1065",
+          "onContainer": "#FFDDD6FE"
+        }
+      },
+      "web": {
+        "hue": 294,
+        "chroma": 1
+      }
+    },
+    {
+      "key": "purple",
+      "index": 11,
+      "cssName": "purple",
+      "android": {
+        "light": {
+          "accent": "#FF9333EA",
+          "container": "#FFE9D5FF",
+          "onContainer": "#FF6B21A8"
+        },
+        "dark": {
+          "accent": "#FFC084FC",
+          "container": "#FF3B0764",
+          "onContainer": "#FFE9D5FF"
+        }
+      },
+      "web": {
+        "hue": 306,
+        "chroma": 1
+      }
+    },
+    {
+      "key": "fuchsia",
+      "index": 12,
+      "cssName": "fuchsia",
+      "android": {
+        "light": {
+          "accent": "#FFC026D3",
+          "container": "#FFF5D0FE",
+          "onContainer": "#FF86198F"
+        },
+        "dark": {
+          "accent": "#FFE879F9",
+          "container": "#FF4A044E",
+          "onContainer": "#FFF5D0FE"
+        }
+      },
+      "web": {
+        "hue": 324,
+        "chroma": 1
+      }
+    },
+    {
+      "key": "pink",
+      "index": 13,
+      "cssName": "pink",
+      "android": {
+        "light": {
+          "accent": "#FFDB2777",
+          "container": "#FFFBCFE8",
+          "onContainer": "#FF9D174D"
+        },
+        "dark": {
+          "accent": "#FFF472B6",
+          "container": "#FF500724",
+          "onContainer": "#FFFBCFE8"
+        }
+      },
+      "web": {
+        "hue": 355,
+        "chroma": 1
+      }
+    },
+    {
+      "key": "stone",
+      "index": 14,
+      "cssName": "dimgray",
+      "android": {
+        "light": {
+          "accent": "#FF57534E",
+          "container": "#FFE7E5E4",
+          "onContainer": "#FF44403C"
+        },
+        "dark": {
+          "accent": "#FFA8A29E",
+          "container": "#FF1C1917",
+          "onContainer": "#FFE7E5E4"
+        }
+      },
+      "web": {
+        "hue": 70,
+        "chroma": 0.12
+      }
+    },
+    {
+      "key": "zinc",
+      "index": 15,
+      "cssName": "slategray",
+      "android": {
+        "light": {
+          "accent": "#FF52525B",
+          "container": "#FFE4E4E7",
+          "onContainer": "#FF3F3F46"
+        },
+        "dark": {
+          "accent": "#FFA1A1AA",
+          "container": "#FF18181B",
+          "onContainer": "#FFE4E4E7"
+        }
+      },
+      "web": {
+        "hue": 285,
+        "chroma": 0.14
+      }
+    }
+  ],
+  "fixed": {
+    "inProgress": {
+      "cssName": "mediumseagreen",
+      "android": {
+        "light": {
+          "accent": "#FF10B981",
+          "container": "#FFD1FAE5",
+          "onContainer": "#FF065F46"
+        },
+        "dark": {
+          "accent": "#FF34D399",
+          "container": "#FF064E3B",
+          "onContainer": "#FFA7F3D0"
+        }
+      },
+      "web": {
+        "hue": 160,
+        "chroma": 1
+      }
+    },
+    "exam": {
+      "cssName": "red",
+      "android": {
+        "light": {
+          "accent": "#FFDC2626",
+          "container": "#FFFECACA",
+          "onContainer": "#FF991B1B"
+        },
+        "dark": {
+          "accent": "#FFF87171",
+          "container": "#FF450A0A",
+          "onContainer": "#FFFECACA"
+        }
+      },
+      "web": {
+        "hue": 25,
+        "chroma": 1
+      }
+    },
+    "deadline": {
+      "cssName": "chocolate",
+      "android": {
+        "light": {
+          "accent": "#FFB45309",
+          "container": "#FFFEF3C7",
+          "onContainer": "#FF78350F"
+        },
+        "dark": {
+          "accent": "#FFFBBF24",
+          "container": "#FF451A03",
+          "onContainer": "#FFFDE68A"
+        }
+      },
+      "web": {
+        "hue": 55,
+        "chroma": 1
+      }
+    },
+    "appointment": {
+      "cssName": "darkslateblue",
+      "android": {
+        "light": {
+          "accent": "#FF4338CA",
+          "container": "#FFE0E7FF",
+          "onContainer": "#FF312E81"
+        },
+        "dark": {
+          "accent": "#FF818CF8",
+          "container": "#FF1E1B4B",
+          "onContainer": "#FFC7D2FE"
+        }
+      },
+      "web": {
+        "hue": 276,
+        "chroma": 1
+      }
+    },
+    "library": {
+      "cssName": "darkcyan",
+      "android": {
+        "light": {
+          "accent": "#FF0F766E",
+          "container": "#FFCCFBF1",
+          "onContainer": "#FF134E4A"
+        },
+        "dark": {
+          "accent": "#FF2DD4BF",
+          "container": "#FF042F2E",
+          "onContainer": "#FF99F6E4"
+        }
+      },
+      "web": {
+        "hue": 186,
+        "chroma": 1
+      }
+    }
+  },
+  "titleHash": [
+    {
+      "title": "BASI DI DATI",
+      "id": "lesson_1",
+      "hash": 1156308002,
+      "index": 2
+    },
+    {
+      "title": "PROBABILITÀ E STATISTICA",
+      "id": "lesson_2",
+      "hash": -418095952,
+      "index": 0
+    },
+    {
+      "title": "LINGUAGGI DI PROGRAMMAZIONE",
+      "id": "lesson_3",
+      "hash": 534057249,
+      "index": 1
+    },
+    {
+      "title": "ALGORITMI E STRUTTURE DATI",
+      "id": "lesson_4",
+      "hash": 716664387,
+      "index": 3
+    },
+    {
+      "title": "SISTEMI OPERATIVI",
+      "id": "lesson_5",
+      "hash": -711059515,
+      "index": 5
+    },
+    {
+      "title": "  Basi di Dati  ",
+      "id": "lesson_6",
+      "hash": 1156308002,
+      "index": 2
+    },
+    {
+      "title": "Analisi Matematica I",
+      "id": "lesson_7",
+      "hash": -255013682,
+      "index": 14
+    },
+    {
+      "title": "Fisica 1 (Laboratorio)",
+      "id": "lesson_8",
+      "hash": 939027789,
+      "index": 13
+    },
+    {
+      "title": "Economia aziendale",
+      "id": "lesson_9",
+      "hash": -693170622,
+      "index": 2
+    },
+    {
+      "title": "Diritto Privato",
+      "id": "lesson_10",
+      "hash": 2011042144,
+      "index": 0
+    },
+    {
+      "title": "Psicologia dello Sviluppo",
+      "id": "lesson_11",
+      "hash": 1462835368,
+      "index": 8
+    },
+    {
+      "title": "Chimica Generale e Inorganica",
+      "id": "lesson_12",
+      "hash": 716420951,
+      "index": 7
+    },
+    {
+      "title": "ÉTUDE DE CAS",
+      "id": "lesson_14",
+      "hash": 1367252555,
+      "index": 11
+    },
+    {
+      "title": "Studio di gruppo 😀",
+      "id": "user_1",
+      "hash": -2083904947,
+      "index": 13
+    },
+    {
+      "title": "Ripasso: Reti",
+      "id": "user_2",
+      "hash": -1413357195,
+      "index": 5
+    },
+    {
+      "title": "polygenelubricants",
+      "id": "lesson_13",
+      "hash": -2147483648,
+      "index": 0
+    },
+    {
+      "title": "   ",
+      "id": "lesson_991",
+      "hash": -1087152758,
+      "index": 10
+    },
+    {
+      "title": "",
+      "id": "exam_10001_25102_3",
+      "hash": 1511115991,
+      "index": 7
+    }
+  ],
+  "snap": [
+    {
+      "hex": "#FF9500",
+      "key": "amber"
+    },
+    {
+      "hex": "#34AADC",
+      "key": "cyan"
+    },
+    {
+      "hex": "#FF2968",
+      "key": "pink"
+    },
+    {
+      "hex": "#CC73E1",
+      "key": "fuchsia"
+    },
+    {
+      "hex": "#63DA38",
+      "key": "lime"
+    },
+    {
+      "hex": "#FFCC00",
+      "key": "yellow"
+    },
+    {
+      "hex": "#A2845E",
+      "key": "stone"
+    },
+    {
+      "hex": "#1BADF8",
+      "key": "sky"
+    },
+    {
+      "hex": "#5856D6",
+      "key": "indigo"
+    },
+    {
+      "hex": "#808080",
+      "key": "zinc"
+    },
+    {
+      "hex": "#0D9488",
+      "key": "teal"
+    },
+    {
+      "hex": "#4F46E5",
+      "key": "indigo"
+    },
+    {
+      "hex": "#ea580cff",
+      "key": "orange"
+    },
+    {
+      "hex": "#000000",
+      "key": "stone"
+    }
+  ],
+  "colorNames": [
+    {
+      "value": "teal",
+      "key": "teal"
+    },
+    {
+      "value": "Teal",
+      "key": "teal"
+    },
+    {
+      "value": "goldenrod",
+      "key": "amber"
+    },
+    {
+      "value": "amber",
+      "key": "amber"
+    },
+    {
+      "value": "DeepSkyBlue",
+      "key": "sky"
+    },
+    {
+      "value": "slategray",
+      "key": "zinc"
+    },
+    {
+      "value": "red",
+      "key": null
+    },
+    {
+      "value": "chocolate",
+      "key": null
+    },
+    {
+      "value": "#0D9488",
+      "key": null
+    }
+  ]
+}

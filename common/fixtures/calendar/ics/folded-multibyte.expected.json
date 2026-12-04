@@ -1,0 +1,35 @@
+{
+  "today": "2026-10-01",
+  "calendar": {
+    "name": null,
+    "prodId": "-//Example//Folding//IT",
+    "colorKey": null
+  },
+  "events": [
+    {
+      "uid": "fold-1@example.com",
+      "recurrenceDate": null,
+      "title": "Seminario «Università e società»: perché la ricerca è importante",
+      "notes": "Interverranno docenti e ricercatori dell’ateneo. Ingresso libero fino a esaurimento posti. Città Studi è lontana: ci vediamo all’ingresso.",
+      "location": "Auditorium U12",
+      "url": null,
+      "startDate": "2026-11-19",
+      "endDate": "2026-11-19",
+      "allDay": false,
+      "startTime": "17:00",
+      "endTime": "19:00",
+      "rrule": null,
+      "exDates": [],
+      "status": "CONFIRMED",
+      "sequence": 0,
+      "lastModified": null
+    }
+  ],
+  "skipped": {
+    "malformed": 0,
+    "unsupportedComponents": 0,
+    "alarms": 0,
+    "systemEvents": 0
+  },
+  "warnings": []
+}
