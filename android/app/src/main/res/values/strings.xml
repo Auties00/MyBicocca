@@ -2746,7 +2746,6 @@
     <string name="coffeecapp_setup_permission_ready">Autorizzazione già concessa.</string>
     <string name="coffeecapp_setup_nfc_note">L\'NFC deve essere attivo per usare il tag emulato.</string>
     <string name="coffeecapp_setup_choose_body">Scegli come concedere l\'autorizzazione una tantum. Puoi cambiare metodo in seguito.</string>
-    <string name="coffeecapp_setup_not_now">Non ora</string>
     <string name="coffeecapp_setup_recommended">Consigliato</string>
     <string name="coffeecapp_setup_wireless_card_title">Configura su questo telefono</string>
     <string name="coffeecapp_setup_wireless_card_body">Usa il Debug wireless. Nessun computer necessario.</string>

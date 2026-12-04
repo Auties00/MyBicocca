@@ -2741,7 +2741,6 @@
     <string name="coffeecapp_setup_permission_ready">Permission already granted.</string>
     <string name="coffeecapp_setup_nfc_note">NFC must be on to use the emulated tag.</string>
     <string name="coffeecapp_setup_choose_body">Choose how to grant the one-time permission. You can switch methods later.</string>
-    <string name="coffeecapp_setup_not_now">Not now</string>
     <string name="coffeecapp_setup_recommended">Recommended</string>
     <string name="coffeecapp_setup_wireless_card_title">Set up on this phone</string>
     <string name="coffeecapp_setup_wireless_card_body">Use Wireless Debugging. No computer needed.</string>

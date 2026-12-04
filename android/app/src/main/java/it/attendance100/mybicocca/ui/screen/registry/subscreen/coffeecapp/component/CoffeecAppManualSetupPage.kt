@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -58,30 +59,9 @@ import it.attendance100.mybicocca.core.adb.AdbGrantState
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import kotlinx.coroutines.delay
 
-@Composable
-internal fun CoffeecAppManualSetupPage(
-    onBack: () -> Unit,
-    onWireless: () -> Unit,
-    onDone: () -> Unit,
-) {
-    val context = LocalContext.current
-    val grantState by AdbGrantState.state.collectAsStateWithLifecycle()
-    val granted = grantState.isPermissionGranted || AdbGrantState.isPermissionGranted(context)
-    CoffeecAppFullscreenSetupDialog(
-        onDismiss = { if (granted) onDone() else onBack() },
-    ) {
-        CoffeecAppManualSetupContent(
-            onBack = { if (granted) onDone() else onBack() },
-            onWireless = onWireless,
-            onDone = onDone,
-        )
-    }
-}
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun CoffeecAppManualSetupContent(
-    onBack: () -> Unit,
     onWireless: () -> Unit,
     onDone: () -> Unit,
     previewGranted: Boolean? = null,
@@ -123,25 +103,22 @@ internal fun CoffeecAppManualSetupContent(
         onDispose { lifecycle.removeObserver(observer) }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .navigationBarsPadding(),
-    ) {
-        CoffeecAppSetupTopBar(
-            title = stringResource(R.string.coffeecapp_setup_manual_title),
-            onBack = onBack,
+    if (granted) {
+        CoffeecAppSetupSuccessBody(
+            onDone = onDone,
+            modifier = Modifier
+                .fillMaxSize()
+                .navigationBarsPadding(),
         )
-        if (granted) {
-            CoffeecAppSetupSuccessBody(onDone = onDone, modifier = Modifier.weight(1f))
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+    } else {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
                     text = stringResource(R.string.coffeecapp_setup_manual_intro),
@@ -258,7 +235,6 @@ internal fun CoffeecAppManualSetupContent(
                 }
             }
         }
-    }
 }
 
 @Composable
@@ -310,7 +286,6 @@ private fun ManualStepCard(
 private fun CoffeecAppManualSetupPreview() {
     CoffeecAppPreviewHost {
         CoffeecAppManualSetupContent(
-            onBack = {},
             onWireless = {},
             onDone = {},
             previewGranted = false,
@@ -323,7 +298,6 @@ private fun CoffeecAppManualSetupPreview() {
 private fun CoffeecAppManualSetupReadyPreview() {
     CoffeecAppPreviewHost {
         CoffeecAppManualSetupContent(
-            onBack = {},
             onWireless = {},
             onDone = {},
             previewGranted = true,

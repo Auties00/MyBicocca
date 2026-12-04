@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -87,28 +88,9 @@ import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.data.notification.NotificationPermissions
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppTestTags
 
-@Composable
-internal fun CoffeecAppWirelessSetupPage(
-    onBack: () -> Unit,
-    onDone: () -> Unit,
-) {
-    val context = LocalContext.current
-    val grantState by AdbGrantState.state.collectAsStateWithLifecycle()
-    val granted = grantState.isPermissionGranted || AdbGrantState.isPermissionGranted(context)
-    CoffeecAppFullscreenSetupDialog(
-        onDismiss = { if (granted) onDone() else onBack() },
-    ) {
-        CoffeecAppWirelessSetupContent(
-            onBack = { if (granted) onDone() else onBack() },
-            onDone = onDone,
-        )
-    }
-}
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun CoffeecAppWirelessSetupContent(
-    onBack: () -> Unit,
     onDone: () -> Unit,
     previewDevelopmentEnabled: Boolean? = null,
     previewNotificationsGranted: Boolean? = null,
@@ -224,26 +206,23 @@ internal fun CoffeecAppWirelessSetupContent(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .navigationBarsPadding(),
-    ) {
-        CoffeecAppSetupTopBar(
-            title = stringResource(R.string.coffeecapp_setup_title),
-            onBack = onBack,
+    if (granted) {
+        CoffeecAppSetupSuccessBody(
+            onDone = onDone,
+            modifier = Modifier
+                .fillMaxSize()
+                .navigationBarsPadding(),
         )
-        if (granted) {
-            CoffeecAppSetupSuccessBody(onDone = onDone, modifier = Modifier.weight(1f))
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
+    } else {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
                 Text(
                     text = stringResource(R.string.coffeecapp_setup_wizard_intro),
                     style = MaterialTheme.typography.bodyMedium,
@@ -401,7 +380,6 @@ internal fun CoffeecAppWirelessSetupContent(
                 )
             }
         }
-    }
 
     if (showManualCode) {
         PairingCodeDialog(
@@ -812,7 +790,6 @@ private fun PairingCodeDialog(
 private fun CoffeecAppWirelessSetupPreview() {
     CoffeecAppPreviewHost {
         CoffeecAppWirelessSetupContent(
-            onBack = {},
             onDone = {},
             previewDevelopmentEnabled = false,
             previewNotificationsGranted = false,
@@ -828,7 +805,6 @@ private fun CoffeecAppWirelessSetupPreview() {
 private fun CoffeecAppWirelessSetupPairingPreview() {
     CoffeecAppPreviewHost {
         CoffeecAppWirelessSetupContent(
-            onBack = {},
             onDone = {},
             previewDevelopmentEnabled = true,
             previewNotificationsGranted = true,
@@ -845,7 +821,6 @@ private fun CoffeecAppWirelessSetupPairingPreview() {
 private fun CoffeecAppWirelessSetupReadyPreview() {
     CoffeecAppPreviewHost {
         CoffeecAppWirelessSetupContent(
-            onBack = {},
             onDone = {},
             previewDevelopmentEnabled = true,
             previewNotificationsGranted = true,
