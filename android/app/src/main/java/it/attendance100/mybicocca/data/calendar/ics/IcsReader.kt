@@ -90,7 +90,6 @@ object IcsReader {
 
     private val SYSTEM_UID = Regex("""^(lesson|exam|deadline|appointment|library)_.+@mybicocca$""")
     private val UNSUPPORTED = setOf("VTODO", "VJOURNAL", "VFREEBUSY")
-    private val STATUSES = setOf(UserEventStatus.CONFIRMED.value, UserEventStatus.CANCELLED.value, UserEventStatus.TENTATIVE.value)
     private val DURATION = Regex("""([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?=\d)(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?""")
     private val DATE_TIME_PARTS = Regex("""(\d{8})T(\d{2})(\d{2})(\d{2})(Z?)""")
     private val DIGITS = Regex("""\d{1,9}""")
@@ -301,7 +300,7 @@ object IcsReader {
             warnings += ImportWarning(ImportWarningCode.EXPANDED_RULE, uid)
         }
 
-        val status = first("STATUS")?.value?.trim()?.uppercase()?.takeIf { it in STATUSES } ?: UserEventStatus.CONFIRMED.value
+        val status = UserEventStatus.of(first("STATUS")?.value).value
         val event = IcsEvent(
             uid = uid,
             recurrenceDate = recurrenceDate,

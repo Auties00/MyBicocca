@@ -26,7 +26,10 @@ interface CalendarRepository {
     /** Events of a single [date], merged across all sources and sorted by start time. */
     fun observeDay(careerId: CareerId, date: LocalDate): Flow<Loadable<List<CalendarEvent>>>
 
-    /** The next [limit] events on or after [from], merged across all sources. */
+    /**
+     * The next [limit] university events on or after [from], merged across their sources, and
+     * the student's own series beside them, each once at its next occurrence.
+     */
     fun observeUpcoming(careerId: CareerId, from: LocalDate, limit: Int): Flow<Loadable<List<CalendarEvent>>>
 
     /**

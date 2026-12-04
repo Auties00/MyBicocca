@@ -81,7 +81,7 @@ fun CalendarExportPage(
     actions: CalendarExportActions,
 ) {
     if (state == null || catalog == null) {
-        SheetLoadingIndicator(label = stringResource(R.string.calendars_export_title), modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp))
+        SheetLoadingIndicator(label = stringResource(R.string.common_loading), modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp))
         return
     }
     val enabled = !state.preparing

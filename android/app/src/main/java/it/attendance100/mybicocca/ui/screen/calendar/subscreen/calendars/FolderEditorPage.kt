@@ -51,7 +51,7 @@ fun FolderEditorPage(
 ) {
     if (state == null || catalog == null) {
         SheetLoadingIndicator(
-            label = stringResource(R.string.calendars_subtitle_loading),
+            label = stringResource(R.string.common_loading),
             modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp),
         )
         return

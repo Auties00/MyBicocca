@@ -6,6 +6,7 @@ import it.attendance100.mybicocca.data.calendar.CalendarFormats
 import it.attendance100.mybicocca.data.calendar.CalendarImportPlanner
 import it.attendance100.mybicocca.data.calendar.RecurrenceExpander
 import it.attendance100.mybicocca.data.calendar.RecurrenceRule
+import it.attendance100.mybicocca.data.calendar.SnapshotText
 import it.attendance100.mybicocca.data.calendar.StoredChanges
 import it.attendance100.mybicocca.data.calendar.SystemEventKey
 import it.attendance100.mybicocca.data.calendar.UserCalendarStorage
@@ -368,6 +369,7 @@ open class UserCalendarRepositoryImpl(
         val events = calendars
             .flatMap { storage.eventsOf(accountId, it.id) }
             .filter { it.deletedAt == null }
+            .let(::withUniqueUids)
             .sortedWith(EXPORT_ORDER)
         return icsFile(title, IcsWriter.write(title, colorKey, events, now()))
     }
@@ -407,15 +409,29 @@ open class UserCalendarRepositoryImpl(
             .filter { id -> storage.calendar(accountId, id)?.let { it.deletedAt == null } == true }
             .flatMap { storage.eventsOf(accountId, it) }
             .filter { it.deletedAt == null }
-        val rows = (own + snapshotRows(universityEvents, now, examNote)).sortedWith(EXPORT_ORDER)
+        val rows = withUniqueUids(own + snapshotRows(universityEvents, now, examNote)).sortedWith(EXPORT_ORDER)
         return icsFile(name, IcsWriter.write(name, null, rows, now))
+    }
+
+    /**
+     * [rows] of several calendars as one file holds them. A UID is unique only within its
+     * calendar, and an importing app would take a second event under it for an update of the
+     * first, so the first calendar listed keeps it and a later one's events under it, changed
+     * occurrences included, are written as `<calendar id>.<uid>`.
+     */
+    private fun withUniqueUids(rows: List<UserEventSeries>): List<UserEventSeries> {
+        val owners = mutableMapOf<String, CalendarId>()
+        rows.forEach { owners.putIfAbsent(it.uid, it.calendarId) }
+        return rows.map { row ->
+            if (owners.getValue(row.uid) == row.calendarId) row else row.copy(uid = "${row.calendarId.value}.${row.uid}")
+        }
     }
 
     /**
      * University events as the rows a snapshot writes: they keep their ids as UIDs, and the
      * sequence grows with time, so a later snapshot supersedes this one where it is imported. The
-     * rows are the web app's: a lesson's notes name its teachers, and an exam is a point in time
-     * noting [examNote], since Esse3 gives no duration.
+     * rows are the web app's: names in capitals are title-cased, a lesson's notes name its teachers,
+     * and an exam is a point in time noting [examNote], since Esse3 gives no duration.
      */
     private fun snapshotRows(events: List<CalendarEvent>, now: Instant, examNote: String): List<UserEventSeries> {
         val sequence = IcsWriter.snapshotSequence(now)
@@ -425,9 +441,9 @@ open class UserCalendarRepositoryImpl(
                 id = event.id.value,
                 calendarId = CalendarId.system(event.source),
                 uid = IcsWriter.systemUid(event.id),
-                title = event.title,
+                title = SnapshotText.name(event.title),
                 notes = when (event) {
-                    is CalendarEvent.Lesson -> event.teachers.joinToString(", ") { it.trim() }
+                    is CalendarEvent.Lesson -> event.teachers.joinToString(", ", transform = SnapshotText::name)
                     is CalendarEvent.Exam -> listOf(event.examTypeLabel.orEmpty(), examNote).filter { it.isNotEmpty() }.joinToString("\n")
                     else -> event.notes.orEmpty()
                 }.ifEmpty { null },
@@ -600,10 +616,12 @@ open class UserCalendarRepositoryImpl(
             seriesId = series.id,
             recurrenceDate = day,
         )
+        val skipped = skipping(series, day, now)
         val override = content.copy(
             id = existing?.id ?: newId(),
             sequence = when {
-                existing == null -> series.sequence
+                // A new changed occurrence starts where the series it leaves is now.
+                existing == null -> (skipped ?: series).sequence
                 existing.deletedAt != null || timingChanged(existing, content) -> existing.sequence + 1
                 else -> existing.sequence
             },
@@ -611,7 +629,7 @@ open class UserCalendarRepositoryImpl(
             updatedAt = stamp(existing?.updatedAt, now),
             deletedAt = null,
         )
-        storage.apply(series.accountId, StoredChanges(events = listOfNotNull(skipping(series, day, now), override)))
+        storage.apply(series.accountId, StoredChanges(events = listOfNotNull(skipped, override)))
         return override
     }
 

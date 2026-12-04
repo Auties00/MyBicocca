@@ -184,6 +184,9 @@ class UserCalendarRepositoryImplTest {
         val direct = repository.upsertSeries(renamed.copy(rrule = weekly.rrule, title = "Tre"))
         val moved = repository.upsertSeries(direct.copy(startTime = LocalTime.of(12, 0), endTime = LocalTime.of(13, 0)))
 
+        // As on the web: the series skipping the day is a change, and the occurrence starts there.
+        assertThat(override.sequence).isEqualTo(weekly.sequence + 1)
+        assertThat(repository.series(A, weekly.id)!!.sequence).isEqualTo(weekly.sequence + 1)
         assertThat(renamed.sequence).isEqualTo(override.sequence)
         assertThat(direct.sequence).isEqualTo(override.sequence)
         assertThat(direct.rrule).isNull()
@@ -508,6 +511,26 @@ class UserCalendarRepositoryImplTest {
         assertThat(text).contains("STATUS:CANCELLED\r\n")
         assertThat(text).contains("SEQUENCE:${IcsWriter.snapshotSequence(NOW)}\r\n")
         assertThat(text).contains("LOCATION:U24 · U24-C2\r\n")
+        assertThat(text).contains("SUMMARY:Basi di Dati\r\n")
+    }
+
+    @Test
+    fun `calendars sharing a uid export into one file under uids of their own`() = runTest {
+        val first = repository.createCalendar(A, "Studio", null)
+        val second = repository.createCalendar(A, "Studio (2)", null)
+        repository.upsertSeries(series(first.id).copy(uid = "shared@example.com"))
+        val weekly = repository.upsertSeries(series(second.id, rrule = "FREQ=WEEKLY").copy(uid = "shared@example.com"))
+        val day = LocalDate.of(2026, 12, 8)
+        repository.upsertSeries(weekly.copy(startDate = day, endDate = day, title = "Spostato"), SeriesScope.Only(day))
+
+        val text = repository.exportIcs(A, listOf(first.id, second.id), "Tutto").bytes.toString(Charsets.UTF_8)
+
+        val uids = Regex("UID:(.+)\r\n").findAll(text).map { it.groupValues[1] }.toList()
+        assertThat(uids).containsExactly(
+            "shared@example.com",
+            "${second.id.value}.shared@example.com",
+            "${second.id.value}.shared@example.com",
+        )
     }
 
     private suspend fun occurrenceIds(series: UserEventSeries): List<CalendarEventId> {

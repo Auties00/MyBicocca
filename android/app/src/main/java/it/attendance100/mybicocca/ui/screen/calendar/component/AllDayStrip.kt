@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
+import it.attendance100.mybicocca.domain.model.calendar.CalendarEventId
 import it.attendance100.mybicocca.domain.model.calendar.EventStatus
 import it.attendance100.mybicocca.domain.model.calendar.isAllDay
 import it.attendance100.mybicocca.ui.screen.calendar.CalendarTestTags
@@ -35,6 +38,7 @@ import it.attendance100.mybicocca.ui.screen.calendar.ext.colorsFor
 import it.attendance100.mybicocca.ui.screen.calendar.ext.compactLabel
 import it.attendance100.mybicocca.ui.screen.calendar.ext.rememberCurrentTime
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 
 private val ChipHeight = 20.dp
 private val ChipGap = 2.dp
@@ -43,9 +47,46 @@ private val StripBottomPadding = 6.dp
 /** Below this column width a chip shows the event's short label instead of its title. */
 private val CompactChipWidth = 50.dp
 
-/** The most all-day events any of [days] holds: the lines the strip above their timeline needs. */
-fun allDayLines(days: Iterable<LocalDate>, eventsByDay: Map<LocalDate, List<CalendarEvent>>): Int =
-    days.maxOfOrNull { day -> eventsByDay[day].orEmpty().count { it.isAllDay } } ?: 0
+/** The lines the strip above the timeline of [days] needs. */
+fun allDayLines(days: List<LocalDate>, eventsByDay: Map<LocalDate, List<CalendarEvent>>): Int =
+    allDayRows(days, eventsByDay).maxOfOrNull { it.size } ?: 0
+
+/**
+ * The all-day events of each of [days], in order, by line. An event over several days keeps the
+ * line it takes on the first of them, so its chips meet; a line it leaves free on a day is null.
+ * Events that begin earlier or run longer take the top lines.
+ */
+fun allDayRows(days: List<LocalDate>, eventsByDay: Map<LocalDate, List<CalendarEvent>>): List<List<CalendarEvent?>> {
+    var previous = emptyMap<CalendarEventId, Int>()
+    return days.map { day ->
+        val events = eventsByDay[day].orEmpty().filter { it.isAllDay }
+        val lines = mutableMapOf<Int, CalendarEvent>()
+        val placed = mutableMapOf<CalendarEventId, Int>()
+        val (continuing, rest) = events.partition { event -> event.spanKey?.let(previous::containsKey) == true }
+        continuing.forEach { event ->
+            val key = checkNotNull(event.spanKey)
+            lines[previous.getValue(key)] = event
+            placed[key] = previous.getValue(key)
+        }
+        rest.sortedWith(compareBy<CalendarEvent>({ it.spanFirst }, { -it.spanLength })).forEach { event ->
+            val line = generateSequence(0) { it + 1 }.first { it !in lines }
+            lines[line] = event
+            event.spanKey?.let { placed[it] = line }
+        }
+        previous = placed
+        List((lines.keys.maxOrNull() ?: -1) + 1) { lines[it] }
+    }
+}
+
+/** What the days of one event over several days share. */
+private val CalendarEvent.spanKey: CalendarEventId?
+    get() = (this as? CalendarEvent.UserEvent)?.occurrenceId
+
+private val CalendarEvent.spanFirst: LocalDate
+    get() = (this as? CalendarEvent.UserEvent)?.firstDate ?: date
+
+private val CalendarEvent.spanLength: Long
+    get() = (this as? CalendarEvent.UserEvent)?.let { ChronoUnit.DAYS.between(it.firstDate, it.lastDate) } ?: 0L
 
 /** Height of an [AllDayStrip] of [lines] lines; nothing when there are none. */
 fun allDayStripHeight(lines: Int): Dp =
@@ -73,15 +114,20 @@ fun AllDayStrip(
             .height(allDayStripHeight(lines))
             .padding(bottom = StripBottomPadding),
     ) {
-        days.forEach { day ->
+        val rowsByDay = remember(days, eventsByDay) { allDayRows(days, eventsByDay) }
+        rowsByDay.forEach { rows ->
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight(),
                 verticalArrangement = Arrangement.spacedBy(ChipGap),
             ) {
-                eventsByDay[day].orEmpty().filter { it.isAllDay }.take(lines).forEach { event ->
-                    AllDayChip(event = event, onClick = { onEventClick(event) })
+                rows.take(lines).forEach { event ->
+                    if (event == null) {
+                        Spacer(Modifier.height(ChipHeight))
+                    } else {
+                        AllDayChip(event = event, onClick = { onEventClick(event) })
+                    }
                 }
             }
         }

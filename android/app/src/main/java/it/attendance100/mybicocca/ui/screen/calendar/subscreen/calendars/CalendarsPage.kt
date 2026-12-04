@@ -82,8 +82,8 @@ import java.time.Instant
  * university's first, then the student's folders, then their calendars in no folder. A calendar's
  * switch shows or hides its events at once; a folder's switch does so for all of its calendars,
  * showing them unless all already show. Tapping a calendar or a folder opens its editor. The
- * lessons' row also opens "Gestisci corsi", which used to sit in the top bar. The list ends with
- * the import of calendar files and the export of calendars, a backup included.
+ * lessons' row also opens "Gestisci corsi". The list ends with the import of calendar files and
+ * the export of calendars, a backup included.
  */
 @Composable
 fun CalendarsPage(
@@ -104,7 +104,7 @@ fun CalendarsPage(
     Column(modifier = Modifier.fillMaxWidth()) {
         if (sections == null) {
             SheetLoadingIndicator(
-                label = stringResource(R.string.calendars_subtitle_loading),
+                label = stringResource(R.string.common_loading),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 220.dp),

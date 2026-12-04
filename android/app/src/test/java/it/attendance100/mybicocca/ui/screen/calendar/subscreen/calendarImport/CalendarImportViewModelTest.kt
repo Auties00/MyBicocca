@@ -14,6 +14,7 @@ import it.attendance100.mybicocca.data.local.calendar.user.RoomUserCalendarStora
 import it.attendance100.mybicocca.data.repository.DeepLinkRepositoryImpl
 import it.attendance100.mybicocca.data.repository.RepositoryTestFixtures
 import it.attendance100.mybicocca.data.repository.UserCalendarRepositoryImpl
+import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.calendar.BundleImportMode
 import it.attendance100.mybicocca.domain.model.calendar.BundlePreview
 import it.attendance100.mybicocca.domain.model.calendar.BundlePurpose
@@ -25,6 +26,7 @@ import it.attendance100.mybicocca.domain.model.calendar.CalendarKind
 import it.attendance100.mybicocca.domain.model.calendar.EventStatus
 import it.attendance100.mybicocca.domain.repository.CalendarFileRepository
 import it.attendance100.mybicocca.domain.repository.CalendarRepository
+import it.attendance100.mybicocca.domain.repository.UserCalendarRepository
 import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
 import it.attendance100.mybicocca.domain.usecase.calendar.CommitCalendarImportUseCase
 import it.attendance100.mybicocca.domain.usecase.calendar.ConsumeCalendarImportUseCase
@@ -50,6 +52,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.IOException
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -74,6 +77,7 @@ class CalendarImportViewModelTest {
     private lateinit var storage: RoomUserCalendarStorage
     private lateinit var repository: UserCalendarRepositoryImpl
     private var ids = 0
+    private var bundleCommitFails = false
 
     /** The lessons the university-duplicate fixture is checked against, by month. */
     private val lessons: List<CalendarEvent> = Json.parseToJsonElement(Fixtures.text("calendar/ics/university-duplicate.dedupe.json"))
@@ -154,7 +158,20 @@ class CalendarImportViewModelTest {
             observeActiveAccount = observeActiveAccount,
             observeCalendarCatalog = ObserveCalendarCatalogUseCase(repository),
             previewImport = PreviewCalendarImportUseCase(files, repository, calendars),
-            commitImport = CommitCalendarImportUseCase(repository),
+            commitImport = CommitCalendarImportUseCase(
+                object : UserCalendarRepository by repository {
+                    override suspend fun commitBundleImport(
+                        accountId: AccountId,
+                        fileName: String,
+                        bytes: ByteArray,
+                        mode: BundleImportMode,
+                        applySystemSettings: Boolean,
+                    ): BundlePreview {
+                        if (bundleCommitFails) throw IOException("disk full")
+                        return repository.commitBundleImport(accountId, fileName, bytes, mode, applySystemSettings)
+                    }
+                },
+            ),
             observePendingCalendarImport = ObservePendingCalendarImportUseCase(deepLinks),
             consumeCalendarImport = ConsumeCalendarImportUseCase(deepLinks),
         )
@@ -264,6 +281,28 @@ class CalendarImportViewModelTest {
         vm.imported()
 
         assertThat(storage.everything(accountId).calendars.single().name).isEqualTo("Gruppo di studio")
+    }
+
+    @Test
+    fun `trying again after a file fails imports only the files left`() = runTest {
+        val vm = viewModel()
+        val opened = vm.opened("page-1", GOOGLE, SHARE)
+        val google = opened.files.first()
+        val share = opened.files.last().bundle as BundlePreview.Ready
+
+        bundleCommitFails = true
+        vm.commit { error("The import should have failed") }
+        val failed = vm.state.filterNotNull().first { !it.importing && it.failed }
+        assertThat(failed.files.map { it.name }).containsExactly("v1-share.mybicocca.json")
+        assertThat(failed.ready).isTrue()
+        val afterFailure = storage.everything(accountId)
+        assertThat(afterFailure.calendars).hasSize(1)
+
+        bundleCommitFails = false
+        assertThat(vm.imported()).isEqualTo(google.importedEvents + share.events)
+        val stored = storage.everything(accountId)
+        assertThat(stored.calendars.count { it.origin?.fileName == "google.ics" }).isEqualTo(1)
+        assertThat(stored.events.count { it.calendarId == afterFailure.calendars.single().id }).isEqualTo(afterFailure.events.size)
     }
 
     private companion object {

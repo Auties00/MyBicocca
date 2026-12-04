@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContract
 import androidx.core.content.FileProvider
 import it.attendance100.mybicocca.domain.model.calendar.ExportedFile
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.fileViewer.shareFile
+import it.attendance100.mybicocca.ui.screen.elearning.subscreen.fileViewer.withoutThisApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -47,7 +48,7 @@ internal suspend fun shareCalendarFiles(context: Context, files: List<ExportedFi
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     // The grant travels with the clip, so every file opens in the app picked.
     send.clipData = ClipData.newRawUri(null, uris.first()).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
-    return runCatching { context.startActivity(Intent.createChooser(send, null)) }.isSuccess
+    return runCatching { context.startActivity(Intent.createChooser(send, null).withoutThisApp(context)) }.isSuccess
 }
 
 /** Writes [file] into the document at [uri] the student created; false when it cannot be written. */

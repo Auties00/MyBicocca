@@ -74,8 +74,8 @@ data class UserEventSeries(
 data class CourseLink(val activityCode: String, val name: String)
 
 /**
- * The status of a personal event. An open set, like the iCalendar property it mirrors: a value
- * this build does not know is kept and shown as confirmed.
+ * The status of a personal event, one of the three an iCalendar event may have; a file's is read
+ * through [of].
  */
 @JvmInline
 value class UserEventStatus(val value: String) {
@@ -83,5 +83,11 @@ value class UserEventStatus(val value: String) {
         val CONFIRMED = UserEventStatus("CONFIRMED")
         val CANCELLED = UserEventStatus("CANCELLED")
         val TENTATIVE = UserEventStatus("TENTATIVE")
+
+        private val KNOWN = setOf(CONFIRMED, CANCELLED, TENTATIVE)
+
+        /** [value] in any case, or CONFIRMED when it is missing or not a status. */
+        fun of(value: String?): UserEventStatus =
+            value?.trim()?.uppercase()?.let(::UserEventStatus)?.takeIf { it in KNOWN } ?: CONFIRMED
     }
 }

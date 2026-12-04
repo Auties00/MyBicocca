@@ -106,7 +106,8 @@ class GlobalSearchUseCase @Inject constructor(
 
     /**
      * Recurring lessons of the same course collapse to their soonest occurrence before
-     * scoring, keyed on normalized title plus the exam flag.
+     * scoring, keyed on normalized title plus the exam flag. The student's own events stay
+     * apart, one per series, so one named like a course never hides its lessons.
      */
     private fun rank(query: String, sources: Sources): List<SearchResult> {
         if (query.isEmpty()) return emptyList()
@@ -124,7 +125,13 @@ class GlobalSearchUseCase @Inject constructor(
             dateResults(query),
             primary.courses.mapNotNull { it.toResult(query) },
             primary.events
-                .distinctBy { normalizeForSearch(it.title) to (it is CalendarEvent.Exam) }
+                .distinctBy { event ->
+                    Triple(
+                        normalizeForSearch(event.title),
+                        event is CalendarEvent.Exam,
+                        (event as? CalendarEvent.UserEvent)?.seriesId,
+                    )
+                }
                 .mapNotNull { it.toResult(query, eventDateFormat) },
             deep.assignments.mapNotNull { it.toResult(query, courseNames) },
             deep.quizzes.mapNotNull { it.toResult(query, courseNames) },

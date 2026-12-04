@@ -21,6 +21,19 @@ internal fun userCalendarEvents(
     end: LocalDate,
 ): List<CalendarEvent.UserEvent> = Occurrences.pieces(rows, start, end).map { it.toCalendarEvent(careerId) }
 
+/**
+ * The first [limit] university events of [events], sorted as merged, and beside them each of the
+ * student's series once, at its next occurrence that is not cancelled. Personal events count
+ * apart, so a busy calendar of the student's own never pushes lessons and exams out of the window.
+ */
+internal fun upcomingEvents(events: List<CalendarEvent>, limit: Int): List<CalendarEvent> {
+    val (personal, university) = events.partition { it is CalendarEvent.UserEvent }
+    val series = personal.filterIsInstance<CalendarEvent.UserEvent>()
+        .filter { it.status != EventStatus.CANCELLED }
+        .distinctBy { it.seriesId }
+    return university.take(limit) + series.take(limit)
+}
+
 /** One day of an occurrence as a calendar entry; tentative and unknown statuses show as confirmed. */
 internal fun OccurrencePiece.toCalendarEvent(careerId: CareerId): CalendarEvent.UserEvent {
     val row = occurrence.series

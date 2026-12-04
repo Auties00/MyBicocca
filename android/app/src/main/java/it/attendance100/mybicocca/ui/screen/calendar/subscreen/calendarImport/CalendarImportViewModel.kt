@@ -148,13 +148,13 @@ class CalendarImportViewModel @Inject constructor(
 
     /**
      * Imports every file, each worked out again first, then calls [onImported] with how many events
-     * came in. A failure stops at the file it happened on and is shown on the page.
+     * came in. A failure stops at the file it happened on and is shown on the page; the files
+     * imported before it leave the list, so trying again does not import them twice.
      */
     fun commit(onImported: (Int) -> Unit) {
         val state = _state.value?.takeIf { it.ready } ?: return
         _state.value = state.copy(importing = true, failed = false)
         viewModelScope.launch {
-            var imported = 0
             try {
                 val accountId = requireNotNull(account.filterNotNull().first()).id
                 for (file in state.files) {
@@ -173,8 +173,15 @@ class CalendarImportViewModel @Inject constructor(
                         is ImportContent.Bundle -> commitImport.bundle(accountId, content.file, fresh.mode, fresh.applySystemSettings)
                         is ImportContent.Problem -> Unit
                     }
-                    imported += fresh.importedEvents
+                    _state.update { current ->
+                        if (current?.session != state.session) current
+                        else current.copy(
+                            files = current.files.filterNot { it.key == file.key },
+                            importedEvents = current.importedEvents + fresh.importedEvents,
+                        )
+                    }
                 }
+                val imported = _state.value?.takeIf { it.session == state.session }?.importedEvents ?: 0
                 _state.update { current -> if (current?.session == state.session) current.copy(importing = false) else current }
                 onImported(imported)
             } catch (e: CancellationException) {

@@ -3,6 +3,7 @@ package it.attendance100.mybicocca.data.calendar.bundle
 import it.attendance100.mybicocca.data.calendar.CalendarFormats
 import it.attendance100.mybicocca.data.calendar.RecurrenceRule
 import it.attendance100.mybicocca.domain.model.calendar.CalendarColorKey
+import it.attendance100.mybicocca.domain.model.calendar.UserEventStatus
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -216,6 +217,7 @@ object CalendarBundleCodec {
             endTime = endTime,
             exDates = exDates.map { it.toString() },
             recurrenceDate = recurrenceDate,
+            status = UserEventStatus.of(event.status).value,
         )
     }
 

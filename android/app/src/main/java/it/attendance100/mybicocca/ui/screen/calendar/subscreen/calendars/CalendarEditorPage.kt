@@ -81,7 +81,7 @@ fun CalendarEditorPage(
     onSave: () -> Unit,
 ) {
     if (state == null) {
-        SheetLoadingIndicator(label = stringResource(R.string.calendars_subtitle_loading), modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp))
+        SheetLoadingIndicator(label = stringResource(R.string.common_loading), modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp))
         return
     }
     val system = (entry as? CatalogCalendar.System)?.calendar

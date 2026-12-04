@@ -93,6 +93,7 @@ private val UserEventSeries.isMain: Boolean get() = seriesId == null
  * @property session The import page it belongs to.
  * @property reading Picked files are being read and checked.
  * @property failed The last import attempt failed; nothing of the file it stopped at was written.
+ * @property importedEvents The events of the files already imported, which have left [files].
  */
 data class CalendarImportState(
     val session: String,
@@ -100,6 +101,7 @@ data class CalendarImportState(
     val reading: Boolean = false,
     val importing: Boolean = false,
     val failed: Boolean = false,
+    val importedEvents: Int = 0,
 ) {
     val ready: Boolean get() = !reading && !importing && files.any { it.writes }
 }

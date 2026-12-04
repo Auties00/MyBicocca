@@ -1,6 +1,7 @@
 package it.attendance100.mybicocca.demo.repository
 
 import it.attendance100.mybicocca.core.state.Loadable
+import it.attendance100.mybicocca.data.mapper.calendar.upcomingEvents
 import it.attendance100.mybicocca.data.mapper.calendar.userCalendarEvents
 import it.attendance100.mybicocca.demo.DemoClock
 import it.attendance100.mybicocca.demo.DemoCourse
@@ -47,7 +48,7 @@ class DemoCalendarRepository @Inject constructor(
         eventsBetween(careerId, date, date).map { Loadable.Loaded(it) }
 
     override fun observeUpcoming(careerId: CareerId, from: LocalDate, limit: Int): Flow<Loadable<List<CalendarEvent>>> =
-        eventsBetween(careerId, from, from.plusMonths(3)).map { Loadable.Loaded(it.take(limit)) }
+        eventsBetween(careerId, from, from.plusMonths(3)).map { Loadable.Loaded(upcomingEvents(it, limit)) }
 
     override fun observeMonthHydrated(careerId: CareerId, yearMonth: YearMonth): Flow<Boolean> = flowOf(true)
 

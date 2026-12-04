@@ -36,7 +36,8 @@ enum class RepeatEnd { NEVER, UNTIL, COUNT }
  * @property calendarId Null for the calendar saving creates, when the student has none that takes
  *   events yet.
  * @property startTime Kept while all-day, so turning it off brings the times back.
- * @property weekdays The days a weekly repeat falls on.
+ * @property weekdays The days a weekly repeat falls on. The start's weekday is one of them whatever
+ *   this says, as calendar apps want the first occurrence to follow the rule.
  * @property count As typed.
  * @property custom The rule [RepeatPreset.CUSTOM] keeps: one no preset covers.
  */
@@ -115,8 +116,10 @@ fun presetOf(rule: RecurrenceRule?, startDate: LocalDate): RepeatPreset {
     if (rule == null) return RepeatPreset.NONE
     return when {
         rule.frequency == RecurrenceFrequency.DAILY && rule.interval == 1 -> RepeatPreset.DAILY
-        rule.frequency == RecurrenceFrequency.WEEKLY && rule.interval == 1 -> RepeatPreset.WEEKLY
-        rule.frequency == RecurrenceFrequency.WEEKLY && rule.interval == 2 -> RepeatPreset.BIWEEKLY
+        // A weekly rule that skips the start's own weekday is kept as imported.
+        rule.frequency == RecurrenceFrequency.WEEKLY && rule.interval <= 2 &&
+            (rule.byDay.isEmpty() || startDate.dayOfWeek in rule.byDay) ->
+            if (rule.interval == 1) RepeatPreset.WEEKLY else RepeatPreset.BIWEEKLY
         rule.frequency == RecurrenceFrequency.MONTHLY && rule.interval == 1 &&
             (rule.byMonthDay ?: startDate.dayOfMonth) == startDate.dayOfMonth -> RepeatPreset.MONTHLY
         rule.frequency == RecurrenceFrequency.YEARLY && rule.interval == 1 -> RepeatPreset.YEARLY
@@ -168,13 +171,16 @@ fun formFor(target: EditTarget): EventForm? = when (target) {
 fun duplicateForm(master: UserEventSeries, override: UserEventSeries?, firstDate: LocalDate): EventForm =
     formOf(override ?: master, firstDate, master.rrule)
 
-/** [form] starting on [date] at [time]: the end keeps the event's length, the weekday follows. */
+/**
+ * [form] starting on [date] at [time]: the end keeps the event's length, and the repeat's weekdays
+ * take the new start's.
+ */
 fun EventForm.withStart(date: LocalDate, time: LocalTime): EventForm {
     val weekdaysFollow = weekdays == setOf(startDate.dayOfWeek)
     val moved = copy(
         startDate = date,
         startTime = time,
-        weekdays = if (weekdaysFollow) setOf(date.dayOfWeek) else weekdays,
+        weekdays = if (weekdaysFollow) setOf(date.dayOfWeek) else weekdays + date.dayOfWeek,
     )
     if (allDay) return moved.copy(endDate = date.plusDays(ChronoUnit.DAYS.between(startDate, endDate).coerceAtLeast(0)))
     val length = ChronoUnit.MINUTES.between(startDate.atTime(startTime), endDate.atTime(endTime)).coerceAtLeast(0)
@@ -216,7 +222,7 @@ fun EventForm.rule(): RecurrenceRule? {
         RepeatPreset.WEEKLY, RepeatPreset.BIWEEKLY -> plain(
             RecurrenceFrequency.WEEKLY,
             interval = if (repeat == RepeatPreset.WEEKLY) 1 else 2,
-            byDay = weekdays.ifEmpty { setOf(startDate.dayOfWeek) },
+            byDay = weekdays + startDate.dayOfWeek,
         )
         RepeatPreset.MONTHLY -> plain(RecurrenceFrequency.MONTHLY)
         RepeatPreset.YEARLY -> plain(RecurrenceFrequency.YEARLY)

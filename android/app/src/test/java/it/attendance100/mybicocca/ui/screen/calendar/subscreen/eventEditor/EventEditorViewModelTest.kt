@@ -208,6 +208,25 @@ class EventEditorViewModelTest {
     }
 
     @Test
+    fun `a weekly repeat always falls on its start's weekday`() = runTest {
+        val calendar = repository.createCalendar(accountId, "Studio", CalendarColorKey.BLUE)
+        val oneOff = repository.upsertSeries(series("solo", calendar.id, MONDAY))
+        val vm = viewModel()
+        vm.opened(EventEditorRequest.Edit(oneOff.id, MONDAY, only = false))
+
+        vm.setRepeat(RepeatPreset.WEEKLY)
+        vm.toggleWeekday(DayOfWeek.WEDNESDAY)
+        vm.toggleWeekday(DayOfWeek.MONDAY)
+        assertThat(vm.editor.value!!.form.weekdays).containsExactly(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY)
+
+        // Moved to a Tuesday, the event repeats on Tuesdays too.
+        vm.setStart(MONDAY.plusDays(1), LocalTime.of(17, 0))
+        vm.saved()
+
+        assertThat(storage.event(accountId, oneOff.id)!!.rrule).isEqualTo("FREQ=WEEKLY;BYDAY=MO,TU,WE")
+    }
+
+    @Test
     fun `solo questo skips the day in the series and keeps the change as its own occurrence`() = runTest {
         val calendar = repository.createCalendar(accountId, "Studio", CalendarColorKey.BLUE)
         val weekly = repository.upsertSeries(series("weekly", calendar.id, MONDAY, rrule = "FREQ=WEEKLY"))
@@ -309,6 +328,27 @@ class EventEditorViewModelTest {
 
         assertThat(failed.saving).isFalse()
         assertThat(failed.dirty).isTrue()
+    }
+
+    @Test
+    fun `a changed occurrence imported without its series is edited on its own`() = runTest {
+        val calendar = repository.createCalendar(accountId, "Inviti", CalendarColorKey.BLUE)
+        val moved = repository.upsertSeries(
+            series("moved", calendar.id, MONDAY).copy(uid = "meeting@example.com", recurrenceDate = MONDAY.minusDays(1)),
+        )
+        val vm = viewModel()
+        val state = vm.opened(EventEditorRequest.Edit(moved.id, MONDAY, only = false))
+        assertThat(state.onlyOccurrence).isTrue()
+        assertThat(state.form.title).isEqualTo("Studio")
+
+        vm.setTitle("Riunione")
+        val saved = vm.saved()
+
+        val stored = storage.event(accountId, moved.id)!!
+        assertThat(stored.title).isEqualTo("Riunione")
+        assertThat(stored.uid).isEqualTo("meeting@example.com")
+        assertThat(stored.recurrenceDate).isEqualTo(MONDAY.minusDays(1))
+        assertThat(saved.occurrenceId).isEqualTo(Occurrences.eventId(moved.id, MONDAY))
     }
 
     @Test

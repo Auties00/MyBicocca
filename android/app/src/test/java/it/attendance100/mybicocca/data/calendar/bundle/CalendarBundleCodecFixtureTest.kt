@@ -5,10 +5,13 @@ import com.google.common.truth.Truth.assertWithMessage
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.testing.Fixtures
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import org.junit.Test
 
 /** The codec against `calendar/bundle/`, compared as JSON trees, as the web codec is. */
@@ -82,5 +85,20 @@ class CalendarBundleCodecFixtureTest {
         assertThat(events.getValue("Ripasso Basi di Dati").lastDate.toString()).isEqualTo("2026-12-16")
         assertThat(events.getValue("Allenamento").lastDate).isNull()
         assertThat(events.getValue("Settimana di pausa didattica").lastDate).isNull()
+    }
+
+    @Test
+    fun `a status in any case is read as one of the three, anything else as confirmed`() {
+        val backup = Json.parseToJsonElement(Fixtures.text("calendar/bundle/v1-backup.mybicocca.json")).jsonObject
+        val statuses = listOf("cancelled", " Tentative ", "", "MAYBE", "CONFIRMED", "CANCELLED")
+        val events = backup.getValue("events").jsonArray.mapIndexed { index, event ->
+            JsonObject(event.jsonObject + ("status" to JsonPrimitive(statuses[index % statuses.size])))
+        }
+        val bytes = JsonObject(backup + ("events" to JsonArray(events))).toString().toByteArray()
+
+        val decoded = (CalendarBundleCodec.decode(bytes) as BundleDecodeResult.Decoded).bundle
+
+        val expected = listOf("CANCELLED", "TENTATIVE", "CONFIRMED", "CONFIRMED", "CONFIRMED", "CANCELLED")
+        assertThat(decoded.events.map { it.status }).isEqualTo(events.indices.map { expected[it % expected.size] })
     }
 }

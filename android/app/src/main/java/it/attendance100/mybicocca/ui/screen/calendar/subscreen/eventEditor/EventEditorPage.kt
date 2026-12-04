@@ -112,7 +112,7 @@ fun EventEditorPage(
     actions: EventEditorActions,
 ) {
     if (state == null) {
-        SheetLoadingIndicator(label = stringResource(R.string.event_editor_new), modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp))
+        SheetLoadingIndicator(label = stringResource(R.string.common_loading), modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp))
         return
     }
     val form = state.form
@@ -403,7 +403,7 @@ private fun RepeatPart(form: EventForm, problems: EventProblems, enabled: Boolea
 
     if (form.repeat == RepeatPreset.WEEKLY || form.repeat == RepeatPreset.BIWEEKLY) {
         SubLabel(stringResource(R.string.event_editor_weekdays))
-        WeekdayPicker(selected = form.weekdays, enabled = enabled, onToggle = actions.onToggleWeekday)
+        WeekdayPicker(selected = form.weekdays + form.startDate.dayOfWeek, enabled = enabled, onToggle = actions.onToggleWeekday)
     }
 
     SubLabel(stringResource(R.string.event_editor_repeat_end))

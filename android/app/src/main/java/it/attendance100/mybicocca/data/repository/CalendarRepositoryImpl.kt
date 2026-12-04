@@ -12,6 +12,7 @@ import it.attendance100.mybicocca.data.local.elearning.deadline.DeadlineDao
 import it.attendance100.mybicocca.data.mapper.calendar.toCalendarEvent
 import it.attendance100.mybicocca.data.mapper.calendar.toDomain
 import it.attendance100.mybicocca.data.mapper.calendar.toEntity
+import it.attendance100.mybicocca.data.mapper.calendar.upcomingEvents
 import it.attendance100.mybicocca.data.mapper.calendar.userCalendarEvents
 import it.attendance100.mybicocca.di.ApplicationScope
 import it.attendance100.mybicocca.domain.model.account.AccountId
@@ -117,7 +118,7 @@ class CalendarRepositoryImpl @Inject constructor(
 
     override fun observeUpcoming(careerId: CareerId, from: LocalDate, limit: Int): Flow<Loadable<List<CalendarEvent>>> =
         observeRange(careerId, from, from.plusYears(1))
-            .map<List<CalendarEvent>, Loadable<List<CalendarEvent>>> { Loadable.Loaded(it.take(limit)) }
+            .map<List<CalendarEvent>, Loadable<List<CalendarEvent>>> { Loadable.Loaded(upcomingEvents(it, limit)) }
 
     /**
      * Lessons are the layer every month is guaranteed to sync (even to an empty list), so

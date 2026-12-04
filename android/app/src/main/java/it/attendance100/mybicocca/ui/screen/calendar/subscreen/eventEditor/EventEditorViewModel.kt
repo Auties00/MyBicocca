@@ -219,7 +219,8 @@ class EventEditorViewModel @Inject constructor(
 
     private suspend fun targetFor(account: AccountId, row: UserEventSeries, request: EventEditorRequest.Edit): EditTarget? {
         if (row.isOverride) {
-            val master = row.seriesId?.let { getUserEvent(account, it) } ?: return null
+            // A changed occurrence imported without its series stands in for it.
+            val master = row.seriesId?.let { getUserEvent(account, it) ?: return null } ?: row
             return EditTarget.Occurrence(master, row.recurrenceDate!!, row)
         }
         val day = request.occurrenceDate
@@ -248,10 +249,13 @@ class EventEditorViewModel @Inject constructor(
 
     fun setRepeat(repeat: RepeatPreset) = edit { it.copy(repeat = repeat) }
 
-    /** Adds [day] to the days a weekly repeat falls on, or takes it out, keeping at least one. */
+    /** Adds [day] to the days a weekly repeat falls on, or takes it out; the start's weekday stays. */
     fun toggleWeekday(day: DayOfWeek) = edit { form ->
-        val days = if (day in form.weekdays) form.weekdays - day else form.weekdays + day
-        form.copy(weekdays = days.ifEmpty { form.weekdays })
+        when {
+            day == form.startDate.dayOfWeek -> form.copy(weekdays = form.weekdays + day)
+            day in form.weekdays -> form.copy(weekdays = form.weekdays - day)
+            else -> form.copy(weekdays = form.weekdays + day)
+        }
     }
 
     fun setEnds(ends: RepeatEnd) = edit { it.copy(ends = ends) }

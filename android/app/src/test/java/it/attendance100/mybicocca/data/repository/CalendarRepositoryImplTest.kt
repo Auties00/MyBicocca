@@ -342,6 +342,27 @@ class CalendarRepositoryImplTest {
     }
 
     @Test
+    fun `observeUpcoming keeps the student's events apart, each series once`() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+        val repository = newRepository(scope)
+        every { dao.observeInRange(any(), any(), any()) } returns flowOf(
+            listOf(
+                lessonRow(id = "lesson_1", date = "2026-06-10", startTime = "09:00"),
+                lessonRow(id = "lesson_2", date = "2026-06-11", startTime = "09:00"),
+            ),
+        )
+        every { userCalendarRepository.observeSeriesInRange(any(), any(), any()) } returns flowOf(
+            listOf(series("daily", start = "2026-06-01", from = LocalTime.of(8, 0), to = LocalTime.of(8, 30), rrule = "FREQ=DAILY")),
+        )
+
+        repository.observeUpcoming(careerId, java.time.LocalDate.of(2026, 6, 1), limit = 2).test {
+            val events = (awaitItem() as Loadable.Loaded).value
+            assertThat(events.map { it.id.value }).containsExactly("lesson_1", "lesson_2", "user_daily_20260601").inOrder()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `observeDeadlineEvents falls back to empty when the career is not on the active account`() = runTest {
         val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
         every { deadlineDao.observeForAccount(any()) } returns flowOf(
