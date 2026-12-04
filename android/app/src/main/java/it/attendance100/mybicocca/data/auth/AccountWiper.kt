@@ -2,6 +2,7 @@ package it.attendance100.mybicocca.data.auth
 
 import it.attendance100.mybicocca.data.local.calendar.CalendarDao
 import it.attendance100.mybicocca.data.local.calendar.CalendarSyncStateDao
+import it.attendance100.mybicocca.data.local.calendar.user.UserCalendarDao
 import it.attendance100.mybicocca.data.local.elearning.assignment.AssignmentDao
 import it.attendance100.mybicocca.data.local.elearning.badge.BadgeDao
 import it.attendance100.mybicocca.data.local.elearning.course.CourseDao
@@ -20,13 +21,14 @@ import it.attendance100.mybicocca.data.local.settings.CourseSelectionStore
 
 /**
  * Deletes every account-scoped cached row (calendar, elearning content, transcript, and their
- * sync state), its course selection and its Library and Fresh & Natural sign-ins when an account is removed. Each table wipe is independent and best-effort, so a
+ * sync state), the student's own calendars and events, its course selection and its Library and Fresh & Natural sign-ins when an account is removed. Each table wipe is independent and best-effort, so a
  * single failing DAO cannot keep the rest of the data from being cleared.
  */
 @Singleton
 class AccountWiper @Inject constructor(
     private val calendarDao: CalendarDao,
     private val calendarSyncStateDao: CalendarSyncStateDao,
+    private val userCalendarDao: UserCalendarDao,
     private val courseDao: CourseDao,
     private val assignmentDao: AssignmentDao,
     private val quizDao: QuizDao,
@@ -51,6 +53,9 @@ class AccountWiper @Inject constructor(
         val id = accountId.value
         runCatching { calendarDao.deleteForAccount(id) }
         runCatching { calendarSyncStateDao.deleteForAccount(id) }
+        // The account row's cascade removes these too; deleting them here keeps the wipe complete
+        // on its own.
+        runCatching { userCalendarDao.deleteForAccount(id) }
         runCatching { transcriptDao.deleteRowsForAccount(id) }
         runCatching { transcriptDao.deleteStatsForAccount(id) }
         runCatching { transcriptSyncStateDao.deleteForAccount(id) }

@@ -7,7 +7,9 @@ import dagger.hilt.android.testing.HiltTestApplication
 import it.attendance100.mybicocca.data.local.account.AccountDao
 import it.attendance100.mybicocca.data.local.account.MyBicoccaDatabase
 import it.attendance100.mybicocca.data.local.calendar.CalendarDao
+import it.attendance100.mybicocca.data.local.calendar.user.UserCalendarDao
 import it.attendance100.mybicocca.data.local.exam.ExamCacheDao
+import it.attendance100.mybicocca.domain.repository.UserCalendarRepository
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -26,7 +28,8 @@ import javax.inject.Inject
  * bindings (Keystore-backed EncryptedSharedPreferences, ConnectivityManager, MapLibre, Firebase
  * Performance) that a Robolectric unit test is the wrong place to instantiate. This guards the
  * wiring that breaks most often on a refactor — a missing or miss-scoped `@Provides`/`@Binds` —
- * without depending on device hardware.
+ * without depending on device hardware. The one repository it resolves, [UserCalendarRepository],
+ * is bound in both the live and the demo source sets, so running it for each variant checks both.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = HiltTestApplication::class, sdk = [34])
@@ -48,6 +51,12 @@ class HiltGraphSmokeTest {
     @Inject
     lateinit var examCacheDao: ExamCacheDao
 
+    @Inject
+    lateinit var userCalendarDao: UserCalendarDao
+
+    @Inject
+    lateinit var userCalendarRepository: UserCalendarRepository
+
     @Before
     fun inject() {
         hiltRule.inject()
@@ -59,6 +68,12 @@ class HiltGraphSmokeTest {
         assertThat(accountDao).isNotNull()
         assertThat(calendarDao).isNotNull()
         assertThat(examCacheDao).isNotNull()
+        assertThat(userCalendarDao).isNotNull()
+    }
+
+    @Test
+    fun `Hilt resolves the user calendar repository of the build`() {
+        assertThat(userCalendarRepository).isNotNull()
     }
 
     @Test

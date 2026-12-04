@@ -44,6 +44,7 @@ import it.attendance100.mybicocca.data.repository.StudyPlanRepositoryImpl
 import it.attendance100.mybicocca.data.repository.TaxRepositoryImpl
 import it.attendance100.mybicocca.data.repository.TranscriptRepositoryImpl
 import it.attendance100.mybicocca.data.repository.UpdateRepositoryImpl
+import it.attendance100.mybicocca.data.repository.UserCalendarRepositoryImpl
 import it.attendance100.mybicocca.data.repository.VideoPlaybackRepositoryImpl
 import it.attendance100.mybicocca.domain.repository.AccountRepository
 import it.attendance100.mybicocca.domain.repository.AppLockRepository
@@ -89,6 +90,7 @@ import it.attendance100.mybicocca.domain.repository.StudyPlanRepository
 import it.attendance100.mybicocca.domain.repository.TaxRepository
 import it.attendance100.mybicocca.domain.repository.TranscriptRepository
 import it.attendance100.mybicocca.domain.repository.UpdateRepository
+import it.attendance100.mybicocca.domain.repository.UserCalendarRepository
 import it.attendance100.mybicocca.domain.repository.VideoPlaybackRepository
 import javax.inject.Singleton
 
@@ -116,6 +118,10 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindCalendarRepository(impl: CalendarRepositoryImpl): CalendarRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindUserCalendarRepository(impl: UserCalendarRepositoryImpl): UserCalendarRepository
 
     @Binds
     @Singleton

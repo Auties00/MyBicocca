@@ -212,6 +212,8 @@ android {
         }
         // The golden fixtures the web app's tests read too, so both implementations are held to the same files.
         getByName("test").resources.srcDir("$rootDir/../common/fixtures")
+        // The exported Room schemas, so the migration tests can build each older database.
+        getByName("test").resources.srcDir("$projectDir/schemas")
     }
 
     /**

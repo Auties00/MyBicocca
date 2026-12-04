@@ -11,6 +11,11 @@ import it.attendance100.mybicocca.data.local.calendar.CalendarDao
 import it.attendance100.mybicocca.data.local.calendar.CalendarEventEntity
 import it.attendance100.mybicocca.data.local.calendar.CalendarSyncStateDao
 import it.attendance100.mybicocca.data.local.calendar.CalendarSyncStateEntity
+import it.attendance100.mybicocca.data.local.calendar.user.CalendarFolderEntity
+import it.attendance100.mybicocca.data.local.calendar.user.CalendarSettingsEntity
+import it.attendance100.mybicocca.data.local.calendar.user.UserCalendarDao
+import it.attendance100.mybicocca.data.local.calendar.user.UserCalendarEntity
+import it.attendance100.mybicocca.data.local.calendar.user.UserEventEntity
 import it.attendance100.mybicocca.data.local.document.AcademicTitleEntity
 import it.attendance100.mybicocca.data.local.document.BadgeImageEntity
 import it.attendance100.mybicocca.data.local.document.DocumentCacheDao
@@ -84,6 +89,8 @@ import it.attendance100.mybicocca.data.local.transcript.TranscriptSyncStateEntit
  * - accounts and careers: the saved Esse3 identities behind multi-account support
  * - calendar: merged events plus per-source sync state (EasyStaff lessons, Esse3 exams, and the
  *   other calendar sources)
+ * - user calendars: the student's own calendars, folders, per-calendar settings (system calendars
+ *   included) and personal events
  * - elearning: courses with sections/modules/staff/syllabi, activity completion, deadlines,
  *   assignments, quizzes (attempts, answers, best grades), forums (discussions, posts), grades,
  *   badges, video progress, and per-resource sync state
@@ -106,6 +113,10 @@ import it.attendance100.mybicocca.data.local.transcript.TranscriptSyncStateEntit
         CareerEntity::class,
         CalendarEventEntity::class,
         CalendarSyncStateEntity::class,
+        UserCalendarEntity::class,
+        CalendarSettingsEntity::class,
+        CalendarFolderEntity::class,
+        UserEventEntity::class,
         EnrolledCourseEntity::class,
         CourseSectionEntity::class,
         CourseModuleEntity::class,
@@ -152,19 +163,21 @@ import it.attendance100.mybicocca.data.local.transcript.TranscriptSyncStateEntit
         TitleAttributeEntity::class,
         BadgeImageEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5, spec = DeleteCertificateCacheTable::class),
+        AutoMigration(from = 5, to = 6),
     ],
 )
 abstract class MyBicoccaDatabase : RoomDatabase() {
     abstract fun accountDao(): AccountDao
     abstract fun calendarDao(): CalendarDao
     abstract fun calendarSyncStateDao(): CalendarSyncStateDao
+    abstract fun userCalendarDao(): UserCalendarDao
     abstract fun transcriptDao(): TranscriptDao
     abstract fun transcriptSyncStateDao(): TranscriptSyncStateDao
 
