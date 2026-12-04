@@ -93,12 +93,30 @@ class ExportCalendarsUseCase @Inject constructor(
             val system = chosen.filter { it.id.isSystem }.flatMap { eventsOf(it.id) }
             return listOf(repository.exportCombined(accountId, chosen.filterNot { it.id.isSystem }.map { it.id }, system, singleName))
         }
-        return chosen.map { calendar ->
-            if (calendar.id.isSystem) {
-                repository.exportSnapshot(calendar.name, calendar.colorKey, eventsOf(calendar.id))
-            } else {
-                repository.exportIcs(accountId, listOf(calendar.id))
-            }
+        return distinctNames(
+            chosen.map { calendar ->
+                if (calendar.id.isSystem) {
+                    repository.exportSnapshot(calendar.name, calendar.colorKey, eventsOf(calendar.id))
+                } else {
+                    repository.exportIcs(accountId, listOf(calendar.id))
+                }
+            },
+        )
+    }
+
+    /**
+     * Numbers a file whose name another one has already, "Studio.ics" then "Studio (2).ics": shared
+     * together they would overwrite each other in the cache.
+     */
+    private fun distinctNames(files: List<ExportedFile>): List<ExportedFile> {
+        val taken = mutableSetOf<String>()
+        return files.map { file ->
+            val stem = file.fileName.substringBeforeLast('.')
+            val extension = file.fileName.removePrefix(stem)
+            var name = file.fileName
+            var copy = 2
+            while (!taken.add(name.lowercase())) name = "$stem (${copy++})$extension"
+            if (name == file.fileName) file else ExportedFile(name, file.mimeType, file.bytes)
         }
     }
 

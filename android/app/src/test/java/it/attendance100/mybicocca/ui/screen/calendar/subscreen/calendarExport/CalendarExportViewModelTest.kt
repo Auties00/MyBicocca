@@ -233,6 +233,16 @@ class CalendarExportViewModelTest {
         assertThat(text).doesNotContain("X-APPLE-CALENDAR-COLOR")
     }
 
+    @Test
+    fun `files of the same name are numbered`() = runTest {
+        val vm = viewModel()
+        vm.opened(listOf(calendarId, SystemCalendar.LESSONS.id))
+        val files = CompletableDeferred<List<ExportedFile>>()
+        vm.export(NAMES.copy(system = mapOf(SystemCalendar.LESSONS to "Studio"))) { files.complete(it) }
+
+        assertThat(files.await().map { it.fileName }).containsExactly("Studio.ics", "Studio (2).ics")
+    }
+
     private fun lesson(date: LocalDate) = CalendarEvent.Lesson(
         id = CalendarEventId("lesson_$date"),
         careerId = RepositoryTestFixtures.careerId,
