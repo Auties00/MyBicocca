@@ -2,9 +2,9 @@
 	import IconArrowClockwise from '~icons/ph/arrow-clockwise';
 	import IconCaretLeft from '~icons/ph/caret-left';
 	import IconCaretRight from '~icons/ph/caret-right';
-	import IconListChecks from '~icons/ph/list-checks';
 	import IconMagnifyingGlassMinus from '~icons/ph/magnifying-glass-minus';
 	import IconMagnifyingGlassPlus from '~icons/ph/magnifying-glass-plus';
+	import IconStack from '~icons/ph/stack';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
@@ -30,8 +30,10 @@
 		ontoday: () => void;
 		onzoom: (factor: number) => void;
 		onrefresh: () => void;
-		/** Opens the course selection. */
-		onmanage: () => void;
+		/** Opens the Calendari sheet. */
+		oncalendars: () => void;
+		/** Some calendar is hidden: the Calendari button carries a dot. */
+		hidden?: boolean;
 	}
 
 	let {
@@ -48,7 +50,8 @@
 		ontoday,
 		onzoom,
 		onrefresh,
-		onmanage
+		oncalendars,
+		hidden = false
 	}: Props = $props();
 
 	const views = $derived([
@@ -91,13 +94,22 @@
 					/>
 				{/if}
 				<!-- Named where the toolbar has the room, an icon with a tooltip elsewhere. -->
-				<span class="manage-named">
-					<Button variant="ghost" icon={IconListChecks} onclick={onmanage}>
-						{m.courses_manage()}
+				<span class={['calendars', 'named', { flagged: hidden }]}>
+					<Button variant="ghost" icon={IconStack} onclick={oncalendars} aria-keyshortcuts="C">
+						{m.calendars_title()}{#if hidden}<span class="sr-only"
+								>, {m.calendars_some_hidden()}</span
+							>{/if}
 					</Button>
 				</span>
-				<span class="manage-icon">
-					<IconButton icon={IconListChecks} label={m.courses_manage()} onclick={onmanage} />
+				<span class={['calendars', 'icon', { flagged: hidden }]}>
+					<IconButton
+						icon={IconStack}
+						label={hidden
+							? `${m.calendars_title()} · ${m.calendars_some_hidden()}`
+							: m.calendars_title()}
+						shortcut={['c']}
+						onclick={oncalendars}
+					/>
 				</span>
 				<Button variant={showsToday ? 'ghost' : 'tonal'} onclick={ontoday} aria-keyshortcuts="T">
 					{m.calendar_today()}
@@ -176,20 +188,43 @@
 		gap: 8px;
 	}
 
-	.manage-named {
+	.calendars {
+		position: relative;
+		display: inline-flex;
+	}
+
+	.named {
 		display: none;
 	}
 
-	.manage-icon {
-		display: contents;
+	/* The dot over the button's icon while a calendar is hidden. */
+	.flagged::after {
+		content: '';
+		position: absolute;
+		inset-block-start: 7px;
+		inset-inline-start: var(--dot-x);
+		inline-size: 8px;
+		block-size: 8px;
+		border-radius: var(--r-pill);
+		background: var(--accent);
+		box-shadow: 0 0 0 2px var(--bg);
+		pointer-events: none;
+	}
+
+	.named {
+		--dot-x: 26px;
+	}
+
+	.icon {
+		--dot-x: 24px;
 	}
 
 	@container calendar (width >= 1160px) {
-		.manage-named {
-			display: contents;
+		.named {
+			display: inline-flex;
 		}
 
-		.manage-icon {
+		.icon {
 			display: none;
 		}
 	}

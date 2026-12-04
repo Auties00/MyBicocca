@@ -91,3 +91,19 @@ export function eventSwatch(
 			return sourceSwatches[event.source];
 	}
 }
+
+/**
+ * The accent of `swatch` as a CSS colour, for where one element shows several swatches (a
+ * gradient over the course colours). The same formula as `--sw-accent` in swatch.css.
+ */
+export function swatchAccent({ hue, chroma }: Swatch): string {
+	return `light-dark(oklch(60% ${0.16 * chroma} ${hue}), oklch(74% ${0.14 * chroma} ${hue}))`;
+}
+
+/** Three colours of the pool, standing for the per-course colours of lessons. */
+export const courseSample: readonly Swatch[] = [lessonPool[3], lessonPool[5], lessonPool[0]];
+
+/** A conic gradient over `courseSample`: what an uncoloured calendar of courses looks like. */
+export const courseGradient = `conic-gradient(${courseSample
+	.map((swatch, index) => `${swatchAccent(swatch)} ${index * 120}deg ${(index + 1) * 120}deg`)
+	.join(', ')})`;

@@ -5,6 +5,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { registerShortcuts } from '#lib/ui/shortcuts.svelte.ts';
 	import { CalendarController } from '../controller.svelte.ts';
+	import CalendarsSheet from './CalendarsSheet.svelte';
 	import CompactCalendar from './CompactCalendar.svelte';
 	import EventOverlay from './EventOverlay.svelte';
 	import WideCalendar from './WideCalendar.svelte';
@@ -14,6 +15,7 @@
 	registerShortcuts(() => [
 		{ keys: [['t']], label: m.calendar_go_to_today() },
 		{ keys: [['d'], ['w'], ['m']], label: m.calendar_keys_views() },
+		{ keys: [['c']], label: m.calendars_keys_open() },
 		{ keys: [['left'], ['right']], label: m.calendar_keys_step() },
 		...(ctl.view === 'month'
 			? [{ keys: [['up'], ['down']], label: m.calendar_keys_step_month() }]
@@ -46,6 +48,7 @@
 	<EventOverlay {ctl} />
 {/if}
 
+<CalendarsSheet manager={ctl.calendars} onmanagecourses={ctl.manageCourses} />
 <ManageCourses bind:open={ctl.managing} />
 
 <style>

@@ -26,7 +26,6 @@
 	"calendar_busy_heavy": "4–6 h",
 	"calendar_busy_full": ">6 h",
 	"calendar_busy_caption": "Scheduled hours per day",
-	"calendar_sources": "Sources",
 	"calendar_source_lesson": "Lectures",
 	"calendar_source_exam": "Exams",
 	"calendar_source_deadline": "Deadlines",

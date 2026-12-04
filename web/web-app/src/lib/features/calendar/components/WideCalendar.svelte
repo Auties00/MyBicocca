@@ -10,13 +10,14 @@
 	import { ZOOM_MAX, ZOOM_MIN } from '../layout.ts';
 	import { weekendWeights } from '../weekColumns.ts';
 	import AgendaList from './AgendaList.svelte';
+	import CalendarChips from './CalendarChips.svelte';
+	import CalendarList from './CalendarList.svelte';
 	import CalendarTimeline from './CalendarTimeline.svelte';
 	import CalendarToolbar from './CalendarToolbar.svelte';
 	import DetailPanel from './DetailPanel.svelte';
 	import EventPopover from './EventPopover.svelte';
 	import MiniMonth from './MiniMonth.svelte';
 	import MonthGrid from './MonthGrid.svelte';
-	import SourceLegend from './SourceLegend.svelte';
 	import SyncStatus from './SyncStatus.svelte';
 	import WeekHeads from './WeekHeads.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
@@ -179,7 +180,8 @@
 		onstep={ctl.step}
 		ontoday={() => ctl.goTo(ctl.today)}
 		onzoom={ctl.zoomBy}
-		onmanage={() => (ctl.managing = true)}
+		oncalendars={ctl.calendars.showList}
+		hidden={ctl.anyHidden}
 	/>
 </div>
 <SyncStatus {data} />
@@ -209,10 +211,12 @@
 						byDay={data.byDay}
 						onpick={(day) => ctl.goTo(day)}
 					/>
-					<SourceLegend
-						events={ctl.periodEvents}
+					<CalendarList
+						manager={ctl.calendars}
+						variant="side"
+						counts={ctl.periodCounts}
 						libraryLinked={data.libraryLinked}
-						colors={data.catalog.colors}
+						onmanagecourses={ctl.manageCourses}
 					/>
 					<div class="zoom" role="group" aria-label={m.calendar_density()}>
 						<IconButton
@@ -258,12 +262,7 @@
 								/>
 							</div>
 							<div class="legends">
-								<SourceLegend
-									events={ctl.periodEvents}
-									libraryLinked={data.libraryLinked}
-									colors={data.catalog.colors}
-									variant="inline"
-								/>
+								<CalendarChips manager={ctl.calendars} counts={ctl.periodCounts} />
 							</div>
 						</div>
 						{#if !docked}

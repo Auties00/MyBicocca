@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import IconCalendarDots from '~icons/ph/calendar-dots';
-	import IconListChecks from '~icons/ph/list-checks';
+	import IconStack from '~icons/ph/stack';
 	import { monthOf } from '#lib/format/days.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -102,13 +102,17 @@
 		/>
 	</div>
 	<!-- Beside the views, so the header keeps taking no room on phones. -->
-	<IconButton
-		icon={IconListChecks}
-		label={m.courses_manage()}
-		variant="outline"
-		size="lg"
-		onclick={() => (ctl.managing = true)}
-	/>
+	<span class={['calendars', { flagged: ctl.anyHidden }]}>
+		<IconButton
+			icon={IconStack}
+			label={ctl.anyHidden
+				? `${m.calendars_title()} · ${m.calendars_some_hidden()}`
+				: m.calendars_title()}
+			variant="outline"
+			size="lg"
+			onclick={ctl.calendars.showList}
+		/>
+	</span>
 </div>
 <SyncStatus {data} />
 {#if !data.failed}
@@ -217,6 +221,25 @@
 	.views {
 		flex: 1;
 		min-inline-size: 0;
+	}
+
+	.calendars {
+		position: relative;
+		display: inline-flex;
+	}
+
+	/* A dot over the button while a calendar is hidden, as Android's top bar lights up. */
+	.flagged::after {
+		content: '';
+		position: absolute;
+		inset-block-start: 4px;
+		inset-inline-end: 4px;
+		inline-size: 10px;
+		block-size: 10px;
+		border-radius: var(--r-pill);
+		background: var(--accent);
+		box-shadow: 0 0 0 2px var(--calendar-bg, var(--bg));
+		pointer-events: none;
 	}
 
 	.week {

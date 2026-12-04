@@ -70,10 +70,24 @@
 		{ "name": "Screenshot_SettingsLanguage", "route": "settings/language" },
 		{ "name": "Screenshot_SettingsSecurity", "route": "settings/security" },
 		{ "name": "Screenshot_SettingsFileAssociation", "route": "settings/files" },
+		{ "name": "Screenshot_SettingsCalendars", "route": "settings/calendars" },
 		{ "name": "Screenshot_SettingsAppInfo", "route": "settings/about" },
 
 		{ "name": "Screenshot_Calendar2", "route": "calendar?view=week" },
-		{ "name": "Screenshot_Calendar3", "route": "calendar?view=month" }
+		{ "name": "Screenshot_Calendar3", "route": "calendar?view=month" },
+		{
+			"name": "Screenshot_Calendars",
+			"route": "calendar?view=week",
+			"steps": [{ "click": ".calendars button" }]
+		},
+		{
+			"name": "Screenshot_CalendarEditor",
+			"route": "calendar?view=week",
+			"steps": [
+				{ "click": ".calendars button" },
+				{ "click": "dialog[open] footer button:last-child" }
+			]
+		}
 	],
 	"exempt": [
 		{

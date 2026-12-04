@@ -26,6 +26,7 @@ const data = {
 	failed: false,
 	hydrated: true,
 	complete: true,
+	catalog: { hidden: new Set<string>() },
 	find(id: string) {
 		return this.all.find((event) => event.id === id);
 	},
@@ -40,6 +41,17 @@ vi.mock('./clock.svelte.ts', () => ({
 	clock: { now: { date: '2026-12-04', minutes: 600 } }
 }));
 vi.mock('#lib/ui/media.ts', () => ({ sizeClass: size }));
+vi.mock('#lib/ui/platform.ts', () => ({
+	isTypingTarget: (target: { typing?: boolean } | null) => target?.typing === true
+}));
+vi.mock('#lib/features/calendars/manager.svelte.ts', () => ({
+	CalendarsManager: class {
+		open = false;
+		showList = vi.fn(() => {
+			this.open = true;
+		});
+	}
+}));
 
 const { CalendarController } = await import('./controller.svelte.ts');
 
@@ -56,7 +68,13 @@ afterEach(() => {
 	size.current = 'expanded';
 	data.all = [hiddenLesson];
 	data.complete = true;
+	data.catalog.hidden = new Set();
 });
+
+function key(target: EventTarget, name: string): KeyboardEvent {
+	const event = { key: name, target, defaultPrevented: false, preventDefault: vi.fn() };
+	return event as unknown as KeyboardEvent;
+}
 
 describe('CalendarController', () => {
 	it('opens an event of a hidden calendar instead of calling it gone', () => {
@@ -93,5 +111,36 @@ describe('CalendarController', () => {
 		size.current = 'compact';
 		const ctl = controller();
 		expect(ctl.overlaid).toBe(true);
+	});
+
+	it('lights the Calendari button while a calendar is hidden', () => {
+		const ctl = controller();
+		expect(ctl.anyHidden).toBe(false);
+		data.catalog.hidden = new Set(['system:lesson']);
+		expect(ctl.anyHidden).toBe(true);
+	});
+
+	it('opens the calendars on c, not while typing', () => {
+		vi.stubGlobal('document', { querySelector: () => null });
+		vi.stubGlobal('Element', class {});
+		try {
+			const ctl = controller();
+			ctl.keydown(key({ typing: true } as unknown as EventTarget, 'c'));
+			expect(ctl.calendars.open).toBe(false);
+			const event = key({} as EventTarget, 'c');
+			ctl.keydown(event);
+			expect(ctl.calendars.open).toBe(true);
+			expect(event.preventDefault).toHaveBeenCalled();
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it('swaps the Calendari sheet for the course selection', () => {
+		const ctl = controller();
+		ctl.calendars.open = true;
+		ctl.manageCourses();
+		expect(ctl.calendars.open).toBe(false);
+		expect(ctl.managing).toBe(true);
 	});
 });

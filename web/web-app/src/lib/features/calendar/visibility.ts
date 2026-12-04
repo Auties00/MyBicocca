@@ -17,3 +17,13 @@ export function filterVisible<T extends CalendarEvent>(
 ): T[] {
 	return hidden.size === 0 ? [...events] : events.filter((event) => isShown(event, hidden));
 }
+
+/** How many of `events` each calendar holds. */
+export function countByCalendar(events: readonly CalendarEvent[]): Map<string, number> {
+	const counts = new Map<string, number>();
+	for (const event of events) {
+		const id = calendarIdOf(event);
+		counts.set(id, (counts.get(id) ?? 0) + 1);
+	}
+	return counts;
+}

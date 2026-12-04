@@ -5,7 +5,7 @@ import { busyLevel } from './busy.ts';
 import { timelineWindow, layoutDay } from './layout.ts';
 import { calendarIdOf, compareEvents, type CalendarEvent, type UserEvent } from './model.ts';
 import { eventSwatch, lessonPool, lessonSwatchIndex, sourceSwatches } from './palette.ts';
-import { filterVisible, isShown } from './visibility.ts';
+import { countByCalendar, filterVisible, isShown } from './visibility.ts';
 
 const STAMP = '2026-12-01T08:00:00.000Z';
 const GYM = '0b7c2c3e-5d0a-4a43-9f3e-1d5a6c7b8e9f';
@@ -198,5 +198,19 @@ describe('all-day events', () => {
 		]);
 		expect(busyLevel([allDay])).toBe(0);
 		expect(busyLevel([allDay, system('lesson_1', 'lesson')])).toBe(1);
+	});
+});
+
+describe('countByCalendar', () => {
+	it('counts the events of each calendar', () => {
+		const counts = countByCalendar([
+			system('lesson_1', 'lesson'),
+			system('lesson_2', 'lesson'),
+			user()
+		]);
+		expect([...counts]).toEqual([
+			['system:lesson', 2],
+			[GYM, 1]
+		]);
 	});
 });
