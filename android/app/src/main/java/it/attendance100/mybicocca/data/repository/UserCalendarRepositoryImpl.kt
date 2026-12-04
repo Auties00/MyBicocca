@@ -385,9 +385,14 @@ open class UserCalendarRepositoryImpl(
         return icsFile(master.title.ifBlank { name }, IcsWriter.write(name, colorKey, events, now()))
     }
 
-    override suspend fun exportSnapshot(name: String, colorKey: CalendarColorKey?, events: List<CalendarEvent>): ExportedFile {
+    override suspend fun exportSnapshot(
+        name: String,
+        colorKey: CalendarColorKey?,
+        events: List<CalendarEvent>,
+        examNote: String,
+    ): ExportedFile {
         val now = now()
-        return icsFile(name, IcsWriter.write(name, colorKey, snapshotRows(events, now), now))
+        return icsFile(name, IcsWriter.write(name, colorKey, snapshotRows(events, now, examNote), now))
     }
 
     override suspend fun exportCombined(
@@ -395,21 +400,24 @@ open class UserCalendarRepositoryImpl(
         calendarIds: List<CalendarId>,
         universityEvents: List<CalendarEvent>,
         name: String,
+        examNote: String,
     ): ExportedFile {
         val now = now()
         val own = calendarIds.distinct()
             .filter { id -> storage.calendar(accountId, id)?.let { it.deletedAt == null } == true }
             .flatMap { storage.eventsOf(accountId, it) }
             .filter { it.deletedAt == null }
-        val rows = (own + snapshotRows(universityEvents, now)).sortedWith(EXPORT_ORDER)
+        val rows = (own + snapshotRows(universityEvents, now, examNote)).sortedWith(EXPORT_ORDER)
         return icsFile(name, IcsWriter.write(name, null, rows, now))
     }
 
     /**
      * University events as the rows a snapshot writes: they keep their ids as UIDs, and the
-     * sequence grows with time, so a later snapshot supersedes this one where it is imported.
+     * sequence grows with time, so a later snapshot supersedes this one where it is imported. The
+     * rows are the web app's: a lesson's notes name its teachers, and an exam is a point in time
+     * noting [examNote], since Esse3 gives no duration.
      */
-    private fun snapshotRows(events: List<CalendarEvent>, now: Instant): List<UserEventSeries> {
+    private fun snapshotRows(events: List<CalendarEvent>, now: Instant, examNote: String): List<UserEventSeries> {
         val sequence = IcsWriter.snapshotSequence(now)
         return events.sortedWith(compareBy({ it.date }, { it.start }, { it.id.value })).map { event ->
             UserEventSeries(
@@ -418,13 +426,19 @@ open class UserCalendarRepositoryImpl(
                 calendarId = CalendarId.system(event.source),
                 uid = IcsWriter.systemUid(event.id),
                 title = event.title,
-                notes = event.notes,
-                location = event.location?.let { listOfNotNull(it.room, it.building).joinToString(", ") }?.ifBlank { null },
+                notes = when (event) {
+                    is CalendarEvent.Lesson -> event.teachers.joinToString(", ") { it.trim() }
+                    is CalendarEvent.Exam -> listOf(event.examTypeLabel.orEmpty(), examNote).filter { it.isNotEmpty() }.joinToString("\n")
+                    else -> event.notes.orEmpty()
+                }.ifEmpty { null },
+                location = event.location
+                    ?.let { listOf(it.building, it.room).filter { part -> !part.isNullOrBlank() }.joinToString(" · ") }
+                    ?.ifEmpty { null },
                 startDate = event.date,
                 endDate = event.date,
                 allDay = false,
                 startTime = event.start,
-                endTime = event.end,
+                endTime = if (event is CalendarEvent.Exam) event.start else event.end,
                 status = if (event.status == EventStatus.CANCELLED) UserEventStatus.CANCELLED else UserEventStatus.CONFIRMED,
                 sequence = sequence,
                 createdAt = now,
@@ -442,8 +456,8 @@ open class UserCalendarRepositoryImpl(
                 fun kept(deletedAt: Instant?) = deletedAt == null || deletedAt >= since
                 CalendarBundle(
                     purpose = CalendarBundle.PURPOSE_BACKUP,
-                    folders = all.folders.filter { kept(it.deletedAt) }.sortedBy { it.sortOrder }.map { it.toBundle() },
-                    calendars = all.calendars.filter { kept(it.deletedAt) }.sortedBy { it.createdAt }.map { it.toBundle() },
+                    folders = all.folders.filter { kept(it.deletedAt) }.sortedWith(FOLDER_ORDER).map { it.toBundle() },
+                    calendars = all.calendars.filter { kept(it.deletedAt) }.sortedWith(CALENDAR_ORDER).map { it.toBundle() },
                     settings = all.settings.sortedBy { it.calendarId.value }.map { it.toBundle() },
                     events = all.events.filter { kept(it.deletedAt) }.sortedWith(EXPORT_ORDER).map { it.toBundle() },
                 )
@@ -456,9 +470,9 @@ open class UserCalendarRepositoryImpl(
                 val folderIds = settings.mapNotNullTo(mutableSetOf()) { it.folderId }
                 CalendarBundle(
                     purpose = CalendarBundle.PURPOSE_SHARE,
-                    folders = all.folders.filter { it.deletedAt == null && it.id in folderIds }.sortedBy { it.sortOrder }.map { it.toBundle() },
-                    calendars = calendars.sortedBy { it.createdAt }.map { it.toBundle() },
-                    settings = settings.sortedBy { it.sortOrder }.map { it.toBundle() },
+                    folders = all.folders.filter { it.deletedAt == null && it.id in folderIds }.sortedWith(FOLDER_ORDER).map { it.toBundle() },
+                    calendars = calendars.sortedWith(CALENDAR_ORDER).map { it.toBundle() },
+                    settings = settings.sortedWith(compareBy({ it.sortOrder }, { it.calendarId.value })).map { it.toBundle() },
                     events = all.events.filter { it.deletedAt == null && it.calendarId in ids }.sortedWith(EXPORT_ORDER).map { it.toBundle() },
                 )
             }
@@ -706,7 +720,10 @@ open class UserCalendarRepositoryImpl(
         const val BUNDLE_EXTENSION = ".mybicocca.json"
         val UNSAFE_FILE_CHARACTERS = Regex("""[\\/:*?"<>|\u0000-\u001f]""")
         val SNAPSHOT_ACCOUNT = AccountId("")
+        // The web app writes files in the same order, so the two apps' files are equal.
         val EXPORT_ORDER: Comparator<UserEventSeries> =
             compareBy({ it.startDate }, { it.startTime }, { it.recurrenceDate != null }, { it.id })
+        val FOLDER_ORDER: Comparator<CalendarFolder> = compareBy({ it.sortOrder }, { it.id })
+        val CALENDAR_ORDER: Comparator<UserCalendar> = compareBy({ it.createdAt }, { it.id.value })
     }
 }

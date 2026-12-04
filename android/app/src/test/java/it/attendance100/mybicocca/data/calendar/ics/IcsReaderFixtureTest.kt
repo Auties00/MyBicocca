@@ -11,9 +11,6 @@ import it.attendance100.mybicocca.domain.model.calendar.ImportWarningCode
 import it.attendance100.mybicocca.testing.Fixtures
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -46,7 +43,7 @@ class IcsReaderFixtureTest {
             val expected = Json.parseToJsonElement(Fixtures.text("calendar/ics/$case.expected.json")).jsonObject
             val today = LocalDate.parse(expected.getValue("today").jsonPrimitive.content)
             val result = IcsReader.read(Fixtures.bytes("calendar/ics/$case.ics"), today)
-            val actual = result.toJson(today)
+            val actual = JsonObject(mapOf("today" to JsonPrimitive(today.toString())) + result.toFixtureJson())
             for (key in expected.keys) {
                 assertWithMessage("$case: $key").that(actual[key]).isEqualTo(expected[key])
             }
@@ -126,52 +123,4 @@ class IcsReaderFixtureTest {
         val found = events.mapNotNull { event -> ContentDedupe.match(event, system)?.let { Duplicate(event.uid, it.value) } }
         assertThat(found).containsExactlyElementsIn(dedupe.duplicates).inOrder()
     }
-
-    private fun IcsParseResult.toJson(today: LocalDate): JsonObject = JsonObject(
-        mapOf(
-            "today" to JsonPrimitive(today.toString()),
-            "calendar" to JsonObject(
-                mapOf(
-                    "name" to text(calendar.name),
-                    "prodId" to text(calendar.prodId),
-                    "colorKey" to text(calendar.colorKey?.key),
-                ),
-            ),
-            "events" to JsonArray(events.map { it.toJson() }),
-            "skipped" to JsonObject(
-                mapOf(
-                    "malformed" to JsonPrimitive(skipped.malformed),
-                    "unsupportedComponents" to JsonPrimitive(skipped.unsupportedComponents),
-                    "alarms" to JsonPrimitive(skipped.alarms),
-                    "systemEvents" to JsonPrimitive(skipped.systemEvents),
-                ),
-            ),
-            "warnings" to JsonArray(
-                warnings.map { JsonObject(mapOf("code" to JsonPrimitive(it.code.code), "uid" to JsonPrimitive(it.uid))) },
-            ),
-        ),
-    )
-
-    private fun IcsEvent.toJson(): JsonElement = JsonObject(
-        mapOf(
-            "uid" to JsonPrimitive(uid),
-            "recurrenceDate" to text(recurrenceDate?.toString()),
-            "title" to JsonPrimitive(title),
-            "notes" to text(notes),
-            "location" to text(location),
-            "url" to text(url),
-            "startDate" to JsonPrimitive(startDate.toString()),
-            "endDate" to JsonPrimitive(endDate.toString()),
-            "allDay" to JsonPrimitive(allDay),
-            "startTime" to text(startTime?.let(CalendarFormats::formatTime)),
-            "endTime" to text(endTime?.let(CalendarFormats::formatTime)),
-            "rrule" to text(rrule),
-            "exDates" to JsonArray(exDates.map { JsonPrimitive(it.toString()) }),
-            "status" to JsonPrimitive(status),
-            "sequence" to JsonPrimitive(sequence),
-            "lastModified" to text(lastModified?.let(CalendarFormats::formatInstant)),
-        ),
-    )
-
-    private fun text(value: String?): JsonElement = value?.let(::JsonPrimitive) ?: JsonNull
 }

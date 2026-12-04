@@ -501,13 +501,13 @@ class UserCalendarRepositoryImplTest {
         val cancelled = lesson("lesson_42", "BASI DI DATI", LocalDate.of(2026, 12, 9), LocalTime.of(10, 30), LocalTime.of(12, 30))
             .copy(status = EventStatus.CANCELLED)
 
-        val file = repository.exportSnapshot("Lezioni", colorKey = null, events = listOf(cancelled))
+        val file = repository.exportSnapshot("Lezioni", colorKey = null, events = listOf(cancelled), examNote = "")
 
         val text = file.bytes.toString(Charsets.UTF_8)
         assertThat(text).contains("UID:lesson_42@mybicocca\r\n")
         assertThat(text).contains("STATUS:CANCELLED\r\n")
         assertThat(text).contains("SEQUENCE:${IcsWriter.snapshotSequence(NOW)}\r\n")
-        assertThat(text).contains("LOCATION:U24-C2\\, U24\r\n")
+        assertThat(text).contains("LOCATION:U24 · U24-C2\r\n")
     }
 
     private suspend fun occurrenceIds(series: UserEventSeries): List<CalendarEventId> {

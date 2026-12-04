@@ -52,10 +52,10 @@ enum class ExportFormat {
 }
 
 /**
- * Names in the app's language for the files: [single] for one file of several calendars, and the
- * university calendars' own.
+ * Text in the app's language for the files: [single] names one file of several calendars,
+ * [system] the university calendars, and [examNote] goes under each exam of a snapshot.
  */
-data class ExportNames(val single: String, val system: Map<SystemCalendar, String>)
+data class ExportNames(val single: String, val system: Map<SystemCalendar, String>, val examNote: String)
 
 /**
  * The open export.
@@ -177,6 +177,7 @@ class CalendarExportViewModel @Inject constructor(
                             accountId = account.id,
                             chosen = chosen.map { ExportCalendar(it.id, names.nameOf(it), it.colorKey) },
                             universityEvents = university?.events.orEmpty(),
+                            examNote = names.examNote,
                             singleName = names.single.takeIf { state.single },
                         )
                     }

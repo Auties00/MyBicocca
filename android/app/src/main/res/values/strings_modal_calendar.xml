@@ -249,6 +249,7 @@
     <string name="calendars_export_layout_single">Un unico calendario</string>
     <string name="calendars_export_layout_single_description">Le app lo importano come uno solo, di un colore</string>
     <string name="calendars_export_single_name">MyBicocca</string>
+    <string name="calendars_export_exam_note">Esse3 non indica la durata della prova.</string>
     <string name="calendars_export_privacy">Il file contiene in chiaro titoli, luoghi e note dei tuoi eventi: mandalo solo a chi vuoi.</string>
     <string name="calendars_export_partial_title">Non tutto è stato caricato</string>
     <string name="calendars_export_partial_months">Mancano le lezioni di %1$s. Riprova più tardi, oppure esporta senza.</string>

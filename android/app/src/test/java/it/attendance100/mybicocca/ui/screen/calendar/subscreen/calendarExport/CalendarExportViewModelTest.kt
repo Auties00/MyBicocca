@@ -264,6 +264,7 @@ class CalendarExportViewModelTest {
         val NAMES = ExportNames(
             single = "MyBicocca",
             system = mapOf(SystemCalendar.LESSONS to "Lezioni", SystemCalendar.EXAMS to "Esami"),
+            examNote = "Esse3 non indica la durata della prova.",
         )
     }
 }

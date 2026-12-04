@@ -249,6 +249,7 @@
     <string name="calendars_export_layout_single">A single calendar</string>
     <string name="calendars_export_layout_single_description">Calendar apps take it as one, in one colour</string>
     <string name="calendars_export_single_name">MyBicocca</string>
+    <string name="calendars_export_exam_note">Esse3 doesn’t say how long the exam lasts.</string>
     <string name="calendars_export_privacy">The file holds your events\' titles, places and notes in plain text: send it only to people you choose.</string>
     <string name="calendars_export_partial_title">Not everything loaded</string>
     <string name="calendars_export_partial_months">The lessons of %1$s are missing. Try again later, or export without them.</string>
