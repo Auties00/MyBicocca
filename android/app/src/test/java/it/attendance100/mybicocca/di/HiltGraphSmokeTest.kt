@@ -29,7 +29,7 @@ import javax.inject.Inject
  * Performance) that a Robolectric unit test is the wrong place to instantiate. This guards the
  * wiring that breaks most often on a refactor — a missing or miss-scoped `@Provides`/`@Binds` —
  * without depending on device hardware. The one repository it resolves, [UserCalendarRepository],
- * is bound in both the live and the demo source sets, so running it for each variant checks both.
+ * is the live binding; `DemoHiltGraphSmokeTest` checks the demo one.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = HiltTestApplication::class, sdk = [34])

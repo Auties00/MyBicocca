@@ -9,6 +9,7 @@ import it.attendance100.mybicocca.data.calendar.RecurrenceRule
 import it.attendance100.mybicocca.data.calendar.StoredChanges
 import it.attendance100.mybicocca.data.calendar.SystemEventKey
 import it.attendance100.mybicocca.data.calendar.UserCalendarStorage
+import it.attendance100.mybicocca.data.calendar.bundle.AccountCalendars
 import it.attendance100.mybicocca.data.calendar.bundle.BundleDecodeResult
 import it.attendance100.mybicocca.data.calendar.bundle.BundleError
 import it.attendance100.mybicocca.data.calendar.bundle.BundleGenerator
@@ -60,11 +61,13 @@ import java.time.temporal.ChronoUnit
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
+import javax.inject.Singleton
 
 /**
  * The single writer of the student's calendars. Reads and writes go through a [UserCalendarStorage]:
  * Room here, memory in the demo build, which reuses this class so both behave the same.
  */
+@Singleton
 open class UserCalendarRepositoryImpl(
     private val storage: UserCalendarStorage,
     private val newId: () -> String = { UUID.randomUUID().toString() },
@@ -193,6 +196,7 @@ open class UserCalendarRepositoryImpl(
         val accountId = series.accountId
         val now = now()
         val current = storage.event(accountId, series.id)
+        require(current == null || current.deletedAt == null) { "Event ${series.id} was deleted" }
         val edited = normalized(series)
         if (scope is SeriesScope.Only && current != null && current.deletedAt == null && current.repeats) {
             return@write saveOccurrence(current, edited, scope.occurrenceDate, now)
@@ -213,17 +217,17 @@ open class UserCalendarRepositoryImpl(
             storage.apply(accountId, StoredChanges(events = listOf(row)))
             return@write row
         }
-        var row = edited.copy(
+        val content = if (current.isOverride) edited.copy(rrule = null, exDates = emptyList(), lastDate = null) else edited
+        var row = content.copy(
             calendarId = calendarId,
             uid = current.uid,
             seriesId = current.seriesId,
             recurrenceDate = current.recurrenceDate,
-            sequence = current.sequence + if (current.deletedAt != null || timingChanged(current, edited)) 1 else 0,
+            sequence = current.sequence + if (timingChanged(current, content)) 1 else 0,
             createdAt = current.createdAt,
             updatedAt = stamp(current.updatedAt, now),
             deletedAt = null,
         )
-        if (row.isOverride) row = row.copy(rrule = null, exDates = emptyList(), lastDate = null)
         val moved = row.calendarId != current.calendarId
         // An imported event can share its uid with one already in the calendar it moves to.
         if (moved && storage.eventsOf(accountId, row.calendarId).any { it.uid == row.uid && it.id != row.id }) {
@@ -246,6 +250,8 @@ open class UserCalendarRepositoryImpl(
     override suspend fun deleteSeries(accountId: AccountId, id: String, scope: SeriesScope) = write {
         val now = now()
         val current = storage.event(accountId, id)?.takeIf { it.deletedAt == null } ?: return@write
+        val calendar = storage.calendar(accountId, current.calendarId)
+        require(calendar == null || calendar.isEditable) { "Events of calendar ${current.calendarId.value} cannot be deleted" }
         val rows = when {
             scope is SeriesScope.Only && current.repeats -> {
                 val day = scope.occurrenceDate
@@ -348,10 +354,8 @@ open class UserCalendarRepositoryImpl(
         mode: BundleImportMode,
         applySystemSettings: Boolean,
     ): BundlePreview = write {
-        val (preview, rows) = planBundle(accountId, fileName, bytes, mode, applySystemSettings, now())
-        if (rows != null) {
-            storage.apply(accountId, StoredChanges(rows.calendars, rows.folders, rows.settings, rows.events))
-        }
+        val (preview, changes) = planBundle(accountId, fileName, bytes, mode, applySystemSettings, now())
+        if (changes != null) storage.apply(accountId, changes)
         preview
     }
 
@@ -444,7 +448,7 @@ open class UserCalendarRepositoryImpl(
         requested: BundleImportMode,
         applySystemSettings: Boolean,
         now: Instant,
-    ): Pair<BundlePreview, BundleImport?> {
+    ): Pair<BundlePreview, StoredChanges?> {
         val decoded = when (val result = withContext(Dispatchers.Default) { CalendarBundleCodec.decode(bytes) }) {
             is BundleDecodeResult.Refused -> return BundlePreview.Refused(
                 when (result.error) {
@@ -463,21 +467,44 @@ open class UserCalendarRepositoryImpl(
             BundleImportMode.RESTORE -> planner.restore(accountId, decoded.bundle, stored, applySystemSettings)
             BundleImportMode.COPY -> planner.copy(accountId, decoded.bundle, stored, fileName, now)
         }
-        val events = withoutUidClashes(planned.events, stored.events)
-        val rows = planned.copy(events = events, skipped = planned.skipped + planned.events.size - events.size)
+        val unique = withoutUidClashes(planned.events, stored.events)
+        val (changes, dropped) = withCalendarDeletes(planned.copy(events = unique), stored, now)
         val skips = decoded.skipped
         val preview = BundlePreview.Ready(
             purpose = purpose,
             mode = mode,
-            calendarNames = rows.calendars.filter { it.deletedAt == null }.map { it.name },
-            folders = rows.folders.size,
-            calendars = rows.calendars.size,
-            settings = rows.settings.size,
-            events = rows.events.size,
+            calendarNames = changes.calendars.filter { it.deletedAt == null }.map { it.name },
+            folders = changes.folders.size,
+            calendars = changes.calendars.size,
+            settings = changes.settings.size,
+            events = unique.size - dropped,
             unreadable = skips.folders + skips.calendars + skips.settings + skips.events,
-            skipped = rows.skipped,
+            skipped = planned.skipped + planned.events.size - unique.size + dropped,
         )
-        return preview to rows
+        return preview to changes
+    }
+
+    /**
+     * [rows] written the way deleting a calendar here would leave things: a calendar that ends up
+     * deleted takes no live events from the file, its stored events are deleted and its settings
+     * dropped. Also returns how many of the file's events were left out for it.
+     */
+    private fun withCalendarDeletes(rows: BundleImport, stored: AccountCalendars, now: Instant): Pair<StoredChanges, Int> {
+        val final = stored.calendars.associateBy { it.id } + rows.calendars.associateBy { it.id }
+        val dead = final.values.filter { it.deletedAt != null }.mapTo(mutableSetOf()) { it.id }
+        val events = rows.events.filter { it.calendarId !in dead || it.deletedAt != null }
+        val incoming = events.mapTo(mutableSetOf()) { it.id }
+        val cascaded = stored.events
+            .filter { it.calendarId in dead && it.deletedAt == null && it.id !in incoming }
+            .map { tombstone(it, now) }
+        val changes = StoredChanges(
+            calendars = rows.calendars,
+            folders = rows.folders,
+            settings = rows.settings.filter { it.calendarId !in dead },
+            events = events + cascaded,
+            droppedSettings = stored.settings.map { it.calendarId }.filter { it in dead },
+        )
+        return changes to rows.events.size - events.size
     }
 
     /**
@@ -504,8 +531,7 @@ open class UserCalendarRepositoryImpl(
         now: Instant,
     ): UserEventSeries {
         val existing = storage.overridesOf(series.accountId, series.id).firstOrNull { it.recurrenceDate == day }
-        val override = edited.copy(
-            id = existing?.id ?: newId(),
+        val content = edited.copy(
             calendarId = series.calendarId,
             uid = series.uid,
             rrule = null,
@@ -513,9 +539,12 @@ open class UserCalendarRepositoryImpl(
             lastDate = null,
             seriesId = series.id,
             recurrenceDate = day,
+        )
+        val override = content.copy(
+            id = existing?.id ?: newId(),
             sequence = when {
                 existing == null -> series.sequence
-                existing.deletedAt != null || timingChanged(existing, edited) -> existing.sequence + 1
+                existing.deletedAt != null || timingChanged(existing, content) -> existing.sequence + 1
                 else -> existing.sequence
             },
             createdAt = existing?.createdAt ?: now,

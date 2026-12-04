@@ -101,7 +101,8 @@ interface UserCalendarRepository {
      * content. A series that does not repeat is saved as a whole.
      *
      * @return The stored row, with its timestamps, sequence and last day worked out.
-     * @throws IllegalArgumentException When the calendar is not one events can be added to.
+     * @throws IllegalArgumentException When the calendar is not one events can be added to, or the
+     *   event was deleted meanwhile.
      */
     suspend fun upsertSeries(series: UserEventSeries, scope: SeriesScope = SeriesScope.All): UserEventSeries
 
@@ -109,6 +110,8 @@ interface UserCalendarRepository {
      * Deletes the event [id]. With [SeriesScope.All] a series goes with its changed occurrences,
      * and a changed occurrence goes alone, its day staying skipped. With [SeriesScope.Only] only that
      * day of the series goes.
+     *
+     * @throws IllegalArgumentException When the event's calendar is read-only.
      */
     suspend fun deleteSeries(accountId: AccountId, id: String, scope: SeriesScope = SeriesScope.All)
 
@@ -154,7 +157,10 @@ interface UserCalendarRepository {
         applySystemSettings: Boolean = true,
     ): BundlePreview
 
-    /** Imports the file as [previewBundleImport] described it, in one transaction. */
+    /**
+     * Imports the file as [previewBundleImport] described it, in one transaction. A calendar the
+     * restore leaves deleted takes its events and settings with it, as deleting it here would.
+     */
     suspend fun commitBundleImport(
         accountId: AccountId,
         fileName: String,

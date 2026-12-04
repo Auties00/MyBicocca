@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.data.calendar.Occurrences
+import it.attendance100.mybicocca.data.calendar.StoredChanges
 import it.attendance100.mybicocca.data.calendar.ics.IcsWriter
 import it.attendance100.mybicocca.data.local.account.AccountEntity
 import it.attendance100.mybicocca.data.local.account.MyBicoccaDatabase
@@ -28,6 +29,7 @@ import it.attendance100.mybicocca.domain.model.calendar.EventStatus
 import it.attendance100.mybicocca.domain.model.calendar.NewCalendar
 import it.attendance100.mybicocca.domain.model.calendar.SeriesScope
 import it.attendance100.mybicocca.domain.model.calendar.SystemCalendar
+import it.attendance100.mybicocca.domain.model.calendar.UserCalendar
 import it.attendance100.mybicocca.domain.model.calendar.UserEventSeries
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.testing.Fixtures
@@ -168,6 +170,63 @@ class UserCalendarRepositoryImplTest {
             LocalDate.of(2026, 12, 15),
         )
         assertThat(after.map { it.startDate }).containsExactly(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 15))
+    }
+
+    @Test
+    fun `editing a changed occurrence again bumps its sequence only when its timing changes`() = runTest {
+        val calendar = repository.createCalendar(A, "Studio", null)
+        val weekly = repository.upsertSeries(series(calendar.id, rrule = "FREQ=WEEKLY;BYDAY=TU"))
+        val day = LocalDate.of(2026, 12, 8)
+
+        // The editor hands over the series' fields, its rule included, with the occurrence's content.
+        val override = repository.upsertSeries(weekly.copy(startDate = day, endDate = day, title = "Uno"), SeriesScope.Only(day))
+        val renamed = repository.upsertSeries(weekly.copy(startDate = day, endDate = day, title = "Due"), SeriesScope.Only(day))
+        val direct = repository.upsertSeries(renamed.copy(rrule = weekly.rrule, title = "Tre"))
+        val moved = repository.upsertSeries(direct.copy(startTime = LocalTime.of(12, 0), endTime = LocalTime.of(13, 0)))
+
+        assertThat(renamed.sequence).isEqualTo(override.sequence)
+        assertThat(direct.sequence).isEqualTo(override.sequence)
+        assertThat(direct.rrule).isNull()
+        assertThat(moved.sequence).isEqualTo(override.sequence + 1)
+    }
+
+    @Test
+    fun `a deleted event is not brought back by a save`() = runTest {
+        val calendar = repository.createCalendar(A, "Studio", null)
+        val weekly = repository.upsertSeries(series(calendar.id, rrule = "FREQ=WEEKLY;BYDAY=TU"))
+        repository.deleteSeries(A, weekly.id)
+        val day = LocalDate.of(2026, 12, 8)
+
+        val whole = runCatching { repository.upsertSeries(weekly.copy(title = "Ancora")) }
+        val one = runCatching { repository.upsertSeries(weekly.copy(startDate = day, endDate = day), SeriesScope.Only(day)) }
+
+        assertThat(whole.exceptionOrNull()).isInstanceOf(IllegalArgumentException::class.java)
+        assertThat(one.exceptionOrNull()).isInstanceOf(IllegalArgumentException::class.java)
+        assertThat(dao.events(A.value).map { it.id }).containsExactly(weekly.id)
+        assertThat(repository.series(A, weekly.id)).isNull()
+    }
+
+    @Test
+    fun `events of a read-only calendar cannot be deleted`() = runTest {
+        val subscribed = UserCalendar(
+            accountId = A,
+            id = CalendarId("subscribed"),
+            kind = CalendarKind("SUBSCRIBED"),
+            name = "Feed",
+            description = null,
+            ownerId = null,
+            origin = null,
+            createdAt = NOW,
+            updatedAt = NOW,
+            deletedAt = null,
+        )
+        val event = series(subscribed.id)
+        RoomUserCalendarStorage(dao).apply(A, StoredChanges(calendars = listOf(subscribed), events = listOf(event)))
+
+        val outcome = runCatching { repository.deleteSeries(A, event.id) }
+
+        assertThat(outcome.exceptionOrNull()).isInstanceOf(IllegalArgumentException::class.java)
+        assertThat(repository.series(A, event.id)).isNotNull()
     }
 
     @Test
@@ -328,6 +387,25 @@ class UserCalendarRepositoryImplTest {
         )
         assertThat(snapshot(B)).isEqualTo(snapshot(A))
         assertThat(repository.observeCatalog(B).first().hiddenIds).containsExactly(SystemCalendar.LIBRARY.id)
+    }
+
+    @Test
+    fun `restoring a calendar's delete takes its events and settings with it`() = runTest {
+        val study = repository.createCalendar(A, "Studio", CalendarColorKey.BLUE)
+        repository.upsertSeries(series(study.id))
+        val first = repository.exportBundle(A, BundlePurpose.BACKUP)
+        repository.commitBundleImport(B, first.fileName, first.bytes, BundleImportMode.RESTORE)
+        // Added on the other device only, so the second backup knows nothing of it.
+        val local = repository.upsertSeries(series(study.id).copy(accountId = B))
+        repository.deleteCalendar(A, study.id)
+        val second = repository.exportBundle(A, BundlePurpose.BACKUP)
+
+        repository.commitBundleImport(B, second.fileName, second.bytes, BundleImportMode.RESTORE)
+
+        assertThat(repository.observeCatalog(B).first()[study.id]).isNull()
+        assertThat(dao.events(B.value).map { it.id to (it.deletedAt != null) }).contains(local.id to true)
+        assertThat(dao.events(B.value).all { it.deletedAt != null }).isTrue()
+        assertThat(dao.settings(B.value).map { it.calendarId }).doesNotContain(study.id.value)
     }
 
     @Test
