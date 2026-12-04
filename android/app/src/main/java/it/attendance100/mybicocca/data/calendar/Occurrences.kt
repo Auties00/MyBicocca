@@ -52,7 +52,7 @@ data class UserOccurrence(
                 date = day,
                 start = from,
                 end = to,
-                allDay = from == LocalTime.MIN && to == LocalTime.MAX,
+                allDay = allDay || (index > 0 && index < days.lastIndex),
                 continuesBefore = index > 0,
                 continuesAfter = index < spans.lastIndex,
             )
@@ -74,7 +74,18 @@ data class OccurrencePiece(
     val allDay: Boolean,
     val continuesBefore: Boolean,
     val continuesAfter: Boolean,
-)
+) {
+    /**
+     * Unique per day, as lists keyed by event id need: the occurrence's [UserOccurrence.eventId] on
+     * its first day, with `_<yyyymmdd>` of the day added on the days after.
+     */
+    val id: CalendarEventId
+        get() = if (date == occurrence.startDate) {
+            occurrence.eventId
+        } else {
+            CalendarEventId("${occurrence.eventId.value}_${CalendarFormats.basicDate(date)}")
+        }
+}
 
 /** Expands stored personal events into the occurrences a range of days shows. */
 object Occurrences {
@@ -100,22 +111,27 @@ object Occurrences {
             .groupBy({ it.seriesId!! }, { it.recurrenceDate!! })
         return live.flatMap { row ->
             val span = ChronoUnit.DAYS.between(row.startDate, row.endDate).coerceAtLeast(0)
-            val masterId = row.seriesId ?: row.id
-            val rule = if (row.isOverride) null else row.rrule?.let(RecurrenceRule::parse)
-            val skip = row.exDates + replaced[row.id].orEmpty()
+            // A changed occurrence needs both; a row with only one of them is read as a series.
+            val override = row.seriesId != null && row.recurrenceDate != null
+            val masterId = if (override) row.seriesId!! else row.id
+            val rule = if (override) null else row.rrule?.let(RecurrenceRule::parse)
+            val skip = if (override) emptyList() else row.exDates + replaced[row.id].orEmpty()
             RecurrenceExpander.starts(row.startDate, row.endDate, rule, skip, rangeStart, rangeEnd, cap).map { start ->
                 UserOccurrence(
-                    eventId = eventId(masterId, row.recurrenceDate ?: start),
+                    eventId = eventId(masterId, if (override) row.recurrenceDate!! else start),
                     series = row,
                     startDate = start,
                     endDate = start.plusDays(span),
-                    recurring = rule != null || row.seriesId != null,
+                    recurring = override || rule != null,
                 )
             }
         }.sortedWith(compareBy({ it.startDate }, { it.series.startTime ?: LocalTime.MIN }))
     }
 
-    /** The per-day pieces of [of], keeping only the days in the range. */
+    /** The per-day pieces of [of] on the days of the range, ordered by day, start, end and id. */
     fun pieces(rows: List<UserEventSeries>, rangeStart: LocalDate, rangeEnd: LocalDate): List<OccurrencePiece> =
-        of(rows, rangeStart, rangeEnd).flatMap { it.pieces() }.filter { it.date in rangeStart..rangeEnd }
+        of(rows, rangeStart, rangeEnd)
+            .flatMap { it.pieces() }
+            .filter { it.date in rangeStart..rangeEnd }
+            .sortedWith(compareBy({ it.date }, { it.start }, { it.end }, { it.id.value }))
 }

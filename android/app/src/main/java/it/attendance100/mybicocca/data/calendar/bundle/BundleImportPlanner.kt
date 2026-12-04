@@ -1,6 +1,7 @@
 package it.attendance100.mybicocca.data.calendar.bundle
 
 import it.attendance100.mybicocca.domain.model.account.AccountId
+import it.attendance100.mybicocca.domain.model.calendar.CalendarColorKey
 import it.attendance100.mybicocca.domain.model.calendar.CalendarFolder
 import it.attendance100.mybicocca.domain.model.calendar.CalendarId
 import it.attendance100.mybicocca.domain.model.calendar.CalendarKind
@@ -77,7 +78,9 @@ class BundleImportPlanner(private val newId: () -> String = { UUID.randomUUID().
      * Imports [bundle] as new calendars with fresh ids, the way a friend's file is read, so nothing
      * stored is overwritten. A folder with the same name as a stored one is reused, a calendar named
      * like a stored one gets " (2)", deleted records are left out, and university calendar settings
-     * are never applied.
+     * are never applied. Each copied calendar is visible, keeps the sender's colour or takes the
+     * least used one, and goes after the student's own. A changed occurrence whose series did not
+     * come along is left out.
      */
     fun copy(accountId: AccountId, bundle: CalendarBundle, stored: AccountCalendars, fileName: String?, now: Instant): BundleImport {
         var skipped = 0
@@ -131,34 +134,36 @@ class BundleImportPlanner(private val newId: () -> String = { UUID.randomUUID().
         }
 
         var nextCalendarOrder = (stored.settings.filter { !it.calendarId.isSystem }.maxOfOrNull { it.sortOrder } ?: -1) + 1
-        val settings = bundle.settings.mapNotNull { record ->
-            val calendarId = calendarIds[record.calendarId] ?: run {
-                skipped++
-                return@mapNotNull null
-            }
-            record.toDomain(accountId).copy(
+        val usedColors = stored.settings.mapTo(mutableListOf()) { it.colorKey }
+        val settings = calendarIds.map { (sentId, calendarId) ->
+            val sent = bundle.settings.firstOrNull { it.calendarId == sentId }
+            val colorKey = CalendarColorKey.fromKey(sent?.colorKey) ?: CalendarColorKey.nextFree(usedColors)
+            usedColors += colorKey
+            CalendarSettings(
+                accountId = accountId,
                 calendarId = calendarId,
-                folderId = record.folderId?.let(folderIds::get),
+                colorKey = colorKey,
+                visible = true,
+                folderId = sent?.folderId?.let(folderIds::get),
                 sortOrder = nextCalendarOrder++,
                 updatedAt = now,
             )
         }
+        skipped += bundle.settings.count { it.calendarId !in calendarIds }
 
-        val eventIds = bundle.events.associate { it.id to newId() }
-        val events = bundle.events.mapNotNull { record ->
-            val calendarId = calendarIds[record.calendarId]
-            if (calendarId == null || record.deletedAt != null) {
-                skipped++
-                return@mapNotNull null
-            }
+        val copied = bundle.events.filter { it.deletedAt == null && it.calendarId in calendarIds }
+        val eventIds = copied.associate { it.id to newId() }
+        val events = copied.mapNotNull { record ->
+            val seriesId = record.seriesId?.let { eventIds[it] ?: return@mapNotNull null }
             record.toDomain(accountId).copy(
                 id = eventIds.getValue(record.id),
-                calendarId = calendarId,
-                seriesId = record.seriesId?.let(eventIds::get),
+                calendarId = calendarIds.getValue(record.calendarId),
+                seriesId = seriesId,
                 createdAt = now,
                 updatedAt = now,
             )
         }
+        skipped += bundle.events.size - events.size
         return BundleImport(folders, calendars, settings, events, skipped)
     }
 

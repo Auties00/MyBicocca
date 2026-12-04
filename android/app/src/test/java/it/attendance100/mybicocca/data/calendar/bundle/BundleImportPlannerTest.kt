@@ -2,8 +2,10 @@ package it.attendance100.mybicocca.data.calendar.bundle
 
 import com.google.common.truth.Truth.assertThat
 import it.attendance100.mybicocca.domain.model.account.AccountId
+import it.attendance100.mybicocca.domain.model.calendar.CalendarColorKey
 import it.attendance100.mybicocca.domain.model.calendar.CalendarId
 import it.attendance100.mybicocca.domain.model.calendar.CalendarKind
+import it.attendance100.mybicocca.domain.model.calendar.CalendarSettings
 import it.attendance100.mybicocca.testing.Fixtures
 import org.junit.Test
 import java.time.Instant
@@ -99,5 +101,44 @@ class BundleImportPlannerTest {
         val moved = plan.events.single { it.isOverride }
         assertThat(moved.seriesId).isIn(copiedIds)
         assertThat(plan.events.none { it.calendarId == CalendarId("2b1a0f9e-8d7c-4b6a-9f5e-4d3c2b1a0f9e") }).isTrue()
+    }
+
+    @Test
+    fun `every copied calendar is visible, in a colour of its own, after the student's calendars`() {
+        val share = bundle("v1-share").copy(settings = emptyList())
+        val stored = AccountCalendars(
+            settings = listOf(
+                CalendarSettings(account, CalendarId("system:lesson"), CalendarColorKey.ORANGE, visible = false, folderId = null, sortOrder = 9, updatedAt = now),
+                CalendarSettings(account, CalendarId("mine"), null, visible = true, folderId = null, sortOrder = 2, updatedAt = now),
+            ),
+        )
+        val plan = planner.copy(account, share, stored, fileName = null, now = now)
+        val colors = listOf(CalendarColorKey.AMBER, CalendarColorKey.YELLOW, CalendarColorKey.LIME)
+        assertThat(plan.settings.map { Triple(it.colorKey, it.visible, it.sortOrder) })
+            .isEqualTo(plan.calendars.indices.map { Triple(colors[it], true, 3 + it) })
+    }
+
+    @Test
+    fun `a changed occurrence whose series stayed behind is not copied`() {
+        val backup = bundle("v1-backup")
+        val moved = backup.events.first { it.recurrenceDate != null }
+        val plan = planner.copy(account, backup.copy(events = listOf(moved)), AccountCalendars(), fileName = null, now = now)
+        assertThat(plan.events).isEmpty()
+        assertThat(plan.skipped).isAtLeast(1)
+    }
+
+    @Test
+    fun `a calendar under a system id is never restored`() {
+        val backup = bundle("v1-backup")
+        val forged = backup.calendars.first().copy(id = "system:future")
+        val event = backup.events.first().copy(calendarId = "system:future")
+        val plan = planner.restore(
+            account,
+            backup.copy(calendars = listOf(forged), events = listOf(event), settings = emptyList()),
+            AccountCalendars(),
+            applySystemSettings = true,
+        )
+        assertThat(plan.calendars).isEmpty()
+        assertThat(plan.events).isEmpty()
     }
 }

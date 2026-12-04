@@ -48,11 +48,13 @@ internal object IcsText {
         }
         if (colon < 0) return null
         val head = splitUnquoted(line.substring(0, colon), ';')
-        val params = head.drop(1).mapNotNull { param ->
+        val params = LinkedHashMap<String, String>()
+        for (param in head.drop(1)) {
             val equals = param.indexOf('=')
-            if (equals <= 0) return@mapNotNull null
-            param.substring(0, equals).trim().uppercase() to param.substring(equals + 1).trim().removeSurrounding("\"")
-        }.toMap()
+            if (equals <= 0) continue
+            // The first of a repeated parameter wins, as on the web.
+            params.putIfAbsent(param.substring(0, equals).trim().uppercase(), param.substring(equals + 1).trim().removeSurrounding("\""))
+        }
         return IcsLine(head.first().trim().uppercase(), params, line.substring(colon + 1))
     }
 

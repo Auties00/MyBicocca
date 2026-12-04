@@ -89,4 +89,7 @@ enum class ImportWarningCode(val code: String) {
 
     /** A repeat rule that could not be read; only the first occurrence was kept. */
     INVALID_RULE("invalid-rule"),
+
+    /** The file has more events than an import reads; the rest were left out. */
+    TOO_MANY_EVENTS("too-many-events"),
 }

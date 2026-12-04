@@ -23,7 +23,7 @@ class CalendarFixedDataFixtureTest {
     private data class PoolEntry(val key: String, val index: Int, val cssName: String, val android: Themes)
 
     @Serializable
-    private data class Snap(val hex: String, val key: String)
+    private data class Snap(val hex: String, val key: String?)
 
     @Serializable
     private data class ColorName(val value: String, val key: String?)

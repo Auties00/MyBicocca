@@ -6,6 +6,8 @@ import it.attendance100.mybicocca.data.calendar.CalendarFormats
 import it.attendance100.mybicocca.data.calendar.ContentDedupe
 import it.attendance100.mybicocca.data.calendar.SystemEventKey
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEventId
+import it.attendance100.mybicocca.domain.model.calendar.ImportWarning
+import it.attendance100.mybicocca.domain.model.calendar.ImportWarningCode
 import it.attendance100.mybicocca.testing.Fixtures
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -27,7 +29,7 @@ class IcsReaderFixtureTest {
         "google", "apple", "outlook-windows-tz", "utc", "tzid-iana", "floating", "allday-multiday",
         "overnight", "duration", "folded-multibyte", "escaped", "rrule-weekly-until", "monthly-31",
         "complex-rrule-expanded", "exdate-recurrence-id", "cancelled", "vtodo-skipped", "bom-lf-mix",
-        "mybicocca-roundtrip", "university-duplicate", "malformed",
+        "mybicocca-roundtrip", "university-duplicate", "malformed", "edge-cases",
     )
 
     @Test
@@ -73,6 +75,30 @@ class IcsReaderFixtureTest {
         val result = IcsReader.read(Fixtures.bytes("calendar/ics/malformed.ics"), LocalDate.of(2026, 10, 1))
         assertThat(result.events.map { it.uid }).containsExactly("good-1@example.com", "good-2@example.com").inOrder()
         assertThat(result.skipped.malformed).isEqualTo(5)
+    }
+
+    @Test
+    fun `excluded days do not use up the expansion cap`() {
+        val file = listOf(
+            "BEGIN:VCALENDAR", "BEGIN:VEVENT", "UID:daily@example.com", "DTSTART;VALUE=DATE:20261001",
+            "RRULE:FREQ=DAILY;BYMONTH=1,2,3,4,5,6,7,8,9,10,11,12", "EXDATE;VALUE=DATE:20261001,20261002",
+            "SUMMARY:Ogni giorno", "END:VEVENT", "END:VCALENDAR",
+        ).joinToString("\r\n")
+        val events = IcsReader.read(file.toByteArray(), LocalDate.of(2026, 10, 1)).events
+        assertThat(events).hasSize(IcsReader.EXPANSION_CAP)
+        assertThat(events.first().startDate).isEqualTo(LocalDate.of(2026, 10, 3))
+        assertThat(events.last().startDate).isEqualTo(LocalDate.of(2028, 2, 14))
+    }
+
+    @Test
+    fun `a file with too many events stops with a warning`() {
+        val events = (1..IcsReader.MAX_EVENTS + 1).joinToString("") {
+            "BEGIN:VEVENT\r\nUID:e$it@example.com\r\nDTSTART;VALUE=DATE:20261101\r\nEND:VEVENT\r\n"
+        }
+        val result = IcsReader.read("BEGIN:VCALENDAR\r\n${events}END:VCALENDAR\r\n".toByteArray(), LocalDate.of(2026, 10, 1))
+        assertThat(result.events).hasSize(IcsReader.MAX_EVENTS)
+        assertThat(result.warnings.first()).isEqualTo(ImportWarning(ImportWarningCode.TOO_MANY_EVENTS, ""))
+        assertThat(result.truncated).isTrue()
     }
 
     @Serializable

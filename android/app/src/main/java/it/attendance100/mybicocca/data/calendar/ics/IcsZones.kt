@@ -3,22 +3,39 @@ package it.attendance100.mybicocca.data.calendar.ics
 import java.time.DateTimeException
 import java.time.ZoneId
 
-/** Resolves a TZID: an IANA name first, then a Windows zone name as Outlook writes it. */
+/**
+ * Resolves a TZID: an IANA name first, then a Windows zone name as Outlook writes it, then an IANA
+ * name behind a vendor prefix (`/mozilla.org/20050126_1/Europe/Rome`). Names are matched ignoring
+ * case. Offsets such as `+01:00` are not zone names.
+ */
 internal object IcsZones {
 
-    /** Null when the name is neither; the reader then falls back to Italian time. */
+    private val VENDOR_TAIL = Regex("""([A-Za-z_]+/[A-Za-z_+-]+)$""")
+
+    /** Null when the name is none of these; the reader then falls back to Italian time. */
     fun resolve(tzid: String): ZoneId? {
         val name = tzid.trim()
         if (name.isEmpty()) return null
         iana(name)?.let { return it }
-        return WINDOWS[name]?.let(::iana)
+        windowsByLowerName[name.lowercase()]?.let { return iana(it) }
+        if (!name.startsWith('/')) return null
+        return VENDOR_TAIL.find(name)?.groupValues?.get(1)?.let(::iana)
     }
 
-    private fun iana(name: String): ZoneId? = try {
-        ZoneId.of(name)
-    } catch (_: DateTimeException) {
-        null
+    private val ianaByLowerName: Map<String, String> by lazy {
+        ZoneId.getAvailableZoneIds().associateBy { it.lowercase() }
     }
+
+    private fun iana(name: String): ZoneId? {
+        val id = ianaByLowerName[name.lowercase()] ?: return null
+        return try {
+            ZoneId.of(id)
+        } catch (_: DateTimeException) {
+            null
+        }
+    }
+
+    private val windowsByLowerName: Map<String, String> by lazy { WINDOWS.mapKeys { it.key.lowercase() } }
 
     /** The CLDR mapping of each Windows zone to its main IANA zone. */
     val WINDOWS: Map<String, String> = mapOf(

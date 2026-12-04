@@ -10,6 +10,8 @@ object CalendarColors {
 
     private class Interop(val cssName: String, val rgb: Int)
 
+    private val HEX = Regex("""#?([0-9a-fA-F]{6})(?:[0-9a-fA-F]{2})?""")
+
     private val interop = mapOf(
         CalendarColorKey.ORANGE to Interop("orange", 0xEA580C),
         CalendarColorKey.AMBER to Interop("goldenrod", 0xD97706),
@@ -47,9 +49,8 @@ object CalendarColors {
      * null when the value is not such a colour. Alpha is ignored.
      */
     fun nearest(hex: String): CalendarColorKey? {
-        val digits = hex.trim().removePrefix("#")
-        if (digits.length != 6 && digits.length != 8) return null
-        val rgb = digits.take(6).toIntOrNull(16) ?: return null
+        val digits = HEX.matchEntire(hex.trim())?.groupValues?.get(1) ?: return null
+        val rgb = digits.toInt(16)
         return CalendarColorKey.entries.minBy { distance(rgb, interop.getValue(it).rgb) }
     }
 

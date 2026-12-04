@@ -58,15 +58,17 @@ data class IcsCalendarInfo(val name: String?, val prodId: String?, val colorKey:
 /**
  * @property events In file order; a rule turned into single events puts them at its series'
  *   position, by date.
- * @property truncated Whether reading stopped at [IcsReader.MAX_EVENTS].
+ * @property warnings A [ImportWarningCode.TOO_MANY_EVENTS] warning, with an empty uid, comes first
+ *   when reading stopped at [IcsReader.MAX_EVENTS].
  */
 data class IcsParseResult(
     val calendar: IcsCalendarInfo,
     val events: List<IcsEvent>,
     val skipped: ImportSkips,
     val warnings: List<ImportWarning>,
-    val truncated: Boolean,
-)
+) {
+    val truncated: Boolean get() = warnings.any { it.code == ImportWarningCode.TOO_MANY_EVENTS }
+}
 
 /**
  * Reads iCalendar files from Google, Apple, Outlook and the like. It never throws: a broken event
@@ -89,8 +91,9 @@ object IcsReader {
     private val SYSTEM_UID = Regex("""^(lesson|exam|deadline|appointment|library)_.+@mybicocca$""")
     private val UNSUPPORTED = setOf("VTODO", "VJOURNAL", "VFREEBUSY")
     private val STATUSES = setOf(UserEventStatus.CONFIRMED.value, UserEventStatus.CANCELLED.value, UserEventStatus.TENTATIVE.value)
-    private val DATE_TIME = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss")
-    private val DURATION = Regex("""([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?""")
+    private val DURATION = Regex("""([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?=\d)(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?""")
+    private val DATE_TIME_PARTS = Regex("""(\d{8})T(\d{2})(\d{2})(\d{2})(Z?)""")
+    private val DIGITS = Regex("""\d{1,9}""")
 
     /**
      * Reads [bytes]. Rules the app cannot keep are expanded within a year before and two years after
@@ -177,6 +180,7 @@ object IcsReader {
         if (event != null) malformed++
 
         val warnings = LinkedHashSet<ImportWarning>()
+        if (truncated) warnings += ImportWarning(ImportWarningCode.TOO_MANY_EVENTS, "")
         val events = assemble(outcomes, today, warnings)
         return IcsParseResult(
             calendar = calendarInfo(calendarProps),
@@ -188,7 +192,6 @@ object IcsReader {
                 systemEvents = systemEvents,
             ),
             warnings = warnings.toList(),
-            truncated = truncated,
         )
     }
 
@@ -246,7 +249,7 @@ object IcsReader {
 
         val start = first("DTSTART")?.let { at(it) } ?: return Outcome.Malformed
         val end = first("DTEND")?.let { at(it) ?: return Outcome.Malformed }
-        val duration = first("DURATION")?.let { duration(it.value) ?: return Outcome.Malformed }
+        val duration = if (end != null) null else first("DURATION")?.let { duration(it.value) ?: return Outcome.Malformed }
 
         val allDay = start is Moment.Day
         val startDate: LocalDate
@@ -256,8 +259,8 @@ object IcsReader {
         when (start) {
             is Moment.Day -> {
                 val exclusiveEnd = when {
-                    end is Moment.Day -> end.date
-                    end == null && duration != null -> start.date.plusDays(duration.days + duration.seconds / SECONDS_PER_DAY)
+                    end != null -> end.romeDate()
+                    duration != null -> start.date.plusDays(duration.days + duration.seconds / SECONDS_PER_DAY)
                     else -> null
                 }
                 startDate = start.date
@@ -282,7 +285,7 @@ object IcsReader {
             }
         }
 
-        val recurrenceDate = first("RECURRENCE-ID")?.let { at(it)?.romeDate() }
+        val recurrenceDate = first("RECURRENCE-ID")?.let { at(it)?.romeDate() ?: return Outcome.Malformed }
         val exDates = dates(props, "EXDATE") { line, value -> at(line, value) }
         val rdates = if (recurrenceDate == null) dates(props, "RDATE") { line, value -> at(line, value) } else emptyList()
         val rule = first("RRULE")?.takeIf { recurrenceDate == null }?.let { line ->
@@ -314,7 +317,7 @@ object IcsReader {
             rrule = (rule as? IcsRule.Kept)?.rule?.format(),
             exDates = exDates,
             status = status,
-            sequence = first("SEQUENCE")?.value?.trim()?.toIntOrNull() ?: 0,
+            sequence = first("SEQUENCE")?.value?.trim()?.takeIf(DIGITS::matches)?.toInt() ?: 0,
             lastModified = first("LAST-MODIFIED")?.let { (moment(it.value, it.params, uid, null) as? Moment.At)?.time?.toInstant() },
         )
         return Outcome.Event(Parsed(event, rule, rdates, warnings))
@@ -331,21 +334,11 @@ object IcsReader {
      */
     private fun moment(value: String, params: Map<String, String>, uid: String, warnings: MutableList<ImportWarning>?): Moment? {
         val text = value.trim().uppercase()
-        if (params["VALUE"].equals("DATE", ignoreCase = true) || (text.length == 8 && text.all(Char::isDigit))) {
-            return try {
-                Moment.Day(LocalDate.parse(text.take(8), DateTimeFormatter.BASIC_ISO_DATE))
-            } catch (_: DateTimeParseException) {
-                null
-            }
-        }
-        val utc = text.endsWith("Z")
-        val local = try {
-            LocalDateTime.parse(text.removeSuffix("Z"), DATE_TIME)
-        } catch (_: DateTimeParseException) {
-            return null
-        }
-        if (utc) return Moment.At(local.atZone(ZoneOffset.UTC))
-        val tzid = params["TZID"]
+        if (text.length == 8 && text.all(Char::isDigit)) return date(text)?.let(Moment::Day)
+        if (params["VALUE"].equals("DATE", ignoreCase = true)) return null
+        val local = dateTime(text) ?: return null
+        if (text.endsWith("Z")) return Moment.At(local.atZone(ZoneOffset.UTC))
+        val tzid = params["TZID"]?.trim()?.ifEmpty { null }
         val zone = if (tzid == null) {
             warnings?.add(ImportWarning(ImportWarningCode.FLOATING_TIME, uid))
             CalendarFormats.ROME
@@ -357,15 +350,34 @@ object IcsReader {
         return Moment.At(ZonedDateTime.of(local, zone))
     }
 
-    /** H, M and S are exact; D and W are calendar days. Null when malformed or negative. */
+    private fun date(text: String): LocalDate? = try {
+        LocalDate.parse(text, DateTimeFormatter.BASIC_ISO_DATE)
+    } catch (_: DateTimeParseException) {
+        null
+    }
+
+    /** `yyyyMMddTHHmmss`, optionally with Z; a leap second reads as :59. */
+    private fun dateTime(text: String): LocalDateTime? {
+        val match = DATE_TIME_PARTS.matchEntire(text) ?: return null
+        val (day, hour, minute, second) = match.destructured
+        val date = date(day) ?: return null
+        if (hour.toInt() > 23 || minute.toInt() > 59 || second.toInt() > 60) return null
+        return LocalDateTime.of(date, LocalTime.of(hour.toInt(), minute.toInt(), minOf(second.toInt(), 59)))
+    }
+
+    /**
+     * H, M and S are exact; D and W are calendar days. A negative one ends before it starts. Null
+     * when malformed.
+     */
     private fun duration(value: String): Duration? {
         val match = DURATION.matchEntire(value.trim().uppercase()) ?: return null
         val (sign, weeks, days, hours, minutes, seconds) = match.destructured
-        if (sign == "-" || listOf(weeks, days, hours, minutes, seconds).all { it.isEmpty() }) return null
+        if (listOf(weeks, days, hours, minutes, seconds).all { it.isEmpty() }) return null
         fun number(text: String) = text.ifEmpty { "0" }.toLong()
+        val factor = if (sign == "-") -1 else 1
         return Duration(
-            days = number(weeks) * 7 + number(days),
-            seconds = number(hours) * 3600 + number(minutes) * 60 + number(seconds),
+            days = factor * (number(weeks) * 7 + number(days)),
+            seconds = factor * (number(hours) * 3600 + number(minutes) * 60 + number(seconds)),
         )
     }
 
@@ -398,15 +410,15 @@ object IcsReader {
         val windowStart = today.minusYears(1)
         val windowEnd = today.plusYears(2)
         val generated = when (val rule = parsed.rule) {
-            is IcsRule.Expanded -> rule.spec.dates(event.startDate, from = windowStart.minusDays(span))
-            is IcsRule.Kept -> rule.rule.toSpec().dates(event.startDate, from = windowStart.minusDays(span))
+            is IcsRule.Expanded -> rule.spec.dates(event.startDate, from = windowStart)
+            is IcsRule.Kept -> rule.rule.toSpec().dates(event.startDate, from = windowStart)
             IcsRule.Invalid, null -> sequenceOf(event.startDate)
         }.takeWhile { it <= windowEnd }.toList()
         val skip = (event.exDates + replaced).toSet()
         return (generated + parsed.rdates)
             .distinct()
             .sorted()
-            .filter { it !in skip && it <= windowEnd && it.plusDays(span) >= windowStart }
+            .filter { it !in skip && it in windowStart..windowEnd }
             .take(EXPANSION_CAP)
             .map { day ->
                 event.copy(

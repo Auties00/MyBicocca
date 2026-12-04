@@ -28,5 +28,11 @@ enum class CalendarColorKey(val key: String) {
     companion object {
         /** The colour stored under [key]; null for a missing or unknown name, which means the default. */
         fun fromKey(key: String?): CalendarColorKey? = entries.firstOrNull { it.key == key }
+
+        /** The first colour no calendar uses yet, or the least used one once all are taken. */
+        fun nextFree(used: Iterable<CalendarColorKey?>): CalendarColorKey {
+            val counts = used.filterNotNull().groupingBy { it }.eachCount()
+            return entries.minBy { counts[it] ?: 0 }
+        }
     }
 }

@@ -157,4 +157,50 @@ class CalendarImportPlannerTest {
         assertThat(plan.expandedCount).isEqualTo(6)
         assertThat(plan.inserts.none { it.isRecurring }).isTrue()
     }
+
+    @Test
+    fun `the newer of two copies of one event in a file is kept`() {
+        val parsed = read(
+            """
+            BEGIN:VCALENDAR
+            BEGIN:VEVENT
+            UID:twice@example.com
+            DTSTART;TZID=Europe/Rome:20261110T090000
+            SEQUENCE:2
+            SUMMARY:Nuovo
+            END:VEVENT
+            BEGIN:VEVENT
+            UID:twice@example.com
+            DTSTART;TZID=Europe/Rome:20261110T090000
+            SUMMARY:Vecchio
+            END:VEVENT
+            END:VCALENDAR
+            """,
+        )
+        val plan = planner.plan(account, "twice.ics", parsed, target, emptyList(), emptyList(), now)
+        assertThat(plan.inserts.map { it.title to it.sequence }).containsExactly("Nuovo" to 2)
+    }
+
+    @Test
+    fun `only events new to the calendar are checked against the university ones`() {
+        val file = """
+            BEGIN:VCALENDAR
+            BEGIN:VEVENT
+            UID:lab@example.com
+            DTSTART;TZID=Europe/Rome:20261110T090000
+            DTEND;TZID=Europe/Rome:20261110T110000
+            SEQUENCE:%d
+            SUMMARY:Laboratorio
+            LOCATION:%s
+            END:VEVENT
+            END:VCALENDAR
+            """
+        val lesson = SystemEventKey(CalendarEventId("lesson_1"), "Laboratorio", LocalDate.of(2026, 11, 10), LocalTime.of(9, 0), LocalTime.of(11, 0))
+        val first = planner.plan(account, "lab.ics", read(file.format(0, "U1")), target, emptyList(), listOf(lesson), now)
+        assertThat(first.duplicates.map { it.matches }).containsExactly(lesson.id)
+        val stored = planner.plan(account, "lab.ics", read(file.format(0, "U1")), target, emptyList(), emptyList(), now).inserts
+        val again = planner.plan(account, "lab.ics", read(file.format(1, "U6")), target, stored, listOf(lesson), now)
+        assertThat(again.duplicates).isEmpty()
+        assertThat(again.updates.map { it.location }).containsExactly("U6")
+    }
 }

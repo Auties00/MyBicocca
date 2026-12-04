@@ -31,11 +31,15 @@ internal data class RuleSpec(
 ) {
 
     /**
-     * The days the rule generates from [start] on, in order, ending at COUNT or UNTIL. With no COUNT,
-     * [from] lets the walk skip whole periods that end before it.
+     * The days the rule generates from [start] on, in order, ending at COUNT or UNTIL. [start] is
+     * always the first and counts toward COUNT, even when the rule does not match it, as RFC 5545
+     * has it. With no COUNT, [from] lets the walk skip whole periods that end before it.
      */
     fun dates(start: LocalDate, from: LocalDate? = null): Sequence<LocalDate> = sequence {
-        var emitted = 0
+        if (until != null && start > until) return@sequence
+        yield(start)
+        var emitted = 1
+        if (count != null && emitted >= count) return@sequence
         var period = if (count == null && from != null && from > start) firstPeriodNear(start, from) else 0L
         // A rule that can never match, such as February 30, must still end.
         val horizon = start.plusYears(HORIZON_YEARS)
@@ -44,7 +48,7 @@ internal data class RuleSpec(
             if (periodStart > horizon) return@sequence
             if (until != null && periodStart > until) return@sequence
             for (date in candidates(start, periodStart)) {
-                if (date < start) continue
+                if (date <= start) continue
                 if (until != null && date > until) return@sequence
                 yield(date)
                 emitted++
@@ -103,10 +107,11 @@ internal data class RuleSpec(
     }
 
     private fun yearDays(year: Int, start: LocalDate): List<LocalDate> = when {
-        byMonth.isNotEmpty() -> byMonth.flatMap { monthDays(YearMonth.of(year, it), start) }
         byWeekNo.isNotEmpty() -> byWeekNo.flatMap { weekNumber(year, it) }.filter {
-            if (byDay.isEmpty()) it.dayOfWeek == start.dayOfWeek else onWeekdays(it)
+            (if (byDay.isEmpty()) it.dayOfWeek == start.dayOfWeek else onWeekdays(it)) &&
+                inMonths(it) && onMonthDays(it) && onYearDays(it)
         }
+        byMonth.isNotEmpty() -> byMonth.flatMap { monthDays(YearMonth.of(year, it), start) }
         byYearDay.isNotEmpty() -> byYearDay.mapNotNull { dayOfYear(year, it) }.filter(::onWeekdays)
         byMonthDay.isNotEmpty() -> (1..12).flatMap { month ->
             byMonthDay.mapNotNull { dayOfMonth(YearMonth.of(year, month), it) }

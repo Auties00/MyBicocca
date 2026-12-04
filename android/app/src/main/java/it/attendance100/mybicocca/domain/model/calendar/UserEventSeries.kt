@@ -21,8 +21,8 @@ import java.time.LocalTime
  *   time, such as a deadline.
  * @property timeZone Always Europe/Rome for now.
  * @property rrule The repeat rule in the supported subset (see `RecurrenceRule`); null for a one-off.
- * @property exDates Days of the series that do not happen, including the days a changed
- *   occurrence replaces.
+ * @property exDates Days of the series that do not happen. The days a changed occurrence replaces
+ *   are skipped whether or not they are listed here.
  * @property lastDate The end date of the series' last occurrence; null when it repeats forever or
  *   does not repeat.
  * @property seriesId For a changed occurrence, the id of the series it belongs to.

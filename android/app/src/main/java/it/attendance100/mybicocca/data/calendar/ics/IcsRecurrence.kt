@@ -30,7 +30,7 @@ internal sealed interface IcsRule {
 internal object IcsRecurrence {
 
     private val WEEKDAY = Regex("""([+-]?\d{1,2})?(MO|TU|WE|TH|FR|SA|SU)""", RegexOption.IGNORE_CASE)
-    private val DATE_TIME = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss")
+    private val DATE_TIME = Regex("""(\d{8})T(\d{2})(\d{2})(\d{2})Z?""")
 
     /**
      * Reads [value] for a series starting at [startTime] Italian time, or at midnight when all-day.
@@ -54,7 +54,10 @@ internal object IcsRecurrence {
         val until = parts["UNTIL"]?.let { untilDate(it, startTime ?: LocalTime.MIDNIGHT) ?: return IcsRule.Invalid }
         val byDay = parts["BYDAY"]?.split(',')?.map { token ->
             val match = WEEKDAY.matchEntire(token.trim()) ?: return IcsRule.Invalid
-            val ordinal = match.groupValues[1].takeIf { it.isNotEmpty() }?.toInt() ?: 0
+            val written = match.groupValues[1].takeIf { it.isNotEmpty() }
+            val ordinal = written?.toInt() ?: 0
+            // "0MO" is no weekday, and no period has more than 53 of one.
+            if (written != null && (ordinal == 0 || kotlin.math.abs(ordinal) > 53)) return IcsRule.Invalid
             WeekdayNum(ordinal, RecurrenceRule.dayOf(match.groupValues[2]) ?: return IcsRule.Invalid)
         }.orEmpty()
         val byMonthDay = numbers(parts["BYMONTHDAY"], 31) ?: return IcsRule.Invalid
@@ -63,6 +66,8 @@ internal object IcsRecurrence {
         val byWeekNo = numbers(parts["BYWEEKNO"], 53) ?: return IcsRule.Invalid
         val bySetPos = numbers(parts["BYSETPOS"], 366) ?: return IcsRule.Invalid
         val weekStart = parts["WKST"]?.let { RecurrenceRule.dayOf(it) ?: return IcsRule.Invalid } ?: DayOfWeek.MONDAY
+        // RFC 5545 allows week numbers in yearly rules only.
+        if (byWeekNo.isNotEmpty() && frequency != RecurrenceFrequency.YEARLY) return IcsRule.Invalid
 
         val spec = RuleSpec(
             frequency = frequency,
@@ -117,11 +122,15 @@ internal object IcsRecurrence {
             }
         }
         val utc = text.endsWith("Z")
-        val local = try {
-            LocalDateTime.parse(text.removeSuffix("Z"), DATE_TIME)
+        val match = DATE_TIME.matchEntire(text) ?: return null
+        val (digits, hour, minute, second) = match.destructured
+        val date = try {
+            LocalDate.parse(digits, DateTimeFormatter.BASIC_ISO_DATE)
         } catch (_: DateTimeParseException) {
             return null
         }
+        if (hour.toInt() > 23 || minute.toInt() > 59 || second.toInt() > 60) return null
+        val local = LocalDateTime.of(date, LocalTime.of(hour.toInt(), minute.toInt(), minOf(second.toInt(), 59)))
         val instant: Instant = if (utc) local.toInstant(ZoneOffset.UTC) else ZonedDateTime.of(local, CalendarFormats.ROME).toInstant()
         val day = instant.atZone(CalendarFormats.ROME).toLocalDate()
         return if (ZonedDateTime.of(day, startTime, CalendarFormats.ROME).toInstant() <= instant) day else day.minusDays(1)

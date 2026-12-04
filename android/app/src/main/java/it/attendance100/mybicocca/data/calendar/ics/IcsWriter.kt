@@ -112,16 +112,18 @@ object IcsWriter {
                 val pointInTime = endTime == null || (event.endDate == event.startDate && endTime == startTime)
                 if (!pointInTime) add("DTEND" + moment(event.endDate, endTime))
             }
-            event.rrule?.let { rrule -> add("RRULE:" + rule(rrule, startTime)) }
+            // A changed occurrence never repeats on its own.
+            val rrule = event.rrule.takeIf { event.recurrenceDate == null }
+            rrule?.let { add("RRULE:" + rule(it, startTime)) }
             val exDates = (event.exDates - replaced.toSet()).distinct().sorted()
-            if (event.rrule != null && exDates.isNotEmpty()) {
+            if (rrule != null && exDates.isNotEmpty()) {
                 val values = exDates.joinToString(",") { day -> moment(day, startTime).substringAfter(':') }
                 add("EXDATE" + moment(exDates.first(), startTime).substringBefore(':') + ":" + values)
             }
             add("SUMMARY:${IcsText.escape(event.title)}")
-            event.location?.let { add("LOCATION:${IcsText.escape(it)}") }
+            event.location?.takeIf { it.isNotBlank() }?.let { add("LOCATION:${IcsText.escape(it)}") }
             description(event)?.let { add("DESCRIPTION:${IcsText.escape(it)}") }
-            event.url?.let { add("URL:$it") }
+            event.url?.takeIf { it.isNotBlank() }?.let { add("URL:$it") }
             add("STATUS:${event.status.value}")
             add("SEQUENCE:${event.sequence}")
             add("LAST-MODIFIED:${UTC_STAMP.format(event.updatedAt)}")
@@ -147,7 +149,7 @@ object IcsWriter {
 
     /** The notes, then the linked course's name. */
     private fun description(event: UserEventSeries): String? {
-        val parts = listOfNotNull(event.notes?.takeIf { it.isNotBlank() }, event.course?.name)
+        val parts = listOfNotNull(event.notes, event.course?.name).filter { it.isNotBlank() }
         return parts.takeIf { it.isNotEmpty() }?.joinToString("\n\n")
     }
 }

@@ -16,7 +16,16 @@ class CalendarBundleCodecFixtureTest {
 
     private val cases = listOf(
         "v1-backup", "v1-share", "v1-unknown-keys", "v2-future", "invalid-records", "wrong-format", "not-json",
+        "strict-values",
     )
+
+    @Test
+    fun `every case in the fixture folder is checked`() {
+        val folder = javaClass.classLoader!!.getResource("calendar/bundle")!!
+        if (folder.protocol != "file") return
+        val onDisk = java.io.File(folder.toURI()).list()!!.filter { it.endsWith(".mybicocca.json") }.map { it.removeSuffix(".mybicocca.json") }
+        assertThat(onDisk).containsExactlyElementsIn(cases)
+    }
 
     private fun BundleDecodeResult.toJson(): JsonElement = when (this) {
         is BundleDecodeResult.Refused -> JsonObject(
@@ -49,7 +58,7 @@ class CalendarBundleCodecFixtureTest {
 
     @Test
     fun `an encoded bundle decodes to itself`() {
-        for (case in listOf("v1-backup", "v1-share", "v1-unknown-keys", "invalid-records")) {
+        for (case in listOf("v1-backup", "v1-share", "v1-unknown-keys", "invalid-records", "strict-values")) {
             val decoded = CalendarBundleCodec.decode(Fixtures.bytes("calendar/bundle/$case.mybicocca.json")) as BundleDecodeResult.Decoded
             val again = CalendarBundleCodec.decode(CalendarBundleCodec.encode(decoded.bundle))
             assertWithMessage(case).that(again).isEqualTo(BundleDecodeResult.Decoded(decoded.bundle, BundleSkips()))
