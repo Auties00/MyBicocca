@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { fixtureJson } from '#lib/testing/fixtures.ts';
 import type { UserEventSeries } from './model.ts';
 import { occurrenceId, parseOccurrenceId, userOccurrences } from './occurrences.ts';
 
@@ -197,5 +198,40 @@ describe('userOccurrences', () => {
 			'2026-10-31'
 		);
 		expect(found.map(({ seriesId, cancelled }) => [seriesId, cancelled])).toEqual([['b', true]]);
+	});
+});
+
+interface PiecesCase {
+	name: string;
+	rows: Partial<UserEventSeries>[];
+	rangeStart: string;
+	rangeEnd: string;
+	expected: Record<string, unknown>[];
+}
+
+const piecesCases = fixtureJson<{ cases: PiecesCase[] }>(
+	'calendar/recurrence/occurrence-pieces.json'
+).cases;
+
+const clock = (minutes: number) =>
+	`${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+
+describe('userOccurrences on the shared cases', () => {
+	it.each(piecesCases.map((entry) => [entry.name, entry] as const))('%s', (_, entry) => {
+		const rows = entry.rows.map((row) =>
+			series({ startTime: null, endTime: null, deletedAt: null, ...row })
+		);
+		const pieces = userOccurrences(rows, entry.rangeStart, entry.rangeEnd).map((piece) => ({
+			id: piece.id,
+			occurrenceId: piece.occurrenceId,
+			date: piece.date,
+			start: clock(piece.start),
+			end: clock(piece.end),
+			allDay: piece.allDay,
+			recurring: piece.recurring,
+			continuesBefore: piece.continuesBefore,
+			continuesAfter: piece.continuesAfter
+		}));
+		expect(pieces).toEqual(entry.expected);
 	});
 });

@@ -62,7 +62,7 @@ const isObject = (value: unknown): value is Json =>
 
 function required(record: Json, key: string): string {
 	const value = record[key];
-	if (typeof value !== 'string' || !value) throw new InvalidRecord(key);
+	if (typeof value !== 'string' || !value.trim()) throw new InvalidRecord(key);
 	return value;
 }
 
@@ -80,23 +80,34 @@ function flag(record: Json, key: string, fallback: boolean): boolean {
 	return value;
 }
 
+/** The largest whole number Android's Int holds. */
+const MAX_INT = 2_147_483_647;
+
 function whole(record: Json, key: string, fallback: number): number {
 	const value = record[key];
 	if (value === undefined || value === null) return fallback;
-	if (typeof value !== 'number' || !Number.isInteger(value) || value < 0)
+	if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > MAX_INT)
 		throw new InvalidRecord(key);
 	return value;
 }
 
+const INSTANT = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d{1,9})?)?Z$/;
+
+/** A UTC instant as both apps write it; offsets and looser forms are refused. */
+function isInstant(value: string): boolean {
+	const match = INSTANT.exec(value);
+	return match !== null && isIsoDate(match[1]);
+}
+
 function instant(record: Json, key: string): string {
 	const value = required(record, key);
-	if (Number.isNaN(Date.parse(value))) throw new InvalidRecord(key);
+	if (!isInstant(value)) throw new InvalidRecord(key);
 	return value;
 }
 
 function optionalInstant(record: Json, key: string): string | null {
 	const value = optional(record, key);
-	if (value !== null && Number.isNaN(Date.parse(value))) throw new InvalidRecord(key);
+	if (value !== null && !isInstant(value)) throw new InvalidRecord(key);
 	return value;
 }
 
@@ -141,7 +152,8 @@ function decodeOrigin(value: unknown): CalendarOrigin | null {
 function decodeCalendar(record: Json): UserCalendar {
 	return {
 		id: required(record, 'id'),
-		kind: required(record, 'kind'),
+		// Open: an unknown kind is kept, a missing one is a plain local calendar.
+		kind: optional(record, 'kind')?.trim() || 'LOCAL',
 		name: required(record, 'name'),
 		description: optional(record, 'description'),
 		ownerId: optional(record, 'ownerId'),
@@ -170,12 +182,17 @@ function decodeEvent(record: Json): UserEventSeries {
 	const startDate = day(record, 'startDate');
 	const endDate = day(record, 'endDate');
 	if (endDate < startDate) throw new InvalidRecord('endDate');
-	let startTime = time(record, 'startTime');
-	let endTime = time(record, 'endTime');
+	let startTime: string | null;
+	let endTime: string | null;
 	if (allDay) {
+		// Times mean nothing on an all-day event, so only their type is checked.
+		optional(record, 'startTime');
+		optional(record, 'endTime');
 		startTime = null;
 		endTime = null;
 	} else {
+		startTime = time(record, 'startTime');
+		endTime = time(record, 'endTime');
 		if (startTime === null) throw new InvalidRecord('startTime');
 		endTime ??= startTime;
 		if (startDate === endDate && endTime < startTime) throw new InvalidRecord('endTime');
@@ -196,10 +213,11 @@ function decodeEvent(record: Json): UserEventSeries {
 	if (recurrenceDate !== null && !isIsoDate(recurrenceDate))
 		throw new InvalidRecord('recurrenceDate');
 	const id = required(record, 'id');
+	const uid = optional(record, 'uid');
 	return {
 		id,
 		calendarId: required(record, 'calendarId'),
-		uid: optional(record, 'uid') || `${id}@mybicocca`,
+		uid: uid?.trim() ? uid : `${id}@mybicocca`,
 		title: typeof record.title === 'string' ? record.title : required(record, 'title'),
 		notes: optional(record, 'notes'),
 		location: optional(record, 'location'),

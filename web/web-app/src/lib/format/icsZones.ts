@@ -87,11 +87,11 @@ function formatFor(zone: string): Intl.DateTimeFormat | null {
 /**
  * The IANA zone `tzid` names, or null when it names none. Outlook's Windows names are mapped, and
  * the vendor prefixes some apps put before an IANA name (`/mozilla.org/20050126_1/Europe/Rome`)
- * are dropped.
+ * are dropped. Case is ignored. Offsets such as `+01:00` are not zone names.
  */
 export function resolveTimeZone(tzid: string): string | null {
 	const name = tzid.trim();
-	if (!name) return null;
+	if (!name || /^[+-]/.test(name)) return null;
 	if (formatFor(name)) return name;
 	const windows = windowsByLowerName.get(name.toLowerCase());
 	if (windows) return windows;

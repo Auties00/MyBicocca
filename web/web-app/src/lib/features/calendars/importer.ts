@@ -4,9 +4,9 @@ import { nextFreeColorKey, type ColorKey } from './colors.ts';
 import {
 	isNewer,
 	newId as randomId,
+	isSystemCalendarId,
 	nextUpdatedAt,
 	ROME_ZONE,
-	systemSourceOf,
 	type CalendarFolder,
 	type CalendarId,
 	type CalendarSettings,
@@ -50,19 +50,27 @@ export function findContentDuplicates(
 	events: readonly ImportedEvent[],
 	systemEvents: readonly SystemEventKey[]
 ): ContentDuplicate[] {
+	const match = systemEventMatcher(systemEvents);
+	return events.flatMap((event) => {
+		const matches = match(event);
+		return matches ? [{ uid: event.uid, matches }] : [];
+	});
+}
+
+/** The id of the first university event `event` repeats, by {@link findContentDuplicates}. */
+function systemEventMatcher(
+	systemEvents: readonly SystemEventKey[]
+): (event: ImportedEvent) => string | null {
 	const byKey = new Map<string, SystemEventKey>();
 	for (const event of systemEvents) {
 		const key = [event.date, event.startTime, event.endTime, normalizeTitle(event.title)].join('|');
 		if (!byKey.has(key)) byKey.set(key, event);
 	}
-	return events.flatMap((event) => {
-		if (event.allDay || event.rrule !== null || event.startDate !== event.endDate) return [];
-		const key = [event.startDate, event.startTime, event.endTime, normalizeTitle(event.title)].join(
-			'|'
-		);
-		const match = byKey.get(key);
-		return match ? [{ uid: event.uid, matches: match.id }] : [];
-	});
+	return (event) => {
+		if (event.allDay || event.rrule !== null || event.startDate !== event.endDate) return null;
+		const key = [event.startDate, event.startTime, event.endTime, normalizeTitle(event.title)];
+		return byKey.get(key.join('|'))?.id ?? null;
+	};
 }
 
 export interface IcsImportInput {
@@ -89,6 +97,9 @@ export interface IcsImportPlan {
 	unchanged: number;
 	/** Rows changed here since the file's copy, which the import leaves alone. */
 	older: number;
+	/** Cancelled events the calendar doesn't have, which there is no point adding. */
+	cancelled: number;
+	/** New events that repeat a university event, left out unless `keepDuplicates`. */
 	duplicates: ContentDuplicate[];
 	summary: {
 		events: number;
@@ -119,10 +130,17 @@ function sameContent(row: UserEventSeries, event: ImportedEvent): boolean {
 	);
 }
 
-/** Whether the file's copy is newer: a higher SEQUENCE, then a later LAST-MODIFIED. */
-function isNewerCopy(event: ImportedEvent, row: UserEventSeries): boolean {
-	if (event.sequence !== row.sequence) return event.sequence > row.sequence;
-	return event.lastModified !== null && Date.parse(event.lastModified) > Date.parse(row.updatedAt);
+/**
+ * Whether the file's copy is newer than one with `sequence` changed at `changedAt`: a higher
+ * SEQUENCE, then a later LAST-MODIFIED.
+ */
+function isNewerCopy(event: ImportedEvent, sequence: number, changedAt: string | null): boolean {
+	if (event.sequence !== sequence) return event.sequence > sequence;
+	return (
+		event.lastModified !== null &&
+		changedAt !== null &&
+		Date.parse(event.lastModified) > Date.parse(changedAt)
+	);
 }
 
 function content(event: ImportedEvent) {
@@ -146,17 +164,15 @@ function content(event: ImportedEvent) {
 /**
  * Plans importing a parsed .ics into `calendarId`. Events match the calendar's rows by UID and
  * replaced day: a newer copy updates its row, an identical one is skipped, and a deleted row comes
- * back only when the file's copy is newer than the deletion.
+ * back only when the file's copy is newer than the deletion. A cancelled event the calendar
+ * doesn't have is left out, and so is a new one that repeats a university event.
  */
 export function planIcsImport(input: IcsImportInput): IcsImportPlan {
 	const { parsed, calendarId, now } = input;
 	const makeId = input.newId ?? randomId;
 	const stamp = new Date(now).toISOString();
 	const rows = new Map(input.existing.map((row) => [key(row.uid, row.recurrenceDate), row]));
-	const duplicates = input.keepDuplicates
-		? []
-		: findContentDuplicates(parsed.events, input.systemEvents ?? []);
-	const duplicateUids = new Set(duplicates.map(({ uid }) => uid));
+	const duplicateOf = systemEventMatcher(input.keepDuplicates ? [] : (input.systemEvents ?? []));
 
 	const plan: IcsImportPlan = {
 		writes: [],
@@ -165,7 +181,8 @@ export function planIcsImport(input: IcsImportInput): IcsImportPlan {
 		revived: 0,
 		unchanged: 0,
 		older: 0,
-		duplicates,
+		cancelled: 0,
+		duplicates: [],
 		summary: summarize(parsed.events)
 	};
 	const written = new Map<string, UserEventSeries>();
@@ -177,10 +194,28 @@ export function planIcsImport(input: IcsImportInput): IcsImportPlan {
 		rows.set(id, row);
 	};
 
+	// A file may hold an event twice: the newer copy counts.
+	const incoming = new Map<string, ImportedEvent>();
 	for (const event of parsed.events) {
-		if (event.recurrenceDate === null && duplicateUids.has(event.uid)) continue;
+		const id = key(event.uid, event.recurrenceDate);
+		const earlier = incoming.get(id);
+		if (!earlier || isNewerCopy(event, earlier.sequence, earlier.lastModified)) {
+			incoming.set(id, event);
+		}
+	}
+
+	for (const event of incoming.values()) {
 		const row = rows.get(key(event.uid, event.recurrenceDate));
 		if (!row) {
+			if (event.status === 'CANCELLED') {
+				plan.cancelled++;
+				continue;
+			}
+			const matches = duplicateOf(event);
+			if (matches) {
+				plan.duplicates.push({ uid: event.uid, matches });
+				continue;
+			}
 			write({
 				id: makeId(),
 				calendarId,
@@ -195,9 +230,11 @@ export function planIcsImport(input: IcsImportInput): IcsImportPlan {
 				deletedAt: null
 			});
 			plan.inserted++;
-		} else if (sameContent(row, event)) {
+		} else if (row.deletedAt !== null && !isNewerCopy(event, row.sequence, row.updatedAt)) {
+			plan.older++;
+		} else if (row.deletedAt === null && sameContent(row, event)) {
 			plan.unchanged++;
-		} else if (isNewerCopy(event, row)) {
+		} else if (isNewerCopy(event, row.sequence, row.updatedAt)) {
 			write({
 				...row,
 				...content(event),
@@ -211,19 +248,12 @@ export function planIcsImport(input: IcsImportInput): IcsImportPlan {
 		}
 	}
 
-	// Edited occurrences point at their master, which may already be in the calendar.
+	// Edited occurrences point at their master, which may already be in the calendar. The master
+	// needs no exDate for them: occurrences skip the days an edited one replaces.
 	for (const row of [...plan.writes]) {
-		if (row.recurrenceDate === null) continue;
+		if (row.recurrenceDate === null || row.seriesId !== null) continue;
 		const master = rows.get(key(row.uid, null));
-		if (!master) continue;
-		if (row.seriesId !== master.id) write({ ...row, seriesId: master.id });
-		if (!master.exDates.includes(row.recurrenceDate)) {
-			write({
-				...master,
-				exDates: [...master.exDates, row.recurrenceDate].sort(),
-				updatedAt: nextUpdatedAt(master.updatedAt, now)
-			});
-		}
+		if (master) write({ ...row, seriesId: master.id });
 	}
 	return plan;
 }
@@ -332,12 +362,18 @@ export function planBundleRestore(
 		});
 	};
 	const folders = newer(bundle.folders, state.folders, (folder) => folder.id);
-	const calendars = newer(bundle.calendars, state.calendars, (calendar) => calendar.id);
+	const calendars = newer(
+		bundle.calendars.filter((calendar) => !isSystemCalendarId(calendar.id)),
+		state.calendars,
+		(calendar) => calendar.id
+	);
 	const folderIds = new Set([...state.folders, ...folders].map((folder) => folder.id));
 	const calendarIds = new Set([...state.calendars, ...calendars].map((calendar) => calendar.id));
 	const settings = newer(
 		bundle.settings.filter((row) =>
-			systemSourceOf(row.calendarId) ? options.applySystemSettings : calendarIds.has(row.calendarId)
+			isSystemCalendarId(row.calendarId)
+				? options.applySystemSettings
+				: calendarIds.has(row.calendarId)
 		),
 		state.settings,
 		(row) => row.calendarId
@@ -370,7 +406,7 @@ export function planBundleCopy(
 	const existingFolders = new Map(
 		alive(state.folders).map((folder) => [folder.name.trim().toLowerCase(), folder.id])
 	);
-	let folderOrder = Math.max(-1, ...state.folders.map((folder) => folder.sortOrder));
+	let folderOrder = Math.max(-1, ...alive(state.folders).map((folder) => folder.sortOrder));
 	for (const folder of alive(bundle.folders)) {
 		const name = folder.name.trim().toLowerCase();
 		let id = existingFolders.get(name);
@@ -393,17 +429,22 @@ export function planBundleCopy(
 		alive(state.calendars).map((calendar) => calendar.name.trim().toLowerCase())
 	);
 	const uniqueName = (name: string) => {
-		let candidate = name;
+		let candidate = name.trim();
 		for (let copy = 2; names.has(candidate.trim().toLowerCase()); copy++)
 			candidate = `${name} (${copy})`;
 		names.add(candidate.trim().toLowerCase());
 		return candidate;
 	};
 	const used: (ColorKey | null)[] = state.settings.map((row) => row.colorKey);
-	let calendarOrder = Math.max(-1, ...state.settings.map((row) => row.sortOrder));
+	let calendarOrder = Math.max(
+		-1,
+		...state.settings
+			.filter((row) => !isSystemCalendarId(row.calendarId))
+			.map((row) => row.sortOrder)
+	);
 	const calendarIds = new Map<string, string>();
 	for (const calendar of alive(bundle.calendars)) {
-		if (systemSourceOf(calendar.id)) continue;
+		if (isSystemCalendarId(calendar.id)) continue;
 		const id = makeId();
 		calendarIds.set(calendar.id, id);
 		plan.calendars.push({
@@ -414,8 +455,8 @@ export function planBundleCopy(
 			ownerId: null,
 			origin: {
 				fileName: options.fileName,
-				icsName: null,
-				prodId: null,
+				icsName: calendar.name,
+				prodId: calendar.origin?.prodId ?? null,
 				copiedFrom: calendar.id,
 				importedAt: stamp
 			},

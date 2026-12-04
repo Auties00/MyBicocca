@@ -27,11 +27,10 @@ describe('system calendars', () => {
 
 describe('capabilities', () => {
 	it('follow the kind, and an unknown kind is read-only', () => {
-		expect(isEditable({ kind: 'LOCAL', ownerId: null })).toBe(true);
-		expect(canAddEvents({ kind: 'IMPORTED', ownerId: null })).toBe(true);
-		expect(isEditable({ kind: 'STUDY_GROUP', ownerId: null })).toBe(false);
-		expect(isEditable({ kind: 'X-FUTURE', ownerId: null })).toBe(false);
-		expect(isEditable({ kind: 'LOCAL', ownerId: 'srv_user_1' })).toBe(false);
+		expect(isEditable({ kind: 'LOCAL' })).toBe(true);
+		expect(canAddEvents({ kind: 'IMPORTED' })).toBe(true);
+		expect(isEditable({ kind: 'STUDY_GROUP' })).toBe(false);
+		expect(isEditable({ kind: 'X-FUTURE' })).toBe(false);
 	});
 });
 

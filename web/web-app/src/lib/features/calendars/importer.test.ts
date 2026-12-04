@@ -98,7 +98,8 @@ describe('planIcsImport', () => {
 	});
 
 	it('brings a deleted event back only when the file is newer', () => {
-		const parsed = parse('cancelled');
+		const file = parse('cancelled');
+		const parsed = { ...file, events: [file.events[3]] };
 		const [row] = planIcsImport({
 			parsed,
 			calendarId: 'c',
@@ -113,7 +114,7 @@ describe('planIcsImport', () => {
 			updatedAt: '2026-11-06T00:00:00.000Z'
 		};
 		const stale = planIcsImport({
-			parsed: { ...parsed, events: [parsed.events[0]] },
+			parsed,
 			calendarId: 'c',
 			existing: [deleted],
 			now
@@ -135,14 +136,16 @@ describe('planIcsImport', () => {
 		});
 		const master = plan.writes.find((row) => row.rrule !== null)!;
 		const overrides = plan.writes.filter((row) => row.recurrenceDate !== null);
-		expect(overrides).toHaveLength(3);
+		// The cancelled occurrence is new to the calendar, so it is left out.
+		expect(overrides).toHaveLength(2);
+		expect(plan.cancelled).toBe(1);
 		expect(overrides.every((row) => row.seriesId === master.id)).toBe(true);
 		expect(master.exDates).toEqual(
 			expect.arrayContaining(['2026-10-20', '2026-10-27', '2026-11-24'])
 		);
 	});
 
-	it('adds an edited occurrence to a master already in the calendar', () => {
+	it('points an edited occurrence at a master already in the calendar', () => {
 		const parsed = parse('exdate-recurrence-id');
 		const first = planIcsImport({ parsed, calendarId: 'c', existing: [], now, newId: ids() });
 		const master = { ...first.writes.find((row) => row.rrule !== null)!, exDates: [] };
@@ -157,9 +160,49 @@ describe('planIcsImport', () => {
 			newId: ids()
 		});
 		expect(plan.writes.map((row) => [row.recurrenceDate, row.seriesId, row.exDates])).toEqual([
-			['2026-11-24', master.id, []],
-			[null, null, ['2026-11-24']]
+			['2026-11-24', master.id, []]
 		]);
+	});
+
+	it('keeps the newer of two copies of one event in a file', () => {
+		const file = parse('cancelled');
+		const event = file.events[3];
+		const parsed = { ...file, events: [{ ...event, sequence: 2, title: 'Nuovo' }, event] };
+		const plan = planIcsImport({ parsed, calendarId: 'c', existing: [], now, newId: ids() });
+		expect(plan.writes.map(({ title, sequence }) => [title, sequence])).toEqual([['Nuovo', 2]]);
+	});
+
+	it('checks only new events against the university ones', () => {
+		const file = parse('cancelled');
+		const event = file.events[3];
+		const parsed = { ...file, events: [event] };
+		const systemEvents = [
+			{
+				id: 'lesson_1',
+				title: event.title,
+				date: event.startDate,
+				startTime: event.startTime!,
+				endTime: event.endTime!
+			}
+		];
+		const fresh = planIcsImport({ parsed, calendarId: 'c', existing: [], systemEvents, now });
+		expect(fresh.duplicates).toEqual([{ uid: event.uid, matches: 'lesson_1' }]);
+		expect(fresh.writes).toEqual([]);
+		const [row] = planIcsImport({
+			parsed,
+			calendarId: 'c',
+			existing: [],
+			now,
+			newId: ids()
+		}).writes;
+		const again = planIcsImport({
+			parsed: { ...parsed, events: [{ ...event, sequence: 1, location: 'Aula U6-01' }] },
+			calendarId: 'c',
+			existing: [row],
+			systemEvents,
+			now
+		});
+		expect(again).toMatchObject({ duplicates: [], updated: 1 });
 	});
 
 	it('sums up the file for the preview', () => {
@@ -232,6 +275,20 @@ describe('planBundleRestore', () => {
 	});
 });
 
+describe('planBundleRestore with a system id', () => {
+	it('never restores a calendar or its events under a system id', () => {
+		const backup = bundle('v1-backup');
+		const forged = { ...backup.calendars[0], id: 'system:future' };
+		const event = { ...backup.events[0], calendarId: 'system:future' };
+		const plan = planBundleRestore(
+			{ ...backup, calendars: [forged], events: [event], settings: [] },
+			empty,
+			{ applySystemSettings: true }
+		);
+		expect(plan).toMatchObject({ calendars: [], events: [] });
+	});
+});
+
 describe('planBundleCopy', () => {
 	it('gives everything new ids and keeps names apart', () => {
 		const share = bundle('v1-share');
@@ -277,5 +334,51 @@ describe('planBundleCopy', () => {
 		const override = plan.events.find((event) => event.recurrenceDate !== null)!;
 		expect(override.seriesId).toBe(master.id);
 		expect(plan.events.some((event) => event.title === 'Colloquio tirocinio')).toBe(false);
+	});
+
+	it('shows every copied calendar in a colour of its own, after the student calendars', () => {
+		const share = bundle('v1-share');
+		const state: CalendarsState = {
+			...empty,
+			settings: [
+				{
+					calendarId: 'system:lesson',
+					colorKey: 'orange',
+					visible: false,
+					folderId: null,
+					sortOrder: 9,
+					updatedAt: share.exportedAt
+				},
+				{
+					calendarId: 'mine',
+					colorKey: null,
+					visible: true,
+					folderId: null,
+					sortOrder: 2,
+					updatedAt: share.exportedAt
+				}
+			]
+		};
+		const plan = planBundleCopy({ ...share, settings: [] }, state, {
+			now,
+			fileName: null,
+			newId: ids()
+		});
+		expect(
+			plan.settings.map(({ colorKey, visible, sortOrder }) => [colorKey, visible, sortOrder])
+		).toEqual(
+			plan.calendars.map((_, index) => [['amber', 'yellow', 'lime'][index], true, 3 + index])
+		);
+	});
+
+	it('leaves out an edited occurrence whose series stayed behind', () => {
+		const backup = bundle('v1-backup');
+		const override = backup.events.find((event) => event.recurrenceDate !== null)!;
+		const plan = planBundleCopy({ ...backup, events: [override] }, empty, {
+			now,
+			fileName: null,
+			newId: ids()
+		});
+		expect(plan.events).toEqual([]);
 	});
 });

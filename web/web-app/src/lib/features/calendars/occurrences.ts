@@ -1,6 +1,6 @@
 import { addDays, daysBetween, type IsoDate } from '#lib/format/days.ts';
 import type { CalendarId, CourseLink, EventStatus, UserEventSeries } from './model.ts';
-import { occurrenceDates } from './recurrence.ts';
+import { occurrenceDates, parseRule } from './recurrence.ts';
 
 /*
  * The user's series as the calendar draws them: one entry per occurrence per day, like the
@@ -101,7 +101,7 @@ function pieces(row: UserEventSeries, date: IsoDate): Piece[] {
 }
 
 /**
- * The occurrences of `rows` on the days `rangeStart`..`rangeEnd`, sorted by day and start. Deleted
+ * The occurrences of `rows` on the days `rangeStart`..`rangeEnd`, sorted by day, start, end and id. Deleted
  * rows are left out; a master skips its excluded days and the days its overrides among `rows`
  * replace, even ones its exDates miss.
  */
@@ -140,7 +140,7 @@ export function userOccurrences(
 					rowId: row.id,
 					calendarId: row.calendarId,
 					slotDate,
-					recurring: override || row.rrule !== null,
+					recurring: override || (row.rrule !== null && parseRule(row.rrule) !== null),
 					title: row.title,
 					notes: row.notes,
 					location: row.location,
@@ -153,6 +153,10 @@ export function userOccurrences(
 		}
 	}
 	return found.sort((a, b) =>
-		a.date !== b.date ? (a.date < b.date ? -1 : 1) : a.start - b.start || a.end - b.end
+		a.date !== b.date
+			? a.date < b.date
+				? -1
+				: 1
+			: a.start - b.start || a.end - b.end || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 	);
 }

@@ -1,4 +1,4 @@
-import { addDays, daysBetween, weekdayIndex, type IsoDate } from '#lib/format/days.ts';
+import { addDays, daysBetween, isIsoDate, weekdayIndex, type IsoDate } from '#lib/format/days.ts';
 
 /*
  * Recurrence rules. Events keep a live rule only within a subset that Android, the web and every
@@ -80,6 +80,8 @@ export interface IcsRule {
 	byMonthDay: number[];
 	byMonth: number[];
 	byYearDay: number[];
+	/** YEARLY only. */
+	byWeekNo: number[];
 	bySetPos: number[];
 	wkst: Weekday;
 }
@@ -112,6 +114,7 @@ export function readIcsRule(text: string): IcsRule | null {
 		byMonthDay: [],
 		byMonth: [],
 		byYearDay: [],
+		byWeekNo: [],
 		bySetPos: [],
 		wkst: 'MO'
 	};
@@ -141,10 +144,13 @@ export function readIcsRule(text: string): IcsRule | null {
 				rule.count = count;
 				break;
 			}
-			case 'UNTIL':
-				if (!/^\d{8}(T\d{6}Z?)?$/.test(value)) return null;
+			case 'UNTIL': {
+				const until = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})Z?)?$/.exec(value);
+				if (!until || !isIsoDate(`${until[1]}-${until[2]}-${until[3]}`)) return null;
+				if (until[4] && (+until[4] > 23 || +until[5] > 59 || +until[6] > 60)) return null;
 				rule.until = value;
 				break;
+			}
 			case 'BYDAY': {
 				const days: IcsWeekday[] = [];
 				for (const entry of value.split(',')) {
@@ -175,6 +181,12 @@ export function readIcsRule(text: string): IcsRule | null {
 				rule.byYearDay = days;
 				break;
 			}
+			case 'BYWEEKNO': {
+				const weeks = integers(value, 1, 53, true);
+				if (!weeks) return null;
+				rule.byWeekNo = weeks;
+				break;
+			}
 			case 'BYSETPOS': {
 				const positions = integers(value, 1, 366, true);
 				if (!positions) return null;
@@ -185,7 +197,6 @@ export function readIcsRule(text: string): IcsRule | null {
 				if (!(weekdays as readonly string[]).includes(value)) return null;
 				rule.wkst = value as Weekday;
 				break;
-			case 'BYWEEKNO':
 			case 'BYHOUR':
 			case 'BYMINUTE':
 			case 'BYSECOND':
@@ -197,6 +208,8 @@ export function readIcsRule(text: string): IcsRule | null {
 	}
 	if (freq === null || !frequencies.includes(freq)) return null;
 	rule.freq = freq as Frequency;
+	// RFC 5545 allows week numbers in yearly rules only.
+	if (rule.byWeekNo.length && rule.freq !== 'YEARLY') return null;
 	return rule;
 }
 
@@ -205,7 +218,14 @@ export function readIcsRule(text: string): IcsRule | null {
  * on; null when it is outside the supported subset.
  */
 export function supportedRule(rule: IcsRule, until: IsoDate | null): RecurrenceRule | null {
-	if (rule.byMonth.length || rule.byYearDay.length || rule.bySetPos.length) return null;
+	if (
+		rule.byMonth.length ||
+		rule.byYearDay.length ||
+		rule.byWeekNo.length ||
+		rule.bySetPos.length
+	) {
+		return null;
+	}
 	if (
 		rule.byDay.length &&
 		(rule.freq !== 'WEEKLY' || rule.byDay.some((day) => day.ordinal !== 0))
@@ -432,7 +452,7 @@ export function expandIcsRule(
 			}
 			case 'YEARLY':
 				periodStart = `${year + step}-01-01`;
-				candidates = yearDays(rule, year + step, month, day);
+				candidates = yearDays(rule, year + step, start);
 				break;
 		}
 		if (periodStart > last) break;
@@ -499,7 +519,34 @@ function monthDays(rule: IcsRule, year: number, month: number, startDay: number)
 	return date ? [date] : [];
 }
 
-function yearDays(rule: IcsRule, year: number, startMonth: number, startDay: number): IsoDate[] {
+/**
+ * The days of week `number` of `year`, counting back from the last week when negative. Week 1 is
+ * the first that has at least four days in the year, weeks starting on `wkst`.
+ */
+function weekOfYear(year: number, number: number, wkst: number): IsoDate[] {
+	const firstWeek = (of: number) => {
+		const janFirst = `${of}-01-01`;
+		const weekStart = addDays(janFirst, -((weekdayIndex(janFirst) - wkst + 7) % 7));
+		return daysBetween(weekStart, janFirst) <= 3 ? weekStart : addDays(weekStart, 7);
+	};
+	const first = firstWeek(year);
+	const weeks = daysBetween(first, firstWeek(year + 1)) / 7;
+	const index = number > 0 ? number - 1 : weeks + number;
+	if (index < 0 || index >= weeks) return [];
+	return Array.from({ length: 7 }, (_, offset) => addDays(first, index * 7 + offset));
+}
+
+function yearDays(rule: IcsRule, year: number, start: IsoDate): IsoDate[] {
+	const [, startMonth, startDay] = parts(start);
+	if (rule.byWeekNo.length) {
+		const days = rule.byDay.length
+			? rule.byDay.map(({ day }) => weekdays.indexOf(day))
+			: [weekdayIndex(start)];
+		const wkst = weekdays.indexOf(rule.wkst);
+		return rule.byWeekNo
+			.flatMap((number) => weekOfYear(year, number, wkst))
+			.filter((date) => days.includes(weekdayIndex(date)) && matchesLimits(rule, date, false));
+	}
 	if (rule.byYearDay.length) {
 		const first = `${year}-01-01`;
 		const length = daysBetween(first, `${year + 1}-01-01`);

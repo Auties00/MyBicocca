@@ -169,14 +169,14 @@ export function parseIcs(input: Uint8Array | string, today: IsoDate): ParsedCale
 			break;
 		}
 		result.skipped.alarms += component.components.filter((child) => child.name === 'VALARM').length;
-		const draft = readEvent(component);
-		if (!draft) {
-			result.skipped.malformed++;
-		} else if (isSystemEventUid(draft.uid)) {
+		const uid = property(component, 'UID')?.value.trim();
+		if (component.closed && uid && isSystemEventUid(uid)) {
 			result.skipped.systemEvents++;
-		} else {
-			drafts.push(draft);
+			continue;
 		}
+		const draft = readEvent(component);
+		if (draft) drafts.push(draft);
+		else result.skipped.malformed++;
 	}
 
 	resolve(drafts, today, result);
@@ -205,8 +205,9 @@ function readEvent(component: IcsComponent): Draft | null {
 	const endProperty = property(component, 'DTEND');
 	const end = endProperty ? parseDateTime(endProperty.value, endProperty.params) : null;
 	if (endProperty && !end) return null;
-	const durationProperty = property(component, 'DURATION');
-	const duration = !end && durationProperty ? parseDuration(durationProperty.value) : null;
+	const durationProperty = endProperty ? undefined : property(component, 'DURATION');
+	const duration = durationProperty ? parseDuration(durationProperty.value) : null;
+	if (durationProperty && !duration) return null;
 
 	let startDate: IsoDate;
 	let endDate: IsoDate;
@@ -250,7 +251,8 @@ function readEvent(component: IcsComponent): Draft | null {
 	const ruleProperty = property(component, 'RRULE');
 	const rule = ruleProperty ? readIcsRule(ruleProperty.value) : null;
 	const status = property(component, 'STATUS')?.value.trim().toUpperCase() ?? '';
-	const sequence = Number(property(component, 'SEQUENCE')?.value.trim());
+	const sequence = property(component, 'SEQUENCE')?.value.trim() ?? '';
+	const exDates = dateList(properties(component, 'EXDATE'), toRome);
 
 	return {
 		uid,
@@ -266,10 +268,10 @@ function readEvent(component: IcsComponent): Draft | null {
 		endMinutes,
 		rule,
 		invalidRule: ruleProperty !== undefined && rule === null,
-		rDates: dateList(properties(component, 'RDATE'), toRome),
-		exDates: dateList(properties(component, 'EXDATE'), toRome),
+		rDates: recurrenceDate === null ? dateList(properties(component, 'RDATE'), toRome) : [],
+		exDates,
 		status: STATUSES.has(status) ? status : 'CONFIRMED',
-		sequence: Number.isInteger(sequence) && sequence >= 0 ? sequence : 0,
+		sequence: /^\d{1,9}$/.test(sequence) ? Number(sequence) : 0,
 		lastModified: instant(property(component, 'LAST-MODIFIED')),
 		warnings
 	};
@@ -331,7 +333,7 @@ function untilDate(until: string | null, startMinutes: number | null): IsoDate |
 	const seconds =
 		Number(until.slice(9, 11)) * 3600 +
 		Number(until.slice(11, 13)) * 60 +
-		Number(until.slice(13, 15));
+		Math.min(Number(until.slice(13, 15)), 59);
 	const limit = until.endsWith('Z')
 		? Date.parse(`${date}T00:00:00Z`) + seconds * 1000
 		: romeInstant({ date, minutes: Math.floor(seconds / 60) }) + (seconds % 60) * 1000;
@@ -358,14 +360,10 @@ function resolve(drafts: Draft[], today: IsoDate, result: ParsedCalendar): void 
 		result.warnings.push({ code, uid });
 	};
 
-	const masters = new Map<string, Draft>();
 	const overridden = new Map<string, IsoDate[]>();
 	for (const draft of drafts) {
-		if (draft.recurrenceDate === null) {
-			if (!masters.has(draft.uid)) masters.set(draft.uid, draft);
-		} else {
-			overridden.set(draft.uid, [...(overridden.get(draft.uid) ?? []), draft.recurrenceDate]);
-		}
+		if (draft.recurrenceDate === null) continue;
+		overridden.set(draft.uid, [...(overridden.get(draft.uid) ?? []), draft.recurrenceDate]);
 	}
 	// Expanded masters, with the last day their rule may start an occurrence on.
 	const expanded = new Map<Draft, IsoDate | null>();
@@ -379,6 +377,7 @@ function resolve(drafts: Draft[], today: IsoDate, result: ParsedCalendar): void 
 		if (supported && !draft.rDates.length) live.set(draft, formatRule(supported));
 		else expanded.set(draft, until);
 	}
+	const expandedUids = new Set([...expanded.keys()].map((draft) => draft.uid));
 
 	const event = (draft: Draft, overrides: Partial<ImportedEvent>): ImportedEvent => ({
 		uid: draft.uid,
@@ -405,9 +404,8 @@ function resolve(drafts: Draft[], today: IsoDate, result: ParsedCalendar): void 
 		if (draft.invalidRule && draft.recurrenceDate === null) warn('invalid-rule', draft.uid);
 
 		if (draft.recurrenceDate !== null) {
-			const master = masters.get(draft.uid);
 			result.events.push(
-				master && expanded.has(master)
+				expandedUids.has(draft.uid)
 					? event(draft, {
 							uid: `${draft.uid}#${compact(draft.recurrenceDate)}`,
 							recurrenceDate: null
@@ -416,23 +414,28 @@ function resolve(drafts: Draft[], today: IsoDate, result: ParsedCalendar): void 
 			);
 			continue;
 		}
-		const excluded = [
-			...draft.exDates,
-			...(masters.get(draft.uid) === draft ? (overridden.get(draft.uid) ?? []) : [])
-		];
+		const excluded = [...draft.exDates, ...(overridden.get(draft.uid) ?? [])];
 		const rule = live.get(draft);
 		if (rule) {
 			result.events.push(event(draft, { rrule: rule, exDates: [...new Set(excluded)].sort() }));
 		} else if (expanded.has(draft)) {
 			warn('expanded-rule', draft.uid);
 			const until = expanded.get(draft) ?? null;
+			const skip = new Set(excluded);
+			// Excluded days must not use up the cap, so the rule gives that many more.
 			const ruled = draft.rule
-				? expandIcsRule(draft.rule, draft.startDate, until, windowStart, windowEnd)
+				? expandIcsRule(
+						draft.rule,
+						draft.startDate,
+						until,
+						windowStart,
+						windowEnd,
+						EXPANSION_CAP + skip.size
+					)
 				: draft.startDate >= windowStart && draft.startDate <= windowEnd
 					? [draft.startDate]
 					: [];
 			const extra = draft.rDates.filter((date) => date >= windowStart && date <= windowEnd);
-			const skip = new Set(excluded);
 			const span = daysBetween(draft.startDate, draft.endDate);
 			const dates = [...new Set([...ruled, ...extra])]
 				.filter((date) => !skip.has(date))

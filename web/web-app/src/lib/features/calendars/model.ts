@@ -59,6 +59,14 @@ export function systemCalendarId(source: SystemSource): CalendarId {
 	return `system:${source}`;
 }
 
+/**
+ * Whether `id` is a system calendar's, one this app knows or one a newer app may add. Such ids
+ * never belong to the user's calendars.
+ */
+export function isSystemCalendarId(id: CalendarId): boolean {
+	return id.startsWith('system:');
+}
+
 /** The feed a system calendar shows; null for the user's calendars. */
 export function systemSourceOf(id: CalendarId): SystemSource | null {
 	return systemCalendars.find((calendar) => calendar.id === id)?.source ?? null;
@@ -96,13 +104,16 @@ export interface UserCalendar {
 	deletedAt: string | null;
 }
 
-/** Whether the user can rename, recolour the content of, or delete `calendar`. */
-export function isEditable(calendar: Pick<UserCalendar, 'kind' | 'ownerId'>): boolean {
-	return (calendar.kind === 'LOCAL' || calendar.kind === 'IMPORTED') && calendar.ownerId === null;
+/**
+ * Whether the user can rename, recolour the content of, or delete `calendar`. Derived from the
+ * kind alone for now; a server role joins it once calendars are shared.
+ */
+export function isEditable(calendar: Pick<UserCalendar, 'kind'>): boolean {
+	return calendar.kind === 'LOCAL' || calendar.kind === 'IMPORTED';
 }
 
 /** Whether the user can add events to `calendar` and import into it. */
-export function canAddEvents(calendar: Pick<UserCalendar, 'kind' | 'ownerId'>): boolean {
+export function canAddEvents(calendar: Pick<UserCalendar, 'kind'>): boolean {
 	return isEditable(calendar);
 }
 

@@ -77,7 +77,7 @@ function eventLines(event: UserEventSeries, all: readonly UserEventSeries[], dts
 		const replaced = new Set(
 			all.filter((other) => other.seriesId === event.id).map((other) => other.recurrenceDate)
 		);
-		const excluded = event.exDates.filter((date) => !replaced.has(date));
+		const excluded = [...new Set(event.exDates)].filter((date) => !replaced.has(date)).sort();
 		if (event.rrule && excluded.length) {
 			lines.push(
 				event.allDay
@@ -87,10 +87,10 @@ function eventLines(event: UserEventSeries, all: readonly UserEventSeries[], dts
 		}
 	}
 	lines.push(`SUMMARY:${escapeText(event.title)}`);
-	if (event.location) lines.push(`LOCATION:${escapeText(event.location)}`);
-	const description = [event.notes, event.course?.name].filter(Boolean).join('\n\n');
+	if (event.location?.trim()) lines.push(`LOCATION:${escapeText(event.location)}`);
+	const description = [event.notes, event.course?.name].filter((part) => part?.trim()).join('\n\n');
 	if (description) lines.push(`DESCRIPTION:${escapeText(description)}`);
-	if (event.url) lines.push(`URL:${event.url}`);
+	if (event.url?.trim()) lines.push(`URL:${event.url}`);
 	lines.push(
 		`STATUS:${event.status}`,
 		`SEQUENCE:${event.sequence}`,

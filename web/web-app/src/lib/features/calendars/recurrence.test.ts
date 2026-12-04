@@ -7,6 +7,7 @@ import {
 	occurrenceDates,
 	parseRule,
 	readIcsRule,
+	supportedRule,
 	type SeriesTiming
 } from './recurrence.ts';
 
@@ -35,6 +36,45 @@ describe('occurrenceDates on the shared cases', () => {
 			expect(dates.at(-1)).toBe(entry.expectedLast);
 		}
 		expect(lastDateOf(entry.series)).toBe(entry.lastDate);
+	});
+});
+
+interface ExpandCase {
+	name: string;
+	start: string;
+	rrule: string;
+	windowStart: string;
+	windowEnd: string;
+	kept?: boolean;
+	expected?: string[];
+	invalid?: boolean;
+}
+
+const expandCases = fixtureJson<{ cases: ExpandCase[] }>(
+	'calendar/recurrence/expand-cases.json'
+).cases;
+
+describe('imported rules on the shared cases', () => {
+	it.each(expandCases.map((entry) => [entry.name, entry] as const))('%s', (_, entry) => {
+		const rule = readIcsRule(entry.rrule);
+		if (entry.invalid) {
+			expect(rule).toBeNull();
+			return;
+		}
+		expect(rule).not.toBeNull();
+		const until = rule!.until
+			? `${rule!.until.slice(0, 4)}-${rule!.until.slice(4, 6)}-${rule!.until.slice(6, 8)}`
+			: null;
+		expect(supportedRule(rule!, until) !== null).toBe(entry.kept);
+		const dates = expandIcsRule(
+			rule!,
+			entry.start,
+			until,
+			entry.windowStart,
+			entry.windowEnd,
+			Number.POSITIVE_INFINITY
+		);
+		expect(dates).toEqual(entry.expected);
 	});
 });
 

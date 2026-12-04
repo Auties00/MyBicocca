@@ -20,7 +20,7 @@ interface Colors {
 		android: { light: { accent: string } };
 		web: Swatch;
 	}[];
-	snap: { hex: string; key: string }[];
+	snap: { hex: string; key: string | null }[];
 	colorNames: { value: string; key: string | null }[];
 }
 

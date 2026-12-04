@@ -5,9 +5,9 @@ import type { IsoDate } from './days.ts';
  * icsParse.ts.
  */
 
-/** TEXT values: backslash, semicolon, comma and newlines escaped. */
+/** TEXT values: backslash, semicolon, comma and line breaks (CRLF, CR or LF) escaped. */
 export function escapeText(value: string): string {
-	return value.replace(/[\\;,]/g, (char) => `\\${char}`).replace(/\r?\n/g, '\\n');
+	return value.replace(/[\\;,]/g, (char) => `\\${char}`).replace(/\r\n?|\n/g, '\\n');
 }
 
 /** The inverse of {@link escapeText}; an unknown escape keeps the escaped character. */

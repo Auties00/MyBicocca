@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fixtureBytes, fixtureFiles, fixtureJson, fixtureText } from '#lib/testing/fixtures.ts';
-import { parseIcs, type ParsedCalendar } from './parse.ts';
+import { EXPANSION_CAP } from './recurrence.ts';
+import { MAX_ICS_EVENTS, parseIcs, type ParsedCalendar } from './parse.ts';
 
 type Expected = ParsedCalendar & { today: string };
 
@@ -76,5 +77,34 @@ describe('parseIcs', () => {
 		const parsed = parseIcs(file, '2026-10-01');
 		expect(parsed.events.map(({ uid }) => uid)).toEqual(['r#20261101', 'r#20261103', 'r#20261105']);
 		expect(parsed.warnings).toEqual([{ code: 'expanded-rule', uid: 'r' }]);
+	});
+
+	it('keeps excluded days from using up the expansion cap', () => {
+		const file = [
+			'BEGIN:VCALENDAR',
+			'BEGIN:VEVENT',
+			'UID:daily@example.com',
+			'DTSTART;VALUE=DATE:20261001',
+			'RRULE:FREQ=DAILY;BYMONTH=1,2,3,4,5,6,7,8,9,10,11,12',
+			'EXDATE;VALUE=DATE:20261001,20261002',
+			'SUMMARY:Ogni giorno',
+			'END:VEVENT',
+			'END:VCALENDAR'
+		].join('\r\n');
+		const { events } = parseIcs(file, '2026-10-01');
+		expect(events).toHaveLength(EXPANSION_CAP);
+		expect(events[0].startDate).toBe('2026-10-03');
+		expect(events.at(-1)!.startDate).toBe('2028-02-14');
+	});
+
+	it('stops at too many events, with a warning first', () => {
+		const events = Array.from(
+			{ length: MAX_ICS_EVENTS + 1 },
+			(_, index) =>
+				`BEGIN:VEVENT\r\nUID:e${index}@example.com\r\nDTSTART;VALUE=DATE:20261101\r\nEND:VEVENT\r\n`
+		).join('');
+		const parsed = parseIcs(`BEGIN:VCALENDAR\r\n${events}END:VCALENDAR\r\n`, '2026-10-01');
+		expect(parsed.events).toHaveLength(MAX_ICS_EVENTS);
+		expect(parsed.warnings[0]).toEqual({ code: 'too-many-events', uid: '' });
 	});
 });
