@@ -278,6 +278,28 @@ class CalendarsViewModelTest {
     }
 
     @Test
+    fun `a new folder whose calendars failed to move is not created again on retry`() = runTest {
+        coEvery { repository.createFolder(account.id, "Sport") } returns folder.copy(id = "folder-2", name = "Sport")
+        coEvery { repository.setFolder(account.id, gym.id, "folder-2") } throws IOException("disk") andThen Unit
+        val vm = viewModel()
+        vm.openFolderEditor("page-1", folderId = null)
+        vm.setFolderName("Sport")
+        vm.toggleMember(gym.id)
+
+        vm.saveFolder(onSaved = {})
+        val failed = vm.folderEditor.value!!
+        assertThat(failed.saveError).isInstanceOf(IOException::class.java)
+        assertThat(failed.folderId).isEqualTo("folder-2")
+        assertThat(failed.canSave).isTrue()
+        var saved = false
+        vm.saveFolder(onSaved = { saved = true })
+
+        assertThat(saved).isTrue()
+        coVerify(exactly = 1) { repository.createFolder(any(), any()) }
+        coVerify(exactly = 2) { repository.setFolder(account.id, gym.id, "folder-2") }
+    }
+
+    @Test
     fun `editing a folder renames it and takes out the calendars unchecked`() = runTest {
         val vm = viewModel()
         vm.openFolderEditor("page-1", folder.id)

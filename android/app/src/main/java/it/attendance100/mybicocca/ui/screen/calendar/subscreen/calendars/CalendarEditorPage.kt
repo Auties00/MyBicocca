@@ -93,15 +93,16 @@ fun CalendarEditorPage(
                 .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState()),
         ) {
-            if (state.nameEditable) {
+            if (system != null) {
+                Note(stringResource(R.string.calendars_editor_system))
+            } else {
+                // A read-only calendar of the student's, of a kind a newer app wrote, shows its name as it is.
                 NameField(
                     value = state.draft.name,
                     problem = state.nameProblem.takeIf { state.draft.name != state.initial.name },
-                    enabled = !state.saving,
+                    enabled = !state.saving && state.nameEditable,
                     onValueChange = onNameChange,
                 )
-            } else {
-                Note(stringResource(R.string.calendars_editor_system))
             }
 
             EditorSectionLabel(stringResource(R.string.calendars_editor_color))

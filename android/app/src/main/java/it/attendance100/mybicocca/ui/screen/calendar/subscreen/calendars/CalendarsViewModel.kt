@@ -226,10 +226,12 @@ class CalendarsViewModel @Inject constructor(
         val state = _folderEditor.value?.takeIf { it.canSave } ?: return
         _folderEditor.value = state.copy(saving = true, saveError = null)
         viewModelScope.launch {
+            var created: String? = null
             try {
                 val account = accountId.filterNotNull().first()
                 val draft = state.draft
                 val id = state.folderId ?: saveCalendarFolder(account, draft.name.trim()).id
+                if (state.folderId == null) created = id
                 if (state.folderId != null && draft.name.trim() != state.initial.name.trim()) {
                     saveCalendarFolder.rename(account, id, draft.name.trim())
                 }
@@ -242,9 +244,22 @@ class CalendarsViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                Log.w(TAG, "Saving folder ${state.folderId} failed", e)
+                val createdId = created
+                Log.w(TAG, "Saving folder ${state.folderId ?: createdId} failed", e)
                 _folderEditor.update { current ->
-                    if (current?.session == state.session) current.copy(saving = false, saveError = e) else current
+                    if (current == null || current.session != state.session) {
+                        current
+                    } else if (createdId != null) {
+                        // The folder exists now: a retry files the calendars into it instead of creating another.
+                        current.copy(
+                            folderId = createdId,
+                            initial = FolderDraft(state.draft.name, emptyList()),
+                            saving = false,
+                            saveError = e,
+                        )
+                    } else {
+                        current.copy(saving = false, saveError = e)
+                    }
                 }
             }
         }

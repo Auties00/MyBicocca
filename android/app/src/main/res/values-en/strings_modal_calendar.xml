@@ -83,7 +83,7 @@
     <string name="calendars_folder_members">Calendars in this folder</string>
     <string name="calendars_folder_members_hint">Each calendar sits in one folder at most.</string>
     <string name="calendars_folder_now_in">Now in %1$s</string>
-    <string name="calendars_manage_courses_subtitle">Choose whose lessons you see</string>
+    <string name="calendars_manage_courses_subtitle">Choose which lessons you see</string>
     <string name="calendars_new_folder_subtitle">Group the calendars you use together</string>
 
     <!-- Calendari confirmations -->

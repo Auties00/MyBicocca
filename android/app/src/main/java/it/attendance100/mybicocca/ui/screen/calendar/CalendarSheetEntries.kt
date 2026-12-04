@@ -287,7 +287,7 @@ private fun EntryProviderScope<NavKey>.calendarsSheetEntries(viewModel: Calendar
                 catalog = catalog,
                 onNameChange = viewModel::setFolderName,
                 onToggleMember = viewModel::toggleMember,
-                onDelete = { route.folderId?.let { navigator.navigate(SheetRoute.FolderDelete(it)) } },
+                onDelete = { (state?.folderId ?: route.folderId)?.let { navigator.navigate(SheetRoute.FolderDelete(it)) } },
                 onSave = { viewModel.saveFolder(onSaved = close) },
             )
         }
