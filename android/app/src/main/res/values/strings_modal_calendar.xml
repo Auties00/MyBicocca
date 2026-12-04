@@ -17,6 +17,7 @@
     <string name="event_detail_show_calendar">Mostra</string>
     <!-- Calendari sheet -->
     <string name="calendars_title">Calendari</string>
+    <string name="calendars_some_hidden">Alcuni calendari sono nascosti</string>
     <string name="calendars_subtitle_loading">Scegli cosa vedere nel calendario</string>
     <plurals name="calendars_count">
         <item quantity="one">%1$d calendario</item>

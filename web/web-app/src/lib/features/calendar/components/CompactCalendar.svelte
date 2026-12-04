@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import IconCalendarDots from '~icons/ph/calendar-dots';
 	import IconPlus from '~icons/ph/plus';
 	import IconStack from '~icons/ph/stack';
 	import { monthOf } from '#lib/format/days.ts';
@@ -173,23 +172,12 @@
 		{/key}
 	</PullToRefresh>
 {/if}
-<!-- Floating over the timeline's foot, above the tab bar: back to today, and a new event. -->
+<!-- Floating over the timeline's foot, above the tab bar. -->
 <div class="dock">
-	{#if !ctl.todayOnScreen && !data.failed}
-		<div class="fab" style:opacity={1 - fabFade} style:--fab-scale={1 - fabFade * 0.2}>
-			<Button variant="tonal" size="lg" icon={IconCalendarDots} onclick={() => ctl.goTo(ctl.today)}>
-				{m.calendar_go_to_today()}
-			</Button>
-		</div>
-	{/if}
-	<div class="fab add" style:opacity={1 - fabFade} style:--fab-scale={1 - fabFade * 0.2}>
-		<IconButton
-			icon={IconPlus}
-			label={m.calendars_event_new()}
-			variant="solid"
-			size="lg"
-			onclick={ctl.newEvent}
-		/>
+	<div class="fab" style:opacity={1 - fabFade} style:--fab-scale={1 - fabFade * 0.2}>
+		<Button variant="solid" size="lg" icon={IconPlus} onclick={ctl.newEvent}>
+			{m.calendars_event_new()}
+		</Button>
 	</div>
 </div>
 
@@ -294,12 +282,9 @@
 		transform-origin: bottom right;
 	}
 
+	/* Squarer than other buttons, as Android's floating buttons are. */
 	.fab :global(.btn) {
-		box-shadow: var(--elev-3);
-	}
-
-	/* Square like the Today button beside it, as Android's floating buttons are. */
-	.add :global(.btn) {
 		border-radius: var(--r-sm);
+		box-shadow: var(--elev-3);
 	}
 </style>

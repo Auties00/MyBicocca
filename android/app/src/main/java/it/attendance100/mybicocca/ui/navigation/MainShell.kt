@@ -504,8 +504,6 @@ fun MainShell(
     val searchDictating by searchViewModel.dictating.collectAsStateWithLifecycle()
     var topBarAction by remember { mutableStateOf<TopBarAction?>(null) }
     var filterActive by remember { mutableStateOf(false) }
-    // The calendar's action lights up while a calendar is hidden, so missing events are explained.
-    val calendarFiltered by calendarViewModel.anyHidden.collectAsStateWithLifecycle()
 
     /** Null = use the route's static title; non-null = the sub-page is driving it at runtime. */
     var subPageTitleOverride by remember { mutableStateOf<String?>(null) }
@@ -758,8 +756,7 @@ fun MainShell(
                         photo = photo,
                         globalAlpha = if (immersive) 0f else 1f,
                         action = topBarAction,
-                        filterActive = filterActive ||
-                                (calendarFiltered && ShellTab.entries[pagerState.settledPage] == ShellTab.Calendar),
+                        filterActive = filterActive,
                         trailingActions = subPageActions,
                         transparentBackground = currentRoute.extendsBehindTopBar == true &&
                                 subPageTitleOverride == null,
