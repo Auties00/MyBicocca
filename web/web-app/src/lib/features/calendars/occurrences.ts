@@ -102,21 +102,31 @@ function pieces(row: UserEventSeries, date: IsoDate): Piece[] {
 
 /**
  * The occurrences of `rows` on the days `rangeStart`..`rangeEnd`, sorted by day and start. Deleted
- * rows are left out; a master skips its excluded days, which the overrides among `rows` fill.
+ * rows are left out; a master skips its excluded days and the days its overrides among `rows`
+ * replace, even ones its exDates miss.
  */
 export function userOccurrences(
 	rows: readonly UserEventSeries[],
 	rangeStart: IsoDate,
 	rangeEnd: IsoDate
 ): UserOccurrence[] {
+	const live = rows.filter((row) => row.deletedAt === null);
+	const replaced = new Map<string, IsoDate[]>();
+	for (const row of live) {
+		if (row.seriesId === null || row.recurrenceDate === null) continue;
+		replaced.set(row.seriesId, [...(replaced.get(row.seriesId) ?? []), row.recurrenceDate]);
+	}
 	const found: UserOccurrence[] = [];
-	for (const row of rows) {
-		if (row.deletedAt !== null) continue;
+	for (const row of live) {
 		const override = row.seriesId !== null && row.recurrenceDate !== null;
 		const seriesId = override ? row.seriesId! : row.id;
 		const starts = override
 			? occurrenceDates({ ...row, rrule: null, exDates: [] }, rangeStart, rangeEnd)
-			: occurrenceDates(row, rangeStart, rangeEnd);
+			: occurrenceDates(
+					{ ...row, exDates: [...row.exDates, ...(replaced.get(row.id) ?? [])] },
+					rangeStart,
+					rangeEnd
+				);
 		for (const date of starts) {
 			const slotDate = override ? row.recurrenceDate! : date;
 			const id = occurrenceId(seriesId, slotDate);

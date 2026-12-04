@@ -195,10 +195,11 @@ function decodeEvent(record: Json): UserEventSeries {
 	const recurrenceDate = optional(record, 'recurrenceDate') || null;
 	if (recurrenceDate !== null && !isIsoDate(recurrenceDate))
 		throw new InvalidRecord('recurrenceDate');
+	const id = required(record, 'id');
 	return {
-		id: required(record, 'id'),
+		id,
 		calendarId: required(record, 'calendarId'),
-		uid: required(record, 'uid'),
+		uid: optional(record, 'uid') || `${id}@mybicocca`,
 		title: typeof record.title === 'string' ? record.title : required(record, 'title'),
 		notes: optional(record, 'notes'),
 		location: optional(record, 'location'),

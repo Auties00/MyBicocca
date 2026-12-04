@@ -93,6 +93,28 @@ describe('decodeBundle', () => {
 		expect(decoded.skipped?.events).toBe(1);
 	});
 
+	it('gives an event without a UID the one the app would', () => {
+		const decoded = decodeBundle(
+			JSON.stringify({
+				format: 'mybicocca.calendars',
+				version: 1,
+				events: [
+					{
+						id: 'e',
+						calendarId: 'c',
+						title: 'x',
+						startDate: '2026-11-10',
+						endDate: '2026-11-10',
+						allDay: true,
+						createdAt: '2026-09-28T08:00:00.000Z',
+						updatedAt: '2026-09-28T08:00:00.000Z'
+					}
+				]
+			})
+		);
+		expect(decoded.bundle?.events[0].uid).toBe('e@mybicocca');
+	});
+
 	it('refuses a record whose rule this app cannot follow', () => {
 		const decoded = decodeBundle(
 			JSON.stringify({

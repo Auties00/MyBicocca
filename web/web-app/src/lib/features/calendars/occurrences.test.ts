@@ -171,7 +171,8 @@ describe('userOccurrences', () => {
 	});
 
 	it('replaces an edited occurrence and keeps its id', () => {
-		const master = series({ rrule: 'FREQ=WEEKLY;BYDAY=MO,WE;COUNT=4', exDates: ['2026-10-07'] });
+		// The override alone hides the day, even without the master's exDate.
+		const master = series({ rrule: 'FREQ=WEEKLY;BYDAY=MO,WE;COUNT=4' });
 		const override = series({
 			id: 'e7b1c2d3-4a5b-4c6d-8e9f-0a1b2c3d4e5f',
 			seriesId: SERIES,
