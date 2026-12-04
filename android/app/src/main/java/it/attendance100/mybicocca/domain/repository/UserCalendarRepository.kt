@@ -190,6 +190,17 @@ interface UserCalendarRepository {
     suspend fun exportSnapshot(name: String, colorKey: CalendarColorKey?, events: List<CalendarEvent>): ExportedFile
 
     /**
+     * One iCalendar file called [name] holding the user calendars [calendarIds] and a snapshot of
+     * [universityEvents], for a calendar app that should take them all as one calendar.
+     */
+    suspend fun exportCombined(
+        accountId: AccountId,
+        calendarIds: List<CalendarId>,
+        universityEvents: List<CalendarEvent>,
+        name: String,
+    ): ExportedFile
+
+    /**
      * A `.mybicocca.json` file. A backup holds everything, deletes of the last 180 days included; a
      * share holds the user calendars [calendarIds] with their events and folders, and no settings of
      * university calendars.

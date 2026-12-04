@@ -30,4 +30,5 @@ object CalendarsTestTags {
     fun color(key: CalendarColorKey) = "calendars_color_${key.key}"
     fun folderOption(id: String?) = "calendars_folder_option_${id ?: "none"}"
     fun member(id: CalendarId) = "calendars_member_${id.value}"
+    fun transfer(index: Int) = "calendars_transfer_$index"
 }

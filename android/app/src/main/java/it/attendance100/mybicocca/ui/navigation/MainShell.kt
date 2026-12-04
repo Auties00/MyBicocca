@@ -103,6 +103,8 @@ import it.attendance100.mybicocca.ui.screen.calendar.CalendarScreen
 import it.attendance100.mybicocca.ui.screen.calendar.CalendarViewModel
 import it.attendance100.mybicocca.ui.screen.calendar.calendarSheetEntries
 import it.attendance100.mybicocca.ui.screen.calendar.openReservation
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarExport.CalendarExportViewModel
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarImport.CalendarImportViewModel
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.CalendarsViewModel
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventEditor.EventEditorViewModel
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.manageCourses.ManageCoursesViewModel
@@ -188,7 +190,8 @@ import java.io.File
  * the app opens the Presenze sheet to run the marking flow, and a libretto course deep-links into
  * exam booking by arming a focus request on the bookable-exams ViewModel, landing on the Servizi
  * tab and opening the Appelli sheet over it — the sheet then enters its booking flow on the
- * pending focus and scrolls to that exam's section.
+ * pending focus and scrolls to that exam's section. A calendar file opened or shared with the app
+ * opens its import over the calendar tab.
  */
 @OptIn(ExperimentalSharedTransitionApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -273,6 +276,8 @@ fun MainShell(
     val manageCoursesViewModel: ManageCoursesViewModel = hiltViewModel()
     val calendarsViewModel: CalendarsViewModel = hiltViewModel()
     val eventEditorViewModel: EventEditorViewModel = hiltViewModel()
+    val calendarImportViewModel: CalendarImportViewModel = hiltViewModel()
+    val calendarExportViewModel: CalendarExportViewModel = hiltViewModel()
     val elearningViewModel: ElearningViewModel = hiltViewModel()
     val addCourseViewModel: AddCourseViewModel = hiltViewModel()
     val mapViewModel: MapViewModel = hiltViewModel()
@@ -449,6 +454,15 @@ fun MainShell(
     }
     LaunchedEffect(pendingPresenceScan) {
         if (pendingPresenceScan != null) navigator.navigate(SheetRoute.Attendance)
+    }
+    // Calendar files opened or shared with the app: the import opens on them over the calendar.
+    val pendingCalendarImport by calendarImportViewModel.pendingFiles.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingCalendarImport) {
+        val uris = pendingCalendarImport ?: return@LaunchedEffect
+        calendarImportViewModel.consumePending()
+        navigator.popToRoot()
+        pagerState.scrollToPage(ShellTab.Calendar.ordinal)
+        navigator.navigate(SheetRoute.CalendarImport(uris))
     }
 
     val fileOpenViewModel: FileOpenPreferenceViewModel = hiltViewModel()
@@ -1050,6 +1064,8 @@ fun MainShell(
                                     manageCoursesViewModel = manageCoursesViewModel,
                                     calendarsViewModel = calendarsViewModel,
                                     eventEditorViewModel = eventEditorViewModel,
+                                    calendarImportViewModel = calendarImportViewModel,
+                                    calendarExportViewModel = calendarExportViewModel,
                                     examBookingTotals = examBookingTotals,
                                     onExamEventShown = onExamEventShown,
                                     onCoursesSaved = { scope.launch { snackbarController.showInfo(strCoursesSaved) } },

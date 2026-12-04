@@ -8,6 +8,7 @@ import it.attendance100.mybicocca.demo.DemoClock
 import it.attendance100.mybicocca.demo.DemoCourses
 import it.attendance100.mybicocca.demo.DemoElearning
 import it.attendance100.mybicocca.demo.DemoStudent
+import it.attendance100.mybicocca.demo.repository.DemoCalendarFileRepository
 import it.attendance100.mybicocca.demo.repository.DemoCalendarRepository
 import it.attendance100.mybicocca.demo.repository.DemoCourseSelectionRepository
 import it.attendance100.mybicocca.demo.repository.DemoDocumentRepository
@@ -139,6 +140,11 @@ class ScreenshotCatalogTest {
                         is SheetRoute.FolderDelete -> route.folderId in folderIds
                         is SheetRoute.EventEditor -> route.rowId == null || userCalendars.series(DemoStudent.accountId, route.rowId) != null
                         is SheetRoute.EventScope -> route.eventId in calendarEvents
+                        is SheetRoute.CalendarImport -> route.uris.isNotEmpty() && route.uris.all { uri ->
+                            uri.startsWith(DemoCalendarFileRepository.ASSET_PREFIX) &&
+                                File("src/demo/assets/" + uri.removePrefix(DemoCalendarFileRepository.ASSET_PREFIX)).isFile
+                        }
+                        is SheetRoute.CalendarExport -> route.calendarIds.all { it in calendarIds }
                         is SheetRoute.HypotheticalGrade, is SheetRoute.ExamsByYear -> true
                         else -> route.javaClass.declaredFields.any { it.name == "INSTANCE" }
                     }

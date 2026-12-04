@@ -111,6 +111,24 @@
         <category android:name="android.intent.category.BROWSABLE" />
         <data android:scheme="mybicocca" />
       </intent-filter>
+      <!-- .ics files opened from a mail or a file manager, or shared from another app: the
+           calendar import previews them before anything is written. -->
+      <intent-filter android:label="@string/calendars_import_title">
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:scheme="content" />
+        <data android:mimeType="text/calendar" />
+        <data android:mimeType="text/x-vcalendar" />
+        <data android:mimeType="application/ics" />
+      </intent-filter>
+      <intent-filter android:label="@string/calendars_import_title">
+        <action android:name="android.intent.action.SEND" />
+        <action android:name="android.intent.action.SEND_MULTIPLE" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="text/calendar" />
+        <data android:mimeType="text/x-vcalendar" />
+        <data android:mimeType="application/ics" />
+      </intent-filter>
     </activity>
 
     <!-- Crash screen host, launched by GlobalExceptionHandler on an uncaught exception. Its own

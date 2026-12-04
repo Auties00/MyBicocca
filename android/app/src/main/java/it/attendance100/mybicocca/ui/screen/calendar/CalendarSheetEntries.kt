@@ -1,16 +1,22 @@
 package it.attendance100.mybicocca.ui.screen.calendar
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -21,11 +27,14 @@ import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.state.valueOrNull
+import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.domain.model.calendar.CalendarCatalog
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEventId
 import it.attendance100.mybicocca.domain.model.calendar.CalendarId
 import it.attendance100.mybicocca.domain.model.calendar.CatalogCalendar
+import it.attendance100.mybicocca.domain.model.calendar.ExportedFile
+import it.attendance100.mybicocca.domain.model.calendar.SystemCalendar
 import it.attendance100.mybicocca.domain.model.calendar.calendarId
 import it.attendance100.mybicocca.domain.model.courseselection.CalendarCourseSpace
 import it.attendance100.mybicocca.domain.model.courseselection.CalendarCourseSpaces
@@ -43,6 +52,15 @@ import it.attendance100.mybicocca.ui.navigation.route.AppRoute
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.navigation.sheetHeader
 import it.attendance100.mybicocca.ui.navigation.sheetHeaderInPage
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarExport.CalendarExportActions
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarExport.CalendarExportPage
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarExport.CalendarExportViewModel
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarExport.ExportNames
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarExport.calendarExportHeader
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarImport.CalendarImportActions
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarImport.CalendarImportPage
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarImport.CalendarImportViewModel
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarImport.calendarImportHeader
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.CalendarEditorPage
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.CalendarsPage
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.CalendarsTestTags
@@ -52,6 +70,7 @@ import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.calenda
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.calendarsHeader
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.displayName
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.folderEditorHeader
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.nameRes
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.courseSpaces.CourseSpacePickerPage
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.courseSpaces.courseSpacePickerHeader
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventDetail.EventDetailPage
@@ -76,12 +95,13 @@ import java.time.LocalDate
 /**
  * The calendar's sheets: an event's detail, the e-learning space picker it can open,
  * "Gestisci corsi", backed by [manageCoursesViewModel], Calendari with its editors and
- * confirmations, backed by [calendarsViewModel], and the editor of a personal event with the pages
- * that ask what an edit or a delete is for, backed by [eventEditorViewModel]. The detail and the
+ * confirmations, backed by [calendarsViewModel], the editor of a personal event with the pages
+ * that ask what an edit or a delete is for, backed by [eventEditorViewModel], and the import and
+ * export of calendar files, backed by [calendarImportViewModel] and [calendarExportViewModel]. The detail and the
  * picker read the shell-scoped [calendarViewModel] the tab renders from. [examBookingTotals] holds
  * the seat totals per exam event; [onExamEventShown] lazily fetches the total of an exam once its
  * detail shows. [onCoursesSaved] fires as "Gestisci corsi" closes on a save, and [onMessage] reports
- * what happened to a personal event: the shell shows them, since the sheet's own surface is gone
+ * what happened to a personal event or a file: the shell shows them, since the sheet's own surface is gone
  * by then.
  */
 fun EntryProviderScope<NavKey>.calendarSheetEntries(
@@ -89,6 +109,8 @@ fun EntryProviderScope<NavKey>.calendarSheetEntries(
     manageCoursesViewModel: ManageCoursesViewModel,
     calendarsViewModel: CalendarsViewModel,
     eventEditorViewModel: EventEditorViewModel,
+    calendarImportViewModel: CalendarImportViewModel,
+    calendarExportViewModel: CalendarExportViewModel,
     examBookingTotals: State<Map<CalendarEventId, Int>>,
     onExamEventShown: (CalendarEvent.Exam) -> Unit,
     onCoursesSaved: () -> Unit,
@@ -174,6 +196,7 @@ fun EntryProviderScope<NavKey>.calendarSheetEntries(
     }
     calendarsSheetEntries(calendarsViewModel)
     eventSheetEntries(calendarViewModel, eventEditorViewModel, onMessage)
+    transferSheetEntries(calendarImportViewModel, calendarExportViewModel, onMessage)
 }
 
 /**
@@ -441,6 +464,9 @@ private fun EntryProviderScope<NavKey>.calendarsSheetEntries(viewModel: Calendar
         val navigator = requireAppNavigator()
         val catalog by viewModel.catalog.collectAsStateWithLifecycle()
         val sections by viewModel.sections.collectAsStateWithLifecycle()
+        val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            if (uris.isNotEmpty()) navigator.navigate(SheetRoute.CalendarImport(uris.map(Uri::toString)))
+        }
         ProvideEventPalette(catalog = catalog) {
             CalendarsPage(
                 sections = sections,
@@ -452,6 +478,9 @@ private fun EntryProviderScope<NavKey>.calendarsSheetEntries(viewModel: Calendar
                 onManageCourses = { navigator.navigate(SheetRoute.ManageCourses) },
                 onNewCalendar = { navigator.navigate(SheetRoute.CalendarEditor()) },
                 onNewFolder = { navigator.navigate(SheetRoute.FolderEditor()) },
+                onImport = { picker.launch(CALENDAR_IMPORT_TYPES) },
+                onExport = { navigator.navigate(SheetRoute.CalendarExport()) },
+                onBackup = { navigator.navigate(SheetRoute.CalendarExport(backup = true)) },
             )
         }
     }
@@ -618,6 +647,125 @@ private fun EntryProviderScope<NavKey>.calendarsSheetEntries(viewModel: Calendar
             keepLabel = stringResource(if (canSave) R.string.calendars_save else R.string.calendars_keep_editing),
             modifier = Modifier.testTag(CalendarsTestTags.CONFIRM_DISCARD),
         )
+    }
+}
+
+/** The import of calendar files and the export of calendars, each a page of its own. */
+private fun EntryProviderScope<NavKey>.transferSheetEntries(
+    importViewModel: CalendarImportViewModel,
+    exportViewModel: CalendarExportViewModel,
+    onMessage: (String) -> Unit,
+) {
+    entry<SheetRoute.CalendarImport>(
+        metadata = sheetHeader<SheetRoute.CalendarImport> {
+            val state by importViewModel.state.collectAsStateWithLifecycle()
+            calendarImportHeader(rememberLastNonNull(state))
+        },
+    ) { route ->
+        val self = checkNotNull(LocalDestination.current)
+        val state by importViewModel.state.collectAsStateWithLifecycle()
+        val catalog by importViewModel.catalog.collectAsStateWithLifecycle()
+        val context = LocalContext.current
+        LaunchedEffect(self.id) { importViewModel.open(self.id, route.uris) }
+        val current = state?.takeIf { it.session == self.id }
+        LeaveGuard(dirty = false, saving = current?.importing == true, onAsk = {})
+        val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            importViewModel.add(uris.map(Uri::toString))
+        }
+        val close = rememberPopSelf()
+        ProvideEventPalette(catalog = catalog) {
+            CalendarImportPage(
+                state = current,
+                catalog = catalog,
+                actions = CalendarImportActions(
+                    onAddFiles = { picker.launch(CALENDAR_IMPORT_TYPES) },
+                    onRemove = importViewModel::remove,
+                    onTargetChange = importViewModel::setTarget,
+                    onNameChange = importViewModel::setNewName,
+                    onColorChange = importViewModel::setColor,
+                    onFolderChange = importViewModel::setFolder,
+                    onKeepDuplicatesChange = importViewModel::setKeepDuplicates,
+                    onModeChange = importViewModel::setMode,
+                    onApplySystemChange = importViewModel::setApplySystemSettings,
+                    onImport = {
+                        importViewModel.commit { imported ->
+                            close()
+                            onMessage(context.resources.getQuantityString(R.plurals.calendars_import_done, imported, imported))
+                        }
+                    },
+                ),
+            )
+        }
+    }
+    entry<SheetRoute.CalendarExport>(
+        metadata = sheetHeader<SheetRoute.CalendarExport> {
+            val state by exportViewModel.state.collectAsStateWithLifecycle()
+            val catalog by exportViewModel.catalog.collectAsStateWithLifecycle()
+            calendarExportHeader(rememberLastNonNull(state), catalog)
+        },
+    ) { route ->
+        val self = checkNotNull(LocalDestination.current)
+        val state by exportViewModel.state.collectAsStateWithLifecycle()
+        val catalog by exportViewModel.catalog.collectAsStateWithLifecycle()
+        val context = LocalContext.current
+        val scope = rememberCoroutineScope()
+        LaunchedEffect(self.id) { exportViewModel.open(self.id, route.calendarIds.map(::CalendarId), route.backup) }
+        val current = state?.takeIf { it.session == self.id }
+        LeaveGuard(dirty = false, saving = current?.preparing == true, onAsk = {})
+        val close = rememberPopSelf()
+        val names = ExportNames(
+            single = stringResource(R.string.calendars_export_single_name),
+            system = SystemCalendar.entries.associateWith { stringResource(it.nameRes()) },
+        )
+        // Several files are saved one after the other, each where the student picks.
+        var queue by remember { mutableStateOf(emptyList<ExportedFile>()) }
+        var saved by remember { mutableIntStateOf(0) }
+        val saver = rememberLauncherForActivityResult(CreateCalendarDocument()) { uri ->
+            val file = queue.firstOrNull()
+            if (uri == null || file == null) {
+                queue = emptyList()
+            } else {
+                scope.launch {
+                    if (saveCalendarFile(context, uri, file)) {
+                        saved++
+                        queue = queue.drop(1)
+                    } else {
+                        queue = emptyList()
+                        exportViewModel.reportFailure()
+                    }
+                }
+            }
+        }
+        LaunchedEffect(queue) {
+            val next = queue.firstOrNull()
+            if (next != null) {
+                saver.launch(next)
+            } else if (saved > 0) {
+                val count = saved
+                saved = 0
+                close()
+                onMessage(context.resources.getQuantityString(R.plurals.calendars_export_saved, count, count))
+            }
+        }
+        ProvideEventPalette(catalog = catalog) {
+            CalendarExportPage(
+                state = current,
+                catalog = catalog,
+                today = LocalDate.now(AppClock.clock),
+                actions = CalendarExportActions(
+                    onFormatChange = exportViewModel::setFormat,
+                    onToggle = exportViewModel::toggle,
+                    onSingleChange = exportViewModel::setSingle,
+                    onRangeChange = exportViewModel::setRange,
+                    onSave = { exportViewModel.export(names) { files -> saved = 0; queue = files } },
+                    onShare = {
+                        exportViewModel.export(names) { files ->
+                            scope.launch { if (shareCalendarFiles(context, files)) close() else exportViewModel.reportFailure() }
+                        }
+                    },
+                ),
+            )
+        }
     }
 }
 

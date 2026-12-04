@@ -387,8 +387,31 @@ open class UserCalendarRepositoryImpl(
 
     override suspend fun exportSnapshot(name: String, colorKey: CalendarColorKey?, events: List<CalendarEvent>): ExportedFile {
         val now = now()
+        return icsFile(name, IcsWriter.write(name, colorKey, snapshotRows(events, now), now))
+    }
+
+    override suspend fun exportCombined(
+        accountId: AccountId,
+        calendarIds: List<CalendarId>,
+        universityEvents: List<CalendarEvent>,
+        name: String,
+    ): ExportedFile {
+        val now = now()
+        val own = calendarIds.distinct()
+            .filter { id -> storage.calendar(accountId, id)?.let { it.deletedAt == null } == true }
+            .flatMap { storage.eventsOf(accountId, it) }
+            .filter { it.deletedAt == null }
+        val rows = (own + snapshotRows(universityEvents, now)).sortedWith(EXPORT_ORDER)
+        return icsFile(name, IcsWriter.write(name, null, rows, now))
+    }
+
+    /**
+     * University events as the rows a snapshot writes: they keep their ids as UIDs, and the
+     * sequence grows with time, so a later snapshot supersedes this one where it is imported.
+     */
+    private fun snapshotRows(events: List<CalendarEvent>, now: Instant): List<UserEventSeries> {
         val sequence = IcsWriter.snapshotSequence(now)
-        val rows = events.sortedWith(compareBy({ it.date }, { it.start }, { it.id.value })).map { event ->
+        return events.sortedWith(compareBy({ it.date }, { it.start }, { it.id.value })).map { event ->
             UserEventSeries(
                 accountId = SNAPSHOT_ACCOUNT,
                 id = event.id.value,
@@ -408,7 +431,6 @@ open class UserCalendarRepositoryImpl(
                 updatedAt = now,
             )
         }
-        return icsFile(name, IcsWriter.write(name, colorKey, rows, now))
     }
 
     override suspend fun exportBundle(accountId: AccountId, purpose: BundlePurpose, calendarIds: List<CalendarId>): ExportedFile {
@@ -493,6 +515,11 @@ open class UserCalendarRepositoryImpl(
             events = unique.size - dropped,
             unreadable = skips.folders + skips.calendars + skips.settings + skips.events,
             skipped = planned.skipped + planned.events.size - unique.size + dropped,
+            exportedAt = decoded.bundle.exportedAt?.let { runCatching { Instant.parse(it) }.getOrNull() },
+            fileCalendarNames = decoded.bundle.calendars
+                .filter { it.deletedAt == null && !CalendarId(it.id).isSystem }
+                .map { it.name },
+            fileEvents = decoded.bundle.events.count { it.deletedAt == null && it.seriesId == null },
         )
         return preview to changes
     }

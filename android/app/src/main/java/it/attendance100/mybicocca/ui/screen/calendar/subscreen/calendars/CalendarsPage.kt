@@ -17,10 +17,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.EditCalendar
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.Icon
@@ -64,6 +68,8 @@ import it.attendance100.mybicocca.domain.model.calendar.SystemCalendar
 import it.attendance100.mybicocca.domain.model.calendar.UserCalendar
 import it.attendance100.mybicocca.ui.component.button.ConnectedButtonPair
 import it.attendance100.mybicocca.ui.component.button.PairButtonLabel
+import it.attendance100.mybicocca.ui.component.directory.SegmentedIconChip
+import it.attendance100.mybicocca.ui.component.directory.SegmentedTile
 import it.attendance100.mybicocca.ui.component.directory.segmentedShape
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
@@ -76,7 +82,8 @@ import java.time.Instant
  * university's first, then the student's folders, then their calendars in no folder. A calendar's
  * switch shows or hides its events at once; a folder's switch does so for all of its calendars,
  * showing them unless all already show. Tapping a calendar or a folder opens its editor. The
- * lessons' row also opens "Gestisci corsi", which used to sit in the top bar.
+ * lessons' row also opens "Gestisci corsi", which used to sit in the top bar. The list ends with
+ * the import of calendar files and the export of calendars, a backup included.
  */
 @Composable
 fun CalendarsPage(
@@ -89,6 +96,9 @@ fun CalendarsPage(
     onManageCourses: () -> Unit,
     onNewCalendar: () -> Unit,
     onNewFolder: () -> Unit,
+    onImport: () -> Unit = {},
+    onExport: () -> Unit = {},
+    onBackup: () -> Unit = {},
 ) {
     val containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -121,6 +131,7 @@ fun CalendarsPage(
                         onNewCalendar = onNewCalendar,
                     )
                 }
+                transferSection(containerColor = containerColor, onImport = onImport, onExport = onExport, onBackup = onBackup)
             }
         }
         ConnectedButtonPair(
@@ -216,6 +227,54 @@ private fun LazyListScope.calendarSection(
                 .animateItem()
                 .padding(horizontal = 16.dp)
                 .padding(bottom = if (index == section.calendars.lastIndex) 0.dp else 2.dp),
+        )
+    }
+}
+
+/** Import and export, at the end of the list: files in, files out, and a backup of everything. */
+@OptIn(ExperimentalFoundationApi::class)
+private fun LazyListScope.transferSection(
+    containerColor: Color,
+    onImport: () -> Unit,
+    onExport: () -> Unit,
+    onBackup: () -> Unit,
+) {
+    stickyHeader(key = "header-transfer", contentType = "header") {
+        SectionHeader(stringResource(R.string.calendars_transfer_title), containerColor)
+    }
+    val rows = listOf(
+        Triple(Icons.Outlined.FileDownload, R.string.calendars_import to R.string.calendars_import_description, onImport),
+        Triple(Icons.Outlined.IosShare, R.string.calendars_export to R.string.calendars_export_description, onExport),
+        Triple(Icons.Outlined.Backup, R.string.calendars_export_backup to R.string.calendars_export_backup_description, onBackup),
+    )
+    itemsIndexed(items = rows, key = { index, _ -> "transfer-$index" }, contentType = { _, _ -> "transfer" }) { index, (icon, texts, onClick) ->
+        SegmentedTile(
+            isFirst = index == 0,
+            isLast = index == rows.lastIndex,
+            title = stringResource(texts.first),
+            subtitle = stringResource(texts.second),
+            onClick = onClick,
+            leading = {
+                SegmentedIconChip(
+                    icon = icon,
+                    container = MaterialTheme.colorScheme.primaryContainer,
+                    onContainer = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            },
+            trailing = {
+                Spacer(Modifier.width(6.dp))
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    modifier = Modifier.size(22.dp),
+                )
+            },
+            modifier = Modifier
+                .animateItem()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = if (index == rows.lastIndex) 0.dp else 2.dp)
+                .testTag(CalendarsTestTags.transfer(index)),
         )
     }
 }

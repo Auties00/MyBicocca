@@ -83,7 +83,10 @@
     { "name": "Screenshot_EventEditor", "tab": "Calendar", "routes": [{ "type": "SheetRoute.CalendarEvent", "eventId": "user_0b9e8d7c-6a5f-4e3d-9c2b-1a0f9e8d7c6b_20260618" }, { "type": "SheetRoute.EventEditor", "rowId": "0b9e8d7c-6a5f-4e3d-9c2b-1a0f9e8d7c6b", "occurrenceDate": "2026-06-18" }] },
     { "name": "Screenshot_EventEditorOnly", "tab": "Calendar", "routes": [{ "type": "SheetRoute.CalendarEvent", "eventId": "user_0b9e8d7c-6a5f-4e3d-9c2b-1a0f9e8d7c6b_20260618" }, { "type": "SheetRoute.EventEditor", "rowId": "0b9e8d7c-6a5f-4e3d-9c2b-1a0f9e8d7c6b", "occurrenceDate": "2026-06-18", "only": true }] },
     { "name": "Screenshot_EventScope", "tab": "Calendar", "routes": [{ "type": "SheetRoute.CalendarEvent", "eventId": "user_0b9e8d7c-6a5f-4e3d-9c2b-1a0f9e8d7c6b_20260618" }, { "type": "SheetRoute.EventScope", "eventId": "user_0b9e8d7c-6a5f-4e3d-9c2b-1a0f9e8d7c6b_20260618" }] },
-    { "name": "Screenshot_EventDelete", "tab": "Calendar", "routes": [{ "type": "SheetRoute.CalendarEvent", "eventId": "user_0b9e8d7c-6a5f-4e3d-9c2b-1a0f9e8d7c6b_20260618" }, { "type": "SheetRoute.EventScope", "eventId": "user_0b9e8d7c-6a5f-4e3d-9c2b-1a0f9e8d7c6b_20260618", "delete": true }] }
+    { "name": "Screenshot_EventDelete", "tab": "Calendar", "routes": [{ "type": "SheetRoute.CalendarEvent", "eventId": "user_0b9e8d7c-6a5f-4e3d-9c2b-1a0f9e8d7c6b_20260618" }, { "type": "SheetRoute.EventScope", "eventId": "user_0b9e8d7c-6a5f-4e3d-9c2b-1a0f9e8d7c6b_20260618", "delete": true }] },
+    { "name": "Screenshot_CalendarImport", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.CalendarImport", "uris": ["file:///android_asset/calendar/sample.ics"] }] },
+    { "name": "Screenshot_CalendarExport", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.CalendarExport" }] },
+    { "name": "Screenshot_CalendarBackup", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.CalendarExport", "backup": true }] }
   ],
   "exempt": [
     { "type": "AppRoute.TabRoot", "reason": "The root under every tab; the four tab shots cover it." },

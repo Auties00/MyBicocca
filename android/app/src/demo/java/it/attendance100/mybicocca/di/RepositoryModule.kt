@@ -11,6 +11,7 @@ import it.attendance100.mybicocca.data.repository.AppLockRepositoryImpl
 import it.attendance100.mybicocca.data.repository.AppearanceSettingsRepositoryImpl
 import it.attendance100.mybicocca.demo.repository.DemoAppointmentRepository
 import it.attendance100.mybicocca.demo.repository.DemoAttendanceRepository
+import it.attendance100.mybicocca.demo.repository.DemoCalendarFileRepository
 import it.attendance100.mybicocca.demo.repository.DemoCalendarRepository
 import it.attendance100.mybicocca.data.repository.ConnectivityRepositoryImpl
 import it.attendance100.mybicocca.data.repository.DeepLinkRepositoryImpl
@@ -51,6 +52,7 @@ import it.attendance100.mybicocca.domain.repository.AppLockRepository
 import it.attendance100.mybicocca.domain.repository.AppearanceSettingsRepository
 import it.attendance100.mybicocca.domain.repository.AppointmentRepository
 import it.attendance100.mybicocca.domain.repository.AttendanceRepository
+import it.attendance100.mybicocca.domain.repository.CalendarFileRepository
 import it.attendance100.mybicocca.domain.repository.CalendarRepository
 import it.attendance100.mybicocca.domain.repository.ConnectivityRepository
 import it.attendance100.mybicocca.domain.repository.DeepLinkRepository
@@ -122,6 +124,10 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindUserCalendarRepository(impl: DemoUserCalendarRepository): UserCalendarRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindCalendarFileRepository(impl: DemoCalendarFileRepository): CalendarFileRepository
 
     @Binds
     @Singleton

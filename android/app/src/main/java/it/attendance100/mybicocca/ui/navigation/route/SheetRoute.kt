@@ -175,6 +175,20 @@ sealed interface SheetRoute : Route {
     data class CalendarsDiscard(val folder: Boolean = false) : InSheetPage
 
     /**
+     * The import of the calendar files at [uris]: a page inside [Calendars] when picked there, its
+     * own sheet for files opened or shared with the app.
+     */
+    @Serializable
+    data class CalendarImport(val uris: List<String>) : InSheetPage
+
+    /**
+     * The export of calendars as files, a page inside [Calendars]: of [calendarIds] when given,
+     * else of every calendar of the student's; straight to a backup with [backup].
+     */
+    @Serializable
+    data class CalendarExport(val calendarIds: List<String> = emptyList(), val backup: Boolean = false) : InSheetPage
+
+    /**
      * The editor of a personal event: a page inside the event's sheet when opened from it, its own
      * sheet from the calendar's "+" or a long press on an empty hour.
      *
