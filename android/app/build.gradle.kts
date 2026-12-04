@@ -500,12 +500,30 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$cameraX")
     implementation("androidx.camera:camera-view:$cameraX")
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
+
+    // Same-device Wireless Debugging -> WRITE_SECURE_SETTINGS (NFC-A UID emulation onboarding).
+    // SPAKE2 pairing, TLS connection and mDNS discovery.
+    implementation("com.github.MuntashirAkon:libadb-android:3.1.1") {
+        // Avoid duplicate BouncyCastle classes from libadb transitive dependencies.
+        exclude(group = "org.bouncycastle")
+    }
+    implementation("org.conscrypt:conscrypt-android:2.5.3")
+    implementation("org.bouncycastle:bcpkix-jdk18on:1.81")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.81")
+    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
 }
 
 // The shared suite already runs against debug; under demo only the demo-specific tests are useful,
 // and the Compose ones would fail there for lack of the debug-only test manifest.
 tasks.withType<Test>().matching { it.name == "testDemoUnitTest" }.configureEach {
     filter.includeTestsMatching("it.attendance100.mybicocca.demo.*")
+}
+
+// conscrypt-android carries Android native libraries; Robolectric's JVM sandbox tries to install
+// it as a security provider and fails loading conscrypt_jni. The ADB stack that needs it is not
+// exercised by JVM tests, so keep the artifact out of unit-test runtime classpaths.
+configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configureEach {
+    exclude(group = "org.conscrypt", module = "conscrypt-android")
 }
 
 // The local check for the demo build: it still assembles (a changed repository interface or a new

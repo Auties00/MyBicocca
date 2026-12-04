@@ -18,6 +18,8 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.AppelliPa
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.BookedExamsViewModel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appointments.AppointmentsPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appointments.AppointmentsViewModel
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppViewModel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.AttendancePage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.AttendanceViewModel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.booking.BookableExamsViewModel
@@ -79,6 +81,7 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
     appointmentsViewModel: AppointmentsViewModel,
     libraryViewModel: LibraryViewModel,
     mensaViewModel: MensaViewModel,
+    coffeecAppViewModel: CoffeecAppViewModel,
     onShowMensaPickup: (building: String) -> Unit,
 ) {
     entry<SheetRoute.Enrollments>(
@@ -216,6 +219,10 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
     // Mensa is a long flow (menu, carousel, order): a swipe down while scrolling must not drop it.
     entry<SheetRoute.Mensa>(metadata = sheetHeaderInPage() + sheetStyle(SheetContainerStyle(firmDrag = true))) {
         MensaPage(viewModel = mensaViewModel, onShowPickupBuilding = onShowMensaPickup)
+    }
+    // Tag emulation and dispenser connections are deliberate actions, not swipe-to-dismiss.
+    entry<SheetRoute.CoffeecApp>(metadata = sheetHeaderInPage() + sheetStyle(SheetContainerStyle(firmDrag = true))) {
+        CoffeecAppPage(viewModel = coffeecAppViewModel)
     }
 
     // The scadenzario reads the same deadline spine as the landing's Scadenze banner. Its header

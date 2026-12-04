@@ -123,6 +123,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.BookedExa
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appointments.AppointmentsViewModel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.AttendanceViewModel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.booking.BookableExamsViewModel
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppViewModel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.enrollments.EnrollmentsViewModel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.examResults.ExamResultsViewModel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryViewModel
@@ -313,6 +314,7 @@ fun MainShell(
     val appointmentsViewModel: AppointmentsViewModel = hiltViewModel()
     val libraryViewModel: LibraryViewModel = hiltViewModel()
     val mensaViewModel: MensaViewModel = hiltViewModel()
+    val coffeecAppViewModel: CoffeecAppViewModel = hiltViewModel()
 
     /**
      * Seat totals per exam event, merged off the main thread from the bookable calls, the
@@ -1052,6 +1054,7 @@ fun MainShell(
                                     appointmentsViewModel = appointmentsViewModel,
                                     libraryViewModel = libraryViewModel,
                                     mensaViewModel = mensaViewModel,
+                                    coffeecAppViewModel = coffeecAppViewModel,
                                     onShowMensaPickup = showMensaPickup,
                                 )
                                 calendarSheetEntries(

@@ -21,6 +21,8 @@ dependencyResolutionManagement {
   repositories {
     google()
     mavenCentral()
+    // Same-device Wireless Debugging pairing (libadb-android) and its ADB stack.
+    maven { url = uri("https://jitpack.io") }
   }
 }
 

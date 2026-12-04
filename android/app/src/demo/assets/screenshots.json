@@ -33,6 +33,9 @@
     { "name": "Screenshot_Titles", "tab": "Registry", "routes": [{ "type": "SheetRoute.Titles" }] },
     { "name": "Screenshot_TitleDetail", "tab": "Registry", "routes": [{ "type": "SheetRoute.Titles" }, { "type": "SheetRoute.TitleDetail", "titleId": "TSS-1" }] },
     { "name": "Screenshot_Mensa", "tab": "Registry", "routes": [{ "type": "SheetRoute.Mensa" }] },
+    { "name": "Screenshot_CoffeeCApp", "tab": "Registry", "routes": [{ "type": "SheetRoute.CoffeecApp" }] },
+    { "name": "Screenshot_CoffeeCAppEmulate", "tab": "Registry", "routes": [{ "type": "SheetRoute.CoffeecApp" }], "tap": ["coffeecapp_action_emulate_title"] },
+    { "name": "Screenshot_CoffeeCAppDispenser", "tab": "Registry", "routes": [{ "type": "SheetRoute.CoffeecApp" }], "tap": ["coffeecapp_action_dispenser_title"] },
     { "name": "Screenshot_MensaBooking", "tab": "Registry", "routes": [{ "type": "SheetRoute.Mensa" }], "tap": ["mensa_hub_booking_label"] },
     { "name": "Screenshot_MensaTray", "tab": "Registry", "routes": [{ "type": "SheetRoute.Mensa" }], "tap": ["mensa_hub_booking_label", "mensa_order_cancel", "common_confirm", "common_done"] },
     { "name": "Screenshot_MensaPlacePicker", "tab": "Registry", "routes": [{ "type": "SheetRoute.Mensa" }], "tap": ["mensa_hub_menu_title"] },
@@ -79,6 +82,8 @@
     { "type": "SheetRoute.OfficeOpen", "reason": "Transient prompt shown while opening an Office file." },
     { "type": "SheetRoute.CourseEditionPicker", "reason": "Only appears for courses with several editions; the demo has none." },
     { "type": "SheetRoute.FileAssociationChooser", "reason": "Second page of the file associations sheet, reached by tapping a row." },
-    { "type": "SheetRoute.NotificationDebug", "reason": "Developer tool, not shown in screenshots." }
+    { "type": "SheetRoute.NotificationDebug", "reason": "Developer tool, not shown in screenshots." },
+    { "type": "SheetRoute.NotificationSettings", "reason": "Notification preferences; covered by their own tests, not a demo shot." },
+    { "type": "SheetRoute.NotificationHistory", "reason": "Empty in the demo build until the app posts a notification." }
   ]
 }

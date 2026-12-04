@@ -7,6 +7,7 @@ import it.attendance100.mybicocca.data.auth.ElearningAuthenticator
 import it.attendance100.mybicocca.data.auth.ElearningLogin
 import it.attendance100.mybicocca.data.auth.MoodleAuthCallback
 import it.attendance100.mybicocca.data.local.settings.NotificationSettingsStore
+import it.attendance100.mybicocca.data.local.settings.OnboardingProgressStore
 import it.attendance100.mybicocca.data.notification.NotificationPermissions
 import it.attendance100.mybicocca.domain.model.account.Account
 import it.attendance100.mybicocca.domain.model.account.ElearningVerificationResult
@@ -42,6 +43,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -89,6 +93,7 @@ class OnboardingViewModel @Inject constructor(
     private val unlockApp: UnlockAppUseCase,
     private val notificationPermissions: NotificationPermissions,
     private val notificationSettings: NotificationSettingsStore,
+    private val onboardingProgress: OnboardingProgressStore,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(freshState(OnboardingMode.FirstLaunch))
@@ -109,6 +114,27 @@ class OnboardingViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
+            restoreProgress()
+            _uiState
+                .map {
+                    OnboardingProgressSnapshot(
+                        mode = it.mode,
+                        step = it.currentStep,
+                        email = it.emailInput.trim(),
+                        completed = it.completed,
+                    )
+                }
+                .distinctUntilChanged()
+                .collect { progress ->
+                    if (progress.mode != OnboardingMode.FirstLaunch) return@collect
+                    if (progress.completed) {
+                        onboardingProgress.clear()
+                    } else {
+                        onboardingProgress.save(progress.mode.name, progress.step.name, progress.email)
+                    }
+                }
+        }
+        viewModelScope.launch {
             moodleAuthCallback.results.collect { login ->
                 val state = _uiState.value
                 if (state.currentStep == OnboardingStep.Elearning &&
@@ -118,6 +144,21 @@ class OnboardingViewModel @Inject constructor(
                     verifyElearningCallback(login)
                 }
             }
+        }
+    }
+
+    /**
+     * Continues where the first-launch flow was left. Only the step and address are restored:
+     * verified sessions and passwords live in memory, so a step that needs them starts over.
+     */
+    private suspend fun restoreProgress() {
+        val saved = onboardingProgress.progress.first() ?: return
+        if (saved.mode != OnboardingMode.FirstLaunch.name) return
+        val step = runCatching { OnboardingStep.valueOf(saved.step) }.getOrNull() ?: return
+        _uiState.update { state ->
+            if (state.mode != OnboardingMode.FirstLaunch) return@update state
+            val index = state.steps.indexOf(step)
+            if (index < 0) state else state.copy(stepIndex = index, emailInput = saved.email)
         }
     }
 
@@ -134,6 +175,7 @@ class OnboardingViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching { libraryRepository.discardStagedSignIn() }
             runCatching { mensaRepository.discardStagedSignIn() }
+            if (mode == OnboardingMode.FirstLaunch) onboardingProgress.clear()
         }
         _uiState.value = freshState(mode)
     }
@@ -870,6 +912,7 @@ class OnboardingViewModel @Inject constructor(
                         runCatching { libraryRepository.adoptStagedSignIn(result.account.id) }
                         runCatching { mensaRepository.adoptStagedSignIn(result.account.id) }
                         clearStagedState()
+                        onboardingProgress.clear()
                         _uiState.update { it.copy(committing = false, completed = true) }
                         _events.send(OnboardingEvent.Completed(result.account, result.requiresCareerPick))
                     }
@@ -931,3 +974,11 @@ class OnboardingViewModel @Inject constructor(
         }
     }
 }
+
+/** The parts of the onboarding state worth writing to disk; includes the step's email, not secrets. */
+private data class OnboardingProgressSnapshot(
+    val mode: OnboardingMode,
+    val step: OnboardingStep,
+    val email: String,
+    val completed: Boolean,
+)

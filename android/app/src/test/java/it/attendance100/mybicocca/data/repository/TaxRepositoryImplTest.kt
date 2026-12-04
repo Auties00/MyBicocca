@@ -67,6 +67,7 @@ class TaxRepositoryImplTest {
     private fun newRepository(): TaxRepositoryImpl {
         every { sessionManager.activeAccount } returns MutableStateFlow(account)
         every { notificationSettings.reminderDays(any()) } returns flowOf(setOf(7, 0))
+        every { notificationSettings.reminderOffsetsMinutes(any()) } returns flowOf(emptySet())
         coEvery { notificationSettings.claimReminder(any()) } returns true
         coEvery { sessionManager.esse3() } returns esse3
         return TaxRepositoryImpl(context, stringResolver, sessionManager, dao, notifier, notificationSettings)
@@ -107,7 +108,7 @@ class TaxRepositoryImplTest {
         assertThat(result.first().id).isEqualTo(InvoiceId(500L))
         assertThat(result.first().title).isEqualTo("Prima rata")
         coVerify { dao.replaceInvoices(careerId.value, any(), any()) }
-        coVerify(exactly = 0) { dao.getInvoices(any()) }
+        coVerify(exactly = 1) { dao.getInvoices(any()) }
     }
 
     @Test

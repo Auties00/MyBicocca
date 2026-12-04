@@ -54,6 +54,7 @@ import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.screen.onboarding.component.AccountProtectionStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.AffluencesLoginModalSheet
 import it.attendance100.mybicocca.ui.screen.onboarding.component.AffluencesStepPage
+import it.attendance100.mybicocca.ui.screen.onboarding.component.CoffeecAppStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.CompleteStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.ElearningStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.Esse3LoginModalSheet
@@ -478,6 +479,13 @@ internal fun OnboardingContent(
                         showTourMedia = showTourMedia,
                         onSignIn = { showMensaModal = true },
                         onSkip = callbacks.onSkipMensa,
+                    )
+
+                    OnboardingStep.CoffeecApp -> CoffeecAppStepPage(
+                        applySystemBarPadding = applySystemBarPadding,
+                        showTourMedia = showTourMedia,
+                        onContinue = callbacks.onNext,
+                        onSkip = callbacks.onNext,
                     )
 
                     OnboardingStep.AccountProtection -> AccountProtectionStepPage(

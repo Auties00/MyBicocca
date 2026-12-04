@@ -19,7 +19,9 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +35,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -227,17 +230,25 @@ internal fun <P : Any> SheetPagerImpl(
             },
             onBack = onBack,
         )
-        transition.AnimatedContent(
-            transitionSpec = {
-                sheetPageTransform(
-                    slide = slide,
-                    forward = depth(targetState) >= depth(initialState),
-                    morphHeight = morphHeight,
-                    hold = holdFor(initialState, targetState),
-                )
-            },
-            contentKey = key,
-        ) { shown -> CompositionLocalProvider(LocalSheetBackScrub provides { scrubbing }) { content(fresh(shown)) } }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val maxPageHeight = maxHeight.takeIf { it != Dp.Infinity }
+            transition.AnimatedContent(
+                transitionSpec = {
+                    sheetPageTransform(
+                        slide = slide,
+                        forward = depth(targetState) >= depth(initialState),
+                        morphHeight = morphHeight,
+                        hold = holdFor(initialState, targetState),
+                    )
+                },
+                contentKey = key,
+            ) { shown ->
+                CompositionLocalProvider(
+                    LocalSheetBackScrub provides { scrubbing },
+                    LocalSheetPageMaxHeight provides maxPageHeight,
+                ) { content(fresh(shown)) }
+            }
+        }
     }
 }
 
@@ -295,6 +306,14 @@ private const val QUICK_BACK_MS = 150L
  * own (a tap, the back arrow, a flick). A page can play its leaving differently for each.
  */
 val LocalSheetBackScrub = compositionLocalOf<() -> Boolean> { { false } }
+
+/**
+ * The height a page's body can fill when the sheet sizes itself from its pages, or null where the
+ * parent offers no bounded height. A page that must always be full height can take this with
+ * [Modifier.requiredHeight]: its size morph then targets the full sheet from the first frame,
+ * instead of first targeting the page's shorter content and expanding the rest afterwards.
+ */
+val LocalSheetPageMaxHeight = compositionLocalOf<Dp?> { null }
 
 /** The longest a cancelled gesture takes to rewind, however far it went. */
 private const val MAX_REWIND_NANOS = 450_000_000L
