@@ -519,6 +519,13 @@ tasks.withType<Test>().matching { it.name == "testDemoUnitTest" }.configureEach 
     filter.includeTestsMatching("it.attendance100.mybicocca.demo.*")
 }
 
+// conscrypt-android carries Android native libraries; Robolectric's JVM sandbox tries to install
+// it as a security provider and fails loading conscrypt_jni. The ADB stack that needs it is not
+// exercised by JVM tests, so keep the artifact out of unit-test runtime classpaths.
+configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configureEach {
+    exclude(group = "org.conscrypt", module = "conscrypt-android")
+}
+
 // The local check for the demo build: it still assembles (a changed repository interface or a new
 // binding without a fake fails here) and screenshots.json still covers every route.
 tasks.register("demoCheck") {

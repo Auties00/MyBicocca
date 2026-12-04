@@ -24,8 +24,10 @@ import androidx.compose.material.icons.outlined.Nfc
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -39,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -47,7 +50,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
-import it.attendance100.mybicocca.domain.model.coffeecapp.formatMilliEuros
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppHomeMessage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppTestTags
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppUiState
@@ -68,6 +70,7 @@ internal fun CoffeecAppHomePage(
 ) {
     val scheme = MaterialTheme.colorScheme
     val haptic = rememberHapticManager()
+    val context = LocalContext.current
     var showRemoveConfirm by remember { mutableStateOf(false) }
     val session = state.session
 
@@ -86,10 +89,11 @@ internal fun CoffeecAppHomePage(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         state.homeMessage?.let { message ->
+            val failed = message == CoffeecAppHomeMessage.TagRemoveFailed
             Surface(
                 shape = RoundedCornerShape(18.dp),
-                color = scheme.secondaryContainer,
-                contentColor = scheme.onSecondaryContainer,
+                color = if (failed) scheme.errorContainer else scheme.secondaryContainer,
+                contentColor = if (failed) scheme.onErrorContainer else scheme.onSecondaryContainer,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -97,12 +101,17 @@ internal fun CoffeecAppHomePage(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(Icons.Outlined.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(
+                        if (failed) Icons.Outlined.ErrorOutline else Icons.Outlined.CheckCircle,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
                     Text(
                         text = stringResource(
                             when (message) {
                                 CoffeecAppHomeMessage.TagLinked -> R.string.coffeecapp_tag_linked
                                 CoffeecAppHomeMessage.TagRemoved -> R.string.coffeecapp_tag_removed
+                                CoffeecAppHomeMessage.TagRemoveFailed -> R.string.coffeecapp_tag_remove_failed
                             },
                         ),
                         style = MaterialTheme.typography.bodyMedium,
@@ -137,7 +146,7 @@ internal fun CoffeecAppHomePage(
                 }
                 Spacer(Modifier.height(14.dp))
                 Text(
-                    text = session?.wallet?.let { "€ ${formatMilliEuros(it.totalBalanceMilliEuros)}" }
+                    text = session?.wallet?.let { coffeecAppPrice(it.totalBalanceMilliEuros) }
                         ?: stringResource(R.string.coffeecapp_wallet_unknown),
                     fontSize = 40.sp,
                     lineHeight = 44.sp,
@@ -153,15 +162,20 @@ internal fun CoffeecAppHomePage(
                 contentColor = scheme.onErrorContainer,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Icon(Icons.Outlined.WarningAmber, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Text(
-                        text = stringResource(R.string.coffeecapp_wallet_low),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                Column(modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 4.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Icon(Icons.Outlined.WarningAmber, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Text(
+                            text = stringResource(R.string.coffeecapp_wallet_low),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    TextButton(
+                        onClick = { haptic.tap(); openOfficialCoffeeApp(context) },
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = LocalContentColor.current,
+                        ),
+                    ) { Text(stringResource(R.string.coffeecapp_open_official)) }
                 }
             }
         }

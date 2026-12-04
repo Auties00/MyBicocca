@@ -1,6 +1,5 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component
 
-import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -29,6 +28,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -46,13 +46,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppTransactionStatus
 import it.attendance100.mybicocca.domain.model.coffeecapp.OfflineDispensePhase
 import it.attendance100.mybicocca.domain.model.coffeecapp.OfflineDispenserQr
-import it.attendance100.mybicocca.domain.model.coffeecapp.formatMilliEuros
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.subscreen.rilevaPresenza.component.QrScannerScreen
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppDispenserError
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppDispenserState
@@ -88,6 +86,9 @@ internal fun CoffeecAppDispenserPage(
         if (result.values.all { it }) {
             if (pending != null) {
                 if (isBluetoothEnabled()) onCode(pending) else onBluetoothDisabled()
+            } else {
+                // Permissions returned after the error card's Grant action: clear the error.
+                onRetry()
             }
         } else {
             onBluetoothPermissionMissing()
@@ -116,17 +117,14 @@ internal fun CoffeecAppDispenserPage(
             .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (state.lowBalance) {
+        val lowBalanceAlreadyShown =
+            (state.dispenser as? CoffeecAppDispenserState.Error)?.kind == CoffeecAppDispenserError.LowBalance
+        if (state.lowBalance && !lowBalanceAlreadyShown) {
             DispenserWarning(stringResource(R.string.coffeecapp_dispenser_low_balance))
         }
 
         when (val dispenser = state.dispenser) {
             CoffeecAppDispenserState.Idle -> {
-                Text(
-                    text = stringResource(R.string.coffeecapp_dispenser_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.onSurfaceVariant,
-                )
                 ScanButton(onScan = { showQr = true })
             }
 
@@ -164,8 +162,16 @@ internal fun CoffeecAppDispenserPage(
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Text(
-                        text = dispenser.status.name,
-                        style = MaterialTheme.typography.labelLarge,
+                        text = stringResource(
+                            when (dispenser.status) {
+                                CoffeecAppTransactionStatus.CANCELLED -> R.string.coffeecapp_dispenser_status_cancelled
+                                CoffeecAppTransactionStatus.REJECTED -> R.string.coffeecapp_dispenser_status_rejected
+                                CoffeecAppTransactionStatus.FAILED -> R.string.coffeecapp_dispenser_status_failed
+                                CoffeecAppTransactionStatus.ERROR -> R.string.coffeecapp_dispenser_status_error
+                                else -> R.string.coffeecapp_dispenser_status_unknown
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
                         color = scheme.onSurfaceVariant,
                     )
                     ScanButton(onScan = { showQr = true }, onRetry = onClose)
@@ -195,15 +201,6 @@ internal fun CoffeecAppDispenserPage(
             }
         }
 
-        if (state.dispenser is CoffeecAppDispenserState.Idle ||
-            state.dispenser is CoffeecAppDispenserState.Error
-        ) {
-            Text(
-                text = stringResource(R.string.coffeecapp_dispenser_body),
-                style = MaterialTheme.typography.bodySmall,
-                color = scheme.onSurfaceVariant,
-            )
-        }
     }
 
     if (showQr) {
@@ -276,7 +273,6 @@ private fun OfflineProgress(dispenser: CoffeecAppDispenserState.Offline) {
     val steps = listOf(
         OfflineDispensePhase.SCANNING to R.string.coffeecapp_dispenser_offline_scanning,
         OfflineDispensePhase.CONNECTING to R.string.coffeecapp_dispenser_offline_connecting,
-        OfflineDispensePhase.NEGOTIATING to R.string.coffeecapp_dispenser_offline_connecting,
         OfflineDispensePhase.RECORDING_TRANSACTION to R.string.coffeecapp_dispenser_offline_recording,
         OfflineDispensePhase.AUTHORIZING to R.string.coffeecapp_dispenser_offline_authorizing,
         OfflineDispensePhase.DONE to R.string.coffeecapp_dispenser_offline_done,
@@ -297,12 +293,12 @@ private fun OfflineProgress(dispenser: CoffeecAppDispenserState.Offline) {
                 style = MaterialTheme.typography.bodyMedium,
             )
             Text(
-                text = "€ ${formatMilliEuros(dispenser.qr.amountMilliEuros)}",
+                text = coffeecAppPrice(dispenser.qr.amountMilliEuros),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
             steps.forEach { (phase, label) ->
-                val reached = dispenser.phase.ordinal >= phase.ordinal || (phase == OfflineDispensePhase.NEGOTIATING && dispenser.phase.ordinal >= OfflineDispensePhase.CONNECTING.ordinal)
+                val reached = dispenser.phase.ordinal >= phase.ordinal
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier.size(18.dp),
@@ -373,27 +369,42 @@ private fun DispenserError(
             error.detail?.takeIf { it != title }?.let {
                 Text(text = it, style = MaterialTheme.typography.bodySmall)
             }
-            when (error.kind) {
-                CoffeecAppDispenserError.LowBalance -> TextButton(onClick = { openOfficialCoffeeApp(context) }) {
-                    Text(stringResource(R.string.coffeecapp_open_official))
-                }
-
-                CoffeecAppDispenserError.BluetoothPermission -> TextButton(onClick = onGrantBluetooth) {
-                    Text(stringResource(R.string.coffeecapp_grant_permission))
-                }
-
-                CoffeecAppDispenserError.BluetoothOff -> TextButton(onClick = {
-                    runCatching {
-                        context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                when (error.kind) {
+                    CoffeecAppDispenserError.LowBalance -> TextButton(
+                        onClick = { openOfficialCoffeeApp(context) },
+                        colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current),
+                    ) {
+                        Text(stringResource(R.string.coffeecapp_open_official))
                     }
-                }) { Text(stringResource(R.string.coffeecapp_open_settings)) }
 
-                CoffeecAppDispenserError.BillQr,
-                CoffeecAppDispenserError.InvalidQr,
-                CoffeecAppDispenserError.MachineRejected,
-                CoffeecAppDispenserError.OfflineFailed,
-                CoffeecAppDispenserError.Generic,
-                -> TextButton(onClick = { onRetry(); onScan() }) {
+                    CoffeecAppDispenserError.BluetoothPermission -> TextButton(
+                        onClick = onGrantBluetooth,
+                        colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current),
+                    ) {
+                        Text(stringResource(R.string.coffeecapp_grant_permission))
+                    }
+
+                    CoffeecAppDispenserError.BluetoothOff -> TextButton(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            }
+                        },
+                        colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current),
+                    ) { Text(stringResource(R.string.coffeecapp_open_settings)) }
+
+                    CoffeecAppDispenserError.BillQr,
+                    CoffeecAppDispenserError.InvalidQr,
+                    CoffeecAppDispenserError.MachineRejected,
+                    CoffeecAppDispenserError.OfflineFailed,
+                    CoffeecAppDispenserError.Generic,
+                    -> Unit
+                }
+                TextButton(
+                    onClick = { onRetry(); onScan() },
+                    colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current),
+                ) {
                     Text(stringResource(R.string.coffeecapp_dispenser_scan))
                 }
             }
@@ -419,29 +430,6 @@ private fun DispenserWarning(text: String) {
         }
     }
 }
-
-private fun openOfficialCoffeeApp(context: Context) {
-    val launch = context.packageManager.getLaunchIntentForPackage(OFFICIAL_PACKAGE)
-    if (launch != null) {
-        context.startActivity(launch)
-    } else {
-        runCatching {
-            context.startActivity(
-                Intent(Intent.ACTION_VIEW, "market://details?id=$OFFICIAL_PACKAGE".toUri())
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
-        }.onFailure {
-            runCatching {
-                context.startActivity(
-                    Intent(Intent.ACTION_VIEW, "https://play.google.com/store/apps/details?id=$OFFICIAL_PACKAGE".toUri())
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
-            }
-        }
-    }
-}
-
-private const val OFFICIAL_PACKAGE = "com.yourvoice.ccApp"
 
 @Preview(name = "Coffee cApp dispenser", widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 640)
 @Composable

@@ -113,6 +113,9 @@ class CoffeecAppAccountStore @Inject constructor(
         }
     }
 
+    /** The MyBicocca account whose Coffee cApp session is active; lets callers fence late writes. */
+    suspend fun activeOwnerId(): String? = currentOwner()
+
     private suspend fun currentOwner(): String? =
         activeAccountStore.activeAccountId.first()?.value
 

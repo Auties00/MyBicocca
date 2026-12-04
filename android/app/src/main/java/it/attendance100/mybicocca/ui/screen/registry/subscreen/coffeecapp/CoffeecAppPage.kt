@@ -8,7 +8,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -16,8 +18,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.attendance100.mybicocca.R
+import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppTransactionStatus
+import it.attendance100.mybicocca.ui.component.modal.LocalSheetDismissControl
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetPager
 import it.attendance100.mybicocca.ui.navigation.DisposableEffectOnPop
@@ -41,6 +48,14 @@ fun CoffeecAppPage(
     val page = state.page
 
     LaunchedEffect(viewModel) { viewModel.onSheetOpened() }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) viewModel.onResumed()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     DisposableEffectOnPop {
         viewModel.resetNavigation()
         viewModel.onSheetClosed()
@@ -48,6 +63,19 @@ fun CoffeecAppPage(
 
     var showLogoutConfirm by remember { mutableStateOf(false) }
     var showAdbSetup by remember { mutableStateOf(false) }
+
+    val busy = state.loginSubmitting ||
+        state.tagLinking ||
+        state.emulation.active ||
+        state.emulation.starting ||
+        state.dispenser is CoffeecAppDispenserState.Opening ||
+        state.dispenser is CoffeecAppDispenserState.Online ||
+        state.dispenser is CoffeecAppDispenserState.Offline
+    val dismissControl = LocalSheetDismissControl.current
+    SideEffect {
+        // Tapping the phone on a dispenser must not accidentally drag the sheet away.
+        dismissControl?.gesturesEnabled = !busy
+    }
 
     val backTo = if (page == CoffeecAppPage.Login || page == CoffeecAppPage.Home) null else CoffeecAppPage.Home
 
@@ -94,7 +122,16 @@ fun CoffeecAppPage(
 
                 CoffeecAppPage.Dispenser -> SheetHeaderSpec(
                     title = stringResource(R.string.coffeecapp_dispenser_title),
-                    subtitle = stringResource(R.string.coffeecapp_dispenser_body),
+                    subtitle = when (val dispenser = state.dispenser) {
+                        CoffeecAppDispenserState.Idle -> stringResource(R.string.coffeecapp_dispenser_body)
+                        CoffeecAppDispenserState.Opening -> stringResource(R.string.coffeecapp_dispenser_initializing)
+                        is CoffeecAppDispenserState.Online -> when (dispenser.status) {
+                            CoffeecAppTransactionStatus.OPEN -> stringResource(R.string.coffeecapp_dispenser_connected)
+                            else -> stringResource(R.string.coffeecapp_dispenser_status_closed)
+                        }
+                        is CoffeecAppDispenserState.Offline -> stringResource(R.string.coffeecapp_dispenser_offline)
+                        is CoffeecAppDispenserState.Error -> stringResource(R.string.coffeecapp_dispenser_body)
+                    },
                 )
             }
         },

@@ -183,7 +183,7 @@ class OnboardingViewModelTest {
         Base64.encode("sig:::$ws:::$priv".encodeToByteArray())
 
     @Test
-    fun `first launch flow follows welcome, theme, esse3, elearning, mensa, affluences, protection, complete order`() = runTest(dispatcher) {
+    fun `first launch flow follows welcome, theme, esse3, elearning, mensa, coffeecapp, affluences, protection, complete order`() = runTest(dispatcher) {
         val (vm, _) = createViewModel()
         assertThat(vm.uiState.value.steps).containsExactly(
             OnboardingStep.Welcome,
@@ -191,13 +191,14 @@ class OnboardingViewModelTest {
             OnboardingStep.Esse3,
             OnboardingStep.Elearning,
             OnboardingStep.Mensa,
+            OnboardingStep.CoffeecApp,
             OnboardingStep.Affluences,
             OnboardingStep.AccountProtection,
             OnboardingStep.Notifications,
             OnboardingStep.Complete,
         ).inOrder()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Welcome)
-        assertThat(vm.uiState.value.trackedStepTotal).isEqualTo(8)
+        assertThat(vm.uiState.value.trackedStepTotal).isEqualTo(9)
     }
 
     @Test
@@ -436,6 +437,8 @@ class OnboardingViewModelTest {
         advanceUntilIdle()
         vm.nextStep()
         vm.skipMensa()
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.CoffeecApp)
+        vm.nextStep()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Affluences)
 
         vm.sendAffluencesVerification()
@@ -523,7 +526,7 @@ class OnboardingViewModelTest {
         vm.finishMensaSignIn()
         assertThat(vm.uiState.value.mensaAwaitingSave).isFalse()
         assertThat(vm.uiState.value.mensaPassword).isEmpty()
-        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Affluences)
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.CoffeecApp)
     }
 
     @Test
@@ -553,7 +556,7 @@ class OnboardingViewModelTest {
 
         assertThat(vm.uiState.value.mensaAwaitingSave).isFalse()
         assertThat(vm.uiState.value.mensaPassword).isEmpty()
-        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Affluences)
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.CoffeecApp)
     }
 
     @Test
@@ -580,6 +583,7 @@ class OnboardingViewModelTest {
         vm.nextStep()
 
         vm.skipMensa()
+        vm.nextStep()
         vm.skipAffluences()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.AccountProtection)
 
@@ -625,6 +629,7 @@ class OnboardingViewModelTest {
             OnboardingStep.Esse3,
             OnboardingStep.Elearning,
             OnboardingStep.Mensa,
+            OnboardingStep.CoffeecApp,
             OnboardingStep.Affluences,
         ).inOrder()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Esse3)
@@ -642,6 +647,8 @@ class OnboardingViewModelTest {
         vm.nextStep()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Mensa)
         vm.skipMensa()
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.CoffeecApp)
+        vm.nextStep()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Affluences)
 
         // Leaving the last step saves the account.
@@ -769,6 +776,8 @@ class OnboardingViewModelTest {
         advanceUntilIdle()
         vm.nextStep()
         vm.skipMensa()
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.CoffeecApp)
+        vm.nextStep()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Affluences)
 
         vm.sendAffluencesVerification()
@@ -860,6 +869,7 @@ class OnboardingViewModelTest {
         advanceUntilIdle()
         vm.nextStep()
         vm.skipMensa()
+        vm.nextStep()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Affluences)
     }
 

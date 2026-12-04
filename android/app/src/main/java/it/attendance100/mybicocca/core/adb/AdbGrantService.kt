@@ -73,7 +73,9 @@ class AdbGrantService : Service() {
                     ?.filter { it.isDigit() }
                     .orEmpty()
 
-                val port = discoveredPort
+                val port = intent.getIntExtra(EXTRA_PAIRING_PORT, -1)
+                    .takeIf { it > 0 }
+                    ?: discoveredPort
                 if (code.length != 6 || port <= 0) {
                     notifyOngoing(
                         buildReplyNotification(
@@ -83,7 +85,7 @@ class AdbGrantService : Service() {
                     )
                     AdbGrantState.update {
                         it.copy(
-                            phase = AdbGrantPhase.PORT_FOUND,
+                            phase = AdbGrantPhase.ERROR,
                             message = getString(R.string.coffeecapp_adb_invalid_code),
                         )
                     }
@@ -116,6 +118,7 @@ class AdbGrantService : Service() {
                     )
                 }
                 finishService(removeOngoing = true)
+                AdbGrantState.refreshPermission(applicationContext)
             }
         }
         return START_NOT_STICKY
@@ -350,11 +353,13 @@ class AdbGrantService : Service() {
             .setContentIntent(openAppIntent)
             .build()
 
-        NotificationManagerCompat.from(this).notify(RESULT_NOTIF_ID, notification)
+        runCatching { NotificationManagerCompat.from(this).notify(RESULT_NOTIF_ID, notification) }
     }
 
     private fun notifyOngoing(notification: Notification) {
-        NotificationManagerCompat.from(this).notify(NOTIF_ID, notification)
+        // Without POST_NOTIFICATIONS the pairing still runs; the sheet's manual code entry is
+        // the fallback, so a missing notification must not crash the service.
+        runCatching { NotificationManagerCompat.from(this).notify(NOTIF_ID, notification) }
     }
 
     companion object {
@@ -371,6 +376,7 @@ class AdbGrantService : Service() {
         const val ACTION_START = "it.attendance100.mybicocca.action.ADB_GRANT_START"
         const val ACTION_REPLY = "it.attendance100.mybicocca.action.ADB_GRANT_REPLY"
         const val ACTION_STOP = "it.attendance100.mybicocca.action.ADB_GRANT_STOP"
+        private const val EXTRA_PAIRING_PORT = "coffeecapp_pairing_port"
 
         fun start(context: android.content.Context) {
             val intent = Intent(context, AdbGrantService::class.java).setAction(ACTION_START)
@@ -378,17 +384,23 @@ class AdbGrantService : Service() {
         }
 
         fun stop(context: android.content.Context) {
-            context.startService(Intent(context, AdbGrantService::class.java).setAction(ACTION_STOP))
+            // The attempt may already have finished; starting a stopped service from the
+            // background would otherwise throw.
+            runCatching {
+                context.startService(Intent(context, AdbGrantService::class.java).setAction(ACTION_STOP))
+            }
         }
 
         fun submitCode(context: android.content.Context, code: String): Boolean {
             if (code.filter { it.isDigit() }.length != 6) return false
-            context.startService(
-                Intent(context, AdbGrantService::class.java)
-                    .setAction(ACTION_REPLY)
-                    .putExtra(EXTRA_PAIRING_CODE, code),
-            )
-            return true
+            return runCatching {
+                context.startService(
+                    Intent(context, AdbGrantService::class.java)
+                        .setAction(ACTION_REPLY)
+                        .putExtra(EXTRA_PAIRING_CODE, code)
+                        .putExtra(EXTRA_PAIRING_PORT, AdbGrantState.state.value.discoveredPort ?: -1),
+                )
+            }.isSuccess
         }
     }
 }

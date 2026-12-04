@@ -9,12 +9,12 @@ import it.attendance100.mybicocca.core.adb.AdbGrantState
 import it.attendance100.mybicocca.core.nfc.EmulatedNfcTag
 import it.attendance100.mybicocca.core.nfc.NfcUidEmulator
 import it.attendance100.mybicocca.data.coffeecapp.CoffeecAppBleDispenser
+import it.attendance100.mybicocca.di.ApplicationScope
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppSession
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppTag
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppTransactionStatus
 import it.attendance100.mybicocca.domain.model.coffeecapp.OfflineDispensePhase
 import it.attendance100.mybicocca.domain.model.coffeecapp.OfflineDispenserQr
-import it.attendance100.mybicocca.domain.model.coffeecapp.formatMilliEuros
 import it.attendance100.mybicocca.domain.model.coffeecapp.normalizeCoffeecAppPhone
 import it.attendance100.mybicocca.domain.model.coffeecapp.normalizeCoffeecAppTagUid
 import it.attendance100.mybicocca.domain.repository.CoffeecAppBluetoothUnavailableException
@@ -23,6 +23,7 @@ import it.attendance100.mybicocca.domain.repository.CoffeecAppInvalidCredentials
 import it.attendance100.mybicocca.domain.repository.CoffeecAppRepository
 import it.attendance100.mybicocca.domain.repository.CoffeecAppTagException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,7 +46,7 @@ enum class CoffeecAppLoginError { InvalidCredentials, InvalidPhone, Generic }
 
 enum class CoffeecAppTagError { Invalid, InUse, Failed }
 
-enum class CoffeecAppHomeMessage { TagLinked, TagRemoved }
+enum class CoffeecAppHomeMessage { TagLinked, TagRemoved, TagRemoveFailed }
 
 enum class CoffeecAppEmulationError { NoTag, PermissionMissing, NfcOff, Unsupported, Failed }
 
@@ -104,9 +105,6 @@ data class CoffeecAppUiState(
 ) {
     val page: CoffeecAppPage get() = pages.last()
 
-    val walletText: String
-        get() = session?.wallet?.let { "€ ${formatMilliEuros(it.totalBalanceMilliEuros)}" }.orEmpty()
-
     val lowBalance: Boolean
         get() = session?.wallet?.isBelowDispenserMinimum == true
 }
@@ -116,6 +114,7 @@ class CoffeecAppViewModel @Inject constructor(
     private val repository: CoffeecAppRepository,
     private val ble: CoffeecAppBleDispenser,
     @ApplicationContext private val context: Context,
+    @ApplicationScope private val appScope: CoroutineScope,
 ) : ViewModel() {
 
     private val emulator = NfcUidEmulator(context)
@@ -123,11 +122,20 @@ class CoffeecAppViewModel @Inject constructor(
     val state: StateFlow<CoffeecAppUiState> = _state.asStateFlow()
 
     private var pollJob: Job? = null
+    private var openJob: Job? = null
     private var dispatchJob: Job? = null
 
     init {
         viewModelScope.launch {
             repository.observeSession().collect { session ->
+                val previous = _state.value
+                if (previous.emulation.active && previous.session?.tag?.uidHex != session?.tag?.uidHex) {
+                    stopEmulation()
+                }
+                if (session == null) {
+                    stopEmulation()
+                    closeDispenser()
+                }
                 _state.update { current ->
                     val pages = when {
                         session == null -> listOf(CoffeecAppPage.Login)
@@ -139,12 +147,18 @@ class CoffeecAppViewModel @Inject constructor(
                 }
             }
         }
-        viewModelScope.launch { repository.refresh() }
+        viewModelScope.launch { runCatching { repository.refresh() } }
     }
 
     fun onSheetOpened() {
         AdbGrantState.refreshPermission(context)
         if (_state.value.session != null) refresh()
+    }
+
+    fun onResumed() {
+        // Returning from Settings or the official top-up app can change the grant or the wallet.
+        if (_state.value.session != null) refresh()
+        AdbGrantState.refreshPermission(context)
     }
 
     fun onSheetClosed() {
@@ -221,9 +235,10 @@ class CoffeecAppViewModel @Inject constructor(
         viewModelScope.launch {
             _state.update { it.copy(loginSubmitting = true, loginError = null) }
             try {
-                repository.login(phone, current.password)
+                val session = repository.login(phone, current.password)
                 _state.update {
                     it.copy(
+                        session = session,
                         loginSubmitting = false,
                         password = "",
                         loginError = null,
@@ -275,9 +290,10 @@ class CoffeecAppViewModel @Inject constructor(
         viewModelScope.launch {
             _state.update { it.copy(tagLinking = true, tagError = null) }
             try {
-                repository.linkTag(normalized)
+                val tag = repository.linkTag(normalized)
                 _state.update {
                     it.copy(
+                        session = it.session?.copy(tag = tag),
                         tagLinking = false,
                         tagInput = "",
                         tagError = null,
@@ -302,9 +318,20 @@ class CoffeecAppViewModel @Inject constructor(
 
     fun removeTag() {
         viewModelScope.launch {
-            runCatching { repository.removeTag() }
-            stopEmulation()
-            _state.update { it.copy(homeMessage = CoffeecAppHomeMessage.TagRemoved) }
+            try {
+                repository.removeTag()
+                stopEmulation()
+                _state.update {
+                    it.copy(
+                        session = it.session?.copy(tag = null),
+                        homeMessage = CoffeecAppHomeMessage.TagRemoved,
+                    )
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Throwable) {
+                _state.update { it.copy(homeMessage = CoffeecAppHomeMessage.TagRemoveFailed) }
+            }
         }
     }
 
@@ -382,7 +409,10 @@ class CoffeecAppViewModel @Inject constructor(
             return
         }
         pollJob?.cancel()
-        viewModelScope.launch {
+        dispatchJob?.cancel()
+        dispatchJob = null
+        openJob?.cancel()
+        openJob = viewModelScope.launch {
             _state.update { it.copy(dispenser = CoffeecAppDispenserState.Opening) }
             try {
                 val transaction = repository.openDispenser(trimmed)
@@ -415,8 +445,12 @@ class CoffeecAppViewModel @Inject constructor(
     }
 
     fun closeDispenser() {
+        openJob?.cancel()
+        openJob = null
         pollJob?.cancel()
         pollJob = null
+        dispatchJob?.cancel()
+        dispatchJob = null
         val current = _state.value.dispenser
         if (current is CoffeecAppDispenserState.Online) {
             viewModelScope.launch { runCatching { repository.closeDispenser(current.transactionId) } }
@@ -447,6 +481,12 @@ class CoffeecAppViewModel @Inject constructor(
     fun isBluetoothEnabled(): Boolean = ble.isBluetoothEnabled()
 
     private fun openOfflineDispenser(qr: OfflineDispenserQr) {
+        openJob?.cancel()
+        openJob = null
+        pollJob?.cancel()
+        pollJob = null
+        dispatchJob?.cancel()
+        dispatchJob = null
         if (!ble.hasPermissions()) {
             reportBluetoothPermissionNeeded()
             return
@@ -459,7 +499,6 @@ class CoffeecAppViewModel @Inject constructor(
             _state.update { it.copy(dispenser = CoffeecAppDispenserState.Error(CoffeecAppDispenserError.LowBalance)) }
             return
         }
-        dispatchJob?.cancel()
         dispatchJob = viewModelScope.launch {
             _state.update {
                 it.copy(dispenser = CoffeecAppDispenserState.Offline(qr, OfflineDispensePhase.SCANNING))
@@ -516,7 +555,12 @@ class CoffeecAppViewModel @Inject constructor(
 
     override fun onCleared() {
         pollJob?.cancel()
+        openJob?.cancel()
         dispatchJob?.cancel()
+        if (_state.value.emulation.active || _state.value.emulation.starting) {
+            // viewModelScope is cancelled by now; the hardware must still be released.
+            appScope.launch { emulator.stop() }
+        }
         super.onCleared()
     }
 }

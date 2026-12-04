@@ -19,9 +19,13 @@ import android.os.ParcelUuid
 import dagger.hilt.android.qualifiers.ApplicationContext
 import it.attendance100.mybicocca.domain.model.coffeecapp.OfflineDispenserQr
 import it.attendance100.mybicocca.domain.repository.CoffeecAppBluetoothUnavailableException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.util.UUID
@@ -102,12 +106,15 @@ class CoffeecAppBleDispenser @Inject constructor(
             }
         }
 
-        device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+        val gatt = device.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
             ?: throw CoffeecAppBluetoothUnavailableException("Could not open a GATT connection.")
 
-        val gatt = try {
+        try {
             withTimeout(20_000) { connection.await() }
         } catch (error: Throwable) {
+            runCatching { gatt.disconnect() }
+            runCatching { gatt.close() }
+            if (error is CancellationException && !currentCoroutineContext().isActive) throw error
             throw if (error is CoffeecAppBluetoothUnavailableException) error
             else CoffeecAppBluetoothUnavailableException("Could not connect to the machine.", error)
         }
@@ -116,7 +123,11 @@ class CoffeecAppBleDispenser @Inject constructor(
             if (!gatt.requestMtu(512)) {
                 throw CoffeecAppBluetoothUnavailableException("The machine rejected the MTU request.")
             }
-            val negotiated = withTimeout(10_000) { mtu.await() }
+            val negotiated = try {
+                withTimeout(10_000) { mtu.await() }
+            } catch (error: TimeoutCancellationException) {
+                throw CoffeecAppBluetoothUnavailableException("Could not negotiate the machine's MTU.", error)
+            }
             if (negotiated <= 0) {
                 throw CoffeecAppBluetoothUnavailableException("Could not negotiate the machine's MTU.")
             }
@@ -124,7 +135,12 @@ class CoffeecAppBleDispenser @Inject constructor(
             if (!gatt.discoverServices()) {
                 throw CoffeecAppBluetoothUnavailableException("Could not start service discovery.")
             }
-            if (!withTimeout(10_000) { services.await() }) {
+            val discovered = try {
+                withTimeout(10_000) { services.await() }
+            } catch (error: TimeoutCancellationException) {
+                throw CoffeecAppBluetoothUnavailableException("Could not read the machine's services.", error)
+            }
+            if (!discovered) {
                 throw CoffeecAppBluetoothUnavailableException("Could not read the machine's services.")
             }
 
@@ -181,6 +197,7 @@ class CoffeecAppBleDispenser @Inject constructor(
                     "No machine named \"$machineId\" was found nearby.",
                 )
         } catch (error: Throwable) {
+            if (error is CancellationException && !currentCoroutineContext().isActive) throw error
             throw if (error is CoffeecAppBluetoothUnavailableException) error
             else CoffeecAppBluetoothUnavailableException("The machine was not found in time.", error)
         } finally {

@@ -43,7 +43,7 @@ class CoffeecAppRepositoryImpl @Inject constructor(
     private val api: CoffeecAppApi,
     private val store: CoffeecAppAccountStore,
     private val ble: CoffeecAppBleDispenser,
-    @ApplicationScope appScope: CoroutineScope,
+    @ApplicationScope private val appScope: CoroutineScope,
 ) : CoffeecAppRepository {
 
     private val sessionFlow = MutableStateFlow<CoffeecAppSession?>(null)
@@ -62,6 +62,7 @@ class CoffeecAppRepositoryImpl @Inject constructor(
     override suspend fun login(phone: String, password: String): CoffeecAppSession {
         val normalizedPhone = normalizeCoffeecAppPhone(phone)
             ?: throw CoffeecAppInvalidCredentialsException()
+        val owner = store.activeOwnerId()
         val verifier = CoffeecAppApi.newVerifier()
         val code = try {
             api.signIn(normalizedPhone, password, verifier)
@@ -70,36 +71,45 @@ class CoffeecAppRepositoryImpl @Inject constructor(
             throw error
         }
         val auth = api.exchangeCode(verifier, code)
+        // Do not attach these tokens to a different MyBicocca account chosen mid-sign-in.
+        if (store.activeOwnerId() != owner) throw CoffeecAppNotLoggedInException()
         store.saveAuth(auth, normalizedPhone)
 
-        val session = runCatching { loadUser(auth, normalizedPhone) }.getOrElse {
-            if (it is CancellationException) throw it
+        val session = try {
+            loadUser(auth, normalizedPhone)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: CoffeecAppNotLoggedInException) {
+            throw error
+        } catch (_: Throwable) {
             CoffeecAppSession(
                 phone = normalizedPhone,
                 uid = auth.uid,
                 wallet = CoffeecAppWallet(store.snapshot().walletBalanceMilliEuros),
                 tag = store.snapshot().tagUidHex?.let { uid -> CoffeecAppTag(uid) },
-            ).also { fallback -> sessionFlow.value = fallback }
+            )
         }
         sessionFlow.value = session
         return session
     }
 
     override suspend fun logout() {
-        val snapshot = store.snapshot()
-        val auth = snapshot.toAuth()
-        if (auth != null) runCatching { api.revoke(auth.uid, auth.accessToken) }
+        val auth = store.snapshot().toAuth()
         store.clearSession()
         sessionFlow.value = null
+        // The account is gone locally at once; revoking the remote token must not delay that.
+        if (auth != null) {
+            appScope.launch { runCatching { api.revoke(auth.uid, auth.accessToken) } }
+        }
     }
 
     override suspend fun refresh(): CoffeecAppSession? {
-        val auth = validAuthOrNull() ?: run {
-            sessionFlow.value = null
-            return null
-        }
         return try {
-            loadUser(auth, store.snapshot().phone.orEmpty())
+            if (validAuthOrNull() == null) {
+                sessionFlow.value = null
+                return null
+            }
+            withAuth { refreshed -> loadUser(refreshed, store.snapshot().phone.orEmpty()) }
         } catch (error: CancellationException) {
             throw error
         } catch (_: Throwable) {
@@ -126,14 +136,19 @@ class CoffeecAppRepositoryImpl @Inject constructor(
             val tag = try {
                 val response = api.addTag(auth.uid, auth.accessToken, auth.tokenType, tagUrl(normalized))
                 CoffeecAppTag(response.resolvedUid() ?: normalized)
-            } catch (error: CoffeecAppApiException) {
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                if (error is CoffeecAppApiException && error.isUnauthorized) throw error
                 // The replace flow already deleted the old tag; put it back if the new one is bad.
                 if (current != null) runCatching { api.addTag(auth.uid, auth.accessToken, auth.tokenType, tagUrl(current)) }
-                throw CoffeecAppTagException(
-                    subCode = error.subCode,
-                    message = error.message ?: "Could not link this tag.",
-                    cause = error,
-                )
+                if (error is CoffeecAppApiException) {
+                    throw CoffeecAppTagException(
+                        subCode = error.subCode,
+                        message = error.message ?: "Could not link this tag.",
+                        cause = error,
+                    )
+                }
+                throw error
             }
             store.saveTag(tag.uidHex)
             updateSession { it.copy(tag = tag) }
@@ -154,6 +169,7 @@ class CoffeecAppRepositoryImpl @Inject constructor(
         val info = try {
             api.stickerInfo(auth.uid, auth.accessToken, auth.tokenType, sticker.trim())
         } catch (error: CoffeecAppApiException) {
+            if (error.isUnauthorized) throw error
             throw error.asDispenserError("This is not a valid vending machine.")
         }
         if (!info.exists) {
@@ -173,6 +189,7 @@ class CoffeecAppRepositoryImpl @Inject constructor(
         val opened = try {
             api.openTransaction(auth.uid, auth.accessToken, auth.tokenType, sticker.trim())
         } catch (error: CoffeecAppApiException) {
+            if (error.isUnauthorized) throw error
             throw error.asDispenserError()
         }
         val id = opened.transactionId
@@ -206,21 +223,23 @@ class CoffeecAppRepositoryImpl @Inject constructor(
         qr: OfflineDispenserQr,
         onPhase: (OfflineDispensePhase) -> Unit,
     ): OfflineDispenseResult {
-        val auth = validAuthOrNull() ?: throw CoffeecAppNotLoggedInException()
+        if (validAuthOrNull() == null) throw CoffeecAppNotLoggedInException()
         var transactionId: String? = null
         onPhase(OfflineDispensePhase.SCANNING)
         try {
             onPhase(OfflineDispensePhase.CONNECTING)
             ble.authorize(qr) {
                 onPhase(OfflineDispensePhase.RECORDING_TRANSACTION)
-                val response = api.offlineTransaction(
-                    uid = auth.uid,
-                    accessToken = auth.accessToken,
-                    tokenType = auth.tokenType,
-                    sticker = qr.machineId,
-                    amountMilliEuros = qr.amountMilliEuros,
-                    currency = qr.currency,
-                )
+                val response = withAuth { current ->
+                    api.offlineTransaction(
+                        uid = current.uid,
+                        accessToken = current.accessToken,
+                        tokenType = current.tokenType,
+                        sticker = qr.machineId,
+                        amountMilliEuros = qr.amountMilliEuros,
+                        currency = qr.currency,
+                    )
+                }
                 transactionId = response.transactionId
                 onPhase(OfflineDispensePhase.AUTHORIZING)
             }
@@ -232,11 +251,17 @@ class CoffeecAppRepositoryImpl @Inject constructor(
     }
 
     private suspend fun loadUser(auth: CoffeecAppAuth, phone: String): CoffeecAppSession {
+        if (store.snapshot().toAuth()?.uid != auth.uid) throw CoffeecAppNotLoggedInException()
         val info = api.userInfo(auth.uid, auth.accessToken, auth.tokenType)
+        val tags = runCatching { api.tags(auth.uid, auth.accessToken, auth.tokenType) }.getOrNull()
+
+        // The account may have been signed out or switched while the requests were in flight.
+        if (store.snapshot().toAuth()?.uid != auth.uid) throw CoffeecAppNotLoggedInException()
+        val cached = store.snapshot()
         val wallet = info.wallet?.let { dto ->
             CoffeecAppWallet(
                 totalBalanceMilliEuros = dto.totalBalance,
-                subWallets = dto.subWallets.map { sub ->
+                subWallets = dto.subWallets.orEmpty().map { sub ->
                     CoffeecAppSubWallet(
                         id = sub.id,
                         type = sub.type,
@@ -246,20 +271,18 @@ class CoffeecAppRepositoryImpl @Inject constructor(
                         isPrivate = sub.isPrivate,
                     )
                 },
-            )
-        } ?: CoffeecAppWallet()
-        store.saveWallet(wallet.totalBalanceMilliEuros)
+            ).also { store.saveWallet(it.totalBalanceMilliEuros) }
+        } ?: CoffeecAppWallet(cached.walletBalanceMilliEuros)
 
-        val tags = runCatching { api.tags(auth.uid, auth.accessToken, auth.tokenType) }.getOrNull()
         val serverTag = tags?.firstNotNullOfOrNull { it.resolvedUid() }
         val tag = if (tags != null) {
             store.saveTag(serverTag)
             serverTag?.let(::CoffeecAppTag)
         } else {
-            store.snapshot().tagUidHex?.let(::CoffeecAppTag)
+            cached.tagUidHex?.let(::CoffeecAppTag)
         }
         val session = CoffeecAppSession(
-            phone = phone.ifBlank { store.snapshot().phone.orEmpty() },
+            phone = phone.ifBlank { cached.phone.orEmpty() },
             uid = auth.uid,
             wallet = wallet,
             tag = tag,
@@ -291,22 +314,33 @@ class CoffeecAppRepositoryImpl @Inject constructor(
         val snapshot = store.snapshot()
         val auth = snapshot.toAuth() ?: return null
         if (!auth.needsRefresh()) return auth
-        val refreshToken = auth.refreshToken ?: return auth
         return try {
             refreshMutex.withLock {
                 val latest = store.snapshot().toAuth() ?: return@withLock null
                 if (!latest.needsRefresh()) return@withLock latest
-                val refreshed = api.refresh(refreshToken)
-                val merged = refreshed.copy(refreshToken = refreshed.refreshToken ?: latest.refreshToken)
-                store.saveAuth(merged, store.snapshot().phone.orEmpty())
+                // Another refresh may have rotated the token while this one waited for the lock.
+                val latestRefreshToken = latest.refreshToken ?: return@withLock latest
+                val refreshed = api.refresh(latestRefreshToken, latest)
+                val merged = refreshed.copy(refreshToken = refreshed.refreshToken ?: latestRefreshToken)
+                val current = store.snapshot()
+                if (current.toAuth()?.uid != latest.uid) return@withLock null
+                store.saveAuth(merged, current.phone.orEmpty())
                 merged
             }
         } catch (error: CancellationException) {
             throw error
-        } catch (_: Throwable) {
-            store.clearSession()
-            sessionFlow.value = null
-            null
+        } catch (error: CoffeecAppApiException) {
+            // Only a rejected refresh token ends the session. A network failure is retried later.
+            if (error.isUnauthorized || error.httpStatus == 400) {
+                // The active account may have changed while the request was in flight.
+                if (store.snapshot().toAuth()?.uid == auth.uid) {
+                    store.clearSession()
+                    sessionFlow.value = null
+                }
+                null
+            } else {
+                throw error
+            }
         }
     }
 
@@ -325,20 +359,31 @@ class CoffeecAppRepositoryImpl @Inject constructor(
     }
 
     private suspend fun forceRefresh(stale: CoffeecAppAuth): CoffeecAppAuth? {
-        val refreshToken = stale.refreshToken ?: return null
         return try {
             refreshMutex.withLock {
-                val refreshed = api.refresh(refreshToken)
+                // Re-read inside the lock: a concurrent refresh may already have rotated the token.
+                val latest = store.snapshot().toAuth()
+                if (latest != null && latest.uid != stale.uid) return@withLock null
+                val current = latest ?: stale
+                val refreshToken = current.refreshToken ?: return@withLock null
+                val refreshed = api.refresh(refreshToken, current)
                 val merged = refreshed.copy(refreshToken = refreshed.refreshToken ?: refreshToken)
+                if (store.snapshot().toAuth()?.uid != stale.uid) return@withLock null
                 store.saveAuth(merged, store.snapshot().phone.orEmpty())
                 merged
             }
         } catch (error: CancellationException) {
             throw error
-        } catch (_: Throwable) {
-            store.clearSession()
-            sessionFlow.value = null
-            null
+        } catch (error: CoffeecAppApiException) {
+            if (error.isUnauthorized || error.httpStatus == 400) {
+                if (store.snapshot().toAuth()?.uid == stale.uid) {
+                    store.clearSession()
+                    sessionFlow.value = null
+                }
+                null
+            } else {
+                throw error
+            }
         }
     }
 

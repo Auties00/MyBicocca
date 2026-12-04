@@ -15,6 +15,7 @@ enum class OnboardingStep {
     Esse3,
     Elearning,
     Mensa,
+    CoffeecApp,
     Affluences,
     AccountProtection,
     Notifications,
@@ -169,6 +170,7 @@ data class OnboardingUiState(
             OnboardingStep.Esse3,
             OnboardingStep.Elearning,
             OnboardingStep.Mensa,
+            OnboardingStep.CoffeecApp,
             OnboardingStep.Affluences,
             OnboardingStep.AccountProtection,
             OnboardingStep.Notifications,
@@ -179,6 +181,7 @@ data class OnboardingUiState(
             OnboardingStep.Esse3,
             OnboardingStep.Elearning,
             OnboardingStep.Mensa,
+            OnboardingStep.CoffeecApp,
             OnboardingStep.Affluences,
         )
 

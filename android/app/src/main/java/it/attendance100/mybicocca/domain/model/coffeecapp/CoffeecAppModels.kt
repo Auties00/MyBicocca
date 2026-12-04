@@ -121,7 +121,6 @@ data class OfflineDispenserQr(
 enum class OfflineDispensePhase {
     SCANNING,
     CONNECTING,
-    NEGOTIATING,
     RECORDING_TRANSACTION,
     AUTHORIZING,
     DONE,

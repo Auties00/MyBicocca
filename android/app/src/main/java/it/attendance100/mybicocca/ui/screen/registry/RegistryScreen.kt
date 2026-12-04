@@ -12,6 +12,7 @@ import androidx.compose.material.icons.automirrored.outlined.FactCheck
 import androidx.compose.material.icons.automirrored.outlined.Grading
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.CoPresent
+import androidx.compose.material.icons.outlined.Coffee
 import androidx.compose.material.icons.outlined.CurrencyExchange
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.LocalLibrary
@@ -183,6 +184,13 @@ fun RegistryScreen(
                     stringResource(R.string.registry_mensa_desc),
                     Icons.Outlined.Restaurant,
                     onClick = open(SheetRoute.Mensa),
+                ),
+                RegistryService(
+                    "coffeecapp",
+                    stringResource(R.string.registry_coffeecapp),
+                    stringResource(R.string.registry_coffeecapp_desc),
+                    Icons.Outlined.Coffee,
+                    onClick = open(SheetRoute.CoffeecApp),
                 ),
             ),
         ),

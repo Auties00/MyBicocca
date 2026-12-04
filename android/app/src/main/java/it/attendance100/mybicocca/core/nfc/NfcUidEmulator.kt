@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import android.nfc.NfcAdapter
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.lang.reflect.InvocationTargetException
 import java.util.Locale
@@ -60,6 +62,7 @@ class NfcUidEmulator(context: Context) {
 
     private val appContext = context.applicationContext
     private val adapter: NfcAdapter? = NfcAdapter.getDefaultAdapter(appContext)
+    private val mutex = Mutex()
     private var extension: Any? = null
     private var method: java.lang.reflect.Method? = null
 
@@ -84,44 +87,54 @@ class NfcUidEmulator(context: Context) {
             throw SecurityException("WRITE_SECURE_SETTINGS is required for NFC-A UID emulation.")
         }
         require(tag.validate() == null) { tag.validate().orEmpty() }
-        require(isNfcEnabled()) { "NFC is turned off." }
-        if (activeTag != null) stop()
-        val target = probe() ?: throw UnsupportedOperationException(unsupportedReason())
-        val normalized = tag.normalized()
-        invoke(
-            enable = true,
-            bitFrame = normalized.atqaBytes()[0],
-            platform = normalized.atqaBytes()[1],
-            sak = normalized.sakByte(),
-            uid = normalized.uidBytes(),
-            fwi = normalized.oemFlagsByte(),
-            historical = normalized.historicalBytesHex.hexToBytes(),
-            target = target,
-        )
-        activeTag = normalized
-        Log.i(TAG, "Emulating NFC-A UID ${normalized.uidHex} with OEM flags 0x${normalized.oemFlagsHex}.")
+        mutex.withLock {
+            require(isNfcEnabled()) { "NFC is turned off." }
+            if (activeTag != null && !disableLocked()) {
+                throw IllegalStateException(
+                    "Could not stop the previous emulated tag. Turn NFC off and on, then retry.",
+                )
+            }
+            val target = probe() ?: throw UnsupportedOperationException(unsupportedReason())
+            val normalized = tag.normalized()
+            invoke(
+                enable = true,
+                bitFrame = normalized.atqaBytes()[0],
+                platform = normalized.atqaBytes()[1],
+                sak = normalized.sakByte(),
+                uid = normalized.uidBytes(),
+                fwi = normalized.oemFlagsByte(),
+                historical = normalized.historicalBytesHex.hexToBytes(),
+                target = target,
+            )
+            activeTag = normalized
+            Log.i(TAG, "Emulating NFC-A UID ${normalized.uidHex} with OEM flags 0x${normalized.oemFlagsHex}.")
+        }
     }
 
     suspend fun stop(): Unit = withContext(Dispatchers.IO) {
-        val tag = activeTag
-        if (tag != null) {
-            val target = probe()
-            if (target != null) {
-                runCatching {
-                    invoke(
-                        enable = false,
-                        bitFrame = tag.atqaBytes()[0],
-                        platform = tag.atqaBytes()[1],
-                        sak = tag.sakByte(),
-                        uid = tag.uidBytes(),
-                        fwi = tag.oemFlagsByte(),
-                        historical = tag.historicalBytesHex.hexToBytes(),
-                        target = target,
-                    )
-                }.onFailure { Log.w(TAG, "Could not stop NFC-A UID emulation", it) }
-            }
-        }
-        activeTag = null
+        mutex.withLock { disableLocked() }
+    }
+
+    private fun disableLocked(): Boolean {
+        val tag = activeTag ?: return true
+        val target = probe() ?: return false
+        return runCatching {
+            invoke(
+                enable = false,
+                bitFrame = tag.atqaBytes()[0],
+                platform = tag.atqaBytes()[1],
+                sak = tag.sakByte(),
+                uid = tag.uidBytes(),
+                fwi = tag.oemFlagsByte(),
+                historical = tag.historicalBytesHex.hexToBytes(),
+                target = target,
+            )
+        }.onSuccess {
+            activeTag = null
+        }.onFailure {
+            // Keep the tag so a later stop can retry the OEM disable.
+            Log.w(TAG, "Could not stop NFC-A UID emulation", it)
+        }.isSuccess
     }
 
     private fun probe(): Pair<Any, java.lang.reflect.Method>? {

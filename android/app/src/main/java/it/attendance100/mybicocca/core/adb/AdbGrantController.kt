@@ -26,10 +26,21 @@ object AdbGrantController {
      * Some OEMs hide the deep link; the general settings page is the fallback.
      */
     fun openDeveloperOptions(context: Context): Boolean {
-        val intents = listOf(
-            Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS),
-            Intent(Settings.ACTION_SETTINGS),
-        )
+        // Developer options is hidden until About phone > Build number is tapped seven times;
+        // the deep link can resolve to a no-op there, so start from general Settings instead.
+        val developmentEnabled = runCatching {
+            Settings.Global.getInt(
+                context.contentResolver,
+                Settings.Global.DEVELOPMENT_SETTINGS_ENABLED,
+                0,
+            ) == 1
+        }.getOrDefault(false)
+        val primary = if (developmentEnabled) {
+            Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+        } else {
+            Intent(Settings.ACTION_SETTINGS)
+        }
+        val intents = listOf(primary, Intent(Settings.ACTION_SETTINGS))
         for (intent in intents) {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             if (runCatching { context.startActivity(intent) }.isSuccess) return true

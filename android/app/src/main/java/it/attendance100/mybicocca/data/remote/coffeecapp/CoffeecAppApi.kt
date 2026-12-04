@@ -4,6 +4,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.delete
 import io.ktor.client.request.forms.submitForm
@@ -16,10 +17,13 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.parameters
+import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.security.SecureRandom
@@ -47,6 +51,7 @@ class CoffeecAppApi(
             socketTimeoutMillis = 30_000
             requestTimeoutMillis = 30_000
         }
+        install(ContentNegotiation) { json(json) }
         defaultRequest {
             header("Accept", "application/json")
             header("Cache-Control", "no-cache")
@@ -89,7 +94,7 @@ class CoffeecAppApi(
         return json.decodeFromString<OauthTokenResponse>(body).toAuth()
     }
 
-    suspend fun refresh(refreshToken: String): CoffeecAppAuth {
+    suspend fun refresh(refreshToken: String, previous: CoffeecAppAuth? = null): CoffeecAppAuth {
         val response = client.submitForm(
             url = "$oauthBaseUrl/oauth/token",
             formParameters = parameters {
@@ -101,7 +106,7 @@ class CoffeecAppApi(
         )
         val body = response.readBody()
         response.requireSuccess(body)
-        return json.decodeFromString<OauthTokenResponse>(body).toAuth()
+        return json.decodeFromString<OauthTokenResponse>(body).toAuth(previous)
     }
 
     suspend fun revoke(uid: String, accessToken: String) {
@@ -128,9 +133,33 @@ class CoffeecAppApi(
         }
         val body = response.readBody()
         response.requireSuccess(body)
-        return runCatching { json.decodeFromString<List<TagDto>>(body) }.getOrElse {
-            // The endpoint has also been seen wrapped; accept both shapes.
-            json.decodeFromString<TagListDto>(body).tags
+        val element = runCatching { json.parseToJsonElement(body) }.getOrElse {
+            throw CoffeecAppApiException(response.status.value, serverMessage = "Unexpected tags response")
+        }
+        // The endpoint has been seen as an array, a wrapped list and a single bare tag. Only a
+        // recognised shape may be treated as authoritative: an empty list clears the cached tag.
+        return when (element) {
+            is JsonArray -> json.decodeFromJsonElement<List<TagDto>>(element)
+            is JsonObject -> {
+                val tags = element["tags"]
+                val data = element["data"]
+                when {
+                    tags is JsonArray -> json.decodeFromJsonElement<List<TagDto>>(tags)
+                    data is JsonArray -> json.decodeFromJsonElement<List<TagDto>>(data)
+                    "uid" in element || "sid" in element ->
+                        listOf(json.decodeFromJsonElement<TagDto>(element))
+
+                    else -> throw CoffeecAppApiException(
+                        response.status.value,
+                        serverMessage = "Unexpected tags response",
+                    )
+                }
+            }
+
+            else -> throw CoffeecAppApiException(
+                response.status.value,
+                serverMessage = "Unexpected tags response",
+            )
         }
     }
 
@@ -167,8 +196,8 @@ class CoffeecAppApi(
             setBody(
                 StickerInfoRequest(
                     sticker = sticker,
-                    selectionInfos = emptyList(),
-                    extInfos = emptyList(),
+                    selectionInfos = null,
+                    extInfos = null,
                     lat = latitude,
                     lng = longitude,
                     accuracy = accuracy,
@@ -368,16 +397,18 @@ private data class OauthTokenResponse(
     val expire: String? = null,
     @SerialName("expires_in") val expiresIn: Long? = null,
 ) {
-    fun toAuth(): CoffeecAppAuth {
+    fun toAuth(previous: CoffeecAppAuth? = null): CoffeecAppAuth {
         val token = accessToken?.takeIf { it.isNotBlank() }
             ?: throw CoffeecAppApiException(200, serverMessage = "Missing access token")
+        // A refresh response may omit the id and token type; keep what the session already has.
         val accountUid = uid?.takeIf { it.isNotBlank() }
+            ?: previous?.uid
             ?: throw CoffeecAppApiException(200, serverMessage = "Missing user id")
         return CoffeecAppAuth(
             accessToken = token,
-            refreshToken = refreshToken,
+            refreshToken = refreshToken ?: previous?.refreshToken,
             uid = accountUid,
-            tokenType = tokenType,
+            tokenType = tokenType ?: previous?.tokenType,
             expireEpochMillis = parseExpire(expire, expiresIn),
         )
     }
@@ -387,6 +418,7 @@ private fun parseExpire(expire: String?, expiresIn: Long?): Long {
     val now = System.currentTimeMillis()
     if (!expire.isNullOrBlank()) {
         runCatching { return Instant.parse(expire).toEpochMilli() }
+        runCatching { return java.time.OffsetDateTime.parse(expire).toInstant().toEpochMilli() }
         expire.toLongOrNull()?.let { value ->
             return if (value > 10_000_000_000L) value else now + value * 1000
         }
@@ -397,13 +429,13 @@ private fun parseExpire(expire: String?, expiresIn: Long?): Long {
 @Serializable
 data class UserInfoDto(
     val wallet: WalletDto? = null,
-    val ccards: List<JsonObject> = emptyList(),
+    val ccards: List<JsonObject>? = null,
 )
 
 @Serializable
 data class WalletDto(
     val totalBalance: Long = 0,
-    val subWallets: List<SubWalletDto> = emptyList(),
+    val subWallets: List<SubWalletDto>? = null,
 )
 
 @Serializable
@@ -421,16 +453,13 @@ data class SubWalletDto(
 data class TagDto(val uid: String? = null, val sid: String? = null)
 
 @Serializable
-data class TagListDto(val tags: List<TagDto> = emptyList())
-
-@Serializable
 private data class AddTagRequest(val uid: String)
 
 @Serializable
 private data class StickerInfoRequest(
     val sticker: String,
-    val selectionInfos: List<JsonObject> = emptyList(),
-    val extInfos: List<JsonObject> = emptyList(),
+    val selectionInfos: List<JsonObject>? = null,
+    val extInfos: List<JsonObject>? = null,
     val lat: Double? = null,
     val lng: Double? = null,
     val accuracy: Double? = null,

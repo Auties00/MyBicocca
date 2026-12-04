@@ -1,6 +1,5 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component
 
-import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Coffee
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -50,7 +49,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.ui.component.input.PasswordTextField
@@ -75,31 +73,6 @@ internal fun CoffeecAppLoginPage(
     val context = LocalContext.current
     val submitting = state.loginSubmitting
     val canSubmit = !submitting && state.phone.isNotBlank() && state.password.isNotBlank()
-
-    fun openOfficialApp() {
-        val launch = context.packageManager.getLaunchIntentForPackage(OFFICIAL_PACKAGE)
-        if (launch != null) {
-            context.startActivity(launch)
-        } else {
-            runCatching {
-                context.startActivity(
-                    Intent(
-                        Intent.ACTION_VIEW,
-                        "market://details?id=$OFFICIAL_PACKAGE".toUri(),
-                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
-            }.onFailure {
-                runCatching {
-                    context.startActivity(
-                        Intent(
-                            Intent.ACTION_VIEW,
-                            "https://play.google.com/store/apps/details?id=$OFFICIAL_PACKAGE".toUri(),
-                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                    )
-                }
-            }
-        }
-    }
 
     Column(
         modifier = modifier
@@ -221,8 +194,8 @@ internal fun CoffeecAppLoginPage(
             }
         }
 
-        TextButton(onClick = { haptic.tap(); openOfficialApp() }) {
-            Icon(Icons.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+        TextButton(onClick = { haptic.tap(); openOfficialCoffeeApp(context) }) {
+            Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
             Text(
                 text = stringResource(R.string.coffeecapp_open_official),
                 fontWeight = FontWeight.SemiBold,
@@ -232,8 +205,6 @@ internal fun CoffeecAppLoginPage(
         Box(Modifier.height(4.dp))
     }
 }
-
-private const val OFFICIAL_PACKAGE = "com.yourvoice.ccApp"
 
 @Preview(name = "Coffee cApp sign-in", widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 640)
 @Composable

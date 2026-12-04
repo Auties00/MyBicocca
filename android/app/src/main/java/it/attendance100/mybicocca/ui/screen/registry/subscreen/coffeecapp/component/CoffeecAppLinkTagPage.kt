@@ -101,7 +101,10 @@ internal fun CoffeecAppLinkTagPage(
             },
         )
         reader = created
-        if (!created.start()) scanning = false
+        if (!created.start()) {
+            scanning = false
+            reader = null
+        }
     }
 
     Column(
