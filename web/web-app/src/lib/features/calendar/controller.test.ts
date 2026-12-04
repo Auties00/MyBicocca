@@ -44,6 +44,11 @@ vi.mock('#lib/ui/media.ts', () => ({ sizeClass: size }));
 vi.mock('#lib/ui/platform.ts', () => ({
 	isTypingTarget: (target: { typing?: boolean } | null) => target?.typing === true
 }));
+vi.mock('#lib/features/calendars/events.svelte.ts', () => ({
+	EventActions: class {
+		create = vi.fn();
+	}
+}));
 vi.mock('#lib/features/calendars/manager.svelte.ts', () => ({
 	CalendarsManager: class {
 		open = false;
@@ -131,6 +136,20 @@ describe('CalendarController', () => {
 			ctl.keydown(event);
 			expect(ctl.calendars.open).toBe(true);
 			expect(event.preventDefault).toHaveBeenCalled();
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it('starts a new event on the day on screen on n', () => {
+		vi.stubGlobal('document', { querySelector: () => null });
+		vi.stubGlobal('Element', class {});
+		try {
+			const ctl = controller();
+			ctl.keydown(key({ typing: true } as unknown as EventTarget, 'n'));
+			expect(ctl.events.create).not.toHaveBeenCalled();
+			ctl.keydown(key({} as EventTarget, 'n'));
+			expect(ctl.events.create).toHaveBeenCalledWith('2026-12-04');
 		} finally {
 			vi.unstubAllGlobals();
 		}

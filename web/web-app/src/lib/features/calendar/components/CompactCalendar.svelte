@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import IconCalendarDots from '~icons/ph/calendar-dots';
+	import IconPlus from '~icons/ph/plus';
 	import IconStack from '~icons/ph/stack';
 	import { monthOf } from '#lib/format/days.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -170,7 +171,7 @@
 		{/key}
 	</PullToRefresh>
 {/if}
-<!-- Floating over the timeline's foot, above the tab bar. -->
+<!-- Floating over the timeline's foot, above the tab bar: back to today, and a new event. -->
 <div class="dock">
 	{#if !ctl.todayOnScreen && !data.failed}
 		<div
@@ -178,11 +179,20 @@
 			style:opacity={view === 'month' ? 1 - agendaProgress : 1}
 			style:--fab-scale={view === 'month' ? 1 - agendaProgress * 0.2 : 1}
 		>
-			<Button variant="solid" size="lg" icon={IconCalendarDots} onclick={() => ctl.goTo(ctl.today)}>
+			<Button variant="tonal" size="lg" icon={IconCalendarDots} onclick={() => ctl.goTo(ctl.today)}>
 				{m.calendar_go_to_today()}
 			</Button>
 		</div>
 	{/if}
+	<div class="fab add">
+		<IconButton
+			icon={IconPlus}
+			label={m.calendars_event_new()}
+			variant="solid"
+			size="lg"
+			onclick={ctl.newEvent}
+		/>
+	</div>
 </div>
 
 <Overlay
@@ -253,8 +263,8 @@
 		inset-block-end: calc(var(--shell-inset-bottom) + 12px);
 		z-index: var(--z-nav);
 		display: flex;
-		flex-direction: column;
 		align-items: flex-end;
+		justify-content: flex-end;
 		gap: 12px;
 		pointer-events: none;
 	}
@@ -288,5 +298,10 @@
 
 	.fab :global(.btn) {
 		box-shadow: var(--elev-3);
+	}
+
+	/* Square like the Today button beside it, as Android's floating buttons are. */
+	.add :global(.btn) {
+		border-radius: var(--r-sm);
 	}
 </style>

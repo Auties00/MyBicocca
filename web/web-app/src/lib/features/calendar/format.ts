@@ -42,6 +42,11 @@ export function weekdayDay(date: IsoDate): string {
 	return `${weekdayShort(date)} ${toJsDate(date).getDate()}`;
 }
 
+/** "martedì 27 ottobre", inside a sentence. */
+export function weekdayDayMonth(date: IsoDate): string {
+	return intl({ weekday: 'long', day: 'numeric', month: 'long' }).format(toJsDate(date));
+}
+
 /** "Martedì 27 ottobre 2026". */
 export function fullDate(date: IsoDate): string {
 	return capitalize(

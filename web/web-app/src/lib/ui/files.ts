@@ -55,6 +55,11 @@ export async function openPdf(
  * named after `name`, kept to letters and digits.
  */
 export function saveCalendarEvent(event: IcsEvent, name: string): void {
+	saveCalendarFile(icsFile(event), name);
+}
+
+/** Saves iCalendar `text` as `<name>.ics`, the name kept to letters and digits. */
+export function saveCalendarFile(text: string, name: string): void {
 	const base = name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'MyBicocca';
-	download(new Blob([icsFile(event)], { type: 'text/calendar;charset=utf-8' }), `${base}.ics`);
+	download(new Blob([text], { type: 'text/calendar;charset=utf-8' }), `${base}.ics`);
 }

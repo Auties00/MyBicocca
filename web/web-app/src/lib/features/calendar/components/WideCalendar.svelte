@@ -181,6 +181,7 @@
 		ontoday={() => ctl.goTo(ctl.today)}
 		onzoom={ctl.zoomBy}
 		oncalendars={ctl.calendars.showList}
+		onnew={ctl.newEvent}
 		hidden={ctl.anyHidden}
 	/>
 </div>
@@ -217,6 +218,7 @@
 						counts={ctl.periodCounts}
 						libraryLinked={data.libraryLinked}
 						onmanagecourses={ctl.manageCourses}
+						onnewevent={ctl.newEvent}
 					/>
 					<div class="zoom" role="group" aria-label={m.calendar_density()}>
 						<IconButton

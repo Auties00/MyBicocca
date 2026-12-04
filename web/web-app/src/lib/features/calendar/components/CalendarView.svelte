@@ -1,20 +1,24 @@
 <script lang="ts">
 	import '../swatch.css';
 	import '../weekColumns.css';
+	import { provideEventActions } from '#lib/features/calendars/events.svelte.ts';
 	import ManageCourses from '#lib/features/courseSelection/components/ManageCourses.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { registerShortcuts } from '#lib/ui/shortcuts.svelte.ts';
 	import { CalendarController } from '../controller.svelte.ts';
 	import CalendarsSheet from './CalendarsSheet.svelte';
 	import CompactCalendar from './CompactCalendar.svelte';
+	import EventEditor from './EventEditor.svelte';
 	import EventOverlay from './EventOverlay.svelte';
 	import WideCalendar from './WideCalendar.svelte';
 
 	const ctl = new CalendarController();
+	provideEventActions(ctl.events);
 
 	registerShortcuts(() => [
 		{ keys: [['t']], label: m.calendar_go_to_today() },
 		{ keys: [['d'], ['w'], ['m']], label: m.calendar_keys_views() },
+		{ keys: [['n']], label: m.calendars_event_keys_new() },
 		{ keys: [['c']], label: m.calendars_keys_open() },
 		{ keys: [['left'], ['right']], label: m.calendar_keys_step() },
 		...(ctl.view === 'month'
@@ -49,6 +53,7 @@
 {/if}
 
 <CalendarsSheet manager={ctl.calendars} onmanagecourses={ctl.manageCourses} />
+<EventEditor actions={ctl.events} />
 <ManageCourses bind:open={ctl.managing} />
 
 <style>

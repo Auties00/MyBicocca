@@ -6,25 +6,33 @@
 	import IconCalendarX from '~icons/ph/calendar-x';
 	import IconCaretRight from '~icons/ph/caret-right';
 	import IconClock from '~icons/ph/clock';
+	import IconCopy from '~icons/ph/copy';
+	import IconDotsThreeVertical from '~icons/ph/dots-three-vertical';
+	import IconExport from '~icons/ph/export';
 	import IconEyeSlash from '~icons/ph/eye-slash';
 	import IconGraduationCap from '~icons/ph/graduation-cap';
 	import IconMapPin from '~icons/ph/map-pin';
 	import IconLink from '~icons/ph/link';
 	import IconNavigationArrow from '~icons/ph/navigation-arrow';
 	import IconNote from '~icons/ph/note';
+	import IconPencilSimple from '~icons/ph/pencil-simple';
 	import IconTicket from '~icons/ph/ticket';
+	import IconTrash from '~icons/ph/trash';
 	import IconUser from '~icons/ph/user';
 	import IconUsers from '~icons/ph/users';
 	import { query } from '#lib/data/query.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
+	import { eventActions } from '#lib/features/calendars/events.svelte.ts';
 	import { calendarsStore } from '#lib/features/calendars/store.svelte.ts';
 	import { enrolledCountQuery } from '#lib/features/exams/queries.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
+	import IconButton from '#lib/ui/IconButton.svelte';
 	import IconChip from '#lib/ui/IconChip.svelte';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
+	import Menu, { type MenuEntry } from '#lib/ui/Menu.svelte';
 	import type { ResolvedPathname } from '$app/types';
 	import type { Href, Icon } from '#lib/ui/types.ts';
 	import { EventCourses } from '../eventCourses.svelte.ts';
@@ -189,6 +197,21 @@
 		return { label: m.calendar_action_open_link(), icon: IconLink, href: event.url as Href };
 	});
 
+	/* The calendar's editing, where events can be edited: not in the sign-in preview. */
+	const manage = eventActions();
+	const offered = $derived([maps, link, openCourse].filter((action) => action !== null));
+	const edit: Action | null = $derived(
+		event.source === 'user' && manage?.canEdit(event)
+			? {
+					label: m.calendars_edit(),
+					icon: IconPencilSimple,
+					onclick: () => {
+						if (event.source === 'user') manage.edit(event);
+					}
+				}
+			: null
+	);
+
 	/** The one or two actions: [secondary, primary]. */
 	const actions: [Action | null, Action | null] = $derived.by(() => {
 		switch (event.source) {
@@ -219,10 +242,48 @@
 					}
 				];
 			case 'user': {
-				const offered = [maps, link, openCourse].filter((action) => action !== null);
+				if (edit) return [offered.at(-1) ?? null, edit];
 				return [offered.at(-2) ?? null, offered.at(-1) ?? null];
 			}
 		}
+	});
+
+	/* The user's events keep the rest under a menu: the actions with no room, then their own. */
+	const more: MenuEntry[] = $derived.by(() => {
+		if (event.source !== 'user' || !manage) return [];
+		const user = event;
+		const entries: MenuEntry[] = offered
+			.filter((action) => !actions.includes(action))
+			.map((action) => ({
+				label: action.label,
+				icon: action.icon,
+				href: action.href,
+				onselect: action.onclick
+			}));
+		entries.push(
+			{
+				label: m.calendars_event_duplicate(),
+				icon: IconCopy,
+				onselect: () => manage.duplicate(user)
+			},
+			{
+				label: m.calendars_event_export(),
+				icon: IconExport,
+				onselect: () => manage.exportIcs(user)
+			}
+		);
+		if (edit) {
+			entries.push(
+				{ separator: true },
+				{
+					label: m.calendars_delete(),
+					icon: IconTrash,
+					tone: 'danger',
+					onselect: () => manage.askDelete(user)
+				}
+			);
+		}
+		return entries;
 	});
 </script>
 
@@ -271,22 +332,37 @@
 				</li>
 			{/each}
 		</ul>
-		{#if actions[0] || actions[1]}
-			<div class={['actions', { dense }]}>
-				{#each actions as action, index (index)}
-					{#if action}
-						<Button
-							variant={index === 1 ? 'solid' : 'tonal'}
-							size={dense ? 'md' : 'lg'}
-							icon={action.icon}
-							href={action.href}
-							onclick={action.onclick}
-							full
-						>
-							{action.label}
-						</Button>
-					{/if}
-				{/each}
+		{#if actions[0] || actions[1] || more.length > 0}
+			<div class="foot">
+				<div class={['actions', { dense }]}>
+					{#each actions as action, index (index)}
+						{#if action}
+							<Button
+								variant={index === 1 ? 'solid' : 'tonal'}
+								size={dense ? 'md' : 'lg'}
+								icon={action.icon}
+								href={action.href}
+								onclick={action.onclick}
+								full
+							>
+								{action.label}
+							</Button>
+						{/if}
+					{/each}
+				</div>
+				{#if more.length > 0}
+					<Menu items={more} label={m.calendars_event_more()} placement="top-end">
+						{#snippet trigger(props)}
+							<IconButton
+								{...props}
+								icon={IconDotsThreeVertical}
+								label={m.calendars_event_more()}
+								variant="tonal"
+								size={dense ? 'md' : 'lg'}
+							/>
+						{/snippet}
+					</Menu>
+				{/if}
 			</div>
 		{/if}
 	</div>
@@ -394,9 +470,18 @@
 		overflow-wrap: anywhere;
 	}
 
+	/* The menu of the user's events sits after the main action, on the actions' last row. */
+	.foot {
+		display: flex;
+		align-items: flex-end;
+		gap: 6px;
+	}
+
 	/* Side by side while each keeps room to read, one under the other when the panel is narrow. */
 	.actions {
 		--action-min: 10.5rem;
+		flex: 1;
+		min-inline-size: 0;
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--action-min)), 1fr));
 		gap: 6px;

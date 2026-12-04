@@ -41,9 +41,11 @@
 		libraryLinked?: boolean | undefined;
 		/** Opens the course selection, from the lessons' calendar. */
 		onmanagecourses?: () => void;
+		/** Opens the editor on a new event, from the Add menu (side). */
+		onnewevent?: () => void;
 	}
 
-	let { manager, variant, counts, libraryLinked, onmanagecourses }: Props = $props();
+	let { manager, variant, counts, libraryLinked, onmanagecourses, onnewevent }: Props = $props();
 
 	const uid = $props.id();
 	const dense = $derived(variant === 'side');
@@ -118,7 +120,13 @@
 		];
 	}
 
-	const addMenu: MenuEntry[] = [
+	const addMenu: MenuEntry[] = $derived([
+		...(onnewevent
+			? [
+					{ label: m.calendars_event_new(), icon: IconPlus, shortcut: ['n'], onselect: onnewevent },
+					{ separator: true } as const
+				]
+			: []),
 		{
 			label: m.calendars_new_calendar(),
 			icon: IconCalendarPlus,
@@ -129,7 +137,7 @@
 			icon: IconFolderSimplePlus,
 			onselect: () => manager.editFolder(null)
 		}
-	];
+	]);
 </script>
 
 {#snippet more(items: MenuEntry[], name: string)}

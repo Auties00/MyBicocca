@@ -4,6 +4,7 @@
 	import IconCaretRight from '~icons/ph/caret-right';
 	import IconMagnifyingGlassMinus from '~icons/ph/magnifying-glass-minus';
 	import IconMagnifyingGlassPlus from '~icons/ph/magnifying-glass-plus';
+	import IconPlus from '~icons/ph/plus';
 	import IconStack from '~icons/ph/stack';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -32,6 +33,8 @@
 		onrefresh: () => void;
 		/** Opens the Calendari sheet. */
 		oncalendars: () => void;
+		/** Opens the editor on a new event. */
+		onnew: () => void;
 		/** Some calendar is hidden: the Calendari button carries a dot. */
 		hidden?: boolean;
 	}
@@ -51,6 +54,7 @@
 		onzoom,
 		onrefresh,
 		oncalendars,
+		onnew,
 		hidden = false
 	}: Props = $props();
 
@@ -94,6 +98,20 @@
 					/>
 				{/if}
 				<!-- Named where the toolbar has the room, an icon with a tooltip elsewhere. -->
+				<span class={['add', 'named']}>
+					<Button variant="solid" icon={IconPlus} onclick={onnew} aria-keyshortcuts="N">
+						{m.calendars_event_new()}
+					</Button>
+				</span>
+				<span class={['add', 'icon']}>
+					<IconButton
+						icon={IconPlus}
+						label={m.calendars_event_new()}
+						variant="solid"
+						shortcut={['n']}
+						onclick={onnew}
+					/>
+				</span>
 				<span class={['calendars', 'named', { flagged: hidden }]}>
 					<Button variant="ghost" icon={IconStack} onclick={oncalendars} aria-keyshortcuts="C">
 						{m.calendars_title()}{#if hidden}<span class="sr-only"
@@ -188,7 +206,8 @@
 		gap: 8px;
 	}
 
-	.calendars {
+	.calendars,
+	.add {
 		position: relative;
 		display: inline-flex;
 	}

@@ -1,4 +1,5 @@
 import { onDestroy } from 'svelte';
+import { EventActions } from '#lib/features/calendars/events.svelte.ts';
 import { CalendarsManager } from '#lib/features/calendars/manager.svelte.ts';
 import type { CalendarId } from '#lib/features/calendars/model.ts';
 import { monthOf, weekDays, type IsoDate } from '#lib/format/days.ts';
@@ -17,6 +18,11 @@ import { sizeClass } from '#lib/ui/media.ts';
 const ZOOM_KEY = 'mybicocca:calendar-zoom';
 /** The calendar's least width for the month grid to keep a docked pane beside it. */
 const MONTH_DOCK_WIDTH = 1040;
+
+/** Escape closes an open menu first, as the details' own menu. */
+function menuOpen(): boolean {
+	return document.querySelector('[role="menu"]:popover-open, :popover-open [role="menu"]') !== null;
+}
 
 /** The density is kept for the visit, as Android keeps it until the app restarts. */
 function readZoom(): number {
@@ -129,6 +135,12 @@ export class CalendarController {
 	managing = $state(false);
 	/** The user's calendars and the Calendari sheet. */
 	readonly calendars = new CalendarsManager();
+	/** The user's events: the editor, and deleting, duplicating and exporting them. */
+	readonly events = new EventActions(this.calendars, {
+		now: () => ({ date: this.today, minutes: this.now.minutes }),
+		saved: (date, occurrenceId) => this.reveal(date, occurrenceId),
+		deleted: () => this.close()
+	});
 	/** The timeline on screen, which zooms around its middle. */
 	timeline = $state<{ zoomBy(factor: number): void }>();
 	/** The calendar's element, to find event cards in. */
@@ -212,6 +224,23 @@ export class CalendarController {
 		void this.nav.go({ event: null });
 	};
 
+	/** Opens the editor on a new event, on the day on screen. */
+	newEvent = (): void => {
+		this.events.create(this.date);
+	};
+
+	/**
+	 * Shows an event just saved: its day, when it is not on screen, and its details in place of the
+	 * ones open before the edit.
+	 */
+	reveal = (date: IsoDate, occurrenceId: string): void => {
+		const open = this.nav.eventId !== null;
+		void this.nav.go({
+			date: this.period.includes(date) ? undefined : date,
+			event: open ? occurrenceId : undefined
+		});
+	};
+
 	/** Opens the course selection in place of the Calendari sheet it was asked from. */
 	manageCourses = (): void => {
 		this.calendars.open = false;
@@ -232,7 +261,7 @@ export class CalendarController {
 
 	/**
 	 * Arrows and j/k page (up and down too, in month), t goes to today, d/w/m switch the view, +/-
-	 * zoom, c opens the calendars.
+	 * zoom, c opens the calendars, n starts a new event.
 	 */
 	keydown = (event: KeyboardEvent): void => {
 		if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -247,13 +276,14 @@ export class CalendarController {
 		else if (key === 'w' || key === 'W') this.setView('week');
 		else if (key === 'm' || key === 'M') this.setView('month');
 		else if (key === 'c' || key === 'C') this.calendars.showList();
+		else if (key === 'n' || key === 'N') this.newEvent();
 		else if ((key === 'ArrowLeft' && !inGrid) || key === 'k') this.step(-1);
 		else if ((key === 'ArrowRight' && !inGrid) || key === 'j') this.step(1);
 		else if (key === 'ArrowUp' && this.view === 'month') this.step(-1);
 		else if (key === 'ArrowDown' && this.view === 'month') this.step(1);
 		else if ((key === '+' || key === '=') && zooms) this.zoomBy(1.2);
 		else if (key === '-' && zooms) this.zoomBy(1 / 1.2);
-		else if (key === 'Escape' && this.nav.eventId && this.docked) this.close(true);
+		else if (key === 'Escape' && this.nav.eventId && this.docked && !menuOpen()) this.close(true);
 		else handled = false;
 		if (handled) event.preventDefault();
 	};
