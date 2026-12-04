@@ -10,6 +10,7 @@
 	import { network } from '#lib/data/network.svelte.ts';
 	import { query } from '#lib/data/query.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
+	import { systemEventIds, systemEventUid } from '#lib/features/calendars/model.ts';
 	import { formatDate, formatDateTime } from '#lib/format/dates.ts';
 	import { toIsoDate } from '#lib/format/days.ts';
 	import { personName } from '#lib/format/names.ts';
@@ -172,7 +173,7 @@
 		const course = booking.title || m.exams_call_unknown();
 		saveCalendarEvent(
 			{
-				uid: `exam-${booking.slug}@mybicocca`,
+				uid: systemEventUid(systemEventIds.exam(booking.key)),
 				title: course,
 				start: booking.timed ? romeInstant(booking.at) : toIsoDate(booking.at),
 				location: where,

@@ -5,6 +5,7 @@ import {
 import type { Esse3ExamSessionEnrollment } from '@mybicocca/data-api/esse3';
 import { esse3Date, esse3DateTime } from '#lib/data/esse3/dates.ts';
 import type { Reservation } from '#lib/features/appointments/reservation.ts';
+import { systemEventIds } from '#lib/features/calendars/model.ts';
 import type { CourseDeadline } from '#lib/features/elearning/deadlines.ts';
 import { romeWallClock } from '#lib/format/rome.ts';
 import type { Partition, PlanCourse } from '#lib/features/courseSelection/model.ts';
@@ -98,7 +99,7 @@ export function examFromBooking(booking: Esse3ExamSessionEnrollment): ExamEvent 
 	}
 	const start = when.hour * 60 + when.minute;
 	return {
-		id: `exam_${courseOfStudyId}_${activityId}_${callId}`,
+		id: systemEventIds.exam({ courseOfStudyId, activityId, callId }),
 		source: 'exam',
 		date: when.date.toString(),
 		start,
@@ -158,7 +159,7 @@ export function libraryFromReservation(reservation: AffluencesMyReservation): Li
 	const end = romeWallClock(endMs);
 	const title = reservation.siteName?.trim() || reservation.resourceName?.trim() || '';
 	return {
-		id: `library_${reservation.reservationId}`,
+		id: systemEventIds.library(reservation.reservationId),
 		source: 'library',
 		date: start.date,
 		start: start.minutes,
@@ -177,7 +178,7 @@ export function appointmentFromStore(appointment: Reservation): AppointmentEvent
 	const start = romeWallClock(appointment.start);
 	const end = romeWallClock(appointment.end);
 	return {
-		id: `appointment_${appointment.code}`,
+		id: systemEventIds.appointment(appointment.code),
 		source: 'appointment',
 		date: start.date,
 		start: start.minutes,

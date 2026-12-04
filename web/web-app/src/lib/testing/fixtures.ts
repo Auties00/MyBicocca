@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 /*
  * The golden fixtures in the repository's common/fixtures, which the Android tests read too, so both
@@ -18,4 +18,9 @@ export function fixtureText(path: string): string {
 
 export function fixtureJson<T>(path: string): T {
 	return JSON.parse(fixtureText(path)) as T;
+}
+
+/** The names of the files in the fixture folder `path`, e.g. 'calendar/ics/'. */
+export function fixtureFiles(path: string): string[] {
+	return readdirSync(new URL(path, root)).sort();
 }

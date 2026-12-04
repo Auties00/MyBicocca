@@ -1,4 +1,4 @@
-import { icsFile, type CalendarEvent } from '#lib/format/ics.ts';
+import { icsFile, type IcsEvent } from '#lib/format/ics.ts';
 
 /** Saves `blob` to the device's downloads as `name`, through a temporary link. */
 export function download(blob: Blob, name: string): void {
@@ -54,7 +54,7 @@ export async function openPdf(
  * Saves `event` as an iCalendar file, which calendar apps open as "add this event". The file is
  * named after `name`, kept to letters and digits.
  */
-export function saveCalendarEvent(event: CalendarEvent, name: string): void {
+export function saveCalendarEvent(event: IcsEvent, name: string): void {
 	const base = name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'MyBicocca';
 	download(new Blob([icsFile(event)], { type: 'text/calendar;charset=utf-8' }), `${base}.ics`);
 }
