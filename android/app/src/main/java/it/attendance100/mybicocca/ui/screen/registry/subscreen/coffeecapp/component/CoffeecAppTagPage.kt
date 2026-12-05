@@ -21,7 +21,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -79,7 +78,9 @@ internal fun CoffeecAppTagPage(
             ) {
                 CoffeecAppFobArt(
                     modifier = Modifier
+                        .coffeecAppSharedFob()
                         .height(TAG_HERO_HEIGHT)
+                        .coffeecAppPressFeedback()
                         .alpha(if (tag != null) 1f else 0.45f),
                 )
                 if (tag != null) {
@@ -122,34 +123,22 @@ internal fun CoffeecAppTagPage(
         }
 
         if (tag != null) {
-            FilledTonalButton(
-                onClick = { haptic.tap(); onLink() },
-                shapes = ButtonDefaults.shapes(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = ButtonDefaults.MediumContainerHeight),
-                contentPadding = ButtonDefaults.MediumContentPadding,
-            ) {
-                Icon(Icons.Outlined.SwapHoriz, contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.coffeecapp_tag_change_action), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            }
-            FilledTonalButton(
-                onClick = { haptic.tap(); confirmRemove = true },
-                shapes = ButtonDefaults.shapes(),
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = scheme.errorContainer,
-                    contentColor = scheme.onErrorContainer,
+            val (brand, onBrand) = coffeecAppBrandColors()
+            CoffeecAppSplitButtons(
+                start = CoffeecAppSplitAction(
+                    label = stringResource(R.string.coffeecapp_tag_remove_action),
+                    icon = Icons.Outlined.Delete,
+                    onClick = { confirmRemove = true },
+                    content = scheme.error,
                 ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = ButtonDefaults.MediumContainerHeight),
-                contentPadding = ButtonDefaults.MediumContentPadding,
-            ) {
-                Icon(Icons.Outlined.Delete, contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.coffeecapp_tag_remove_action), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            }
+                end = CoffeecAppSplitAction(
+                    label = stringResource(R.string.coffeecapp_tag_change_action),
+                    icon = Icons.Outlined.SwapHoriz,
+                    onClick = onLink,
+                    container = brand,
+                    content = onBrand,
+                ),
+            )
         } else {
             Button(
                 onClick = { haptic.tap(); onLink() },

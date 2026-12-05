@@ -198,7 +198,7 @@ private fun TagTile(session: CoffeecAppSession?, onClick: () -> Unit) {
                 .padding(start = 6.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CoffeecAppFobArt(modifier = Modifier.height(TAG_TILE_FOB_HEIGHT))
+            CoffeecAppFobArt(modifier = Modifier.coffeecAppSharedFob().height(TAG_TILE_FOB_HEIGHT))
             Column(modifier = Modifier.weight(1f).padding(start = 6.dp)) {
                 Text(
                     text = stringResource(R.string.coffeecapp_tag_manage),

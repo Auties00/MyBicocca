@@ -34,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -99,7 +100,15 @@ internal fun CoffeecAppHomePage(
                 body = stringResource(R.string.coffeecapp_action_dispenser_body),
                 onClick = onDispenser,
                 modifier = Modifier.weight(1f),
-            ) { CoffeecAppQrScanArt(modifier = it) }
+            ) {
+                // A little smaller than the fob, which reads lighter at the same height.
+                CoffeecAppQrScanArt(
+                    modifier = it.graphicsLayer {
+                        scaleX = QR_ART_SCALE
+                        scaleY = QR_ART_SCALE
+                    },
+                )
+            }
             // Emulating needs a linked tag, so without one this card links it first.
             ActionCard(
                 tag = CoffeecAppTestTags.HOME_EMULATE,
@@ -355,6 +364,7 @@ private val ACTION_CARD_ART_OVERHANG = 116.dp
 private val ACTION_CARD_DISPENSER_HEIGHT = 232.dp
 private val ACTION_CARD_OBJECT_TOP = 92.dp
 private val ACTION_CARD_OBJECT_HEIGHT = 152.dp
+private const val QR_ART_SCALE = 0.88f
 
 @Preview(name = "CoffeecApp home", widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 560)
 @Composable

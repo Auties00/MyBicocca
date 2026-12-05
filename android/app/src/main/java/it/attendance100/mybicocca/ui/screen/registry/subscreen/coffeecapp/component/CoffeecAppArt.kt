@@ -1,5 +1,9 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component
 
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.AnimatedVisibilityScope
 import android.content.res.Configuration
 import android.graphics.Matrix
 import androidx.compose.foundation.Canvas
@@ -131,6 +135,27 @@ internal fun CoffeecAppQrScanArt(modifier: Modifier = Modifier) {
         }
     }
 }
+
+/** The sheet's shared-transition scope and the page a fob sits on, so the fob can fly between pages. */
+@OptIn(ExperimentalSharedTransitionApi::class)
+internal class CoffeecAppSharedScopes(val shared: SharedTransitionScope, val page: AnimatedVisibilityScope)
+
+internal val LocalCoffeecAppSharedScopes = compositionLocalOf<CoffeecAppSharedScopes?> { null }
+
+/**
+ * The fob as one object across the account, tag and link pages: it grows from the account tile
+ * into each page's hero and back, following the back gesture. A no-op outside the sheet (previews).
+ */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+internal fun Modifier.coffeecAppSharedFob(): Modifier {
+    val scopes = LocalCoffeecAppSharedScopes.current ?: return this
+    return with(scopes.shared) {
+        this@coffeecAppSharedFob.sharedElement(rememberSharedContentState(FOB_SHARED_KEY), scopes.page)
+    }
+}
+
+private const val FOB_SHARED_KEY = "coffeecapp-fob"
 
 /**
  * The CoffeecApp key fob with the app logo on its blank face. The logo follows the face's

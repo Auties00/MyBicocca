@@ -2626,7 +2626,7 @@
 
     <!-- CoffeecApp: registry tile, account, tag and dispensers -->
     <string name="registry_coffeecapp">CoffeecApp</string>
-    <string name="registry_coffeecapp_desc">Tag NFC e distributori automatici</string>
+    <string name="registry_coffeecapp_desc">Distributori d\'acqua</string>
     <string name="coffeecapp_title">CoffeecApp</string>
     <string name="coffeecapp_login_subtitle">Accedi all\'account CoffeecApp</string>
     <string name="coffeecapp_login_phone">Numero di telefono</string>
@@ -2666,7 +2666,7 @@
     <string name="coffeecapp_tag_remove_body">Il tag non sarà più collegato al tuo account CoffeecApp.</string>
     <string name="coffeecapp_tag_removed">Tag rimosso.</string>
     <string name="coffeecapp_tag_remove_failed">Impossibile rimuovere il tag. Riprova.</string>
-    <string name="coffeecapp_action_emulate_title">Emula il tag NFC</string>
+    <string name="coffeecapp_action_emulate_title">Emula il tag</string>
     <string name="coffeecapp_action_emulate_body">Avvicina il telefono al lettore al posto del portachiavi.</string>
     <string name="coffeecapp_action_dispenser_title">Scansiona il QR</string>
     <string name="coffeecapp_action_dispenser_body">Inquadra il codice sul distributore.</string>
@@ -2693,7 +2693,6 @@
     <string name="coffeecapp_tag_invalid">Questo non è un tag CoffeecApp valido.</string>
     <string name="coffeecapp_tag_in_use">Questo tag è già collegato a un altro account.</string>
     <string name="coffeecapp_tag_link_failed">Impossibile collegare il tag.</string>
-    <string name="coffeecapp_tag_replace_note">Il tag attuale verrà sostituito.</string>
     <string name="coffeecapp_profile_first_name">Nome</string>
     <string name="coffeecapp_profile_last_name">Cognome</string>
     <string name="coffeecapp_profile_section">Dati personali</string>
@@ -2732,6 +2731,10 @@
     <string name="coffeecapp_emulating_enable_nfc">Attiva NFC</string>
     <string name="coffeecapp_emulating_failed_title">Impossibile emulare il tag</string>
     <string name="coffeecapp_emulating_failed_body">L\'NFC del telefono non ha risposto. Riprova.</string>
+    <string name="coffeecapp_link_scanning_subtitle">Ricerca di tag NFC…</string>
+    <string name="coffeecapp_link_timeout">Nessun tag trovato in 2 minuti. Riprova.</string>
+    <string name="coffeecapp_emulating_timeout_title">Emulazione interrotta</string>
+    <string name="coffeecapp_emulating_timeout_body">Si è fermata da sola dopo 2 minuti. Riprova per continuare.</string>
     <string name="coffeecapp_emulate_unsupported_toast">Questo telefono non può emulare il tag NFC.</string>
     <string name="coffeecapp_dispenser_title">Distributore</string>
     <string name="coffeecapp_dispenser_body">Scansiona il QR sulla macchina per collegarti.</string>

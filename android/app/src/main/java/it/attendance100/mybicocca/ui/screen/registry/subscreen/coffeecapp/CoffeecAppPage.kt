@@ -1,5 +1,10 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp
 
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.LocalCoffeecAppSharedScopes
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppSharedScopes
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.ExperimentalSharedTransitionApi
 import android.widget.Toast
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -43,6 +48,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.compon
  * morphing [SheetPager]. Emulating the tag happens in an overlay above it, for exactly as long as
  * the overlay is up; leaving the sheet closes it too.
  */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun CoffeecAppPage(
     viewModel: CoffeecAppViewModel,
@@ -92,130 +98,142 @@ fun CoffeecAppPage(
         dismissControl?.gesturesEnabled = !busy
     }
 
-    val backTo = if (page == CoffeecAppPage.Login || page == CoffeecAppPage.Home) null else CoffeecAppPage.Home
+    // One step up the stack, so a back gesture from the link page scrubs toward the tag page it returns to.
+    val backTo = if (page == CoffeecAppPage.Login || page == CoffeecAppPage.Home) {
+        null
+    } else {
+        state.pages.getOrNull(state.pages.lastIndex - 1) ?: CoffeecAppPage.Home
+    }
 
-    SheetPager(
-        page = page,
-        // Account, then its tag, then linking one: each a step deeper, so the pager slides the right way.
-        depth = {
-            when (it) {
-                CoffeecAppPage.Login, CoffeecAppPage.Home -> 0
-                CoffeecAppPage.Tag -> 2
-                CoffeecAppPage.LinkTag -> 3
-                else -> 1
+    SharedTransitionLayout(modifier = modifier.testTag(CoffeecAppTestTags.ROOT)) {
+        val sharedScope = this
+        SheetPager(
+            page = page,
+            // Account, then its tag, then linking one: each a step deeper, so the pager slides the right way.
+            depth = {
+                when (it) {
+                    CoffeecAppPage.Login, CoffeecAppPage.Home -> 0
+                    CoffeecAppPage.Tag -> 2
+                    CoffeecAppPage.LinkTag -> 3
+                    else -> 1
+                }
+            },
+            backTo = backTo,
+            onBack = viewModel::back,
+            header = { current ->
+                when (current) {
+                    CoffeecAppPage.Login -> SheetHeaderSpec(
+                        title = stringResource(R.string.coffeecapp_title),
+                        subtitle = stringResource(R.string.coffeecapp_login_subtitle),
+                        trailing = { CoffeecAppForgotPasswordHeaderAction(enabled = !state.loginSubmitting) },
+                    )
+
+                    // The balance is what people check most, so it sits under the title.
+                    CoffeecAppPage.Home -> SheetHeaderSpec(
+                        title = stringResource(R.string.coffeecapp_title),
+                        subtitle = state.session?.wallet?.let {
+                            stringResource(R.string.coffeecapp_home_balance, coffeecAppPrice(it.totalBalanceMilliEuros))
+                        } ?: stringResource(R.string.coffeecapp_home_subtitle),
+                        trailing = {
+                            CoffeecAppAccountAction(
+                                session = state.session,
+                                onOpenAccount = { viewModel.navigate(CoffeecAppPage.Account) },
+                            )
+                        },
+                    )
+
+                    CoffeecAppPage.Account -> SheetHeaderSpec(
+                        title = stringResource(R.string.coffeecapp_account_title),
+                        subtitle = null,
+                    )
+
+                    CoffeecAppPage.Tag -> SheetHeaderSpec(
+                        title = stringResource(R.string.coffeecapp_tag_page_title),
+                        subtitle = null,
+                    )
+
+                    CoffeecAppPage.LinkTag -> SheetHeaderSpec(
+                        title = stringResource(R.string.coffeecapp_tag_link_title),
+                        subtitle = if (state.tagScanning) stringResource(R.string.coffeecapp_link_scanning_subtitle) else null,
+                    )
+
+                    CoffeecAppPage.Dispenser -> SheetHeaderSpec(
+                        title = stringResource(R.string.coffeecapp_dispenser_title),
+                        subtitle = when (val dispenser = state.dispenser) {
+                            CoffeecAppDispenserState.Idle -> stringResource(R.string.coffeecapp_dispenser_body)
+                            CoffeecAppDispenserState.Opening -> stringResource(R.string.coffeecapp_dispenser_initializing)
+                            is CoffeecAppDispenserState.Online -> when (dispenser.status) {
+                                CoffeecAppTransactionStatus.OPEN -> stringResource(R.string.coffeecapp_dispenser_connected)
+                                else -> stringResource(R.string.coffeecapp_dispenser_status_closed)
+                            }
+                            is CoffeecAppDispenserState.Offline -> stringResource(R.string.coffeecapp_dispenser_offline)
+                            is CoffeecAppDispenserState.Error -> stringResource(R.string.coffeecapp_dispenser_body)
+                        },
+                    )
+                }
+            },
+        ) { current ->
+            val pageScope = this
+            val scopes = remember(sharedScope, pageScope) { CoffeecAppSharedScopes(sharedScope, pageScope) }
+            CompositionLocalProvider(LocalCoffeecAppSharedScopes provides scopes) {
+                when (current) {
+                    CoffeecAppPage.Login -> CoffeecAppLoginPage(
+                        phone = state.phone,
+                        region = state.phoneRegion,
+                        password = state.password,
+                        submitting = state.loginSubmitting,
+                        error = state.loginError,
+                        onPhoneChange = viewModel::setPhone,
+                        onRegionChange = viewModel::setPhoneRegion,
+                        onPasswordChange = viewModel::setPassword,
+                        onLogin = viewModel::login,
+                    )
+
+                    CoffeecAppPage.Home -> CoffeecAppHomePage(
+                        state = state,
+                        onLinkTag = { viewModel.navigate(CoffeecAppPage.LinkTag) },
+                        onEmulate = viewModel::openEmulator,
+                        onDispenser = viewModel::openDispenserScanner,
+                        onDismissMessage = viewModel::dismissHomeMessage,
+                    )
+
+                    CoffeecAppPage.Account -> CoffeecAppAccountPage(
+                        state = state,
+                        onManageTag = { viewModel.navigate(CoffeecAppPage.Tag) },
+                        onDismissMessage = viewModel::dismissHomeMessage,
+                        onLogout = { showLogoutConfirm = true },
+                    )
+
+                    CoffeecAppPage.Tag -> CoffeecAppTagPage(
+                        state = state,
+                        onLink = { viewModel.navigate(CoffeecAppPage.LinkTag) },
+                        onRemove = viewModel::removeTag,
+                        onDismissMessage = viewModel::dismissHomeMessage,
+                    )
+
+                    CoffeecAppPage.LinkTag -> CoffeecAppLinkTagPage(
+                        state = state,
+                        onTagInput = viewModel::setTagInput,
+                        onLink = viewModel::linkTag,
+                        onScanningChange = viewModel::setTagScanning,
+                    )
+
+                    CoffeecAppPage.Dispenser -> CoffeecAppDispenserPage(
+                        state = state,
+                        scanOnOpen = state.scanOnOpen,
+                        onScanOpened = viewModel::consumeScanOnOpen,
+                        onLeave = viewModel::back,
+                        onCode = viewModel::openDispenserCode,
+                        onClose = viewModel::closeDispenser,
+                        onRetry = viewModel::retryDispenser,
+                        requiredBluetoothPermissions = viewModel::requiredBluetoothPermissions,
+                        hasBluetoothPermissions = viewModel::hasBluetoothPermissions,
+                        isBluetoothEnabled = viewModel::isBluetoothEnabled,
+                        onBluetoothPermissionMissing = viewModel::reportBluetoothPermissionNeeded,
+                        onBluetoothDisabled = viewModel::reportBluetoothDisabled,
+                    )
+                }
             }
-        },
-        backTo = backTo,
-        onBack = viewModel::back,
-        modifier = modifier.testTag(CoffeecAppTestTags.ROOT),
-        header = { current ->
-            when (current) {
-                CoffeecAppPage.Login -> SheetHeaderSpec(
-                    title = stringResource(R.string.coffeecapp_title),
-                    subtitle = stringResource(R.string.coffeecapp_login_subtitle),
-                    trailing = { CoffeecAppForgotPasswordHeaderAction(enabled = !state.loginSubmitting) },
-                )
-
-                // The balance is what people check most, so it sits under the title.
-                CoffeecAppPage.Home -> SheetHeaderSpec(
-                    title = stringResource(R.string.coffeecapp_title),
-                    subtitle = state.session?.wallet?.let {
-                        stringResource(R.string.coffeecapp_home_balance, coffeecAppPrice(it.totalBalanceMilliEuros))
-                    } ?: stringResource(R.string.coffeecapp_home_subtitle),
-                    trailing = {
-                        CoffeecAppAccountAction(
-                            session = state.session,
-                            onOpenAccount = { viewModel.navigate(CoffeecAppPage.Account) },
-                        )
-                    },
-                )
-
-                CoffeecAppPage.Account -> SheetHeaderSpec(
-                    title = stringResource(R.string.coffeecapp_account_title),
-                    subtitle = state.session?.phone?.takeIf { it.isNotBlank() },
-                )
-
-                CoffeecAppPage.Tag -> SheetHeaderSpec(
-                    title = stringResource(R.string.coffeecapp_tag_page_title),
-                    subtitle = state.session?.tag?.displayUid ?: stringResource(R.string.coffeecapp_tag_none),
-                )
-
-                CoffeecAppPage.LinkTag -> SheetHeaderSpec(
-                    title = stringResource(R.string.coffeecapp_tag_link_title),
-                    subtitle = state.session?.tag?.displayUid ?: stringResource(R.string.coffeecapp_tag_none),
-                )
-
-                CoffeecAppPage.Dispenser -> SheetHeaderSpec(
-                    title = stringResource(R.string.coffeecapp_dispenser_title),
-                    subtitle = when (val dispenser = state.dispenser) {
-                        CoffeecAppDispenserState.Idle -> stringResource(R.string.coffeecapp_dispenser_body)
-                        CoffeecAppDispenserState.Opening -> stringResource(R.string.coffeecapp_dispenser_initializing)
-                        is CoffeecAppDispenserState.Online -> when (dispenser.status) {
-                            CoffeecAppTransactionStatus.OPEN -> stringResource(R.string.coffeecapp_dispenser_connected)
-                            else -> stringResource(R.string.coffeecapp_dispenser_status_closed)
-                        }
-                        is CoffeecAppDispenserState.Offline -> stringResource(R.string.coffeecapp_dispenser_offline)
-                        is CoffeecAppDispenserState.Error -> stringResource(R.string.coffeecapp_dispenser_body)
-                    },
-                )
-            }
-        },
-    ) { current ->
-        when (current) {
-            CoffeecAppPage.Login -> CoffeecAppLoginPage(
-                phone = state.phone,
-                region = state.phoneRegion,
-                password = state.password,
-                submitting = state.loginSubmitting,
-                error = state.loginError,
-                onPhoneChange = viewModel::setPhone,
-                onRegionChange = viewModel::setPhoneRegion,
-                onPasswordChange = viewModel::setPassword,
-                onLogin = viewModel::login,
-            )
-
-            CoffeecAppPage.Home -> CoffeecAppHomePage(
-                state = state,
-                onLinkTag = { viewModel.navigate(CoffeecAppPage.LinkTag) },
-                onEmulate = viewModel::openEmulator,
-                onDispenser = viewModel::openDispenserScanner,
-                onDismissMessage = viewModel::dismissHomeMessage,
-            )
-
-            CoffeecAppPage.Account -> CoffeecAppAccountPage(
-                state = state,
-                onManageTag = { viewModel.navigate(CoffeecAppPage.Tag) },
-                onDismissMessage = viewModel::dismissHomeMessage,
-                onLogout = { showLogoutConfirm = true },
-            )
-
-            CoffeecAppPage.Tag -> CoffeecAppTagPage(
-                state = state,
-                onLink = { viewModel.navigate(CoffeecAppPage.LinkTag) },
-                onRemove = viewModel::removeTag,
-                onDismissMessage = viewModel::dismissHomeMessage,
-            )
-
-            CoffeecAppPage.LinkTag -> CoffeecAppLinkTagPage(
-                state = state,
-                onTagInput = viewModel::setTagInput,
-                onLink = viewModel::linkTag,
-            )
-
-            CoffeecAppPage.Dispenser -> CoffeecAppDispenserPage(
-                state = state,
-                scanOnOpen = state.scanOnOpen,
-                onScanOpened = viewModel::consumeScanOnOpen,
-                onLeave = viewModel::back,
-                onCode = viewModel::openDispenserCode,
-                onClose = viewModel::closeDispenser,
-                onRetry = viewModel::retryDispenser,
-                requiredBluetoothPermissions = viewModel::requiredBluetoothPermissions,
-                hasBluetoothPermissions = viewModel::hasBluetoothPermissions,
-                isBluetoothEnabled = viewModel::isBluetoothEnabled,
-                onBluetoothPermissionMissing = viewModel::reportBluetoothPermissionNeeded,
-                onBluetoothDisabled = viewModel::reportBluetoothDisabled,
-            )
         }
     }
 

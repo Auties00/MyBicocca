@@ -74,7 +74,7 @@ enum class CoffeecAppTagError { Invalid, InUse, Failed }
 
 enum class CoffeecAppHomeMessage { TagLinked, TagRemoved, TagRemoveFailed }
 
-enum class CoffeecAppEmulationError { NoTag, PermissionMissing, NfcOff, Unsupported, Failed }
+enum class CoffeecAppEmulationError { NoTag, PermissionMissing, NfcOff, Unsupported, Failed, TimedOut }
 
 data class CoffeecAppEmulationState(
     val active: Boolean = false,
@@ -137,6 +137,8 @@ data class CoffeecAppUiState(
     val tagInput: String = "",
     val tagLinking: Boolean = false,
     val tagError: CoffeecAppTagError? = null,
+    /** The link page is listening for the fob over NFC. */
+    val tagScanning: Boolean = false,
     val emulation: CoffeecAppEmulationState = CoffeecAppEmulationState(),
     /** The emulation overlay is up: the tag is emulated exactly while it is. */
     val emulatorOpen: Boolean = false,
@@ -184,6 +186,7 @@ class CoffeecAppViewModel @Inject constructor(
     private var nfcStateReceiver: BroadcastReceiver? = null
 
     private var pollJob: Job? = null
+    private var emulationTimeoutJob: Job? = null
     private var openJob: Job? = null
     private var dispatchJob: Job? = null
 
@@ -248,6 +251,7 @@ class CoffeecAppViewModel @Inject constructor(
                 loginError = null,
                 tagInput = "",
                 tagError = null,
+                tagScanning = false,
                 dispenser = CoffeecAppDispenserState.Idle,
                 homeMessage = null,
                 emulation = it.emulation.copy(error = null),
@@ -335,6 +339,7 @@ class CoffeecAppViewModel @Inject constructor(
 
     private fun onNfcTurnedOff() {
         if (!_state.value.emulatorOpen || _state.value.emulation.error == CoffeecAppEmulationError.NfcOff) return
+        emulationTimeoutJob?.cancel()
         viewModelScope.launch {
             runCatching { emulator.stop() }
             _state.update { it.copy(emulation = CoffeecAppEmulationState(error = CoffeecAppEmulationError.NfcOff)) }
@@ -351,9 +356,22 @@ class CoffeecAppViewModel @Inject constructor(
         val current = _state.value.page
         if (current == CoffeecAppPage.Dispenser) closeDispenser()
         _state.update {
-            if (it.pages.size <= 1) it
-            else it.copy(pages = it.pages.dropLast(1), homeMessage = null)
+            if (it.pages.size <= 1) {
+                it
+            } else {
+                val left = it.copy(pages = it.pages.dropLast(1), homeMessage = null)
+                // A code or error left on the link page would greet the next visit.
+                if (current == CoffeecAppPage.LinkTag) {
+                    left.copy(tagInput = "", tagError = null, tagScanning = false)
+                } else {
+                    left
+                }
+            }
         }
+    }
+
+    fun setTagScanning(scanning: Boolean) {
+        _state.update { it.copy(tagScanning = scanning) }
     }
 
     fun refresh() {
@@ -526,6 +544,7 @@ class CoffeecAppViewModel @Inject constructor(
                 _state.update {
                     it.copy(emulation = CoffeecAppEmulationState(active = true))
                 }
+                scheduleEmulationTimeout()
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Throwable) {
@@ -536,7 +555,20 @@ class CoffeecAppViewModel @Inject constructor(
         }
     }
 
+    /** A forgotten overlay should not keep the radio busy: emulation ends on its own after a while. */
+    private fun scheduleEmulationTimeout() {
+        emulationTimeoutJob?.cancel()
+        emulationTimeoutJob = viewModelScope.launch {
+            delay(EMULATION_TIMEOUT_MILLIS)
+            if (!_state.value.emulatorOpen || !_state.value.emulation.active) return@launch
+            runCatching { emulator.stop() }
+            _state.update { it.copy(emulation = CoffeecAppEmulationState(error = CoffeecAppEmulationError.TimedOut)) }
+        }
+    }
+
     fun stopEmulation() {
+        emulationTimeoutJob?.cancel()
+        emulationTimeoutJob = null
         if (!_state.value.emulation.active && !_state.value.emulation.starting) return
         viewModelScope.launch {
             runCatching { emulator.stop() }
@@ -723,5 +755,6 @@ class CoffeecAppViewModel @Inject constructor(
     private companion object {
         const val EMULATION_PREFS = "coffeecapp_emulation"
         const val UNSUPPORTED_BUILD = "unsupported_build"
+        const val EMULATION_TIMEOUT_MILLIS = 120_000L
     }
 }

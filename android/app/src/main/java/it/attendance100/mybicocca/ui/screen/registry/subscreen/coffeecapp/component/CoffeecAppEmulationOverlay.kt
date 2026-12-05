@@ -406,7 +406,7 @@ private fun EmulationSheet(
     val context = LocalContext.current
     val action: EmulationAction? = when (error) {
         CoffeecAppEmulationError.NfcOff -> EmulationAction.EnableNfc
-        CoffeecAppEmulationError.Failed -> EmulationAction.Retry
+        CoffeecAppEmulationError.Failed, CoffeecAppEmulationError.TimedOut -> EmulationAction.Retry
         else -> null
     }
     var lastAction by remember { mutableStateOf(action) }
@@ -538,6 +538,7 @@ private enum class EmulationAction { EnableNfc, Retry }
 private fun titleFor(error: CoffeecAppEmulationError?): Int = when (error) {
     null -> R.string.coffeecapp_emulating_title
     CoffeecAppEmulationError.NfcOff -> R.string.coffeecapp_emulating_nfc_off_title
+    CoffeecAppEmulationError.TimedOut -> R.string.coffeecapp_emulating_timeout_title
     else -> R.string.coffeecapp_emulating_failed_title
 }
 
@@ -545,6 +546,7 @@ private fun bodyFor(error: CoffeecAppEmulationError?): Int = when (error) {
     null -> R.string.coffeecapp_emulating_body
     CoffeecAppEmulationError.NfcOff -> R.string.coffeecapp_emulating_nfc_off_body
     CoffeecAppEmulationError.Failed -> R.string.coffeecapp_emulating_failed_body
+    CoffeecAppEmulationError.TimedOut -> R.string.coffeecapp_emulating_timeout_body
     CoffeecAppEmulationError.Unsupported -> R.string.coffeecapp_emulate_unsupported
     CoffeecAppEmulationError.PermissionMissing -> R.string.coffeecapp_emulate_permission
     CoffeecAppEmulationError.NoTag -> R.string.coffeecapp_emulate_no_tag

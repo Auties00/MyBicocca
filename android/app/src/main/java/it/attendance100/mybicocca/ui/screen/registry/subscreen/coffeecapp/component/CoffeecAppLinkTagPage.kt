@@ -27,14 +27,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Nfc
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
@@ -44,12 +44,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -65,6 +68,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.subscr
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppTagError
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppTestTags
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppUiState
+import kotlinx.coroutines.delay
 
 /**
  * Links the physical key fob. Reading it over NFC is the main way and starts on demand; the
@@ -77,6 +81,7 @@ internal fun CoffeecAppLinkTagPage(
     state: CoffeecAppUiState,
     onTagInput: (String) -> Unit,
     onLink: () -> Unit,
+    onScanningChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -89,13 +94,18 @@ internal fun CoffeecAppLinkTagPage(
     var typing by remember { mutableStateOf(false) }
     val linking = state.tagLinking
     val foregroundRequired = stringResource(R.string.coffeecapp_nfc_foreground_required)
+    val timedOut = stringResource(R.string.coffeecapp_link_timeout)
+    val fieldVisible = typing || state.tagInput.isNotBlank()
+    val codeFocus = remember { FocusRequester() }
 
     DisposableEffect(Unit) {
         onDispose {
             reader?.stop()
             reader = null
+            onScanningChange(false)
         }
     }
+    LaunchedEffect(scanning) { onScanningChange(scanning) }
 
     fun stopNfcRead() {
         reader?.stop()
@@ -131,6 +141,18 @@ internal fun CoffeecAppLinkTagPage(
         }
     }
 
+    // A read nobody finishes gives up after a while instead of holding NFC forever.
+    LaunchedEffect(scanning) {
+        if (!scanning) return@LaunchedEffect
+        delay(NFC_READ_TIMEOUT_MILLIS)
+        stopNfcRead()
+        haptic.error()
+        readerMessage = timedOut
+    }
+    LaunchedEffect(typing) {
+        if (typing) runCatching { codeFocus.requestFocus() }
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -157,7 +179,12 @@ internal fun CoffeecAppLinkTagPage(
                         if (listening) {
                             LoadingIndicator(modifier = Modifier.size(96.dp))
                         } else {
-                            CoffeecAppFobArt(modifier = Modifier.height(LINK_HERO_HEIGHT))
+                            CoffeecAppFobArt(
+                                modifier = Modifier
+                                    .coffeecAppSharedFob()
+                                    .height(LINK_HERO_HEIGHT)
+                                    .coffeecAppPressFeedback(),
+                            )
                         }
                     }
                     Text(
@@ -174,21 +201,6 @@ internal fun CoffeecAppLinkTagPage(
                         textAlign = TextAlign.Center,
                     )
                 }
-            }
-        }
-
-        if (state.session?.tag != null) {
-            Row(
-                modifier = Modifier.padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(Icons.Outlined.Info, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-                Text(
-                    text = stringResource(R.string.coffeecapp_tag_replace_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                )
             }
         }
 
@@ -220,45 +232,46 @@ internal fun CoffeecAppLinkTagPage(
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalButton(
-                onClick = { haptic.tap(); stopNfcRead(); showQr = true },
+        // Typing only opens the field below, so once it is open the pair folds into the QR alone.
+        CoffeecAppSplitButtons(
+            start = CoffeecAppSplitAction(
+                label = stringResource(R.string.coffeecapp_tag_scan_qr_short),
+                icon = Icons.Outlined.QrCodeScanner,
+                onClick = { stopNfcRead(); showQr = true },
                 enabled = !linking,
-                shapes = ButtonDefaults.shapes(),
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = ButtonDefaults.MediumContainerHeight)
-                    .testTag(CoffeecAppTestTags.TAG_SCAN),
-            ) {
-                Icon(Icons.Outlined.QrCodeScanner, contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.coffeecapp_tag_scan_qr_short), maxLines = 1)
-            }
-            FilledTonalButton(
-                onClick = { haptic.tap(); stopNfcRead(); typing = true },
-                enabled = !linking,
-                shapes = ButtonDefaults.shapes(),
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = ButtonDefaults.MediumContainerHeight),
-            ) {
-                Icon(Icons.Outlined.Keyboard, contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.coffeecapp_link_type_action), maxLines = 1)
-            }
-        }
+                testTag = CoffeecAppTestTags.TAG_SCAN,
+            ),
+            end = CoffeecAppSplitAction(
+                label = stringResource(R.string.coffeecapp_link_type_action),
+                icon = Icons.Outlined.Keyboard,
+                onClick = { stopNfcRead(); readerMessage = null; typing = true },
+                enabled = !linking && !fieldVisible,
+            ),
+            showEnd = !fieldVisible,
+        )
 
         readerMessage?.let {
-            Text(text = it, style = MaterialTheme.typography.bodySmall, color = scheme.error, modifier = Modifier.padding(horizontal = 8.dp))
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = scheme.error, modifier = Modifier.size(18.dp))
+                Text(text = it, style = MaterialTheme.typography.bodySmall, color = scheme.error)
+            }
         }
 
         // The code, however it arrived, then the link button.
         AnimatedVisibility(
-            visible = typing || state.tagInput.isNotBlank(),
+            visible = fieldVisible,
             enter = expandVertically() + fadeIn(),
             exit = shrinkVertically() + fadeOut(),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 4.dp)) {
+                HorizontalDivider(
+                    color = scheme.outlineVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                )
                 OutlinedTextField(
                     value = state.tagInput,
                     onValueChange = onTagInput,
@@ -270,6 +283,7 @@ internal fun CoffeecAppLinkTagPage(
                     shape = RoundedCornerShape(20.dp),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .focusRequester(codeFocus)
                         .testTag(CoffeecAppTestTags.TAG_INPUT),
                 )
                 state.tagError?.let { error ->
@@ -334,6 +348,7 @@ internal fun CoffeecAppLinkTagPage(
 }
 
 private val LINK_HERO_HEIGHT = 170.dp
+private const val NFC_READ_TIMEOUT_MILLIS = 120_000L
 
 @Preview(name = "CoffeecApp link tag", widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 760)
 @Composable
@@ -343,6 +358,7 @@ private fun CoffeecAppLinkTagPreview() {
             state = CoffeecAppPreviewData.homeState.let { it.copy(session = it.session?.copy(tag = null)) },
             onTagInput = {},
             onLink = {},
+            onScanningChange = {},
         )
     }
 }
@@ -355,6 +371,7 @@ private fun CoffeecAppLinkTagReadPreview() {
             state = CoffeecAppPreviewData.homeState.copy(tagInput = "04216AE2EB0F90"),
             onTagInput = {},
             onLink = {},
+            onScanningChange = {},
         )
     }
 }
