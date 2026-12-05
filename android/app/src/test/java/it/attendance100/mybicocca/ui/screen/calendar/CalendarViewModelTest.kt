@@ -7,6 +7,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.domain.model.account.AcademicIdentity
@@ -169,7 +170,7 @@ class CalendarViewModelTest {
 
     @Test
     fun `events goes NotYetLoaded then Loaded without an empty flash`() = runTest {
-        val today = LocalDate.now()
+        val today = LocalDate.now(AppClock.clock)
         val current = YearMonth.from(today)
         every { observeActiveAccount() } returns flowOf(account)
         every { observeMonthEvents(accountId, current) } returns
@@ -209,7 +210,7 @@ class CalendarViewModelTest {
 
     @Test
     fun `dayEvents goes NotYetLoaded then Loaded`() = runTest {
-        val today = LocalDate.now()
+        val today = LocalDate.now(AppClock.clock)
         every { observeActiveAccount() } returns flowOf(account)
         every { observeMonthEvents(any(), any()) } returns flowOf(Loadable.Loaded(emptyList()))
         every { observeMonthHydrated(any(), any()) } returns flowOf(true)
@@ -248,7 +249,7 @@ class CalendarViewModelTest {
     fun `init runs a non-forced refresh and sets sync status Idle on success`() = runTest {
         val vm = viewModel()
 
-        coVerify { refreshMonth(accountId, YearMonth.from(LocalDate.now()), any(), false) }
+        coVerify { refreshMonth(accountId, YearMonth.from(LocalDate.now(AppClock.clock)), any(), false) }
         assertThat(vm.syncStatus.value).isEqualTo(SyncStatus.Idle)
     }
 
@@ -259,13 +260,13 @@ class CalendarViewModelTest {
 
         vm.pullToRefresh()
 
-        coVerify { refreshMonth(accountId, YearMonth.from(LocalDate.now()), any(), true) }
+        coVerify { refreshMonth(accountId, YearMonth.from(LocalDate.now(AppClock.clock)), any(), true) }
         assertThat(vm.syncStatus.value).isEqualTo(SyncStatus.Idle)
     }
 
     @Test
     fun `refresh failure sets Failed without nuking data and emits RefreshFailed exactly once`() = runTest {
-        val today = LocalDate.now()
+        val today = LocalDate.now(AppClock.clock)
         val current = YearMonth.from(today)
         val boom = IOException("offline")
         every { observeActiveAccount() } returns flowOf(account)
@@ -327,7 +328,7 @@ class CalendarViewModelTest {
     @Test
     fun `selectDay in a different month realigns the month`() = runTest {
         val vm = viewModel()
-        val target = LocalDate.now().plusMonths(2).withDayOfMonth(15)
+        val target = LocalDate.now(AppClock.clock).plusMonths(2).withDayOfMonth(15)
 
         vm.selectDay(target)
 
@@ -338,7 +339,7 @@ class CalendarViewModelTest {
     @Test
     fun `selectDay within the current month keeps the month untouched`() = runTest {
         val vm = viewModel()
-        val current = YearMonth.from(LocalDate.now())
+        val current = YearMonth.from(LocalDate.now(AppClock.clock))
         val sameMonthDay = current.atDay(1)
 
         vm.selectDay(sameMonthDay)
@@ -457,7 +458,7 @@ class CalendarViewModelTest {
 
     @Test
     fun `a hidden source leaves the views, the heat and the day list while liveEvent still finds it`() = runTest {
-        val today = LocalDate.now()
+        val today = LocalDate.now(AppClock.clock)
         val current = YearMonth.from(today)
         val lesson = lesson("lesson_hidden", today)
         val exam = exam("exam_shown", today)
@@ -489,7 +490,7 @@ class CalendarViewModelTest {
 
     @Test
     fun `events wait for the folders so a hidden source never shows on first paint`() = runTest {
-        val today = LocalDate.now()
+        val today = LocalDate.now(AppClock.clock)
         val lesson = lesson("lesson_hidden", today)
         val pending = MutableStateFlow<CalendarTree?>(null)
         every { observeCalendarTree() } returns pending.filterNotNull()
