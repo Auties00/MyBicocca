@@ -2619,11 +2619,11 @@
     <string name="mensa_art_gluten_free">Gluten free</string>
     <string name="mensa_map_bar_action">Bar menu</string>
 
-    <!-- Coffee cApp: registry tile, account, tag and dispensers -->
-    <string name="registry_coffeecapp">Coffee cApp</string>
+    <!-- CoffeecApp: registry tile, account, tag and dispensers -->
+    <string name="registry_coffeecapp">CoffeecApp</string>
     <string name="registry_coffeecapp_desc">NFC tag and vending machines</string>
-    <string name="coffeecapp_title">Coffee cApp</string>
-    <string name="coffeecapp_login_subtitle">Sign in to your Coffee cApp account</string>
+    <string name="coffeecapp_title">CoffeecApp</string>
+    <string name="coffeecapp_login_subtitle">Sign in to your CoffeecApp account</string>
     <string name="coffeecapp_login_phone">Phone number</string>
     <string name="coffeecapp_login_phone_hint">e.g. 333 123 4567</string>
     <string name="dial_region_title">Country code</string>
@@ -2631,33 +2631,33 @@
     <string name="dial_region_button">Country code: %1$s, +%2$s</string>
     <string name="coffeecapp_login_password">Password</string>
     <string name="coffeecapp_login_action">Sign in</string>
-    <string name="coffeecapp_open_official">Open Coffee cApp</string>
+    <string name="coffeecapp_open_official">Open CoffeecApp</string>
     <string name="coffeecapp_login_invalid">Wrong phone number or password.</string>
     <string name="coffeecapp_login_failed">Could not sign in. Try again.</string>
     <string name="coffeecapp_phone_invalid">Enter a valid phone number.</string>
     <string name="coffeecapp_home_subtitle">Dispensers and NFC tag</string>
-    <string name="coffeecapp_wallet_title">Coffee cApp balance</string>
-    <string name="coffeecapp_wallet_low">Not enough for a water dispenser (at least €0.01 is needed). Top up in the Coffee cApp app.</string>
+    <string name="coffeecapp_wallet_title">CoffeecApp balance</string>
+    <string name="coffeecapp_wallet_low">Not enough for a water dispenser (at least €0.01 is needed). Top up in the CoffeecApp app.</string>
     <string name="coffeecapp_wallet_unknown">Balance unavailable</string>
     <string name="coffeecapp_tag_title">Linked tag</string>
     <string name="coffeecapp_tag_none">No tag linked</string>
-    <string name="coffeecapp_tag_none_body">Link your Coffee cApp key fob to use it at the dispensers.</string>
+    <string name="coffeecapp_tag_none_body">Link your CoffeecApp key fob to use it at the dispensers.</string>
     <string name="coffeecapp_tag_link">Link tag</string>
     <string name="coffeecapp_tag_change">Change</string>
     <string name="coffeecapp_tag_remove">Remove</string>
     <string name="coffeecapp_tag_remove_title">Remove the tag?</string>
-    <string name="coffeecapp_tag_remove_body">The tag will no longer be linked to your Coffee cApp account.</string>
+    <string name="coffeecapp_tag_remove_body">The tag will no longer be linked to your CoffeecApp account.</string>
     <string name="coffeecapp_tag_removed">Tag removed.</string>
     <string name="coffeecapp_tag_remove_failed">Could not remove the tag. Try again.</string>
     <string name="coffeecapp_action_emulate_title">Emulate the tag</string>
     <string name="coffeecapp_action_emulate_body">Use the phone instead of the key fob.</string>
     <string name="coffeecapp_action_dispenser_title">Use a dispenser</string>
     <string name="coffeecapp_action_dispenser_body">Scan the machine\'s QR code.</string>
-    <string name="coffeecapp_logout">Sign out of Coffee cApp</string>
-    <string name="coffeecapp_logout_title">Sign out of Coffee cApp?</string>
+    <string name="coffeecapp_logout">Sign out of CoffeecApp</string>
+    <string name="coffeecapp_logout_title">Sign out of CoffeecApp?</string>
     <string name="coffeecapp_logout_body">You can sign in again with your phone number and password.</string>
     <string name="coffeecapp_refresh">Refresh</string>
-    <string name="coffeecapp_error_title">Coffee cApp error</string>
+    <string name="coffeecapp_error_title">CoffeecApp error</string>
     <string name="coffeecapp_open_settings">Open settings</string>
     <string name="coffeecapp_grant_permission">Grant permission</string>
     <string name="coffeecapp_nfc_foreground_required">NFC reading requires the app in the foreground.</string>
@@ -2670,7 +2670,7 @@
     <string name="coffeecapp_tag_uid_label">Tag UID</string>
     <string name="coffeecapp_tag_linking">Linking…</string>
     <string name="coffeecapp_tag_linked">Tag linked.</string>
-    <string name="coffeecapp_tag_invalid">This is not a valid Coffee cApp tag.</string>
+    <string name="coffeecapp_tag_invalid">This is not a valid CoffeecApp tag.</string>
     <string name="coffeecapp_tag_in_use">This tag is already linked to another account.</string>
     <string name="coffeecapp_tag_link_failed">Could not link the tag.</string>
     <string name="coffeecapp_tag_replace_note">The current tag will be replaced.</string>
@@ -2692,7 +2692,7 @@
     <string name="coffeecapp_dispenser_online">Online machine</string>
     <string name="coffeecapp_dispenser_offline">Offline machine</string>
     <string name="coffeecapp_dispenser_connected">Connected. Choose the product on the machine.</string>
-    <string name="coffeecapp_dispenser_low_balance">The balance is below €0.01. Top up in the Coffee cApp app.</string>
+    <string name="coffeecapp_dispenser_low_balance">The balance is below €0.01. Top up in the CoffeecApp app.</string>
     <string name="coffeecapp_dispenser_close">Close connection</string>
     <string name="coffeecapp_dispenser_closed">Connection closed.</string>
     <string name="coffeecapp_dispenser_open_failed">Could not connect to the dispenser.</string>
@@ -2747,7 +2747,7 @@
     <string name="coffeecapp_setup_wireless_card_body">Use Wireless Debugging.\nNo computer needed.</string>
     <string name="coffeecapp_setup_manual_card_title">Use a computer</string>
     <string name="coffeecapp_setup_manual_card_body">Run one adb command from a laptop.</string>
-    <string name="coffeecapp_setup_wizard_intro">This authorises MyBicocca to emulate your Coffee cApp tag. It takes less than a minute.</string>
+    <string name="coffeecapp_setup_wizard_intro">This authorises MyBicocca to emulate your CoffeecApp tag. It takes less than a minute.</string>
     <string name="coffeecapp_setup_step_dev_title">Enable Developer options</string>
     <string name="coffeecapp_setup_step_dev_done">Developer options are enabled</string>
     <string name="coffeecapp_setup_step_dev_body">Open Settings → About phone, then tap Build number 7 times. This unlocks Developer options.</string>
@@ -2773,7 +2773,7 @@
     <string name="coffeecapp_setup_pairing_found">Pairing port %1$d found!</string>
     <string name="coffeecapp_setup_pairing_active">Pairing with this phone…</string>
     <string name="coffeecapp_setup_wizard_ready_title">NFC emulation is ready</string>
-    <string name="coffeecapp_setup_wizard_ready_body">You can now use your phone as your Coffee cApp tag while the Coffee cApp sheet is open.</string>
+    <string name="coffeecapp_setup_wizard_ready_body">You can now use your phone as your CoffeecApp tag while the CoffeecApp sheet is open.</string>
     <string name="coffeecapp_setup_manual_title">Authorise from a computer</string>
     <string name="coffeecapp_setup_manual_intro">If you have a computer with adb, this is the quickest one-time alternative.</string>
     <string name="coffeecapp_setup_manual_step_connect_title">Connect your phone</string>
@@ -2788,7 +2788,7 @@
     <string name="coffeecapp_setup_manual_not_yet">Not granted yet. Check that the command finished without errors and that the phone is connected.</string>
     <string name="coffeecapp_setup_use_wireless">Use Wireless Debugging instead</string>
     <string name="coffeecapp_setup_wireless_requires_android11">Wireless Debugging needs Android 11 or later. Use a computer to grant the permission on this device.</string>
-    <string name="coffeecapp_onboarding_title">Coffee cApp</string>
+    <string name="coffeecapp_onboarding_title">CoffeecApp</string>
     <string name="coffeecapp_onboarding_body">Sign in with your CoffeecApp account to see your balance and use the vending machines from MyBicocca.</string>
     <string name="coffeecapp_onboarding_sign_in">Sign in</string>
     <string name="coffeecapp_onboarding_nfc_title">Tag emulation</string>

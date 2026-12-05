@@ -3,7 +3,6 @@ package it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.compo
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -288,7 +287,7 @@ private fun WarningCard(
     }
 }
 
-@Preview(name = "Coffee cApp emulator", widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 640)
+@Preview(name = "CoffeecApp emulator", widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 640)
 @Composable
 private fun CoffeecAppEmulatorPreview() {
     CoffeecAppPreviewHost {

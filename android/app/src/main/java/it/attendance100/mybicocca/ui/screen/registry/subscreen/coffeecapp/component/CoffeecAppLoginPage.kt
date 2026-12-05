@@ -210,7 +210,7 @@ internal fun CoffeecAppLoginPage(
     }
 }
 
-@Preview(name = "Coffee cApp sign-in", widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 640)
+@Preview(name = "CoffeecApp sign-in", widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 640)
 @Composable
 private fun CoffeecAppLoginPreview() {
     CoffeecAppPreviewHost {
@@ -228,7 +228,7 @@ private fun CoffeecAppLoginPreview() {
     }
 }
 
-@Preview(name = "Coffee cApp sign-in, dark", widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 640)
+@Preview(name = "CoffeecApp sign-in, dark", widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 640)
 @Composable
 private fun CoffeecAppLoginDarkPreview() {
     CoffeecAppPreviewHost(dark = true) {

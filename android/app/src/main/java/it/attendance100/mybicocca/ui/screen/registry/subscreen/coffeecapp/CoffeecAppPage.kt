@@ -36,7 +36,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.compon
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppLoginPage
 
 /**
- * The Coffee cApp sheet: account, linked NFC tag, tag emulation and vending machines, as a single
+ * The CoffeecApp sheet: account, linked NFC tag, tag emulation and vending machines, as a single
  * morphing [SheetPager]. The sheet owns the emulation lifetime: leaving it stops the emulated tag.
  */
 @Composable

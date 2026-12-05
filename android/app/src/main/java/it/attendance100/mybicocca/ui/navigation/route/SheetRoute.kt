@@ -124,7 +124,7 @@ sealed interface SheetRoute : Route {
     @Serializable
     data object Mensa : SheetRoute
 
-    /** Coffee cApp: account, NFC tag emulation and vending-machine connections. */
+    /** CoffeecApp: account, NFC tag emulation and vending-machine connections. */
     @Serializable
     data object CoffeecApp : SheetRoute
 

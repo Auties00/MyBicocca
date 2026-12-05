@@ -20,9 +20,9 @@
   <!-- EasyBadge presence certification attaches the device's coordinates. -->
   <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
   <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-  <!-- Reading a Coffee cApp key fob, and emulating its NFC-A UID on supported OEM builds. -->
+  <!-- Reading a CoffeecApp key fob, and emulating its NFC-A UID on supported OEM builds. -->
   <uses-permission android:name="android.permission.NFC" />
-  <!-- Offline vending-machine connect (Coffee cApp): BLE scan/connect. -->
+  <!-- Offline vending-machine connect (CoffeecApp): BLE scan/connect. -->
   <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
   <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
   <uses-permission

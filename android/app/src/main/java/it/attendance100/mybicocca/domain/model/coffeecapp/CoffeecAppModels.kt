@@ -6,7 +6,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.math.BigDecimal
 import java.util.Locale
 
-/** Coffee cApp stores every amount as an integer number of milli-euros: 10 = €0.01. */
+/** CoffeecApp stores every amount as an integer number of milli-euros: 10 = €0.01. */
 const val COFFEECAPP_MILLI_EUROS_PER_EURO = 1000L
 const val COFFEECAPP_MINIMUM_DISPENSER_BALANCE = 10L
 const val COFFEECAPP_TAG_PREFIX = "https://tags.n-and.tech/v1/tags/"

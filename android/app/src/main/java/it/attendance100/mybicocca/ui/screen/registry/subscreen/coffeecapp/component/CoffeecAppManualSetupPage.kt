@@ -320,7 +320,7 @@ private fun CopyableCommand(command: String, copyCount: Int, onCopy: () -> Unit)
     }
 }
 
-@Preview(name = "Coffee cApp manual setup", widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 900)
+@Preview(name = "CoffeecApp manual setup", widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 900)
 @Composable
 private fun CoffeecAppManualSetupPreview() {
     CoffeecAppPreviewHost {

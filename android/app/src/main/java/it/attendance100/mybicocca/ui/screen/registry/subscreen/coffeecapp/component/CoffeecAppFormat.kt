@@ -8,7 +8,7 @@ import java.math.RoundingMode
 import java.text.NumberFormat
 import java.util.Currency
 
-/** Formats a Coffee cApp milli-euro amount as the app's current locale writes currency. */
+/** Formats a CoffeecApp milli-euro amount as the app's current locale writes currency. */
 @Composable
 internal fun coffeecAppPrice(milliEuros: Long): String {
     val locale = currentLocale()
