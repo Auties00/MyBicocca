@@ -55,7 +55,9 @@ import it.attendance100.mybicocca.domain.model.tax.TaxStatus
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.button.SheetFilterDropdown
 import it.attendance100.mybicocca.ui.component.button.SheetHeaderActions
+import it.attendance100.mybicocca.ui.component.career.CareerPager
 import it.attendance100.mybicocca.ui.component.career.CareerSwitch
+import it.attendance100.mybicocca.ui.component.career.rememberCareerPagerState
 import it.attendance100.mybicocca.ui.component.career.ClosedCareerMessage
 import it.attendance100.mybicocca.ui.component.career.closedCareerSubtitle
 import it.attendance100.mybicocca.ui.component.career.closedCareerTitle
@@ -68,6 +70,7 @@ import it.attendance100.mybicocca.ui.component.modal.SheetPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.component.AccountWideLabel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.component.TaxInvoiceCard
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.state.CareerInvoices
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.state.InvoiceSplit
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.state.TaxFilter
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.state.groupByFilter
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.subscreen.taxDetail.TaxDetailOverlay
@@ -87,6 +90,7 @@ fun TaxesPage(
     viewModel: TaxesViewModel,
 ) {
     val invoicesState by viewModel.careerInvoices.collectAsStateWithLifecycle()
+    val split by viewModel.invoiceSplit.collectAsStateWithLifecycle()
     val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
     val view by viewModel.careers.collectAsStateWithLifecycle()
     val todo by viewModel.todo.collectAsStateWithLifecycle()
@@ -132,9 +136,7 @@ fun TaxesPage(
         ),
     ) {
         TaxesBody(
-            invoices = invoices,
-            own = own,
-            accountWide = accountWide,
+            split = split,
             syncStatus = syncStatus,
             onRetry = viewModel::refresh,
             onOpenDetail = { invoice, rect -> expanded = invoice to rect },
@@ -159,16 +161,12 @@ fun TaxesPage(
 }
 
 /**
- * Swaps between the error, loading (held for a beat so quick fetches don't flash it), empty
- * and pager states, with the career switch below, animating its height change as content lands
- * so the modal grows to the new size rather than snapping to it.
+ * One page per career, swiped through or picked in the career switch below, animating its height
+ * change as content lands so the modal grows to the new size rather than snapping to it.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun TaxesBody(
-    invoices: CareerInvoices?,
-    own: Map<TaxFilter, List<TaxInvoice>>?,
-    accountWide: Map<TaxFilter, List<TaxInvoice>>?,
+    split: Loadable<InvoiceSplit>,
     syncStatus: SyncStatus,
     onRetry: () -> Unit,
     onOpenDetail: (TaxInvoice, Rect) -> Unit,
@@ -179,10 +177,6 @@ private fun TaxesBody(
     todo: Map<CareerId, Int>,
     onShowCareer: (CareerId) -> Unit,
 ) {
-    val failure = syncStatus as? SyncStatus.Failed
-    val showLoading = rememberMinDurationLoading(loading = invoices == null)
-    val settled = invoices != null && !showLoading
-
     val motion = MaterialTheme.motionScheme
     val sizeSpec = remember(motion) { motion.defaultSpatialSpec<IntSize>() }
 
@@ -192,6 +186,70 @@ private fun TaxesBody(
             .fillMaxWidth()
             .animateContentSize(animationSpec = sizeSpec),
     ) {
+        if (view == null) {
+            CareerTaxes(
+                invoices = null,
+                syncStatus = syncStatus,
+                onRetry = onRetry,
+                onOpenDetail = onOpenDetail,
+                onSectionChange = onSectionChange,
+                requestedSection = requestedSection,
+                onSectionRequestHandled = onSectionRequestHandled,
+                view = null,
+                inView = true,
+            )
+        } else {
+            val pager = rememberCareerPagerState(view, onShowCareer)
+            // One height for every career, so the sheet keeps its size through a swipe.
+            CareerPager(pager, Modifier.height(ListHeight)) { page ->
+                CareerTaxes(
+                    invoices = remember(split, page.id) { split.valueOrNull()?.of(page.id) },
+                    syncStatus = syncStatus,
+                    onRetry = onRetry,
+                    onOpenDetail = onOpenDetail,
+                    onSectionChange = onSectionChange,
+                    requestedSection = requestedSection,
+                    onSectionRequestHandled = onSectionRequestHandled,
+                    view = page,
+                    inView = page.id == view.id,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            CareerSwitch(
+                state = pager,
+                todo = todo,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+            )
+        }
+    }
+}
+
+/**
+ * One career's page: the error, loading (held for a beat so quick fetches don't flash it), empty
+ * and list states. Only the career in view ([inView]) reports its section to the header and takes
+ * a section picked there.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun CareerTaxes(
+    invoices: CareerInvoices?,
+    syncStatus: SyncStatus,
+    onRetry: () -> Unit,
+    onOpenDetail: (TaxInvoice, Rect) -> Unit,
+    onSectionChange: (TaxFilter) -> Unit,
+    requestedSection: TaxFilter?,
+    onSectionRequestHandled: () -> Unit,
+    view: CareerInView?,
+    inView: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val failure = syncStatus as? SyncStatus.Failed
+    val showLoading = rememberMinDurationLoading(loading = invoices == null)
+    val settled = invoices != null && !showLoading
+    val own = remember(invoices) { invoices?.own?.groupByFilter() }
+    val accountWide = remember(invoices) { invoices?.accountWide?.groupByFilter() }
+
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         when {
             failure != null && invoices == null -> Box(modifier = Modifier.testTag(TaxesTestTags.STATE_ERROR)) {
                 val haptic = rememberHapticManager()
@@ -237,15 +295,7 @@ private fun TaxesBody(
                 requestedSection = requestedSection,
                 onSectionRequestHandled = onSectionRequestHandled,
                 closedView = view?.takeIf { it.isClosed },
-                onShowCareer = onShowCareer,
-            )
-        }
-        if (view != null && view.switchable) {
-            CareerSwitch(
-                view = view,
-                todo = todo,
-                onSelect = onShowCareer,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                inView = inView,
             )
         }
     }
@@ -253,9 +303,9 @@ private fun TaxesBody(
 
 /**
  * The Da pagare / Pagate list, landing on the first section that has anything. Each lists the
- * career's own invoices, then the account's under their label. The section shown is reported
- * upward for the header drop-down, and one picked there ([requestedSection]) fades in. The height
- * is fixed so the modal keeps one size across sections.
+ * career's own invoices, then the account's under their label. While its career is [inView] the
+ * section shown is reported upward for the header drop-down, and one picked there
+ * ([requestedSection]) fades in. The height is fixed so the modal keeps one size across sections.
  */
 @Composable
 private fun TaxesPager(
@@ -266,7 +316,7 @@ private fun TaxesPager(
     requestedSection: TaxFilter?,
     onSectionRequestHandled: () -> Unit,
     closedView: CareerInView?,
-    onShowCareer: (CareerId) -> Unit,
+    inView: Boolean,
 ) {
     val filters = TaxFilter.entries
     val initialPage = remember(own, accountWide) {
@@ -275,9 +325,9 @@ private fun TaxesPager(
     }
     var current by rememberSaveable(closedView?.id) { mutableStateOf(filters[initialPage]) }
 
-    LaunchedEffect(current) { onSectionChange(current) }
-    LaunchedEffect(requestedSection) {
-        val target = requestedSection ?: return@LaunchedEffect
+    LaunchedEffect(current, inView) { if (inView) onSectionChange(current) }
+    LaunchedEffect(requestedSection, inView) {
+        val target = requestedSection?.takeIf { inView } ?: return@LaunchedEffect
         current = target
         onSectionRequestHandled()
     }
@@ -296,7 +346,7 @@ private fun TaxesPager(
         modifier = Modifier
             .testTag(TaxesTestTags.STATE_CONTENT)
             .fillMaxWidth()
-            .height(460.dp),
+            .height(ListHeight),
     ) { filter ->
         val mine = own[filter].orEmpty()
         val account = accountWide[filter].orEmpty()
@@ -410,3 +460,5 @@ private fun TaxFilter.emptyBody(): String = when (this) {
     TaxFilter.ToPay -> stringResource(R.string.taxes_empty_body_to_pay)
     TaxFilter.Paid -> stringResource(R.string.taxes_empty_body_paid)
 }
+
+private val ListHeight = 460.dp

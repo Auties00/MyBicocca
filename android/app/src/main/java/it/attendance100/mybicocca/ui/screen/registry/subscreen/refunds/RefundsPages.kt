@@ -50,9 +50,12 @@ import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.career.CareerInView
+import it.attendance100.mybicocca.domain.model.tax.InvoiceId
 import it.attendance100.mybicocca.domain.model.tax.Refund
 import it.attendance100.mybicocca.ui.component.button.RetryButton
+import it.attendance100.mybicocca.ui.component.career.CareerPager
 import it.attendance100.mybicocca.ui.component.career.CareerSwitch
+import it.attendance100.mybicocca.ui.component.career.rememberCareerPagerState
 import it.attendance100.mybicocca.ui.component.career.ClosedCareerMessage
 import it.attendance100.mybicocca.ui.component.career.closedCareerSubtitle
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
@@ -74,7 +77,13 @@ data class RefundsState(
     val view: CareerInView?,
     val refunds: CareerRefunds?,
     val failure: Throwable?,
-)
+    private val list: List<Refund>?,
+    private val owners: Map<InvoiceId, CareerId>?,
+) {
+    /** What [careerId]'s page lists, once both fetches have landed. */
+    fun of(careerId: CareerId): CareerRefunds? =
+        if (list == null || owners == null) null else list.forCareer(careerId, owners)
+}
 
 /** Joins the person's refunds with the owners of their invoices, for the career in view. */
 @Composable
@@ -92,7 +101,7 @@ fun rememberRefundsState(viewModel: RefundsViewModel, taxesViewModel: TaxesViewM
     }
     val failure = (refundsSync as? SyncStatus.Failed)?.cause?.takeIf { list == null }
         ?: (invoicesSync as? SyncStatus.Failed)?.cause?.takeIf { owners == null }
-    return RefundsState(view, refunds, failure)
+    return RefundsState(view, refunds, failure, list, owners)
 }
 
 /**
@@ -117,8 +126,7 @@ fun RefundsListPage(
     }
 
     RefundsListBody(
-        refunds = state.refunds,
-        failure = state.failure,
+        state = state,
         onRetry = {
             viewModel.refresh()
             if (taxesViewModel.invoiceSplit.value !is Loadable.Loaded) taxesViewModel.refresh()
@@ -157,24 +165,17 @@ private fun refundsHeaderSubtitle(refunds: List<Refund>): String {
 }
 
 /**
- * Swaps between the error, loading (held for a beat so quick fetches don't flash it), empty
- * and list states, with the career switch below, animating its height change as content lands
- * so the modal grows to the new size rather than snapping to it.
+ * One page per career, swiped through or picked in the career switch below, animating its height
+ * change as content lands so the modal grows to the new size rather than snapping to it.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun RefundsListBody(
-    refunds: CareerRefunds?,
-    failure: Throwable?,
+    state: RefundsState,
     onRetry: () -> Unit,
     onOpenDetail: (Refund) -> Unit,
     view: CareerInView?,
     onShowCareer: (CareerId) -> Unit,
 ) {
-    val showLoading = rememberMinDurationLoading(loading = refunds == null)
-    val settled = refunds != null && !showLoading
-    val hasFooter = view?.switchable == true
-
     val motion = MaterialTheme.motionScheme
     val sizeSpec = remember(motion) { motion.defaultSpatialSpec<IntSize>() }
 
@@ -184,6 +185,45 @@ private fun RefundsListBody(
             .fillMaxWidth()
             .animateContentSize(animationSpec = sizeSpec)
     ) {
+        if (view == null) {
+            CareerRefundsList(refunds = null, failure = state.failure, onRetry = onRetry, onOpenDetail = onOpenDetail, view = null)
+        } else {
+            val pager = rememberCareerPagerState(view, onShowCareer)
+            CareerPager(pager) { page ->
+                CareerRefundsList(
+                    refunds = remember(state, page.id) { state.of(page.id) },
+                    failure = state.failure,
+                    onRetry = onRetry,
+                    onOpenDetail = onOpenDetail,
+                    view = page,
+                )
+            }
+            CareerSwitch(
+                state = pager,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+            )
+        }
+    }
+}
+
+/**
+ * One career's refunds: the error, loading (held for a beat so quick fetches don't flash it),
+ * empty and list states.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun CareerRefundsList(
+    refunds: CareerRefunds?,
+    failure: Throwable?,
+    onRetry: () -> Unit,
+    onOpenDetail: (Refund) -> Unit,
+    view: CareerInView?,
+) {
+    val showLoading = rememberMinDurationLoading(loading = refunds == null)
+    val settled = refunds != null && !showLoading
+    val hasFooter = view != null
+
+    Column(Modifier.fillMaxWidth()) {
         when {
             failure != null && refunds == null -> Box(modifier = Modifier.testTag(RefundsTestTags.STATE_ERROR)) {
                 val haptic = rememberHapticManager()
@@ -232,13 +272,6 @@ private fun RefundsListBody(
                 // The account's refunds sit among the career's own: they concern every career alike.
                 refundRows(refunds.all, onOpenDetail)
             }
-        }
-        if (hasFooter && view != null) {
-            CareerSwitch(
-                view = view,
-                onSelect = onShowCareer,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-            )
         }
     }
 }

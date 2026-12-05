@@ -40,7 +40,9 @@ import it.attendance100.mybicocca.domain.model.enrollment.RenewalState
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.career.CareerInView
 import it.attendance100.mybicocca.ui.component.button.RetryButton
+import it.attendance100.mybicocca.ui.component.career.CareerPager
 import it.attendance100.mybicocca.ui.component.career.CareerSwitch
+import it.attendance100.mybicocca.ui.component.career.rememberCareerPagerState
 import it.attendance100.mybicocca.ui.component.career.ClosedCareerMessage
 import it.attendance100.mybicocca.ui.component.career.closedCareerSubtitle
 import it.attendance100.mybicocca.ui.component.feedback.rememberMinDurationLoading
@@ -71,8 +73,8 @@ fun EnrollmentsTimelinePage(
     onOpenDetail: (EnrollmentId) -> Unit,
 ) {
     val context = LocalContext.current
-    val historyLoadable by viewModel.history.collectAsStateWithLifecycle()
-    val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
+    val histories by viewModel.historyByCareer.collectAsStateWithLifecycle()
+    val statuses by viewModel.statusByCareer.collectAsStateWithLifecycle()
     val view by viewModel.careers.collectAsStateWithLifecycle()
 
     LaunchedEffect(viewModel) {
@@ -93,8 +95,8 @@ fun EnrollmentsTimelinePage(
     }
 
     TimelinePage(
-        history = historyLoadable.valueOrNull(),
-        syncStatus = syncStatus,
+        histories = histories,
+        statuses = statuses,
         onRetry = viewModel::refresh,
         onOpenDetail = { onOpenDetail(it.id) },
         view = view,
@@ -145,27 +147,18 @@ fun enrollmentsHeader(history: EnrollmentHistory?, closed: Boolean, onRenew: () 
 )
 
 /**
- * Stateless timeline body. Shows an error message with retry when the first load failed,
- * a loading indicator (held for a minimum beat so quick fetches don't flash it) until
- * data lands, an empty message when no enrollments are registered, and otherwise one row
- * per academic year with the career switch below. A closed career shows its closed state instead
- * of the empty message. Height changes are animated so the modal never snaps to a new size as
- * content lands.
+ * Stateless timeline body: one page per career, swiped through or picked in the career switch
+ * below. Height changes are animated so the modal never snaps to a new size as content lands.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun TimelinePage(
-    history: EnrollmentHistory?,
-    syncStatus: SyncStatus,
+    histories: Map<CareerId, Loadable<EnrollmentHistory>>,
+    statuses: Map<CareerId, SyncStatus>,
     onRetry: () -> Unit,
     onOpenDetail: (AnnualEnrollment) -> Unit,
     view: CareerInView?,
     onShowCareer: (CareerId) -> Unit,
 ) {
-    val failure = syncStatus as? SyncStatus.Failed
-    val showLoading = rememberMinDurationLoading(loading = history == null)
-    val settled = history != null && !showLoading
-
     val motion = MaterialTheme.motionScheme
     val sizeSpec = remember(motion) { motion.defaultSpatialSpec<IntSize>() }
 
@@ -175,6 +168,47 @@ private fun TimelinePage(
             .fillMaxWidth()
             .animateContentSize(animationSpec = sizeSpec),
     ) {
+        if (view == null) {
+            CareerTimeline(history = null, syncStatus = SyncStatus.Idle, onRetry = onRetry, onOpenDetail = onOpenDetail, view = null)
+        } else {
+            val pager = rememberCareerPagerState(view, onShowCareer)
+            CareerPager(pager) { page ->
+                CareerTimeline(
+                    history = histories[page.id]?.valueOrNull(),
+                    syncStatus = statuses[page.id] ?: SyncStatus.Idle,
+                    onRetry = onRetry,
+                    onOpenDetail = onOpenDetail,
+                    view = page,
+                )
+            }
+            CareerSwitch(
+                state = pager,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+            )
+        }
+    }
+}
+
+/**
+ * One career's timeline. Shows an error message with retry when the first load failed, a loading
+ * indicator (held for a minimum beat so quick fetches don't flash it) until data lands, an empty
+ * message when no enrollments are registered, and otherwise one row per academic year. A closed
+ * career shows its closed state instead of the empty message.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun CareerTimeline(
+    history: EnrollmentHistory?,
+    syncStatus: SyncStatus,
+    onRetry: () -> Unit,
+    onOpenDetail: (AnnualEnrollment) -> Unit,
+    view: CareerInView?,
+) {
+    val failure = syncStatus as? SyncStatus.Failed
+    val showLoading = rememberMinDurationLoading(loading = history == null)
+    val settled = history != null && !showLoading
+
+    Column(Modifier.fillMaxWidth()) {
         when {
             failure != null && history == null -> Box(modifier = Modifier.testTag(EnrollmentsTestTags.STATE_ERROR)) {
                 SheetMessage(
@@ -197,7 +231,7 @@ private fun TimelinePage(
             )
 
             else -> {
-                val hasFooter = view?.switchable == true
+                val hasFooter = view != null
                 LazyColumn(
                     modifier = Modifier
                         .testTag(if (history.years.isEmpty()) EnrollmentsTestTags.STATE_EMPTY else EnrollmentsTestTags.STATE_CONTENT)
@@ -226,13 +260,6 @@ private fun TimelinePage(
                             )
                         }
                     }
-                }
-                if (hasFooter && view != null) {
-                    CareerSwitch(
-                        view = view,
-                        onSelect = onShowCareer,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-                    )
                 }
             }
         }

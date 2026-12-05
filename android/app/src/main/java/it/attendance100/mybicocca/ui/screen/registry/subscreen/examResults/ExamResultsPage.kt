@@ -83,7 +83,9 @@ import it.attendance100.mybicocca.domain.model.career.CareerInView
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.button.SheetFilterDropdown
 import it.attendance100.mybicocca.ui.component.button.SheetHeaderActions
+import it.attendance100.mybicocca.ui.component.career.CareerPager
 import it.attendance100.mybicocca.ui.component.career.CareerSwitch
+import it.attendance100.mybicocca.ui.component.career.rememberCareerPagerState
 import it.attendance100.mybicocca.ui.component.career.ClosedCareerMessage
 import it.attendance100.mybicocca.ui.component.career.closedCareerSubtitle
 import it.attendance100.mybicocca.ui.component.career.closedCareerTitle
@@ -139,7 +141,8 @@ fun ExamResultsPage(
 ) {
     val resultsData by viewModel.results.collectAsStateWithLifecycle()
     val actionState by viewModel.actionState.collectAsStateWithLifecycle()
-    val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
+    val resultsByCareer by viewModel.resultsByCareer.collectAsStateWithLifecycle()
+    val statusByCareer by viewModel.statusByCareer.collectAsStateWithLifecycle()
     val view by viewModel.careers.collectAsStateWithLifecycle()
     val todo by viewModel.todo.collectAsStateWithLifecycle()
 
@@ -289,10 +292,9 @@ fun ExamResultsPage(
         ) { target ->
             when (target) {
                 EsitiSheetPage.Root -> SheetBody(
-                    loaded = loaded,
-                    grouped = grouped,
+                    results = resultsByCareer,
+                    statuses = statusByCareer,
                     today = today,
-                    syncStatus = syncStatus,
                     onRetry = viewModel::refresh,
                     onSectionChange = { section = it },
                     requestedSection = requestedSection,
@@ -398,16 +400,85 @@ private fun sectionSummary(
 
 
 /**
- * Root feed body: a first-load failure page with retry, a minimum-duration loading
- * indicator so quick fetches don't flash it, the all-empty message, or the two-tab pager, and the
- * career switch below. A closed career has nothing to decide: its closed state replaces both the
- * all-empty message and the In sospeso tab.
- * Height changes animate so the modal grows and shrinks smoothly as content lands instead
- * of snapping to the new size.
+ * Root feed body: one page per career, swiped through or picked in the career switch below, each
+ * a first-load failure page with retry, a minimum-duration loading indicator so quick fetches
+ * don't flash it, the all-empty message, or the In sospeso / Archiviati feed. A closed career has
+ * nothing to decide: its closed state replaces both the all-empty message and In sospeso.
+ */
+@Composable
+private fun SheetBody(
+    results: Map<CareerId, Loadable<List<ExamResult>>>,
+    statuses: Map<CareerId, SyncStatus>,
+    today: LocalDate,
+    onRetry: () -> Unit,
+    onSectionChange: (ExamResultFilter) -> Unit,
+    requestedSection: ExamResultFilter?,
+    onSectionRequestHandled: () -> Unit,
+    onOpenDetail: (ExamResult) -> Unit,
+    view: CareerInView?,
+    todo: Map<CareerId, Int>,
+    onShowCareer: (CareerId) -> Unit,
+) {
+    val motion = MaterialTheme.motionScheme
+    val sizeSpec = remember(motion) { motion.defaultSpatialSpec<IntSize>() }
+
+    Column(
+        modifier = Modifier
+            .testTag(ExamResultsTestTags.ROOT)
+            .fillMaxWidth()
+            .animateContentSize(animationSpec = sizeSpec),
+    ) {
+        if (view == null) {
+            CareerResults(
+                loaded = false,
+                grouped = emptyMap(),
+                today = today,
+                syncStatus = SyncStatus.Idle,
+                onRetry = onRetry,
+                onSectionChange = onSectionChange,
+                requestedSection = requestedSection,
+                onSectionRequestHandled = onSectionRequestHandled,
+                onOpenDetail = onOpenDetail,
+                view = null,
+                inView = true,
+            )
+        } else {
+            val pager = rememberCareerPagerState(view, onShowCareer)
+            // One height for every career, so the sheet keeps its size through a swipe.
+            CareerPager(pager, Modifier.height(FeedHeight)) { page ->
+                val loadable = results[page.id] ?: Loadable.NotYetLoaded
+                val grouped = remember(loadable, today) { loadable.valueOrNull().orEmpty().groupByFilter(today) }
+                CareerResults(
+                    loaded = loadable is Loadable.Loaded,
+                    grouped = grouped,
+                    today = today,
+                    syncStatus = statuses[page.id] ?: SyncStatus.Idle,
+                    onRetry = onRetry,
+                    onSectionChange = onSectionChange,
+                    requestedSection = requestedSection,
+                    onSectionRequestHandled = onSectionRequestHandled,
+                    onOpenDetail = onOpenDetail,
+                    view = page,
+                    inView = page.id == view.id,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            CareerSwitch(
+                state = pager,
+                todo = todo,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+            )
+        }
+    }
+}
+
+/**
+ * One career's page. Only the career in view ([inView]) reports its section to the header and
+ * takes a section picked there.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SheetBody(
+private fun CareerResults(
     loaded: Boolean,
     grouped: Map<ExamResultFilter, List<ExamResult>>,
     today: LocalDate,
@@ -418,22 +489,14 @@ private fun SheetBody(
     onSectionRequestHandled: () -> Unit,
     onOpenDetail: (ExamResult) -> Unit,
     view: CareerInView?,
-    todo: Map<CareerId, Int>,
-    onShowCareer: (CareerId) -> Unit,
+    inView: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     val failure = syncStatus as? SyncStatus.Failed
     val showLoading = rememberMinDurationLoading(loading = !loaded)
     val settled = loaded && !showLoading
 
-    val motion = MaterialTheme.motionScheme
-    val sizeSpec = remember(motion) { motion.defaultSpatialSpec<IntSize>() }
-
-    Column(
-        modifier = Modifier
-            .testTag(ExamResultsTestTags.ROOT)
-            .fillMaxWidth()
-            .animateContentSize(animationSpec = sizeSpec),
-    ) {
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         when {
             failure != null && !loaded -> SheetMessage(
                 icon = Icons.Outlined.CloudOff,
@@ -478,15 +541,7 @@ private fun SheetBody(
                 onSectionRequestHandled = onSectionRequestHandled,
                 onOpenDetail = onOpenDetail,
                 closedView = view?.takeIf { it.isClosed },
-                onShowCareer = onShowCareer,
-            )
-        }
-        if (view != null && view.switchable) {
-            CareerSwitch(
-                view = view,
-                todo = todo,
-                onSelect = onShowCareer,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                inView = inView,
             )
         }
     }
@@ -494,9 +549,9 @@ private fun SheetBody(
 
 /**
  * The In sospeso / Archiviati feed, landing on In sospeso when it has anything and on Archiviati
- * otherwise. The section shown is reported upward for the header subtitle and drop-down, and a
- * section picked in the drop-down ([requestedSection]) fades in. The height is fixed so the modal
- * keeps one size across both sections.
+ * otherwise. While its career is [inView] the section shown is reported upward for the header
+ * subtitle and drop-down, and a section picked in the drop-down ([requestedSection]) fades in. The
+ * height is fixed so the modal keeps one size across both sections.
  */
 @Composable
 private fun EsitiPager(
@@ -507,7 +562,7 @@ private fun EsitiPager(
     onSectionRequestHandled: () -> Unit,
     onOpenDetail: (ExamResult) -> Unit,
     closedView: CareerInView?,
-    onShowCareer: (CareerId) -> Unit,
+    inView: Boolean,
 ) {
     val filters = ExamResultFilter.entries
     val initialPage = remember(grouped, closedView) {
@@ -516,9 +571,9 @@ private fun EsitiPager(
     }
     var current by rememberSaveable(closedView?.id) { mutableStateOf(filters[initialPage]) }
 
-    LaunchedEffect(current) { onSectionChange(current) }
-    LaunchedEffect(requestedSection) {
-        val target = requestedSection ?: return@LaunchedEffect
+    LaunchedEffect(current, inView) { if (inView) onSectionChange(current) }
+    LaunchedEffect(requestedSection, inView) {
+        val target = requestedSection?.takeIf { inView } ?: return@LaunchedEffect
         current = target
         onSectionRequestHandled()
     }
@@ -541,7 +596,7 @@ private fun EsitiPager(
             label = "esiti_filter",
             modifier = Modifier
                 .fillMaxWidth()
-                .height(460.dp),
+                .height(FeedHeight),
         ) { filter ->
             val items = grouped[filter].orEmpty()
             if (filter == ExamResultFilter.Pending && closedView != null) {
@@ -1050,3 +1105,5 @@ private val MediumDateFormat
 @get:Composable
 private val FullDateFormat
     get() = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", currentLocale())
+
+private val FeedHeight = 460.dp

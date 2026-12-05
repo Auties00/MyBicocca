@@ -62,6 +62,8 @@ class ExamResultsViewModel @Inject constructor(
 
     val syncStatus: StateFlow<SyncStatus> = loads.status
 
+    val statusByCareer: StateFlow<Map<CareerId, SyncStatus>> = loads.statusByCareer
+
     /** Outcomes awaiting a decision in each other open career. */
     val todo: StateFlow<Map<CareerId, Int>> = loads.todo { list ->
         val today = LocalDate.now(AppClock.clock)

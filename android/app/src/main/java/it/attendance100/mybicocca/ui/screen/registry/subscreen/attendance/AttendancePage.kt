@@ -43,7 +43,9 @@ import it.attendance100.mybicocca.domain.model.career.CareerInView
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.button.SheetHeaderActions
 import it.attendance100.mybicocca.ui.component.button.SheetIconAction
+import it.attendance100.mybicocca.ui.component.career.CareerPager
 import it.attendance100.mybicocca.ui.component.career.CareerSwitch
+import it.attendance100.mybicocca.ui.component.career.rememberCareerPagerState
 import it.attendance100.mybicocca.ui.component.career.ClosedCareerMessage
 import it.attendance100.mybicocca.ui.component.career.closedCareerSubtitle
 import it.attendance100.mybicocca.ui.component.directory.segmentedShape
@@ -90,7 +92,8 @@ fun AttendancePage(
     viewModel: AttendanceViewModel,
 ) {
     val data by viewModel.courses.collectAsStateWithLifecycle()
-    val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
+    val coursesByCareer by viewModel.coursesByCareer.collectAsStateWithLifecycle()
+    val statusByCareer by viewModel.statusByCareer.collectAsStateWithLifecycle()
     val markState by viewModel.markState.collectAsStateWithLifecycle()
     val view by viewModel.careers.collectAsStateWithLifecycle()
 
@@ -231,9 +234,8 @@ fun AttendancePage(
         ) { target ->
             when (target) {
                 AttendancePage.Root -> SheetBody(
-                    loaded = loaded,
-                    courses = courses,
-                    syncStatus = syncStatus,
+                    courses = coursesByCareer,
+                    statuses = statusByCareer,
                     onRetry = viewModel::refresh,
                     onOpenCourse = { detailCourse = it },
                     view = view,
@@ -320,27 +322,18 @@ private fun coursesSummary(count: Int): String = when (count) {
 private val TimeFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
 /**
- * Root page body: error / loading / empty / course-list states (empty reads as the closed state for
- * a closed career) and the career switch below. The loading state is held for a minimum beat so quick fetches do
- * not flash it. Height changes are animated so the modal grows and shrinks smoothly as content
- * lands.
+ * Root page body: one page per career, swiped through or picked in the career switch below.
+ * Height changes are animated so the modal grows and shrinks smoothly as content lands.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SheetBody(
-    loaded: Boolean,
-    courses: List<CourseAttendance>,
-    syncStatus: SyncStatus,
+    courses: Map<CareerId, Loadable<List<CourseAttendance>>>,
+    statuses: Map<CareerId, SyncStatus>,
     onRetry: () -> Unit,
     onOpenCourse: (CourseAttendance) -> Unit,
     view: CareerInView?,
     onShowCareer: (CareerId) -> Unit,
 ) {
-    val failure = syncStatus as? SyncStatus.Failed
-    val showLoading = rememberMinDurationLoading(loading = !loaded)
-    val settled = loaded && !showLoading
-    val showFooter = view?.switchable == true
-
     val motion = MaterialTheme.motionScheme
     val sizeSpec = remember(motion) { motion.defaultSpatialSpec<IntSize>() }
 
@@ -349,6 +342,49 @@ private fun SheetBody(
             .fillMaxWidth()
             .animateContentSize(animationSpec = sizeSpec),
     ) {
+        if (view == null) {
+            CareerCourses(loaded = false, courses = emptyList(), syncStatus = SyncStatus.Idle, onRetry = onRetry, onOpenCourse = onOpenCourse, view = null)
+        } else {
+            val pager = rememberCareerPagerState(view, onShowCareer)
+            CareerPager(pager) { page ->
+                val loadable = courses[page.id] ?: Loadable.NotYetLoaded
+                CareerCourses(
+                    loaded = loadable is Loadable.Loaded,
+                    courses = loadable.valueOrNull().orEmpty(),
+                    syncStatus = statuses[page.id] ?: SyncStatus.Idle,
+                    onRetry = onRetry,
+                    onOpenCourse = onOpenCourse,
+                    view = page,
+                )
+            }
+            CareerSwitch(
+                state = pager,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            )
+        }
+    }
+}
+
+/**
+ * One career's page: error / loading / empty / course-list states (empty reads as the closed state
+ * for a closed career). The loading state is held for a minimum beat so quick fetches do not flash
+ * it.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun CareerCourses(
+    loaded: Boolean,
+    courses: List<CourseAttendance>,
+    syncStatus: SyncStatus,
+    onRetry: () -> Unit,
+    onOpenCourse: (CourseAttendance) -> Unit,
+    view: CareerInView?,
+) {
+    val failure = syncStatus as? SyncStatus.Failed
+    val showLoading = rememberMinDurationLoading(loading = !loaded)
+    val settled = loaded && !showLoading
+
+    Column(Modifier.fillMaxWidth()) {
         when {
             failure != null && courses.isEmpty() -> SheetError(
                 cause = failure.cause,
@@ -378,15 +414,7 @@ private fun SheetBody(
             else -> CourseList(
                 courses = courses,
                 onOpenCourse = onOpenCourse,
-                bottomPadding = if (showFooter) 12.dp else 24.dp,
-            )
-        }
-
-        if (showFooter && view != null) {
-            CareerSwitch(
-                view = view,
-                onSelect = onShowCareer,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                bottomPadding = if (view != null) 12.dp else 24.dp,
             )
         }
     }

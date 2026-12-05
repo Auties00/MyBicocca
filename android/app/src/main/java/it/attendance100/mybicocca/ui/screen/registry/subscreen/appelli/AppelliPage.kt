@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -54,7 +53,9 @@ import it.attendance100.mybicocca.domain.model.career.CareerInView
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.button.SheetHeaderActions
 import it.attendance100.mybicocca.ui.component.button.SheetIconAction
+import it.attendance100.mybicocca.ui.component.career.CareerPager
 import it.attendance100.mybicocca.ui.component.career.CareerSwitch
+import it.attendance100.mybicocca.ui.component.career.rememberCareerPagerState
 import it.attendance100.mybicocca.ui.component.career.ClosedCareerMessage
 import it.attendance100.mybicocca.ui.component.career.closedCareerSubtitle
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
@@ -139,7 +140,8 @@ fun AppelliPage(
     val strAppelliCancellationFailed = stringResource(R.string.appelli_cancellation_failed)
 
     val bookingsData by viewModel.bookings.collectAsStateWithLifecycle()
-    val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
+    val bookingsByCareer by viewModel.bookingsByCareer.collectAsStateWithLifecycle()
+    val statusByCareer by viewModel.statusByCareer.collectAsStateWithLifecycle()
     val cancelAction by viewModel.cancelAction.collectAsStateWithLifecycle()
     val docDownload by viewModel.docDownload.collectAsStateWithLifecycle()
 
@@ -353,9 +355,9 @@ fun AppelliPage(
         ) { current ->
             when (current) {
                 AppelliPage.Root -> ActiveBody(
-                    loaded = loaded,
-                    active = active,
-                    syncStatus = syncStatus,
+                    bookings = bookingsByCareer,
+                    statuses = statusByCareer,
+                    today = today,
                     onRetry = viewModel::refresh,
                     onOpenDetail = { detailKey = it.identityKey() },
                     view = view,
@@ -436,27 +438,20 @@ private enum class AppelliPage(val depth: Int, val key: String) {
 private enum class AppelliOutcomeKind { Booking, Cancellation, Document }
 
 /**
- * Root page: the active prenotazioni list (for a closed career with none, its closed state) and
- * the career switch below. First-load failures render an error page with retry; loading holds a minimum-duration
- * indicator so quick fetches don't flash it.
+ * Root page: one page per career, swiped through or picked in the career switch below, each
+ * listing that career's active prenotazioni.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ActiveBody(
-    loaded: Boolean,
-    active: List<BookedExam>,
-    syncStatus: SyncStatus,
+    bookings: Map<CareerId, Loadable<List<BookedExam>>>,
+    statuses: Map<CareerId, SyncStatus>,
+    today: LocalDate,
     onRetry: () -> Unit,
     onOpenDetail: (BookedExam) -> Unit,
     view: CareerInView?,
     todo: Map<CareerId, Int>,
     onShowCareer: (CareerId) -> Unit,
 ) {
-    val failure = syncStatus as? SyncStatus.Failed
-    val showLoading = rememberMinDurationLoading(loading = !loaded)
-    val settled = loaded && !showLoading
-    val haptic = rememberHapticManager()
-
     val motion = MaterialTheme.motionScheme
     val sizeSpec = remember(motion) { motion.defaultSpatialSpec<IntSize>() }
 
@@ -466,6 +461,54 @@ private fun ActiveBody(
             .fillMaxWidth()
             .animateContentSize(animationSpec = sizeSpec),
     ) {
+        if (view == null) {
+            ActiveList(loaded = false, active = emptyList(), syncStatus = SyncStatus.Idle, onRetry = onRetry, onOpenDetail = onOpenDetail, view = null)
+        } else {
+            val pager = rememberCareerPagerState(view, onShowCareer)
+            CareerPager(pager) { page ->
+                val loadable = bookings[page.id] ?: Loadable.NotYetLoaded
+                val active = remember(loadable, today) {
+                    loadable.valueOrNull().orEmpty().groupByFilter(today)[BookedFilter.Active].orEmpty()
+                }
+                ActiveList(
+                    loaded = loadable is Loadable.Loaded,
+                    active = active,
+                    syncStatus = statuses[page.id] ?: SyncStatus.Idle,
+                    onRetry = onRetry,
+                    onOpenDetail = onOpenDetail,
+                    view = page,
+                )
+            }
+            CareerSwitch(
+                state = pager,
+                todo = todo,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
+            )
+        }
+    }
+}
+
+/**
+ * One career's active prenotazioni (for a closed career with none, its closed state). First-load
+ * failures render an error page with retry; loading holds a minimum-duration indicator so quick
+ * fetches don't flash it.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ActiveList(
+    loaded: Boolean,
+    active: List<BookedExam>,
+    syncStatus: SyncStatus,
+    onRetry: () -> Unit,
+    onOpenDetail: (BookedExam) -> Unit,
+    view: CareerInView?,
+) {
+    val failure = syncStatus as? SyncStatus.Failed
+    val showLoading = rememberMinDurationLoading(loading = !loaded)
+    val settled = loaded && !showLoading
+    val haptic = rememberHapticManager()
+
+    Column(Modifier.fillMaxWidth()) {
         when {
             failure != null && !loaded -> SheetMessage(
                 icon = Icons.Outlined.CloudOff,
@@ -513,17 +556,6 @@ private fun ActiveBody(
                     )
                 }
             }
-        }
-
-        if (view != null && view.switchable) {
-            CareerSwitch(
-                view = view,
-                todo = todo,
-                onSelect = onShowCareer,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
-            )
-        } else if (settled) {
-            Spacer(Modifier.height(16.dp))
         }
     }
 }
