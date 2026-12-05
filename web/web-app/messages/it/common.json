@@ -10,6 +10,8 @@
 	"common_refreshing": "Aggiornamento…",
 	"common_loading": "Caricamento…",
 	"common_sign_out": "Esci",
+	"common_career_open": "Attiva",
+	"common_career_closed": "Inattiva",
 	"common_credits": [
 		{
 			"declarations": ["input count", "input value", "local countPlural = count: plural"],

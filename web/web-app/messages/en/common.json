@@ -10,6 +10,8 @@
 	"common_refreshing": "Refreshing…",
 	"common_loading": "Loading…",
 	"common_sign_out": "Sign out",
+	"common_career_open": "Active",
+	"common_career_closed": "Inactive",
 	"common_credits": [
 		{
 			"declarations": ["input count", "input value", "local countPlural = count: plural"],

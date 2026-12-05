@@ -6,7 +6,8 @@ import { personName } from '#lib/format/names.ts';
 export type CareerStatus =
 	'active' | 'suspended' | 'provisional' | 'graduated' | 'interrupted' | 'other';
 
-export type CareerLevel = 'bachelor' | 'master';
+/** L1/L2, LM, and the single-cycle masters (LM5, LM6, LMCU). */
+export type CareerLevel = 'bachelor' | 'master' | 'singleCycle';
 
 /** One of the student's careers in Esse3, with the ids each Esse3 operation takes. */
 export interface Career {
@@ -95,7 +96,7 @@ export function displayNameOf(user: Esse3User): string {
 
 /**
  * The career status for Esse3's `staStuCod`. Esse3 documents A (active), S (suspended) and
- * I (provisional, "ipotesi"); the other codes are guesses kept until real data says otherwise.
+ * I (provisional, "ipotesi"); X (ended) and every code not known here read as closed.
  */
 export function careerStatus(code: string | null): CareerStatus {
 	switch (code?.toUpperCase()) {
@@ -125,15 +126,18 @@ export function careerStatus(code: string | null): CareerStatus {
 	}
 }
 
-/** The degree level for Esse3's `tipoCorsoCod`: L2 bachelor, LM/LM5/LM6 master. */
+/** The degree level for Esse3's `tipoCorsoCod`: L1/L2 bachelor, LM master, LM5/LM6/LMCU single cycle. */
 export function careerLevel(code: string | null): CareerLevel | null {
 	switch (code?.trim().toUpperCase()) {
+		case 'L1':
 		case 'L2':
 			return 'bachelor';
 		case 'LM':
+			return 'master';
 		case 'LM5':
 		case 'LM6':
-			return 'master';
+		case 'LMCU':
+			return 'singleCycle';
 		default:
 			return null;
 	}

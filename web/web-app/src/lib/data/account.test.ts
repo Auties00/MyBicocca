@@ -40,8 +40,11 @@ describe('careerStatus and careerLevel', () => {
 		expect(careerStatus('LAU')).toBe('graduated');
 		expect(careerStatus('TRA')).toBe('interrupted');
 		expect(careerStatus(null)).toBe('other');
-		expect(careerLevel(' lm5 ')).toBe('master');
+		expect(careerStatus('X')).toBe('other');
+		expect(careerLevel(' lm5 ')).toBe('singleCycle');
+		expect(careerLevel('LM')).toBe('master');
 		expect(careerLevel('L2')).toBe('bachelor');
+		expect(careerLevel('L1')).toBe('bachelor');
 		expect(careerLevel('D')).toBeNull();
 	});
 });
