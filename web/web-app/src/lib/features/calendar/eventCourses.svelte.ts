@@ -5,7 +5,6 @@ import { enrolledSpacesQuery } from '#lib/features/courseSelection/queries.ts';
 import { toJsDate } from '#lib/format/days.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { CalendarEvent } from './model.ts';
-import { pageScope } from '#lib/features/careers/scope.svelte.ts';
 
 /** An e-learning course of an event's course, as the course picker lists it. */
 export interface EventCourse {

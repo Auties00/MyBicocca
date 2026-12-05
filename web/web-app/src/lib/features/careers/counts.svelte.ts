@@ -26,6 +26,7 @@ export class CareerCounts<T> {
 	}
 
 	get counts(): ReadonlyMap<number, number> {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- built whole on each read
 		return new Map(
 			this.#query.careers.flatMap((item) =>
 				item.data === undefined ? [] : [[item.career.id, this.#count(item.data)] as const]

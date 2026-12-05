@@ -90,6 +90,7 @@ export class DeadlinesQuery {
 	readonly #headers = new CareersQuery(planHeadersQuery, openCareers);
 	/** Each open career's current plan: an id, null for none, undefined while unknown. */
 	readonly #planIds: ReadonlyMap<number, number | null | undefined> = $derived(
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- rebuilt whole by the derived
 		new Map(
 			this.#headers.careers.map((item) => [
 				item.career.id,
@@ -146,9 +147,11 @@ export class DeadlinesQuery {
 	/** Who each career is on the rows and in links, where the account has more than one. */
 	readonly #careers: ReadonlyMap<number, DeadlineCareer> = $derived.by(() => {
 		const careers = session.current?.account.careers ?? [];
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- rebuilt whole by the derived
 		if (careers.length < 2) return new Map();
 		const labels = careerShortLabels(careers);
 		const tagged = openCareers(careers).length > 1;
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- rebuilt whole by the derived
 		return new Map(
 			careers.map((career) => [
 				career.id,
