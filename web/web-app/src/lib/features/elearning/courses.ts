@@ -178,6 +178,7 @@ export function latestEdition(group: CourseGroup): EnrolledCourse {
  * Groups editions of one teaching: two courses join when they share the parsed code, the exact
  * trimmed full name or the course `joinKey` files them under, transitively (Esse3 reissues codes
  * across years and rewords names; a shared course's empty space of its own joins its host's).
+ * Courses `joinKey` files under different courses never join, however alike their names.
  * Groups keep Moodle's order of first appearance; editions go latest academic year first (none
  * last), then the ones `first` ranks lower, the base course before its streams.
  */
@@ -198,8 +199,15 @@ export function groupEditions(
 		}
 		return root;
 	};
+	/* The course each group is filed under: two courses filed apart never join by name or code. */
+	const keys = courses.map((course) => joinKey(course));
+	const filed = [...keys];
 	const union = (a: number, b: number) => {
-		parent[find(a)] = find(b);
+		const [from, to] = [find(a), find(b)];
+		if (from === to) return;
+		if (filed[from] !== null && filed[to] !== null && filed[from] !== filed[to]) return;
+		parent[from] = to;
+		filed[to] ??= filed[from];
 	};
 	const seeds = new Map<string, number>();
 	const join = (key: string, index: number) => {
@@ -212,7 +220,7 @@ export function groupEditions(
 		if (code !== null) join(`code:${code}`, index);
 		const name = course.fullName.trim();
 		if (name !== '') join(`name:${name}`, index);
-		const key = joinKey(course);
+		const key = keys[index];
 		if (key !== null) join(`key:${key}`, index);
 	});
 	const components = new Map<number, EnrolledCourse[]>();

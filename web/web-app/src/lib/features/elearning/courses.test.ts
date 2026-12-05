@@ -146,6 +146,22 @@ describe('groupEditions', () => {
 		expect(ids(groups)).toEqual([[3, 4, 1, 2]]);
 	});
 
+	it('keeps apart courses filed under different courses, whatever their names', () => {
+		const filed = new Map([
+			[1, 'career:2:E3501Q001'],
+			[2, 'career:3:E3005Q001']
+		]);
+		const groups = groupEditions(
+			[
+				course(1, '2425-1-E3501Q001', 'Analisi Matematica I'),
+				course(2, '2324-1-E3005Q001', 'Analisi Matematica I'),
+				course(3, null, 'Analisi Matematica I')
+			],
+			(item) => filed.get(item.id) ?? null
+		);
+		expect(ids(groups)).toEqual([[1, 3], [2]]);
+	});
+
 	it('leaves blank names and codes alone', () => {
 		expect(ids(groupEditions([course(1, null, ' '), course(2, null, ' ')]))).toEqual([[1], [2]]);
 	});
