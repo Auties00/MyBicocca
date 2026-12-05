@@ -55,6 +55,10 @@ class QuestionnairesViewModel @Inject constructor(
 
     val syncStatus: StateFlow<SyncStatus> = loads.status
 
+    val activitiesByCareer: StateFlow<Map<CareerId, Loadable<List<QuestionnaireActivity>>>> = loads.entries
+
+    val statusByCareer: StateFlow<Map<CareerId, SyncStatus>> = loads.statusByCareer
+
     /** Questionnaires still to fill in, in each other open career. */
     val todo: StateFlow<Map<CareerId, Int>> = loads.todo { list ->
         list.count { it.status == QuestionnaireActivityStatus.ToCompile }

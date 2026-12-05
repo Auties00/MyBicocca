@@ -75,6 +75,8 @@ class BookedExamsViewModel @Inject constructor(
 
     val syncStatus: StateFlow<SyncStatus> = loads.status
 
+    val statusByCareer: StateFlow<Map<CareerId, SyncStatus>> = loads.statusByCareer
+
     private val _cancelAction = MutableStateFlow<CancelActionState>(CancelActionState.Idle)
     val cancelAction: StateFlow<CancelActionState> = _cancelAction.asStateFlow()
 

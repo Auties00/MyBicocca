@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -26,7 +27,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.valueOrNull
+import it.attendance100.mybicocca.domain.model.account.Account
+import it.attendance100.mybicocca.domain.model.career.Career
+import it.attendance100.mybicocca.domain.model.settings.BadgeCardTheme
+import it.attendance100.mybicocca.domain.model.transcript.TranscriptRow
 import it.attendance100.mybicocca.domain.model.transcript.TranscriptStats
+import it.attendance100.mybicocca.ui.component.career.CareerPager
+import it.attendance100.mybicocca.ui.component.career.CareerPagerState
 import it.attendance100.mybicocca.ui.component.feedback.ErrorBanner
 import it.attendance100.mybicocca.ui.component.text.SectionHeader
 import it.attendance100.mybicocca.ui.navigation.LocalAppNavigator
@@ -37,6 +44,7 @@ import it.attendance100.mybicocca.ui.screen.profile.component.SkeletonProfileCon
 import it.attendance100.mybicocca.ui.screen.profile.component.StatCard
 import it.attendance100.mybicocca.ui.screen.profile.component.StudentCard
 import it.attendance100.mybicocca.ui.screen.profile.subscreen.examsByYear.ExamValueMode
+import java.io.File
 import java.util.Locale
 
 /**
@@ -55,24 +63,16 @@ import java.util.Locale
  * means the cache has not emitted yet, while a refresh over loaded data keeps the content
  * on screen.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ProfileContent(
     modifier: Modifier = Modifier,
     viewModel: ProfileViewModel,
+    pager: CareerPagerState? = null,
 ) {
-    val statsLoadable by viewModel.stats.collectAsStateWithLifecycle()
-    val rowsLoadable by viewModel.transcriptRows.collectAsStateWithLifecycle()
     val error by viewModel.errorMessage.collectAsStateWithLifecycle()
     val account by viewModel.account.collectAsStateWithLifecycle()
-    val activeCareer by viewModel.activeCareer.collectAsStateWithLifecycle()
     val photoFile by viewModel.photoFile.collectAsStateWithLifecycle()
     val badgeCardTheme by viewModel.badgeCardTheme.collectAsStateWithLifecycle()
-
-    val stats = statsLoadable.valueOrNull()
-    val rows = rowsLoadable.valueOrNull().orEmpty()
-
-    val showSkeleton = statsLoadable is Loadable.NotYetLoaded
 
     val navigator = LocalAppNavigator.current
 
@@ -88,7 +88,37 @@ fun ProfileContent(
             onDismiss = viewModel::clearError,
         )
 
-        if (showSkeleton) {
+        if (pager == null) {
+            val stats by viewModel.stats.collectAsStateWithLifecycle()
+            val rows by viewModel.transcriptRows.collectAsStateWithLifecycle()
+            val activeCareer by viewModel.activeCareer.collectAsStateWithLifecycle()
+            CareerProfile(stats, rows, account, activeCareer, photoFile, badgeCardTheme)
+        } else {
+            CareerPager(pager, Modifier.fillMaxSize()) { page ->
+                val transcript by remember(page.id) { viewModel.transcriptOf(page.id) }.collectAsStateWithLifecycle()
+                CareerProfile(transcript.stats, transcript.rows, account, page.career, photoFile, badgeCardTheme)
+            }
+        }
+    }
+}
+
+/** One career's page of the Profile: its badge, statistics and trend. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun CareerProfile(
+    statsLoadable: Loadable<TranscriptStats>,
+    rowsLoadable: Loadable<List<TranscriptRow>>,
+    account: Account?,
+    career: Career?,
+    photoFile: File?,
+    badgeCardTheme: BadgeCardTheme,
+) {
+    val stats = statsLoadable.valueOrNull()
+    val rows = rowsLoadable.valueOrNull().orEmpty()
+    val navigator = LocalAppNavigator.current
+
+    Column(Modifier.fillMaxSize()) {
+        if (statsLoadable is Loadable.NotYetLoaded) {
             SkeletonProfileContent(modifier = Modifier.testTag(ProfileTestTags.STATE_SKELETON))
         } else {
             LazyColumn(
@@ -107,7 +137,7 @@ fun ProfileContent(
                     item {
                         StudentCard(
                             account = acc,
-                            career = activeCareer,
+                            career = career,
                             photoFile = photoFile,
                             enabled = true,
                             modifier = Modifier

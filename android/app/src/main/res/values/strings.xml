@@ -452,7 +452,7 @@
     <string name="appointments_join">Partecipa</string>
     <string name="appointments_no_appointments">Nessun appuntamento</string>
     <string name="appointments_no_appointments_body">Non hai ancora prenotato nessun appuntamento. Tocca Prenota per fissarne uno.</string>
-    <string name="appointments_book_button">Prenota</string>
+    <string name="appointments_book_button">Prenota un appuntamento</string>
     <string name="appointments_load_failed">Caricamento non riuscito.</string>
     <string name="appointments_no_availability">Nessuna disponibilità in questo mese.</string>
     <string name="appointments_previous_month">Mese precedente</string>

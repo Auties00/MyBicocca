@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.appointments
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.EditCalendar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -14,6 +16,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.domain.model.appointment.AppointmentReservation
+import it.attendance100.mybicocca.ui.component.button.SheetHeaderActions
+import it.attendance100.mybicocca.ui.component.button.SheetIconAction
 import it.attendance100.mybicocca.ui.component.modal.SheetConfirmPage
 import it.attendance100.mybicocca.ui.component.modal.SheetOutcome
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
@@ -48,8 +52,8 @@ private val TimeFormat = DateTimeFormatter.ofPattern("HH:mm")
  *
  * A [SheetPager] (pinned morphing header over the body) renders a ViewModel-driven page stack
  * (mirroring the maps Edifici sheet): the root lists this device's reservations, a row pushes
- * the reservation detail, and "Prenota" walks the booking wizard (sections -> types -> slots ->
- * form -> done). Cancel confirmations and cancel/booking/download outcomes render as view-side
+ * the reservation detail, and the round "Prenota" in its header walks the booking wizard
+ * (sections -> types -> slots -> form -> done). Cancel confirmations and cancel/booking/download outcomes render as view-side
  * pages layered over the pager; system back dismisses those first, then walks the pager up one
  * level. While a booking is being submitted, back and sheet dismissal are blocked. A reservation
  * cancelled elsewhere pops its detail page once the live list drops it. Downloaded reservation
@@ -239,6 +243,21 @@ fun AppointmentsPage(
                         AppointmentsDisplay.ConfirmCancel -> true
                         is AppointmentsDisplay.Page -> !submitting
                     },
+                    trailing = if (target == AppointmentsDisplay.Page(AppointmentsPage.Reservations)) {
+                        {
+                            SheetHeaderActions {
+                                SheetIconAction(
+                                    icon = Icons.Outlined.EditCalendar,
+                                    label = stringResource(R.string.appointments_book_button),
+                                    onClick = viewModel::openSections,
+                                    brand = true,
+                                    modifier = Modifier.testTag(AppointmentsTestTags.PRENOTA_BUTTON),
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
                 )
             },
         ) { shown ->
@@ -265,7 +284,6 @@ fun AppointmentsPage(
                     AppointmentsPage.Reservations -> ReservationsPage(
                         reservations = reservations,
                         onOpenReservation = viewModel::openReservation,
-                        onPrenota = viewModel::openSections,
                     )
 
                     is AppointmentsPage.ReservationDetail -> {

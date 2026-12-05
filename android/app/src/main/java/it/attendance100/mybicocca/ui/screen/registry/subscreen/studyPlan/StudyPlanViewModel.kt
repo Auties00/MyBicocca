@@ -18,6 +18,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -71,6 +72,13 @@ class StudyPlanViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.Eagerly, Loadable.NotYetLoaded)
 
     val syncStatus: StateFlow<SyncStatus> = loads.status
+
+    val planByCareer: StateFlow<Map<CareerId, Loadable<StudyPlan?>>> = loads.entries
+
+    /** Each career's path once its load is through; null where the lookup failed. */
+    val pathByCareer: StateFlow<Map<CareerId, StudyPath?>> = paths.asStateFlow()
+
+    val statusByCareer: StateFlow<Map<CareerId, SyncStatus>> = loads.statusByCareer
 
     /** True while the compilation window of the plan's choice regulation is open, never for a closed career. */
     val editable: StateFlow<Boolean> = combine(loads.view, paths) { view, paths ->

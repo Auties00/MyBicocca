@@ -16,11 +16,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.attendance100.mybicocca.ui.component.career.CareerSwitch
+import it.attendance100.mybicocca.ui.component.career.rememberCareerPagerState
 
 /**
- * The Profile page: the badge, statistics and trend of the career in view behind a
- * pull-to-refresh that re-syncs the transcript while cached content stays on screen, with the
- * career switch at its foot for an account with more than one career.
+ * The Profile page: the badge, statistics and trend of each career, one page per career swiped
+ * through or picked in the career switch at its foot, behind a pull-to-refresh that re-syncs the
+ * transcript of the career in view while cached content stays on screen.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -30,6 +31,7 @@ fun ProfileScreen(
 ) {
     val view by viewModel.careers.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
+    val pager = view?.let { rememberCareerPagerState(it, viewModel::showCareer) }
 
     Column(modifier) {
         PullToRefreshBox(
@@ -39,12 +41,11 @@ fun ProfileScreen(
                 .weight(1f)
                 .fillMaxWidth(),
         ) {
-            ProfileContent(modifier = Modifier.fillMaxSize(), viewModel = viewModel)
+            ProfileContent(modifier = Modifier.fillMaxSize(), viewModel = viewModel, pager = pager)
         }
-        view?.takeIf { it.switchable }?.let { current ->
+        pager?.let { state ->
             CareerSwitch(
-                view = current,
-                onSelect = viewModel::showCareer,
+                state = state,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
             )
         }

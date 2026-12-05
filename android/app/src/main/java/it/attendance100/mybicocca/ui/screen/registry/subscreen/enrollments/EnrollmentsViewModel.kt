@@ -47,6 +47,10 @@ class EnrollmentsViewModel @Inject constructor(
 
     val syncStatus: StateFlow<SyncStatus> = loads.status
 
+    val historyByCareer: StateFlow<Map<CareerId, Loadable<EnrollmentHistory>>> = loads.entries
+
+    val statusByCareer: StateFlow<Map<CareerId, SyncStatus>> = loads.statusByCareer
+
     private val _events = Channel<EnrollmentEvent>(Channel.BUFFERED)
     val events: Flow<EnrollmentEvent> = _events.receiveAsFlow()
 

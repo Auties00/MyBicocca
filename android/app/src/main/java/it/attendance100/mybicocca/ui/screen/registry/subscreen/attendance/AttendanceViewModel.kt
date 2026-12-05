@@ -61,6 +61,10 @@ class AttendanceViewModel @Inject constructor(
 
     val syncStatus: StateFlow<SyncStatus> = loads.status
 
+    val coursesByCareer: StateFlow<Map<CareerId, Loadable<List<CourseAttendance>>>> = loads.entries
+
+    val statusByCareer: StateFlow<Map<CareerId, SyncStatus>> = loads.statusByCareer
+
     private val _markState = MutableStateFlow<MarkUiState>(MarkUiState.Idle)
     val markState: StateFlow<MarkUiState> = _markState.asStateFlow()
 

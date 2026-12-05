@@ -69,7 +69,9 @@ import it.attendance100.mybicocca.domain.model.career.CareerInView
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.button.SheetHeaderActions
 import it.attendance100.mybicocca.ui.component.button.SheetIconAction
+import it.attendance100.mybicocca.ui.component.career.CareerPager
 import it.attendance100.mybicocca.ui.component.career.CareerSwitch
+import it.attendance100.mybicocca.ui.component.career.rememberCareerPagerState
 import it.attendance100.mybicocca.ui.component.career.ClosedCareerMessage
 import it.attendance100.mybicocca.ui.component.career.closedCareerSubtitle
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
@@ -134,7 +136,9 @@ fun StudyPlanPage(
 
     val planData by viewModel.plan.collectAsStateWithLifecycle()
     val pathData by viewModel.studyPath.collectAsStateWithLifecycle()
-    val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
+    val planByCareer by viewModel.planByCareer.collectAsStateWithLifecycle()
+    val pathByCareer by viewModel.pathByCareer.collectAsStateWithLifecycle()
+    val statusByCareer by viewModel.statusByCareer.collectAsStateWithLifecycle()
     val editable by viewModel.editable.collectAsStateWithLifecycle()
     val activeCareerId by viewModel.activeCareerId.collectAsStateWithLifecycle()
     val view by viewModel.careers.collectAsStateWithLifecycle()
@@ -149,10 +153,7 @@ fun StudyPlanPage(
     val studentId = plan?.studentId ?: activeCareerId?.value
     val editAvailable = editable && regulationId != null && studentId != null
 
-    val coursesByYear = remember(plan) {
-        plan?.courses.orEmpty().groupBy { it.year }
-            .toSortedMap(compareBy { if (it == StudyYear.Unknown) Int.MAX_VALUE else it.value })
-    }
+    val coursesByYear = remember(plan) { plan.coursesByYear() }
     var selectedYear by remember { mutableStateOf<StudyYear?>(null) }
     var editRequest by remember { mutableStateOf<StudyPlanEditRequest?>(null) }
     var pendingExit by remember { mutableStateOf<ExitIntent?>(null) }
@@ -296,10 +297,9 @@ fun StudyPlanPage(
         ) { target ->
             when (target) {
                 PlanSheetPage.Root -> SheetBody(
-                    loaded = loaded,
-                    plan = plan,
-                    coursesByYear = coursesByYear,
-                    syncStatus = syncStatus,
+                    plans = planByCareer,
+                    paths = pathByCareer,
+                    statuses = statusByCareer,
                     onRetry = viewModel::refresh,
                     onYearClick = { selectedYear = it },
                     view = view,
@@ -452,29 +452,19 @@ private fun DiscardChangesPage(
 }
 
 /**
- * Root body states: an error message with retry when the first load failed, a loading
- * indicator (held for a minimum beat so quick fetches don't flash it), an empty message
- * when the career has no plan (the closed state, for a closed career), and otherwise the year
- * directory, with the career switch below. Height changes are animated so the modal never snaps
- * to a new size as content lands.
+ * Root body: one page per career, swiped through or picked in the career switch below. Height
+ * changes are animated so the modal never snaps to a new size as content lands.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SheetBody(
-    loaded: Boolean,
-    plan: StudyPlan?,
-    coursesByYear: Map<StudyYear, List<StudyPlanCourse>>,
-    syncStatus: SyncStatus,
+    plans: Map<CareerId, Loadable<StudyPlan?>>,
+    paths: Map<CareerId, StudyPath?>,
+    statuses: Map<CareerId, SyncStatus>,
     onRetry: () -> Unit,
     onYearClick: (StudyYear) -> Unit,
     view: CareerInView?,
     onShowCareer: (CareerId) -> Unit,
 ) {
-    val failure = syncStatus as? SyncStatus.Failed
-    val showLoading = rememberMinDurationLoading(loading = !loaded)
-    val settled = loaded && !showLoading
-    val showFooter = view?.switchable == true
-
     val motion = MaterialTheme.motionScheme
     val sizeSpec = remember(motion) { motion.defaultSpatialSpec<IntSize>() }
 
@@ -483,6 +473,50 @@ private fun SheetBody(
             .fillMaxWidth()
             .animateContentSize(animationSpec = sizeSpec),
     ) {
+        if (view == null) {
+            CareerPlan(loaded = false, plan = null, syncStatus = SyncStatus.Idle, onRetry = onRetry, onYearClick = onYearClick, view = null)
+        } else {
+            val pager = rememberCareerPagerState(view, onShowCareer)
+            CareerPager(pager) { page ->
+                val loadable = plans[page.id] ?: Loadable.NotYetLoaded
+                CareerPlan(
+                    loaded = loadable is Loadable.Loaded && page.id in paths,
+                    plan = loadable.valueOrNull(),
+                    syncStatus = statuses[page.id] ?: SyncStatus.Idle,
+                    onRetry = onRetry,
+                    onYearClick = onYearClick,
+                    view = page,
+                )
+            }
+            CareerSwitch(
+                state = pager,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            )
+        }
+    }
+}
+
+/**
+ * One career's page: an error message with retry when the first load failed, a loading indicator
+ * (held for a minimum beat so quick fetches don't flash it), an empty message when the career has
+ * no plan (the closed state, for a closed career), and otherwise the year directory.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun CareerPlan(
+    loaded: Boolean,
+    plan: StudyPlan?,
+    syncStatus: SyncStatus,
+    onRetry: () -> Unit,
+    onYearClick: (StudyYear) -> Unit,
+    view: CareerInView?,
+) {
+    val failure = syncStatus as? SyncStatus.Failed
+    val showLoading = rememberMinDurationLoading(loading = !loaded)
+    val settled = loaded && !showLoading
+    val coursesByYear = remember(plan) { plan.coursesByYear() }
+
+    Column(Modifier.fillMaxWidth()) {
         when {
             failure != null && plan == null -> SheetError(
                 cause = failure.cause,
@@ -512,20 +546,16 @@ private fun SheetBody(
             else -> YearList(
                 coursesByYear = coursesByYear,
                 onYearClick = onYearClick,
-                bottomPadding = if (showFooter) 12.dp else 24.dp,
+                bottomPadding = if (view != null) 12.dp else 24.dp,
                 modifier = Modifier.testTag(StudyPlanTestTags.YEAR_LIST),
-            )
-        }
-
-        if (showFooter && view != null) {
-            CareerSwitch(
-                view = view,
-                onSelect = onShowCareer,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
             )
         }
     }
 }
+
+private fun StudyPlan?.coursesByYear(): Map<StudyYear, List<StudyPlanCourse>> =
+    this?.courses.orEmpty().groupBy { it.year }
+        .toSortedMap(compareBy { if (it == StudyYear.Unknown) Int.MAX_VALUE else it.value })
 
 /** "Percorso comune · piano standard": the percorso facet plus the plan flavor. */
 @Composable

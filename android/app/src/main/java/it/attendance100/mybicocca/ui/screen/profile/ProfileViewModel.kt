@@ -6,6 +6,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
+import it.attendance100.mybicocca.core.state.map
 import it.attendance100.mybicocca.core.text.UiText
 import it.attendance100.mybicocca.domain.model.account.Account
 import it.attendance100.mybicocca.domain.model.career.Career
@@ -33,6 +34,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -44,6 +46,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
 /**
@@ -158,6 +161,18 @@ class ProfileViewModel @Inject constructor(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(KEEP_ALIVE_MS), Loadable.NotYetLoaded)
 
+    private val transcripts = ConcurrentHashMap<CareerId, StateFlow<CareerTranscript>>()
+
+    /**
+     * [careerId]'s statistics and study-plan rows as cached, for its page of the Profile. Reading
+     * them never fetches: a career's transcript syncs once it comes into view.
+     */
+    fun transcriptOf(careerId: CareerId): StateFlow<CareerTranscript> = transcripts.getOrPut(careerId) {
+        combine(observeStats(careerId), observeRows(careerId)) { stats, rows ->
+            CareerTranscript(stats, rows.map { list -> list.filter { it.inStudyPlan } })
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(KEEP_ALIVE_MS), CareerTranscript())
+    }
+
     private val _syncStatus = MutableStateFlow<SyncStatus>(SyncStatus.Idle)
     val syncStatus: StateFlow<SyncStatus> = _syncStatus.asStateFlow()
 
@@ -232,3 +247,9 @@ class ProfileViewModel @Inject constructor(
         const val KEEP_ALIVE_MS = 5_000L
     }
 }
+
+/** One career's transcript as the Profile shows it; rows are limited to study-plan activities. */
+data class CareerTranscript(
+    val stats: Loadable<TranscriptStats> = Loadable.NotYetLoaded,
+    val rows: Loadable<List<TranscriptRow>> = Loadable.NotYetLoaded,
+)
