@@ -4,7 +4,11 @@
 	import { now } from '#lib/data/clock.svelte.ts';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
 	import { query } from '#lib/data/query.svelte.ts';
-	import { session } from '#lib/data/session.svelte.ts';
+	import { isOpenCareer } from '#lib/data/careers.ts';
+	import CareerTabs from '#lib/features/careers/CareerTabs.svelte';
+	import ClosedCareerBanner from '#lib/features/careers/ClosedCareerBanner.svelte';
+	import { closingCallCounts } from '#lib/features/careers/counts.svelte.ts';
+	import { pageScope } from '#lib/features/careers/scope.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { shellHref } from '#lib/shell/nav.ts';
 	import BookingCard from '#lib/ui/BookingCard.svelte';
@@ -26,8 +30,13 @@
 	import OpenCallsRowSkeleton from './OpenCallsRowSkeleton.svelte';
 	import PastBookings from './PastBookings.svelte';
 
-	const bookings = query(() => session.current && bookingsQuery(session.current));
-	const calls = query(() => session.current && examCallsQuery(session.current));
+	const scope = $derived(pageScope());
+	/* A closed career keeps its bookings, but Esse3's bookable calls of it are never offered. */
+	const closed = $derived(scope !== undefined && !isOpenCareer(scope.career));
+	const several = $derived((scope?.account.careers.length ?? 0) > 1);
+	const closing = closingCallCounts();
+	const bookings = query(() => scope && bookingsQuery(scope));
+	const calls = query(() => scope && !closed && examCallsQuery(scope));
 
 	const all = $derived(
 		(bookings.data ?? []).map(toBooking).filter((b): b is Booking => b !== undefined)
@@ -63,6 +72,12 @@
 	<title>{m.exams_title()} · {m.app_name()}</title>
 </svelte:head>
 
+{#snippet careers()}
+	{#if scope}
+		<CareerTabs career={scope.career} base={shellHref('services/exams')} counts={closing.counts} />
+	{/if}
+{/snippet}
+
 <Page width="dashboard">
 	<PageHeader
 		title={m.exams_title()}
@@ -70,15 +85,30 @@
 		back={{ href: shellHref('services'), label: m.exams_services() }}
 		loading={bookings.data === undefined &&
 			bookings.status === 'pending' && { eyebrow: false, title: 1 }}
+		meta={several ? careers : undefined}
+		pinMeta
 	>
 		{#snippet actions()}
-			{#if !empty && bookings.status !== 'error' && expanded.current}
-				<Button variant="solid" icon={IconCalendarPlus} href={bookHref()}>
+			{#if (closed || !empty) && bookings.status !== 'error' && expanded.current}
+				<Button
+					variant="solid"
+					icon={IconCalendarPlus}
+					href={bookHref()}
+					unavailable={closed ? m.common_career_closed_action() : undefined}
+				>
 					{m.exams_book_action()}
 				</Button>
 			{/if}
 		{/snippet}
 	</PageHeader>
+
+	{#if closed && scope}
+		<ClosedCareerBanner
+			career={scope.career}
+			message={m.common_career_closed_exams()}
+			base={shellHref('services/exams')}
+		/>
+	{/if}
 
 	{#if bookings.error && bookings.data}
 		<ErrorState
@@ -139,9 +169,11 @@
 						body={m.exams_empty_body()}
 					>
 						{#snippet action()}
-							<Button variant="solid" icon={IconCalendarPlus} href={bookHref()}>
-								{m.exams_book_action()}
-							</Button>
+							{#if !closed}
+								<Button variant="solid" icon={IconCalendarPlus} href={bookHref()}>
+									{m.exams_book_action()}
+								</Button>
+							{/if}
 						{/snippet}
 					</EmptyState>
 				{/if}
@@ -158,8 +190,13 @@
 			{/if}
 		</div>
 	{/if}
-	{#if !empty && bookings.status !== 'error'}
-		<Fab icon={IconCalendarPlus} label={m.exams_book_action()} href={bookHref()} />
+	{#if (closed || !empty) && bookings.status !== 'error'}
+		<Fab
+			icon={IconCalendarPlus}
+			label={m.exams_book_action()}
+			href={bookHref()}
+			unavailable={closed ? m.common_career_closed_action() : undefined}
+		/>
 	{/if}
 </Page>
 

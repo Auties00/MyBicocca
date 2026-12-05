@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import type { HTMLAttributes } from 'svelte/elements';
 	import Spinner from './Spinner.svelte';
+	import { tooltip } from './tooltip.svelte.ts';
 	import { externalHref, internalHref, type Href, type Icon } from './types.ts';
 
 	type Variant = 'solid' | 'tonal' | 'outline' | 'ghost' | 'danger';
@@ -15,6 +16,11 @@
 		/** Shows a spinner, keeps the width and focus, and ignores clicks. */
 		loading?: boolean;
 		disabled?: boolean;
+		/**
+		 * Why the action can't be taken here: the button stays, reachable, greyed and inert, and
+		 * says why in a tooltip, where a disabled one would leave the student guessing.
+		 */
+		unavailable?: string;
 		/** Stretches to the container width. */
 		full?: boolean;
 		/** Renders a link: an in-app path from `resolve()` or an external URL (opens in a new tab). */
@@ -48,6 +54,7 @@
 		trailingIcon: TrailingIcon,
 		loading = false,
 		disabled = false,
+		unavailable,
 		full = false,
 		href,
 		type = 'button',
@@ -59,17 +66,18 @@
 		...rest
 	}: Props = $props();
 
-	const internal = $derived(disabled ? undefined : internalHref(href));
-	const external = $derived(disabled ? undefined : externalHref(href));
+	const inert = $derived(disabled || unavailable !== undefined);
+	const internal = $derived(inert ? undefined : internalHref(href));
+	const external = $derived(inert ? undefined : externalHref(href));
 	const classes = $derived([
 		'btn',
 		variant,
 		size,
-		{ 'icon-only': !children, full, loading, pressed }
+		{ 'icon-only': !children, full, loading, pressed, unavailable: unavailable !== undefined }
 	]);
 
 	function click(event: MouseEvent) {
-		if (loading) {
+		if (loading || unavailable !== undefined) {
 			event.preventDefault();
 			return;
 		}
@@ -112,8 +120,9 @@
 		aria-label={label}
 		aria-pressed={pressed}
 		aria-busy={loading || undefined}
-		aria-disabled={loading || undefined}
+		aria-disabled={loading || unavailable !== undefined || undefined}
 		onclick={click}
+		{@attach tooltip(unavailable)}
 	>
 		{@render content()}
 	</button>
@@ -241,7 +250,8 @@
 		transition-timing-function: var(--ease-out);
 	}
 
-	.btn:disabled {
+	.btn:disabled,
+	.btn.unavailable {
 		cursor: not-allowed;
 		--bg: color-mix(in oklch, var(--text) 6%, transparent);
 		--fg: color-mix(in oklch, var(--text) 40%, transparent);
