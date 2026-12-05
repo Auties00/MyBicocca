@@ -4,6 +4,7 @@ import {
 	DemoCareer,
 	DemoCourses,
 	DemoPastCareer,
+	DemoSecondCareer,
 	DemoStudent,
 	type DemoActivity
 } from '../../persona.ts';
@@ -16,11 +17,13 @@ const LIBRETTO = `${API}/libretto-service-v2/libretti/:matId`;
 /** Activities whose prerequisites are not met yet: the networks course needs Operating Systems. */
 const UNMET_PREREQUISITES = new Set([20102, 20106]);
 
-/** A record book of the demo student: the Informatica career's, or the closed Fisica one's. */
+/** A record book of the demo student: Informatica's, Matematica's or the closed Fisica one's. */
 interface DemoBook {
 	matId: number;
 	stuId: number;
 	activities: () => DemoActivity[];
+	/** The programme its courses are offered by, when it isn't Informatica. */
+	programme?: { cdsId: number; cdsCod: string; cdsDes: string };
 }
 
 const BOOKS: readonly DemoBook[] = [
@@ -33,6 +36,16 @@ const BOOKS: readonly DemoBook[] = [
 		matId: DemoStudent.pastCareer.enrollmentTraitId,
 		stuId: DemoStudent.pastCareer.id,
 		activities: () => DemoPastCareer.activities()
+	},
+	{
+		matId: DemoStudent.secondCareer.enrollmentTraitId,
+		stuId: DemoStudent.secondCareer.id,
+		activities: () => DemoSecondCareer.activities(),
+		programme: {
+			cdsId: DemoStudent.secondCareer.programId,
+			cdsCod: DemoStudent.secondCareer.easyStaffProgramCode,
+			cdsDes: DemoStudent.secondCareer.description
+		}
 	}
 ];
 
@@ -79,7 +92,10 @@ function row(activity: DemoActivity, order: number, book: DemoBook = BOOKS[0]) {
 		adCod: activity.code,
 		adDes: activity.name,
 		annoCorso: activity.year,
-		chiaveADContestualizzata: demoActivityKey(activity, demoOfferYear(activity)),
+		chiaveADContestualizzata: {
+			...demoActivityKey(activity, demoOfferYear(activity)),
+			...book.programme
+		},
 		stato: state,
 		statoDes: { S: 'Superata', F: 'Frequentata', P: 'Pianificata' }[state],
 		tipoEsaCod: activity.grade === null && passed(activity) ? 'GI' : 'VO',

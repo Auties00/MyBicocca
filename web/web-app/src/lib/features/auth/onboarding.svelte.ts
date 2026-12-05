@@ -202,6 +202,13 @@ export class OnboardingController {
 		this.mode = mode;
 		this.steps = mode === 'first_launch' ? FIRST_LAUNCH_STEPS : ADD_ACCOUNT_STEPS;
 		this.trackedSteps = mode === 'first_launch' ? this.steps.slice(1) : this.steps;
+		/* The demo's tour signs in as the demo student, whose credentials it fills in. */
+		if (__DEMO__) {
+			void import('#lib/demo/tokens.ts').then(({ DEMO_USERNAME, DEMO_PASSWORD }) => {
+				this.esse3Email ||= DEMO_USERNAME;
+				this.esse3Password ||= DEMO_PASSWORD;
+			});
+		}
 	}
 
 	get step(): OnboardingStep {

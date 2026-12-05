@@ -70,6 +70,25 @@ export const DemoStudent = {
 		get academicYear(): number {
 			return DemoStudent.career.academicYear - 1;
 		}
+	},
+	/**
+	 * A second career open beside Informatica, as the law has allowed since 2022: Matematica,
+	 * started the same year and enrolled just before it, so Informatica stays the one in view. It
+	 * gives the e-learning chips, search and the onboarding's courses a second open career.
+	 */
+	secondCareer: {
+		id: 700003,
+		enrollmentTraitId: 710003,
+		programId: 10411,
+		easyStaffProgramCode: 'E3501Q',
+		academicYearEnrollmentId: 720000,
+		studentNumber: '900124',
+		description: 'MATEMATICA',
+		statusCode: 'A',
+		courseTypeCode: 'L2',
+		get academicYear(): number {
+			return DemoStudent.career.academicYear;
+		}
 	}
 } as const;
 
@@ -405,6 +424,39 @@ export const DemoPastCareer = {
 			activity(30006, 'E3005Q006', 'ANALISI MATEMATICA II', 2, 12)
 		];
 	}
+} as const;
+
+/**
+ * The Esse3 side of the Matematica career: a first-year exam passed alongside Informatica's and
+ * the courses still to come, none of them attended now, so the calendar stays Informatica's.
+ */
+export const DemoSecondCareer = {
+	courseOfStudyId: DemoStudent.secondCareer.programId,
+	degree: 'MATEMATICA',
+	totalCredits: 180,
+	activities(): DemoActivity[] {
+		return [
+			activity(50001, 'E3501Q001', 'ANALISI MATEMATICA I', 1, 12, 27, fromAndroid(2025, 2, 17)),
+			activity(50002, 'E3501Q005', 'ALGEBRA I', 1, 8),
+			activity(50003, 'E3501Q014', 'ANALISI NUMERICA', 2, 8),
+			activity(50004, 'E3501Q030', 'TEORIA DEI NUMERI', 3, 6)
+		];
+	}
+} as const;
+
+/**
+ * Ricerca operativa is shared ("mutuato"): Matematica teaches it, and its material is in the
+ * host's space, whose idnumber names the host's code and its year in Matematica, never
+ * Informatica's. The transcript reaches the host only through the student's own logistic unit.
+ */
+export const DemoSharedCourse = {
+	/** `adCod` in Informatica's plan. */
+	code: 'E3101Q114',
+	/** `adCod` of the course hosting it. */
+	host: 'E3501Q020',
+	hostProgramme: 'E3501Q',
+	/** The year of Matematica the host is taught in. */
+	hostYear: 1
 } as const;
 
 /** A Moodle assignment of a course; `index` keeps a course's assignments apart. */

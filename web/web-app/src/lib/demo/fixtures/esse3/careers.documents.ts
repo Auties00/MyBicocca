@@ -91,12 +91,31 @@ export const routes = [
 					}
 				]);
 			}
-			if (!ours(request)) return none();
+			const { secondCareer } = DemoStudent;
+			const second = Number(request.params.stuId) === secondCareer.id;
+			if (!ours(request) && !second) return none();
 			const first = DemoStudent.career.academicYear;
 			/* Every year from the career's first to the current one, the newest first. */
-			const years = Array.from({ length: academicYear() - first + 1 }, (_, index) =>
-				year(first + index, index + 1)
-			);
+			const years = Array.from({ length: academicYear() - first + 1 }, (_, index) => ({
+				...year(first + index, index + 1),
+				/* Matematica's years, enrolled beside Informatica's. */
+				...(second
+					? {
+							stuId: secondCareer.id,
+							matId: secondCareer.enrollmentTraitId,
+							matricola: secondCareer.studentNumber,
+							iscrId: 750001 + index,
+							cdsId: secondCareer.programId,
+							cdsCod: secondCareer.easyStaffProgramCode,
+							cdsDes: secondCareer.description,
+							facCod: 'DMA',
+							facDes: 'Dipartimento di Matematica e Applicazioni',
+							normCod: 'E3501Q-20',
+							claMurstCod: 'L-35',
+							claMurstDes: 'Scienze matematiche'
+						}
+					: {})
+			}));
 			return json(years.reverse());
 		},
 		{ empty: none }

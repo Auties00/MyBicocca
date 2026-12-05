@@ -92,7 +92,7 @@
 				flow.step === 'career' ||
 				flow.step === 'courses' ||
 				flow.step === 'elearning');
-		if (online && needsElearning) {
+		if (online && needsElearning && !__DEMO__) {
 			prewarmRemoteMoodleBrowser();
 		}
 	});
