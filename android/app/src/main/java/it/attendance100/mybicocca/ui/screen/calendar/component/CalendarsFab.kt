@@ -1,23 +1,15 @@
 package it.attendance100.mybicocca.ui.screen.calendar.component
 
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MediumFloatingActionButton
-import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.SmallExtendedFloatingActionButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TooltipAnchorPosition
-import androidx.compose.material3.TooltipBox
-import androidx.compose.material3.TooltipDefaults
-import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -50,7 +42,7 @@ private val EndEdgePadding = 16.dp
  * with [agendaProgress] to get out of the agenda sheet's way. A badge dot says some calendars are
  * hidden, which explains missing events.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun CalendarsFab(
     viewMode: CalendarViewMode,
@@ -80,37 +72,29 @@ fun CalendarsFab(
         popupPositionProvider = positionProvider,
         properties = PopupProperties(focusable = false, clippingEnabled = false),
     ) {
-        TooltipBox(
-            positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
-            tooltip = { PlainTooltip { Text(title) } },
-            state = rememberTooltipState(),
-            modifier = Modifier.graphicsLayer {
-                scaleX = agendaInverse
-                scaleY = agendaInverse
-                alpha = agendaInverse
-            },
-        ) {
-            MediumFloatingActionButton(
-                onClick = { haptic.tap(); onClick() },
-                containerColor = scheme.primaryContainer,
-                contentColor = scheme.onPrimaryContainer,
-                modifier = Modifier
-                    .semantics { contentDescription = label }
-                    .testTag(CalendarTestTags.CALENDARS_FAB),
-            ) {
+        SmallExtendedFloatingActionButton(
+            text = { Text(title) },
+            icon = {
                 BadgedBox(
                     badge = {
                         if (anyHidden) Badge(containerColor = scheme.primary)
                     },
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Tune,
-                        contentDescription = null,
-                        modifier = Modifier.size(FloatingActionButtonDefaults.MediumIconSize),
-                    )
+                    Icon(imageVector = Icons.Outlined.Tune, contentDescription = null)
                 }
-            }
-        }
+            },
+            onClick = { haptic.tap(); onClick() },
+            containerColor = scheme.primaryContainer,
+            contentColor = scheme.onPrimaryContainer,
+            modifier = Modifier
+                .graphicsLayer {
+                    scaleX = agendaInverse
+                    scaleY = agendaInverse
+                    alpha = agendaInverse
+                }
+                .semantics { contentDescription = label }
+                .testTag(CalendarTestTags.CALENDARS_FAB),
+        )
     }
 }
 
