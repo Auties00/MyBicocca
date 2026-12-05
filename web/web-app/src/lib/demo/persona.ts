@@ -386,6 +386,27 @@ export const DemoCareer = {
 	}
 } as const;
 
+/**
+ * The Esse3 side of the closed Fisica career: the first-year exams the student passed before
+ * leaving for Informatica, so its pages and its Profile have something to show.
+ */
+export const DemoPastCareer = {
+	courseOfStudyId: DemoStudent.pastCareer.programId,
+	degree: 'FISICA',
+	totalCredits: 180,
+	activities(): DemoActivity[] {
+		const year = DemoStudent.pastCareer.academicYear + 1;
+		return [
+			activity(30001, 'E3005Q001', 'ANALISI MATEMATICA I', 1, 12, 26, new Date(year, 0, 27)),
+			activity(30002, 'E3005Q002', 'FISICA I', 1, 12, 24, new Date(year, 1, 12)),
+			activity(30003, 'E3005Q003', 'GEOMETRIA', 1, 6, 30, new Date(year, 5, 18), true),
+			activity(30004, 'E3005Q004', 'LABORATORIO DI FISICA I', 1, 6, null, new Date(year, 6, 2)),
+			activity(30005, 'E3005Q005', 'CHIMICA', 1, 6),
+			activity(30006, 'E3005Q006', 'ANALISI MATEMATICA II', 2, 12)
+		];
+	}
+} as const;
+
 /** A Moodle assignment of a course; `index` keeps a course's assignments apart. */
 export interface DemoAssignment {
 	course: DemoCourse;

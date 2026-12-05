@@ -1,6 +1,6 @@
 import { academicYear, academicYearLabel } from '#lib/data/academicYear.ts';
 import { query } from '#lib/data/query.svelte.ts';
-import { session } from '#lib/data/session.svelte.ts';
+import { leadScope } from '#lib/data/careerInView.svelte.ts';
 import { enrolledSpacesQuery } from '#lib/features/courseSelection/queries.ts';
 import { toJsDate } from '#lib/format/days.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -26,7 +26,7 @@ export class EventCourses {
 
 	constructor(event: () => CalendarEvent | undefined) {
 		const spaces = query(() => {
-			const scope = session.current;
+			const scope = leadScope();
 			const shown = event();
 			if (!scope || !shown?.activityCode) return undefined;
 			if (shown.source !== 'lesson' && shown.source !== 'exam') {

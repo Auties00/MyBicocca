@@ -4,7 +4,7 @@ import { isOpenCareer } from '#lib/data/careers.ts';
 import { accountKey, careerKey } from '#lib/data/keys.ts';
 import { cache, policies, type QueryOptions } from '#lib/data/query.svelte.ts';
 import { keyString } from '#lib/data/queryCache.ts';
-import type { SessionScope } from '#lib/data/session.svelte.ts';
+import { careerScope, type CareerScope, type SessionScope } from '#lib/data/session.svelte.ts';
 import { reservationsQuery } from '#lib/features/appointments/reservations.ts';
 import {
 	appointmentFromStore,
@@ -106,11 +106,6 @@ function feed<T>(
 
 const only = (entry: string, events: CalendarEvent[]) => new Map([[entry, events]]);
 
-/** The scope of one career of the account: its ids, the account's clients. */
-export function careerScope(scope: SessionScope, career: Career): SessionScope {
-	return { account: scope.account, api: scope.api, career };
-}
-
 /** The Moodle course's `adCod`, from its idnumber `<YYYY>-<year>-<adCod>[-…]`; null otherwise. */
 export function moodleActivityCode(course: { idNumber?: string | null; shortName?: string }) {
 	for (const name of [course.idNumber, course.shortName]) {
@@ -125,7 +120,7 @@ export function moodleActivityCode(course: { idNumber?: string | null; shortName
  * courses, whose Moodle spaces carry the host's code. A deadline belongs to the career of its
  * course, by these codes only.
  */
-function careerCodesQuery(scope: SessionScope): QueryOptions<string[]> {
+function careerCodesQuery(scope: CareerScope): QueryOptions<string[]> {
 	return {
 		key: careerKey(scope, 'calendar', 'codes'),
 		load: async () => {

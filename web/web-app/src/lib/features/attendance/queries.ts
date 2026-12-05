@@ -9,7 +9,7 @@ import { academicYear } from '#lib/data/academicYear.ts';
 import { toDataError } from '#lib/data/errors.ts';
 import { careerKey } from '#lib/data/keys.ts';
 import { cache, policies, type QueryKey, type QueryOptions } from '#lib/data/query.svelte.ts';
-import type { SessionScope } from '#lib/data/session.svelte.ts';
+import type { CareerScope } from '#lib/data/session.svelte.ts';
 import {
 	courseLecturers,
 	coursePeriods,
@@ -67,12 +67,12 @@ async function optional<T>(options: QueryOptions<T>, fallback: T): Promise<T> {
 }
 
 /** Everything this page caches, for invalidating it after a check-in. */
-export function attendancePrefix(scope: SessionScope): QueryKey {
+export function attendancePrefix(scope: CareerScope): QueryKey {
 	return careerKey(scope, 'attendance');
 }
 
 /** The student's EasyBadge records, every course's; read live, as the page itself is cached. */
-function badgeQuery(scope: SessionScope): QueryOptions<EasyStaffAttendanceRecord[]> {
+function badgeQuery(scope: CareerScope): QueryOptions<EasyStaffAttendanceRecord[]> {
 	const studentId = scope.career.studentNumber;
 	return {
 		key: careerKey(scope, 'easystaff.attendance.getAttendanceHistory', studentId),
@@ -86,7 +86,7 @@ function badgeQuery(scope: SessionScope): QueryOptions<EasyStaffAttendanceRecord
 
 /** The approved plan, else the latest; undefined when the student has none yet. */
 async function loadPlan(
-	scope: SessionScope
+	scope: CareerScope
 ): Promise<{ header: Esse3StudyPlanHeader; plan: Esse3StudyPlan } | undefined> {
 	let headers: Esse3StudyPlanHeader[];
 	try {
@@ -106,7 +106,7 @@ async function loadPlan(
  * Null when Moodle shows another page even with a renewed session: the course isn't the user's.
  */
 export function attendanceView(
-	scope: SessionScope,
+	scope: CareerScope,
 	cmId: number
 ): Promise<MoodleWebAttendanceView | null> {
 	return scope.api.moodleWeb((web) =>
@@ -122,7 +122,7 @@ const ATTENDANCE_ONLY: MoodleOption[] = [
 
 /** The registers of an e-learning course; a failure leaves the course without them. */
 async function registersOf(
-	scope: SessionScope,
+	scope: CareerScope,
 	courseId: number
 ): Promise<{ modules: AttendanceModule[]; registers: Register[] }> {
 	try {
@@ -161,7 +161,7 @@ async function registersOf(
 }
 
 /** The subjects of the student's year of the programme, for a plan with no courses. */
-async function programmeSubjects(scope: SessionScope, year: number): Promise<PlannedCourse[]> {
+async function programmeSubjects(scope: CareerScope, year: number): Promise<PlannedCourse[]> {
 	const { career } = scope;
 	if (!career.easyStaffProgramCode) return [];
 	const programs = await optional(studyProgramsQuery(scope, String(year)), []);
@@ -170,7 +170,7 @@ async function programmeSubjects(scope: SessionScope, year: number): Promise<Pla
 }
 
 /** A course's lecturers in one line; null when the logistics name none, or can't be read. */
-async function teacherOf(scope: SessionScope, adCod: string): Promise<string | null> {
+async function teacherOf(scope: CareerScope, adCod: string): Promise<string | null> {
 	try {
 		return (await courseLecturers(scope, adCod)).join(', ') || null;
 	} catch (error) {
@@ -185,7 +185,7 @@ async function teacherOf(scope: SessionScope, adCod: string): Promise<string | n
  * add to it, so theirs leave their part out. A plan course's semester and lecturers come from
  * Esse3's logistics, by its code.
  */
-async function loadCourses(scope: SessionScope): Promise<CourseAttendance[]> {
+async function loadCourses(scope: CareerScope): Promise<CourseAttendance[]> {
 	const today = new Date();
 	const year = academicYear(today);
 	const { career } = scope;
@@ -238,7 +238,7 @@ async function loadCourses(scope: SessionScope): Promise<CourseAttendance[]> {
 	return attendance.sort(compareCourses);
 }
 
-export function attendanceQuery(scope: SessionScope): QueryOptions<CourseAttendance[]> {
+export function attendanceQuery(scope: CareerScope): QueryOptions<CourseAttendance[]> {
 	return {
 		key: careerKey(scope, 'attendance', 'courses'),
 		load: () => loadCourses(scope),
@@ -247,7 +247,7 @@ export function attendanceQuery(scope: SessionScope): QueryOptions<CourseAttenda
 }
 
 /** The attendance activities of the student's courses, loading the list when none is known. */
-export async function knownModules(scope: SessionScope): Promise<AttendanceModule[]> {
+export async function knownModules(scope: CareerScope): Promise<AttendanceModule[]> {
 	const options = attendanceQuery(scope);
 	const modulesOf = (courses: readonly CourseAttendance[] | undefined) =>
 		courses?.flatMap((course) => course.modules) ?? [];

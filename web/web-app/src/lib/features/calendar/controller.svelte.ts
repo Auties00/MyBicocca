@@ -133,6 +133,8 @@ export class CalendarController {
 	modalPage = $state<'event' | 'courses'>('event');
 	/** Whether the course selection is open ("Manage courses"). */
 	managing = $state(false);
+	/** The career whose courses it edits. */
+	managedCareer = $state<number>();
 	/** The timeline on screen, which zooms around its middle. */
 	timeline = $state<{ zoomBy(factor: number): void }>();
 	/** The calendar's element, to find event cards in. */
@@ -217,8 +219,9 @@ export class CalendarController {
 	};
 
 	/** Opens the course selection in place of the Calendari sheet it was asked from. */
-	manageCourses = (): void => {
+	manageCourses = (careerId: number): void => {
 		this.calendars.open = false;
+		this.managedCareer = careerId;
 		this.managing = true;
 	};
 

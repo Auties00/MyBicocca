@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SessionScope } from '#lib/data/session.svelte.ts';
+import type { CareerScope } from '#lib/data/session.svelte.ts';
 import { CourseSelectionController } from './controller.svelte.ts';
 import { sameSelection } from './manage.ts';
 import type { SplitOption } from './partitions.ts';
@@ -54,7 +54,7 @@ const course = (code: string, overrides: Partial<CatalogCourse> = {}): CatalogCo
 	...overrides
 });
 
-const scope = { account: { id: 'a' }, career: { id: 1 } } as SessionScope;
+const scope = { account: { id: 'a' }, career: { id: 1 } } as CareerScope;
 
 function answer(code: string, offer: OfferedSplit): Promise<void> {
 	offers.settle.get(code)?.(offer);

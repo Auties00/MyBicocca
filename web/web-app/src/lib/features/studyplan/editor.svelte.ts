@@ -1,5 +1,5 @@
 import { toDataError, type DataError } from '#lib/data/errors.ts';
-import type { SessionScope } from '#lib/data/session.svelte.ts';
+import type { CareerScope } from '#lib/data/session.svelte.ts';
 import type { PathOption, StudyPath } from './path.ts';
 import { loadDraft, type DraftRequest } from './queries.ts';
 import { hasChanges, isComplete, pickCourse, type EditableRule } from './rules.ts';
@@ -21,12 +21,12 @@ export class PlanEditor {
 	loading = $state(false);
 	error = $state.raw<DataError | undefined>();
 
-	readonly #scope: SessionScope;
+	readonly #scope: CareerScope;
 	readonly #drafts: Record<number, readonly EditableRule[]> = {};
 	/** Bumped by every pick and load, so a load that lands late doesn't overwrite a newer pick. */
 	#ticket = 0;
 
-	constructor(scope: SessionScope, request: DraftRequest, path: StudyPath | null) {
+	constructor(scope: CareerScope, request: DraftRequest, path: StudyPath | null) {
 		this.#scope = scope;
 		this.request = request;
 		this.options = path?.options ?? [];
@@ -94,14 +94,14 @@ export class PlanEditor {
 
 let current: { key: string; editor: PlanEditor } | undefined;
 
-function keyOf(scope: SessionScope, request: DraftRequest): string {
+function keyOf(scope: CareerScope, request: DraftRequest): string {
 	const { regulationId, schemaId, planId } = request;
 	return JSON.stringify([scope.account.id, scope.career.id, regulationId, schemaId, planId]);
 }
 
 /** The editor of this plan: the one in progress, or a new one. */
 export function planEditor(
-	scope: SessionScope,
+	scope: CareerScope,
 	request: DraftRequest,
 	path: StudyPath | null
 ): PlanEditor {

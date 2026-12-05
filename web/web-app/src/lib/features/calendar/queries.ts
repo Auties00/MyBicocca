@@ -1,7 +1,7 @@
 import { academicYear } from '#lib/data/academicYear.ts';
 import { careerKey } from '#lib/data/keys.ts';
 import { invalidate, policies, type QueryOptions } from '#lib/data/query.svelte.ts';
-import type { SessionScope } from '#lib/data/session.svelte.ts';
+import type { CareerScope } from '#lib/data/session.svelte.ts';
 import {
 	activeSelection,
 	lessonProgrammes,
@@ -39,7 +39,7 @@ const LESSONS = 'lessons.v2';
  * host's, for a shared course), a week at a time, then narrowed to the student's split. A month
  * EasyStaff has no timetable for is empty.
  */
-export function lessonsQuery(scope: SessionScope, month: YearMonth): QueryOptions<LessonEvent[]> {
+export function lessonsQuery(scope: CareerScope, month: YearMonth): QueryOptions<LessonEvent[]> {
 	return {
 		key: careerKey(scope, 'calendar', LESSONS, month),
 		load: async () => {
@@ -75,6 +75,6 @@ export function lessonsQuery(scope: SessionScope, month: YearMonth): QueryOption
 }
 
 /** Reloads the lessons of every month, as after the student changed the courses they follow. */
-export function reloadLessons(scope: SessionScope): void {
+export function reloadLessons(scope: CareerScope): void {
 	invalidate(careerKey(scope, 'calendar', LESSONS));
 }

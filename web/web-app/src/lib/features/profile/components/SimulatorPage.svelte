@@ -1,7 +1,5 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { page } from '$app/state';
 	import IconRadioOff from '~icons/ph/circle';
 	import IconRadioOn from '~icons/ph/radio-button-fill';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
@@ -12,16 +10,22 @@
 	import ErrorState from '#lib/ui/ErrorState.svelte';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
-	import Page from '#lib/ui/Page.svelte';
-	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import { gradeText } from '../format.ts';
 	import { Libretto } from '../libretto.svelte.ts';
+	import { profilePane } from '../pane.svelte.ts';
 	import type { AverageKind, SimulationBase } from '../simulator.ts';
 	import { groupByYear, type LibrettoRow } from '../transcript.ts';
 	import { staleMessage, yearTitle } from './labels.ts';
 	import SimulatorPanel from './SimulatorPanel.svelte';
 	import { reducedMotion } from '#lib/ui/media.ts';
+
+	interface Props {
+		/** The simulator's address in the Profile pane: the average and the exam picked. */
+		url: URL;
+	}
+
+	let { url }: Props = $props();
 
 	const libretto = new Libretto();
 
@@ -33,9 +37,9 @@
 	const docked = $derived(boardWidth >= DOCK_WIDTH);
 
 	const kind = $derived<AverageKind>(
-		page.url.searchParams.get('kind') === 'arithmetic' ? 'arithmetic' : 'weighted'
+		url.searchParams.get('kind') === 'arithmetic' ? 'arithmetic' : 'weighted'
 	);
-	const pickedId = $derived(Number(page.url.searchParams.get('exam')) || undefined);
+	const pickedId = $derived(Number(url.searchParams.get('exam')) || undefined);
 
 	const base = $derived<SimulationBase>({
 		kind,
@@ -64,7 +68,7 @@
 	/* A picked exam fills in its credits; typing over them keeps the typed ones until the next pick. */
 	let credits = $derived(picked ? String(Math.round(picked.credits)) : '');
 
-	/** The kind and the picked exam live in the URL; changing them replaces the history entry. */
+	/** The kind and the picked exam live in the address; changing them replaces its entry. */
 	function navigate(next: { kind?: AverageKind; exam?: number | null }) {
 		const exam = next.exam === undefined ? pickedId : next.exam;
 		const query = [
@@ -74,7 +78,7 @@
 			.filter((part) => part !== undefined)
 			.join('&');
 		const target = query ? resolve(`profile/simulator?${query}`) : resolve('profile/simulator');
-		void goto(target, { replace: true, reset: false });
+		profilePane.show(target);
 	}
 
 	function pick(row: LibrettoRow) {
@@ -90,16 +94,8 @@
 	}
 </script>
 
-<svelte:head>
-	<title>{m.profile_simulator_title()} · {m.app_name()}</title>
-</svelte:head>
-
-<Page width="dashboard">
-	<PageHeader
-		title={m.profile_simulator_title()}
-		subtitle={m.profile_simulator_subtitle()}
-		back={{ href: resolve('profile'), label: m.profile_title() }}
-	/>
+<div class="simulator">
+	<p class="intro">{m.profile_simulator_subtitle()}</p>
 
 	{#if libretto.staleError}
 		<ErrorState
@@ -204,9 +200,18 @@
 			</div>
 		</div>
 	{/if}
-</Page>
+</div>
 
 <style>
+	.simulator {
+		display: grid;
+		gap: var(--sp-5);
+	}
+
+	.intro {
+		color: var(--text-muted);
+	}
+
 	.board {
 		container: board / inline-size;
 	}

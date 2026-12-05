@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Esse3ExamSessionEnrollment } from '@mybicocca/data-api/esse3';
 import { DataFailure } from '#lib/data/errors.ts';
-import type { SessionScope } from '#lib/data/session.svelte.ts';
+import type { CareerScope } from '#lib/data/session.svelte.ts';
 import { decide } from './decide.ts';
 import type { ExamResult } from './model.ts';
 
@@ -36,7 +36,7 @@ function scope(reply: () => Promise<unknown>) {
 		account: { id: 'a' },
 		career: { id: 7, enrollmentTraitId: 42 },
 		api: { esse3: { examsCalendar: { putAcknowledgmentOfReceiptApplicationList: put } } }
-	} as unknown as SessionScope;
+	} as unknown as CareerScope;
 	return { value, put };
 }
 

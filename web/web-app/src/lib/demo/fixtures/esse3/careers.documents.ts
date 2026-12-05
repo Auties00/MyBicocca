@@ -75,6 +75,22 @@ export const routes = [
 	route(
 		`GET ${API}/carriere-service-v1/carriere/:stuId/iscrizioni`,
 		(request) => {
+			const { pastCareer } = DemoStudent;
+			if (Number(request.params.stuId) === pastCareer.id) {
+				/* The closed Fisica career: its one year, under its own programme. */
+				return json([
+					{
+						...year(pastCareer.academicYear, 1),
+						stuId: pastCareer.id,
+						matId: pastCareer.enrollmentTraitId,
+						cdsId: pastCareer.programId,
+						cdsCod: pastCareer.easyStaffProgramCode,
+						cdsDes: pastCareer.description,
+						claMurstCod: 'L-30',
+						claMurstDes: 'Scienze e tecnologie fisiche'
+					}
+				]);
+			}
 			if (!ours(request)) return none();
 			const first = DemoStudent.career.academicYear;
 			/* Every year from the career's first to the current one, the newest first. */

@@ -68,7 +68,12 @@
 		<span class="title" translate={item.title === null ? undefined : 'no'}
 			>{deadlineTitle(item)}</span
 		>
-		{#if detail}<span class="detail">{detail}</span>{/if}
+		{#if detail || item.career?.tag}
+			<span class="detail">
+				{#if item.career?.tag}<span class="career" translate="no">{item.career.tag}</span>{/if}
+				{#if detail}<span>{detail}</span>{/if}
+			</span>
+		{/if}
 		<span class="chevron" aria-hidden="true"><IconCaretRight /></span>
 	</a>
 </li>
@@ -247,6 +252,18 @@
 		color: var(--text-muted);
 		font: var(--type-meta);
 		font-variant-numeric: tabular-nums;
+	}
+
+	/* The career, where several are open: the same short name the career tabs show. */
+	.career {
+		display: inline-block;
+		margin-inline-end: 6px;
+		padding-inline: 6px;
+		border-radius: var(--r-pill);
+		background: var(--surface-sunken);
+		color: var(--text);
+		font: var(--type-label);
+		line-height: 18px;
 	}
 
 	.chevron {

@@ -159,15 +159,11 @@
 				handoffActive = false;
 				return;
 			}
-			await goto(result.needsCareerPick ? resolve('login/career') : resolve('calendar'), {
-				replace: true
-			});
+			await goto(resolve('calendar'), { replace: true });
 		} else {
 			const result = await flow.commit();
 			if (!result.ok) return;
-			await goto(result.needsCareerPick ? resolve('login/career') : resolve('calendar'), {
-				replace: true
-			});
+			await goto(resolve('calendar'), { replace: true });
 		}
 	}
 </script>
@@ -413,7 +409,7 @@
 				/>
 			</section>
 		{:else if !isTourMode}
-			<!-- AddAccount Steps 1–2: Centered Carta Surface Card (matches CareerPicker.svelte) -->
+			<!-- AddAccount Steps 1–2: Centered Carta Surface Card -->
 			<section class="card-shell">
 				{#if flow.step === 'esse3'}
 					<OnboardingPreviewScenes scene="esse3" iconOnly />

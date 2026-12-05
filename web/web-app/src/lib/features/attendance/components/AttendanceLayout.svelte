@@ -7,6 +7,10 @@
 	import IconQrCode from '~icons/ph/qr-code';
 	import { query } from '#lib/data/query.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
+	import { isOpenCareer } from '#lib/data/careers.ts';
+	import CareerTabs from '#lib/features/careers/CareerTabs.svelte';
+	import ClosedCareerBanner from '#lib/features/careers/ClosedCareerBanner.svelte';
+	import { pageScope } from '#lib/features/careers/scope.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { shellHref } from '#lib/shell/nav.ts';
 	import Button from '#lib/ui/Button.svelte';
@@ -45,8 +49,12 @@
 
 	/* The courses beside a course or the check-in: where that needs it, the services column folds. */
 
-	const courses = query(() => session.current && attendanceQuery(session.current));
-	const flow = $derived(session.current && checkInFlow(session.current));
+	const scope = $derived(pageScope());
+	/* Closed: the attendance stays to read; checking in is done from an open career. */
+	const closed = $derived(scope !== undefined && !isOpenCareer(scope.career));
+	const several = $derived((scope?.account.careers.length ?? 0) > 1);
+	const courses = query(() => scope && attendanceQuery(scope));
+	const flow = $derived(checkInFlow(session.current?.account.id));
 	let twoPanes = $state<boolean>();
 	const wide = $derived(twoPanes === true);
 
@@ -173,10 +181,21 @@
 	{#if header.action === 'pending'}
 		<Skeleton width="11.5rem" height="var(--control-h)" radius="var(--r-sm)" />
 	{:else if header.action}
-		<Button variant={header.action.variant} icon={header.action.icon} href={header.action.href}>
+		<Button
+			variant={header.action.variant}
+			icon={header.action.icon}
+			href={header.action.href}
+			unavailable={closed && header.action.href === checkInHref
+				? m.common_career_closed_action()
+				: undefined}
+		>
 			{header.action.label}
 		</Button>
 	{/if}
+{/snippet}
+
+{#snippet careers()}
+	{#if scope}<CareerTabs career={scope.career} base={listHref} />{/if}
 {/snippet}
 
 {#snippet list()}
@@ -193,7 +212,16 @@
 		back={header.back}
 		actions={header.action ? headerAction : undefined}
 		loading={header.loading}
+		meta={several && (wide || level === 'list') ? careers : undefined}
+		pinMeta
 	/>
+	{#if closed && scope && (wide || level === 'list')}
+		<ClosedCareerBanner
+			career={scope.career}
+			message={m.common_career_closed_attendance()}
+			base={listHref}
+		/>
+	{/if}
 	<!-- Beside the list the check-in is the default pane: the index route shows it there. -->
 	<ListDetail
 		{list}
@@ -208,7 +236,12 @@
 		closeHref={listHref}
 	/>
 	{#if level === 'list' && !wide}
-		<Fab icon={IconQrCode} label={m.attendance_check_in()} href={checkInHref} />
+		<Fab
+			icon={IconQrCode}
+			label={m.attendance_check_in()}
+			href={checkInHref}
+			unavailable={closed ? m.common_career_closed_action() : undefined}
+		/>
 	{/if}
 </Page>
 

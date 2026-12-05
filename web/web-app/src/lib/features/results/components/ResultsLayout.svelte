@@ -2,6 +2,9 @@
 	import type { Snippet } from 'svelte';
 	import IconStamp from '~icons/ph/stamp-duotone';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
+	import CareerTabs from '#lib/features/careers/CareerTabs.svelte';
+	import ClosedCareerBanner from '#lib/features/careers/ClosedCareerBanner.svelte';
+	import { pendingResultCounts } from '#lib/features/careers/counts.svelte.ts';
 	import { bookHref } from '#lib/features/exams/links.ts';
 	import { formatRelative } from '#lib/format/dates.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -45,6 +48,8 @@
 	/* Offline, the shell's band already says why nothing refreshes: the page only says how old it is. */
 	const offline = $derived(query.error?.kind === 'offline');
 	const listHref = shellHref('services/results');
+	const several = $derived((results.scope?.account.careers.length ?? 0) > 1);
+	const pending = pendingResultCounts();
 
 	provideResultsView({
 		results,
@@ -105,8 +110,11 @@
 	{/if}
 </svelte:head>
 
-{#snippet staleness()}
-	{#if updatedAt}
+{#snippet meta()}
+	{#if several && !alone && results.scope}
+		<CareerTabs career={results.scope.career} base={listHref} counts={pending.counts} />
+	{/if}
+	{#if offline && loaded && updatedAt}
 		<p class="updated">{m.ui_updated_ago({ time: formatRelative(updatedAt) })}</p>
 	{/if}
 {/snippet}
@@ -119,7 +127,8 @@
 		eyebrowCode
 		{back}
 		loading={headerLoading}
-		meta={offline && loaded ? staleness : undefined}
+		meta={(several && !alone) || (offline && loaded) ? meta : undefined}
+		pinMeta={several && !alone}
 		sans={alone && open !== undefined}
 	/>
 	{#if query.error && loaded && !offline}
@@ -129,6 +138,14 @@
 			{updatedAt}
 			onretry={query.refresh}
 			retrying={query.refreshing}
+		/>
+	{/if}
+
+	{#if results.closed && results.scope && !alone}
+		<ClosedCareerBanner
+			career={results.scope.career}
+			message={m.common_career_closed_results()}
+			base={listHref}
 		/>
 	{/if}
 

@@ -10,7 +10,7 @@
 
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import IconCheck from '~icons/ph/check-bold';
+	import IconCaretRight from '~icons/ph/caret-right';
 	import IconArrowsLeftRight from '~icons/ph/arrows-left-right';
 	import IconUserPlus from '~icons/ph/user-plus';
 	import IconSignOut from '~icons/ph/sign-out';
@@ -21,7 +21,6 @@
 	import Overlay from '#lib/ui/Overlay.svelte';
 	import Popover, { type PopoverPlacement } from '#lib/ui/Popover.svelte';
 	import Spinner from '#lib/ui/Spinner.svelte';
-	import StatusChip from '#lib/ui/StatusChip.svelte';
 	import { internalHref } from '#lib/ui/types.ts';
 	import type { AccountModel } from './account.ts';
 	import { secondaryDestinations } from '#lib/ui/destinations.ts';
@@ -35,7 +34,7 @@
 		trigger: Snippet<[AccountTriggerProps]>;
 		/** Anchor side on wider screens (a sheet on phones). */
 		placement?: PopoverPlacement;
-		/** Lists Profile and Settings, where no navigation beside the page does (phones, the rail). */
+		/** Lists Settings, where no navigation beside the page does (phones, the rail). */
 		destinations?: boolean;
 	}
 
@@ -47,6 +46,8 @@
 
 	const active = $derived(model.accounts.find((a) => a.id === model.activeId));
 	const addHref = $derived(internalHref(model.addAccountHref));
+	/* The Profile opens from the account card. */
+	const settingsOnly = secondaryDestinations.filter((item) => item.id !== 'profile');
 
 	async function run(key: string, action: () => Promise<void>) {
 		pending = key;
@@ -63,6 +64,11 @@
 	function close() {
 		shell.accountOpen = false;
 	}
+
+	function openProfile() {
+		close();
+		model.openProfile();
+	}
 </script>
 
 {#snippet content()}
@@ -72,53 +78,17 @@
 		<div class="accounts">
 			{#each model.accounts as account (account.id)}
 				{#if account.id === model.activeId}
-					<section class="card active" aria-label={account.name}>
-						<div class="who">
-							<Avatar name={account.name} src={account.photo} size={44} />
-							<div class="names">
-								<p class="name">{account.name}</p>
-								<p class="email">{account.email}</p>
-							</div>
-						</div>
-						{#if account.careers.length > 0}
-							<div class="careers" role="radiogroup" aria-label={m.shell_career_active()}>
-								{#each account.careers as career (career.id)}
-									{@const selected = career.id === account.selectedCareerId}
-									{@const key = `${account.id}:${career.id}`}
-									<button
-										type="button"
-										class={['career', { selected }]}
-										role="radio"
-										aria-checked={selected}
-										onclick={() =>
-											!selected && run(key, () => model.selectCareer(account.id, career.id))}
-									>
-										{#if career.level}
-											<span class="pip" title={career.level.full}>
-												<span aria-hidden="true">{career.level.short}</span>
-												<span class="sr-only">{career.level.full}</span>
-											</span>
-										{/if}
-										<span class="career-text">
-											<span class="career-title">{career.title}</span>
-											<span class="career-detail">{career.detail}</span>
-											{#if career.status}
-												<StatusChip
-													status={career.status.tone}
-													label={career.status.label}
-													size="sm"
-												/>
-											{/if}
-										</span>
-										<span class="mark" aria-hidden="true">
-											{#if pending === key}<Spinner size={16} />{:else if selected}<IconCheck
-												/>{/if}
-										</span>
-									</button>
-								{/each}
-							</div>
-						{/if}
-					</section>
+					<!-- The account card opens the Profile, on the career in view. -->
+					<button type="button" class="card active" onclick={openProfile}>
+						<Avatar name={account.name} src={account.photo} size={44} />
+						<span class="names">
+							<span class="name">{account.name}</span>
+							<span class="email">{account.email}</span>
+							{#if account.careers}<span class="email">{account.careers}</span>{/if}
+						</span>
+						<IconCaretRight class="chevron" aria-hidden="true" />
+						<span class="sr-only">{m.shell_open_profile()}</span>
+					</button>
 				{:else}
 					<button
 						type="button"
@@ -141,7 +111,7 @@
 
 		<ul class="links" role="list">
 			{#if destinations}
-				{#each secondaryDestinations as destination (destination.id)}
+				{#each settingsOnly as destination (destination.id)}
 					<li>
 						<a class="link" href={shellHref(destination.path)} onclick={close}>
 							<destination.icon aria-hidden="true" />
@@ -224,18 +194,32 @@
 	}
 
 	.active {
-		display: grid;
-		gap: 10px;
-		padding: 12px;
-		background: var(--surface-sunken);
-		box-shadow: inset 0 0 0 1px var(--hairline);
-	}
-
-	.who {
 		display: flex;
 		align-items: center;
 		gap: 12px;
-		padding: 2px;
+		padding: 14px 12px 14px 14px;
+		background: var(--surface-sunken);
+		color: var(--text);
+		box-shadow: inset 0 0 0 1px var(--hairline);
+		transition: background-color var(--dur-fast) var(--ease-out);
+	}
+
+	.active .names {
+		flex: 1;
+	}
+
+	.active :global(.chevron) {
+		flex: none;
+		inline-size: 18px;
+		block-size: 18px;
+		color: var(--text-muted);
+	}
+
+	@media (hover: hover) {
+		.active:hover {
+			background: var(--state-hover);
+			transition-duration: 0s;
+		}
 	}
 
 	.names {
@@ -256,72 +240,6 @@
 		font: var(--type-meta);
 		text-overflow: ellipsis;
 		white-space: nowrap;
-	}
-
-	.careers {
-		display: grid;
-		gap: 4px;
-	}
-
-	.career {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		padding: 10px 12px;
-		border-radius: var(--r-md);
-		background: var(--surface);
-		color: var(--text);
-		text-align: start;
-		transition: background-color var(--dur-fast) var(--ease-out);
-	}
-
-	.career.selected {
-		background: var(--container);
-		color: var(--on-container);
-	}
-
-	@media (hover: hover) {
-		.career:not(.selected):hover {
-			background: var(--surface-hover);
-			transition-duration: 0s;
-		}
-	}
-
-	.pip {
-		display: grid;
-		place-items: center;
-		flex-shrink: 0;
-		min-inline-size: 32px;
-		block-size: 32px;
-		padding-inline: 6px;
-		border-radius: 10px;
-		background: color-mix(in oklch, currentColor 10%, transparent);
-		font: 700 0.75rem / 1 var(--font-ui);
-		letter-spacing: 0.02em;
-	}
-
-	.career-text {
-		flex: 1;
-		display: grid;
-		justify-items: start;
-		gap: 2px;
-		min-inline-size: 0;
-	}
-
-	.career-title {
-		font: var(--type-ui-strong);
-		text-transform: uppercase;
-		letter-spacing: 0.02em;
-	}
-
-	.career-detail {
-		font: var(--type-meta);
-		opacity: 0.8;
-		font-variant-numeric: tabular-nums;
-	}
-
-	.career-text :global(.status) {
-		margin-block-start: 4px;
 	}
 
 	.mark {

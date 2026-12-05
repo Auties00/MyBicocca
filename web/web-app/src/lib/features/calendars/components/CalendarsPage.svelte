@@ -11,6 +11,7 @@
 
 	const manager = new CalendarsManager();
 	let managing = $state(false);
+	let managedCareer = $state<number>();
 </script>
 
 <SectionPage title={m.calendars_title()} subtitle={m.calendars_settings_subtitle()}>
@@ -22,8 +23,15 @@
 			{m.calendars_new_folder()}
 		</Button>
 	{/snippet}
-	<CalendarList {manager} variant="page" onmanagecourses={() => (managing = true)} />
+	<CalendarList
+		{manager}
+		variant="page"
+		onmanagecourses={(careerId) => {
+			managedCareer = careerId;
+			managing = true;
+		}}
+	/>
 </SectionPage>
 
 <CalendarsSheet {manager} />
-<ManageCourses bind:open={managing} />
+<ManageCourses bind:open={managing} careerId={managedCareer} />

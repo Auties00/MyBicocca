@@ -1,7 +1,7 @@
 import { errorMessage } from '#lib/data/errorMessage.ts';
 import { DataFailure, toDataError } from '#lib/data/errors.ts';
 import { mutate, invalidate } from '#lib/data/query.svelte.ts';
-import type { SessionScope } from '#lib/data/session.svelte.ts';
+import { careerScope, type SessionScope } from '#lib/data/session.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { openPdf } from '#lib/ui/files.ts';
@@ -114,6 +114,9 @@ export async function checkPayment(
 		);
 		return paymentOutcome(transactions);
 	} finally {
-		invalidate(invoicesQuery(scope).key, chargesQuery(scope).key);
+		invalidate(
+			invoicesQuery(scope).key,
+			...scope.account.careers.map((career) => chargesQuery(careerScope(scope, career)).key)
+		);
 	}
 }

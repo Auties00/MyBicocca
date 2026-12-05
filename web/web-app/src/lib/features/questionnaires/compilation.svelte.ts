@@ -2,7 +2,7 @@ import type { Esse3QuestionnairePage } from '@mybicocca/data-api/esse3';
 import { DecodeError } from '@mybicocca/data-api/runtime';
 import { DataFailure, toDataError, type DataError } from '#lib/data/errors.ts';
 import { mutate } from '#lib/data/query.svelte.ts';
-import type { SessionScope } from '#lib/data/session.svelte.ts';
+import type { CareerScope } from '#lib/data/session.svelte.ts';
 import type { TeachingUnit } from './model.ts';
 import {
 	missingAnswers,
@@ -74,10 +74,10 @@ export class Compilation {
 	visited = $state.raw<readonly VisitedPage[]>([]);
 
 	readonly target: CompileTarget;
-	readonly #scope: SessionScope;
+	readonly #scope: CareerScope;
 	#session: Session | undefined;
 
-	constructor(scope: SessionScope, target: CompileTarget) {
+	constructor(scope: CareerScope, target: CompileTarget) {
 		this.#scope = scope;
 		this.target = target;
 	}
@@ -316,7 +316,7 @@ async function acknowledged(call: () => Promise<unknown>): Promise<void> {
 // eslint-disable-next-line svelte/prefer-svelte-reactivity -- read once as a page mounts: nothing renders from it
 const running = new Map<string, Compilation>();
 
-export function compilationKey(scope: SessionScope, activity: number, unit: number): string {
+export function compilationKey(scope: CareerScope, activity: number, unit: number): string {
 	return `${scope.account.id}/${scope.career.id}/${activity}/${unit}`;
 }
 

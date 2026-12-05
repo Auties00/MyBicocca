@@ -8,7 +8,7 @@ import { accountPrefix } from '#lib/data/keys.ts';
 import { cache } from '#lib/data/query.svelte.ts';
 import {
 	session,
-	type SessionScope,
+	type CareerScope,
 	type VerifiedElearningSession,
 	type VerifiedEsse3Session
 } from '#lib/data/session.svelte.ts';
@@ -111,7 +111,7 @@ export class OnboardingController {
 	readonly spaces = new ElearningCoursesController();
 	/** The id the account is staged under and committed with, so its cached reads carry over. */
 	#accountId = crypto.randomUUID();
-	#scope: { careerId: number; scope: Promise<SessionScope | undefined> } | undefined;
+	#scope: { careerId: number; scope: Promise<CareerScope | undefined> } | undefined;
 	#committed = false;
 
 	// E-Learning staged state
@@ -268,7 +268,7 @@ export class OnboardingController {
 	}
 
 	/** The staged account as a scope for the picked career, its clients built once per career. */
-	#stagedScope(): Promise<SessionScope | undefined> {
+	#stagedScope(): Promise<CareerScope | undefined> {
 		const esse3 = this.verifiedEsse3;
 		const careerId = this.careerId;
 		if (esse3 === null || careerId === null) return Promise.resolve(undefined);
@@ -658,7 +658,7 @@ export class OnboardingController {
 		if (this.step === 'protection') this.next();
 	}
 
-	async commit(): Promise<{ ok: true; needsCareerPick: boolean } | { ok: false }> {
+	async commit(): Promise<{ ok: boolean }> {
 		if (!this.verifiedEsse3) {
 			this.jumpTo('esse3');
 			return { ok: false };
@@ -677,16 +677,15 @@ export class OnboardingController {
 				elearning: this.verifiedElearning,
 				remember: this.esse3Remember,
 				accountId: this.#accountId,
-				...(this.careerId === null ? {} : { careerId: this.careerId }),
 				affluences: this.affluencesLinked,
 				compassToken: this.compassToken
 			});
 			this.#committed = true;
 			/* Courses that never loaded leave nothing saved: the calendar starts from the defaults. */
-			if (this.courses.ready) {
+			if (this.courses.ready && this.careerId !== null) {
 				await selectionStore({
 					account: committed.account,
-					career: { id: committed.account.selectedCareerId }
+					career: { id: this.careerId }
 				}).save(this.courses.selection);
 			}
 
@@ -694,7 +693,7 @@ export class OnboardingController {
 				await appLock.enable(this.protectionPin, this.protectionTimeout);
 			}
 			this.protectionPin = '';
-			return { ok: true, needsCareerPick: committed.needsCareerPick };
+			return { ok: true };
 		} catch (err) {
 			this.commitError = err instanceof Error ? err.message : 'Unable to complete setup.';
 			return { ok: false };
