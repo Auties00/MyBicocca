@@ -158,8 +158,12 @@ fun QuestionnaireCompilationPage(
                 seekableState.animateTo(step)
             }
         } else {
-            // we're on the first page, predictive back should just close it without internal seeking
-            onExitAttempt()
+            // On the first page back asks to close, once the gesture is released.
+            try {
+                progress.collect { }
+                onExitAttempt()
+            } catch (_: CancellationException) {
+            }
         }
     }
 
