@@ -2,6 +2,7 @@ package it.attendance100.mybicocca.ui.screen.profile.component
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import it.attendance100.mybicocca.domain.model.account.Account
@@ -9,6 +10,7 @@ import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.settings.BadgeCardTheme
 import it.attendance100.mybicocca.ui.theme.BadgeWhiteDrawableColor
 import it.attendance100.mybicocca.ui.theme.OnBackgroundColor
+import dev.chrisbanes.haze.HazeState
 import java.io.File
 
 /**
@@ -58,4 +60,32 @@ fun StudentCard(
             )
         },
     )
+}
+
+/**
+ * The badge's front as a still card: the same face and finish as [StudentCard], without the flip,
+ * the tilt sensors or the parallax, for screens that move the card around themselves.
+ */
+@Composable
+fun StaticStudentCard(
+    account: Account?,
+    career: Career?,
+    modifier: Modifier = Modifier,
+    theme: BadgeCardTheme = BadgeCardTheme.Default,
+) {
+    val white = theme == BadgeCardTheme.White
+    CardFace(
+        modifier = modifier,
+        isChromatic = true,
+        whiteBadge = white,
+        hazeState = remember { HazeState() },
+    ) { _, _, _, _ ->
+        BadgeFront(
+            account = account,
+            career = career,
+            textColor = if (white) BadgeWhiteDrawableColor else OnBackgroundColor,
+            whiteBadge = white,
+            badgeParallax = false,
+        )
+    }
 }

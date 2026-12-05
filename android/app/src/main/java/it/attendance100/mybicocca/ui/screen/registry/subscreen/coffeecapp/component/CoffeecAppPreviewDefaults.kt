@@ -8,7 +8,6 @@ import androidx.compose.ui.Modifier
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppSession
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppTag
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppWallet
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppEmulationState
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppUiState
 import it.attendance100.mybicocca.ui.theme.BicoccaTheme
@@ -46,9 +45,5 @@ internal object CoffeecAppPreviewData {
     )
     val lowBalanceState = homeState.copy(
         session = session.copy(wallet = wallet.copy(totalBalanceMilliEuros = 0)),
-    )
-    val emulatingState = homeState.copy(
-        pages = listOf(CoffeecAppPage.Home, CoffeecAppPage.Emulator),
-        emulation = CoffeecAppEmulationState(active = true),
     )
 }

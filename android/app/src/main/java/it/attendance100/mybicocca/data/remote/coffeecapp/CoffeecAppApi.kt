@@ -28,6 +28,10 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.security.SecureRandom
 import java.time.Instant
+import kotlinx.serialization.json.JsonPrimitive
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppSex
 
 /**
  * Hand-written client for CoffeecApp (`com.yourvoice.ccApp`), the vending-machine service.
@@ -430,7 +434,42 @@ private fun parseExpire(expire: String?, expiresIn: Long?): Long {
 data class UserInfoDto(
     val wallet: WalletDto? = null,
     val ccards: List<JsonObject>? = null,
-)
+    // The holder's details sit at the top level of the snapshot, as the official app's profile
+    // form names them; any of them may be null or empty when the account never filled it in.
+    @SerialName("name") val firstNameRaw: String? = null,
+    @SerialName("lastName") val lastNameRaw: String? = null,
+    @SerialName("displayName") val displayNameRaw: String? = null,
+    @SerialName("email") val emailRaw: String? = null,
+    /** ISO, usually with a time (`2004-05-19T00:00:00`). */
+    @SerialName("birthDate") val birthDateRaw: String? = null,
+    @SerialName("sex") val sexRaw: String? = null,
+) {
+    val firstName: String? get() = firstNameRaw.clean()
+    val lastName: String? get() = lastNameRaw.clean()
+    val email: String? get() = emailRaw.clean()
+
+    /** The name to show: the one the holder chose, else first and last name together. */
+    val displayName: String?
+        get() = displayNameRaw.clean()
+            ?: listOfNotNull(firstName, lastName).joinToString(" ").ifBlank { null }
+
+    val birthDate: LocalDate?
+        get() {
+            val raw = birthDateRaw.clean() ?: return null
+            return runCatching { LocalDate.parse(raw.take(10)) }.getOrNull()
+                ?: runCatching { LocalDate.parse(raw, DateTimeFormatter.ofPattern("dd/MM/yyyy")) }.getOrNull()
+        }
+
+    val sex: CoffeecAppSex?
+        get() = when (sexRaw.clean()?.lowercase()) {
+            "m", "male", "maschio", "uomo" -> CoffeecAppSex.Male
+            "f", "female", "femmina", "donna" -> CoffeecAppSex.Female
+            "o", "other", "altro", "x" -> CoffeecAppSex.Other
+            else -> null
+        }
+
+    private fun String?.clean(): String? = this?.trim()?.takeIf { it.isNotEmpty() }
+}
 
 @Serializable
 data class WalletDto(

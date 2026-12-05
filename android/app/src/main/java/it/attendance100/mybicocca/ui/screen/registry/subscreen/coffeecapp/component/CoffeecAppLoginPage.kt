@@ -8,23 +8,21 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.Coffee
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -94,26 +92,25 @@ internal fun CoffeecAppLoginPage(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        // The dispenser between its QR sticker and the key fob, above the form like the canteen's plates.
         Box(
             modifier = Modifier
-                .padding(top = 8.dp)
-                .size(96.dp),
-            contentAlignment = Alignment.Center,
+                .fillMaxWidth()
+                .height(148.dp),
         ) {
-            Surface(
-                shape = CircleShape,
-                color = scheme.primaryContainer,
-                contentColor = scheme.onPrimaryContainer,
-                modifier = Modifier.size(96.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        Icons.Outlined.Coffee,
-                        contentDescription = null,
-                        modifier = Modifier.size(48.dp),
-                    )
-                }
-            }
+            CoffeecAppQrStickerArt(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .offset(x = (-96).dp, y = (-6).dp)
+                    .height(80.dp),
+            )
+            CoffeecAppDispenserArt(modifier = Modifier.align(Alignment.Center).height(148.dp))
+            CoffeecAppFobArt(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .offset(x = 96.dp, y = (-6).dp)
+                    .height(80.dp),
+            )
         }
 
         OutlinedTextField(
