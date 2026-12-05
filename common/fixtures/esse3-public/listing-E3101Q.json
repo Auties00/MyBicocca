@@ -1,0 +1,2652 @@
+{
+ "programmes": [
+  {
+   "id": 10700,
+   "code": "FDS01Q",
+   "name": "DATA SCIENCE"
+  },
+  {
+   "id": 10838,
+   "code": "FDS02Q",
+   "name": "DATA SCIENCE"
+  },
+  {
+   "id": 10567,
+   "code": "F9101Q",
+   "name": "DATA SCIENCE"
+  },
+  {
+   "id": 241,
+   "code": "516",
+   "name": "INFORMATICA"
+  },
+  {
+   "id": 10161,
+   "code": "E3101Q",
+   "name": "INFORMATICA"
+  },
+  {
+   "id": 10172,
+   "code": "F1801Q",
+   "name": "INFORMATICA"
+  },
+  {
+   "id": 10865,
+   "code": "E3102Q",
+   "name": "INFORMATICA"
+  },
+  {
+   "id": 10872,
+   "code": "F1802Q",
+   "name": "INFORMATICA"
+  },
+  {
+   "id": 10146,
+   "code": "F9201P",
+   "name": "TEORIA E TECNOLOGIA DELLA COMUNICAZIONE"
+  },
+  {
+   "id": 10877,
+   "code": "F9202P",
+   "name": "TEORIA E TECNOLOGIA DELLA COMUNICAZIONE"
+  }
+ ],
+ "exams": [
+  {
+   "code": "E3101Q132",
+   "name": "ALGEBRA LINEARE E GEOMETRIA",
+   "enrolFrom": "2026-12-20",
+   "enrolTo": "2027-01-16",
+   "date": "2027-01-19",
+   "time": "09:00",
+   "type": "Scritto",
+   "teachers": [
+    "BORGHESI SIMONE",
+    "AVITABILE MARINA",
+    "BRIVIO SONIA",
+    "HAUTION OLIVIER JEAN-LAURENT",
+    "PIREDDU MARINA"
+   ],
+   "enrolled": 0,
+   "adId": 50172,
+   "cdsId": 10865,
+   "appId": 8,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q132",
+   "name": "ALGEBRA LINEARE E GEOMETRIA",
+   "enrolFrom": "2027-01-06",
+   "enrolTo": "2027-02-02",
+   "date": "2027-02-05",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "BORGHESI SIMONE",
+    "AVITABILE MARINA",
+    "BRIVIO SONIA",
+    "HAUTION OLIVIER JEAN-LAURENT",
+    "PIREDDU MARINA"
+   ],
+   "enrolled": 0,
+   "adId": 50172,
+   "cdsId": 10865,
+   "appId": 10,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q109",
+   "name": "ANALISI E PROGETTAZIONE DEL SOFTWARE",
+   "enrolFrom": "2026-12-13",
+   "enrolTo": "2027-01-09",
+   "date": "2027-01-12",
+   "time": "09:00",
+   "type": "Orale",
+   "teachers": [
+    "RIGANELLI OLIVIERO",
+    "RAIBULET CLAUDIA",
+    "NIFOSI' GABRIELLA",
+    "ARCELLI FONTANA FRANCESCA"
+   ],
+   "enrolled": 0,
+   "adId": 37794,
+   "cdsId": 10161,
+   "appId": 116,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q109",
+   "name": "ANALISI E PROGETTAZIONE DEL SOFTWARE",
+   "enrolFrom": "2027-01-16",
+   "enrolTo": "2027-02-12",
+   "date": "2027-02-15",
+   "time": "09:00",
+   "type": "Orale",
+   "teachers": [
+    "RIGANELLI OLIVIERO",
+    "RAIBULET CLAUDIA",
+    "NIFOSI' GABRIELLA",
+    "ARCELLI FONTANA FRANCESCA"
+   ],
+   "enrolled": 0,
+   "adId": 37794,
+   "cdsId": 10161,
+   "appId": 117,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q113",
+   "name": "ANALISI E PROGETTO DI ALGORITMI",
+   "enrolFrom": "2026-12-12",
+   "enrolTo": "2027-01-08",
+   "date": "2027-01-11",
+   "time": "14:30",
+   "type": "Scritto",
+   "teachers": [
+    "DENNUNZIO ALBERTO",
+    "BONIZZONI PAOLA",
+    "RIZZI RAFFAELLA"
+   ],
+   "enrolled": 0,
+   "adId": 37801,
+   "cdsId": 10161,
+   "appId": 162,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q113",
+   "name": "ANALISI E PROGETTO DI ALGORITMI",
+   "enrolFrom": "2027-01-09",
+   "enrolTo": "2027-02-05",
+   "date": "2027-02-08",
+   "time": "14:30",
+   "type": "Scritto",
+   "teachers": [
+    "DENNUNZIO ALBERTO",
+    "BONIZZONI PAOLA",
+    "RIZZI RAFFAELLA"
+   ],
+   "enrolled": 0,
+   "adId": 37801,
+   "cdsId": 10161,
+   "appId": 164,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q100",
+   "name": "ANALISI MATEMATICA",
+   "enrolFrom": "2026-11-20",
+   "enrolTo": "2026-12-16",
+   "date": "2026-12-19",
+   "time": "09:00",
+   "type": "Scritto",
+   "teachers": [
+    "PINI RITA",
+    "LINCASTRI SALVATORE",
+    "SAVINI ALESSIO",
+    "UDERZO AMOS"
+   ],
+   "enrolled": 64,
+   "adId": 50166,
+   "cdsId": 10865,
+   "appId": 16,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q100",
+   "name": "ANALISI MATEMATICA",
+   "enrolFrom": "2026-11-20",
+   "enrolTo": "2026-12-16",
+   "date": "2026-12-19",
+   "time": "09:00",
+   "type": "Scritto",
+   "teachers": [
+    "PINI RITA",
+    "LINCASTRI SALVATORE",
+    "SAVINI ALESSIO",
+    "UDERZO AMOS"
+   ],
+   "enrolled": 122,
+   "adId": 50166,
+   "cdsId": 10865,
+   "appId": 17,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q100",
+   "name": "ANALISI MATEMATICA",
+   "enrolFrom": "2026-12-15",
+   "enrolTo": "2027-01-13",
+   "date": "2027-01-14",
+   "time": "14:00",
+   "type": "Orale",
+   "teachers": [
+    "PINI RITA",
+    "LINCASTRI SALVATORE",
+    "SAVINI ALESSIO",
+    "UDERZO AMOS"
+   ],
+   "enrolled": 0,
+   "adId": 50166,
+   "cdsId": 10865,
+   "appId": 18,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q100",
+   "name": "ANALISI MATEMATICA",
+   "enrolFrom": "2026-12-20",
+   "enrolTo": "2027-01-16",
+   "date": "2027-01-19",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "PINI RITA",
+    "LINCASTRI SALVATORE",
+    "SAVINI ALESSIO",
+    "UDERZO AMOS"
+   ],
+   "enrolled": 0,
+   "adId": 50166,
+   "cdsId": 10865,
+   "appId": 19,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q100",
+   "name": "ANALISI MATEMATICA",
+   "enrolFrom": "2027-01-03",
+   "enrolTo": "2027-02-01",
+   "date": "2027-02-02",
+   "time": "14:00",
+   "type": "Orale",
+   "teachers": [
+    "PINI RITA",
+    "LINCASTRI SALVATORE",
+    "SAVINI ALESSIO",
+    "UDERZO AMOS"
+   ],
+   "enrolled": 0,
+   "adId": 50166,
+   "cdsId": 10865,
+   "appId": 20,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q100",
+   "name": "ANALISI MATEMATICA",
+   "enrolFrom": "2027-01-10",
+   "enrolTo": "2027-02-06",
+   "date": "2027-02-09",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "PINI RITA",
+    "LINCASTRI SALVATORE",
+    "SAVINI ALESSIO",
+    "UDERZO AMOS"
+   ],
+   "enrolled": 0,
+   "adId": 50166,
+   "cdsId": 10865,
+   "appId": 21,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q100",
+   "name": "ANALISI MATEMATICA",
+   "enrolFrom": "2027-01-24",
+   "enrolTo": "2027-02-22",
+   "date": "2027-02-23",
+   "time": "14:00",
+   "type": "Orale",
+   "teachers": [
+    "PINI RITA",
+    "LINCASTRI SALVATORE",
+    "SAVINI ALESSIO",
+    "UDERZO AMOS"
+   ],
+   "enrolled": 0,
+   "adId": 50166,
+   "cdsId": 10865,
+   "appId": 22,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q104",
+   "name": "ARCHITETTURA DEGLI ELABORATORI",
+   "enrolFrom": "2026-12-12",
+   "enrolTo": "2027-01-08",
+   "date": "2027-01-11",
+   "time": "09:00",
+   "type": "Scritto",
+   "teachers": [
+    "MANZONI SARA LUCIA",
+    "FERSINI ELISABETTA",
+    "RAIBULET CLAUDIA"
+   ],
+   "enrolled": 0,
+   "adId": 50168,
+   "cdsId": 10865,
+   "appId": 14,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q104",
+   "name": "ARCHITETTURA DEGLI ELABORATORI",
+   "enrolFrom": "2026-12-28",
+   "enrolTo": "2027-01-24",
+   "date": "2027-01-27",
+   "time": "09:00",
+   "type": "Scritto",
+   "teachers": [
+    "MANZONI SARA LUCIA",
+    "FERSINI ELISABETTA",
+    "RAIBULET CLAUDIA"
+   ],
+   "enrolled": 0,
+   "adId": 50168,
+   "cdsId": 10865,
+   "appId": 16,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q104",
+   "name": "ARCHITETTURA DEGLI ELABORATORI",
+   "enrolFrom": "2027-01-23",
+   "enrolTo": "2027-02-19",
+   "date": "2027-02-22",
+   "time": "09:00",
+   "type": "Scritto",
+   "teachers": [
+    "MANZONI SARA LUCIA",
+    "FERSINI ELISABETTA",
+    "RAIBULET CLAUDIA"
+   ],
+   "enrolled": 0,
+   "adId": 50168,
+   "cdsId": 10865,
+   "appId": 18,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q003",
+   "name": "BASI DI DATI",
+   "enrolFrom": "2026-12-22",
+   "enrolTo": "2027-01-18",
+   "date": "2027-01-21",
+   "time": "09:00",
+   "type": "Scritto e orale",
+   "teachers": [
+    "MELZI SIMONE",
+    "CELONA LUIGI",
+    "NAPOLETANO PAOLO",
+    "STAN IONEL EDUARD"
+   ],
+   "enrolled": 0,
+   "adId": 37792,
+   "cdsId": 10161,
+   "appId": 195,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q103",
+   "name": "BASI DI DATI",
+   "enrolFrom": "2026-12-22",
+   "enrolTo": "2027-01-18",
+   "date": "2027-01-21",
+   "time": "09:00",
+   "type": "Scritto e orale",
+   "teachers": [
+    "MELZI SIMONE",
+    "CELONA LUIGI",
+    "NAPOLETANO PAOLO",
+    "STAN IONEL EDUARD"
+   ],
+   "enrolled": 0,
+   "adId": 37792,
+   "cdsId": 10161,
+   "appId": 195,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q003",
+   "name": "BASI DI DATI",
+   "enrolFrom": "2027-01-26",
+   "enrolTo": "2027-02-22",
+   "date": "2027-02-25",
+   "time": "09:00",
+   "type": "Scritto e orale",
+   "teachers": [
+    "MELZI SIMONE",
+    "NAPOLETANO PAOLO",
+    "CELONA LUIGI",
+    "STAN IONEL EDUARD"
+   ],
+   "enrolled": 0,
+   "adId": 37792,
+   "cdsId": 10161,
+   "appId": 196,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q103",
+   "name": "BASI DI DATI",
+   "enrolFrom": "2027-01-26",
+   "enrolTo": "2027-02-22",
+   "date": "2027-02-25",
+   "time": "09:00",
+   "type": "Scritto e orale",
+   "teachers": [
+    "MELZI SIMONE",
+    "NAPOLETANO PAOLO",
+    "CELONA LUIGI",
+    "STAN IONEL EDUARD"
+   ],
+   "enrolled": 0,
+   "adId": 37792,
+   "cdsId": 10161,
+   "appId": 196,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q003",
+   "name": "BASI DI DATI",
+   "enrolFrom": "2026-12-22",
+   "enrolTo": "2027-01-18",
+   "date": "2027-01-21",
+   "time": "09:00",
+   "type": "Scritto e orale",
+   "teachers": [
+    "NAPOLETANO PAOLO",
+    "MELZI SIMONE",
+    "CELONA LUIGI",
+    "STAN IONEL EDUARD"
+   ],
+   "enrolled": 0,
+   "adId": 37792,
+   "cdsId": 10161,
+   "appId": 197,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q103",
+   "name": "BASI DI DATI",
+   "enrolFrom": "2026-12-22",
+   "enrolTo": "2027-01-18",
+   "date": "2027-01-21",
+   "time": "09:00",
+   "type": "Scritto e orale",
+   "teachers": [
+    "NAPOLETANO PAOLO",
+    "MELZI SIMONE",
+    "CELONA LUIGI",
+    "STAN IONEL EDUARD"
+   ],
+   "enrolled": 0,
+   "adId": 37792,
+   "cdsId": 10161,
+   "appId": 197,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q003",
+   "name": "BASI DI DATI",
+   "enrolFrom": "2027-01-26",
+   "enrolTo": "2027-02-22",
+   "date": "2027-02-25",
+   "time": "09:00",
+   "type": "Scritto e orale",
+   "teachers": [
+    "NAPOLETANO PAOLO",
+    "MELZI SIMONE",
+    "CELONA LUIGI",
+    "STAN IONEL EDUARD"
+   ],
+   "enrolled": 0,
+   "adId": 37792,
+   "cdsId": 10161,
+   "appId": 198,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q103",
+   "name": "BASI DI DATI",
+   "enrolFrom": "2027-01-26",
+   "enrolTo": "2027-02-22",
+   "date": "2027-02-25",
+   "time": "09:00",
+   "type": "Scritto e orale",
+   "teachers": [
+    "NAPOLETANO PAOLO",
+    "MELZI SIMONE",
+    "CELONA LUIGI",
+    "STAN IONEL EDUARD"
+   ],
+   "enrolled": 0,
+   "adId": 37792,
+   "cdsId": 10161,
+   "appId": 198,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q117",
+   "name": "BUSINESS INTELLIGENCE PER I SERVIZI FINANZIARI",
+   "enrolFrom": "2026-12-19",
+   "enrolTo": "2027-01-15",
+   "date": "2027-01-18",
+   "time": "09:00",
+   "type": "Orale",
+   "teachers": [
+    "CANDELIERI ANTONIO",
+    "CIUCCI DAVIDE ELIO"
+   ],
+   "enrolled": 0,
+   "adId": 37805,
+   "cdsId": 10161,
+   "appId": 78,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q117",
+   "name": "BUSINESS INTELLIGENCE PER I SERVIZI FINANZIARI",
+   "enrolFrom": "2027-01-09",
+   "enrolTo": "2027-02-05",
+   "date": "2027-02-08",
+   "time": "09:00",
+   "type": "Orale",
+   "teachers": [
+    "CANDELIERI ANTONIO",
+    "CIUCCI DAVIDE ELIO"
+   ],
+   "enrolled": 0,
+   "adId": 37805,
+   "cdsId": 10161,
+   "appId": 79,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q117",
+   "name": "BUSINESS INTELLIGENCE PER I SERVIZI FINANZIARI",
+   "enrolFrom": "2027-01-27",
+   "enrolTo": "2027-02-23",
+   "date": "2027-02-26",
+   "time": "09:00",
+   "type": "Orale",
+   "teachers": [
+    "CANDELIERI ANTONIO",
+    "CIUCCI DAVIDE ELIO"
+   ],
+   "enrolled": 0,
+   "adId": 37805,
+   "cdsId": 10161,
+   "appId": 80,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q115",
+   "name": "COMPLEMENTI DI BASI DI DATI",
+   "enrolFrom": "2026-12-14",
+   "enrolTo": "2027-01-10",
+   "date": "2027-01-13",
+   "time": "10:00",
+   "type": "Scritto",
+   "teachers": [
+    "MAURINO ANDREA",
+    "CIUCCI DAVIDE ELIO"
+   ],
+   "enrolled": 0,
+   "adId": 37803,
+   "cdsId": 10161,
+   "appId": 147,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q115",
+   "name": "COMPLEMENTI DI BASI DI DATI",
+   "enrolFrom": "2027-01-11",
+   "enrolTo": "2027-02-07",
+   "date": "2027-02-10",
+   "time": "10:00",
+   "type": "Scritto",
+   "teachers": [
+    "MAURINO ANDREA",
+    "CIUCCI DAVIDE ELIO"
+   ],
+   "enrolled": 0,
+   "adId": 37803,
+   "cdsId": 10161,
+   "appId": 149,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q006",
+   "name": "COMPLEMENTI DI MATEMATICA",
+   "enrolFrom": "2026-12-20",
+   "enrolTo": "2027-01-16",
+   "date": "2027-01-19",
+   "time": "09:00",
+   "type": "Scritto",
+   "teachers": [
+    "BORGHESI SIMONE",
+    "AVITABILE MARINA",
+    "BRIVIO SONIA",
+    "HAUTION OLIVIER JEAN-LAURENT",
+    "PIREDDU MARINA"
+   ],
+   "enrolled": 0,
+   "adId": 50172,
+   "cdsId": 10865,
+   "appId": 8,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q101",
+   "name": "COMPLEMENTI DI MATEMATICA",
+   "enrolFrom": "2026-12-20",
+   "enrolTo": "2027-01-16",
+   "date": "2027-01-19",
+   "time": "09:00",
+   "type": "Scritto",
+   "teachers": [
+    "BORGHESI SIMONE",
+    "AVITABILE MARINA",
+    "BRIVIO SONIA",
+    "HAUTION OLIVIER JEAN-LAURENT",
+    "PIREDDU MARINA"
+   ],
+   "enrolled": 0,
+   "adId": 50172,
+   "cdsId": 10865,
+   "appId": 8,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q006",
+   "name": "COMPLEMENTI DI MATEMATICA",
+   "enrolFrom": "2027-01-06",
+   "enrolTo": "2027-02-02",
+   "date": "2027-02-05",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "BORGHESI SIMONE",
+    "AVITABILE MARINA",
+    "BRIVIO SONIA",
+    "HAUTION OLIVIER JEAN-LAURENT",
+    "PIREDDU MARINA"
+   ],
+   "enrolled": 0,
+   "adId": 50172,
+   "cdsId": 10865,
+   "appId": 10,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q101",
+   "name": "COMPLEMENTI DI MATEMATICA",
+   "enrolFrom": "2027-01-06",
+   "enrolTo": "2027-02-02",
+   "date": "2027-02-05",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "BORGHESI SIMONE",
+    "AVITABILE MARINA",
+    "BRIVIO SONIA",
+    "HAUTION OLIVIER JEAN-LAURENT",
+    "PIREDDU MARINA"
+   ],
+   "enrolled": 0,
+   "adId": 50172,
+   "cdsId": 10865,
+   "appId": 10,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q143",
+   "name": "ELABORAZIONE DEI SEGNALI PER SISTEMI INTELLIGENTI",
+   "enrolFrom": "2026-12-16",
+   "enrolTo": "2027-01-12",
+   "date": "2027-01-15",
+   "time": "14:30",
+   "type": "Scritto",
+   "teachers": [
+    "GASPARINI FRANCESCA",
+    "CIUCCI DAVIDE ELIO",
+    "SAIBENE AURORA"
+   ],
+   "enrolled": 0,
+   "adId": 46353,
+   "cdsId": 10161,
+   "appId": 15,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q143",
+   "name": "ELABORAZIONE DEI SEGNALI PER SISTEMI INTELLIGENTI",
+   "enrolFrom": "2027-01-04",
+   "enrolTo": "2027-01-31",
+   "date": "2027-02-03",
+   "time": "14:30",
+   "type": "Scritto",
+   "teachers": [
+    "GASPARINI FRANCESCA",
+    "CIUCCI DAVIDE ELIO",
+    "SAIBENE AURORA"
+   ],
+   "enrolled": 0,
+   "adId": 46353,
+   "cdsId": 10161,
+   "appId": 17,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q143",
+   "name": "ELABORAZIONE DEI SEGNALI PER SISTEMI INTELLIGENTI",
+   "enrolFrom": "2027-01-25",
+   "enrolTo": "2027-02-21",
+   "date": "2027-02-24",
+   "time": "09:00",
+   "type": "Scritto",
+   "teachers": [
+    "GASPARINI FRANCESCA",
+    "CIUCCI DAVIDE ELIO",
+    "SAIBENE AURORA"
+   ],
+   "enrolled": 0,
+   "adId": 46353,
+   "cdsId": 10161,
+   "appId": 19,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q118",
+   "name": "ELABORAZIONE DELLE IMMAGINI",
+   "enrolFrom": "2026-12-15",
+   "enrolTo": "2027-01-11",
+   "date": "2027-01-14",
+   "time": "09:00",
+   "type": "Scritto",
+   "teachers": [
+    "SCHETTINI RAIMONDO",
+    "BIANCO SIMONE",
+    "CIOCCA GIANLUIGI",
+    "NAPOLETANO PAOLO"
+   ],
+   "enrolled": 0,
+   "adId": 37806,
+   "cdsId": 10161,
+   "appId": 143,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q118",
+   "name": "ELABORAZIONE DELLE IMMAGINI",
+   "enrolFrom": "2027-01-11",
+   "enrolTo": "2027-02-07",
+   "date": "2027-02-10",
+   "time": "09:00",
+   "type": "Scritto",
+   "teachers": [
+    "SCHETTINI RAIMONDO",
+    "BIANCO SIMONE",
+    "CIOCCA GIANLUIGI",
+    "NAPOLETANO PAOLO"
+   ],
+   "enrolled": 0,
+   "adId": 37806,
+   "cdsId": 10161,
+   "appId": 145,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q118",
+   "name": "ELABORAZIONE DELLE IMMAGINI",
+   "enrolFrom": "2027-01-24",
+   "enrolTo": "2027-02-20",
+   "date": "2027-02-23",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "SCHETTINI RAIMONDO",
+    "BIANCO SIMONE",
+    "CIOCCA GIANLUIGI",
+    "NAPOLETANO PAOLO"
+   ],
+   "enrolled": 0,
+   "adId": 37806,
+   "cdsId": 10161,
+   "appId": 147,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q116",
+   "name": "ELEMENTI DI BIOINFORMATICA",
+   "enrolFrom": "2026-12-26",
+   "enrolTo": "2027-01-22",
+   "date": "2027-01-25",
+   "time": "14:30",
+   "type": "Scritto",
+   "teachers": [
+    "RIZZI RAFFAELLA",
+    "DELLA VEDOVA GIANLUCA"
+   ],
+   "enrolled": 0,
+   "adId": 37804,
+   "cdsId": 10161,
+   "appId": 138,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q116",
+   "name": "ELEMENTI DI BIOINFORMATICA",
+   "enrolFrom": "2027-01-16",
+   "enrolTo": "2027-02-12",
+   "date": "2027-02-15",
+   "time": "14:30",
+   "type": "Scritto",
+   "teachers": [
+    "RIZZI RAFFAELLA",
+    "DELLA VEDOVA GIANLUCA"
+   ],
+   "enrolled": 0,
+   "adId": 37804,
+   "cdsId": 10161,
+   "appId": 140,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q001",
+   "name": "ELEMENTI DI MATEMATICA",
+   "enrolFrom": "2026-11-20",
+   "enrolTo": "2026-12-16",
+   "date": "2026-12-19",
+   "time": "09:00",
+   "type": "Scritto",
+   "teachers": [
+    "PINI RITA",
+    "LINCASTRI SALVATORE",
+    "SAVINI ALESSIO",
+    "UDERZO AMOS"
+   ],
+   "enrolled": 64,
+   "adId": 50166,
+   "cdsId": 10865,
+   "appId": 16,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q001",
+   "name": "ELEMENTI DI MATEMATICA",
+   "enrolFrom": "2026-11-20",
+   "enrolTo": "2026-12-16",
+   "date": "2026-12-19",
+   "time": "09:00",
+   "type": "Scritto",
+   "teachers": [
+    "PINI RITA",
+    "LINCASTRI SALVATORE",
+    "SAVINI ALESSIO",
+    "UDERZO AMOS"
+   ],
+   "enrolled": 122,
+   "adId": 50166,
+   "cdsId": 10865,
+   "appId": 17,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q001",
+   "name": "ELEMENTI DI MATEMATICA",
+   "enrolFrom": "2026-12-15",
+   "enrolTo": "2027-01-13",
+   "date": "2027-01-14",
+   "time": "14:00",
+   "type": "Orale",
+   "teachers": [
+    "PINI RITA",
+    "LINCASTRI SALVATORE",
+    "SAVINI ALESSIO",
+    "UDERZO AMOS"
+   ],
+   "enrolled": 0,
+   "adId": 50166,
+   "cdsId": 10865,
+   "appId": 18,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q001",
+   "name": "ELEMENTI DI MATEMATICA",
+   "enrolFrom": "2026-12-20",
+   "enrolTo": "2027-01-16",
+   "date": "2027-01-19",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "PINI RITA",
+    "LINCASTRI SALVATORE",
+    "SAVINI ALESSIO",
+    "UDERZO AMOS"
+   ],
+   "enrolled": 0,
+   "adId": 50166,
+   "cdsId": 10865,
+   "appId": 19,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q001",
+   "name": "ELEMENTI DI MATEMATICA",
+   "enrolFrom": "2027-01-03",
+   "enrolTo": "2027-02-01",
+   "date": "2027-02-02",
+   "time": "14:00",
+   "type": "Orale",
+   "teachers": [
+    "PINI RITA",
+    "LINCASTRI SALVATORE",
+    "SAVINI ALESSIO",
+    "UDERZO AMOS"
+   ],
+   "enrolled": 0,
+   "adId": 50166,
+   "cdsId": 10865,
+   "appId": 20,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q001",
+   "name": "ELEMENTI DI MATEMATICA",
+   "enrolFrom": "2027-01-10",
+   "enrolTo": "2027-02-06",
+   "date": "2027-02-09",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "PINI RITA",
+    "LINCASTRI SALVATORE",
+    "SAVINI ALESSIO",
+    "UDERZO AMOS"
+   ],
+   "enrolled": 0,
+   "adId": 50166,
+   "cdsId": 10865,
+   "appId": 21,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q001",
+   "name": "ELEMENTI DI MATEMATICA",
+   "enrolFrom": "2027-01-24",
+   "enrolTo": "2027-02-22",
+   "date": "2027-02-23",
+   "time": "14:00",
+   "type": "Orale",
+   "teachers": [
+    "PINI RITA",
+    "LINCASTRI SALVATORE",
+    "SAVINI ALESSIO",
+    "UDERZO AMOS"
+   ],
+   "enrolled": 0,
+   "adId": 50166,
+   "cdsId": 10865,
+   "appId": 22,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q130",
+   "name": "FISICA",
+   "enrolFrom": "2026-12-20",
+   "enrolTo": "2027-01-16",
+   "date": "2027-01-19",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "BRAVIN ALBERTO",
+    "FACCIOLI PIETRO",
+    "TUZZI LUCA"
+   ],
+   "enrolled": 0,
+   "adId": 50181,
+   "cdsId": 10865,
+   "appId": 2,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q130",
+   "name": "FISICA",
+   "enrolFrom": "2026-12-27",
+   "enrolTo": "2027-01-25",
+   "date": "2027-01-26",
+   "time": "14:00",
+   "type": "Orale",
+   "teachers": [
+    "BRAVIN ALBERTO",
+    "FACCIOLI PIETRO",
+    "TUZZI LUCA"
+   ],
+   "enrolled": 0,
+   "adId": 50181,
+   "cdsId": 10865,
+   "appId": 3,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q130",
+   "name": "FISICA",
+   "enrolFrom": "2027-01-02",
+   "enrolTo": "2027-01-29",
+   "date": "2027-02-01",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "BRAVIN ALBERTO",
+    "FACCIOLI PIETRO",
+    "TUZZI LUCA"
+   ],
+   "enrolled": 0,
+   "adId": 50181,
+   "cdsId": 10865,
+   "appId": 4,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q130",
+   "name": "FISICA",
+   "enrolFrom": "2027-01-11",
+   "enrolTo": "2027-02-09",
+   "date": "2027-02-10",
+   "time": "14:00",
+   "type": "Orale",
+   "teachers": [
+    "BRAVIN ALBERTO",
+    "FACCIOLI PIETRO",
+    "TUZZI LUCA"
+   ],
+   "enrolled": 0,
+   "adId": 50181,
+   "cdsId": 10865,
+   "appId": 5,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q130",
+   "name": "FISICA",
+   "enrolFrom": "2027-01-17",
+   "enrolTo": "2027-02-13",
+   "date": "2027-02-16",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "BRAVIN ALBERTO",
+    "FACCIOLI PIETRO",
+    "TUZZI LUCA"
+   ],
+   "enrolled": 0,
+   "adId": 50181,
+   "cdsId": 10865,
+   "appId": 6,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q130",
+   "name": "FISICA",
+   "enrolFrom": "2027-01-26",
+   "enrolTo": "2027-02-24",
+   "date": "2027-02-25",
+   "time": "14:00",
+   "type": "Orale",
+   "teachers": [
+    "BRAVIN ALBERTO",
+    "FACCIOLI PIETRO",
+    "TUZZI LUCA"
+   ],
+   "enrolled": 0,
+   "adId": 50181,
+   "cdsId": 10865,
+   "appId": 7,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q013",
+   "name": "FISICA GENERALE",
+   "enrolFrom": "2026-12-20",
+   "enrolTo": "2027-01-16",
+   "date": "2027-01-19",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "BRAVIN ALBERTO",
+    "FACCIOLI PIETRO",
+    "TUZZI LUCA"
+   ],
+   "enrolled": 0,
+   "adId": 50181,
+   "cdsId": 10865,
+   "appId": 2,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q013",
+   "name": "FISICA GENERALE",
+   "enrolFrom": "2026-12-27",
+   "enrolTo": "2027-01-25",
+   "date": "2027-01-26",
+   "time": "14:00",
+   "type": "Orale",
+   "teachers": [
+    "BRAVIN ALBERTO",
+    "FACCIOLI PIETRO",
+    "TUZZI LUCA"
+   ],
+   "enrolled": 0,
+   "adId": 50181,
+   "cdsId": 10865,
+   "appId": 3,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q013",
+   "name": "FISICA GENERALE",
+   "enrolFrom": "2027-01-02",
+   "enrolTo": "2027-01-29",
+   "date": "2027-02-01",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "BRAVIN ALBERTO",
+    "FACCIOLI PIETRO",
+    "TUZZI LUCA"
+   ],
+   "enrolled": 0,
+   "adId": 50181,
+   "cdsId": 10865,
+   "appId": 4,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q013",
+   "name": "FISICA GENERALE",
+   "enrolFrom": "2027-01-11",
+   "enrolTo": "2027-02-09",
+   "date": "2027-02-10",
+   "time": "14:00",
+   "type": "Orale",
+   "teachers": [
+    "BRAVIN ALBERTO",
+    "FACCIOLI PIETRO",
+    "TUZZI LUCA"
+   ],
+   "enrolled": 0,
+   "adId": 50181,
+   "cdsId": 10865,
+   "appId": 5,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q013",
+   "name": "FISICA GENERALE",
+   "enrolFrom": "2027-01-17",
+   "enrolTo": "2027-02-13",
+   "date": "2027-02-16",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "BRAVIN ALBERTO",
+    "FACCIOLI PIETRO",
+    "TUZZI LUCA"
+   ],
+   "enrolled": 0,
+   "adId": 50181,
+   "cdsId": 10865,
+   "appId": 6,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q013",
+   "name": "FISICA GENERALE",
+   "enrolFrom": "2027-01-26",
+   "enrolTo": "2027-02-24",
+   "date": "2027-02-25",
+   "time": "14:00",
+   "type": "Orale",
+   "teachers": [
+    "BRAVIN ALBERTO",
+    "FACCIOLI PIETRO",
+    "TUZZI LUCA"
+   ],
+   "enrolled": 0,
+   "adId": 50181,
+   "cdsId": 10865,
+   "appId": 7,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q102",
+   "name": "FONDAMENTI DELL'INFORMATICA",
+   "enrolFrom": "2026-12-15",
+   "enrolTo": "2027-01-11",
+   "date": "2027-01-14",
+   "time": "10:00",
+   "type": "Scritto e orale",
+   "teachers": [
+    "CIUCCI DAVIDE ELIO",
+    "GRAUDENZI ALEX",
+    "PAPETTI DANIELE MARIA"
+   ],
+   "enrolled": 0,
+   "adId": 50167,
+   "cdsId": 10865,
+   "appId": 8,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q102",
+   "name": "FONDAMENTI DELL'INFORMATICA",
+   "enrolFrom": "2027-01-03",
+   "enrolTo": "2027-01-30",
+   "date": "2027-02-02",
+   "time": "10:00",
+   "type": "Scritto e orale",
+   "teachers": [
+    "CIUCCI DAVIDE ELIO",
+    "GRAUDENZI ALEX",
+    "PAPETTI DANIELE MARIA"
+   ],
+   "enrolled": 0,
+   "adId": 50167,
+   "cdsId": 10865,
+   "appId": 9,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q102",
+   "name": "FONDAMENTI DELL'INFORMATICA",
+   "enrolFrom": "2027-01-19",
+   "enrolTo": "2027-02-15",
+   "date": "2027-02-18",
+   "time": "10:00",
+   "type": "Scritto e orale",
+   "teachers": [
+    "CIUCCI DAVIDE ELIO",
+    "GRAUDENZI ALEX",
+    "PAPETTI DANIELE MARIA"
+   ],
+   "enrolled": 0,
+   "adId": 50167,
+   "cdsId": 10865,
+   "appId": 10,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q134",
+   "name": "INFORMATICA GRAFICA",
+   "enrolFrom": "2026-12-16",
+   "enrolTo": "2027-01-12",
+   "date": "2027-01-15",
+   "time": "09:30",
+   "type": "Scritto",
+   "teachers": [
+    "CIOCCA GIANLUIGI",
+    "MARELLI DAVIDE",
+    "MELZI SIMONE"
+   ],
+   "enrolled": 0,
+   "adId": 41868,
+   "cdsId": 10161,
+   "appId": 63,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q134",
+   "name": "INFORMATICA GRAFICA",
+   "enrolFrom": "2027-01-06",
+   "enrolTo": "2027-02-02",
+   "date": "2027-02-05",
+   "time": "09:30",
+   "type": "Scritto",
+   "teachers": [
+    "CIOCCA GIANLUIGI",
+    "MARELLI DAVIDE",
+    "MELZI SIMONE"
+   ],
+   "enrolled": 0,
+   "adId": 41868,
+   "cdsId": 10161,
+   "appId": 65,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q009",
+   "name": "INGEGNERIA DEL SOFTWARE",
+   "enrolFrom": "2026-12-15",
+   "enrolTo": "2027-01-11",
+   "date": "2027-01-14",
+   "time": "14:30",
+   "type": "Orale",
+   "teachers": [
+    "ARCELLI FONTANA FRANCESCA",
+    "RIGANELLI OLIVIERO"
+   ],
+   "enrolled": 0,
+   "adId": 37807,
+   "cdsId": 10161,
+   "appId": 83,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q119",
+   "name": "INGEGNERIA DEL SOFTWARE",
+   "enrolFrom": "2026-12-15",
+   "enrolTo": "2027-01-11",
+   "date": "2027-01-14",
+   "time": "14:30",
+   "type": "Orale",
+   "teachers": [
+    "ARCELLI FONTANA FRANCESCA",
+    "RIGANELLI OLIVIERO"
+   ],
+   "enrolled": 0,
+   "adId": 37807,
+   "cdsId": 10161,
+   "appId": 83,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q009",
+   "name": "INGEGNERIA DEL SOFTWARE",
+   "enrolFrom": "2027-01-03",
+   "enrolTo": "2027-01-30",
+   "date": "2027-02-02",
+   "time": "14:00",
+   "type": "Orale",
+   "teachers": [
+    "ARCELLI FONTANA FRANCESCA",
+    "RIGANELLI OLIVIERO"
+   ],
+   "enrolled": 0,
+   "adId": 37807,
+   "cdsId": 10161,
+   "appId": 84,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q119",
+   "name": "INGEGNERIA DEL SOFTWARE",
+   "enrolFrom": "2027-01-03",
+   "enrolTo": "2027-01-30",
+   "date": "2027-02-02",
+   "time": "14:00",
+   "type": "Orale",
+   "teachers": [
+    "ARCELLI FONTANA FRANCESCA",
+    "RIGANELLI OLIVIERO"
+   ],
+   "enrolled": 0,
+   "adId": 37807,
+   "cdsId": 10161,
+   "appId": 84,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q009",
+   "name": "INGEGNERIA DEL SOFTWARE",
+   "enrolFrom": "2027-01-23",
+   "enrolTo": "2027-02-19",
+   "date": "2027-02-22",
+   "time": "14:00",
+   "type": "Orale",
+   "teachers": [
+    "ARCELLI FONTANA FRANCESCA",
+    "RIGANELLI OLIVIERO"
+   ],
+   "enrolled": 0,
+   "adId": 37807,
+   "cdsId": 10161,
+   "appId": 85,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q119",
+   "name": "INGEGNERIA DEL SOFTWARE",
+   "enrolFrom": "2027-01-23",
+   "enrolTo": "2027-02-19",
+   "date": "2027-02-22",
+   "time": "14:00",
+   "type": "Orale",
+   "teachers": [
+    "ARCELLI FONTANA FRANCESCA",
+    "RIGANELLI OLIVIERO"
+   ],
+   "enrolled": 0,
+   "adId": 37807,
+   "cdsId": 10161,
+   "appId": 85,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q120",
+   "name": "INTERAZIONE UOMO - MACCHINA",
+   "enrolFrom": "2026-12-13",
+   "enrolTo": "2027-01-09",
+   "date": "2027-01-12",
+   "time": "09:00",
+   "type": "Scritto",
+   "teachers": [
+    "CABITZA FEDERICO ANTONIO NICCOLO' AMEDEO",
+    "CIUCCI DAVIDE ELIO"
+   ],
+   "enrolled": 0,
+   "adId": 37808,
+   "cdsId": 10161,
+   "appId": 142,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q120",
+   "name": "INTERAZIONE UOMO - MACCHINA",
+   "enrolFrom": "2026-12-27",
+   "enrolTo": "2027-01-23",
+   "date": "2027-01-26",
+   "time": "09:00",
+   "type": "Scritto",
+   "teachers": [
+    "CABITZA FEDERICO ANTONIO NICCOLO' AMEDEO",
+    "CIUCCI DAVIDE ELIO"
+   ],
+   "enrolled": 0,
+   "adId": 37808,
+   "cdsId": 10161,
+   "appId": 144,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q120",
+   "name": "INTERAZIONE UOMO - MACCHINA",
+   "enrolFrom": "2027-01-24",
+   "enrolTo": "2027-02-20",
+   "date": "2027-02-23",
+   "time": "09:00",
+   "type": "Scritto",
+   "teachers": [
+    "CABITZA FEDERICO ANTONIO NICCOLO' AMEDEO",
+    "CIUCCI DAVIDE ELIO"
+   ],
+   "enrolled": 0,
+   "adId": 37808,
+   "cdsId": 10161,
+   "appId": 146,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q141",
+   "name": "INTRODUZIONE ALL'INTELLIGENZA ARTIFICIALE",
+   "enrolFrom": "2026-12-15",
+   "enrolTo": "2027-01-11",
+   "date": "2027-01-14",
+   "time": "09:00",
+   "type": "Scritto",
+   "teachers": [
+    "PALMONARI MATTEO LUIGI",
+    "BRIOLA DANIELA",
+    "OGNIBENE DIMITRI"
+   ],
+   "enrolled": 0,
+   "adId": 44184,
+   "cdsId": 10161,
+   "appId": 50,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q141",
+   "name": "INTRODUZIONE ALL'INTELLIGENZA ARTIFICIALE",
+   "enrolFrom": "2027-01-24",
+   "enrolTo": "2027-02-20",
+   "date": "2027-02-23",
+   "time": "09:00",
+   "type": "Scritto",
+   "teachers": [
+    "PALMONARI MATTEO LUIGI",
+    "BRIOLA DANIELA",
+    "OGNIBENE DIMITRI"
+   ],
+   "enrolled": 0,
+   "adId": 44184,
+   "cdsId": 10161,
+   "appId": 52,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q108",
+   "name": "LINGUAGGI DI PROGRAMMAZIONE",
+   "enrolFrom": "2026-12-15",
+   "enrolTo": "2027-01-11",
+   "date": "2027-01-14",
+   "time": "13:30",
+   "type": "Scritto",
+   "teachers": [
+    "SARTORI FABIO",
+    "ANTONIOTTI MARCO",
+    "FERRETTI CLAUDIO"
+   ],
+   "enrolled": 0,
+   "adId": 50174,
+   "cdsId": 10865,
+   "appId": 2,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q108",
+   "name": "LINGUAGGI DI PROGRAMMAZIONE",
+   "enrolFrom": "2027-01-19",
+   "enrolTo": "2027-02-15",
+   "date": "2027-02-18",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "SARTORI FABIO",
+    "ANTONIOTTI MARCO",
+    "FERRETTI CLAUDIO"
+   ],
+   "enrolled": 0,
+   "adId": 50174,
+   "cdsId": 10865,
+   "appId": 4,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q111",
+   "name": "LINGUAGGI E COMPUTABILITA'",
+   "enrolFrom": "2026-12-13",
+   "enrolTo": "2027-01-09",
+   "date": "2027-01-12",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "LEPORATI ALBERTO OTTAVIO",
+    "BERNARDINELLO LUCA",
+    "DELLA VEDOVA GIANLUCA"
+   ],
+   "enrolled": 0,
+   "adId": 50177,
+   "cdsId": 10865,
+   "appId": 4,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q111",
+   "name": "LINGUAGGI E COMPUTABILITA'",
+   "enrolFrom": "2027-01-10",
+   "enrolTo": "2027-02-06",
+   "date": "2027-02-09",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "LEPORATI ALBERTO OTTAVIO",
+    "BERNARDINELLO LUCA",
+    "DELLA VEDOVA GIANLUCA"
+   ],
+   "enrolled": 0,
+   "adId": 50177,
+   "cdsId": 10865,
+   "appId": 6,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q142",
+   "name": "MATEMATICA II",
+   "enrolFrom": "2026-12-29",
+   "enrolTo": "2027-01-25",
+   "date": "2027-01-28",
+   "time": "08:30",
+   "type": "Scritto e orale",
+   "teachers": [
+    "LORENZONI PAOLO",
+    "CRISTADORO GIAMPAOLO",
+    "FALQUI GREGORIO",
+    "RICCA RENZO",
+    "GARAVELLO MAURO",
+    "NOJA DIEGO DAVIDE RAFFAELE"
+   ],
+   "enrolled": 0,
+   "adId": 44911,
+   "cdsId": 10161,
+   "appId": 26,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q142",
+   "name": "MATEMATICA II",
+   "enrolFrom": "2027-01-25",
+   "enrolTo": "2027-02-21",
+   "date": "2027-02-24",
+   "time": "14:00",
+   "type": "Scritto e orale",
+   "teachers": [
+    "LORENZONI PAOLO",
+    "CRISTADORO GIAMPAOLO",
+    "FALQUI GREGORIO",
+    "RICCA RENZO",
+    "GARAVELLO MAURO",
+    "NOJA DIEGO DAVIDE RAFFAELE"
+   ],
+   "enrolled": 0,
+   "adId": 44911,
+   "cdsId": 10161,
+   "appId": 27,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q129",
+   "name": "METODI ALGEBRICI PER L'INFORMATICA",
+   "enrolFrom": "2026-12-12",
+   "enrolTo": "2027-01-08",
+   "date": "2027-01-11",
+   "time": "14:00",
+   "type": "Scritto e orale",
+   "teachers": [
+    "PREVITALI ANDREA",
+    "MATTAREI SANDRO"
+   ],
+   "enrolled": 0,
+   "adId": 50180,
+   "cdsId": 10865,
+   "appId": 1,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q129",
+   "name": "METODI ALGEBRICI PER L'INFORMATICA",
+   "enrolFrom": "2027-01-23",
+   "enrolTo": "2027-02-19",
+   "date": "2027-02-22",
+   "time": "09:00",
+   "type": "Scritto e orale",
+   "teachers": [
+    "PREVITALI ANDREA",
+    "MATTAREI SANDRO"
+   ],
+   "enrolled": 0,
+   "adId": 50180,
+   "cdsId": 10865,
+   "appId": 2,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q131",
+   "name": "METODI INFORMATICI PER LA GESTIONE AZIENDALE",
+   "enrolFrom": "2026-12-16",
+   "enrolTo": "2027-01-12",
+   "date": "2027-01-15",
+   "time": "14:00",
+   "type": "Orale",
+   "teachers": [
+    "GIORDANI ILARIA",
+    "ARCHETTI FRANCESCO ANTONIO"
+   ],
+   "enrolled": 0,
+   "adId": 39132,
+   "cdsId": 10161,
+   "appId": 58,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q131",
+   "name": "METODI INFORMATICI PER LA GESTIONE AZIENDALE",
+   "enrolFrom": "2027-01-06",
+   "enrolTo": "2027-02-02",
+   "date": "2027-02-05",
+   "time": "14:00",
+   "type": "Orale",
+   "teachers": [
+    "GIORDANI ILARIA",
+    "ARCHETTI FRANCESCO ANTONIO"
+   ],
+   "enrolled": 0,
+   "adId": 39132,
+   "cdsId": 10161,
+   "appId": 59,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q131",
+   "name": "METODI INFORMATICI PER LA GESTIONE AZIENDALE",
+   "enrolFrom": "2027-01-27",
+   "enrolTo": "2027-02-23",
+   "date": "2027-02-26",
+   "time": "14:00",
+   "type": "Orale",
+   "teachers": [
+    "GIORDANI ILARIA",
+    "ARCHETTI FRANCESCO ANTONIO"
+   ],
+   "enrolled": 0,
+   "adId": 39132,
+   "cdsId": 10161,
+   "appId": 60,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q127",
+   "name": "PROBABILITA' E STATISTICA PER L'INFORMATICA",
+   "enrolFrom": "2026-12-15",
+   "enrolTo": "2027-01-11",
+   "date": "2027-01-14",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "CARAVENNA FRANCESCO",
+    "MASIERO FEDERICA",
+    "LULLI GUGLIELMO",
+    "ROSSI MAURIZIA"
+   ],
+   "enrolled": 0,
+   "adId": 37798,
+   "cdsId": 10161,
+   "appId": 177,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q127",
+   "name": "PROBABILITA' E STATISTICA PER L'INFORMATICA",
+   "enrolFrom": "2027-01-05",
+   "enrolTo": "2027-02-01",
+   "date": "2027-02-04",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "CARAVENNA FRANCESCO",
+    "MASIERO FEDERICA",
+    "LULLI GUGLIELMO",
+    "ROSSI MAURIZIA"
+   ],
+   "enrolled": 0,
+   "adId": 37798,
+   "cdsId": 10161,
+   "appId": 179,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q011",
+   "name": "PROBABILITÀ E STATISTICA",
+   "enrolFrom": "2026-12-15",
+   "enrolTo": "2027-01-11",
+   "date": "2027-01-14",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "CARAVENNA FRANCESCO",
+    "MASIERO FEDERICA",
+    "LULLI GUGLIELMO",
+    "ROSSI MAURIZIA"
+   ],
+   "enrolled": 0,
+   "adId": 37798,
+   "cdsId": 10161,
+   "appId": 177,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q011",
+   "name": "PROBABILITÀ E STATISTICA",
+   "enrolFrom": "2027-01-05",
+   "enrolTo": "2027-02-01",
+   "date": "2027-02-04",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "CARAVENNA FRANCESCO",
+    "MASIERO FEDERICA",
+    "LULLI GUGLIELMO",
+    "ROSSI MAURIZIA"
+   ],
+   "enrolled": 0,
+   "adId": 37798,
+   "cdsId": 10161,
+   "appId": 179,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q105",
+   "name": "PROGRAMMAZIONE 1",
+   "enrolFrom": "2026-12-21",
+   "enrolTo": "2027-01-17",
+   "date": "2027-01-20",
+   "time": "09:00",
+   "type": "Scritto",
+   "teachers": [
+    "RAGANATO ALESSANDRO",
+    "BUZZELLI MARCO",
+    "CAMPAGNER ANDREA",
+    "GIANINI GABRIELE"
+   ],
+   "enrolled": 0,
+   "adId": 50169,
+   "cdsId": 10865,
+   "appId": 15,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q105",
+   "name": "PROGRAMMAZIONE 1",
+   "enrolFrom": "2027-01-17",
+   "enrolTo": "2027-02-13",
+   "date": "2027-02-16",
+   "time": "09:00",
+   "type": "Scritto",
+   "teachers": [
+    "RAGANATO ALESSANDRO",
+    "BUZZELLI MARCO",
+    "CAMPAGNER ANDREA",
+    "GIANINI GABRIELE"
+   ],
+   "enrolled": 0,
+   "adId": 50169,
+   "cdsId": 10865,
+   "appId": 17,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q106",
+   "name": "PROGRAMMAZIONE 2",
+   "enrolFrom": "2026-12-14",
+   "enrolTo": "2027-01-10",
+   "date": "2027-01-13",
+   "time": "09:00",
+   "type": "Scritto",
+   "teachers": [
+    "MICUCCI DANIELA",
+    "DENARO GIOVANNI",
+    "MARIANI LEONARDO"
+   ],
+   "enrolled": 0,
+   "adId": 50170,
+   "cdsId": 10865,
+   "appId": 14,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q106",
+   "name": "PROGRAMMAZIONE 2",
+   "enrolFrom": "2026-12-23",
+   "enrolTo": "2027-01-21",
+   "date": "2027-01-22",
+   "time": "09:00",
+   "type": "Orale",
+   "teachers": [
+    "MICUCCI DANIELA",
+    "DENARO GIOVANNI",
+    "MARIANI LEONARDO"
+   ],
+   "enrolled": 0,
+   "adId": 50170,
+   "cdsId": 10865,
+   "appId": 15,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q106",
+   "name": "PROGRAMMAZIONE 2",
+   "enrolFrom": "2027-01-05",
+   "enrolTo": "2027-02-01",
+   "date": "2027-02-04",
+   "time": "09:00",
+   "type": "Scritto",
+   "teachers": [
+    "MICUCCI DANIELA",
+    "DENARO GIOVANNI",
+    "MARIANI LEONARDO"
+   ],
+   "enrolled": 0,
+   "adId": 50170,
+   "cdsId": 10865,
+   "appId": 16,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q106",
+   "name": "PROGRAMMAZIONE 2",
+   "enrolFrom": "2027-01-11",
+   "enrolTo": "2027-02-09",
+   "date": "2027-02-10",
+   "time": "09:00",
+   "type": "Orale",
+   "teachers": [
+    "MICUCCI DANIELA",
+    "DENARO GIOVANNI",
+    "MARIANI LEONARDO"
+   ],
+   "enrolled": 0,
+   "adId": 50170,
+   "cdsId": 10865,
+   "appId": 17,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q106",
+   "name": "PROGRAMMAZIONE 2",
+   "enrolFrom": "2027-01-25",
+   "enrolTo": "2027-02-21",
+   "date": "2027-02-24",
+   "time": "09:00",
+   "type": "Scritto",
+   "teachers": [
+    "MICUCCI DANIELA",
+    "DENARO GIOVANNI",
+    "MARIANI LEONARDO"
+   ],
+   "enrolled": 0,
+   "adId": 50170,
+   "cdsId": 10865,
+   "appId": 18,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q106",
+   "name": "PROGRAMMAZIONE 2",
+   "enrolFrom": "2027-01-27",
+   "enrolTo": "2027-02-25",
+   "date": "2027-02-26",
+   "time": "09:00",
+   "type": "Orale",
+   "teachers": [
+    "MICUCCI DANIELA",
+    "DENARO GIOVANNI",
+    "MARIANI LEONARDO"
+   ],
+   "enrolled": 0,
+   "adId": 50170,
+   "cdsId": 10865,
+   "appId": 19,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q133",
+   "name": "PROGRAMMAZIONE C++",
+   "enrolFrom": "2026-12-26",
+   "enrolTo": "2027-01-22",
+   "date": "2027-01-25",
+   "time": "09:00",
+   "type": "Orale",
+   "teachers": [
+    "CIOCCA GIANLUIGI",
+    "CELONA LUIGI"
+   ],
+   "enrolled": 0,
+   "adId": 41867,
+   "cdsId": 10161,
+   "appId": 39,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q133",
+   "name": "PROGRAMMAZIONE C++",
+   "enrolFrom": "2027-01-19",
+   "enrolTo": "2027-02-15",
+   "date": "2027-02-18",
+   "time": "09:00",
+   "type": "Orale",
+   "teachers": [
+    "CIOCCA GIANLUIGI",
+    "CELONA LUIGI"
+   ],
+   "enrolled": 0,
+   "adId": 41867,
+   "cdsId": 10161,
+   "appId": 40,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q135",
+   "name": "PROGRAMMAZIONE DI DISPOSITIVI MOBILI",
+   "enrolFrom": "2026-12-22",
+   "enrolTo": "2027-01-18",
+   "date": "2027-01-21",
+   "time": "09:00",
+   "type": "Scritto e orale",
+   "teachers": [
+    "MICUCCI DANIELA",
+    "ROVIDA LORENZO",
+    "SARTORI FABIO"
+   ],
+   "enrolled": 0,
+   "adId": 41869,
+   "cdsId": 10161,
+   "appId": 39,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q135",
+   "name": "PROGRAMMAZIONE DI DISPOSITIVI MOBILI",
+   "enrolFrom": "2027-01-26",
+   "enrolTo": "2027-02-22",
+   "date": "2027-02-25",
+   "time": "09:00",
+   "type": "Scritto e orale",
+   "teachers": [
+    "MICUCCI DANIELA",
+    "ROVIDA LORENZO",
+    "SARTORI FABIO"
+   ],
+   "enrolled": 0,
+   "adId": 41869,
+   "cdsId": 10161,
+   "appId": 40,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q122",
+   "name": "PROGRAMMAZIONE E AMMINISTRAZIONE DI SISTEMA",
+   "enrolFrom": "2026-12-26",
+   "enrolTo": "2027-01-22",
+   "date": "2027-01-25",
+   "time": "09:00",
+   "type": "Orale",
+   "teachers": [
+    "CIOCCA GIANLUIGI",
+    "CELONA LUIGI"
+   ],
+   "enrolled": 0,
+   "adId": 41867,
+   "cdsId": 10161,
+   "appId": 39,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q122",
+   "name": "PROGRAMMAZIONE E AMMINISTRAZIONE DI SISTEMA",
+   "enrolFrom": "2027-01-19",
+   "enrolTo": "2027-02-15",
+   "date": "2027-02-18",
+   "time": "09:00",
+   "type": "Orale",
+   "teachers": [
+    "CIOCCA GIANLUIGI",
+    "CELONA LUIGI"
+   ],
+   "enrolled": 0,
+   "adId": 41867,
+   "cdsId": 10161,
+   "appId": 40,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q110",
+   "name": "RETI E SISTEMI OPERATIVI",
+   "enrolFrom": "2026-12-26",
+   "enrolTo": "2027-01-22",
+   "date": "2027-01-25",
+   "time": "08:30",
+   "type": "Scritto",
+   "teachers": [
+    "BRAIONE PIETRO",
+    "SAVI MARCO"
+   ],
+   "enrolled": 0,
+   "adId": 50176,
+   "cdsId": 10865,
+   "appId": 3,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q110",
+   "name": "RETI E SISTEMI OPERATIVI",
+   "enrolFrom": "2027-01-16",
+   "enrolTo": "2027-02-12",
+   "date": "2027-02-15",
+   "time": "13:30",
+   "type": "Scritto",
+   "teachers": [
+    "BRAIONE PIETRO",
+    "SAVI MARCO"
+   ],
+   "enrolled": 0,
+   "adId": 50176,
+   "cdsId": 10865,
+   "appId": 5,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q110",
+   "name": "RETI E SISTEMI OPERATIVI",
+   "enrolFrom": "2027-01-16",
+   "enrolTo": "2027-02-12",
+   "date": "2027-02-15",
+   "time": "13:30",
+   "type": "Scritto",
+   "teachers": [
+    "BRAIONE PIETRO",
+    "SAVI MARCO"
+   ],
+   "enrolled": 0,
+   "adId": 50176,
+   "cdsId": 10865,
+   "appId": 8,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q110",
+   "name": "RETI E SISTEMI OPERATIVI",
+   "enrolFrom": "2027-01-16",
+   "enrolTo": "2027-02-12",
+   "date": "2027-02-15",
+   "time": "13:30",
+   "type": "Scritto",
+   "teachers": [
+    "BRAIONE PIETRO",
+    "SAVI MARCO"
+   ],
+   "enrolled": 0,
+   "adId": 50176,
+   "cdsId": 10865,
+   "appId": 9,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q110",
+   "name": "RETI E SISTEMI OPERATIVI",
+   "enrolFrom": "2026-12-26",
+   "enrolTo": "2027-01-22",
+   "date": "2027-01-25",
+   "time": "08:30",
+   "type": "Scritto",
+   "teachers": [
+    "BRAIONE PIETRO",
+    "SAVI MARCO"
+   ],
+   "enrolled": 0,
+   "adId": 50176,
+   "cdsId": 10865,
+   "appId": 10,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q128",
+   "name": "RICERCA OPERATIVA E PIANIFICAZIONE DELLE RISORSE",
+   "enrolFrom": "2026-12-23",
+   "enrolTo": "2027-01-19",
+   "date": "2027-01-22",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "MESSINA VINCENZINA",
+    "LULLI GUGLIELMO",
+    "PASSACANTANDO MAURO",
+    "STELLA FABIO ANTONIO"
+   ],
+   "enrolled": 0,
+   "adId": 37815,
+   "cdsId": 10161,
+   "appId": 185,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q128",
+   "name": "RICERCA OPERATIVA E PIANIFICAZIONE DELLE RISORSE",
+   "enrolFrom": "2027-01-10",
+   "enrolTo": "2027-02-06",
+   "date": "2027-02-09",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "MESSINA VINCENZINA",
+    "LULLI GUGLIELMO",
+    "PASSACANTANDO MAURO",
+    "STELLA FABIO ANTONIO"
+   ],
+   "enrolled": 0,
+   "adId": 37815,
+   "cdsId": 10161,
+   "appId": 187,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q128",
+   "name": "RICERCA OPERATIVA E PIANIFICAZIONE DELLE RISORSE",
+   "enrolFrom": "2027-01-25",
+   "enrolTo": "2027-02-21",
+   "date": "2027-02-24",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "MESSINA VINCENZINA",
+    "LULLI GUGLIELMO",
+    "PASSACANTANDO MAURO",
+    "STELLA FABIO ANTONIO"
+   ],
+   "enrolled": 0,
+   "adId": 37815,
+   "cdsId": 10161,
+   "appId": 189,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q128",
+   "name": "RICERCA OPERATIVA E PIANIFICAZIONE DELLE RISORSE",
+   "enrolFrom": "2026-12-23",
+   "enrolTo": "2027-01-19",
+   "date": "2027-01-22",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "MESSINA VINCENZINA",
+    "LULLI GUGLIELMO",
+    "PASSACANTANDO MAURO",
+    "STELLA FABIO ANTONIO"
+   ],
+   "enrolled": 0,
+   "adId": 37815,
+   "cdsId": 10161,
+   "appId": 191,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q114",
+   "name": "ROBOTICA E AUTOMAZIONE",
+   "enrolFrom": "2026-12-12",
+   "enrolTo": "2027-01-08",
+   "date": "2027-01-11",
+   "time": "09:00",
+   "type": "Scritto e orale",
+   "teachers": [
+    "SORRENTI DOMENICO GIORGIO",
+    "PALUMBO PASQUALE"
+   ],
+   "enrolled": 0,
+   "adId": 37802,
+   "cdsId": 10161,
+   "appId": 73,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q114",
+   "name": "ROBOTICA E AUTOMAZIONE",
+   "enrolFrom": "2027-01-02",
+   "enrolTo": "2027-01-29",
+   "date": "2027-02-01",
+   "time": "09:00",
+   "type": "Scritto e orale",
+   "teachers": [
+    "SORRENTI DOMENICO GIORGIO",
+    "PALUMBO PASQUALE"
+   ],
+   "enrolled": 0,
+   "adId": 37802,
+   "cdsId": 10161,
+   "appId": 74,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q114",
+   "name": "ROBOTICA E AUTOMAZIONE",
+   "enrolFrom": "2027-01-23",
+   "enrolTo": "2027-02-19",
+   "date": "2027-02-22",
+   "time": "09:00",
+   "type": "Scritto e orale",
+   "teachers": [
+    "SORRENTI DOMENICO GIORGIO",
+    "PALUMBO PASQUALE"
+   ],
+   "enrolled": 0,
+   "adId": 37802,
+   "cdsId": 10161,
+   "appId": 75,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q123",
+   "name": "SICUREZZA ED AFFIDABILITA'",
+   "enrolFrom": "2026-12-13",
+   "enrolTo": "2027-01-09",
+   "date": "2027-01-12",
+   "time": "10:00",
+   "type": "Scritto",
+   "teachers": [
+    "DENARO GIOVANNI",
+    "BRAIONE PIETRO",
+    "GUGLIELMO LUCA"
+   ],
+   "enrolled": 0,
+   "adId": 37811,
+   "cdsId": 10161,
+   "appId": 157,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q123",
+   "name": "SICUREZZA ED AFFIDABILITA'",
+   "enrolFrom": "2026-12-26",
+   "enrolTo": "2027-01-24",
+   "date": "2027-01-25",
+   "time": "09:00",
+   "type": "Orale",
+   "teachers": [
+    "DENARO GIOVANNI",
+    "BRAIONE PIETRO",
+    "GUGLIELMO LUCA"
+   ],
+   "enrolled": 0,
+   "adId": 37811,
+   "cdsId": 10161,
+   "appId": 158,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q123",
+   "name": "SICUREZZA ED AFFIDABILITA'",
+   "enrolFrom": "2027-01-02",
+   "enrolTo": "2027-01-29",
+   "date": "2027-02-01",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "DENARO GIOVANNI",
+    "BRAIONE PIETRO",
+    "GUGLIELMO LUCA"
+   ],
+   "enrolled": 0,
+   "adId": 37811,
+   "cdsId": 10161,
+   "appId": 159,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q123",
+   "name": "SICUREZZA ED AFFIDABILITA'",
+   "enrolFrom": "2027-01-17",
+   "enrolTo": "2027-02-15",
+   "date": "2027-02-16",
+   "time": "09:00",
+   "type": "Orale",
+   "teachers": [
+    "DENARO GIOVANNI",
+    "BRAIONE PIETRO",
+    "GUGLIELMO LUCA"
+   ],
+   "enrolled": 0,
+   "adId": 37811,
+   "cdsId": 10161,
+   "appId": 160,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q123",
+   "name": "SICUREZZA ED AFFIDABILITA'",
+   "enrolFrom": "2027-01-23",
+   "enrolTo": "2027-02-19",
+   "date": "2027-02-22",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "DENARO GIOVANNI",
+    "BRAIONE PIETRO",
+    "GUGLIELMO LUCA"
+   ],
+   "enrolled": 0,
+   "adId": 37811,
+   "cdsId": 10161,
+   "appId": 161,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q123",
+   "name": "SICUREZZA ED AFFIDABILITA'",
+   "enrolFrom": "2027-01-26",
+   "enrolTo": "2027-02-24",
+   "date": "2027-02-25",
+   "time": "14:00",
+   "type": "Orale",
+   "teachers": [
+    "DENARO GIOVANNI",
+    "BRAIONE PIETRO",
+    "GUGLIELMO LUCA"
+   ],
+   "enrolled": 0,
+   "adId": 37811,
+   "cdsId": 10161,
+   "appId": 162,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q112",
+   "name": "SISTEMI DISTRIBUITI",
+   "enrolFrom": "2026-12-29",
+   "enrolTo": "2027-01-25",
+   "date": "2027-01-28",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "CIAVOTTA MICHELE",
+    "SAVI MARCO"
+   ],
+   "enrolled": 0,
+   "adId": 37797,
+   "cdsId": 10161,
+   "appId": 166,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q112",
+   "name": "SISTEMI DISTRIBUITI",
+   "enrolFrom": "2027-01-18",
+   "enrolTo": "2027-02-14",
+   "date": "2027-02-17",
+   "time": "14:00",
+   "type": "Scritto",
+   "teachers": [
+    "CIAVOTTA MICHELE",
+    "SAVI MARCO"
+   ],
+   "enrolled": 0,
+   "adId": 37797,
+   "cdsId": 10161,
+   "appId": 168,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q124",
+   "name": "SISTEMI EMBEDDED",
+   "enrolFrom": "2026-12-12",
+   "enrolTo": "2027-01-08",
+   "date": "2027-01-11",
+   "time": "09:00",
+   "type": "Scritto e orale",
+   "teachers": [
+    "SORRENTI DOMENICO GIORGIO",
+    "BRAIONE PIETRO"
+   ],
+   "enrolled": 0,
+   "adId": 37812,
+   "cdsId": 10161,
+   "appId": 62,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q124",
+   "name": "SISTEMI EMBEDDED",
+   "enrolFrom": "2027-01-02",
+   "enrolTo": "2027-01-29",
+   "date": "2027-02-01",
+   "time": "09:00",
+   "type": "Scritto e orale",
+   "teachers": [
+    "SORRENTI DOMENICO GIORGIO",
+    "BRAIONE PIETRO"
+   ],
+   "enrolled": 0,
+   "adId": 37812,
+   "cdsId": 10161,
+   "appId": 63,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q124",
+   "name": "SISTEMI EMBEDDED",
+   "enrolFrom": "2027-01-23",
+   "enrolTo": "2027-02-19",
+   "date": "2027-02-22",
+   "time": "09:00",
+   "type": "Scritto e orale",
+   "teachers": [
+    "SORRENTI DOMENICO GIORGIO",
+    "BRAIONE PIETRO"
+   ],
+   "enrolled": 0,
+   "adId": 37812,
+   "cdsId": 10161,
+   "appId": 64,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q008",
+   "name": "SISTEMI OPERATIVI E RETI",
+   "enrolFrom": "2026-12-26",
+   "enrolTo": "2027-01-22",
+   "date": "2027-01-25",
+   "time": "08:30",
+   "type": "Scritto",
+   "teachers": [
+    "BRAIONE PIETRO",
+    "SAVI MARCO"
+   ],
+   "enrolled": 0,
+   "adId": 50176,
+   "cdsId": 10865,
+   "appId": 3,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q008",
+   "name": "SISTEMI OPERATIVI E RETI",
+   "enrolFrom": "2027-01-16",
+   "enrolTo": "2027-02-12",
+   "date": "2027-02-15",
+   "time": "13:30",
+   "type": "Scritto",
+   "teachers": [
+    "BRAIONE PIETRO",
+    "SAVI MARCO"
+   ],
+   "enrolled": 0,
+   "adId": 50176,
+   "cdsId": 10865,
+   "appId": 5,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q008",
+   "name": "SISTEMI OPERATIVI E RETI",
+   "enrolFrom": "2027-01-16",
+   "enrolTo": "2027-02-12",
+   "date": "2027-02-15",
+   "time": "13:30",
+   "type": "Scritto",
+   "teachers": [
+    "BRAIONE PIETRO",
+    "SAVI MARCO"
+   ],
+   "enrolled": 0,
+   "adId": 50176,
+   "cdsId": 10865,
+   "appId": 8,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q008",
+   "name": "SISTEMI OPERATIVI E RETI",
+   "enrolFrom": "2027-01-16",
+   "enrolTo": "2027-02-12",
+   "date": "2027-02-15",
+   "time": "13:30",
+   "type": "Scritto",
+   "teachers": [
+    "BRAIONE PIETRO",
+    "SAVI MARCO"
+   ],
+   "enrolled": 0,
+   "adId": 50176,
+   "cdsId": 10865,
+   "appId": 9,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q008",
+   "name": "SISTEMI OPERATIVI E RETI",
+   "enrolFrom": "2026-12-26",
+   "enrolTo": "2027-01-22",
+   "date": "2027-01-25",
+   "time": "08:30",
+   "type": "Scritto",
+   "teachers": [
+    "BRAIONE PIETRO",
+    "SAVI MARCO"
+   ],
+   "enrolled": 0,
+   "adId": 50176,
+   "cdsId": 10865,
+   "appId": 10,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q126",
+   "name": "TRATTAMENTO E CODIFICA DI DATI MULTIMEDIALI",
+   "enrolFrom": "2026-12-16",
+   "enrolTo": "2027-01-12",
+   "date": "2027-01-15",
+   "time": "14:30",
+   "type": "Scritto",
+   "teachers": [
+    "GASPARINI FRANCESCA",
+    "CIUCCI DAVIDE ELIO",
+    "SAIBENE AURORA"
+   ],
+   "enrolled": 0,
+   "adId": 46353,
+   "cdsId": 10161,
+   "appId": 15,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q126",
+   "name": "TRATTAMENTO E CODIFICA DI DATI MULTIMEDIALI",
+   "enrolFrom": "2027-01-04",
+   "enrolTo": "2027-01-31",
+   "date": "2027-02-03",
+   "time": "14:30",
+   "type": "Scritto",
+   "teachers": [
+    "GASPARINI FRANCESCA",
+    "CIUCCI DAVIDE ELIO",
+    "SAIBENE AURORA"
+   ],
+   "enrolled": 0,
+   "adId": 46353,
+   "cdsId": 10161,
+   "appId": 17,
+   "appLogId": 1
+  },
+  {
+   "code": "E3101Q126",
+   "name": "TRATTAMENTO E CODIFICA DI DATI MULTIMEDIALI",
+   "enrolFrom": "2027-01-25",
+   "enrolTo": "2027-02-21",
+   "date": "2027-02-24",
+   "time": "09:00",
+   "type": "Scritto",
+   "teachers": [
+    "GASPARINI FRANCESCA",
+    "CIUCCI DAVIDE ELIO",
+    "SAIBENE AURORA"
+   ],
+   "enrolled": 0,
+   "adId": 46353,
+   "cdsId": 10161,
+   "appId": 19,
+   "appLogId": 1
+  }
+ ]
+}
