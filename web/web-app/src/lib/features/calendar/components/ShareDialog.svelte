@@ -112,7 +112,7 @@
 
 {#snippet choices(current: FolderShare)}
 	{#snippet lessons()}
-		<Checkbox checked disabled />
+		<Switch checked disabled />
 	{/snippet}
 	{#snippet exams()}
 		<Switch
@@ -126,7 +126,6 @@
 				title={m.calendars_share_lessons_row()}
 				description={m.calendars_share_lessons_description()}
 				control={lessons}
-				controlStart
 			/>
 			<ListRow
 				title={m.calendars_exam_dates()}
@@ -195,6 +194,7 @@
 		>
 			{m.calendars_share_save_qr()}
 		</Button>
+		{#if !split}<p class="note centred">{m.calendars_share_note()}</p>{/if}
 	</div>
 {/snippet}
 
@@ -223,7 +223,7 @@
 	{/if}
 	{#snippet footer()}
 		{#if split || step === 'code'}
-			<p class="note">{m.calendars_share_note()}</p>
+			{#if split}<p class="note">{m.calendars_share_note()}</p>{/if}
 			{#if !split && canShare}
 				<Button
 					variant="tonal"
@@ -315,6 +315,10 @@
 		color: var(--text-muted);
 		font: var(--type-meta);
 		text-wrap: pretty;
+	}
+
+	.centred {
+		text-align: center;
 	}
 
 	.loading {
