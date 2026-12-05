@@ -29,6 +29,10 @@ class DemoElearningGradeRepository @Inject constructor() : ElearningGradeReposit
         DemoCourses.languages to listOf(26.0, null, null),
         DemoCourses.programming to listOf(29.0, 30.0, 28.0),
         DemoCourses.softwareEngineering to listOf(null, null, null),
+        DemoCourses.mathematicsHost to listOf(28.0, 27.0, 26.0),
+        DemoCourses.mathematicsOwn to listOf(null, null, null),
+        DemoCourses.analysis to listOf(25.0, 27.0, 26.0),
+        DemoCourses.algebra to listOf(28.0, 30.0, null),
     )
 
     override fun observeCourseGradeItems(accountId: AccountId, courseId: CourseId): Flow<Loadable<List<GradeItem>>> {
