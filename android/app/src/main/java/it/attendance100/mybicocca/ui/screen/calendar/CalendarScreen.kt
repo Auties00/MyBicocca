@@ -52,6 +52,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
+import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEventId
@@ -64,7 +65,7 @@ import it.attendance100.mybicocca.ui.screen.calendar.component.CalendarsButton
 import it.attendance100.mybicocca.ui.screen.calendar.component.DayView
 import it.attendance100.mybicocca.ui.screen.calendar.component.MonthView
 import it.attendance100.mybicocca.ui.screen.calendar.component.TIMELINE_ZOOM_DEFAULT
-import it.attendance100.mybicocca.ui.screen.calendar.component.NewEventFab
+import it.attendance100.mybicocca.ui.screen.calendar.component.TodayFab
 import it.attendance100.mybicocca.ui.screen.calendar.component.WeekView
 import it.attendance100.mybicocca.ui.screen.calendar.state.CalendarOneShotEvent
 import it.attendance100.mybicocca.ui.screen.calendar.state.CalendarViewMode
@@ -83,9 +84,9 @@ import it.attendance100.mybicocca.ui.component.feedback.LocalAppSnackbarControll
  * colours they picked for each calendar and without the calendars they hid), switchable between
  * day, week and month layouts through the segmented control on top. Day and week are
  * pinch-zoomable timelines sharing one zoom level; month is a busy-tinted grid with a
- * draggable agenda sheet for the selected day. A "Nuovo evento" FAB opens the event editor
- * ([SheetRoute.EventEditor]) on the selected day; a long press on an empty hour of the day or
- * week opens it there. Mode changes
+ * draggable agenda sheet for the selected day. A "Vai a oggi" FAB floats whenever today is
+ * off-screen; a long press on an empty hour of the day or week opens the event editor
+ * ([SheetRoute.EventEditor]) there. Mode changes
  * slide the content horizontally toward the picked mode, and the whole tab is pull-to-refresh.
  * Tapping any event opens its detail sheet ([SheetRoute.CalendarEvent]). The button beside the
  * segmented control opens Calendari ([SheetRoute.Calendars]), where the student shows, hides,
@@ -374,12 +375,14 @@ fun CalendarScreen(
 
             if (chromeVisible && !keyboardOpen) {
                 androidx.compose.runtime.key(agendaPresence > 0.01f) {
-                    NewEventFab(
+                    TodayFab(
                         viewMode = viewMode,
+                        selectedDay = selectedDay,
+                        weekStart = weekStart,
+                        selectedMonth = selectedMonth,
                         agendaProgress = agendaProgress.value,
                         bottomNavBarPadding = bottomNavBarPadding,
-                        onNewEvent = { navigator?.navigate(SheetRoute.EventEditor(date = selectedDay.toString())) },
-                        snackbarShowing = snackbar.hostState.currentSnackbarData != null,
+                        onJumpToToday = { viewModel.selectDay(LocalDate.now(AppClock.clock)) },
                     )
                 }
             }

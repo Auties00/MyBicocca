@@ -102,7 +102,6 @@
     <string name="calendars_keep_editing">Keep editing</string>
 
     <!-- Personal event actions -->
-    <string name="calendar_new_event">New event</string>
     <string name="event_detail_edit">Edit</string>
     <string name="event_detail_more">More actions</string>
     <string name="event_detail_duplicate">Duplicate</string>

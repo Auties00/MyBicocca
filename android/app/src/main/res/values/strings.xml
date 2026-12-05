@@ -107,6 +107,7 @@
     <string name="calendar_view_day">Giorno</string>
     <string name="calendar_view_week">Settimana</string>
     <string name="calendar_view_month">Mese</string>
+    <string name="calendar_go_to_today">Vai a oggi</string>
 
     <!-- Event type labels (compact) -->
     <string name="event_type_lesson">Lezione</string>
