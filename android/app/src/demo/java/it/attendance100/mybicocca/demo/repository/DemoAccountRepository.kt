@@ -40,10 +40,14 @@ class DemoAccountRepository @Inject constructor(
 
     override fun observeEvents(): Flow<AccountEvent> = emptyFlow()
 
+    /** The last Esse3 sign-in, which the e-learning one answers as, so adding an account goes all the way. */
+    private var lastEsse3Username: String? = null
+
     override suspend fun verifyEsse3(username: String, password: String): Esse3VerificationResult =
         Esse3VerificationResult.Success(
             VerifiedEsse3Session(
-                username = username.trim().lowercase().let { if ('@' in it) it else "$it@campus.unimib.it" },
+                username = username.trim().lowercase().let { if ('@' in it) it else "$it@campus.unimib.it" }
+                    .also { lastEsse3Username = it },
                 password = password,
                 displayName = account.value.displayName,
                 academic = account.value.academic,
@@ -58,7 +62,9 @@ class DemoAccountRepository @Inject constructor(
         VerifiedElearningSession(
             wsToken = wsToken,
             privateToken = privateToken,
-            learning = account.value.learning,
+            learning = account.value.learning.let { learning ->
+                lastEsse3Username?.let { learning.copy(lmsUsername = it) } ?: learning
+            },
         ),
     )
 

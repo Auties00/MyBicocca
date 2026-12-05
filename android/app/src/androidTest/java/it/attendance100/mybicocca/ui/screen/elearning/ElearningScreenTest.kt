@@ -16,7 +16,8 @@ import it.attendance100.mybicocca.domain.model.elearning.course.CourseFilter
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
 import it.attendance100.mybicocca.domain.model.elearning.course.EnrolledCourse
 import it.attendance100.mybicocca.domain.model.elearning.course.EnrolledCourseGroup
-import it.attendance100.mybicocca.domain.model.studyplan.StudyYear
+import it.attendance100.mybicocca.domain.model.elearning.course.CourseIndex
+import it.attendance100.mybicocca.domain.usecase.elearning.course.ObserveCourseIndexUseCase
 import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.course.ObserveCourseFilterOptionsUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.course.ObserveCourseFilterUseCase
@@ -108,9 +109,12 @@ class ElearningScreenTest {
         mockk { every { this@mockk.invoke(any()) } returns MutableStateFlow(loadable) }
 
     private fun observeCourseFilterOptions(
-        years: List<StudyYear> = emptyList(),
+        options: CourseFilterOptions = CourseFilterOptions.Empty,
     ): ObserveCourseFilterOptionsUseCase =
-        mockk { every { this@mockk.invoke(any()) } returns MutableStateFlow(CourseFilterOptions(years, emptyList())) }
+        mockk { every { this@mockk.invoke(any()) } returns MutableStateFlow(options) }
+
+    private val observeCourseIndex: ObserveCourseIndexUseCase =
+        mockk { every { this@mockk.invoke(any()) } returns MutableStateFlow(CourseIndex.Empty) }
 
     private val setFilter = mockk<SetCourseFilterUseCase>(relaxed = true)
 
@@ -127,6 +131,7 @@ class ElearningScreenTest {
         observeEnrolledCourses = enrolled,
         observeFilteredCourses = filtered,
         observeCourseFilterOptions = filterOptions,
+        observeCourseIndex = observeCourseIndex,
         refreshEnrolledCourses = refresh,
         setCourseFilter = setFilter,
         toggleCourseFavourite = mockk(relaxed = true),

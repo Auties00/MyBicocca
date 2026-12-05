@@ -1,19 +1,28 @@
 package it.attendance100.mybicocca.ui.screen.onboarding.component
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.R
+import it.attendance100.mybicocca.domain.model.career.Career
+import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.career.shortNames
+import it.attendance100.mybicocca.ui.component.career.CareerSwitch
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSearchResult
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSelectionDraft
 import it.attendance100.mybicocca.domain.model.courseselection.OfferedCourse
@@ -28,7 +37,9 @@ import java.io.IOException
 
 /**
  * The student picks the courses whose lessons go in the calendar, and the split of each course
- * that has several, and can add courses of other degree programmes to a year. The courses are
+ * that has several, and can add courses of other degree programmes to a year. With more than one
+ * followed career a career control above the list switches between their courses; each career
+ * keeps its own picks, and the ones not on screen load meanwhile. The courses are
  * listed as soon as the plan is read and can be picked once their editions are. When the courses
  * cannot be read the step offers a retry and can still be skipped: the calendar then works out
  * the default selection by itself.
@@ -45,6 +56,8 @@ internal fun CoursesStepPage(
     onContinue: () -> Unit,
     modifier: Modifier = Modifier,
     onSplitsNeeded: (String) -> Unit = {},
+    careers: List<Career> = emptyList(),
+    onSelectCareer: (CareerId) -> Unit = {},
 ) {
     var pickingSplitOf by rememberSaveable { mutableStateOf<String?>(null) }
     var addingToYear by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -67,22 +80,37 @@ internal fun CoursesStepPage(
             )
         },
     ) {
-        CourseSelectionContent(
-            loading = state.loading,
-            error = state.error,
-            catalog = catalog,
-            draft = state.draft,
-            containerColor = MaterialTheme.colorScheme.surface,
-            onToggle = onToggleCourse,
-            onPickSplit = {
-                onSplitsNeeded(it.activityCode)
-                pickingSplitOf = it.activityCode
-            },
-            onRetry = onRetry,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 12.dp),
-            onAddCourse = { addingToYear = it.courseYear },
-        )
+        Column(Modifier.fillMaxSize()) {
+            val careerId = state.careerId
+            if (careers.size > 1 && careerId != null) {
+                CareerSwitch(
+                    careers = careers,
+                    selected = careerId,
+                    names = remember(careers) { careers.shortNames() },
+                    onSelect = onSelectCareer,
+                    modifier = Modifier
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 12.dp)
+                        .testTag(OnboardingTestTags.COURSES_CAREERS),
+                )
+            }
+            CourseSelectionContent(
+                loading = state.loading,
+                error = state.error,
+                catalog = catalog,
+                draft = state.draft,
+                containerColor = MaterialTheme.colorScheme.surface,
+                onToggle = onToggleCourse,
+                onPickSplit = {
+                    onSplitsNeeded(it.activityCode)
+                    pickingSplitOf = it.activityCode
+                },
+                onRetry = onRetry,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(bottom = 12.dp),
+                onAddCourse = { addingToYear = it.courseYear },
+            )
+        }
     }
 
     val addingTo = addingToYear?.let { year -> catalog?.years?.firstOrNull { it.courseYear == year } }

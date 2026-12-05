@@ -2,6 +2,8 @@ package it.attendance100.mybicocca.demo.repository
 
 import it.attendance100.mybicocca.demo.DemoActivity
 import it.attendance100.mybicocca.demo.DemoCareer
+import it.attendance100.mybicocca.demo.DemoClosedCareer
+import it.attendance100.mybicocca.demo.DemoStudent
 import it.attendance100.mybicocca.demo.DemoClock
 import it.attendance100.mybicocca.demo.DemoCourses
 import it.attendance100.mybicocca.domain.model.account.AccountId
@@ -58,18 +60,33 @@ class DemoCourseSelectionRepository @Inject constructor() : CourseSelectionRepos
         careerId = CareerId(0L),
         currentAcademicYear = currentYear,
         today = today,
-        courses = DemoCareer.activities.map(::course),
+        courses = DemoCareer.activities.map { course(it, FIRST_YEAR, PROGRAMME) },
     )
+
+    /** The closed Matematica career's plan: its courses ended with the career, so none has lessons now. */
+    private val closedCatalog: CourseCatalog = CourseCatalog(
+        careerId = DemoStudent.closedCareerId,
+        currentAcademicYear = currentYear,
+        today = today,
+        courses = DemoClosedCareer.activities.map { course(it, DemoCareer.offerYear(DemoStudent.closedCareerId, 1), CLOSED_PROGRAMME) },
+    )
+
+    /** Each other career's own selection; the demo career's is [saved]. */
+    private val otherSelections = MutableStateFlow<Map<CareerId, CourseSelection>>(emptyMap())
+
+    private fun catalogOf(careerId: CareerId): CourseCatalog =
+        if (careerId == DemoStudent.closedCareerId) closedCatalog.copy(careerId = careerId) else catalog.copy(careerId = careerId)
 
     /** The selection the demo calendar shows: the saved one, or the default until one is saved. */
     val selection: Flow<CourseSelection> = saved.map { it ?: catalog.defaultSelection() }
 
     override suspend fun getCatalog(session: CourseSession, career: Career, force: Boolean): CourseCatalog =
-        saved.value?.courses.orEmpty().mapNotNull { it.added }
-            .fold(catalog.copy(careerId = career.id)) { listed, course -> listed.adding(course, editionsOf(course)) }
+        if (career.id == DemoStudent.closedCareerId) catalogOf(career.id)
+        else saved.value?.courses.orEmpty().mapNotNull { it.added }
+            .fold(catalogOf(career.id)) { listed, course -> listed.adding(course, editionsOf(course)) }
 
     override suspend fun getCatalogOutline(session: CourseSession, career: Career, force: Boolean): CourseCatalog =
-        catalog.copy(careerId = career.id, courses = catalog.courses.map { SelectableCourse(it.course) }, outline = true)
+        catalogOf(career.id).let { full -> full.copy(courses = full.courses.map { SelectableCourse(it.course) }, outline = true) }
 
     /** The fixture has no timetable to read: every partition stays on offer. */
     override suspend fun loadSplits(
@@ -122,10 +139,12 @@ class DemoCourseSelectionRepository @Inject constructor() : CourseSelectionRepos
         return mapOf(year to CourseEdition(year, partitions))
     }
 
-    override fun observeSelection(accountId: AccountId, careerId: CareerId): Flow<CourseSelection?> = saved
+    override fun observeSelection(accountId: AccountId, careerId: CareerId): Flow<CourseSelection?> =
+        if (careerId == DemoStudent.careerId) saved else otherSelections.map { it[careerId] }
 
     override suspend fun saveSelection(accountId: AccountId, careerId: CareerId, selection: CourseSelection) {
-        saved.value = selection
+        if (careerId == DemoStudent.careerId) saved.value = selection
+        else otherSelections.value += careerId to selection
     }
 
     override suspend fun getElearningSpaces(
@@ -172,8 +191,8 @@ class DemoCourseSelectionRepository @Inject constructor() : CourseSelectionRepos
         )
     }
 
-    private fun course(activity: DemoActivity): SelectableCourse {
-        val offerYear = FIRST_YEAR + activity.year - 1
+    private fun course(activity: DemoActivity, firstYear: Int, programme: String): SelectableCourse {
+        val offerYear = firstYear + activity.year - 1
         val partitions = partitions(activity, offerYear)
         return SelectableCourse(
             course = PlanCourse(
@@ -181,7 +200,7 @@ class DemoCourseSelectionRepository @Inject constructor() : CourseSelectionRepos
                 name = activity.name,
                 courseYear = activity.year,
                 offerYear = offerYear,
-                programmeCode = PROGRAMME,
+                programmeCode = programme,
                 status = when {
                     activity.passed -> CourseStatus.Passed
                     activity.attending -> CourseStatus.Attended
@@ -234,6 +253,7 @@ class DemoCourseSelectionRepository @Inject constructor() : CourseSelectionRepos
         const val LAB_GROUP_A = "TUGLA"
 
         private const val PROGRAMME = "E3101Q"
+        private const val CLOSED_PROGRAMME = "E3501Q"
 
         /** The academic year the demo student enrolled in. */
         private const val FIRST_YEAR = 2024

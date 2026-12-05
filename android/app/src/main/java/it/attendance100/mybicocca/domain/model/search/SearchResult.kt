@@ -1,6 +1,7 @@
 package it.attendance100.mybicocca.domain.model.search
 
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEventId
+import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.elearning.assignment.AssignmentId
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizId
@@ -146,16 +147,23 @@ sealed interface SearchResult {
      * @property grade Numeric grade, or null for judgment-only / not-yet-passed rows.
      * @property cumLaude True when the grade carries the lode (rendered as a trailing "L").
      */
+    /**
+     * A transcript row of one of the open careers.
+     *
+     * @property careerName The career's short name, set when the search covers more than one.
+     */
     data class TranscriptEntry(
         val rowId: Long,
+        val careerId: CareerId,
         override val title: String,
         val activityCode: String?,
         val grade: Int?,
         val cumLaude: Boolean,
         override val score: Double,
+        val careerName: String? = null,
     ) : SearchResult {
         override val category get() = SearchResultCategory.TranscriptEntry
         override val subtitle: String? get() = null
-        override val key get() = "transcript:$rowId"
+        override val key get() = "transcript:${careerId.value}:$rowId"
     }
 }

@@ -10,6 +10,7 @@ import it.attendance100.mybicocca.data.local.elearning.forum.ForumDao
 import it.attendance100.mybicocca.data.local.elearning.grade.GradeDao
 import it.attendance100.mybicocca.data.local.elearning.quiz.QuizDao
 import it.attendance100.mybicocca.data.local.elearning.sync.ElearningSyncStateDao
+import it.attendance100.mybicocca.data.local.careercourse.CareerCourseDao
 import it.attendance100.mybicocca.data.local.transcript.TranscriptDao
 import it.attendance100.mybicocca.data.local.transcript.TranscriptSyncStateDao
 import it.attendance100.mybicocca.domain.model.account.AccountId
@@ -38,6 +39,7 @@ class AccountWiper @Inject constructor(
     private val elearningSyncStateDao: ElearningSyncStateDao,
     private val transcriptDao: TranscriptDao,
     private val transcriptSyncStateDao: TranscriptSyncStateDao,
+    private val careerCourseDao: CareerCourseDao,
     private val libraryAccountStore: LibraryAccountStore,
     private val compassAccountStore: CompassAccountStore,
     private val courseSelectionStore: CourseSelectionStore,
@@ -59,6 +61,8 @@ class AccountWiper @Inject constructor(
         runCatching { transcriptDao.deleteRowsForAccount(id) }
         runCatching { transcriptDao.deleteStatsForAccount(id) }
         runCatching { transcriptSyncStateDao.deleteForAccount(id) }
+        runCatching { careerCourseDao.deleteForAccount(id) }
+        runCatching { careerCourseDao.deleteForAccount(id) }
         runCatching { courseSelectionStore.clearAccount(accountId) }
     }
 

@@ -9,7 +9,9 @@ import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
+import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.career.shortNames
 import it.attendance100.mybicocca.domain.model.elearning.assignment.Assignment
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
 import it.attendance100.mybicocca.domain.model.elearning.course.EnrolledCourse
@@ -72,15 +74,17 @@ class GlobalSearchUseCase @Inject constructor(
     operator fun invoke(
         query: Flow<String>,
         accountId: AccountId,
-        careerIds: List<CareerId>,
+        careers: List<Career>,
     ): Flow<List<SearchResult>> {
-        val transcriptRows = if (careerIds.isEmpty()) {
+        val transcriptRows = if (careers.isEmpty()) {
             flowOf(Loadable.Loaded(emptyList()))
         } else {
-            combine(careerIds.map { transcriptRepository.observeRows(it) }) { rows ->
+            combine(careers.map { transcriptRepository.observeRows(it.id) }) { rows ->
                 Loadable.Loaded(rows.flatMap { it.valueOrNull().orEmpty() })
             }
         }
+        // Rows say which career they are from only when there is more than one to tell apart.
+        val careerNames = if (careers.size > 1) careers.shortNames() else emptyMap()
         val cachedContent = combine(
             courseRepository.observeEnrolledCourses(accountId),
             calendarRepository.observeUpcoming(accountId, LocalDate.now(AppClock.clock), UPCOMING_WINDOW),
@@ -110,14 +114,14 @@ class GlobalSearchUseCase @Inject constructor(
         val sources = combine(cachedContent, deepContent) { primary, deep ->
             Sources(primary, deep)
         }
-        return combine(query, sources) { q, s -> rank(q.trim(), s) }
+        return combine(query, sources) { q, s -> rank(q.trim(), s, careerNames) }
     }
 
     /**
      * Recurring lessons of the same course collapse to their soonest occurrence before
      * scoring, keyed on normalized title plus the exam flag.
      */
-    private fun rank(query: String, sources: Sources): List<SearchResult> {
+    private fun rank(query: String, sources: Sources, careerNames: Map<CareerId, String>): List<SearchResult> {
         if (query.isEmpty()) return emptyList()
         val primary = sources.primary
         val deep = sources.deep
@@ -139,7 +143,7 @@ class GlobalSearchUseCase @Inject constructor(
             deep.quizzes.mapNotNull { it.toResult(query, courseNames) },
             primary.buildings.mapNotNull { it.toResult(query) },
             deep.rooms.mapNotNull { it.toResult(query, buildingNames) },
-            primary.rows.mapNotNull { it.toResult(query) },
+            primary.rows.mapNotNull { it.toResult(query, careerNames) },
         )
         val recentQueries = primary.history.map { normalizeForSearch(it.query) }.toSet()
         val pickBoosts = pickBoosts(query, primary.history)
@@ -234,11 +238,13 @@ class GlobalSearchUseCase @Inject constructor(
         return SearchResult.Room(buildingCode, code, name, buildingName, score)
     }
 
-    private fun TranscriptRow.toResult(query: String): SearchResult.TranscriptEntry? {
+    private fun TranscriptRow.toResult(query: String, careerNames: Map<CareerId, String>): SearchResult.TranscriptEntry? {
         val aliases = listOfNotNull(activityCode).filter { it.isNotBlank() }
         val score = SearchMatcher.score(query, MatchInput(activityName, aliases)) ?: return null
         return SearchResult.TranscriptEntry(
             rowId = id,
+            careerId = careerId,
+            careerName = careerNames[careerId],
             title = activityName,
             activityCode = activityCode,
             grade = grade,

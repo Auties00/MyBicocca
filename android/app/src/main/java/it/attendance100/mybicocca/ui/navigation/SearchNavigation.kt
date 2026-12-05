@@ -1,6 +1,7 @@
 package it.attendance100.mybicocca.ui.navigation
 
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEventId
+import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.map.BuildingCode
 import it.attendance100.mybicocca.domain.model.map.RoomCode
 import it.attendance100.mybicocca.domain.model.search.SearchAction
@@ -38,6 +39,7 @@ class SearchNavHooks(
     val selectRoom: (BuildingCode, RoomCode) -> Unit,
     val requestAddCourse: () -> Unit,
     val requestHypotheticalCalculator: () -> Unit,
+    val showCareer: (CareerId) -> Unit = {},
 )
 
 /**
@@ -87,6 +89,7 @@ fun SearchResult.toNavPlan(hooks: SearchNavHooks): List<SearchNavStep> = when (t
     )
 
     is SearchResult.TranscriptEntry -> listOf(
+        SearchNavStep.Run { hooks.showCareer(careerId) },
         SearchNavStep.PushSheet(SheetRoute.AccountSwitcher(profile = true)),
     )
 }

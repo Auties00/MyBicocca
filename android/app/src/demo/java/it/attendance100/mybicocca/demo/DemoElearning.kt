@@ -49,6 +49,10 @@ object DemoElearning {
         DemoCourses.languages to listOf("Paradigmi di programmazione", "Programmazione funzionale", "Sistemi di tipi", "Programmazione logica", "Interpreti"),
         DemoCourses.programming to listOf("Variabili e tipi", "Strutture di controllo", "Funzioni", "Array e stringhe", "Ricorsione"),
         DemoCourses.softwareEngineering to listOf("Processi di sviluppo", "Requisiti", "UML", "Design pattern", "Testing"),
+        DemoCourses.mathematicsHost to listOf("Successioni e serie", "Funzioni di più variabili", "Integrali multipli", "Equazioni differenziali"),
+        DemoCourses.mathematicsOwn to emptyList(),
+        DemoCourses.analysis to listOf("Numeri reali", "Limiti", "Derivate", "Integrali"),
+        DemoCourses.algebra to listOf("Insiemi e relazioni", "Gruppi", "Anelli", "Campi"),
     )
 
     /** Courses left out have no assignments, so the list and course pages show that case too. */
@@ -64,7 +68,7 @@ object DemoElearning {
 
     /** Null where the quiz never closes, so that course lists no quiz deadline. */
     fun quizClosesAt(course: DemoCourse): Instant? =
-        if (course == DemoCourses.databases || course == DemoCourses.programming) null
+        if (course == DemoCourses.databases || course !in DemoCourses.current + DemoCourses.softwareEngineering) null
         else DemoClock.instant(DemoClock.now.plusDays(20))
 
     fun assignments(course: DemoCourse): List<DemoAssignment> = assignmentsByCourse[course].orEmpty()
@@ -79,9 +83,13 @@ object DemoElearning {
         DemoCourses.languages to 0.38f,
         DemoCourses.programming to 1.0f,
         DemoCourses.softwareEngineering to 0.12f,
+        DemoCourses.mathematicsHost to 1.0f,
+        DemoCourses.mathematicsOwn to 0f,
+        DemoCourses.analysis to 1.0f,
+        DemoCourses.algebra to 0.75f,
     )
 
-    private fun yearsAgo(course: DemoCourse): Long = if (course.academicYear == "2526") 0 else 1
+    private fun yearsAgo(course: DemoCourse): Long = 2025L - (2000 + course.academicYear.take(2).toInt())
 
     fun course(id: CourseId): DemoCourse? = DemoCourses.all.firstOrNull { it.moodleCourseId == id.value }
 
@@ -148,6 +156,10 @@ object DemoElearning {
         DemoCourses.languages to "Simone Greco",
         DemoCourses.programming to "Irene Costa",
         DemoCourses.softwareEngineering to "Pietro Longo",
+        DemoCourses.mathematicsHost to "Valentina Riva",
+        DemoCourses.mathematicsOwn to "Valentina Riva",
+        DemoCourses.analysis to "Marco Gatti",
+        DemoCourses.algebra to "Elisa Moretti",
     )
 
     private fun staff(name: String, role: CourseStaffRole, index: Int) = CourseStaffMember(
@@ -295,7 +307,13 @@ object DemoElearning {
     )
 
     private fun titleCase(name: String): String =
-        name.lowercase().split(' ').joinToString(" ") { word ->
-            if (word in setOf("e", "di", "del", "della")) word else word.replaceFirstChar(Char::uppercase)
+        name.split(' ').joinToString(" ") { original ->
+            val word = original.lowercase()
+            when {
+                // Roman numerals stay as they are: "Matematica II".
+                original.all { it in "IVX" } -> original
+                word in setOf("e", "di", "del", "della") -> word
+                else -> word.replaceFirstChar(Char::uppercase)
+            }
         }
 }
