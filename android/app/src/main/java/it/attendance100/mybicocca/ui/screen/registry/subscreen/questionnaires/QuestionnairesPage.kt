@@ -71,7 +71,8 @@ import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.career.CareerInView
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.career.CareerSwitch
-import it.attendance100.mybicocca.ui.component.career.ClosedCareerNotice
+import it.attendance100.mybicocca.ui.component.career.ClosedCareerMessage
+import it.attendance100.mybicocca.ui.component.career.closedCareerSubtitle
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
 import it.attendance100.mybicocca.ui.component.feedback.rememberMinDurationLoading
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
@@ -268,7 +269,11 @@ fun QuestionnairesPage(
                         QPage.Result -> stringResource(R.string.questionnaire_result_title)
                     },
                     subtitle = when (target) {
-                        QPage.Root -> rootSubtitle(loaded, pendingCount)
+                        QPage.Root -> if (loaded && view?.isClosed == true) {
+                            AnnotatedString(closedCareerSubtitle())
+                        } else {
+                            rootSubtitle(loaded, pendingCount)
+                        }
                         QPage.Units -> shownUnitsSubtitle?.let(::AnnotatedString)
                         QPage.Compile -> shownCompileHeader?.subtitle
                         QPage.ConfirmExit, QPage.ConfirmSend -> shownCompileHeader?.title?.let(::AnnotatedString)
@@ -453,8 +458,8 @@ private fun ConfirmPage(
 /**
  * Root body states: an error message with retry when the first load failed, a loading
  * indicator (held for a minimum beat so quick fetches don't flash it), an empty message
- * when no course evaluation is open, and otherwise the activity list; a closed career's note
- * above and the career switch below. Height changes are animated so the modal never snaps to a
+ * when no course evaluation is open, and otherwise the activity list, with the career switch
+ * below. A closed career lists only what it sent, and shows its closed state when that is nothing. Height changes are animated so the modal never snaps to a
  * new size as content lands.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -481,13 +486,11 @@ private fun ActivitiesPage(
             .fillMaxWidth()
             .animateContentSize(animationSpec = sizeSpec),
     ) {
-        if (view != null && settled) {
-            ClosedCareerNotice(
-                view = view,
-                message = stringResource(R.string.questionnaires_closed, view.name),
-                onSwitch = onShowCareer,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-            )
+        // A closed career keeps the questionnaires it sent; those left to fill in can't be sent.
+        val shown = if (view?.isClosed == true) {
+            activities?.filter { it.status == QuestionnaireActivityStatus.Completed }
+        } else {
+            activities
         }
         when {
             failure != null && activities.isNullOrEmpty() -> {
@@ -506,14 +509,22 @@ private fun ActivitiesPage(
                 modifier = Modifier.testTag(QuestionnairesTestTags.ROOT_LOADING),
             )
 
-            activities.isNullOrEmpty() -> SheetMessage(
+            shown.isNullOrEmpty() && view?.isClosed == true -> ClosedCareerMessage(
+                view = view,
+                icon = Icons.AutoMirrored.Outlined.FactCheck,
+                body = stringResource(R.string.questionnaires_closed),
+                onSwitch = onShowCareer,
+                modifier = Modifier.testTag(QuestionnairesTestTags.ROOT_EMPTY),
+            )
+
+            shown.isNullOrEmpty() -> SheetMessage(
                 icon = Icons.AutoMirrored.Outlined.FactCheck,
                 title = stringResource(R.string.questionnaire_no_activities),
                 body = stringResource(R.string.questionnaire_no_activities_body),
                 modifier = Modifier.testTag(QuestionnairesTestTags.ROOT_EMPTY),
             )
 
-            else -> ActivityList(activities = activities, onOpenActivity = onOpenActivity)
+            else -> ActivityList(activities = shown, onOpenActivity = onOpenActivity)
         }
         if (view != null && view.switchable) {
             CareerSwitch(

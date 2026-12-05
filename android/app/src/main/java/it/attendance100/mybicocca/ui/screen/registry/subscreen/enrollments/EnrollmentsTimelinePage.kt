@@ -40,7 +40,8 @@ import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.career.CareerInView
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.career.CareerSwitch
-import it.attendance100.mybicocca.ui.component.career.ClosedCareerNotice
+import it.attendance100.mybicocca.ui.component.career.ClosedCareerMessage
+import it.attendance100.mybicocca.ui.component.career.closedCareerSubtitle
 import it.attendance100.mybicocca.ui.component.feedback.rememberMinDurationLoading
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
@@ -103,14 +104,17 @@ fun EnrollmentsTimelinePage(
 /**
  * The Iscrizioni sheet's pinned header: the title over "Iscritto per l'a.a. 2026/27" once the
  * current year is paid, otherwise over the timeline depth ("5 anni accademici", or "Nessuna
- * iscrizione" when empty); the subtitle is null only while [history] is still loading.
+ * iscrizione" when empty), and over the read-only line for a [closed] career; the subtitle is null
+ * only while [history] is still loading.
  */
 @Composable
-fun enrollmentsHeader(history: EnrollmentHistory?): SheetHeaderSpec = SheetHeaderSpec(
+fun enrollmentsHeader(history: EnrollmentHistory?, closed: Boolean): SheetHeaderSpec = SheetHeaderSpec(
     title = stringResource(R.string.registry_enrollments),
     subtitle = history?.let { loaded ->
         val renewal = loaded.renewal
-        if (renewal is RenewalState.Enrolled) {
+        if (closed) {
+            closedCareerSubtitle()
+        } else if (renewal is RenewalState.Enrolled) {
             stringResource(R.string.enrollments_enrolled_button, renewal.academicYear, (renewal.academicYear + 1) % 100)
         } else {
             when (val count = loaded.years.size) {
@@ -126,8 +130,8 @@ fun enrollmentsHeader(history: EnrollmentHistory?): SheetHeaderSpec = SheetHeade
  * Stateless timeline body. Shows an error message with retry when the first load failed,
  * a loading indicator (held for a minimum beat so quick fetches don't flash it) until
  * data lands, an empty message when no enrollments are registered, and otherwise one row
- * per academic year under the renewal card, if any; a closed career's note above and the career
- * switch below. Height changes are animated so the modal never snaps to a new size as content
+ * per academic year under the renewal card, if any, and the career switch below. A closed career
+ * is never offered the renewal and shows its closed state instead of the empty message. Height changes are animated so the modal never snaps to a new size as content
  * lands.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -154,14 +158,6 @@ private fun TimelinePage(
             .fillMaxWidth()
             .animateContentSize(animationSpec = sizeSpec),
     ) {
-        if (view != null && settled) {
-            ClosedCareerNotice(
-                view = view,
-                message = stringResource(R.string.enrollments_closed, view.name),
-                onSwitch = onShowCareer,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-            )
-        }
         when {
             failure != null && history == null -> Box(modifier = Modifier.testTag(EnrollmentsTestTags.STATE_ERROR)) {
                 SheetMessage(
@@ -176,8 +172,16 @@ private fun TimelinePage(
                 SheetLoadingIndicator(label = stringResource(R.string.enrollments_loading))
             }
 
+            history.years.isEmpty() && view?.isClosed == true -> ClosedCareerMessage(
+                view = view,
+                icon = Icons.Outlined.School,
+                body = stringResource(R.string.enrollments_closed),
+                onSwitch = onShowCareer,
+                modifier = Modifier.testTag(EnrollmentsTestTags.STATE_EMPTY),
+            )
+
             else -> {
-                val renewal = history.renewal as? RenewalState.Renewable
+                val renewal = (history.renewal as? RenewalState.Renewable)?.takeIf { view?.isClosed != true }
                 val hasFooter = view?.switchable == true
                 LazyColumn(
                     modifier = Modifier

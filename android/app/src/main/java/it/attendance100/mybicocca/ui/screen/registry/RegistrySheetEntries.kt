@@ -84,7 +84,8 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
     entry<SheetRoute.Enrollments>(
         metadata = sheetHeader<SheetRoute.Enrollments> {
             val history by enrollmentsViewModel.history.collectAsStateWithLifecycle()
-            enrollmentsHeader(history.valueOrNull())
+            val view by enrollmentsViewModel.careers.collectAsStateWithLifecycle()
+            enrollmentsHeader(history.valueOrNull(), closed = view?.isClosed == true)
         },
     ) {
         val navigator = requireAppNavigator()

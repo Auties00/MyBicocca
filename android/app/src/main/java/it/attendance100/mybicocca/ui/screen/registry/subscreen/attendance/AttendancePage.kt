@@ -44,7 +44,8 @@ import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.button.SheetHeaderActions
 import it.attendance100.mybicocca.ui.component.button.SheetIconAction
 import it.attendance100.mybicocca.ui.component.career.CareerSwitch
-import it.attendance100.mybicocca.ui.component.career.ClosedCareerNotice
+import it.attendance100.mybicocca.ui.component.career.ClosedCareerMessage
+import it.attendance100.mybicocca.ui.component.career.closedCareerSubtitle
 import it.attendance100.mybicocca.ui.component.directory.segmentedShape
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
 import it.attendance100.mybicocca.ui.component.feedback.rememberMinDurationLoading
@@ -192,7 +193,11 @@ fun AttendancePage(
                         AttendancePage.RilevaResult -> stringResource(R.string.attendance_result_title)
                     },
                     subtitle = when (target) {
-                        AttendancePage.Root -> if (loaded) coursesSummary(courses.size) else null
+                        AttendancePage.Root -> when {
+                            !loaded -> null
+                            view?.isClosed == true -> closedCareerSubtitle()
+                            else -> coursesSummary(courses.size)
+                        }
                         is AttendancePage.Course -> target.course.teacherName ?: target.course.year.label()
                         AttendancePage.Rileva -> stringResource(R.string.attendance_rileva_subtitle)
                         AttendancePage.RilevaCode -> stringResource(R.string.attendance_lesson_code_subtitle)
@@ -315,8 +320,8 @@ private fun coursesSummary(count: Int): String = when (count) {
 private val TimeFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
 /**
- * Root page body: error / loading / empty / course-list states, a closed career's note above them
- * and the career switch below. The loading state is held for a minimum beat so quick fetches do
+ * Root page body: error / loading / empty / course-list states (empty reads as the closed state for
+ * a closed career) and the career switch below. The loading state is held for a minimum beat so quick fetches do
  * not flash it. Height changes are animated so the modal grows and shrinks smoothly as content
  * lands.
  */
@@ -344,14 +349,6 @@ private fun SheetBody(
             .fillMaxWidth()
             .animateContentSize(animationSpec = sizeSpec),
     ) {
-        if (view != null && settled) {
-            ClosedCareerNotice(
-                view = view,
-                message = stringResource(R.string.attendance_closed, view.name),
-                onSwitch = onShowCareer,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-            )
-        }
         when {
             failure != null && courses.isEmpty() -> SheetError(
                 cause = failure.cause,
@@ -362,6 +359,14 @@ private fun SheetBody(
             !settled -> SheetLoadingIndicator(
                 label = stringResource(R.string.attendance_loading_presence),
                 modifier = Modifier.testTag(AttendanceTestTags.ROOT_LOADING),
+            )
+
+            courses.isEmpty() && view?.isClosed == true -> ClosedCareerMessage(
+                view = view,
+                icon = Icons.Outlined.CoPresent,
+                body = stringResource(R.string.attendance_closed),
+                onSwitch = onShowCareer,
+                modifier = Modifier.testTag(AttendanceTestTags.ROOT_EMPTY),
             )
 
             courses.isEmpty() -> SheetMessage(

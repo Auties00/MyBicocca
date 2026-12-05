@@ -83,7 +83,10 @@ import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.button.SheetFilterDropdown
 import it.attendance100.mybicocca.ui.component.button.SheetHeaderActions
 import it.attendance100.mybicocca.ui.component.career.CareerSwitch
-import it.attendance100.mybicocca.ui.component.career.ClosedCareerNotice
+import it.attendance100.mybicocca.ui.component.career.ClosedCareerMessage
+import it.attendance100.mybicocca.ui.component.career.closedCareerAction
+import it.attendance100.mybicocca.ui.component.career.closedCareerSubtitle
+import it.attendance100.mybicocca.ui.component.career.closedCareerTitle
 import it.attendance100.mybicocca.ui.component.card.DetailFactCard
 import it.attendance100.mybicocca.ui.component.exam.ExamGradeBadge
 import it.attendance100.mybicocca.ui.component.exam.shortLabel
@@ -239,7 +242,11 @@ fun ExamResultsPage(
                     subtitle = when (target) {
                         EsitiSheetPage.Result -> shownDetail?.displayTitle()
                             ?: stringResource(R.string.exam_results_title)
-                        EsitiSheetPage.Root -> if (loaded) sectionSummary(section, grouped) else null
+                        EsitiSheetPage.Root -> when {
+                            !loaded -> null
+                            view?.isClosed == true -> closedCareerSubtitle()
+                            else -> sectionSummary(section, grouped)
+                        }
                         EsitiSheetPage.Detail -> shownDetail?.let { result ->
                             result.acknowledgmentDeadline
                                 ?.takeIf { result.requiresStudentDecision(today) }
@@ -392,8 +399,9 @@ private fun sectionSummary(
 
 /**
  * Root feed body: a first-load failure page with retry, a minimum-duration loading
- * indicator so quick fetches don't flash it, the all-empty message, or the two-tab pager; a closed
- * career's note above and the career switch below.
+ * indicator so quick fetches don't flash it, the all-empty message, or the two-tab pager, and the
+ * career switch below. A closed career has nothing to decide: its closed state replaces both the
+ * all-empty message and the In sospeso tab.
  * Height changes animate so the modal grows and shrinks smoothly as content lands instead
  * of snapping to the new size.
  */
@@ -426,14 +434,6 @@ private fun SheetBody(
             .fillMaxWidth()
             .animateContentSize(animationSpec = sizeSpec),
     ) {
-        if (view != null && settled) {
-            ClosedCareerNotice(
-                view = view,
-                message = stringResource(R.string.exam_results_closed, view.name),
-                onSwitch = onShowCareer,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-            )
-        }
         when {
             failure != null && !loaded -> SheetMessage(
                 icon = Icons.Outlined.CloudOff,
@@ -456,6 +456,14 @@ private fun SheetBody(
                 modifier = Modifier.testTag(ExamResultsTestTags.STATE_LOADING),
             )
 
+            grouped.values.all { it.isEmpty() } && view?.isClosed == true -> ClosedCareerMessage(
+                view = view,
+                icon = Icons.AutoMirrored.Outlined.Grading,
+                body = stringResource(R.string.exam_results_closed),
+                onSwitch = onShowCareer,
+                modifier = Modifier.testTag(ExamResultsTestTags.STATE_EMPTY),
+            )
+
             grouped.values.all { it.isEmpty() } -> SheetMessage(
                 icon = Icons.AutoMirrored.Outlined.Grading,
                 title = stringResource(R.string.exam_results_no_results),
@@ -470,6 +478,8 @@ private fun SheetBody(
                 requestedSection = requestedSection,
                 onSectionRequestHandled = onSectionRequestHandled,
                 onOpenDetail = onOpenDetail,
+                closedView = view?.takeIf { it.isClosed },
+                onShowCareer = onShowCareer,
             )
         }
         if (view != null && view.switchable) {
@@ -502,10 +512,13 @@ private fun EsitiPager(
     requestedSection: ExamResultFilter?,
     onSectionRequestHandled: () -> Unit,
     onOpenDetail: (ExamResult) -> Unit,
+    closedView: CareerInView?,
+    onShowCareer: (CareerId) -> Unit,
 ) {
     val filters = ExamResultFilter.entries
-    val initialPage = remember(grouped) {
-        filters.indexOfFirst { grouped[it].orEmpty().isNotEmpty() }.coerceAtLeast(0)
+    val initialPage = remember(grouped, closedView) {
+        if (closedView != null) filters.indexOf(ExamResultFilter.Archived)
+        else filters.indexOfFirst { grouped[it].orEmpty().isNotEmpty() }.coerceAtLeast(0)
     }
     val pagerState = rememberPagerState(initialPage = initialPage) { filters.size }
     val scope = rememberCoroutineScope()
@@ -538,7 +551,16 @@ private fun EsitiPager(
         ) { page ->
             val filter = filters[page]
             val items = grouped[filter].orEmpty()
-            if (items.isEmpty()) {
+            if (filter == ExamResultFilter.Pending && closedView != null) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    EmptyState(
+                        icon = filter.emptyIcon(),
+                        title = closedCareerTitle(closedView),
+                        body = stringResource(R.string.exam_results_closed),
+                        action = closedCareerAction(closedView, onShowCareer),
+                    )
+                }
+            } else if (items.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     EmptyState(
                         icon = filter.emptyIcon(),

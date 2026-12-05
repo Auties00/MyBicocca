@@ -2504,14 +2504,16 @@
 
     <!-- Career in view (Servizi and Profilo) -->
     <string name="career_closed_switch">Passa a %1$s</string>
+    <string name="career_closed_title">%1$s è inattiva</string>
+    <string name="career_closed_read_only">Inattiva · solo consultazione</string>
     <string name="account_switcher_open_profile">Apri il profilo</string>
     <string name="profile_close">Torna agli account</string>
-    <string name="studyplan_closed">%1$s è inattiva: il percorso resta consultabile, ma non si modifica più.</string>
-    <string name="attendance_closed">%1$s è inattiva: qui restano le frequenze, ma non si rilevano più presenze.</string>
-    <string name="exam_results_closed">%1$s è inattiva: gli esiti restano in archivio, senza decisioni da prendere.</string>
-    <string name="appelli_closed">%1$s è inattiva: qui restano le prenotazioni passate, ma non si prenota più.</string>
-    <string name="questionnaires_closed">%1$s è inattiva: i questionari non si compilano più.</string>
-    <string name="enrollments_closed">%1$s è inattiva: non ci sono iscrizioni da rinnovare.</string>
+    <string name="studyplan_closed">Questa carriera non ha un piano di studi da consultare.</string>
+    <string name="attendance_closed">Per questa carriera non si rilevano più presenze.</string>
+    <string name="exam_results_closed">Gli esiti di una carriera inattiva non chiedono più decisioni.</string>
+    <string name="appelli_closed">Per questa carriera non si prenotano più appelli.</string>
+    <string name="questionnaires_closed">I questionari di questa carriera non si compilano più.</string>
+    <string name="enrollments_closed">Non ci sono iscrizioni da rinnovare.</string>
     <plurals name="career_switch_todo">
         <item quantity="one">%d da fare</item>
         <item quantity="other">%d da fare</item>

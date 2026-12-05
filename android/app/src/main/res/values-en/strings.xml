@@ -2499,14 +2499,16 @@
 
     <!-- Career in view (Servizi and Profilo) -->
     <string name="career_closed_switch">Switch to %1$s</string>
+    <string name="career_closed_title">%1$s is inactive</string>
+    <string name="career_closed_read_only">Inactive · read only</string>
     <string name="account_switcher_open_profile">Open profile</string>
     <string name="profile_close">Back to accounts</string>
-    <string name="studyplan_closed">%1$s is inactive: you can still read the plan, but not change it.</string>
-    <string name="attendance_closed">%1$s is inactive: attendance stays here, but you can no longer check in.</string>
-    <string name="exam_results_closed">%1$s is inactive: results stay in the archive, with no decisions to make.</string>
-    <string name="appelli_closed">%1$s is inactive: past bookings stay here, but you can no longer book.</string>
-    <string name="questionnaires_closed">%1$s is inactive: questionnaires can no longer be filled in.</string>
-    <string name="enrollments_closed">%1$s is inactive: there is no enrolment to renew.</string>
+    <string name="studyplan_closed">This career has no study plan to read.</string>
+    <string name="attendance_closed">You can no longer check in for this career.</string>
+    <string name="exam_results_closed">Results of an inactive career no longer need a decision.</string>
+    <string name="appelli_closed">You can no longer book exams for this career.</string>
+    <string name="questionnaires_closed">This career\'s questionnaires can no longer be filled in.</string>
+    <string name="enrollments_closed">There is no enrolment to renew.</string>
     <plurals name="career_switch_todo">
         <item quantity="one">%d to do</item>
         <item quantity="other">%d to do</item>

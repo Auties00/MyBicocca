@@ -55,7 +55,8 @@ import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.button.SheetHeaderActions
 import it.attendance100.mybicocca.ui.component.button.SheetIconAction
 import it.attendance100.mybicocca.ui.component.career.CareerSwitch
-import it.attendance100.mybicocca.ui.component.career.ClosedCareerNotice
+import it.attendance100.mybicocca.ui.component.career.ClosedCareerMessage
+import it.attendance100.mybicocca.ui.component.career.closedCareerSubtitle
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
 import it.attendance100.mybicocca.ui.component.feedback.rememberMinDurationLoading
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
@@ -308,7 +309,11 @@ fun AppelliPage(
                         )
                     },
                     subtitle = when (shownPage) {
-                        AppelliPage.Root -> if (loaded) activeSummary(active.size) else null
+                        AppelliPage.Root -> when {
+                            !loaded -> null
+                            closed -> closedCareerSubtitle()
+                            else -> activeSummary(active.size)
+                        }
                         AppelliPage.Detail -> stringResource(R.string.appelli_booking_details)
                         AppelliPage.ConfirmCancel -> shownDetail?.displayTitle()
                         AppelliPage.BookingCalendar -> callGroups?.let { groups ->
@@ -431,8 +436,8 @@ private enum class AppelliPage(val depth: Int, val key: String) {
 private enum class AppelliOutcomeKind { Booking, Cancellation, Document }
 
 /**
- * Root page: the active prenotazioni list, a closed career's note above it and the career switch
- * below. First-load failures render an error page with retry; loading holds a minimum-duration
+ * Root page: the active prenotazioni list (for a closed career with none, its closed state) and
+ * the career switch below. First-load failures render an error page with retry; loading holds a minimum-duration
  * indicator so quick fetches don't flash it.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -461,14 +466,6 @@ private fun ActiveBody(
             .fillMaxWidth()
             .animateContentSize(animationSpec = sizeSpec),
     ) {
-        if (view != null && settled) {
-            ClosedCareerNotice(
-                view = view,
-                message = stringResource(R.string.appelli_closed, view.name),
-                onSwitch = onShowCareer,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-            )
-        }
         when {
             failure != null && !loaded -> SheetMessage(
                 icon = Icons.Outlined.CloudOff,
@@ -481,6 +478,14 @@ private fun ActiveBody(
             !settled -> SheetLoadingIndicator(
                 label = stringResource(R.string.appelli_loading_bookings),
                 modifier = Modifier.testTag(AppelliTestTags.STATE_LOADING),
+            )
+
+            active.isEmpty() && view?.isClosed == true -> ClosedCareerMessage(
+                view = view,
+                icon = Icons.Outlined.EventAvailable,
+                body = stringResource(R.string.appelli_closed),
+                onSwitch = onShowCareer,
+                modifier = Modifier.testTag(AppelliTestTags.STATE_EMPTY),
             )
 
             active.isEmpty() -> SheetMessage(

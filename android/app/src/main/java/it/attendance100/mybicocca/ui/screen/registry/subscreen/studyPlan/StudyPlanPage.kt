@@ -70,7 +70,8 @@ import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.button.SheetHeaderActions
 import it.attendance100.mybicocca.ui.component.button.SheetIconAction
 import it.attendance100.mybicocca.ui.component.career.CareerSwitch
-import it.attendance100.mybicocca.ui.component.career.ClosedCareerNotice
+import it.attendance100.mybicocca.ui.component.career.ClosedCareerMessage
+import it.attendance100.mybicocca.ui.component.career.closedCareerSubtitle
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
 import it.attendance100.mybicocca.ui.component.feedback.rememberMinDurationLoading
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
@@ -261,7 +262,11 @@ fun StudyPlanPage(
                         PlanSheetPage.Result -> stringResource(R.string.studyplan_edit_path)
                     },
                     subtitle = when (target) {
-                        PlanSheetPage.Root -> if (loaded) headerSubtitle(plan, path) else null
+                        PlanSheetPage.Root -> when {
+                            !loaded -> null
+                            closed -> closedCareerSubtitle()
+                            else -> headerSubtitle(plan, path)
+                        }
                         is PlanSheetPage.Year -> yearSummary(coursesByYear[target.year].orEmpty())
                         PlanSheetPage.Edit -> shownEditHeader?.subtitle
                         PlanSheetPage.ConfirmExit -> stringResource(R.string.studyplan_edit_path)
@@ -449,8 +454,8 @@ private fun DiscardChangesPage(
 /**
  * Root body states: an error message with retry when the first load failed, a loading
  * indicator (held for a minimum beat so quick fetches don't flash it), an empty message
- * when the career has no plan, and otherwise the year directory; a closed career's note sits
- * above them and the career switch below. Height changes are animated so the modal never snaps
+ * when the career has no plan (the closed state, for a closed career), and otherwise the year
+ * directory, with the career switch below. Height changes are animated so the modal never snaps
  * to a new size as content lands.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -478,14 +483,6 @@ private fun SheetBody(
             .fillMaxWidth()
             .animateContentSize(animationSpec = sizeSpec),
     ) {
-        if (view != null && settled) {
-            ClosedCareerNotice(
-                view = view,
-                message = stringResource(R.string.studyplan_closed, view.name),
-                onSwitch = onShowCareer,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-            )
-        }
         when {
             failure != null && plan == null -> SheetError(
                 cause = failure.cause,
@@ -496,6 +493,14 @@ private fun SheetBody(
             !settled -> SheetLoadingIndicator(
                 label = stringResource(R.string.studyplan_loading),
                 modifier = Modifier.testTag(StudyPlanTestTags.ROOT_LOADING),
+            )
+
+            plan == null && view?.isClosed == true -> ClosedCareerMessage(
+                view = view,
+                icon = Icons.AutoMirrored.Outlined.MenuBook,
+                body = stringResource(R.string.studyplan_closed),
+                onSwitch = onShowCareer,
+                modifier = Modifier.testTag(StudyPlanTestTags.ROOT_EMPTY),
             )
 
             plan == null -> SheetMessage(
