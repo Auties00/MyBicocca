@@ -1090,6 +1090,7 @@ fun MainShell(
                                 selectRoom = mapViewModel::selectRoomByCode,
                                 requestAddCourse = elearningViewModel::requestAddCourse,
                                 requestHypotheticalCalculator = profileViewModel::requestHypotheticalCalculator,
+                                showCareer = profileViewModel::showCareer,
                             )
                         }
 

@@ -18,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import it.attendance100.mybicocca.domain.model.career.inDisplayOrder
 import it.attendance100.mybicocca.domain.model.career.isOpen
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -35,11 +36,11 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * Drives the global search overlay for the active account and career.
+ * Drives the global search overlay for the active account, across its open careers.
  *
  * [query] is user input, kept in [SavedStateHandle] so it survives process death. [results]
  * runs the matcher off the main thread on a debounced, trimmed copy of the query and
- * restarts whenever the account or career changes; [history] follows the active account.
+ * restarts whenever the account or its open careers change; [history] follows the active account.
  * [dictating] and [soundLevel] mirror a running dictation session. Actions persist
  * submitted queries and tapped results to history, remove single entries or clear them
  * all, and start/stop dictation.
@@ -63,16 +64,16 @@ class SearchViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val accountAndCareers = activeAccount
-        .map { account -> account?.id to account?.academic?.careers.orEmpty().filter { it.status.isOpen }.map { it.id } }
+        .map { account -> account?.id to account?.academic?.careers.orEmpty().filter { it.status.isOpen }.inDisplayOrder() }
         .distinctUntilChanged()
 
     val results: StateFlow<List<SearchResult>> = accountAndCareers
-        .flatMapLatest { (accountId, careerIds) ->
+        .flatMapLatest { (accountId, careers) ->
             if (accountId == null) flowOf(emptyList())
             else globalSearch(
                 query = query.debounce(QUERY_DEBOUNCE_MS).map { it.trim() }.distinctUntilChanged(),
                 accountId = accountId,
-                careerIds = careerIds,
+                careers = careers,
             )
         }
         .flowOn(Dispatchers.Default)
