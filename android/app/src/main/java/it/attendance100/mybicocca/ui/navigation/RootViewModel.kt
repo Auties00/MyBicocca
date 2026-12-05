@@ -19,9 +19,10 @@ import javax.inject.Inject
 private const val HANDOFF_HOLD_TIMEOUT_MS = 10_000L
 
 /**
- * Resolves the app's top-level journey for [AppRoot]: whether to show login or the main shell,
- * plus the app-wide connectivity flag. Both exposed streams are derived state; [onSignedIn] is the
- * action the auth flow reports into.
+ * Resolves the app's top-level journey for [AppRoot]: login, the main shell or the onboarding of
+ * an added account, plus the app-wide connectivity flag. Both exposed streams are derived state;
+ * [onSignedIn] is the action the auth flow reports into, [startAddingAccount] and
+ * [finishAddingAccount] bracket adding an account.
  */
 @HiltViewModel
 class RootViewModel @Inject constructor(
@@ -36,6 +37,9 @@ class RootViewModel @Inject constructor(
     private val _holdingForHandoff = MutableStateFlow(false)
     private var handoffTimeout: Job? = null
 
+    /** True from "Aggiungi un altro account" until its onboarding hands back to the app. */
+    private val _addingAccount = MutableStateFlow(false)
+
     /** Drives the app-wide connectivity band in [AppRoot] and the LocalIsOnline gate for action buttons. */
     val isOnline: StateFlow<Boolean> = observeConnectivity()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
@@ -48,13 +52,30 @@ class RootViewModel @Inject constructor(
     val phase: StateFlow<RootPhase> = combine(
         observeActiveAccount(),
         _holdingForHandoff,
-    ) { active, holding ->
-        if (active == null || holding) RootPhase.Authenticating else RootPhase.SignedIn(active)
+        _addingAccount,
+    ) { active, holding, adding ->
+        when {
+            active == null || holding -> RootPhase.Authenticating
+            // The added account becomes the active one while it is saved, under the onboarding.
+            adding -> RootPhase.AddingAccount
+            else -> RootPhase.SignedIn(active)
+        }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, RootPhase.Loading)
 
     /** Records a completed sign-in, ending the hand-off hold. */
     fun onSignedIn() {
+        _addingAccount.value = false
         releaseHandoffHold()
+    }
+
+    /** Leaves the app for the onboarding of another account. */
+    fun startAddingAccount() {
+        _addingAccount.value = true
+    }
+
+    /** Returns to the app from adding an account, whether the account was saved or not. */
+    fun finishAddingAccount() {
+        _addingAccount.value = false
     }
 
     /** Keeps the login phase up while onboarding animates into the app; see [onSignedIn]. */

@@ -10,6 +10,8 @@
     <string name="onboarding_welcome_headline">Your Bicocca life,\nall in one place.</string>
     <string name="onboarding_welcome_body">Timetable, transcript, e-learning, libraries and canteens brought together in one fast, tailored experience.</string>
     <string name="onboarding_welcome_cta">Get started</string>
+    <string name="onboarding_add_welcome_headline">Add an account</string>
+    <string name="onboarding_add_welcome_body">Sign in with another Bicocca account. Each account keeps its own timetable, transcript and courses, and you switch between them by tapping your photo at the top.</string>
 
     <!-- Theme -->
     <string name="onboarding_theme_title">Make it yours</string>
@@ -104,6 +106,8 @@
     <string name="onboarding_complete_title">Setup complete</string>
     <string name="onboarding_complete_feedback_note">If you spot any bugs or anything we can improve, please report it — user experience is our top priority.</string>
     <string name="onboarding_complete_cta">Enter the app</string>
+    <string name="onboarding_add_complete_title">Account added</string>
+    <string name="onboarding_add_complete_body">You are now in the new account. To go back to the other one, tap your photo at the top.</string>
 
     <!-- Leaving add-account after a sign-in -->
     <string name="account_switcher_discard_title">Discard the new account?</string>

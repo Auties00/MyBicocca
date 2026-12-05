@@ -22,7 +22,8 @@ import java.time.Instant
 
 /**
  * Coverage for the root session-phase resolver: a null active account routes to
- * Authenticating, a signed-in account to SignedIn, and the connectivity flag streams through.
+ * Authenticating, a signed-in account to SignedIn, adding an account to AddingAccount, and the
+ * connectivity flag streams through.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class RootViewModelTest {
@@ -96,6 +97,32 @@ class RootViewModelTest {
 
         vm.phase.test {
             assertThat(awaitItem()).isEqualTo(RootPhase.SignedIn(account))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `adding an account resolves to AddingAccount until it finishes`() = runTest {
+        val vm = viewModel()
+
+        vm.phase.test {
+            assertThat(awaitItem()).isEqualTo(RootPhase.SignedIn(account))
+            vm.startAddingAccount()
+            assertThat(awaitItem()).isEqualTo(RootPhase.AddingAccount)
+            vm.finishAddingAccount()
+            assertThat(awaitItem()).isEqualTo(RootPhase.SignedIn(account))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `with no account left, adding one is a first sign-in`() = runTest {
+        val vm = viewModel(activeAccount = null)
+
+        vm.startAddingAccount()
+
+        vm.phase.test {
+            assertThat(awaitItem()).isEqualTo(RootPhase.Authenticating)
             cancelAndIgnoreRemainingEvents()
         }
     }

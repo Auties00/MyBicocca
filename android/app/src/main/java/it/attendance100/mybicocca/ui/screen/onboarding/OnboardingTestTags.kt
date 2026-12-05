@@ -44,6 +44,8 @@ object OnboardingTestTags {
     const val PROTECTION_PRIVATE_SKIP = "onboarding:protection:privateSkip"
     const val COMPLETE_ENTER = "onboarding:complete:enter"
     const val BACK_BUTTON = "onboarding:back"
+    const val CLOSE_BUTTON = "onboarding:close"
+    const val DISCARD_CONFIRM = "onboarding:discardConfirm"
 
     fun career(careerId: Long) = "onboarding:career:$careerId"
     fun friendFolder(index: Int) = "onboarding:folders:folder:$index"

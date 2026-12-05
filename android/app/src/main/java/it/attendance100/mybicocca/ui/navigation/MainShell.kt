@@ -198,6 +198,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun MainShell(
     modifier: Modifier = Modifier,
+    onAddAccount: () -> Unit = {},
     accountViewModel: AccountViewModel = hiltViewModel(
         checkNotNull(
             LocalViewModelStoreOwner.current
@@ -1071,7 +1072,16 @@ fun MainShell(
                                     openFile = openFile,
                                     openExternally = { externalFile = it },
                                 )
-                                accountSheetEntries(accountViewModel = accountViewModel)
+                                accountSheetEntries(
+                                    accountViewModel = accountViewModel,
+                                    // The app leaves for the onboarding once the sheet is down.
+                                    onAddAccount = {
+                                        scope.launch {
+                                            delay(ACCOUNT_SHEET_EXIT_MS)
+                                            onAddAccount()
+                                        }
+                                    },
+                                )
                                 mapSheetEntries(mapViewModel = mapViewModel)
                             }
                         }
@@ -1160,6 +1170,7 @@ fun MainShell(
  */
 private const val SEARCH_NAV_STEP_DELAY_MS = 550L
 private const val ROUTE_PUSH_GAP_MS = 400L
+private const val ACCOUNT_SHEET_EXIT_MS = 350L
 
 /**
  * Sub-page container: an opaque surface that covers the tab pager, inset below the global top bar

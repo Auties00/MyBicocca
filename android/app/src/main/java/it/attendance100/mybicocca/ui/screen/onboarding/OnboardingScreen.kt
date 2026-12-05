@@ -81,6 +81,14 @@ import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingTopBa
 import it.attendance100.mybicocca.ui.screen.onboarding.component.PhoneZoomToAppOverlay
 import it.attendance100.mybicocca.ui.screen.onboarding.component.ThemeStep
 import it.attendance100.mybicocca.ui.screen.onboarding.component.WelcomeStepPage
+import it.attendance100.mybicocca.ui.screen.onboarding.component.WelcomeTourScreen
+import it.attendance100.mybicocca.ui.screen.onboarding.component.CompletePreviewScreen
+import it.attendance100.mybicocca.core.os.rememberReducedMotion
+import it.attendance100.mybicocca.R
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.res.stringResource
 import it.attendance100.mybicocca.ui.screen.onboarding.component.home
 import it.attendance100.mybicocca.ui.screen.onboarding.component.previewStateAt
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
@@ -91,12 +99,22 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 
+/**
+ * The onboarding, full screen, in either [mode]. The first launch ends by growing the Complete
+ * mockup into the app. Adding an account plays that ending backwards on the way in: the screen
+ * opens on the wordmark the app bar's one flew to, then shrinks it into the Welcome mockup once
+ * [awaitEntered] returns (the app has faded out). Leaving from the Welcome page ([onCancel]) grows
+ * that mockup back into the app, and the Complete page enters the app as on the first launch.
+ */
 @Composable
 fun OnboardingScreen(
     onFinished: (account: Account) -> Unit,
     modifier: Modifier = Modifier,
+    mode: OnboardingMode = OnboardingMode.FirstLaunch,
     onHandoffStarted: () -> Unit = {},
     onHandoffCancelled: () -> Unit = {},
+    onCancel: () -> Unit = {},
+    awaitEntered: suspend () -> Unit = {},
     viewModel: OnboardingViewModel = hiltViewModel(
         checkNotNull(LocalViewModelStoreOwner.current) {
             "No ViewModelStoreOwner was provided via LocalViewModelStoreOwner"
@@ -104,14 +122,20 @@ fun OnboardingScreen(
         null,
     ),
 ) {
+    // Before the first read, so the first frame never shows the state of an earlier flow.
+    remember(viewModel, mode) { viewModel.configure(mode) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val toolbarColor = MaterialTheme.colorScheme.surface.toArgb()
     val context = LocalContext.current
     // The committed account waits here until the hand-off animation lets the app in.
     var completion by remember { mutableStateOf<OnboardingEvent.Completed?>(null) }
+    val addingAccount = mode == OnboardingMode.AddAccount
 
-    LaunchedEffect(viewModel) {
-        viewModel.configure(OnboardingMode.FirstLaunch)
+    // Leaving drops whatever the flow staged, saved or not.
+    if (addingAccount) {
+        DisposableEffect(viewModel) {
+            onDispose { viewModel.reset(OnboardingMode.AddAccount) }
+        }
     }
 
     val elearningSignIn = rememberBrowserSignIn { viewModel.onElearningRedirect(it.toString()) }
@@ -146,66 +170,12 @@ fun OnboardingScreen(
         onEnterApp = { completion?.let { onFinished(it.account) } },
         onHandoffStarted = onHandoffStarted,
         onHandoffCancelled = onHandoffCancelled,
+        onClose = onCancel.takeIf { addingAccount },
+        playIntro = addingAccount,
+        awaitEntered = awaitEntered,
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface),
-    )
-}
-
-/**
- * The add-account flow inside the account switcher. [header] sits above the step bar; the switcher
- * puts its exit button there. Back on the first step is left to the switcher, which seeks its own
- * transition with the gesture.
- */
-@Composable
-fun AddAccountOnboardingSheet(
-    onFinished: (account: Account) -> Unit,
-    modifier: Modifier = Modifier,
-    header: @Composable () -> Unit = {},
-    viewModel: OnboardingViewModel = hiltViewModel(),
-) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val toolbarColor = MaterialTheme.colorScheme.surface.toArgb()
-    val context = LocalContext.current
-
-    LaunchedEffect(viewModel) {
-        viewModel.configure(OnboardingMode.AddAccount)
-    }
-
-    DisposableEffect(viewModel) {
-        onDispose { viewModel.reset(OnboardingMode.AddAccount) }
-    }
-
-    val elearningSignIn = rememberBrowserSignIn { viewModel.onElearningRedirect(it.toString()) }
-
-    LaunchedEffect(viewModel) {
-        viewModel.events.collect { event ->
-            when (event) {
-                is OnboardingEvent.OpenCustomTab -> {
-                    val opened = elearningSignIn.launch(
-                        url = event.url,
-                        redirectScheme = ElearningAuthenticator.CALLBACK_SCHEME,
-                        toolbarColor = toolbarColor,
-                        private = event.private,
-                    )
-                    if (!opened) viewModel.onElearningBrowserUnavailable()
-                }
-                is OnboardingEvent.OpenUrl -> context.launchCustomTab(event.url, toolbarColor)
-                is OnboardingEvent.Completed -> onFinished(event.account)
-            }
-        }
-    }
-
-    BackHandler(enabled = state.canGoBack && !state.hasInFlightWork) {
-        viewModel.previousStep()
-    }
-
-    OnboardingContent(
-        state = state,
-        applySystemBarPadding = true,
-        callbacks = viewModel.toCallbacks(),
-        modifier = modifier,
-        header = header,
     )
 }
 
@@ -328,14 +298,18 @@ internal fun OnboardingContent(
     onEnterApp: () -> Unit = {},
     onHandoffStarted: () -> Unit = {},
     onHandoffCancelled: () -> Unit = {},
-    header: @Composable () -> Unit = {},
+    onClose: (() -> Unit)? = null,
+    playIntro: Boolean = false,
+    awaitEntered: suspend () -> Unit = {},
 ) {
     val deviceType = LocalDeviceType.current
     val isOnline = LocalIsOnline.current
     val haptic = rememberHapticManager()
     val scope = rememberCoroutineScope()
     val step = state.currentStep
-    val showTourMedia = state.mode == OnboardingMode.FirstLaunch
+    val addingAccount = state.mode == OnboardingMode.AddAccount
+    val showTourMedia = !addingAccount
+    val reducedMotion = rememberReducedMotion()
 
     var showEsse3Modal by rememberSaveable { mutableStateOf(false) }
     var showAffluencesModal by rememberSaveable { mutableStateOf(false) }
@@ -346,13 +320,21 @@ internal fun OnboardingContent(
     val errorSheetController = remember { ModalSheetController() }
 
     var rootCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var welcomePhoneCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var welcomeSlide by remember { mutableIntStateOf(0) }
     var completePhoneCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var completePreviewDayIndex by remember { mutableIntStateOf(0) }
+    // The intro opens on the app's side of the zoom, the wordmark alone on the surface.
+    val introPlays = remember { playIntro && !reducedMotion }
     var zoomStartBounds by remember { mutableStateOf<Rect?>(null) }
     var zoomRootSize by remember { mutableStateOf(IntSize.Zero) }
-    var zoomingToApp by remember { mutableStateOf(false) }
-    val zoomProgress = remember { Animatable(0f) }
+    var zoomingToApp by remember { mutableStateOf(introPlays) }
+    // The step whose mockup the zoom grows from or shrinks into.
+    var zoomStep by remember { mutableStateOf(OnboardingStep.Welcome) }
+    val zoomProgress = remember { Animatable(if (introPlays) 1f else 0f) }
+    var introRunning by remember { mutableStateOf(introPlays) }
     var handoffJob by remember { mutableStateOf<Job?>(null) }
+    var confirmingDiscard by rememberSaveable { mutableStateOf(false) }
     val latestReadyToEnter by rememberUpdatedState(readyToEnter)
     val latestOnEnterApp by rememberUpdatedState(onEnterApp)
 
@@ -388,8 +370,9 @@ internal fun OnboardingContent(
         if (readyToEnter && handoffJob == null) onEnterApp()
     }
 
-    // The account is being saved under the hand-off, so back has nothing to undo.
-    BackHandler(enabled = handoffJob != null) {}
+    // The account is being saved under the hand-off, so back has nothing to undo; nor while the
+    // app is still shrinking into the Welcome mockup.
+    BackHandler(enabled = handoffJob != null || introRunning) {}
 
     LaunchedEffect(step) {
         if (step != OnboardingStep.Esse3 && showEsse3Modal) {
@@ -405,10 +388,29 @@ internal fun OnboardingContent(
             mensaSheetController.hide()
             showMensaModal = false
         }
-        if (step != OnboardingStep.Complete && zoomingToApp) {
+        if (step != zoomStep && zoomingToApp) {
             zoomingToApp = false
             zoomProgress.snapTo(0f)
         }
+    }
+
+    LaunchedEffect(Unit) {
+        if (!introPlays) return@LaunchedEffect
+        awaitEntered()
+        delay(INTRO_HOLD_MS.milliseconds)
+        val root = rootCoords
+        val phone = welcomePhoneCoords
+        if (root != null && phone != null && root.isAttached && phone.isAttached) {
+            zoomStartBounds = root.localBoundingBoxOf(phone, clipBounds = false)
+            zoomRootSize = root.size
+            zoomProgress.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = ZOOM_MS, easing = FastOutSlowInEasing),
+            )
+        }
+        zoomingToApp = false
+        zoomStartBounds = null
+        introRunning = false
     }
 
     // Saves the account while the phone zooms into the wordmark, holds the wordmark a beat, then
@@ -421,9 +423,10 @@ internal fun OnboardingContent(
         onHandoffStarted()
         callbacks.onFinish()
         handoffJob = scope.launch {
-            if (canZoom) {
+            if (canZoom && !reducedMotion) {
                 zoomStartBounds = root.localBoundingBoxOf(phone, clipBounds = false)
                 zoomRootSize = root.size
+                zoomStep = OnboardingStep.Complete
                 zoomingToApp = true
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
                     haptic.spring()
@@ -431,13 +434,46 @@ internal fun OnboardingContent(
                 zoomProgress.snapTo(0f)
                 zoomProgress.animateTo(
                     targetValue = 1f,
-                    animationSpec = tween(durationMillis = 680, easing = FastOutSlowInEasing),
+                    animationSpec = tween(durationMillis = ZOOM_MS, easing = FastOutSlowInEasing),
                 )
                 delay(HANDOFF_HOLD_MS.milliseconds)
             }
             snapshotFlow { latestReadyToEnter }.first { it }
             latestOnEnterApp()
         }
+    }
+
+    // Leaving an added account from its Welcome page grows the mockup back into the app.
+    val leaveToApp: () -> Unit = leave@{
+        val close = onClose ?: return@leave
+        if (handoffJob != null || introRunning) return@leave
+        val root = rootCoords
+        val phone = welcomePhoneCoords
+        val canZoom = !reducedMotion && root != null && phone != null && root.isAttached && phone.isAttached
+        handoffJob = scope.launch {
+            if (canZoom) {
+                zoomStartBounds = root.localBoundingBoxOf(phone, clipBounds = false)
+                zoomRootSize = root.size
+                zoomStep = OnboardingStep.Welcome
+                zoomingToApp = true
+                zoomProgress.snapTo(0f)
+                zoomProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = ZOOM_MS, easing = FastOutSlowInEasing),
+                )
+                delay(LEAVE_HOLD_MS.milliseconds)
+            }
+            close()
+        }
+    }
+    // Leaving after a sign-in would throw it away, so that asks first.
+    val requestClose: () -> Unit = {
+        if (!state.hasInFlightWork) {
+            if (state.hasSignedIn) confirmingDiscard = true else leaveToApp()
+        }
+    }
+    BackHandler(enabled = onClose != null && step == OnboardingStep.Welcome && !state.canGoBack) {
+        requestClose()
     }
 
     val chromeAlpha = if (zoomingToApp) {
@@ -458,7 +494,6 @@ internal fun OnboardingContent(
                 .then(if (applySystemBarPadding) Modifier.statusBarsPadding() else Modifier)
                 .alpha(chromeAlpha),
         ) {
-            header()
             OnboardingTopBar(
                 visible = step != OnboardingStep.Welcome,
                 canGoBack = state.canGoBack,
@@ -467,6 +502,7 @@ internal fun OnboardingContent(
                 totalSteps = state.trackedStepTotal,
                 currentSegmentFill = state.currentSegmentFill,
                 onBack = callbacks.onBack,
+                onClose = requestClose.takeIf { onClose != null },
             )
 
             AnimatedContent(
@@ -482,6 +518,10 @@ internal fun OnboardingContent(
                     OnboardingStep.Welcome -> WelcomeStepPage(
                         applySystemBarPadding = applySystemBarPadding,
                         onStart = callbacks.onNext,
+                        addingAccount = addingAccount,
+                        hidePhone = zoomingToApp,
+                        onPhonePositioned = { welcomePhoneCoords = it },
+                        onSlideChanged = { welcomeSlide = it },
                     )
 
                     OnboardingStep.Theme -> ThemeStep(
@@ -595,29 +635,41 @@ internal fun OnboardingContent(
                         onPhonePositioned = { completePhoneCoords = it },
                         onPreviewDayChanged = { completePreviewDayIndex = it },
                         onEnterApp = startPhoneZoomToApp,
+                        addingAccount = addingAccount,
                     )
                 }
             }
         }
 
-        val bounds = zoomStartBounds
-        if (zoomingToApp && bounds != null) {
+        // The intro draws the wordmark before the mockup has been measured, so it needs no bounds.
+        if (zoomingToApp && (zoomStartBounds != null || introRunning)) {
             PhoneZoomToAppOverlay(
-                phoneBoundsInRoot = bounds,
+                phoneBoundsInRoot = zoomStartBounds,
                 rootSize = zoomRootSize,
                 zoomProgress = zoomProgress.value,
-                previewDayIndex = completePreviewDayIndex,
-            )
+            ) {
+                if (zoomStep == OnboardingStep.Welcome) {
+                    WelcomeTourScreen(slide = welcomeSlide)
+                } else {
+                    CompletePreviewScreen(dayIndex = completePreviewDayIndex)
+                }
+            }
         }
+    }
+
+    if (confirmingDiscard) {
+        DiscardAccountDialog(
+            onDiscard = {
+                confirmingDiscard = false
+                leaveToApp()
+            },
+            onKeep = { confirmingDiscard = false },
+        )
     }
 
     // A sheet closing because the step moved on keeps showing what it showed, not the reset state.
     val esse3Sheet = rememberHeldWhile(hold = showEsse3Modal && step != OnboardingStep.Esse3, value = state)
-    val affluencesSheet = rememberHeldWhile(
-        // Adding an account ends on this step, so the sheet also stays put while the account saves.
-        hold = showAffluencesModal && (step != OnboardingStep.Affluences || state.committing),
-        value = state,
-    )
+    val affluencesSheet = rememberHeldWhile(hold = showAffluencesModal && step != OnboardingStep.Affluences, value = state)
     val mensaSheet = rememberHeldWhile(hold = showMensaModal && step != OnboardingStep.Mensa, value = state)
 
     if (showEsse3Modal) {
@@ -714,8 +766,37 @@ private fun <T> rememberHeldWhile(hold: Boolean, value: T): T {
     return held[0] as T
 }
 
+/** Asks before leaving an add-account flow that has already signed in somewhere. */
+@Composable
+private fun DiscardAccountDialog(onDiscard: () -> Unit, onKeep: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onKeep,
+        title = { Text(stringResource(R.string.account_switcher_discard_title)) },
+        text = { Text(stringResource(R.string.account_switcher_discard_body)) },
+        confirmButton = {
+            TextButton(
+                onClick = onDiscard,
+                modifier = Modifier.testTag(OnboardingTestTags.DISCARD_CONFIRM),
+            ) {
+                Text(stringResource(R.string.account_switcher_discard_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onKeep) { Text(stringResource(R.string.account_switcher_discard_keep)) }
+        },
+    )
+}
+
+private const val ZOOM_MS = 680
+
 /** How long the wordmark holds after the zoom lands, before the app fades in. */
 private const val HANDOFF_HOLD_MS = 1_000L
+
+/** The same beat when leaving an added account unsaved: nothing is being saved under it. */
+private const val LEAVE_HOLD_MS = 250L
+
+/** How long the wordmark rests once it has flown in, before the app shrinks into the mockup. */
+private const val INTRO_HOLD_MS = 150L
 
 // Full-width coupled slide so outgoing and incoming steps glide edge-to-edge as one continuous sheet.
 private fun paperSlideTransition(forward: Boolean): ContentTransform {

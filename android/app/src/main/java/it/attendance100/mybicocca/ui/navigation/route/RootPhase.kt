@@ -11,5 +11,8 @@ sealed interface RootPhase {
     data object Loading : RootPhase
     data object Authenticating : RootPhase
     data class SignedIn(val account: Account) : RootPhase
+
+    /** Signed in, and adding another account through the onboarding. */
+    data object AddingAccount : RootPhase
 }
 
