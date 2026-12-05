@@ -89,7 +89,8 @@ jobs:
         run: ./gradlew :app:demoCheck --stacktrace
 
       # Warns when a shot in screenshots.json has no PNGs on disk yet, and leaves (or refreshes) one
-      # reminder comment on the pull request so the author knows to add the "screenshots" label.
+      # reminder comment on the pull request so the author knows the Update Screenshots workflow has
+      # yet to bring them.
       - name: Check for missing screenshots
         if: github.event_name == 'pull_request'
         env:
@@ -113,7 +114,7 @@ jobs:
           echo "::warning::Missing screenshots in android/tools/screenshots/: $(echo "$MISSING" | tr '\n' ' ')"
 
           if [ "$HEAD_REPO" = "$REPO" ]; then
-            BODY=$(printf '%s\nSome shots in `screenshots.json` do not have committed images under `android/tools/screenshots/` yet:\n\n%s\n\nAdd the **`screenshots`** label to capture the missing or changed shots on this branch, or **`screenshots:full`** to retake all of them.' "$MARKER" "$LIST")
+            BODY=$(printf '%s\nSome shots in `screenshots.json` do not have committed images under `android/tools/screenshots/` yet:\n\n%s\n\nThe **Update Screenshots** workflow captures them and commits them to this branch once the pull request is out of draft. To retake every shot, run that workflow by hand on this branch.' "$MARKER" "$LIST")
             COMMENT_ID=$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq ".[] | select(.body | contains(\"$MARKER\")) | .id" | head -n 1 || true)
             if [ -n "$COMMENT_ID" ]; then
               gh api -X PATCH "repos/$REPO/issues/comments/$COMMENT_ID" -f body="$BODY"

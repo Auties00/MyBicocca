@@ -16,11 +16,22 @@ on:
       - 'web/web-app/project.inlang/**'
       - 'web/web-app/tools/screenshots/capture-screenshots.ts'
       - 'web/web-app/tools/screenshots/screenshots.json'
-  # Adding "screenshots" to a pull request captures only the new, changed or missing images on
-  # that PR's branch; "screenshots:full" retakes every image for the platform(s) the PR touches.
-  # The label is removed afterwards, so adding it again runs it again.
+  # A pull request that touches the same paths gets the new, changed or missing images committed
+  # to its own branch, so they are merged with the change that caused them. To retake every image
+  # on a branch, run this workflow by hand on that branch.
   pull_request:
-    types: [labeled]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'android/app/src/main/java/**'
+      - 'android/app/src/main/res/**'
+      - 'android/app/src/demo/**'
+      - 'android/tools/screenshots/capture-screenshots.py'
+      - 'web/web-app/src/**'
+      - 'web/web-app/messages/**'
+      - 'web/web-app/static/**'
+      - 'web/web-app/project.inlang/**'
+      - 'web/web-app/tools/screenshots/capture-screenshots.ts'
+      - 'web/web-app/tools/screenshots/screenshots.json'
   workflow_dispatch:
     inputs:
       platform:
@@ -36,22 +47,19 @@ permissions:
   contents: write
   pull-requests: write
 
-# One run per target at a time, and the newest wins: an older run would only push stale images.
-# The label is part of the group because every label added to a pull request starts a run of this
-# workflow, skipped or not, and a skipped one in the same group would cancel the real one.
+# One run per branch at a time, and the newest wins: an older run would only push stale images.
 concurrency:
-  group: screenshots-${{ github.event.pull_request.number || 'main' }}-${{ github.event.label.name }}
+  group: screenshots-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
   plan:
     name: Resolve screenshot targets
-    # A pull request runs only for the "screenshots" or "screenshots:full" label, and only when its
-    # branch lives in this repository: a fork's token cannot push, and its code should not run with
-    # write access.
+    # A pull request runs only once it is out of draft, and only when its branch lives in this
+    # repository: a fork's token cannot push, and its code should not run with write access.
     if: >-
       github.event_name != 'pull_request' ||
-      ((github.event.label.name == 'screenshots' || github.event.label.name == 'screenshots:full') &&
+      (!github.event.pull_request.draft &&
        github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -61,7 +69,7 @@ jobs:
       web: ${{ steps.resolve.outputs.web }}
       web_flags: ${{ steps.resolve.outputs.web_flags }}
     steps:
-      # For a labelled pull request, the branch itself rather than the merge commit GitHub would
+      # For a pull request, the branch itself rather than the merge commit GitHub would
       # check out, so diff mode compares against the PR's base branch accurately.
       - name: Checkout
         uses: actions/checkout@v4
@@ -78,7 +86,6 @@ jobs:
         id: resolve
         env:
           EVENT: ${{ github.event_name }}
-          LABEL: ${{ github.event.label.name }}
           BASE: ${{ github.event.pull_request.base.ref }}
           BEFORE: ${{ github.event.before }}
           SHA: ${{ github.sha }}
@@ -104,7 +111,7 @@ jobs:
             if printf '%s\n' "$FILES" | grep -qE '^(web/web-app/(src|messages|static|project\.inlang)/|web/web-app/tools/screenshots/(capture-screenshots\.ts|screenshots\.json)$)'; then
               WEB=true
             fi
-          elif [ "$EVENT" = "pull_request" ] && [ "$LABEL" = "screenshots" ]; then
+          elif [ "$EVENT" = "pull_request" ]; then
             ANDROID_CHANGED=$(python3 android/tools/screenshots/capture-screenshots.py --list-changed "origin/$BASE")
             if [ -n "$ANDROID_CHANGED" ]; then
               echo "Android target screenshots:"
@@ -118,18 +125,6 @@ jobs:
               echo "$WEB_CHANGED"
               WEB=true
               WEB_FLAGS="--changed origin/$BASE"
-            fi
-          elif [ "$EVENT" = "pull_request" ] && [ "$LABEL" = "screenshots:full" ]; then
-            FILES=$(git diff --name-only "origin/$BASE...HEAD")
-            if printf '%s\n' "$FILES" | grep -q '^android/' || ! python3 android/tools/screenshots/capture-screenshots.py --check-missing >/dev/null 2>&1; then
-              ANDROID=true
-            fi
-            if printf '%s\n' "$FILES" | grep -q '^web/web-app/' || ! node web/web-app/tools/screenshots/capture-screenshots.ts --check-missing >/dev/null 2>&1; then
-              WEB=true
-            fi
-            if [ "$ANDROID" = "false" ] && [ "$WEB" = "false" ]; then
-              ANDROID=true
-              WEB=true
             fi
           fi
 
@@ -275,16 +270,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      # Taken off even when capture fails, so the label works as a button: adding it again retries.
-      # The REST call, because `gh pr edit` can fail on a deprecated GraphQL field.
-      - name: Remove the label
-        if: always() && github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR: ${{ github.event.pull_request.number }}
-          LABEL: ${{ github.event.label.name }}
-        run: gh api -X DELETE "repos/${{ github.repository }}/issues/$PR/labels/$LABEL"
-
       - name: Verify capture jobs succeeded
         env:
           ANDROID_RESULT: ${{ needs.android.result }}
@@ -294,14 +279,6 @@ jobs:
             echo "Screenshot capture failed (android=$ANDROID_RESULT, web=$WEB_RESULT)."
             exit 1
           fi
-
-      - name: Comment when no screenshots needed retaking
-        if: github.event_name == 'pull_request' && needs.plan.outputs.android != 'true' && needs.plan.outputs.web != 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR: ${{ github.event.pull_request.number }}
-          BASE: ${{ github.event.pull_request.base.ref }}
-        run: gh pr comment "$PR" --body "No new, changed or missing screenshots found relative to \`$BASE\`. Add \`screenshots:full\` to retake every screenshot."
 
       - name: Checkout
         if: needs.plan.outputs.android == 'true' || needs.plan.outputs.web == 'true'
@@ -342,11 +319,12 @@ jobs:
         working-directory: web/landing-page
         run: npm run screens
 
-      # The same branch every time: the action force-updates it and keeps one open PR, so reruns
-      # refresh that PR instead of piling up new ones. No diff, no PR. Only the screenshot folders
-      # are added, so nothing else the build touched can end up in the commit.
+      # Only for main, where nothing can be pushed directly: what a pull request did not already
+      # bring in. The same branch every time: the action force-updates it and keeps one open PR, so
+      # reruns refresh that PR instead of piling up new ones. No diff, no PR. Only the screenshot
+      # folders are added, so nothing else the build touched can end up in the commit.
       - name: Open or update the screenshots PR
-        if: github.event_name != 'pull_request' && (needs.plan.outputs.android == 'true' || needs.plan.outputs.web == 'true')
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && (needs.plan.outputs.android == 'true' || needs.plan.outputs.web == 'true')
         uses: peter-evans/create-pull-request@v7
         with:
           branch: automation/update-screenshots
@@ -365,26 +343,30 @@ jobs:
             diff is a regression or rendering noise.
           delete-branch: true
 
-      # A labelled pull request gets the images on its own branch. The push is made with the default
-      # token, which does not start other workflows, so this cannot loop back into this one.
-      - name: Commit the screenshots to the pull request
-        if: github.event_name == 'pull_request' && (needs.plan.outputs.android == 'true' || needs.plan.outputs.web == 'true')
+      # A pull request, or a manual run on a branch other than main, gets the images on that branch.
+      # The push is made with the default token, which does not start other workflows, so this
+      # cannot loop back into this one.
+      - name: Commit the screenshots to the branch
+        if: (github.event_name == 'pull_request' || github.ref != 'refs/heads/main') && (needs.plan.outputs.android == 'true' || needs.plan.outputs.web == 'true')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-          BRANCH: ${{ github.event.pull_request.head.ref }}
+          BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
           PR: ${{ github.event.pull_request.number }}
         run: |
           git add android/tools/screenshots/ web/web-app/tools/screenshots/ web/landing-page/src/assets/screens/
           if git diff --cached --quiet; then
-            gh pr comment "$PR" --body "Retook the screenshots: nothing changed."
+            echo "Retook the screenshots: nothing changed."
           else
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git commit -m "chore(screenshots): retake demo screenshots"
             git pull --rebase origin "$BRANCH"
             git push origin "HEAD:$BRANCH"
-            gh pr comment "$PR" --body "Retook the screenshots and pushed them to this branch. Check the changed images before merging."
+          fi
+          # The reminders about missing images live on the pull request, if there is one.
+          if [ -z "$PR" ]; then
+            exit 0
           fi
           if python3 android/tools/screenshots/capture-screenshots.py --check-missing >/dev/null 2>&1; then
             MARKER="<!-- missing-screenshots-reminder -->"
