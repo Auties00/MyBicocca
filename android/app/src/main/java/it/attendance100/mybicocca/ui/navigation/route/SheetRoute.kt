@@ -208,10 +208,6 @@ sealed interface SheetRoute : Route {
     @Serializable
     data class ExamsByYear(val mode: ExamValueMode) : SheetRoute
 
-    /** Map building filter (top-bar filter toggle on the Mappa tab). */
-    @Serializable
-    data object MapFilter : SheetRoute
-
     /** E-learning catalog: browse and enrol in a course. */
     @Serializable
     data object AddCourse : SheetRoute
