@@ -1,6 +1,7 @@
 <script lang="ts">
 	import IconFolderSimplePlus from '~icons/ph/folder-simple-plus';
 	import IconLink from '~icons/ph/link';
+	import IconScan from '~icons/ph/scan';
 	import IconTrayArrowDown from '~icons/ph/tray-arrow-down';
 	import IconTrayArrowUp from '~icons/ph/tray-arrow-up';
 	import { untrack } from 'svelte';
@@ -12,6 +13,8 @@
 	import type { CalendarsManager } from '#lib/features/calendars/manager.svelte.ts';
 	import { entrySwatch } from '#lib/features/calendars/tree.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { canScanQr } from '#lib/qr/camera.ts';
+	import QrScanner from '#lib/qr/QrScanner.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
@@ -35,10 +38,12 @@
 
 	const formId = $props.id();
 
-	/* Importing takes a pasted link; a QR code opens the same link from the phone's camera. */
+	/* Importing takes a pasted link or a scan of its QR code. */
 	let importing = $state(false);
 	let pasted = $state('');
 	let pasteTried = $state(false);
+	let canScan = $state(false);
+	let scanning = $state(false);
 	const pastedFragment = $derived(linkFragment(pasted));
 
 	function showImport() {
@@ -46,10 +51,22 @@
 		pasted = '';
 		pasteTried = false;
 		importing = true;
+		void canScanQr().then((available) => (canScan = available));
+	}
+
+	function scanned(raw: string) {
+		scanning = false;
+		pasted = raw.trim();
+		openLink();
 	}
 
 	function openPasted(event: SubmitEvent) {
 		event.preventDefault();
+		openLink();
+	}
+
+	/* A code that isn't a folder link stays in the field, with the error under it. */
+	function openLink() {
 		pasteTried = true;
 		if (pastedFragment === null) return;
 		importing = false;
@@ -118,6 +135,11 @@
 			autocomplete="off"
 			spellcheck={false}
 		/>
+		{#if canScan}
+			<Button variant="ghost" icon={IconScan} onclick={() => (scanning = true)}>
+				{m.calendars_import_scan()}
+			</Button>
+		{/if}
 	</form>
 	{#snippet footer()}
 		<Button variant="ghost" onclick={() => (importing = false)}>{m.ui_cancel()}</Button>
@@ -126,6 +148,16 @@
 		</Button>
 	{/snippet}
 </Overlay>
+
+{#if scanning}
+	<QrScanner
+		title={m.calendars_import_scanner_title()}
+		hint={m.calendars_import_scanner_hint()}
+		manualLabel={m.calendars_import_paste()}
+		onscan={scanned}
+		onclose={() => (scanning = false)}
+	/>
+{/if}
 
 <Overlay
 	bind:open={manager.renaming}
