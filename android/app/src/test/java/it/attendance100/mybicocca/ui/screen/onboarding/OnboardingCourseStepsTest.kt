@@ -216,11 +216,12 @@ class OnboardingCourseStepsTest {
         calendarSettings = calendarSettings,
     )
 
-    /** Signs in to Esse3 in the add-account flow, which starts there, and lands on the career step. */
+    /** Signs in to Esse3 in the add-account flow and lands on the career step. */
     private fun TestScope.signedIn(): OnboardingViewModel {
         val vm = viewModel()
         runCurrent()
         vm.configure(OnboardingMode.AddAccount)
+        vm.nextStep()
         vm.setEmail("m.rossi")
         vm.setEsse3Password("secret")
         vm.connectEsse3()

@@ -285,7 +285,9 @@ data class OnboardingUiState(
             OnboardingStep.Complete,
         )
 
+        /** The first launch without the device-wide steps, which were answered then. */
         val ADD_ACCOUNT_STEPS = listOf(
+            OnboardingStep.Welcome,
             OnboardingStep.Esse3,
             OnboardingStep.Career,
             OnboardingStep.Courses,
@@ -294,6 +296,7 @@ data class OnboardingUiState(
             OnboardingStep.Folders,
             OnboardingStep.Mensa,
             OnboardingStep.Affluences,
+            OnboardingStep.Complete,
         )
 
         /**

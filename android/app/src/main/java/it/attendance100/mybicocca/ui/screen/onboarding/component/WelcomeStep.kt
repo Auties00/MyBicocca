@@ -59,21 +59,42 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.toShape
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 
-/** The first screen: what MyBicocca is, over a live mockup of the calendar. */
+/**
+ * The first screen: what MyBicocca is, over a live mockup of the calendar; adding an account asks
+ * for another account instead ([addingAccount]). The mockup's device frame is where the app
+ * shrinks to and grows from when an account is added, so [onPhonePositioned] reports it and
+ * [hidePhone] hides it while the zoom draws it on top; its slides wait for the zoom to end.
+ */
 @Composable
 internal fun WelcomeStepPage(
     applySystemBarPadding: Boolean,
     onStart: () -> Unit,
     modifier: Modifier = Modifier,
+    addingAccount: Boolean = false,
+    hidePhone: Boolean = false,
+    onPhonePositioned: (LayoutCoordinates) -> Unit = {},
+    onSlideChanged: (Int) -> Unit = {},
 ) {
     val deviceType = LocalDeviceType.current
     OnboardingUnifiedStepLayout(
         applySystemBarPadding = applySystemBarPadding,
         wideCopyAlignment = Alignment.Start,
         modifier = modifier,
-        hero = { WelcomePreviewScene(deviceType = deviceType) },
-        copy = { WelcomeStepCopy(centered = deviceType == DeviceType.Phone) },
+        hero = {
+            WelcomePreviewScene(
+                deviceType = deviceType,
+                cycling = !hidePhone,
+                onSlideChanged = onSlideChanged,
+                frameModifier = Modifier
+                    .onGloballyPositioned(onPhonePositioned)
+                    .alpha(if (hidePhone) 0f else 1f),
+            )
+        },
+        copy = { WelcomeStepCopy(centered = deviceType == DeviceType.Phone, addingAccount = addingAccount) },
         bottomActions = {
             OnboardingSegmentedActionRow(
                 primaryText = stringResource(R.string.onboarding_welcome_cta),
@@ -90,6 +111,7 @@ internal fun WelcomeStepPage(
 internal fun WelcomeStepCopy(
     centered: Boolean,
     modifier: Modifier = Modifier,
+    addingAccount: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
     val align = if (centered) Alignment.CenterHorizontally else Alignment.Start
@@ -101,14 +123,14 @@ internal fun WelcomeStepCopy(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            text = stringResource(R.string.onboarding_welcome_headline),
+            text = stringResource(if (addingAccount) R.string.onboarding_add_welcome_headline else R.string.onboarding_welcome_headline),
             style = MaterialTheme.typography.headlineMediumEmphasized,
             fontWeight = FontWeight.Bold,
             color = scheme.onSurface,
             textAlign = textAlign,
         )
         Text(
-            text = stringResource(R.string.onboarding_welcome_body),
+            text = stringResource(if (addingAccount) R.string.onboarding_add_welcome_body else R.string.onboarding_welcome_body),
             style = MaterialTheme.typography.bodyMedium,
             color = scheme.onSurfaceVariant,
             textAlign = textAlign,
@@ -120,23 +142,25 @@ internal fun WelcomeStepCopy(
 internal fun WelcomePreviewScene(
     modifier: Modifier = Modifier,
     deviceType: DeviceType = LocalDeviceType.current,
+    cycling: Boolean = true,
+    onSlideChanged: (Int) -> Unit = {},
+    frameModifier: Modifier = Modifier,
 ) {
     var slideIndex by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(Unit) {
-        while (true) {
+    LaunchedEffect(cycling) {
+        while (cycling) {
             delay(2600L)
             slideIndex = (slideIndex + 1) % 3
+            onSlideChanged(slideIndex)
         }
     }
 
-    val activeTab = if (slideIndex == 2) ShellTab.Elearning else ShellTab.Calendar
-
-    OnboardingDeviceFrame(deviceType = deviceType, modifier = modifier) {
+    OnboardingDeviceFrame(deviceType = deviceType, modifier = modifier, frameModifier = frameModifier) {
         VirtualDeviceViewport(deviceType = deviceType) {
             PreviewAppShell(
                 deviceType = deviceType,
-                selectedTab = activeTab,
+                selectedTab = welcomeTabOf(slideIndex),
             ) {
                 AnimatedContent(
                     targetState = slideIndex,
@@ -149,26 +173,43 @@ internal fun WelcomePreviewScene(
                     label = "welcome_real_app_tour",
                     modifier = Modifier.fillMaxSize(),
                 ) { slide ->
-                    when (slide) {
-                        0 -> RealCalendarPreviewContent(
-                            viewMode = CalendarViewMode.DAY,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-
-                        1 -> RealCalendarPreviewContent(
-                            viewMode = CalendarViewMode.WEEK,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-
-                        else -> RealElearningPreviewContent(
-                            selectedFilter = CourseFilter.All,
-                            autoScroll = false,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
+                    WelcomeTourSlide(slide)
                 }
             }
         }
+    }
+}
+
+/** One slide of the Welcome mockup, still, as the zoom between it and the app draws it. */
+@Composable
+internal fun WelcomeTourScreen(slide: Int, deviceType: DeviceType = LocalDeviceType.current) {
+    VirtualDeviceViewport(deviceType = deviceType) {
+        PreviewAppShell(deviceType = deviceType, selectedTab = welcomeTabOf(slide)) {
+            WelcomeTourSlide(slide)
+        }
+    }
+}
+
+private fun welcomeTabOf(slide: Int) = if (slide == 2) ShellTab.Elearning else ShellTab.Calendar
+
+@Composable
+private fun WelcomeTourSlide(slide: Int) {
+    when (slide) {
+        0 -> RealCalendarPreviewContent(
+            viewMode = CalendarViewMode.DAY,
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        1 -> RealCalendarPreviewContent(
+            viewMode = CalendarViewMode.WEEK,
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        else -> RealElearningPreviewContent(
+            selectedFilter = CourseFilter.All,
+            autoScroll = false,
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 }
 
@@ -277,5 +318,13 @@ internal fun RealCalendarPreviewContent(
 private fun WelcomeStepPagePreview() {
     OnboardingPreviewTheme {
         WelcomeStepPage(applySystemBarPadding = false, onStart = {})
+    }
+}
+
+@OnboardingScreenPreviews
+@Composable
+private fun AddAccountWelcomeStepPagePreview() {
+    OnboardingPreviewTheme {
+        WelcomeStepPage(applySystemBarPadding = false, onStart = {}, addingAccount = true)
     }
 }

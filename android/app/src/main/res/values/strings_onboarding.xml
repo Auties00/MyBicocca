@@ -10,6 +10,8 @@
     <string name="onboarding_welcome_headline">La tua vita in Bicocca,\ntutta in un posto.</string>
     <string name="onboarding_welcome_body">Orari, libretto, e-learning, biblioteca e mensa insieme in un\'unica esperienza veloce e pensata per te.</string>
     <string name="onboarding_welcome_cta">Inizia</string>
+    <string name="onboarding_add_welcome_headline">Aggiungi un account</string>
+    <string name="onboarding_add_welcome_body">Accedi con un altro account Bicocca. Ogni account ha i suoi orari, il suo libretto e i suoi corsi, e passi dall\'uno all\'altro toccando la tua foto in alto.</string>
 
     <!-- Theme -->
     <string name="onboarding_theme_title">Scegli il tuo stile</string>
@@ -104,6 +106,8 @@
     <string name="onboarding_complete_title">Configurazione completata</string>
     <string name="onboarding_complete_feedback_note">Se trovi qualche bug o qualcosa che possiamo migliorare, segnalacelo: la qualità dell\'esperienza è la nostra priorità.</string>
     <string name="onboarding_complete_cta">Entra nell\'app</string>
+    <string name="onboarding_add_complete_title">Account aggiunto</string>
+    <string name="onboarding_add_complete_body">Ora sei nel nuovo account. Per tornare all\'altro, tocca la tua foto in alto.</string>
 
     <!-- Leaving add-account after a sign-in -->
     <string name="account_switcher_discard_title">Annullare il nuovo account?</string>

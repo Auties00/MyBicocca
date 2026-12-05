@@ -123,6 +123,7 @@ import it.attendance100.mybicocca.ui.screen.elearning.subscreen.videoPlayer.Vide
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.videoPlayer.VideoPlayerViewModel
 import it.attendance100.mybicocca.ui.screen.map.MapScreen
 import it.attendance100.mybicocca.ui.screen.map.MapViewModel
+import it.attendance100.mybicocca.ui.screen.profile.ProfileScreen
 import it.attendance100.mybicocca.ui.screen.profile.ProfileViewModel
 import it.attendance100.mybicocca.ui.screen.registry.RegistryScreen
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.BookedExamsViewModel
@@ -196,6 +197,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun MainShell(
     modifier: Modifier = Modifier,
+    onAddAccount: () -> Unit = {},
     accountViewModel: AccountViewModel = hiltViewModel(
         checkNotNull(
             LocalViewModelStoreOwner.current
@@ -741,7 +743,7 @@ fun MainShell(
                         canNavigateBack = isOnSubPage,
                         subPageTitle = subPageTitleOverride ?: subPageTitle,
                         searchState = searchState,
-                        onProfileClick = { navigator.navigate(SheetRoute.AccountSwitcher()) },
+                        onProfileClick = { navigator.navigate(SheetRoute.AccountSwitcher) },
                         onNavigateBack = { navigator.pop(navigator.currentPage.id) },
                         photo = photo,
                         globalAlpha = if (immersive) 0f else 1f,
@@ -913,6 +915,9 @@ fun MainShell(
                                     }
                                 }
 
+                                entry<AppRoute.Profile> {
+                                    SubPage(topInset) { ProfileScreen(viewModel = profileViewModel) }
+                                }
                                 entry<AppRoute.Settings> {
                                     SubPage(topInset) { SettingsScreen() }
                                 }
@@ -1017,8 +1022,7 @@ fun MainShell(
                                     profileViewModel = profileViewModel,
                                     onOpenAppelli = { courseKey ->
                                         // A libretto course deep-links into booking: land on the
-                                        // Servizi tab with the Appelli sheet focused on it, closing
-                                        // the account sheet the Profile lives in.
+                                        // Servizi tab with the Appelli sheet focused on it.
                                         bookableExamsViewModel.requestFocus(courseKey)
                                         navigator.popToRoot()
                                         scope.launch {
@@ -1067,7 +1071,16 @@ fun MainShell(
                                     openFile = openFile,
                                     openExternally = { externalFile = it },
                                 )
-                                accountSheetEntries(accountViewModel = accountViewModel, profileViewModel = profileViewModel)
+                                accountSheetEntries(
+                                    accountViewModel = accountViewModel,
+                                    // The app leaves for the onboarding once the sheet is down.
+                                    onAddAccount = {
+                                        scope.launch {
+                                            delay(ACCOUNT_SHEET_EXIT_MS)
+                                            onAddAccount()
+                                        }
+                                    },
+                                )
                             }
                         }
                     }
@@ -1125,7 +1138,7 @@ fun MainShell(
                                             is SearchNavStep.PushSheet -> navigator.navigate(step.route)
 
                                             SearchNavStep.OpenAccountSwitcher ->
-                                                navigator.navigate(SheetRoute.AccountSwitcher())
+                                                navigator.navigate(SheetRoute.AccountSwitcher)
 
                                             is SearchNavStep.Run -> step.action()
                                         }
@@ -1155,6 +1168,7 @@ fun MainShell(
  */
 private const val SEARCH_NAV_STEP_DELAY_MS = 550L
 private const val ROUTE_PUSH_GAP_MS = 400L
+private const val ACCOUNT_SHEET_EXIT_MS = 350L
 
 /**
  * Sub-page container: an opaque surface that covers the tab pager, inset below the global top bar

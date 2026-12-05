@@ -336,6 +336,7 @@ class OnboardingViewModelTest {
         val (adding, _) = createViewModel(callback)
         runCurrent()
         adding.configure(OnboardingMode.AddAccount)
+        adding.nextStep()
         adding.setEmail("m.rossi")
         adding.setEsse3Password("secret")
         adding.connectEsse3()
@@ -670,6 +671,7 @@ class OnboardingViewModelTest {
         vm.configure(OnboardingMode.AddAccount)
 
         assertThat(vm.uiState.value.steps).containsExactly(
+            OnboardingStep.Welcome,
             OnboardingStep.Esse3,
             OnboardingStep.Career,
             OnboardingStep.Courses,
@@ -678,7 +680,10 @@ class OnboardingViewModelTest {
             OnboardingStep.Folders,
             OnboardingStep.Mensa,
             OnboardingStep.Affluences,
+            OnboardingStep.Complete,
         ).inOrder()
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Welcome)
+        vm.nextStep()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Esse3)
 
         vm.setEmail("m.rossi")
@@ -697,8 +702,12 @@ class OnboardingViewModelTest {
         vm.skipMensa()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Affluences)
 
-        // Leaving the last step saves the account.
         vm.skipAffluences()
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Complete)
+        coVerify(exactly = 0) { completeSignIn(any(), any()) }
+
+        // "Entra" on the Complete page saves the account.
+        vm.finishOnboarding()
         advanceUntilIdle()
 
         coVerify(exactly = 0) { setAppLockEnabled(any()) }

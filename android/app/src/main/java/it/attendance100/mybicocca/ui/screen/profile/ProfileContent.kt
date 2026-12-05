@@ -40,7 +40,7 @@ import it.attendance100.mybicocca.ui.screen.profile.subscreen.examsByYear.ExamVa
 import java.util.Locale
 
 /**
- * Profile body of [ProfileModalPage], which wraps it in pull-to-refresh; split out so tests can
+ * Profile body of [ProfileScreen], which wraps it in pull-to-refresh; split out so tests can
  * compose it without the refresh container.
  *
  * Renders a scrolling column: the flippable [StudentCard] (hidden until the account

@@ -185,12 +185,9 @@ sealed interface SheetRoute : Route {
     @Serializable
     data class CalendarExport(val calendarIds: List<String> = emptyList()) : InSheetPage
 
-    /**
-     * Account switcher (avatar in the top bar): accounts list plus the add-account sign-in and the
-     * Profile, which it opens on when [profile] is set (a search hit or a link to the Profile).
-     */
+    /** Account switcher (avatar in the top bar): the stored accounts and the way to add one. */
     @Serializable
-    data class AccountSwitcher(val profile: Boolean = false) : SheetRoute
+    data object AccountSwitcher : SheetRoute
 
     /** Office hand-off for a tapped Word/Excel/PowerPoint file: open in the Microsoft app. */
     @Serializable

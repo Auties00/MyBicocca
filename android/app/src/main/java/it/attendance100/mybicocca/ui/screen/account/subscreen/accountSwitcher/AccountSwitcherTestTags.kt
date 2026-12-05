@@ -13,8 +13,6 @@ object AccountSwitcherTestTags {
     const val ROSTER = "accountSwitcher:roster"
     const val SETTINGS_SHORTCUT = "accountSwitcher:settingsShortcut"
     const val ADD_ACCOUNT = "accountSwitcher:addAccount"
-    const val ADD_ACCOUNT_EXIT = "accountSwitcher:addAccountExit"
-    const val DISCARD_ACCOUNT_CONFIRM = "accountSwitcher:discardAccountConfirm"
     const val ACCOUNT_PREFIX = "accountSwitcher:account:"
 
     fun account(id: AccountId) = "$ACCOUNT_PREFIX${id.value}"

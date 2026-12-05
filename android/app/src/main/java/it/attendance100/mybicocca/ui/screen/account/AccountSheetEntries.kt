@@ -7,37 +7,26 @@ import it.attendance100.mybicocca.ui.navigation.route.AppRoute
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.navigation.sheetHeaderInPage
 import it.attendance100.mybicocca.ui.navigation.sheetStyle
-import it.attendance100.mybicocca.ui.screen.account.subscreen.accountSwitcher.AccountSheetLayer
 import it.attendance100.mybicocca.ui.screen.account.subscreen.accountSwitcher.AccountSwitcherPage
 import it.attendance100.mybicocca.ui.screen.account.subscreen.accountSwitcher.AccountSwitcherSheetStyle
-import it.attendance100.mybicocca.ui.screen.profile.ProfileModalPage
-import it.attendance100.mybicocca.ui.screen.profile.ProfileViewModel
 
 /**
- * The account switcher, opened from the avatar in the top bar, with the Profile as a page of it;
- * it shares the shell's [accountViewModel] and [profileViewModel].
+ * The account switcher, opened from the avatar in the top bar; it shares the shell's
+ * [accountViewModel]. [onAddAccount] runs once the sheet has been told to close.
  */
 fun EntryProviderScope<NavKey>.accountSheetEntries(
     accountViewModel: AccountViewModel,
-    profileViewModel: ProfileViewModel,
+    onAddAccount: () -> Unit,
 ) {
     entry<SheetRoute.AccountSwitcher>(
         metadata = sheetHeaderInPage() + sheetStyle(AccountSwitcherSheetStyle),
-    ) { route ->
+    ) {
         val navigator = requireAppNavigator()
         AccountSwitcherPage(
+            onOpenProfile = { navigator.navigate(AppRoute.Profile) },
             onOpenSettings = { navigator.navigate(AppRoute.Settings) },
+            onAddAccount = onAddAccount,
             viewModel = accountViewModel,
-            startOn = if (route.profile) AccountSheetLayer.Profile else AccountSheetLayer.Roster,
-            profile = { onExit, exitMorph, exitArrow, modifier ->
-                ProfileModalPage(
-                    viewModel = profileViewModel,
-                    onExit = onExit,
-                    exitMorph = exitMorph,
-                    exitArrow = exitArrow,
-                    modifier = modifier,
-                )
-            },
         )
     }
 }

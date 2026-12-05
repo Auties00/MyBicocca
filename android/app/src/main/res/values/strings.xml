@@ -2507,7 +2507,6 @@
     <string name="career_closed_title">%1$s è inattiva</string>
     <string name="career_closed_read_only">Inattiva · solo consultazione</string>
     <string name="account_switcher_open_profile">Apri il profilo</string>
-    <string name="profile_close">Torna agli account</string>
     <string name="studyplan_closed">Questa carriera non ha un piano di studi da consultare.</string>
     <string name="attendance_closed">Per questa carriera non si rilevano più presenze.</string>
     <string name="exam_results_closed">Gli esiti di una carriera inattiva non chiedono più decisioni.</string>

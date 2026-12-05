@@ -58,8 +58,7 @@ private val CardShape = RoundedCornerShape(28.dp)
  * Profile; inactive = the modal's own background color (`surfaceContainerLow`) with a hairline
  * `outlineVariant` border and an empty radio dot, since tapping it switches to that account. Both
  * halves animate together when the active selection swaps so the colors keep up with the list's
- * placement slide. [morphModifier] goes on the card's container, which becomes the Profile's exit
- * button when it opens.
+ * placement slide.
  */
 @Composable
 fun ProfileCard(
@@ -69,7 +68,6 @@ fun ProfileCard(
     onOpenDetails: () -> Unit,
     onSwitchAccount: () -> Unit,
     modifier: Modifier = Modifier,
-    morphModifier: Modifier = Modifier,
 ) {
     val haptic = rememberHapticManager()
     val scheme = MaterialTheme.colorScheme
@@ -102,7 +100,6 @@ fun ProfileCard(
         border = BorderStroke(width = 1.dp, color = borderColor),
         tonalElevation = elevation,
         modifier = modifier
-            .then(morphModifier)
             .fillMaxWidth()
             .then(if (isActive) Modifier.semantics { onClick(label = openProfile, action = null) } else Modifier),
     ) {

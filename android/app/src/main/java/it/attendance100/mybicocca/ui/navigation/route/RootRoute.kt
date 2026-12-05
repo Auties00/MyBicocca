@@ -12,6 +12,9 @@ import kotlinx.serialization.Serializable
 sealed interface RootRoute : NavKey {
     @Serializable data object Login : RootRoute
     @Serializable data object Main : RootRoute
+
+    /** The onboarding of an added account, pushed over [Main] so the shell keeps its state below. */
+    @Serializable data object AddAccount : RootRoute
 }
 
 /**
@@ -22,4 +25,5 @@ fun RootPhase.toRootRoute(): RootRoute? = when (this) {
     RootPhase.Loading -> null
     RootPhase.Authenticating -> RootRoute.Login
     is RootPhase.SignedIn -> RootRoute.Main
+    RootPhase.AddingAccount -> RootRoute.AddAccount
 }

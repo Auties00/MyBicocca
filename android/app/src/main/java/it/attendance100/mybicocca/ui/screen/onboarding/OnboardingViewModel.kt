@@ -232,10 +232,8 @@ class OnboardingViewModel @Inject constructor(
     }
 
     fun nextStep() {
-        val from = _uiState.value.currentStep
         _uiState.update { state -> advanceStep(state) }
         onStepEntered()
-        finishIfLastStep(from)
     }
 
     /** Starts what the step just reached shows: both course steps read the network. */
@@ -247,13 +245,6 @@ class OnboardingViewModel @Inject constructor(
         }
     }
 
-    /** Leaving the last step saves the account: adding one has no closing page of its own. */
-    private fun finishIfLastStep(step: OnboardingStep) {
-        val state = _uiState.value
-        if (state.mode == OnboardingMode.AddAccount && state.currentStep == step && state.stepIndex == state.steps.lastIndex) {
-            finishOnboarding()
-        }
-    }
 
     fun previousStep() {
         _uiState.update { state ->
@@ -1008,7 +999,6 @@ class OnboardingViewModel @Inject constructor(
                 cleared
             }
         }
-        if (feedback == LibraryLoginFeedback.LoggedIn) finishIfLastStep(OnboardingStep.Affluences)
     }
 
     fun skipAffluences() {
@@ -1023,7 +1013,6 @@ class OnboardingViewModel @Inject constructor(
             )
             if (skipped.currentStep == OnboardingStep.Affluences) advanceStep(skipped) else skipped
         }
-        finishIfLastStep(OnboardingStep.Affluences)
     }
 
     /**
@@ -1130,7 +1119,6 @@ class OnboardingViewModel @Inject constructor(
             val updated = current.copy(mensaAwaitingSave = false, mensaPassword = "")
             if (updated.currentStep == OnboardingStep.Mensa) advanceStep(updated) else updated
         }
-        finishIfLastStep(OnboardingStep.Mensa)
     }
 
     fun skipMensa() {
@@ -1138,7 +1126,6 @@ class OnboardingViewModel @Inject constructor(
             val skipped = current.copy(mensaState = ServiceConnectionState.Skipped)
             if (skipped.currentStep == OnboardingStep.Mensa) advanceStep(skipped) else skipped
         }
-        finishIfLastStep(OnboardingStep.Mensa)
     }
 
     fun enableProtection() {
