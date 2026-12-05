@@ -877,6 +877,7 @@
     <string name="refunds_loading_failed">Load failed</string>
     <string name="refunds_empty_title">No refunds</string>
     <string name="refunds_empty_body">No refunds found for your career.</string>
+    <string name="refunds_closed">There are no refunds for this career.</string>
     <string name="refunds_total_label">TOTAL REFUNDED</string>
     <string name="refunds_academic_year">Academic year %s</string>
     <string name="refunds_status_refunded">Refunded</string>
@@ -1179,6 +1180,10 @@
     <string name="taxes_empty_title_paid">No paid taxes</string>
     <string name="taxes_empty_body_to_pay">You have no pending payments.</string>
     <string name="taxes_empty_body_paid">There are no paid invoices.</string>
+    <string name="taxes_filter_to_pay">To pay</string>
+    <string name="taxes_filter_paid">Paid</string>
+    <string name="taxes_account_wide">Account-wide</string>
+    <string name="taxes_closed">Fees of an inactive career can\'t be paid from the app.</string>
     <string name="taxes_empty_title">No taxes</string>
     <string name="taxes_empty_body">There are no invoices for your career.</string>
     <string name="taxes_status_paid_on">Paid on %1$s</string>

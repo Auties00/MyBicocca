@@ -281,8 +281,8 @@ internal class RegistryDeadlines(
 /**
  * Collapses the bookings, exam calls, invoices and exam results streams into the deadline
  * spine shared by the Scadenze banner and the scadenzario sheet: one list across every open
- * career, each entry tagged with its career's short name when there are two or more, and the
- * invoices once, since they belong to the person. [RegistryDeadlines.loading] holds until every
+ * career, each entry tagged with its career's short name when there are two or more; invoices
+ * follow the career that owns them, and the account's ones go untagged. [RegistryDeadlines.loading] holds until every
  * stream of the career in view has delivered; [RegistryDeadlines.failure] is the first failed
  * sync's cause and [RegistryDeadlines.retry] re-syncs only the failed streams. The callbacks
  * route each entry to its owning sub-screen.
@@ -314,11 +314,12 @@ internal fun rememberRegistryDeadlines(
     // Each career's plan filters its calls; a plan not loaded (or codeless) disables the filter
     // rather than hiding entries.
     val plans by studyPlanViewModel.plans.collectAsStateWithLifecycle()
-    val invoiceList = invoices.valueOrNull().orEmpty()
+    val invoiceSplit by taxesViewModel.invoiceSplit.collectAsStateWithLifecycle()
+    val split = invoiceSplit.valueOrNull()
 
     val today = remember { LocalDate.now(AppClock.clock) }
 
-    val deadlines = remember(view, bookingsByCareer, callsByCareer, resultsByCareer, plans, invoiceList) {
+    val deadlines = remember(view, bookingsByCareer, callsByCareer, resultsByCareer, plans, split) {
         val open = view?.openCareers.orEmpty()
         val tagged = open.size > 1
         val perCareer = open.flatMap { career ->
@@ -329,11 +330,11 @@ internal fun rememberRegistryDeadlines(
             buildRegistryDeadlines(
                 today = today,
                 examResults = resultsByCareer[career.id]?.valueOrNull().orEmpty(),
-                invoices = emptyList(),
+                invoices = split?.owned?.get(career.id).orEmpty(),
                 bookings = bookingsByCareer[career.id]?.valueOrNull().orEmpty(),
                 examCalls = callsByCareer[career.id]?.valueOrNull().orEmpty(),
                 onOpenExamResults = { examResultsViewModel.showCareer(career.id); onOpenExamResults() },
-                onOpenTaxes = onOpenTaxes,
+                onOpenTaxes = { taxesViewModel.showCareer(career.id); onOpenTaxes() },
                 onOpenBookedExams = { bookedExamsViewModel.showCareer(career.id); onOpenBookedExams() },
                 studyPlanCodes = planCodes,
                 tag = if (tagged) view?.nameOf(career) else null,
@@ -342,7 +343,7 @@ internal fun rememberRegistryDeadlines(
         val personal = buildRegistryDeadlines(
             today = today,
             examResults = emptyList(),
-            invoices = invoiceList,
+            invoices = split?.accountWide.orEmpty(),
             bookings = emptyList(),
             examCalls = emptyList(),
             onOpenExamResults = onOpenExamResults,

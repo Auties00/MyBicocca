@@ -107,7 +107,8 @@ class RegistryScreenTest {
         val bookableExamsViewModel = BookableExamsViewModel(getExamCalls, CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()))
         val taxesViewModel = TaxesViewModel(
             getTaxInvoices, getIseeDeclarations, startPagoPaPayment,
-            getPagoPaNotice, getPagoPaReceipt, getPaymentStatus, observeActiveAccount,
+            getPagoPaNotice, getPagoPaReceipt, getPaymentStatus,
+            CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()),
         )
         val examResultsViewModel = ExamResultsViewModel(
             getExamResults, acceptExamResult, rejectExamResult, CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()),

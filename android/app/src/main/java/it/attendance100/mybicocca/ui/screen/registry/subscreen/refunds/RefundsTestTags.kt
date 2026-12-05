@@ -15,6 +15,7 @@ object RefundsTestTags {
     const val STATE_ERROR = "refunds:state:error"
     const val STATE_EMPTY = "refunds:state:empty"
     const val STATE_CONTENT = "refunds:state:content"
+    const val ACCOUNT_WIDE = "refunds:accountWide"
     const val ROW_PREFIX = "refunds:row:"
 
     fun row(key: Long): String = "$ROW_PREFIX$key"

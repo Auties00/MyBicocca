@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,53 +48,97 @@ import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.core.state.valueOrNull
+import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.career.CareerInView
 import it.attendance100.mybicocca.domain.model.tax.Refund
 import it.attendance100.mybicocca.ui.component.button.RetryButton
+import it.attendance100.mybicocca.ui.component.career.CareerSwitch
+import it.attendance100.mybicocca.ui.component.career.ClosedCareerMessage
+import it.attendance100.mybicocca.ui.component.career.closedCareerSubtitle
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
 import it.attendance100.mybicocca.ui.component.feedback.rememberMinDurationLoading
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.TaxesViewModel
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.component.AccountWideLabel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.formatEuro
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.formatTaxDate
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.taxFriendlyMessage
 
 /**
- * Root page of the Rimborsi sheet (the refunds list), in the same modal language as ISEE /
- * percorso. The sheet container, pinned morphing header ([refundsHeader]) and the list -> detail
- * page transition are owned by ModalSceneStrategy; the refund detail is a separate
- * back-stack entry (SheetRoute.RefundDetail rendering [RefundDetailPage]). Reads its own
- * [RefundsViewModel] (no local cache — the Esse3 lista-rimborsi is fetched live), refreshing
- * in the background when re-opened on an already-loaded snapshot.
+ * The Rimborsi sheet's data for the career in view: [refunds] once both the refunds and the
+ * invoice owners (from [TaxesViewModel]) have loaded, else null with [failure] when either fetch
+ * failed first.
+ */
+data class RefundsState(
+    val view: CareerInView?,
+    val refunds: CareerRefunds?,
+    val failure: Throwable?,
+)
+
+/** Joins the person's refunds with the owners of their invoices, for the career in view. */
+@Composable
+fun rememberRefundsState(viewModel: RefundsViewModel, taxesViewModel: TaxesViewModel): RefundsState {
+    val data by viewModel.refunds.collectAsStateWithLifecycle()
+    val split by taxesViewModel.invoiceSplit.collectAsStateWithLifecycle()
+    val view by viewModel.careers.collectAsStateWithLifecycle()
+    val refundsSync by viewModel.syncStatus.collectAsStateWithLifecycle()
+    val invoicesSync by taxesViewModel.syncStatus.collectAsStateWithLifecycle()
+    val list = data.valueOrNull()
+    val owners = split.valueOrNull()?.owners
+    val careerId = view?.id
+    val refunds = remember(list, owners, careerId) {
+        if (list == null || owners == null || careerId == null) null else list.forCareer(careerId, owners)
+    }
+    val failure = (refundsSync as? SyncStatus.Failed)?.cause?.takeIf { list == null }
+        ?: (invoicesSync as? SyncStatus.Failed)?.cause?.takeIf { owners == null }
+    return RefundsState(view, refunds, failure)
+}
+
+/**
+ * Root page of the Rimborsi sheet (the refunds list), in the same modal language as the other
+ * career-dependent sheets: the career in view's refunds, then the account's, with the career
+ * switch at the foot. The sheet container, pinned morphing header ([refundsHeader]) and the list
+ * -> detail page transition are owned by ModalSceneStrategy; the refund detail is a separate
+ * back-stack entry (SheetRoute.RefundDetail rendering [RefundDetailPage]). A refund belongs to
+ * the career owning its invoice, so the list waits for the invoices too. Refreshes in the
+ * background when re-opened on an already-loaded snapshot.
  */
 @Composable
 fun RefundsListPage(
     viewModel: RefundsViewModel,
+    taxesViewModel: TaxesViewModel,
     onOpenDetail: (refundKey: Long) -> Unit,
 ) {
-    val data by viewModel.refunds.collectAsStateWithLifecycle()
-    val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
+    val state = rememberRefundsState(viewModel, taxesViewModel)
 
     LaunchedEffect(viewModel) {
         if (viewModel.refunds.value is Loadable.Loaded) viewModel.refresh()
     }
 
     RefundsListBody(
-        refunds = data.valueOrNull(),
-        syncStatus = syncStatus,
-        onRetry = viewModel::refresh,
+        refunds = state.refunds,
+        failure = state.failure,
+        onRetry = {
+            viewModel.refresh()
+            if (taxesViewModel.invoiceSplit.value !is Loadable.Loaded) taxesViewModel.refresh()
+        },
         onOpenDetail = { onOpenDetail(it.refundKey()) },
+        view = state.view,
+        onShowCareer = viewModel::showCareer,
     )
 }
 
 /**
  * The Rimborsi sheet's pinned header: "3 rimborsi · 2 in lavorazione" ("Nessun rimborso" when
- * empty); the subtitle is null only while [refunds] load.
+ * empty), or the read-only line for a [closed] career; the subtitle is null only while [refunds]
+ * load.
  */
 @Composable
-fun refundsHeader(refunds: List<Refund>?): SheetHeaderSpec = SheetHeaderSpec(
+fun refundsHeader(refunds: CareerRefunds?, closed: Boolean): SheetHeaderSpec = SheetHeaderSpec(
     title = stringResource(R.string.registry_refunds),
-    subtitle = refunds?.let { refundsHeaderSubtitle(it) },
+    subtitle = refunds?.let { if (closed) closedCareerSubtitle() else refundsHeaderSubtitle(it.all) },
 )
 
 @Composable
@@ -114,20 +159,22 @@ private fun refundsHeaderSubtitle(refunds: List<Refund>): String {
 
 /**
  * Swaps between the error, loading (held for a beat so quick fetches don't flash it), empty
- * and list states, animating its height change as content lands so the modal grows to the
- * new size rather than snapping to it.
+ * and list states, with the career switch below, animating its height change as content lands
+ * so the modal grows to the new size rather than snapping to it.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun RefundsListBody(
-    refunds: List<Refund>?,
-    syncStatus: SyncStatus,
+    refunds: CareerRefunds?,
+    failure: Throwable?,
     onRetry: () -> Unit,
     onOpenDetail: (Refund) -> Unit,
+    view: CareerInView?,
+    onShowCareer: (CareerId) -> Unit,
 ) {
-    val failure = syncStatus as? SyncStatus.Failed
     val showLoading = rememberMinDurationLoading(loading = refunds == null)
     val settled = refunds != null && !showLoading
+    val hasFooter = view?.switchable == true
 
     val motion = MaterialTheme.motionScheme
     val sizeSpec = remember(motion) { motion.defaultSpatialSpec<IntSize>() }
@@ -144,16 +191,24 @@ private fun RefundsListBody(
                 SheetMessage(
                     icon = Icons.Outlined.CloudOff,
                     title = stringResource(R.string.refunds_loading_failed),
-                    body = stringResource(failure.cause.taxFriendlyMessage()),
+                    body = stringResource(failure.taxFriendlyMessage()),
                     action = { RetryButton(onClick = { haptic.tap(); onRetry() }) },
                 )
             }
 
-            !settled -> Box(modifier = Modifier.testTag(RefundsTestTags.STATE_LOADING)) {
+            refunds == null || !settled -> Box(modifier = Modifier.testTag(RefundsTestTags.STATE_LOADING)) {
                 SheetLoadingIndicator(label = stringResource(R.string.refunds_loading))
             }
 
-            refunds.isEmpty() -> Box(
+            refunds.all.isEmpty() && view?.isClosed == true -> ClosedCareerMessage(
+                view = view,
+                icon = Icons.Outlined.CurrencyExchange,
+                body = stringResource(R.string.refunds_closed),
+                onSwitch = onShowCareer,
+                modifier = Modifier.testTag(RefundsTestTags.STATE_EMPTY),
+            )
+
+            refunds.all.isEmpty() -> Box(
                 modifier = Modifier
                     .testTag(RefundsTestTags.STATE_EMPTY)
                     .fillMaxWidth()
@@ -173,10 +228,10 @@ private fun RefundsListBody(
                     .fillMaxWidth()
                     .heightIn(max = 560.dp)
                     .padding(horizontal = 16.dp),
-                contentPadding = PaddingValues(bottom = 24.dp),
+                contentPadding = PaddingValues(bottom = if (hasFooter) 8.dp else 24.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                val refundedTotal = refunds.filter { it.refunded }.sumOf { it.amount ?: 0.0 }
+                val refundedTotal = refunds.all.filter { it.refunded }.sumOf { it.amount ?: 0.0 }
                 if (refundedTotal > 0.0) {
                     item(key = "summary") {
                         RefundsSummaryCard(
@@ -185,20 +240,38 @@ private fun RefundsListBody(
                         )
                     }
                 }
-                itemsIndexed(
-                    items = refunds,
-                    key = { _, refund -> refund.refundKey() },
-                ) { index, refund ->
-                    val haptic = rememberHapticManager()
-                    RefundRow(
-                        refund = refund,
-                        isFirst = index == 0,
-                        isLast = index == refunds.lastIndex,
-                        onClick = { haptic.tap(); onOpenDetail(refund) },
-                    )
+                refundRows(refunds.own, onOpenDetail)
+                if (refunds.accountWide.isNotEmpty()) {
+                    item(key = "account") {
+                        AccountWideLabel(modifier = Modifier.testTag(RefundsTestTags.ACCOUNT_WIDE))
+                    }
+                    refundRows(refunds.accountWide, onOpenDetail)
                 }
             }
         }
+        if (hasFooter && view != null) {
+            CareerSwitch(
+                view = view,
+                onSelect = onShowCareer,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+            )
+        }
+    }
+}
+
+/** One connected group of refund rows. */
+private fun LazyListScope.refundRows(refunds: List<Refund>, onOpenDetail: (Refund) -> Unit) {
+    itemsIndexed(
+        items = refunds,
+        key = { _, refund -> refund.refundKey() },
+    ) { index, refund ->
+        val haptic = rememberHapticManager()
+        RefundRow(
+            refund = refund,
+            isFirst = index == 0,
+            isLast = index == refunds.lastIndex,
+            onClick = { haptic.tap(); onOpenDetail(refund) },
+        )
     }
 }
 

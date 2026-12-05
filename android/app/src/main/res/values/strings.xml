@@ -878,6 +878,7 @@
     <string name="refunds_loading_failed">Caricamento non riuscito</string>
     <string name="refunds_empty_title">Nessun rimborso</string>
     <string name="refunds_empty_body">Non risultano rimborsi sulla tua carriera.</string>
+    <string name="refunds_closed">Non ci sono rimborsi per questa carriera.</string>
     <string name="refunds_total_label">TOTALE RIMBORSATO</string>
     <string name="refunds_academic_year">Anno accademico %s</string>
     <string name="refunds_status_refunded">Rimborsato</string>
@@ -1182,6 +1183,10 @@
     <string name="taxes_empty_title_paid">Nessuna tassa pagata</string>
     <string name="taxes_empty_body_to_pay">Non hai pagamenti in sospeso.</string>
     <string name="taxes_empty_body_paid">Non risultano fatture pagate.</string>
+    <string name="taxes_filter_to_pay">Da pagare</string>
+    <string name="taxes_filter_paid">Pagate</string>
+    <string name="taxes_account_wide">Dell\'account</string>
+    <string name="taxes_closed">Le tasse di una carriera inattiva non si pagano dall\'app.</string>
     <string name="taxes_empty_title">Nessuna tassa</string>
     <string name="taxes_empty_body">Non risultano fatture per la tua carriera.</string>
     <string name="taxes_status_paid_on">Pagata il %1$s</string>

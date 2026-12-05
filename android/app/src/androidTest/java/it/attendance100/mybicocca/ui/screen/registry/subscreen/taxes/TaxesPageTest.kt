@@ -20,7 +20,9 @@ import it.attendance100.mybicocca.domain.model.career.CareerStatus
 import it.attendance100.mybicocca.domain.model.tax.InvoiceId
 import it.attendance100.mybicocca.domain.model.tax.TaxInvoice
 import it.attendance100.mybicocca.domain.model.tax.TaxStatus
+import it.attendance100.mybicocca.data.repository.CareerInViewRepositoryImpl
 import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
+import it.attendance100.mybicocca.domain.usecase.career.CareerInViewUseCase
 import it.attendance100.mybicocca.domain.usecase.tax.GetIseeDeclarationsUseCase
 import it.attendance100.mybicocca.domain.usecase.tax.GetPagoPaNoticeUseCase
 import it.attendance100.mybicocca.domain.usecase.tax.GetPagoPaReceiptUseCase
@@ -72,7 +74,7 @@ class TaxesPageTest {
             getPagoPaNotice,
             getPagoPaReceipt,
             getPaymentStatus,
-            observeActiveAccount,
+            CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()),
         )
     }
 
@@ -98,7 +100,7 @@ class TaxesPageTest {
         setScreen(viewModel())
 
         compose.onNodeWithTag(TaxesTestTags.STATE_CONTENT).assertIsDisplayed()
-        compose.onNodeWithTag(TaxesTestTags.FILTER_SWITCH).assertIsDisplayed()
+        compose.onNodeWithTag(TaxesTestTags.FILTER).assertIsDisplayed()
         compose.onNodeWithTag(TaxesTestTags.invoiceCard(invoiceId.value)).assertIsDisplayed()
     }
 

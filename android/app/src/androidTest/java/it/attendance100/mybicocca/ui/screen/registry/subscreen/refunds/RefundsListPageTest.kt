@@ -17,8 +17,12 @@ import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.career.CareerStatus
 import it.attendance100.mybicocca.domain.model.tax.Refund
+import it.attendance100.mybicocca.data.repository.CareerInViewRepositoryImpl
 import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
+import it.attendance100.mybicocca.domain.usecase.career.CareerInViewUseCase
 import it.attendance100.mybicocca.domain.usecase.tax.GetRefundsUseCase
+import it.attendance100.mybicocca.domain.usecase.tax.GetTaxInvoicesUseCase
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.TaxesViewModel
 import it.attendance100.mybicocca.testing.setBicoccaContent
 import it.attendance100.mybicocca.ui.theme.BicoccaTheme
 import kotlinx.coroutines.CompletableDeferred
@@ -45,17 +49,27 @@ class RefundsListPageTest {
     private val careerId = CareerId(101L)
 
     private val getRefunds: GetRefundsUseCase = mockk()
+    private val getTaxInvoices: GetTaxInvoicesUseCase = mockk()
     private val observeActiveAccount: ObserveActiveAccountUseCase = mockk()
 
     private fun viewModel(): RefundsViewModel {
         every { observeActiveAccount() } returns flowOf(account(careerId))
-        return RefundsViewModel(getRefunds, observeActiveAccount)
+        return RefundsViewModel(getRefunds, CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()))
+    }
+
+    // No invoice owned by a career: every refund is the account's.
+    private fun taxesViewModel(): TaxesViewModel {
+        coEvery { getTaxInvoices(careerId) } returns emptyList()
+        return TaxesViewModel(
+            getTaxInvoices, mockk(relaxed = true), mockk(), mockk(), mockk(), mockk(),
+            CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()),
+        )
     }
 
     private fun setScreen(vm: RefundsViewModel, onOpenDetail: (Long) -> Unit = {}) {
+        val taxes = taxesViewModel()
         compose.setBicoccaContent {
-                RefundsListPage(viewModel = vm, onOpenDetail = onOpenDetail)
-
+            RefundsListPage(viewModel = vm, taxesViewModel = taxes, onOpenDetail = onOpenDetail)
         }
         compose.waitForIdle()
     }
