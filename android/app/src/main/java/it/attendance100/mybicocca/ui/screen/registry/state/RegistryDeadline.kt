@@ -30,6 +30,8 @@ data class RegistryDeadline(
      * event that happens then ("Tra N giorni").
      */
     val byDeadline: Boolean = false,
+    /** The short name of the career the entry belongs to, when the student has two or more open. */
+    val tag: String? = null,
 )
 
 /** Anything due within this many days counts as urgent and feeds the banner's urgent count. */
@@ -72,6 +74,7 @@ fun buildRegistryDeadlines(
     onOpenTaxes: () -> Unit,
     onOpenBookedExams: () -> Unit,
     studyPlanCodes: Set<String>? = null,
+    tag: String? = null,
 ): List<RegistryDeadline> {
     val deadlines = mutableListOf<RegistryDeadline>()
 
@@ -88,6 +91,7 @@ fun buildRegistryDeadlines(
                     ?: "Esito da accettare o rifiutare",
                 urgency = urgencyFor(today, due),
                 onClick = onOpenExamResults,
+                tag = tag,
             )
         }
 
@@ -119,6 +123,7 @@ fun buildRegistryDeadlines(
                 ).joinToString(" · ").ifBlank { null },
                 urgency = urgencyFor(today, date),
                 onClick = onOpenBookedExams,
+                tag = tag,
             )
         }
 
@@ -137,6 +142,7 @@ fun buildRegistryDeadlines(
                 urgency = urgencyFor(today, closes),
                 onClick = onOpenBookedExams,
                 byDeadline = true,
+                tag = tag,
             )
         }
 

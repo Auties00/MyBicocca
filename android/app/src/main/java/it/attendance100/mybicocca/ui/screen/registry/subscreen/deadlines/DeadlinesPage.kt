@@ -272,7 +272,9 @@ private fun TimelineEvent(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "${deadline.kicker} · ${relativeLabel(today, deadline.date, deadline.byDeadline)}".uppercase(),
+                        text = listOfNotNull(deadline.kicker, deadline.tag, relativeLabel(today, deadline.date, deadline.byDeadline))
+                            .joinToString(" · ")
+                            .uppercase(),
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = 0.8.sp,
