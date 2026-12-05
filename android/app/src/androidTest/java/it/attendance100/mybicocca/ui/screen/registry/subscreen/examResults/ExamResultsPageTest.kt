@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.examResults
 
+import it.attendance100.mybicocca.data.repository.CareerInViewRepositoryImpl
+import it.attendance100.mybicocca.domain.usecase.career.CareerInViewUseCase
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -58,7 +60,7 @@ class ExamResultsPageTest {
 
     private fun setPage() {
         every { observeActiveAccount() } returns flowOf(account(careerId))
-        val vm = ExamResultsViewModel(getExamResults, acceptExamResult, rejectExamResult, observeActiveAccount)
+        val vm = ExamResultsViewModel(getExamResults, acceptExamResult, rejectExamResult, CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()))
         compose.setBicoccaContent {
             ExamResultsPage(viewModel = vm)
         }
@@ -164,7 +166,6 @@ class ExamResultsPageTest {
                         status = CareerStatus.ACTIVE,
                     ),
                 ),
-                selectedCareerId = careerId,
             ),
             learning = LearningIdentity(
                 lmsUserId = 11,

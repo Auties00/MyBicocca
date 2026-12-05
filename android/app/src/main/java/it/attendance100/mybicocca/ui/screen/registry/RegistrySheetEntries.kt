@@ -46,11 +46,11 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.refunds.RefundsVi
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.refunds.refundDetailHeader
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.refunds.refundKey
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.refunds.refundsHeader
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.refunds.rememberRefundsState
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.studyPlan.StudyPlanPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.studyPlan.StudyPlanViewModel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.TaxesPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.TaxesViewModel
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.taxesHeader
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.titles.TitleDetailPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.titles.TitlesListPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.titles.TitlesViewModel
@@ -84,7 +84,12 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
     entry<SheetRoute.Enrollments>(
         metadata = sheetHeader<SheetRoute.Enrollments> {
             val history by enrollmentsViewModel.history.collectAsStateWithLifecycle()
-            enrollmentsHeader(history.valueOrNull())
+            val view by enrollmentsViewModel.careers.collectAsStateWithLifecycle()
+            enrollmentsHeader(
+                history.valueOrNull(),
+                closed = view?.isClosed == true,
+                onRenew = enrollmentsViewModel::renew,
+            )
         },
     ) {
         val navigator = requireAppNavigator()
@@ -131,13 +136,14 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
 
     entry<SheetRoute.Refunds>(
         metadata = sheetHeader<SheetRoute.Refunds> {
-            val refunds by refundsViewModel.refunds.collectAsStateWithLifecycle()
-            refundsHeader(refunds.valueOrNull())
+            val state = rememberRefundsState(refundsViewModel, taxesViewModel)
+            refundsHeader(state.refunds, closed = state.view?.isClosed == true)
         },
     ) {
         val navigator = requireAppNavigator()
         RefundsListPage(
             viewModel = refundsViewModel,
+            taxesViewModel = taxesViewModel,
             onOpenDetail = { key -> navigator.navigate(SheetRoute.RefundDetail(key)) },
         )
     }
@@ -179,12 +185,9 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
         if (declaration != null) IseeDetailPage(declaration = declaration)
     }
 
-    entry<SheetRoute.Taxes>(
-        metadata = sheetHeader<SheetRoute.Taxes> {
-            val invoices by taxesViewModel.invoices.collectAsStateWithLifecycle()
-            taxesHeader(invoices.valueOrNull())
-        },
-    ) { TaxesPage(viewModel = taxesViewModel) }
+    entry<SheetRoute.Taxes>(metadata = sheetHeaderInPage()) {
+        TaxesPage(viewModel = taxesViewModel)
+    }
 
     entry<SheetRoute.ExamResults>(metadata = sheetHeaderInPage()) {
         ExamResultsPage(viewModel = examResultsViewModel)

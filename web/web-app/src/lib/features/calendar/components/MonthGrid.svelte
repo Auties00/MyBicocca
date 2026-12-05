@@ -21,8 +21,8 @@
 		weekdayNarrow,
 		weekdayShort
 	} from '../format.ts';
-	import { compactLabel, type CalendarEvent } from '../model.ts';
-	import { eventSwatch } from '../palette.ts';
+	import { compactLabel, isAllDay, type CalendarEvent } from '../model.ts';
+	import { eventSwatch, type CalendarColors } from '../palette.ts';
 
 	interface Props {
 		month: YearMonth;
@@ -32,6 +32,8 @@
 		/** compact: Android's heat map of square days; wide: whole weeks with the events listed. */
 		variant: 'compact' | 'wide';
 		loading?: boolean;
+		/** The colours the user gave their calendars. */
+		colors?: CalendarColors;
 		/** Wide: the weekday names above the grid, which the week's head draws and animates. */
 		heads?: Snippet;
 		onselect: (date: IsoDate) => void;
@@ -45,6 +47,7 @@
 		today,
 		variant,
 		loading = false,
+		colors,
 		heads,
 		onselect,
 		onopen
@@ -243,11 +246,16 @@
 										{@const fits = list.length <= lines ? list.length : lines - 1}
 										<ul class="chips" aria-hidden="true">
 											{#each list.slice(0, fits) as item (item.id)}
-												{@const swatch = eventSwatch(item)}
+												{@const swatch = eventSwatch(item, false, colors)}
+												{@const allDay = isAllDay(item)}
 												<li>
 													<button
 														type="button"
-														class={['chip', 'calendar-swatch', { cancelled: item.cancelled }]}
+														class={[
+															'chip',
+															'calendar-swatch',
+															{ cancelled: item.cancelled, 'all-day': allDay }
+														]}
 														style:--sw-h={swatch.hue}
 														style:--sw-c={swatch.chroma}
 														tabindex={-1}
@@ -255,7 +263,7 @@
 														onclick={(event) => chipClick(event, item)}
 													>
 														<span class="bar"></span>
-														<span class="time">{clockTime(item.start)}</span>
+														{#if !allDay}<span class="time">{clockTime(item.start)}</span>{/if}
 														<span class="name" lang="it">{displayTitle(item)}</span>
 														<span class="short">{compactLabel(item)}</span>
 													</button>
@@ -610,6 +618,13 @@
 
 	.chip.cancelled .name {
 		text-decoration: line-through;
+	}
+
+	/* An all-day event is a filled bar, with no time. */
+	.chip.all-day {
+		background: var(--sw-container);
+		color: var(--sw-ink);
+		font-weight: 600;
 	}
 
 	.more {

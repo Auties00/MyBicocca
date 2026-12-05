@@ -2,6 +2,7 @@
 	import { on } from 'svelte/events';
 	import { expanded } from './media.ts';
 	import type { PopoverTriggerProps } from './Popover.svelte';
+	import { tooltip } from './tooltip.svelte.ts';
 	import { internalHref, type Href, type Icon } from './types.ts';
 
 	/** The trigger props a `Menu` hands its trigger, for a button that opens one. */
@@ -15,6 +16,8 @@
 		shortcut?: string;
 		/** A second action, smaller and icon-only, stacked above the main one. */
 		secondary?: boolean;
+		/** Why the action can't be taken here: the button stays in place, greyed and inert. */
+		unavailable?: string;
 	}
 
 	let {
@@ -24,6 +27,7 @@
 		onclick,
 		shortcut,
 		secondary = false,
+		unavailable,
 		...trigger
 	}: Props = $props();
 
@@ -58,7 +62,16 @@
 		<!-- Room under the last row, so the button never covers it. -->
 		<div class="space" aria-hidden="true"></div>
 	{/if}
-	{#if link}
+	{#if unavailable !== undefined}
+		<button
+			type="button"
+			class={['fab', 'unavailable', { folded, secondary }]}
+			aria-disabled="true"
+			aria-label={folded ? label : undefined}
+			{@attach tooltip(unavailable)}
+			{@attach secondary ? undefined : foldOnScroll}>{@render content()}</button
+		>
+	{:else if link}
 		<a
 			class={['fab', { folded, secondary }]}
 			href={link}
@@ -160,7 +173,15 @@
 		}
 	}
 
-	.fab:active {
+	.unavailable,
+	.unavailable:hover {
+		background: color-mix(in oklch, var(--text) 12%, var(--surface));
+		color: color-mix(in oklch, var(--text) 45%, transparent);
+		box-shadow: var(--elev-1);
+		cursor: not-allowed;
+	}
+
+	.fab:not(.unavailable):active {
 		transform: scale(0.96);
 		transition-duration: var(--dur-base), var(--dur-fast), var(--dur-instant);
 	}

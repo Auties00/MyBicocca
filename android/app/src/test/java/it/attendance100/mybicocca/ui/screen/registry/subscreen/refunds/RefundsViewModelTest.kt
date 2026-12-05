@@ -13,9 +13,12 @@ import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.account.LearningIdentity
 import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.tax.InvoiceId
 import it.attendance100.mybicocca.domain.model.career.CareerStatus
 import it.attendance100.mybicocca.domain.model.tax.Refund
+import it.attendance100.mybicocca.data.repository.CareerInViewRepositoryImpl
 import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
+import it.attendance100.mybicocca.domain.usecase.career.CareerInViewUseCase
 import it.attendance100.mybicocca.domain.usecase.tax.GetRefundsUseCase
 import it.attendance100.mybicocca.testing.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -44,7 +47,7 @@ class RefundsViewModelTest {
 
     private fun viewModel(): RefundsViewModel {
         every { observeActiveAccount() } returns flowOf(account(careerId))
-        return RefundsViewModel(getRefunds, observeActiveAccount)
+        return RefundsViewModel(getRefunds, CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()))
     }
 
     @Test
@@ -65,7 +68,7 @@ class RefundsViewModelTest {
     @Test
     fun `no active career leaves the list NotYetLoaded and never fetches`() = runTest {
         every { observeActiveAccount() } returns flowOf(null)
-        val vm = RefundsViewModel(getRefunds, observeActiveAccount)
+        val vm = RefundsViewModel(getRefunds, CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()))
 
         assertThat(vm.refunds.value).isEqualTo(Loadable.NotYetLoaded)
         coVerify(exactly = 0) { getRefunds(any()) }
@@ -98,8 +101,23 @@ class RefundsViewModelTest {
         assertThat(vm.syncStatus.value).isEqualTo(SyncStatus.Idle)
     }
 
-    private fun refund(year: Int?): Refund = Refund(
-        invoiceId = null,
+    @Test
+    fun `a refund follows the career owning its invoice, else it is the account's`() {
+        val other = CareerId(202L)
+        val mine = refund(year = 2024, invoiceId = 1L)
+        val theirs = refund(year = 2023, invoiceId = 2L)
+        val unowned = refund(year = 2022, invoiceId = 3L)
+        val noInvoice = refund(year = 2021)
+        val owners = mapOf(InvoiceId(1L) to careerId, InvoiceId(2L) to other)
+
+        val split = listOf(mine, theirs, unowned, noInvoice).forCareer(careerId, owners)
+
+        assertThat(split.own).containsExactly(mine)
+        assertThat(split.accountWide).containsExactly(unowned, noInvoice).inOrder()
+    }
+
+    private fun refund(year: Int?, invoiceId: Long? = null): Refund = Refund(
+        invoiceId = invoiceId,
         academicYear = year,
         amount = 100.0,
         description = "Rimborso",
@@ -136,7 +154,6 @@ class RefundsViewModelTest {
                         status = CareerStatus.ACTIVE,
                     ),
                 ),
-                selectedCareerId = careerId,
             ),
             learning = LearningIdentity(
                 lmsUserId = 11,

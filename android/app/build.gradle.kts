@@ -210,6 +210,10 @@ android {
             getByName(it).java.srcDir("src/live/java")
             getByName(it).kotlin.srcDir("src/live/java")
         }
+        // The golden fixtures the web app's tests read too, so both implementations are held to the same files.
+        getByName("test").resources.srcDir("$rootDir/../common/fixtures")
+        // The exported Room schemas, so the migration tests can build each older database.
+        getByName("test").resources.srcDir("$projectDir/schemas")
     }
 
     /**
@@ -500,6 +504,9 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$cameraX")
     implementation("androidx.camera:camera-view:$cameraX")
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
+
+    // QR codes of calendar folder share links
+    implementation("com.google.zxing:core:3.5.3")
 }
 
 // The shared suite already runs against debug; under demo only the demo-specific tests are useful,

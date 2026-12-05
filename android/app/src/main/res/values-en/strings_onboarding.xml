@@ -10,6 +10,8 @@
     <string name="onboarding_welcome_headline">Your Bicocca life,\nall in one place.</string>
     <string name="onboarding_welcome_body">Timetable, transcript, e-learning, libraries and canteens brought together in one fast, tailored experience.</string>
     <string name="onboarding_welcome_cta">Get started</string>
+    <string name="onboarding_add_welcome_headline">Add an account</string>
+    <string name="onboarding_add_welcome_body">Sign in with another Bicocca account. Each account keeps its own timetable, transcript and courses, and you switch between them by tapping your photo at the top.</string>
 
     <!-- Theme -->
     <string name="onboarding_theme_title">Make it yours</string>
@@ -104,6 +106,8 @@
     <string name="onboarding_complete_title">Setup complete</string>
     <string name="onboarding_complete_feedback_note">If you spot any bugs or anything we can improve, please report it — user experience is our top priority.</string>
     <string name="onboarding_complete_cta">Enter the app</string>
+    <string name="onboarding_add_complete_title">Account added</string>
+    <string name="onboarding_add_complete_body">You are now in the new account. To go back to the other one, tap your photo at the top.</string>
 
     <!-- Leaving add-account after a sign-in -->
     <string name="account_switcher_discard_title">Discard the new account?</string>
@@ -111,15 +115,27 @@
     <string name="account_switcher_discard_confirm">Discard</string>
     <string name="account_switcher_discard_keep">Keep adding</string>
     <!-- Career, courses and e-learning courses steps -->
-    <string name="onboarding_career_title">Choose your career</string>
-    <string name="onboarding_career_body">The programme the app uses for your calendar, transcript and services. You can switch at any time.</string>
+    <string name="onboarding_career_title">Your careers</string>
+    <string name="onboarding_career_body">Choose the careers to follow: each gets its own courses and its own folder in the calendar.</string>
     <string name="onboarding_career_open">Open careers</string>
-    <string name="onboarding_career_closed">Closed careers</string>
-    <string name="onboarding_career_single_title">Your career</string>
-    <string name="onboarding_career_single_body">The programme the app uses for your calendar, transcript and services.</string>
+    <string name="onboarding_career_closed">Finished careers</string>
+    <string name="onboarding_career_hint">Unticking a career hides its folder in the calendar without deleting it. Transcript, study plan and services stay available for every career.</string>
     <string name="onboarding_courses_title">Choose your courses</string>
     <string name="onboarding_courses_body">Lessons of the courses you pick go in your calendar. You can change them whenever you like.</string>
     <string name="onboarding_courses_skip">Skip</string>
+    <string name="onboarding_folders_title">Folders from friends</string>
+    <string name="onboarding_folders_body">Did a friend share their lessons with you? Scan the QR code or paste the link: the folder goes in the calendar next to yours. You can also do it later.</string>
+    <string name="onboarding_folders_scan">Scan QR code</string>
+    <string name="onboarding_folders_link">Folder link</string>
+    <string name="onboarding_folders_paste">Paste</string>
+    <string name="onboarding_folders_open">Open</string>
+    <string name="onboarding_folders_added">To be added</string>
+    <string name="onboarding_folders_remove">Remove %1$s</string>
+    <string name="onboarding_folders_not_a_folder">This QR code holds no folder</string>
+    <plurals name="onboarding_folders_courses">
+        <item quantity="one">%1$s · %2$d course</item>
+        <item quantity="other">%1$s · %2$d courses</item>
+    </plurals>
     <string name="onboarding_elearning_courses_title">Your courses on E-Learning</string>
     <string name="onboarding_elearning_courses_body">The e-learning spaces of the courses you picked. Subscribe to the ones you are missing.</string>
     <string name="onboarding_elearning_courses_loading">Looking for your courses on E-Learning…</string>

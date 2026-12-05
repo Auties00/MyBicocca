@@ -5,6 +5,9 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import dagger.hilt.android.AndroidEntryPoint
+import it.attendance100.mybicocca.demo.DemoStudent
+import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.repository.CareerInViewRepository
 import it.attendance100.mybicocca.core.os.selectAppLanguage
 import it.attendance100.mybicocca.domain.model.settings.AppTheme
 import it.attendance100.mybicocca.domain.model.settings.ThemeMode
@@ -32,6 +35,9 @@ class DemoCaptureReceiver : BroadcastReceiver() {
     @Inject
     lateinit var appearance: AppearanceSettingsRepository
 
+    @Inject
+    lateinit var careerInView: CareerInViewRepository
+
     override fun onReceive(context: Context, intent: Intent) {
         intent.getStringExtra(EXTRA_PALETTE)?.let { name ->
             val palette = AppTheme.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
@@ -53,7 +59,12 @@ class DemoCaptureReceiver : BroadcastReceiver() {
         intent.getStringExtra(EXTRA_SHOT)?.let { name ->
             val catalog = ScreenshotCatalog.parse(context.assets.open(ScreenshotCatalog.ASSET).reader().use { it.readText() })
             val shot = catalog.shot(name)
-            if (shot == null) Log.w(TAG, "Unknown shot $name") else ShellCommands.send(ShellCommand(shot.tab, shot.routes, shot.buildingsList, shot.building))
+            if (shot == null) {
+                Log.w(TAG, "Unknown shot $name")
+            } else {
+                careerInView.choose(DemoStudent.accountId, shot.career?.let(::CareerId) ?: DemoStudent.careerId)
+                ShellCommands.send(ShellCommand(shot.tab, shot.routes, shot.buildingsList, shot.building))
+            }
         }
     }
 

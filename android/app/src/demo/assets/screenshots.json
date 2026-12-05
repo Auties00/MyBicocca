@@ -4,6 +4,8 @@
     { "name": "Screenshot_CalendarEvent", "tab": "Calendar", "routes": [{ "type": "SheetRoute.CalendarEvent", "eventId": "lesson_E3101Q107-2026-06-18-09:30" }] },
 
     { "name": "Screenshot_Elearning", "tab": "Elearning" },
+    { "name": "Screenshot_ElearningYear", "tab": "Elearning", "tap": ["text:2° anno · Informatica L"] },
+    { "name": "Screenshot_ElearningClosedCareer", "tab": "Elearning", "tap": ["text:1° anno · Matematica L"] },
     { "name": "Screenshot_ElearningAddCourse", "tab": "Elearning", "routes": [{ "type": "SheetRoute.AddCourse" }] },
     { "name": "Screenshot_ElearningCourse", "tab": "Elearning", "routes": [{ "type": "AppRoute.CourseDetail", "courseId": 5101 }] },
     { "name": "Screenshot_ElearningCourseContent", "tab": "Elearning", "routes": [{ "type": "AppRoute.CourseDetail", "courseId": 5101 }], "tap": ["elearning_course_tab_content"] },
@@ -13,7 +15,6 @@
     { "name": "Screenshot_ElearningFile", "tab": "Elearning", "routes": [{ "type": "AppRoute.CourseDetail", "courseId": 5101 }, { "type": "AppRoute.FileViewer", "fileName": "slide_1.pdf", "fileUrl": "https://demo.invalid/files/asd/slide_1.pdf", "mimeType": "application/pdf" }] },
 
     { "name": "Screenshot_Map", "tab": "Map" },
-    { "name": "Screenshot_MapFilter", "tab": "Map", "routes": [{ "type": "SheetRoute.MapFilter" }] },
     { "name": "Screenshot_MapBuildings", "tab": "Map", "buildingsList": true },
     { "name": "Screenshot_MapBuildingU1", "tab": "Map", "building": "U01" },
 
@@ -29,6 +30,14 @@
     { "name": "Screenshot_BookAppointment", "tab": "Registry", "routes": [{ "type": "SheetRoute.Appointments" }] },
     { "name": "Screenshot_Library", "tab": "Registry", "routes": [{ "type": "SheetRoute.Library" }] },
     { "name": "Screenshot_Enrollments", "tab": "Registry", "routes": [{ "type": "SheetRoute.Enrollments" }] },
+    { "name": "Screenshot_CareerClosedCareer", "tab": "Registry", "routes": [{ "type": "SheetRoute.StudyPlan" }], "career": 700000 },
+    { "name": "Screenshot_AttendanceClosedCareer", "tab": "Registry", "routes": [{ "type": "SheetRoute.Attendance" }], "career": 700000 },
+    { "name": "Screenshot_ExamResultsClosedCareer", "tab": "Registry", "routes": [{ "type": "SheetRoute.ExamResults" }], "career": 700000 },
+    { "name": "Screenshot_QuestionnairesClosedCareer", "tab": "Registry", "routes": [{ "type": "SheetRoute.Questionnaires" }], "career": 700000 },
+    { "name": "Screenshot_BookedExamsClosedCareer", "tab": "Registry", "routes": [{ "type": "SheetRoute.Appelli" }], "career": 700000 },
+    { "name": "Screenshot_EnrollmentsClosedCareer", "tab": "Registry", "routes": [{ "type": "SheetRoute.Enrollments" }], "career": 700000 },
+    { "name": "Screenshot_FeesClosedCareer", "tab": "Registry", "routes": [{ "type": "SheetRoute.Taxes" }], "career": 700000 },
+    { "name": "Screenshot_RefundsClosedCareer", "tab": "Registry", "routes": [{ "type": "SheetRoute.Refunds" }], "career": 700000 },
     { "name": "Screenshot_EnrollmentDetail", "tab": "Registry", "routes": [{ "type": "SheetRoute.Enrollments" }, { "type": "SheetRoute.EnrollmentDetail", "enrollmentId": 720002 }] },
     { "name": "Screenshot_Titles", "tab": "Registry", "routes": [{ "type": "SheetRoute.Titles" }] },
     { "name": "Screenshot_TitleDetail", "tab": "Registry", "routes": [{ "type": "SheetRoute.Titles" }, { "type": "SheetRoute.TitleDetail", "titleId": "TSS-1" }] },
@@ -56,6 +65,7 @@
 
     { "name": "Screenshot_AccountSwitcher", "tab": "Calendar", "routes": [{ "type": "SheetRoute.AccountSwitcher" }] },
     { "name": "Screenshot_Profile", "tab": "Calendar", "routes": [{ "type": "AppRoute.Profile" }] },
+    { "name": "Screenshot_ProfileClosedCareer", "tab": "Calendar", "routes": [{ "type": "AppRoute.Profile" }], "career": 700000 },
     { "name": "Screenshot_Average", "tab": "Calendar", "routes": [{ "type": "AppRoute.Profile" }, { "type": "SheetRoute.HypotheticalGrade", "weighted": true }] },
     { "name": "Screenshot_ExamsTaken", "tab": "Calendar", "routes": [{ "type": "AppRoute.Profile" }, { "type": "SheetRoute.ExamsByYear", "mode": "Grade" }] },
     { "name": "Screenshot_Credits", "tab": "Calendar", "routes": [{ "type": "AppRoute.Profile" }, { "type": "SheetRoute.ExamsByYear", "mode": "Credits" }] },
@@ -70,7 +80,17 @@
 
     { "name": "Screenshot_Calendar2", "tab": "Calendar", "tap": ["calendar_view_week"] },
     { "name": "Screenshot_Calendar3", "tab": "Calendar", "tap": ["calendar_view_month"] },
-    { "name": "Screenshot_ManageCourses", "tab": "Calendar", "routes": [{ "type": "SheetRoute.ManageCourses" }] }
+    { "name": "Screenshot_ManageCourses", "tab": "Calendar", "routes": [{ "type": "SheetRoute.ManageCourses" }] },
+    { "name": "Screenshot_Calendars", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }] },
+    { "name": "Screenshot_CalendarLayer", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.CalendarLayer", "calendarId": "career:700001/lesson" }] },
+    { "name": "Screenshot_FolderShare", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.FolderShare", "scope": "career:700001" }] },
+    { "name": "Screenshot_FolderShareCode", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.FolderShare", "scope": "folder:demo-friend" }], "tap": ["folder_share_next"] },
+    { "name": "Screenshot_FolderImport", "tab": "Calendar", "routes": [{ "type": "SheetRoute.FolderImport", "link": "https://web.mybicocca.it/cartella#PYzBCoMwDIZfpeRchnYi4nEgY7CbR_WQtRUCsQWtwhx794VNdkn-5PuSF4xQw_R8kI3W4mmM7PwMGjaocw1B4N3vFAMpR-pKKxMKRYTaZKbUYN0iTlPkmbkIoGBlZEnSu-4AWVnIpk2YaElkUbXRErIH_X1iBv03q0rMWxj97MOOqgfcUELCHpRXU3SemY67sw4r869AY2AY3h8" }] },
+    { "name": "Screenshot_NewFolder", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.NewFolder" }] },
+    { "name": "Screenshot_NewFolderCourses", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.NewFolder" }], "tap": ["text:Fisica"] },
+    { "name": "Screenshot_FolderRename", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.FolderRename", "folderId": "demo-friend" }] },
+    { "name": "Screenshot_FolderDelete", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.FolderDelete", "folderId": "demo-friend" }] },
+    { "name": "Screenshot_CalendarExport", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.CalendarExport" }] }
   ],
   "exempt": [
     { "type": "AppRoute.TabRoot", "reason": "The root under every tab; the four tab shots cover it." },

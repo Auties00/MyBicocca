@@ -7,17 +7,17 @@ import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.domain.model.account.Account
 import it.attendance100.mybicocca.domain.model.account.AccountId
-import it.attendance100.mybicocca.domain.model.elearning.course.CourseCareers
+import it.attendance100.mybicocca.domain.model.elearning.course.CourseIndex
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseFilter
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseFilterOptions
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
 import it.attendance100.mybicocca.domain.model.elearning.course.EnrolledCourse
 import it.attendance100.mybicocca.domain.model.elearning.course.EnrolledCourseGroup
-import it.attendance100.mybicocca.domain.model.elearning.course.courseCode
 import it.attendance100.mybicocca.domain.model.elearning.deadline.Deadline
 import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.course.ObserveCourseFilterOptionsUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.course.ObserveCourseFilterUseCase
+import it.attendance100.mybicocca.domain.usecase.elearning.course.ObserveCourseIndexUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.course.ObserveEnrolledCoursesUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.course.ObserveFilteredCoursesUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.course.RefreshEnrolledCoursesUseCase
@@ -50,7 +50,7 @@ import javax.inject.Inject
  * Backs the e-learning tab: enrolled-course groups from the Room cache, course filtering, and
  * navigation into courses and deadline activities.
  *
- * Data streams: [visibleCourses] (filtered course groups), [filter] and [availableStudyYears]
+ * Data streams: [visibleCourses] (filtered course groups), [filter] and [filterOptions]
  * (filter bar), [initialFetch] (cold-cache lifecycle driving the full-screen loading/error
  * swap). Sync status: [syncStatus]. One-shot: [oneShotEvents] (navigation and sign-in) and
  * [revealCourse] (scroll-to-course signals).
@@ -67,6 +67,7 @@ class ElearningViewModel @Inject constructor(
     observeEnrolledCourses: ObserveEnrolledCoursesUseCase,
     private val observeFilteredCourses: ObserveFilteredCoursesUseCase,
     private val observeCourseFilterOptions: ObserveCourseFilterOptionsUseCase,
+    observeCourseIndex: ObserveCourseIndexUseCase,
     private val refreshEnrolledCourses: RefreshEnrolledCoursesUseCase,
     private val setCourseFilter: SetCourseFilterUseCase,
     private val toggleCourseFavourite: ToggleCourseFavouriteUseCase,
@@ -75,7 +76,7 @@ class ElearningViewModel @Inject constructor(
 
     /**
      * Moodle enrolment is account-scoped, so the courses follow the active account; their year
-     * chips and career chips follow its selected career ([CourseCareers]).
+     * chips come from the plans of all its careers ([CourseIndex]).
      */
     private val activeAccount: StateFlow<Account?> = observeActiveAccount()
         .distinctUntilChanged { old, new -> old?.id == new?.id && old?.academic == new?.academic }
@@ -84,6 +85,10 @@ class ElearningViewModel @Inject constructor(
     private val activeAccountId: Flow<AccountId?> = activeAccount
         .map { it?.id }
         .distinctUntilChanged()
+
+    private val index: StateFlow<CourseIndex> = activeAccount
+        .flatMapLatest { account -> observeCourseIndex(account) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, CourseIndex.Empty)
 
     val filterOptions: StateFlow<CourseFilterOptions> =
         activeAccount
@@ -228,16 +233,7 @@ class ElearningViewModel @Inject constructor(
         }
     }
 
-    private fun EnrolledCourse.isVisibleUnder(filter: CourseFilter): Boolean {
-        val careers = activeAccount.value?.academic?.let(::CourseCareers)
-        return !hidden && when (filter) {
-            CourseFilter.All -> true
-            CourseFilter.Favourites -> isFavourite
-            is CourseFilter.ByYear ->
-                courseCode().courseYear == filter.year && careers?.let { it.ownerOf(this) == it.selected } != false
-            is CourseFilter.ByCareer -> careers?.ownerOf(this) == filter.careerId
-        }
-    }
+    private fun EnrolledCourse.isVisibleUnder(filter: CourseFilter): Boolean = index.value.matches(this, filter)
 
     private suspend fun runRefresh(accountId: AccountId, force: Boolean) {
         _syncStatus.value = SyncStatus.Refreshing

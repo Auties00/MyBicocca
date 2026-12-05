@@ -1,4 +1,4 @@
-import { DemoCareer, DemoStudent } from '../../persona.ts';
+import { DemoCareer, DemoSharedCourse, DemoStudent } from '../../persona.ts';
 import { esse3Error, json, route } from '../../router.ts';
 import {
 	demoActivityKey,
@@ -22,7 +22,8 @@ export const routes = [
 		(request) => {
 			if (Number(request.params.matId) !== DemoStudent.career.enrollmentTraitId) return nothing();
 			const entries = DemoCareer.activities()
-				.filter((activity) => activity.attending)
+				/* A shared course's row names its unit too: the only way to the course hosting it. */
+				.filter((activity) => activity.attending || activity.code === DemoSharedCourse.code)
 				.flatMap((activity) => {
 					const year = demoOfferYear(activity);
 					const partitions = demoPartitions(activity, year);

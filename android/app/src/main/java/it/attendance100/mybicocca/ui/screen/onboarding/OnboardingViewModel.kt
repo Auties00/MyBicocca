@@ -17,6 +17,19 @@ import it.attendance100.mybicocca.domain.model.account.VerifiedElearningSession
 import it.attendance100.mybicocca.domain.model.account.VerifiedEsse3Session
 import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.career.isOpen
+import it.attendance100.mybicocca.domain.model.account.AccountId
+import it.attendance100.mybicocca.domain.model.calendar.CalendarId
+import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
+import it.attendance100.mybicocca.domain.model.calendar.EventSource
+import it.attendance100.mybicocca.domain.model.calendar.FolderDefinition
+import it.attendance100.mybicocca.domain.model.calendar.FolderKind
+import it.attendance100.mybicocca.domain.model.calendar.FolderLinkCodec
+import it.attendance100.mybicocca.domain.model.calendar.FolderLinkResult
+import it.attendance100.mybicocca.domain.repository.ProgrammeOfferRepository
+import it.attendance100.mybicocca.domain.usecase.calendar.ManageCalendarFoldersUseCase
+import it.attendance100.mybicocca.domain.usecase.calendar.UpdateCalendarSettingsUseCase
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.folderImport.FolderImportState
 import it.attendance100.mybicocca.domain.model.courseselection.CourseCatalog
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSearchResult
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSelection
@@ -62,6 +75,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import java.util.UUID
 import javax.inject.Inject
 
 sealed interface OnboardingError {
@@ -78,6 +92,9 @@ sealed interface OnboardingError {
     data class CommitFailed(val reason: SignInFailure) : OnboardingError
 }
 
+/** The sources of a career's calendar folder, which following it shows or hides. */
+private val CAREER_SOURCES = listOf(EventSource.LESSON, EventSource.EXAM, EventSource.DEADLINE)
+
 /** How long the Library step waits for Affluences before offering the usual sign-in. */
 internal const val AFFLUENCES_CHECK_TIMEOUT_MS = 8_000L
 
@@ -86,7 +103,7 @@ sealed interface OnboardingEvent {
     data class OpenCustomTab(val url: String, val private: Boolean = false) : OnboardingEvent
     /** Opens a page in the browser: the e-learning space the app could not subscribe to itself. */
     data class OpenUrl(val url: String) : OnboardingEvent
-    data class Completed(val account: Account, val requiresCareerPick: Boolean) : OnboardingEvent
+    data class Completed(val account: Account) : OnboardingEvent
 }
 
 @HiltViewModel
@@ -112,6 +129,9 @@ class OnboardingViewModel @Inject constructor(
     private val subscribeToElearningSpace: SubscribeToElearningSpaceUseCase,
     private val saveCourseSelection: SaveCourseSelectionUseCase,
     private val releaseStagedCourseSession: ReleaseStagedCourseSessionUseCase,
+    private val programmeOffers: ProgrammeOfferRepository,
+    private val manageFolders: ManageCalendarFoldersUseCase,
+    private val calendarSettings: UpdateCalendarSettingsUseCase,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(freshState(OnboardingMode.FirstLaunch))
@@ -129,7 +149,7 @@ class OnboardingViewModel @Inject constructor(
     private var affluencesRequestUuid: String? = null
     private var affluencesPendingEmail: String? = null
     private var affluencesSilentCheckJob: Job? = null
-    private var coursesJob: Job? = null
+    private val courseJobs = HashMap<CareerId, Job>()
     private var elearningCoursesJob: Job? = null
 
     init {
@@ -212,28 +232,19 @@ class OnboardingViewModel @Inject constructor(
     }
 
     fun nextStep() {
-        val from = _uiState.value.currentStep
         _uiState.update { state -> advanceStep(state) }
         onStepEntered()
-        finishIfLastStep(from)
     }
 
     /** Starts what the step just reached shows: both course steps read the network. */
     private fun onStepEntered() {
         when (_uiState.value.currentStep) {
-            OnboardingStep.Courses -> loadCourses(force = false)
+            OnboardingStep.Courses -> loadCoursesInView()
             OnboardingStep.ElearningCourses -> loadElearningCourses(force = false)
             else -> Unit
         }
     }
 
-    /** Leaving the last step saves the account: adding one has no closing page of its own. */
-    private fun finishIfLastStep(step: OnboardingStep) {
-        val state = _uiState.value
-        if (state.mode == OnboardingMode.AddAccount && state.currentStep == step && state.stepIndex == state.steps.lastIndex) {
-            finishOnboarding()
-        }
-    }
 
     fun previousStep() {
         _uiState.update { state ->
@@ -293,10 +304,12 @@ class OnboardingViewModel @Inject constructor(
                             esse3Error = null,
                             esse3CredentialsRejected = false,
                             careers = careers,
-                            selectedCareerId = current.selectedCareerId
-                                ?.takeIf { id -> !identityChanged && careers.any { it.id == id } }
-                                ?: OnboardingUiState.preselectedCareer(careers),
-                            courses = if (identityChanged) CoursesStepState() else current.courses,
+                            followedCareerIds = current.followedCareerIds
+                                .filter { id -> !identityChanged && careers.any { it.id == id } }
+                                .toSet()
+                                .ifEmpty { OnboardingUiState.defaultFollowed(careers) },
+                            courses = if (identityChanged) emptyMap() else current.courses,
+                            coursesCareerId = null,
                             elearningCourses = if (identityChanged) ElearningCoursesStepState() else current.elearningCourses,
                             elearningState = if (identityChanged) ServiceConnectionState.Idle else current.elearningState,
                             elearningUsername = if (identityChanged) null else current.elearningUsername,
@@ -316,8 +329,9 @@ class OnboardingViewModel @Inject constructor(
                         }
                     }
                     // The courses take several Esse3 calls: they start loading while the student
-                    // is still on the career step.
-                    loadCourses(force = false)
+                    // is still on the career step, the career the Courses step opens on first.
+                    _uiState.update { it.copy(coursesCareerId = it.followedCareers.firstOrNull()?.id) }
+                    loadCoursesInView()
                 }
 
                 is Esse3VerificationResult.Failure -> {
@@ -344,34 +358,66 @@ class OnboardingViewModel @Inject constructor(
         }
     }
 
-    fun selectCareer(careerId: CareerId) {
+    /**
+     * Ticks or unticks [careerId] on the Careers step. At least one career stays followed. The
+     * courses of a career ticked again are kept from before.
+     */
+    fun toggleCareer(careerId: CareerId) {
         _uiState.update { state ->
-            if (state.careers.none { it.id == careerId }) state else state.copy(selectedCareerId = careerId)
+            if (state.careers.none { it.id == careerId }) return@update state
+            val followed = if (careerId in state.followedCareerIds) state.followedCareerIds - careerId else state.followedCareerIds + careerId
+            if (followed.isEmpty()) return@update state
+            val updated = state.copy(followedCareerIds = followed)
+            updated.copy(coursesCareerId = updated.coursesCareerId?.takeIf { it in followed } ?: updated.followedCareers.firstOrNull()?.id)
         }
+        loadNextCourses()
+    }
+
+    /** Shows the courses of [careerId] on the Courses step, reading them first if they were not. */
+    fun showCoursesOf(careerId: CareerId) {
+        val state = _uiState.value
+        if (careerId !in state.followedCareerIds || state.coursesCareerId == careerId) return
+        _uiState.update { it.copy(coursesCareerId = careerId) }
+        loadCourses(careerId, force = false)
     }
 
     /** The sign-in the course steps read as: verified here, saved only when onboarding ends. */
     private fun courseSession(): CourseSession.Staged? =
         verifiedEsse3?.let { CourseSession.Staged(it, verifiedElearning) }
 
+    private fun OnboardingUiState.withCourses(careerId: CareerId, change: (CoursesStepState) -> CoursesStepState) =
+        copy(courses = courses + (careerId to change(courses[careerId] ?: CoursesStepState(careerId = careerId))))
+
+    /** The courses of the career the Courses step shows; the other followed careers follow. */
+    private fun loadCoursesInView() {
+        _uiState.value.coursesCareerId?.let { loadCourses(it, force = false) } ?: loadNextCourses()
+    }
+
     /**
-     * Loads the courses of the picked career, unless they are loaded or loading already. A
-     * career other than the one last loaded starts over, with that career's default checks.
+     * Reads the courses of the next followed career not read yet, in the order the careers are
+     * listed, unless one is being read already: one career at a time keeps the reads within the
+     * credential's Esse3 budget, and the career on screen always goes first ([showCoursesOf]).
      */
-    private fun loadCourses(force: Boolean) {
+    private fun loadNextCourses() {
+        if (courseJobs.values.any { it.isActive }) return
+        val state = _uiState.value
+        val next = state.followedCareers.firstOrNull { state.courses[it.id] == null } ?: return
+        loadCourses(next.id, force = false)
+    }
+
+    /**
+     * Loads the courses of [careerId], unless they are loaded or loading already, then moves on
+     * to the next followed career.
+     */
+    private fun loadCourses(careerId: CareerId, force: Boolean) {
         val state = _uiState.value
         val session = courseSession() ?: return
-        val career = state.careers.firstOrNull { it.id == state.selectedCareerId } ?: return
-        val current = state.courses
-        if (!force && current.careerId == career.id && (current.loading || current.catalog != null)) return
-        coursesJob?.cancel()
-        _uiState.update {
-            it.copy(
-                courses = CoursesStepState(careerId = career.id, loading = true),
-                elearningCourses = ElearningCoursesStepState(),
-            )
-        }
-        coursesJob = viewModelScope.launch {
+        val career = state.careers.firstOrNull { it.id == careerId } ?: return
+        val current = state.courses[careerId]
+        if (!force && current != null && (current.loading || current.catalog != null)) return
+        courseJobs.remove(careerId)?.cancel()
+        _uiState.update { it.copy(courses = it.courses + (careerId to CoursesStepState(careerId = careerId, loading = true))) }
+        courseJobs[careerId] = viewModelScope.launch {
             try {
                 // The plan alone is quick to read: its courses are listed while their editions load.
                 val outline = try {
@@ -383,8 +429,8 @@ class OnboardingViewModel @Inject constructor(
                 }
                 if (outline != null) {
                     _uiState.update { latest ->
-                        if (latest.courses.careerId != career.id || latest.courses.catalog != null) latest
-                        else latest.copy(courses = latest.courses.copy(catalog = outline))
+                        if (latest.courses[careerId]?.catalog != null) latest
+                        else latest.withCourses(careerId) { it.copy(catalog = outline) }
                     }
                 }
                 val catalog = getCourseCatalog(session, career, force)
@@ -393,35 +439,26 @@ class OnboardingViewModel @Inject constructor(
                 // are slower than Esse3, so the list is usable while they load.
                 val splits = catalog.splitsToLoad(draft.checked)
                 _uiState.update { latest ->
-                    if (latest.courses.careerId != career.id) latest
-                    else latest.copy(
-                        courses = latest.courses.copy(
-                            loading = false,
-                            error = null,
-                            catalog = catalog.awaitingSplits(splits),
-                            draft = draft,
-                        ),
-                    )
+                    latest.withCourses(careerId) {
+                        it.copy(loading = false, error = null, catalog = catalog.awaitingSplits(splits), draft = draft)
+                    }
                 }
                 if (splits.isNotEmpty()) readCourseSplits(session, career, catalog, splits, untouched = draft)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
                 _uiState.update { latest ->
-                    if (latest.courses.careerId != career.id) latest
-                    else latest.copy(
-                        courses = latest.courses.copy(
-                            loading = false,
-                            error = e,
-                            catalog = latest.courses.catalog?.takeIf { !it.outline },
-                        ),
-                    )
+                    latest.withCourses(careerId) { it.copy(loading = false, error = e, catalog = it.catalog?.takeIf { c -> !c.outline }) }
                 }
             }
+            courseJobs.remove(careerId)
+            loadNextCourses()
         }
     }
 
-    fun retryCourses() = loadCourses(force = true)
+    fun retryCourses() {
+        _uiState.value.coursesCareerId?.let { loadCourses(it, force = true) }
+    }
 
     /**
      * Reads which splits of [activityCodes] have lessons and lists the courses with them. A
@@ -443,34 +480,34 @@ class OnboardingViewModel @Inject constructor(
             null
         }
         _uiState.update { latest ->
-            val listed = latest.courses.catalog
-            if (latest.courses.careerId != career.id || listed == null || listed.outline) latest
+            val step = latest.courses[career.id]
+            val listed = step?.catalog
+            if (listed == null || listed.outline) latest
             else {
                 val marked = listed.withSplits(loaded, activityCodes)
-                latest.copy(
-                    courses = latest.courses.copy(
+                latest.withCourses(career.id) {
+                    it.copy(
                         catalog = marked,
-                        draft = if (latest.courses.draft == untouched) CourseSelectionDraft.defaultOf(marked) else latest.courses.draft,
-                    ),
-                )
+                        draft = if (it.draft == untouched) CourseSelectionDraft.defaultOf(marked) else it.draft,
+                    )
+                }
             }
         }
     }
 
     /**
      * Reads the splits of a course whose timetable was left for later: a passed one the student
-     * checks, or whose split picker they open.
+     * checks, or whose split picker they open. The course is one of the career on screen.
      */
     fun loadCourseSplits(activityCode: String) {
         val state = _uiState.value
         val session = courseSession() ?: return
-        val career = state.careers.firstOrNull { it.id == state.courses.careerId } ?: return
-        val catalog = state.courses.catalog?.takeIf { it.needsSplits(activityCode) } ?: return
+        val career = state.careers.firstOrNull { it.id == state.coursesCareerId } ?: return
+        val catalog = state.courses[career.id]?.catalog?.takeIf { it.needsSplits(activityCode) } ?: return
         val asked = setOf(activityCode)
         _uiState.update { latest ->
-            val listed = latest.courses.catalog
-            if (latest.courses.careerId != career.id || listed == null) latest
-            else latest.copy(courses = latest.courses.copy(catalog = listed.awaitingSplits(asked)))
+            val listed = latest.courses[career.id]?.catalog
+            if (listed == null) latest else latest.withCourses(career.id) { it.copy(catalog = listed.awaitingSplits(asked)) }
         }
         viewModelScope.launch { readCourseSplits(session, career, catalog, asked) }
     }
@@ -478,7 +515,7 @@ class OnboardingViewModel @Inject constructor(
     /** The courses other programmes offer in [academicYear] by name, without the ones listed already. */
     suspend fun searchCourses(academicYear: Int, query: String): CourseSearchResult {
         val session = courseSession() ?: return CourseSearchResult(emptyList())
-        val catalog = _uiState.value.courses.catalog ?: return CourseSearchResult(emptyList())
+        val catalog = _uiState.value.coursesInView.catalog ?: return CourseSearchResult(emptyList())
         return getCourseCatalog.search(session, catalog, academicYear, query)
     }
 
@@ -486,60 +523,64 @@ class OnboardingViewModel @Inject constructor(
     suspend fun addCourse(course: OfferedCourse) {
         val state = _uiState.value
         val session = courseSession() ?: return
-        val career = state.careers.firstOrNull { it.id == state.courses.careerId } ?: return
-        val catalog = state.courses.catalog?.takeIf { !it.outline } ?: return
+        val career = state.careers.firstOrNull { it.id == state.coursesCareerId } ?: return
+        val catalog = state.courses[career.id]?.catalog?.takeIf { !it.outline } ?: return
         val added = getCourseCatalog.add(session, career, catalog, course).find(course.activityCode) ?: return
         _uiState.update { latest ->
-            val listed = latest.courses.catalog
-            if (latest.courses.careerId != career.id || listed == null || listed.outline) latest
-            else latest.copy(
-                courses = latest.courses.copy(
+            val listed = latest.courses[career.id]?.catalog
+            if (listed == null || listed.outline) latest
+            else latest.withCourses(career.id) {
+                it.copy(
                     catalog = if (listed.find(added.activityCode) != null) listed else listed.copy(courses = listed.courses + added),
-                    draft = latest.courses.draft.check(added.activityCode),
-                ),
-            )
+                    draft = it.draft.check(added.activityCode),
+                )
+            }
         }
         loadCourseSplits(added.activityCode)
     }
 
     fun toggleCourse(activityCode: String) {
-        _uiState.update { it.copy(courses = it.courses.copy(draft = it.courses.draft.toggle(activityCode))) }
-        if (_uiState.value.courses.draft.isChecked(activityCode)) loadCourseSplits(activityCode)
+        val careerId = _uiState.value.coursesCareerId ?: return
+        _uiState.update { state -> state.withCourses(careerId) { it.copy(draft = it.draft.toggle(activityCode)) } }
+        if (_uiState.value.courses[careerId]?.draft?.isChecked(activityCode) == true) loadCourseSplits(activityCode)
     }
 
     fun setCourseSplit(activityCode: String, split: SplitChoice) {
-        _uiState.update { it.copy(courses = it.courses.copy(draft = it.courses.draft.withSplit(activityCode, split))) }
+        val careerId = _uiState.value.coursesCareerId ?: return
+        _uiState.update { state -> state.withCourses(careerId) { it.copy(draft = it.draft.withSplit(activityCode, split)) } }
     }
 
     /**
-     * Finds the e-learning spaces of the picked courses, unless they are known for this very
-     * selection. With no course picked there is nothing to look for.
+     * Finds the e-learning spaces of the courses picked in every followed career, unless they are
+     * known for these very selections. With no course picked there is nothing to look for.
      */
     private fun loadElearningCourses(force: Boolean) {
         val state = _uiState.value
         val session = courseSession()?.takeIf { it.elearning != null } ?: return
-        val career = state.careers.firstOrNull { it.id == state.selectedCareerId } ?: return
-        val selection = state.courses.selection ?: CourseSelection.Empty
+        val selections = state.selections
         val current = state.elearningCourses
-        if (!force && current.selection == selection && (current.loading || current.courses != null)) return
+        if (!force && current.selections == selections && (current.loading || current.courses != null)) return
         elearningCoursesJob?.cancel()
-        if (selection.courses.isEmpty()) {
-            _uiState.update { it.copy(elearningCourses = ElearningCoursesStepState(selection = selection, courses = emptyList())) }
+        if (selections.values.all { it.courses.isEmpty() }) {
+            _uiState.update { it.copy(elearningCourses = ElearningCoursesStepState(selections = selections, courses = emptyList())) }
             return
         }
-        _uiState.update { it.copy(elearningCourses = ElearningCoursesStepState(selection = selection, loading = true)) }
+        _uiState.update { it.copy(elearningCourses = ElearningCoursesStepState(selections = selections, loading = true)) }
         elearningCoursesJob = viewModelScope.launch {
             try {
-                val courses = getCourseElearningSpaces(session, career, selection)
+                val courses = state.followedCareers.flatMap { career ->
+                    val selection = selections[career.id]?.takeIf { it.courses.isNotEmpty() } ?: return@flatMap emptyList()
+                    getCourseElearningSpaces(session, career, selection)
+                }.distinctBy { it.activityCode }
                 _uiState.update { latest ->
-                    if (latest.elearningCourses.selection != selection) latest
+                    if (latest.elearningCourses.selections != selections) latest
                     else latest.copy(elearningCourses = latest.elearningCourses.copy(loading = false, error = null, courses = courses))
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
                 _uiState.update { latest ->
-                    if (latest.elearningCourses.selection != selection) latest
+                    if (latest.elearningCourses.selections != selections) latest
                     else latest.copy(elearningCourses = latest.elearningCourses.copy(loading = false, error = e))
                 }
             }
@@ -958,7 +999,6 @@ class OnboardingViewModel @Inject constructor(
                 cleared
             }
         }
-        if (feedback == LibraryLoginFeedback.LoggedIn) finishIfLastStep(OnboardingStep.Affluences)
     }
 
     fun skipAffluences() {
@@ -973,7 +1013,6 @@ class OnboardingViewModel @Inject constructor(
             )
             if (skipped.currentStep == OnboardingStep.Affluences) advanceStep(skipped) else skipped
         }
-        finishIfLastStep(OnboardingStep.Affluences)
     }
 
     /**
@@ -1080,7 +1119,6 @@ class OnboardingViewModel @Inject constructor(
             val updated = current.copy(mensaAwaitingSave = false, mensaPassword = "")
             if (updated.currentStep == OnboardingStep.Mensa) advanceStep(updated) else updated
         }
-        finishIfLastStep(OnboardingStep.Mensa)
     }
 
     fun skipMensa() {
@@ -1088,7 +1126,6 @@ class OnboardingViewModel @Inject constructor(
             val skipped = current.copy(mensaState = ServiceConnectionState.Skipped)
             if (skipped.currentStep == OnboardingStep.Mensa) advanceStep(skipped) else skipped
         }
-        finishIfLastStep(OnboardingStep.Mensa)
     }
 
     fun enableProtection() {
@@ -1162,22 +1199,24 @@ class OnboardingViewModel @Inject constructor(
                     unlockApp()
                 }
                 val picked = _uiState.value
-                when (val result = completeSignIn(esse3, elearning, picked.selectedCareerId)) {
+                when (val result = completeSignIn(esse3, elearning)) {
                     is SignInResult.Success -> {
                         // The Library and Fresh & Natural sign-ins made during setup become the account's own.
                         runCatching { libraryRepository.adoptStagedSignIn(result.account.id) }
                         runCatching { mensaRepository.adoptStagedSignIn(result.account.id) }
-                        // The courses picked on the way in become the account's selection. Courses
-                        // that never loaded save nothing: the calendar then works out the default.
-                        val courses = picked.courses
-                        val selection = courses.selection
-                        if (selection != null && courses.careerId != null && courses.careerId == picked.selectedCareerId) {
-                            runCatching { saveCourseSelection(result.account.id, courses.careerId, selection) }
+                        // The courses picked on the way in become each followed career's selection.
+                        // Courses that never loaded save nothing: the calendar then works out the default.
+                        picked.selections.forEach { (careerId, selection) ->
+                            runCatching { saveCourseSelection(result.account.id, careerId, selection) }
+                        }
+                        runCatching { showFollowedCareers(result.account.id, picked) }
+                        picked.friendFolders.forEach { folder ->
+                            runCatching { manageFolders.create(result.account.id, FolderKind.IMPORTED, folder.definition, folder.programme) }
                         }
                         runCatching { releaseStagedCourseSession() }
                         clearStagedState()
                         _uiState.update { it.copy(committing = false, completed = true) }
-                        _events.send(OnboardingEvent.Completed(result.account, result.requiresCareerPick))
+                        _events.send(OnboardingEvent.Completed(result.account))
                     }
 
                     is SignInResult.Failure -> {
@@ -1201,10 +1240,78 @@ class OnboardingViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Shows the calendar folder of each followed career and hides the others': an open career
+     * left unticked is hidden, a closed one ticked is shown. Nothing is deleted.
+     */
+    private suspend fun showFollowedCareers(accountId: AccountId, state: OnboardingUiState) {
+        state.careers.forEach { career ->
+            val followed = career.id in state.followedCareerIds
+            if (followed == career.status.isOpen) return@forEach
+            val scope = CalendarScope.Career(career.id)
+            calendarSettings.setVisible(accountId, CAREER_SOURCES.map { CalendarId.of(scope, it) }, followed)
+        }
+    }
+
+    /** Opens the preview of [link], a folder link scanned or pasted on the Folders step. */
+    fun openFolderLink(link: String) {
+        val session = UUID.randomUUID().toString()
+        when (val decoded = FolderLinkCodec.decode(link.trim())) {
+            is FolderLinkResult.Invalid ->
+                _uiState.update { it.copy(folderPreview = FolderImportState(session, link, error = decoded.error)) }
+            is FolderLinkResult.Decoded -> {
+                val folder = decoded.folder
+                _uiState.update { it.copy(folderPreview = FolderImportState(session, link, folder = folder, name = folder.name)) }
+                viewModelScope.launch {
+                    val programme = try {
+                        programmeOffers.programme(folder.academicYear, folder.programmeCode)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                    _uiState.update { state ->
+                        val preview = state.folderPreview
+                        if (preview?.session != session) state else state.copy(folderPreview = preview.copy(programme = programme))
+                    }
+                }
+            }
+        }
+    }
+
+    fun setFolderPreviewName(name: String) {
+        _uiState.update { state ->
+            state.copy(folderPreview = state.folderPreview?.copy(name = name.take(FolderDefinition.NAME_MAX)))
+        }
+    }
+
+    /** Keeps the folder previewed, to be added with the account. */
+    fun addFolderPreview() {
+        _uiState.update { state ->
+            val preview = state.folderPreview?.takeIf { it.canAdd } ?: return@update state
+            val folder = preview.folder ?: return@update state
+            state.copy(
+                friendFolders = state.friendFolders + FriendFolder(folder.copy(name = preview.name.trim()), preview.programme),
+                folderPreview = null,
+            )
+        }
+    }
+
+    fun dismissFolderPreview() {
+        _uiState.update { it.copy(folderPreview = null) }
+    }
+
+    fun removeFriendFolder(index: Int) {
+        _uiState.update { state ->
+            if (index !in state.friendFolders.indices) state
+            else state.copy(friendFolders = state.friendFolders.filterIndexed { i, _ -> i != index })
+        }
+    }
+
     private fun clearDownstreamSessions() {
         verifiedElearning = null
-        coursesJob?.cancel()
-        coursesJob = null
+        courseJobs.values.forEach { it.cancel() }
+        courseJobs.clear()
         elearningCoursesJob?.cancel()
         elearningCoursesJob = null
         affluencesSilentCheckJob?.cancel()

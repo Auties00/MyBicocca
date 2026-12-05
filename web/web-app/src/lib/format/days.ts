@@ -34,7 +34,7 @@ export function addDays(date: IsoDate, count: number): IsoDate {
 }
 
 /** Days from `from` to `to`, negative when `to` comes first. */
-function daysBetween(from: IsoDate, to: IsoDate): number {
+export function daysBetween(from: IsoDate, to: IsoDate): number {
 	return Math.round((utc(to) - utc(from)) / DAY_MS);
 }
 

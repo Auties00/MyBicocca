@@ -164,7 +164,11 @@ internal fun <P : Any> SheetPagerImpl(
     }
 
     PredictiveBackHandler(enabled = backTo != null) { progress ->
-        val target = backTo ?: return@PredictiveBackHandler
+        // The handler's enabled flag lags a frame behind backTo, and it must still drain the gesture.
+        val target = backTo ?: run {
+            progress.collect { }
+            return@PredictiveBackHandler
+        }
         try {
             val startNanos = System.nanoTime()
             progress.collect { event ->

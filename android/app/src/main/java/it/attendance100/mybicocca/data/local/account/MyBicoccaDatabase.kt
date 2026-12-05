@@ -5,12 +5,16 @@ import androidx.room.Database
 import androidx.room.DeleteTable
 import androidx.room.RoomDatabase
 import androidx.room.migration.AutoMigrationSpec
+import androidx.room.migration.Migration
 import it.attendance100.mybicocca.data.local.appointment.AppointmentReservationDao
 import it.attendance100.mybicocca.data.local.appointment.AppointmentReservationEntity
 import it.attendance100.mybicocca.data.local.calendar.CalendarDao
 import it.attendance100.mybicocca.data.local.calendar.CalendarEventEntity
 import it.attendance100.mybicocca.data.local.calendar.CalendarSyncStateDao
 import it.attendance100.mybicocca.data.local.calendar.CalendarSyncStateEntity
+import it.attendance100.mybicocca.data.local.calendar.folder.CalendarFolderDao
+import it.attendance100.mybicocca.data.local.calendar.folder.CalendarFolderEntity
+import it.attendance100.mybicocca.data.local.calendar.folder.CalendarSettingsEntity
 import it.attendance100.mybicocca.data.local.document.AcademicTitleEntity
 import it.attendance100.mybicocca.data.local.document.BadgeImageEntity
 import it.attendance100.mybicocca.data.local.document.DocumentCacheDao
@@ -76,18 +80,25 @@ import it.attendance100.mybicocca.data.local.transcript.TranscriptRowEntity
 import it.attendance100.mybicocca.data.local.transcript.TranscriptStatsEntity
 import it.attendance100.mybicocca.data.local.transcript.TranscriptSyncStateDao
 import it.attendance100.mybicocca.data.local.transcript.TranscriptSyncStateEntity
+import it.attendance100.mybicocca.data.local.careercourse.CareerCourseDao
+import it.attendance100.mybicocca.data.local.careercourse.CareerCourseEntity
+import it.attendance100.mybicocca.data.local.careercourse.CareerCourseHostEntity
+import it.attendance100.mybicocca.data.local.careercourse.CareerCourseSyncStateEntity
 
 /**
  * The app's single Room database — the local source of truth every offline-first screen reads.
  *
  * Entity groups it hosts:
  * - accounts and careers: the saved Esse3 identities behind multi-account support
- * - calendar: merged events plus per-source sync state (EasyStaff lessons, Esse3 exams, and the
- *   other calendar sources)
+ * - calendar: cached events and per-source sync state, per folder (EasyStaff lessons, Esse3
+ *   bookings, public exam dates), the folders the student added and what they set about each
+ *   folder and source
  * - elearning: courses with sections/modules/staff/syllabi, activity completion, deadlines,
  *   assignments, quizzes (attempts, answers, best grades), forums (discussions, posts), grades,
  *   badges, video progress, and per-resource sync state
  * - transcript: Esse3 exam rows and aggregate stats with sync state
+ * - career courses: each career's plan courses with their year of course and the courses hosting
+ *   shared ones, which place Moodle courses under the e-learning filters
  * - map: campus buildings and rooms with sync state
  * - reservations: appointment (Portale Planning) and library-seat (Affluences) bookings, stored
  *   device-locally rather than per account
@@ -106,6 +117,8 @@ import it.attendance100.mybicocca.data.local.transcript.TranscriptSyncStateEntit
         CareerEntity::class,
         CalendarEventEntity::class,
         CalendarSyncStateEntity::class,
+        CalendarSettingsEntity::class,
+        CalendarFolderEntity::class,
         EnrolledCourseEntity::class,
         CourseSectionEntity::class,
         CourseModuleEntity::class,
@@ -130,6 +143,9 @@ import it.attendance100.mybicocca.data.local.transcript.TranscriptSyncStateEntit
         TranscriptRowEntity::class,
         TranscriptStatsEntity::class,
         TranscriptSyncStateEntity::class,
+        CareerCourseEntity::class,
+        CareerCourseHostEntity::class,
+        CareerCourseSyncStateEntity::class,
         MapBuildingEntity::class,
         MapRoomEntity::class,
         MapRoomSyncStateEntity::class,
@@ -152,21 +168,24 @@ import it.attendance100.mybicocca.data.local.transcript.TranscriptSyncStateEntit
         TitleAttributeEntity::class,
         BadgeImageEntity::class,
     ],
-    version = 5,
+    version = 8,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5, spec = DeleteCertificateCacheTable::class),
+        AutoMigration(from = 5, to = 6),
     ],
 )
 abstract class MyBicoccaDatabase : RoomDatabase() {
     abstract fun accountDao(): AccountDao
     abstract fun calendarDao(): CalendarDao
     abstract fun calendarSyncStateDao(): CalendarSyncStateDao
+    abstract fun calendarFolderDao(): CalendarFolderDao
     abstract fun transcriptDao(): TranscriptDao
     abstract fun transcriptSyncStateDao(): TranscriptSyncStateDao
+    abstract fun careerCourseDao(): CareerCourseDao
 
     abstract fun elearningCourseDao(): CourseDao
     abstract fun elearningDeadlineDao(): DeadlineDao
@@ -192,6 +211,11 @@ abstract class MyBicoccaDatabase : RoomDatabase() {
     abstract fun enrollmentCacheDao(): EnrollmentCacheDao
     abstract fun questionnaireCacheDao(): QuestionnaireCacheDao
     abstract fun documentCacheDao(): DocumentCacheDao
+
+    companion object {
+        /** The hand-written migrations, registered on every builder of the database. */
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_6_7, MIGRATION_7_8)
+    }
 }
 
 @DeleteTable(tableName = "cached_certificate")

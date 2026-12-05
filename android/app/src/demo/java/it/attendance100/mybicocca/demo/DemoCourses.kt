@@ -29,10 +29,19 @@ object DemoCourses {
     val programming = DemoCourse("E3101Q101", "PROGRAMMAZIONE 1", "PR1", 8, "Marta Bruno", 5001, year = 1, academicYear = "2425")
     val softwareEngineering = DemoCourse("E3101Q115", "INGEGNERIA DEL SOFTWARE", "IS", 8, "Giorgio Testa", 5201, year = 3)
 
+    // Matematica II of the 2nd year is shared from Matematica's ESM02Q005: the material is in the
+    // host's space, whose id number names the host's own year, and the course's own space is empty.
+    val mathematicsHost = DemoCourse("ESM02Q005", "MATEMATICA II", "MAT2", 6, "Federica Neri", 5106, year = 1)
+    val mathematicsOwn = DemoCourse("E3101Q142", "MATEMATICA II", "MAT2", 6, "Federica Neri", 5107)
+
+    // Two first-year courses of the closed Matematica career, so it has e-learning chips of its own.
+    val analysis = DemoCourse("E3501Q101", "ANALISI MATEMATICA I", "AM1", 12, "Giulia Ferraro", 5401, year = 1, academicYear = "2324")
+    val algebra = DemoCourse("E3501Q103", "ALGEBRA I", "ALG", 8, "Roberto Sala", 5402, year = 1, academicYear = "2324")
+
     /** The courses being attended this semester: the ones with lectures, exam calls and attendance. */
     val current = listOf(algorithms, databases, operatingSystems, statistics, languages)
 
-    val all = current + listOf(programming, softwareEngineering)
+    val all = current + listOf(programming, softwareEngineering, mathematicsHost, mathematicsOwn, analysis, algebra)
 }
 
 /** A Moodle assignment of [course]; [index] orders the ones a course has and keeps their ids apart. */

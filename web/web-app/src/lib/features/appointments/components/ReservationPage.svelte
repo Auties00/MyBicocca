@@ -9,6 +9,7 @@
 	import { toDataError } from '#lib/data/errors.ts';
 	import { network } from '#lib/data/network.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
+	import { systemEventIds, systemEventUid } from '#lib/features/calendars/model.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
@@ -125,7 +126,7 @@
 		if (!reservation) return;
 		saveCalendarEvent(
 			{
-				uid: `appointment-${reservation.code}@mybicocca`,
+				uid: systemEventUid(systemEventIds.appointment(reservation.code)),
 				title: reservation.serviceName,
 				start: reservation.start,
 				end: reservation.end,

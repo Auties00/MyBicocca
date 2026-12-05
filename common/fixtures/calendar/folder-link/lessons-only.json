@@ -1,0 +1,36 @@
+{
+ "folder": {
+  "name": "Lezioni di Giulia",
+  "academicYear": 2026,
+  "programCode": "E4102B",
+  "include": {
+   "lessons": true,
+   "exams": false
+  },
+  "courses": [
+   {
+    "adCod": "E4102B064",
+    "name": "Statistica Sociale",
+    "offerYear": 2026,
+    "courseYear": 2,
+    "programCode": null,
+    "stream": null,
+    "exerciseGroup": null,
+    "labGroup": null,
+    "unitIds": []
+   },
+   {
+    "adCod": "E4102B088",
+    "name": "Inferenza \"avanzata\" e modelli",
+    "offerYear": 2026,
+    "courseYear": 3,
+    "programCode": null,
+    "stream": null,
+    "exerciseGroup": "E2",
+    "labGroup": null,
+    "unitIds": []
+   }
+  ]
+ },
+ "canonical": "{\"f\":\"mybicocca.folder\",\"v\":1,\"n\":\"Lezioni di Giulia\",\"aa\":2026,\"cds\":\"E4102B\",\"inc\":\"l\",\"c\":[[\"E4102B064\",\"Statistica Sociale\",2026,2],[\"E4102B088\",\"Inferenza \\\"avanzata\\\" e modelli\",2026,3,null,null,\"E2\"]]}"
+}

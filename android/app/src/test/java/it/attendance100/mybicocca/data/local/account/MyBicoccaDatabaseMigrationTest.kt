@@ -1,0 +1,168 @@
+package it.attendance100.mybicocca.data.local.account
+
+import android.content.Context
+import androidx.room.Room
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
+import androidx.test.core.app.ApplicationProvider
+import com.google.common.truth.Truth.assertThat
+import it.attendance100.mybicocca.data.local.calendar.folder.CalendarFolderEntity
+import it.attendance100.mybicocca.data.local.careercourse.CareerCourseEntity
+import it.attendance100.mybicocca.data.local.careercourse.CareerCourseHostEntity
+import it.attendance100.mybicocca.data.local.calendar.folder.CalendarSettingsEntity
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * Opens a version 5, 6 or 7 database, built from the exported schema, with the current
+ * [MyBicoccaDatabase]. Room runs the 5 to 6 auto-migration and the 6 to 7 and 7 to 8 ones and checks
+ * every table against the entities, so a schema the migrations do not produce fails here.
+ * MigrationTestHelper reads schemas from the instrumentation assets, which Robolectric unit tests
+ * do not have, so the old database is built by hand from the same file.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class MyBicoccaDatabaseMigrationTest {
+
+    private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @Before
+    @After
+    fun clean() {
+        context.deleteDatabase(NAME)
+    }
+
+    @Test
+    fun `version 5 migrates through 6 to 7 keeping its accounts and careers`() = runBlocking {
+        create(5) { db ->
+            db.execSQL(ACCOUNT)
+            db.execSQL(CAREER)
+        }
+        open { db ->
+            assertThat(db.accountDao().getById("acc")?.account?.username).isEqualTo("user")
+            assertThat(db.accountDao().getById("acc")?.careers?.single()?.courseTypeCode).isNull()
+            checkFolders(db)
+        }
+    }
+
+    @Test
+    fun `version 6 drops the student's own calendars and events and keeps the rest`() = runBlocking {
+        create(6) { db ->
+            db.execSQL(ACCOUNT)
+            db.execSQL(CAREER)
+            db.execSQL(
+                "INSERT INTO user_calendars (account_id, id, kind, name, description, owner_id, origin_file_name, " +
+                    "origin_ics_name, origin_prod_id, origin_copied_from, origin_imported_at, created_at, updated_at, deleted_at) " +
+                    "VALUES ('acc', 'cal', 'LOCAL', 'Studio', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0, 0, NULL)"
+            )
+        }
+        open { db ->
+            assertThat(db.accountDao().getById("acc")?.careers?.single()?.id).isEqualTo(7L)
+            val tables = db.openHelper.readableDatabase.query("SELECT name FROM sqlite_master WHERE type = 'table'").use { cursor ->
+                buildList { while (cursor.moveToNext()) add(cursor.getString(0)) }
+            }
+            assertThat(tables).containsNoneOf("user_calendars", "user_events")
+            checkFolders(db)
+        }
+    }
+
+    @Test
+    fun `version 7 gains the plan courses of each career, kept until the account goes`() = runBlocking {
+        create(7) { db ->
+            db.execSQL(ACCOUNT)
+            db.execSQL(CAREER)
+        }
+        open { db ->
+            assertThat(db.accountDao().getById("acc")?.careers?.single()?.id).isEqualTo(7L)
+            val dao = db.careerCourseDao()
+            dao.replace(
+                careerId = 7,
+                courses = listOf(CareerCourseEntity(7, "E3101Q142", "Matematica II", 2, 2025)),
+                hosts = listOf(CareerCourseHostEntity(7, "E3101Q142", 2025, "ESM02Q005")),
+                refreshedAtMs = 5,
+            )
+            assertThat(dao.observeCourses(listOf(7L)).first().single().courseYear).isEqualTo(2)
+            assertThat(dao.observeHosts(listOf(7L)).first().single().hostCode).isEqualTo("ESM02Q005")
+            assertThat(dao.lastRefreshedAt(7)).isEqualTo(5L)
+            dao.deleteForAccount("acc")
+            assertThat(dao.observeCourses(listOf(7L)).first()).isEmpty()
+            assertThat(dao.lastRefreshedAt(7)).isNull()
+        }
+    }
+
+    /** The new tables work and hang off the account row like the rest. */
+    private suspend fun checkFolders(db: MyBicoccaDatabase) {
+        val dao = db.calendarFolderDao()
+        dao.upsertFolder(
+            CalendarFolderEntity("acc", "f1", "IMPORTED", "Lezioni di Giulia", 2026, "E4102B", true, false, "[]", null, null, null, 0, 0, 0),
+        )
+        dao.upsertSettings(listOf(CalendarSettingsEntity("acc", "folder:f1/lesson", "teal", false, null, 0)))
+        assertThat(dao.folders("acc").map { it.id }).containsExactly("f1")
+        db.accountDao().delete("acc")
+        assertThat(dao.folders("acc")).isEmpty()
+        assertThat(dao.settings("acc")).isEmpty()
+    }
+
+    private suspend fun open(block: suspend (MyBicoccaDatabase) -> Unit) {
+        val db = Room.databaseBuilder(context, MyBicoccaDatabase::class.java, NAME)
+            .addMigrations(*MyBicoccaDatabase.MIGRATIONS)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            block(db)
+        } finally {
+            db.close()
+        }
+    }
+
+    private fun create(version: Int, seed: (SupportSQLiteDatabase) -> Unit) {
+        val schema = schema(version)
+        val callback = object : SupportSQLiteOpenHelper.Callback(version) {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                for (entity in schema["entities"]!!.jsonArray.map { it.jsonObject }) {
+                    val table = entity["tableName"]!!.jsonPrimitive.content
+                    db.execSQL(entity["createSql"]!!.jsonPrimitive.content.replace(TABLE_NAME, table))
+                    entity["indices"]?.jsonArray?.forEach { index ->
+                        db.execSQL(index.jsonObject["createSql"]!!.jsonPrimitive.content.replace(TABLE_NAME, table))
+                    }
+                }
+                schema["setupQueries"]!!.jsonArray.forEach { db.execSQL(it.jsonPrimitive.content) }
+            }
+
+            override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+        }
+        val config = SupportSQLiteOpenHelper.Configuration.builder(context).name(NAME).callback(callback).build()
+        FrameworkSQLiteOpenHelperFactory().create(config).use { helper -> seed(helper.writableDatabase) }
+    }
+
+    private fun schema(version: Int): JsonObject {
+        val path = "${MyBicoccaDatabase::class.java.name}/$version.json"
+        val text = requireNotNull(javaClass.classLoader?.getResourceAsStream(path)) { "Missing schema $path" }
+            .bufferedReader().use { it.readText() }
+        return Json.parseToJsonElement(text).jsonObject["database"]!!.jsonObject
+    }
+
+    private companion object {
+        const val NAME = "migration-test.db"
+        const val TABLE_NAME = "\${TABLE_NAME}"
+        const val ACCOUNT = "INSERT INTO accounts (id, username, display_name, record_user_id, person_id, fiscal_code, " +
+            "selected_career_id, lms_user_id, lms_username, lms_locale, lms_is_site_admin, lms_max_upload_bytes, " +
+            "lms_storage_quota_bytes, created_at, last_used_at, last_synced_at) " +
+            "VALUES ('acc', 'user', 'User', 'record', 1, NULL, 7, 1, 'user', 'it', 0, 0, 0, 0, 0, 0)"
+        const val CAREER = "INSERT INTO careers (id, account_id, enrollment_trait_id, program_id, easy_staff_program_code, " +
+            "academic_year_enrollment_id, student_number, description, academic_year, status, level) " +
+            "VALUES (7, 'acc', 70, 700, 'E3101Q', 2025, '900123', 'INFORMATICA', 2025, 'ACTIVE', 'Bachelor')"
+    }
+}

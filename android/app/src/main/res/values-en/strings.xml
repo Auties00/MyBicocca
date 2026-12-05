@@ -81,7 +81,6 @@
     <string name="account_switcher_title">Accounts</string>
     <string name="account_switcher_settings">Settings</string>
     <string name="account_switcher_add_account">Add another account</string>
-    <string name="account_switcher_career_active">Active career</string>
     <string name="account_switcher_remove">Remove</string>
     <string name="account_switcher_remove_account">Remove account</string>
 
@@ -95,8 +94,6 @@
     <string name="shell_session_expired">Your session has expired. Please sign in again.</string>
     <string name="shell_account_removed">Account removed</string>
     <string name="shell_new_career_available">New career available: %s</string>
-    <string name="shell_career_ended">The career \"%s\" has ended</string>
-    <string name="shell_career_missing">The selected career is no longer available</string>
     <string name="shell_update_available">New version available</string>
     <string name="shell_signout_failed">Sign out failed</string>
 
@@ -106,7 +103,6 @@
     <string name="calendar_view_day">Day</string>
     <string name="calendar_view_week">Week</string>
     <string name="calendar_view_month">Month</string>
-    <string name="calendar_go_to_today">Go to today</string>
 
     <!-- Event type labels (compact) -->
     <string name="event_type_lesson">Lecture</string>
@@ -158,6 +154,10 @@
 
     <!-- E-Learning: home screen -->
     <string name="elearning_add_course">Add course</string>
+    <string name="elearning_filter_all">All</string>
+    <string name="elearning_filter_favourites">Favourites</string>
+    <string name="elearning_filter_year">Year %1$d</string>
+    <string name="elearning_filter_others">Other courses</string>
     <string name="elearning_filter_no_courses">No courses for this filter</string>
     <string name="elearning_filter_change_hint">Change the filter to see other courses.</string>
     <string name="elearning_no_courses">No courses</string>
@@ -451,7 +451,7 @@
     <string name="appointments_join">Join</string>
     <string name="appointments_no_appointments">No appointments</string>
     <string name="appointments_no_appointments_body">You haven\'t booked any appointments yet. Tap Book to schedule one.</string>
-    <string name="appointments_book_button">Book</string>
+    <string name="appointments_book_button">Book an appointment</string>
     <string name="appointments_load_failed">Load failed.</string>
     <string name="appointments_no_availability">No availability this month.</string>
     <string name="appointments_previous_month">Previous month</string>
@@ -877,7 +877,7 @@
     <string name="refunds_loading_failed">Load failed</string>
     <string name="refunds_empty_title">No refunds</string>
     <string name="refunds_empty_body">No refunds found for your career.</string>
-    <string name="refunds_total_label">TOTAL REFUNDED</string>
+    <string name="refunds_closed">There are no refunds for this career.</string>
     <string name="refunds_academic_year">Academic year %s</string>
     <string name="refunds_status_refunded">Refunded</string>
     <string name="refunds_status_processing">Processing</string>
@@ -1042,8 +1042,6 @@
 
     <!-- Map -->
     <string name="map_view_buildings">View buildings</string>
-    <string name="map_filter_title">Filter by category</string>
-    <string name="map_filter_clear">Clear filters</string>
     <string name="map_category_teaching">Teaching</string>
     <string name="map_category_library">Library</string>
     <string name="map_category_canteen">Canteen</string>
@@ -1106,7 +1104,6 @@
     <string name="search_history_insert">Insert in search field</string>
 
     <!-- Top bar -->
-    <string name="topbar_filters">Filters</string>
     <string name="topbar_clear_text">Clear text</string>
 
     <!-- Calendar (added) -->
@@ -1179,6 +1176,10 @@
     <string name="taxes_empty_title_paid">No paid taxes</string>
     <string name="taxes_empty_body_to_pay">You have no pending payments.</string>
     <string name="taxes_empty_body_paid">There are no paid invoices.</string>
+    <string name="taxes_filter_to_pay">To pay</string>
+    <string name="taxes_filter_paid">Paid</string>
+    <string name="taxes_account_wide">Account-wide</string>
+    <string name="taxes_closed">Fees of an inactive career can\'t be paid from the app.</string>
     <string name="taxes_empty_title">No taxes</string>
     <string name="taxes_empty_body">There are no invoices for your career.</string>
     <string name="taxes_status_paid_on">Paid on %1$s</string>
@@ -1496,6 +1497,9 @@
     <string name="account_career_status_graduated">Completed</string>
     <string name="account_career_status_interrupted">Interrupted</string>
     <string name="account_career_status_provisional">Provisional</string>
+    <!-- The second line of every career control: whether the career is open. -->
+    <string name="career_state_active">Active</string>
+    <string name="career_state_inactive">Inactive</string>
 
     <!-- Top bar / search (added) -->
     <string name="topbar_search">Search</string>
@@ -2493,4 +2497,24 @@
     <string name="mensa_art_bar">Bar</string>
     <string name="mensa_art_gluten_free">Gluten free</string>
     <string name="mensa_map_bar_action">Bar menu</string>
+
+    <!-- Career in view (Servizi and Profilo) -->
+    <string name="career_closed_title">%1$s is inactive</string>
+    <string name="career_closed_read_only">Inactive · read only</string>
+    <string name="account_switcher_open_profile">Open profile</string>
+    <string name="studyplan_closed">This career has no study plan to read.</string>
+    <string name="attendance_closed">You can no longer check in for this career.</string>
+    <string name="exam_results_closed">Results of an inactive career no longer need a decision.</string>
+    <string name="appelli_closed">You can no longer book exams for this career.</string>
+    <string name="questionnaires_closed">This career\'s questionnaires can no longer be filled in.</string>
+    <string name="enrollments_closed">There is no enrolment to renew.</string>
+    <plurals name="career_switch_todo">
+        <item quantity="one">%d to do</item>
+        <item quantity="other">%d to do</item>
+    </plurals>
+
+    <!-- Enrolment renewal card -->
+
+    <!-- Folder share -->
+    <string name="folder_share_always_included">Always included</string>
 </resources>

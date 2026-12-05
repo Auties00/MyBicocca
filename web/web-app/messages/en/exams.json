@@ -198,7 +198,7 @@
 	"exams_outcome_passed": "Passed",
 	"exams_exam_when": "Exam {when}",
 	"exams_closes_when": "Closes {when}",
-	"exams_ics_duration_unknown": "Esse3 doesn’t say how long the exam lasts.",
+	"exams_ics_start": "Starts at {time}",
 	"exams_overview_title": "Calendar of exams",
 	"exams_overview_hint": "Pick a day to see its exams.",
 	"exams_previous_month": "Previous month",

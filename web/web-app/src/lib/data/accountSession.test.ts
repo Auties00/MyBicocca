@@ -16,7 +16,6 @@ function makeAccount(id = 'acct-1'): Account {
 		personId: 200,
 		fiscalCode: null,
 		careers: [],
-		selectedCareerId: 1,
 		learning: {
 			userId: 77,
 			username: 'm.rossi@campus.unimib.it',

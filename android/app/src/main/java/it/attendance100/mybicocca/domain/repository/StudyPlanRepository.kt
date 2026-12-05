@@ -28,9 +28,6 @@ interface StudyPlanRepository {
      */
     suspend fun getStudyPath(careerId: CareerId): StudyPath?
 
-    /** The official plan PDF ("stampa piano") fully read into memory. */
-    suspend fun getStudyPlanPrint(careerId: CareerId, planId: Long): ByteArray
-
     /**
      * The compilable schema for the plan editor: every rule with its selectable
      * activities, pre-selecting mandatory ones and those already in the student's plan

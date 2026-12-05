@@ -452,7 +452,7 @@ private fun SearchResult.displaySubtitle(): String? = when (this) {
     is SearchResult.TranscriptEntry -> {
         val gradePrefix = stringResource(R.string.search_grade)
         val gradeLabel = grade?.let { "$gradePrefix $it${if (cumLaude) "L" else ""}" }
-        listOfNotNull(activityCode, gradeLabel).joinToString(" · ").ifBlank { null }
+        listOfNotNull(careerName, activityCode, gradeLabel).joinToString(" · ").ifBlank { null }
     }
 
     else -> subtitle

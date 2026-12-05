@@ -16,7 +16,8 @@ import it.attendance100.mybicocca.domain.model.elearning.course.CourseFilter
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
 import it.attendance100.mybicocca.domain.model.elearning.course.EnrolledCourse
 import it.attendance100.mybicocca.domain.model.elearning.course.EnrolledCourseGroup
-import it.attendance100.mybicocca.domain.model.studyplan.StudyYear
+import it.attendance100.mybicocca.domain.model.elearning.course.CourseIndex
+import it.attendance100.mybicocca.domain.usecase.elearning.course.ObserveCourseIndexUseCase
 import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.course.ObserveCourseFilterOptionsUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.course.ObserveCourseFilterUseCase
@@ -24,8 +25,6 @@ import it.attendance100.mybicocca.domain.usecase.elearning.course.ObserveEnrolle
 import it.attendance100.mybicocca.domain.usecase.elearning.course.ObserveFilteredCoursesUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.course.RefreshEnrolledCoursesUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.course.SetCourseFilterUseCase
-import it.attendance100.mybicocca.domain.usecase.elearning.course.SetCourseHiddenUseCase
-import it.attendance100.mybicocca.domain.usecase.elearning.course.ToggleCourseFavouriteUseCase
 import it.attendance100.mybicocca.testing.setBicoccaContent
 import io.mockk.coEvery
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,7 +34,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.IOException
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseFilterOptions
-import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.account.AcademicIdentity
 
 /**
@@ -65,7 +63,6 @@ class ElearningScreenTest {
             personId = 1L,
             fiscalCode = null,
             careers = emptyList(),
-            selectedCareerId = CareerId(1L),
         )
     }
 
@@ -112,9 +109,12 @@ class ElearningScreenTest {
         mockk { every { this@mockk.invoke(any()) } returns MutableStateFlow(loadable) }
 
     private fun observeCourseFilterOptions(
-        years: List<StudyYear> = emptyList(),
+        options: CourseFilterOptions = CourseFilterOptions.Empty,
     ): ObserveCourseFilterOptionsUseCase =
-        mockk { every { this@mockk.invoke(any()) } returns MutableStateFlow(CourseFilterOptions(years, emptyList())) }
+        mockk { every { this@mockk.invoke(any()) } returns MutableStateFlow(options) }
+
+    private val observeCourseIndex: ObserveCourseIndexUseCase =
+        mockk { every { this@mockk.invoke(any()) } returns MutableStateFlow(CourseIndex.Empty) }
 
     private val setFilter = mockk<SetCourseFilterUseCase>(relaxed = true)
 
@@ -131,6 +131,7 @@ class ElearningScreenTest {
         observeEnrolledCourses = enrolled,
         observeFilteredCourses = filtered,
         observeCourseFilterOptions = filterOptions,
+        observeCourseIndex = observeCourseIndex,
         refreshEnrolledCourses = refresh,
         setCourseFilter = setFilter,
         toggleCourseFavourite = mockk(relaxed = true),

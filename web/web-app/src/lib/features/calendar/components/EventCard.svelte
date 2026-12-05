@@ -5,7 +5,7 @@
 	import { ICON_PADDING, type Density } from '../layout.ts';
 	import { cardFonts, textWidth } from '../measure.ts';
 	import { compactLabel, locationLine, type CalendarEvent } from '../model.ts';
-	import { eventSwatch } from '../palette.ts';
+	import { eventSwatch, type CalendarColors } from '../palette.ts';
 
 	interface Props {
 		event: CalendarEvent;
@@ -13,6 +13,7 @@
 		inProgress: boolean;
 		/** The open event: it anchors the popover and stays highlighted. */
 		selected: boolean;
+		colors?: CalendarColors;
 		/** Width in px, which decides what a one-line card has room for. */
 		widthPx: number;
 		/** Height in px: a tall icon card adds the place, when it fits whole. */
@@ -30,6 +31,7 @@
 		density,
 		inProgress,
 		selected,
+		colors,
 		widthPx,
 		heightPx,
 		top,
@@ -39,7 +41,7 @@
 		onopen
 	}: Props = $props();
 
-	const swatch = $derived(eventSwatch(event, inProgress));
+	const swatch = $derived(eventSwatch(event, inProgress, colors));
 	const place = $derived(locationLine(event));
 	const time = $derived(timeRange(event));
 	const title = $derived(displayTitle(event));

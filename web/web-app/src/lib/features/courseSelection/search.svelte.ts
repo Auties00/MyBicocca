@@ -1,5 +1,5 @@
 import { toDataError, type DataError } from '#lib/data/errors.ts';
-import type { SessionScope } from '#lib/data/session.svelte.ts';
+import type { CareerScope } from '#lib/data/session.svelte.ts';
 import { searchCourses, type CourseSearch } from './queries.ts';
 import { searchPattern } from './search.ts';
 
@@ -19,7 +19,7 @@ export class CourseSearchController {
 	searching = $state(false);
 	error = $state.raw<DataError>();
 
-	readonly #scope: SessionScope;
+	readonly #scope: CareerScope;
 	readonly #year: number;
 	readonly #listed: () => ReadonlySet<string>;
 	#timer: ReturnType<typeof setTimeout> | undefined;
@@ -30,7 +30,7 @@ export class CourseSearchController {
 	 * @param year The academic year searched.
 	 * @param listed The `adCod`s already in the student's list, left out of what is found.
 	 */
-	constructor(scope: SessionScope, year: number, listed: () => ReadonlySet<string>) {
+	constructor(scope: CareerScope, year: number, listed: () => ReadonlySet<string>) {
 		this.#scope = scope;
 		this.#year = year;
 		this.#listed = listed;

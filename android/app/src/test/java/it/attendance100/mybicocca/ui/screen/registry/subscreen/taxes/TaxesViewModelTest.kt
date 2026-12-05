@@ -23,7 +23,9 @@ import it.attendance100.mybicocca.domain.model.tax.PaymentOutcome
 import it.attendance100.mybicocca.domain.model.tax.PaymentStatus
 import it.attendance100.mybicocca.domain.model.tax.TaxInvoice
 import it.attendance100.mybicocca.domain.model.tax.TaxStatus
+import it.attendance100.mybicocca.data.repository.CareerInViewRepositoryImpl
 import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
+import it.attendance100.mybicocca.domain.usecase.career.CareerInViewUseCase
 import it.attendance100.mybicocca.domain.usecase.tax.GetIseeDeclarationsUseCase
 import it.attendance100.mybicocca.domain.usecase.tax.GetPagoPaNoticeUseCase
 import it.attendance100.mybicocca.domain.usecase.tax.GetPagoPaReceiptUseCase
@@ -78,7 +80,7 @@ class TaxesViewModelTest {
             getPagoPaNotice,
             getPagoPaReceipt,
             getPaymentStatus,
-            observeActiveAccount,
+            CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()),
         )
     }
 
@@ -372,7 +374,6 @@ class TaxesViewModelTest {
                         status = CareerStatus.ACTIVE,
                     ),
                 ),
-                selectedCareerId = careerId,
             ),
             learning = LearningIdentity(
                 lmsUserId = 11,

@@ -17,7 +17,7 @@ val AppRoute.isSubPage: Boolean
 
 /**
  * Full-screen destinations of [MainShell]'s inner NavDisplay: the tab root plus the sub-pages
- * pushed over it. Auth and career pick are handled upstream of the shell via [RootPhase], so
+ * pushed over it. Auth is handled upstream of the shell via [RootPhase], so
  * splash and login routes are intentionally absent.
  */
 @Serializable
@@ -40,7 +40,7 @@ sealed interface AppRoute : Route {
         override val appTitle = AppTitle.TopLevel
     }
 
-    /** Profile page (with the libretto), reached from the avatar / account switcher. */
+    /** Profile page (with the libretto), reached from the account card in the account switcher. */
     @Serializable data object Profile : AppRoute {
         override val appTitle = AppTitle.SubPage("Profilo") // TODO localize
     }

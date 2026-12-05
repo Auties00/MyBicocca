@@ -34,6 +34,10 @@
 		detailLabel: string;
 		/** A line under the subtitle, above both panes. */
 		note?: Snippet;
+		/** The line holds the page's filters: on phones it stays pinned under the top bar. */
+		pinNote?: boolean;
+		/** Above both panes, under the header: what the page needs said first. */
+		banner?: Snippet;
 		/** The list, told the open item while it shows beside it. */
 		list: Snippet<[string | undefined]>;
 		skeleton: Snippet;
@@ -55,6 +59,8 @@
 		listLabel,
 		detailLabel,
 		note,
+		pinNote = false,
+		banner,
 		list: rows,
 		skeleton,
 		emptyState,
@@ -84,7 +90,9 @@
 			back={{ href: shellHref('services'), label: m.shell_services() }}
 			loading={!loaded && query.status === 'pending' && { eyebrow: false, title: 1 }}
 			meta={failed ? undefined : note}
+			pinMeta={pinNote}
 		/>
+		{@render banner?.()}
 		{#if query.error && loaded}
 			<ErrorState
 				variant="stale"

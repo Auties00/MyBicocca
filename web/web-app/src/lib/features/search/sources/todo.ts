@@ -4,9 +4,9 @@ import { shortDate } from '#lib/features/calendar/format.ts';
 import { statusLabel } from '#lib/features/questionnaires/format.ts';
 import { activityHref } from '#lib/features/questionnaires/links.ts';
 import { isPending, toActivities } from '#lib/features/questionnaires/model.ts';
-import type { Deadline } from '#lib/features/services/deadlines.ts';
+import type { Deadline, DeadlineCareer } from '#lib/features/services/deadlines.ts';
 import { deadlineTitle, deadlineWhen, onDay } from '#lib/features/services/labels.ts';
-import { deadlineHref } from '#lib/features/services/links.ts';
+import { deadlineHref, inCareer } from '#lib/features/services/links.ts';
 import { formatTime } from '#lib/format/dates.ts';
 import { toIsoDate } from '#lib/format/days.ts';
 import { formatGrade } from '#lib/format/grades.ts';
@@ -22,9 +22,15 @@ function serviceIcon(id: string): Icon | undefined {
 	return serviceCatalog.find((entry) => entry.id === id)?.icon;
 }
 
-/** "Valuta Basi di Dati": each questionnaire still to fill in, as Android's search action. */
+/**
+ * "Valuta Basi di Dati": each questionnaire still to fill in, as Android's search action.
+ *
+ * @param career The career they belong to, where the account has several: its links name it, and
+ * its rows carry its short name while more than one career is open.
+ */
 export function questionnaireDocs(
-	rows: readonly Esse3TranscriptRowWithQuestionnaireStatus[]
+	rows: readonly Esse3TranscriptRowWithQuestionnaireStatus[],
+	career?: DeadlineCareer
 ): SearchDoc[] {
 	return toActivities(rows)
 		.filter((activity) => isPending(activity.status))
@@ -33,10 +39,12 @@ export function questionnaireDocs(
 				{
 					id: `questionnaire:${activity.id}`,
 					title: m.search_todo_questionnaire({ course: activity.name }),
-					subtitle: `${m.shell_service_questionnaires()} · ${statusLabel(activity.status)}`,
+					subtitle: [m.shell_service_questionnaires(), statusLabel(activity.status), career?.tag]
+						.filter((part) => part !== null && part !== undefined)
+						.join(' · '),
 					icon: serviceIcon('questionnaires'),
 					tone: 'accent',
-					href: activityHref(activity.id),
+					href: inCareer(activityHref(activity.id), career),
 					...category('todo')
 				},
 				[activity.name, activity.code, ...aliasList(m.search_todo_questionnaire_aliases())]
@@ -56,7 +64,9 @@ function resultDoc(item: Extract<Deadline, { source: 'result' }>): SearchDoc {
 		{
 			id: item.id,
 			title: m.search_todo_result({ course }),
-			subtitle: [grade, deadlineWhen(item)].filter((part) => part !== null).join(' · '),
+			subtitle: [grade, deadlineWhen(item), item.career?.tag ?? null]
+				.filter((part) => part !== null)
+				.join(' · '),
 			icon: serviceIcon('results'),
 			tone: 'accent',
 			href: deadlineHref(item),
@@ -77,7 +87,9 @@ function bookingDoc(item: Extract<Deadline, { source: 'booking' }>): SearchDoc {
 		{
 			id: item.id,
 			title: m.search_todo_booking({ course }),
-			subtitle: [window, call].filter((part) => part !== null).join(' · '),
+			subtitle: [window, call, item.career?.tag ?? null]
+				.filter((part) => part !== null)
+				.join(' · '),
 			icon: serviceIcon('exams'),
 			tone: 'accent',
 			href: deadlineHref(item),
@@ -112,7 +124,8 @@ function examDoc(item: Extract<Deadline, { source: 'exam' }>): SearchDoc {
 			subtitle: [
 				m.search_kind_exam(),
 				item.time === null ? day : `${day}, ${formatTime(item.time)}`,
-				item.room
+				item.room,
+				item.career?.tag ?? null
 			]
 				.filter((part) => part !== null)
 				.join(' · '),

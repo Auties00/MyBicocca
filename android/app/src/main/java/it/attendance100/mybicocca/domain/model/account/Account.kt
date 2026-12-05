@@ -12,10 +12,10 @@ import java.time.Instant
  *   with the campus domain at sign-in).
  * @property displayName Student's name composed from the Esse3 first and last name; falls back
  *   to the Esse3 user id when both are blank.
- * @property academic Esse3 side of the identity, including the career list and the selection.
+ * @property academic Esse3 side of the identity, including the career list.
  * @property learning Moodle side of the identity.
  * @property createdAt When the account was first saved on this device.
- * @property lastUsedAt Last activation (sign-in, account switch, or career selection); orders
+ * @property lastUsedAt Last activation (sign-in or account switch); orders
  *   the account list.
  * @property lastSyncedAt Last successful career refresh from Esse3.
  */

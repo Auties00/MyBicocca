@@ -5,13 +5,13 @@ import it.attendance100.mybicocca.domain.model.tax.TaxStatus
 import java.time.LocalDate
 
 /**
- * The two sub-lists the Tasse modal splits into, in footer/pager order. [ToPay] = still owed
+ * The two sub-lists the Tasse modal splits into, in drop-down and pager order. [ToPay] = still owed
  * (PENDING or its overdue EXPIRED variant); [Paid] = everything settled or closed (PAID, plus
  * CANCELED — voided invoices that no longer need paying; their card still reads "Annullata").
  */
-enum class TaxFilter(val label: String) {
-    ToPay("Da pagare"),
-    Paid("Pagate"),
+enum class TaxFilter {
+    ToPay,
+    Paid,
 }
 
 fun TaxInvoice.taxFilter(): TaxFilter = when (status) {

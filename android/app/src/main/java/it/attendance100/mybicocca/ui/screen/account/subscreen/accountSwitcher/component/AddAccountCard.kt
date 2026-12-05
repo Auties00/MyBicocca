@@ -37,18 +37,11 @@ private val CardShape = RoundedCornerShape(28.dp)
  * (`surfaceContainerLow`) with an `outlineVariant` stroke, so the tile is visually
  * identical to an inactive account tile — they form one "outlined slot" family below the
  * filled active card.
- *
- * Opening the sign-in morphs the tile into the sign-in's exit button: [morphModifier] carries the
- * shared bounds, while [glyphModifier] and [labelModifier] let the plus disc shrink away and the
- * label fade.
  */
 @Composable
 fun AddAccountCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    morphModifier: Modifier = Modifier,
-    glyphModifier: Modifier = Modifier,
-    labelModifier: Modifier = Modifier,
 ) {
     val haptic = rememberHapticManager()
     val scheme = MaterialTheme.colorScheme
@@ -57,9 +50,7 @@ fun AddAccountCard(
         shape = CardShape,
         color = scheme.surfaceContainerLow,
         border = BorderStroke(width = 1.dp, color = scheme.outlineVariant),
-        modifier = modifier
-            .then(morphModifier)
-            .fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
@@ -67,7 +58,7 @@ fun AddAccountCard(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Box(
-                modifier = glyphModifier
+                modifier = Modifier
                     .size(48.dp)
                     .clip(CircleShape)
                     .background(scheme.primaryContainer),
@@ -84,7 +75,6 @@ fun AddAccountCard(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Medium,
                 color = scheme.onSurface,
-                modifier = labelModifier,
             )
         }
     }

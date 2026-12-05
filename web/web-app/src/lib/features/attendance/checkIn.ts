@@ -6,7 +6,7 @@ import {
 import { scrape } from '@mybicocca/data-api/runtime';
 import { toDataError } from '#lib/data/errors.ts';
 import { invalidate } from '#lib/data/query.svelte.ts';
-import type { SessionScope } from '#lib/data/session.svelte.ts';
+import type { CareerScope } from '#lib/data/session.svelte.ts';
 import { deviceToken, knownPosition } from './device.ts';
 import type { AttendanceModule } from './model.ts';
 import { certifyOutcome, markOutcome, type CheckInOutcome } from './outcome.ts';
@@ -23,7 +23,7 @@ const ANY_STATUS = '1';
 
 /** A template of mod_attendance's mobile views, through the web service the Moodle app uses. */
 async function template(
-	scope: SessionScope,
+	scope: CareerScope,
 	method: 'mobile_user_form' | 'mobile_view_activity',
 	args: Record<string, string>
 ): Promise<string | undefined> {
@@ -47,7 +47,7 @@ interface OpenSession {
  * records anything) tells whether it still accepts the student.
  */
 async function openSession(
-	scope: SessionScope,
+	scope: CareerScope,
 	modules: readonly AttendanceModule[],
 	sessionId: string
 ): Promise<OpenSession | undefined> {
@@ -81,7 +81,7 @@ async function openSession(
  * presence, and also in every other open session of the activity that asks no password.
  */
 async function markSession(
-	scope: SessionScope,
+	scope: CareerScope,
 	sessionId: string,
 	password: string | null
 ): Promise<CheckInOutcome> {
@@ -104,7 +104,7 @@ async function markSession(
 }
 
 /** Certifies a lesson with EasyBadge, which knows the student by number and this browser. */
-async function certifyLesson(scope: SessionScope, lessonCode: string): Promise<CheckInOutcome> {
+async function certifyLesson(scope: CareerScope, lessonCode: string): Promise<CheckInOutcome> {
 	const studentId = scope.career.studentNumber.trim();
 	if (studentId === '') return { kind: 'failed', reason: 'student-number', message: null };
 	const position = await knownPosition();
@@ -125,7 +125,7 @@ async function certifyLesson(scope: SessionScope, lessonCode: string): Promise<C
  * Records the student's presence: irreversible. A lesson code goes to EasyBadge, a session link
  * to Moodle's web services, straight from the browser (Moodle checks the classroom's network).
  */
-export async function checkIn(scope: SessionScope, scan: PresenceScan): Promise<CheckInOutcome> {
+export async function checkIn(scope: CareerScope, scan: PresenceScan): Promise<CheckInOutcome> {
 	if (scan.kind === 'unrecognized')
 		return { kind: 'failed', reason: 'unrecognized', message: null };
 	let outcome: CheckInOutcome;

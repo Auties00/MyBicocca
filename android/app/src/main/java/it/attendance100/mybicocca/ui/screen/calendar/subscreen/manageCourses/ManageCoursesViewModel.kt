@@ -6,6 +6,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.career.inDisplayOrder
 import it.attendance100.mybicocca.domain.model.courseselection.CourseCatalog
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSearchResult
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSelection
@@ -67,8 +68,8 @@ data class ManageCoursesUiState(
 }
 
 /**
- * Backs the calendar's "Gestisci corsi" sheet: the Courses screen of onboarding, reopened for the
- * active account's career. It loads nothing until the sheet opens. Then it lists the career's
+ * Backs the calendar's "Gestisci corsi" sheet: the Courses screen of onboarding, reopened for one
+ * of the account's careers. It loads nothing until the sheet opens. Then it lists the career's
  * courses as soon as the plan is read and, once their editions are, checks the saved selection, or
  * the default one for an account that never saved. Which splits have lessons comes last, from the
  * timetables, without holding the list back. Courses of other programmes can be searched and
@@ -92,8 +93,16 @@ class ManageCoursesViewModel @Inject constructor(
     private var baseline: CourseSelectionDraft? = null
     private var everSaved = false
 
-    /** Called as the sheet shows: starts over from what is saved for the active career. */
-    fun open() = load(force = false)
+    private var requested: CareerId? = null
+
+    /**
+     * Called as the sheet shows: starts over from what is saved for career [careerId], or for the
+     * newest open career when none is named.
+     */
+    fun open(careerId: CareerId? = null) {
+        requested = careerId
+        load(force = false)
+    }
 
     fun retry() = load(force = true)
 
@@ -101,7 +110,8 @@ class ManageCoursesViewModel @Inject constructor(
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             val account = observeActiveAccount().first()
-            val career = account?.academic?.careers?.firstOrNull { it.id == account.academic.selectedCareerId }
+            val careers = account?.academic?.careers.orEmpty()
+            val career = careers.firstOrNull { it.id == requested } ?: careers.inDisplayOrder().firstOrNull()
             if (account == null || career == null) {
                 _uiState.value = ManageCoursesUiState()
                 return@launch

@@ -7,23 +7,23 @@ import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.exam.ExamCall
-import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
+import it.attendance100.mybicocca.core.time.AppClock
+import it.attendance100.mybicocca.domain.model.career.CareerInView
+import it.attendance100.mybicocca.domain.model.career.isOpen
+import it.attendance100.mybicocca.domain.usecase.career.CareerInViewUseCase
+import it.attendance100.mybicocca.ui.screen.registry.career.CareerScopedLoads
 import it.attendance100.mybicocca.domain.usecase.exam.GetExamCallsUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
+import java.time.LocalDate
 import javax.inject.Inject
 
 /**
  * Drives the "Prenota un esame" modal: the bookable exam calls (Esami prenotabili), fetched
- * live from Esse3 for the active career — never cached, since call availability is volatile.
+ * live from Esse3 for each open career, the one in view first. Never cached on disk, since call
+ * availability is volatile. A closed career offers nothing: Esse3 still lists calls for it, but
+ * they are never shown.
  * Loads independently of the booked list (`BookedExamsViewModel`); the screen subtracts the
  * booked keys to avoid offering an exam the user already booked.
  *
@@ -35,19 +35,30 @@ import javax.inject.Inject
 @HiltViewModel
 class BookableExamsViewModel @Inject constructor(
     private val getExamCalls: GetExamCallsUseCase,
-    observeActiveAccount: ObserveActiveAccountUseCase,
+    private val careerInView: CareerInViewUseCase,
 ) : ViewModel() {
 
-    private val activeCareerId: StateFlow<CareerId?> = observeActiveAccount()
-        .map { it?.academic?.selectedCareerId }
-        .distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    private val loads = CareerScopedLoads(viewModelScope, careerInView(), prefetchOthers = true) { career ->
+        if (career.status.isOpen) getExamCalls(career.id) else emptyList()
+    }
 
-    private val _examCalls = MutableStateFlow<Loadable<List<ExamCall>>>(Loadable.NotYetLoaded)
-    val examCalls: StateFlow<Loadable<List<ExamCall>>> = _examCalls.asStateFlow()
+    val careers: StateFlow<CareerInView?> = loads.view
 
-    private val _syncStatus = MutableStateFlow<SyncStatus>(SyncStatus.Idle)
-    val syncStatus: StateFlow<SyncStatus> = _syncStatus.asStateFlow()
+    val examCalls: StateFlow<Loadable<List<ExamCall>>> = loads.data
+
+    /** Every open career's bookable calls loaded so far, for the merged deadline list. */
+    val examCallsByCareer: StateFlow<Map<CareerId, Loadable<List<ExamCall>>>> = loads.entries
+
+    val syncStatus: StateFlow<SyncStatus> = loads.status
+
+    /** Calls whose enrolment closes within a week, in each other open career. */
+    val todo: StateFlow<Map<CareerId, Int>> = loads.todo { calls ->
+        val today = LocalDate.now(AppClock.clock)
+        calls.count { call ->
+            val closes = call.enrollmentWindow.closesAt ?: return@count false
+            !closes.isBefore(today) && !closes.isAfter(today.plusDays(CLOSING_SOON_DAYS))
+        }
+    }
 
     private val _pendingFocusCourseKey = MutableStateFlow<String?>(null)
 
@@ -68,40 +79,11 @@ class BookableExamsViewModel @Inject constructor(
         _pendingFocusCourseKey.value = null
     }
 
-    private val refreshMutex = Mutex()
+    fun refresh() = loads.refresh()
 
-    init {
-        viewModelScope.launch {
-            activeCareerId.filterNotNull().collect { careerId ->
-                fetch(careerId)
-            }
-        }
-    }
+    fun pullToRefresh() = loads.reload()
 
-    fun refresh() {
-        val careerId = activeCareerId.value ?: return
-        viewModelScope.launch { fetch(careerId) }
-    }
-
-    fun pullToRefresh() {
-        val careerId = activeCareerId.value ?: return
-        _examCalls.value = Loadable.NotYetLoaded
-        viewModelScope.launch { fetch(careerId) }
-    }
-
-    private suspend fun fetch(careerId: CareerId) {
-        if (!refreshMutex.tryLock()) return
-        try {
-            _syncStatus.value = SyncStatus.Refreshing
-            runCatching { getExamCalls(careerId) }.fold(
-                onSuccess = { list ->
-                    _examCalls.value = Loadable.Loaded(list)
-                    _syncStatus.value = SyncStatus.Idle
-                },
-                onFailure = { cause -> _syncStatus.value = SyncStatus.Failed(cause) },
-            )
-        } finally {
-            refreshMutex.unlock()
-        }
+    private companion object {
+        const val CLOSING_SOON_DAYS = 7L
     }
 }

@@ -3,4 +3,179 @@
     <!-- Calendar event -->
     <string name="event_detail_title_fallback">Evento</string>
     <string name="event_detail_cancelled">Evento annullato</string>
+
+    <!-- Personal events -->
+    <string name="calendar_all_day">Tutto il giorno</string>
+    <string name="event_detail_hidden_calendar">Calendario nascosto</string>
+    <string name="event_detail_show_calendar">Mostra</string>
+    <!-- Calendari sheet -->
+    <string name="calendars_title">Calendari</string>
+    <string name="calendars_some_hidden">Alcuni calendari sono nascosti</string>
+    <string name="calendars_subtitle_loading">Scegli cosa vedere nel calendario</string>
+    <plurals name="calendars_hidden_count">
+        <item quantity="one">%1$d nascosto</item>
+        <item quantity="other">%1$d nascosti</item>
+    </plurals>
+    <string name="calendars_folder_visibility">Mostra i calendari di %1$s</string>
+    <string name="calendars_folder_expand">Espandi %1$s</string>
+    <string name="calendars_folder_collapse">Comprimi %1$s</string>
+    <string name="calendars_new_folder">Nuova cartella</string>
+    <string name="calendars_lessons">Lezioni</string>
+    <string name="calendars_exams">Esami</string>
+    <string name="calendars_deadlines">Scadenze</string>
+    <string name="calendars_appointments">Appuntamenti</string>
+    <string name="calendars_library">Biblioteca</string>
+    <string name="calendars_course_colors">Un colore per corso</string>
+
+    <!-- Calendar and folder editors -->
+    <string name="calendars_editor_name">Nome</string>
+    <string name="calendars_editor_name_too_long">Al massimo %1$d caratteri</string>
+    <string name="calendars_editor_color">Colore</string>
+    <string name="calendars_editor_exam_color">Gli esami restano sempre rossi, così non li perdi di vista.</string>
+    <string name="calendars_color_default">Predefinito</string>
+    <string name="calendars_color_orange">Arancione</string>
+    <string name="calendars_color_amber">Ambra</string>
+    <string name="calendars_color_yellow">Giallo</string>
+    <string name="calendars_color_lime">Lime</string>
+    <string name="calendars_color_green">Verde</string>
+    <string name="calendars_color_teal">Verde acqua</string>
+    <string name="calendars_color_cyan">Ciano</string>
+    <string name="calendars_color_sky">Azzurro</string>
+    <string name="calendars_color_blue">Blu</string>
+    <string name="calendars_color_indigo">Indaco</string>
+    <string name="calendars_color_violet">Viola</string>
+    <string name="calendars_color_purple">Porpora</string>
+    <string name="calendars_color_fuchsia">Fucsia</string>
+    <string name="calendars_color_pink">Rosa</string>
+    <string name="calendars_color_stone">Pietra</string>
+    <string name="calendars_color_zinc">Zinco</string>
+    <string name="calendars_save">Salva</string>
+    <string name="calendars_delete_folder">Rimuovi cartella</string>
+
+    <!-- Calendari confirmations -->
+    <string name="calendars_folder_delete_title">Rimuovere la cartella?</string>
+    <string name="calendars_folder_delete_body">La cartella non sarà più nel calendario. Se viene da un link, puoi aggiungerla di nuovo aprendolo.</string>
+
+    <!-- Personal event actions -->
+    <string name="event_detail_more">Altre azioni</string>
+
+    <!-- Event editor -->
+
+    <!-- Personal event confirmations -->
+
+    <!-- Calendar import and export -->
+    <string name="calendars_import">Importa</string>
+    <string name="calendars_export">Esporta</string>
+    <string name="calendars_export_description">Lezioni ed esami in .ics, per altri calendari</string>
+    <string name="calendars_export_title">Esporta calendari</string>
+    <string name="calendars_export_snapshot_row">Copia di oggi</string>
+    <string name="calendars_export_range">Periodo</string>
+    <string name="calendars_export_range_semester">Questo semestre, fino al %1$s</string>
+    <string name="calendars_export_range_three">Prossimi 3 mesi, fino al %1$s</string>
+    <string name="calendars_export_range_six">Prossimi 6 mesi, fino al %1$s</string>
+    <string name="calendars_export_snapshot_note">Lezioni ed esami sono una copia di oggi e non si aggiornano da soli. Quando cambiano, esportali di nuovo: gli eventi già importati vengono aggiornati, non duplicati.</string>
+    <string name="calendars_export_google_hint">Su Google Calendar importa il file da calendar.google.com &gt; Impostazioni &gt; Importa.</string>
+    <string name="calendars_export_layout">File</string>
+    <string name="calendars_export_layout_separate">Un file per calendario</string>
+    <string name="calendars_export_layout_separate_description">Ognuno con il suo nome e il suo colore</string>
+    <string name="calendars_export_layout_single">Un unico calendario</string>
+    <string name="calendars_export_layout_single_description">Le app lo importano come uno solo, di un colore</string>
+    <string name="calendars_export_single_name">MyBicocca</string>
+    <string name="calendars_export_exam_start">Inizio alle {time}</string>
+    <string name="calendars_export_partial_title">Non tutto è stato caricato</string>
+    <string name="calendars_export_partial_months">Mancano le lezioni di %1$s. Riprova più tardi, oppure esporta senza.</string>
+    <string name="calendars_export_anyway">Esporta comunque</string>
+    <string name="calendars_export_save">Salva</string>
+    <string name="calendars_export_share">Condividi</string>
+    <string name="calendars_export_failed">Esportazione non riuscita. Riprova.</string>
+    <plurals name="calendars_export_selected">
+        <item quantity="one">%1$d calendario scelto</item>
+        <item quantity="other">%1$d calendari scelti</item>
+    </plurals>
+    <plurals name="calendars_export_saved">
+        <item quantity="one">File salvato</item>
+        <item quantity="other">%1$d file salvati</item>
+    </plurals>
+    <!-- Calendar folders: sources, share, import, new folder -->
+    <string name="event_type_exam_date">Data d\'esame</string>
+    <string name="event_detail_type_exam_date">Data d\'esame</string>
+    <string name="event_detail_exam_kind_label">PROVA</string>
+    <string name="event_detail_enrolment_label">ISCRIZIONI</string>
+    <string name="event_detail_enrolment_window">dal %1$s al %2$s</string>
+    <string name="event_detail_exam_starts">Inizio alle %1$s</string>
+    <plurals name="calendars_folders_count">
+        <item quantity="one">%1$d cartella</item>
+        <item quantity="other">%1$d cartelle</item>
+    </plurals>
+    <plurals name="calendars_courses_count">
+        <item quantity="one">%1$d corso</item>
+        <item quantity="other">%1$d corsi</item>
+    </plurals>
+    <string name="calendars_account_subtitle">Account Bicocca</string>
+    <string name="calendars_exams_booked">I tuoi appelli prenotati</string>
+    <string name="calendars_deadlines_career">Consegne Moodle dei suoi corsi</string>
+    <string name="calendars_appointments_account">Sportelli prenotati · dell\'account</string>
+    <string name="calendars_library_account">Posti Affluences · dell\'account</string>
+    <string name="calendars_other_deadlines">Altre scadenze</string>
+    <string name="calendars_other_deadlines_subtitle">Consegne di corsi fuori dalle tue carriere</string>
+    <string name="calendars_folder_imported">Da link</string>
+    <string name="calendars_folder_programme">Altro corso di studi</string>
+    <string name="calendars_exam_dates">Date d\'esame</string>
+    <string name="calendars_exam_dates_subtitle">Date d\'appello pubbliche</string>
+    <string name="calendars_visible_count">%1$d di %2$d visibili</string>
+    <string name="calendars_share">Condividi</string>
+    <string name="calendars_rename">Rinomina</string>
+    <string name="calendars_folder_menu">Altre azioni per %1$s</string>
+    <string name="folder_share_title">Condividi %1$s</string>
+    <string name="folder_share_step_choose">Passo 1 di 2 · cosa condividere</string>
+    <string name="folder_share_step_code">Passo 2 di 2 · link e QR</string>
+    <string name="folder_share_what">Cosa</string>
+    <string name="folder_share_lessons_description">Orari e aule dei corsi scelti</string>
+    <string name="folder_share_exams_description">Gli appelli pubblici, senza le tue prenotazioni</string>
+    <string name="folder_share_courses">Quali corsi · %1$d di %2$d</string>
+    <string name="folder_share_all">Tutti</string>
+    <string name="folder_share_none">Nessuno</string>
+    <string name="folder_share_note">Chi apre il link riceve una copia di ciò che scegli qui: solo corsi e turni, nessuna matricola, prenotazione o voto.</string>
+    <string name="folder_share_next">Avanti</string>
+    <plurals name="folder_share_summary_lessons">
+        <item quantity="one">Lezioni · %1$d corso</item>
+        <item quantity="other">Lezioni · %1$d corsi</item>
+    </plurals>
+    <plurals name="folder_share_summary_exams">
+        <item quantity="one">Lezioni e date d\'esame · %1$d corso</item>
+        <item quantity="other">Lezioni e date d\'esame · %1$d corsi</item>
+    </plurals>
+    <string name="folder_share_link">Link</string>
+    <string name="folder_share_copy">Copia link</string>
+    <string name="folder_share_copied">Link copiato</string>
+    <string name="folder_share_qr_description">Codice QR della cartella</string>
+    <string name="folder_share_footer">Il link contiene la cartella, nessun server la conserva. Se cambi i corsi, condividila di nuovo.</string>
+    <string name="folder_share_no_courses">Questa cartella non ha corsi da condividere.</string>
+    <string name="folder_course_year">%1$d° anno</string>
+    <string name="folder_course_stream">Turno %1$s</string>
+    <string name="folder_course_exercise_group">Esercitazioni %1$s</string>
+    <string name="folder_course_lab_group">Laboratorio %1$s</string>
+    <string name="folder_import_title">Importa una cartella</string>
+    <string name="folder_import_subtitle">%1$s · a.a. %2$s</string>
+    <string name="folder_import_courses">Corsi · %1$d</string>
+    <string name="folder_import_already">Già nei tuoi calendari</string>
+    <string name="folder_import_overlaps">Si sovrappone a %1$s</string>
+    <string name="folder_import_from_programme">Da %1$s</string>
+    <string name="folder_import_shared_units">Mutuato · unità incluse nel link</string>
+    <string name="folder_import_privacy">Il link contiene solo corsi e turni: nessuna matricola, esame o voto. I turni sono quelli di chi l\'ha condiviso.</string>
+    <string name="folder_import_add">Aggiungi cartella</string>
+    <string name="folder_import_added">Cartella aggiunta</string>
+    <string name="folder_import_error_malformed">Questo link non apre una cartella: forse è incompleto.</string>
+    <string name="folder_import_error_newer">Aggiorna l\'app per aprire questa cartella</string>
+    <string name="folder_import_error_empty">La cartella di questo link non ha corsi.</string>
+    <string name="new_folder_subtitle">Lezioni e date d\'esame di un altro corso di studi</string>
+    <string name="new_folder_year">Anno accademico</string>
+    <string name="new_folder_search">Cerca un corso di studi</string>
+    <string name="new_folder_no_programmes">Nessun corso di studi trovato</string>
+    <plurals name="new_folder_selected">
+        <item quantity="one">%1$d corso scelto</item>
+        <item quantity="other">%1$d corsi scelti</item>
+    </plurals>
+    <string name="new_folder_create">Crea cartella</string>
+    <string name="new_folder_created">Cartella creata</string>
 </resources>

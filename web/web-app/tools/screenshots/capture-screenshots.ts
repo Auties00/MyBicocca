@@ -464,6 +464,20 @@ async function runSteps(page: Page, visit: Visit, size: Size): Promise<string[]>
 		} else {
 			await element.click();
 		}
+		// What the step opened slides in first, a sheet from the bottom: the next step waits for it.
+		await page
+			.waitForFunction(
+				() =>
+					document
+						.getAnimations()
+						.every(
+							(animation) =>
+								animation.playState !== 'running' ||
+								animation.effect?.getTiming().iterations === Infinity
+						),
+				{ timeout: LOAD_TIMEOUT_MS }
+			)
+			.catch(() => undefined);
 	}
 	return problems;
 }

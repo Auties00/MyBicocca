@@ -12,7 +12,6 @@
 	import { academicYearLabel } from '#lib/data/academicYear.ts';
 	import type { ExamGrade } from '#lib/data/esse3/grades.ts';
 	import { query } from '#lib/data/query.svelte.ts';
-	import { session } from '#lib/data/session.svelte.ts';
 	import { bookHref } from '#lib/features/exams/links.ts';
 	import { italianTitleCase } from '#lib/format/names.ts';
 	import { formatDate } from '#lib/format/dates.ts';
@@ -54,12 +53,11 @@
 	/* The row's header (year, title, facts) is held at its final size until the rows arrive. */
 	const loadingRow = $derived(libretto.all === undefined && !libretto.failed && valid);
 	const passed = $derived(row?.state === 'passed');
-	const tests = query(() => session.current && valid && rowTestsQuery(session.current, id));
-	const live = query(() => session.current && valid && rowQuery(session.current, id));
+	const scope = $derived(libretto.scope);
+	const tests = query(() => scope && valid && rowTestsQuery(scope, id));
+	const live = query(() => scope && valid && rowQuery(scope, id));
 	/* Esse3 answers the check with a 422 on passed rows: it is asked only of the others. */
-	const prerequisites = query(
-		() => session.current && row && !passed && rowPrerequisitesQuery(session.current, id)
-	);
+	const prerequisites = query(() => scope && row && !passed && rowPrerequisitesQuery(scope, id));
 
 	const list = $derived(tests.data && attempts(tests.data));
 	/*
@@ -188,7 +186,7 @@
 				{/if}
 			</section>
 
-			{#if !passed && expanded.current}
+			{#if !passed && (frame.inline || expanded.current)}
 				<div class="cta">
 					{#if bookable > 0}
 						<Button

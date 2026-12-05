@@ -12,6 +12,10 @@
     <cache-path
             name="updates"
             path="updates/" />
+    <!-- Calendar files exported from the calendar, shared with other apps. -->
+    <cache-path
+            name="calendar_exports"
+            path="calendar_exports/" />
     <!-- Crash logs assembled by CrashLogBuilder, shared from the crash screen. -->
     <cache-path
             name="crash_logs"

@@ -11,8 +11,11 @@ import it.attendance100.mybicocca.data.repository.AppLockRepositoryImpl
 import it.attendance100.mybicocca.data.repository.AppearanceSettingsRepositoryImpl
 import it.attendance100.mybicocca.demo.repository.DemoAppointmentRepository
 import it.attendance100.mybicocca.demo.repository.DemoAttendanceRepository
+import it.attendance100.mybicocca.data.calendar.IcsCalendarExporter
+import it.attendance100.mybicocca.demo.repository.DemoCalendarFolderRepository
 import it.attendance100.mybicocca.demo.repository.DemoCalendarRepository
 import it.attendance100.mybicocca.data.repository.ConnectivityRepositoryImpl
+import it.attendance100.mybicocca.data.repository.CareerInViewRepositoryImpl
 import it.attendance100.mybicocca.data.repository.DeepLinkRepositoryImpl
 import it.attendance100.mybicocca.demo.repository.DemoDocumentRepository
 import it.attendance100.mybicocca.demo.repository.DemoElearningAssignmentRepository
@@ -39,19 +42,24 @@ import it.attendance100.mybicocca.data.repository.PrivacySettingsRepositoryImpl
 import it.attendance100.mybicocca.demo.repository.DemoQuestionnaireRepository
 import it.attendance100.mybicocca.data.repository.SearchHistoryRepositoryImpl
 import it.attendance100.mybicocca.data.repository.SecuritySettingsRepositoryImpl
+import it.attendance100.mybicocca.demo.repository.DemoCareerCourseRepository
 import it.attendance100.mybicocca.demo.repository.DemoCourseSelectionRepository
 import it.attendance100.mybicocca.demo.repository.DemoStudyPlanRepository
 import it.attendance100.mybicocca.demo.repository.DemoTaxRepository
 import it.attendance100.mybicocca.demo.repository.DemoTranscriptRepository
 import it.attendance100.mybicocca.demo.repository.DemoUpdateRepository
+import it.attendance100.mybicocca.demo.repository.DemoProgrammeOfferRepository
 import it.attendance100.mybicocca.demo.repository.DemoVideoPlaybackRepository
 import it.attendance100.mybicocca.domain.repository.AccountRepository
 import it.attendance100.mybicocca.domain.repository.AppLockRepository
 import it.attendance100.mybicocca.domain.repository.AppearanceSettingsRepository
 import it.attendance100.mybicocca.domain.repository.AppointmentRepository
 import it.attendance100.mybicocca.domain.repository.AttendanceRepository
+import it.attendance100.mybicocca.domain.repository.CalendarExporter
+import it.attendance100.mybicocca.domain.repository.CalendarFolderRepository
 import it.attendance100.mybicocca.domain.repository.CalendarRepository
 import it.attendance100.mybicocca.domain.repository.ConnectivityRepository
+import it.attendance100.mybicocca.domain.repository.CareerInViewRepository
 import it.attendance100.mybicocca.domain.repository.DeepLinkRepository
 import it.attendance100.mybicocca.domain.repository.DocumentRepository
 import it.attendance100.mybicocca.domain.repository.ElearningAssignmentRepository
@@ -84,11 +92,13 @@ import it.attendance100.mybicocca.domain.repository.PrivacySettingsRepository
 import it.attendance100.mybicocca.domain.repository.QuestionnaireRepository
 import it.attendance100.mybicocca.domain.repository.SearchHistoryRepository
 import it.attendance100.mybicocca.domain.repository.SecuritySettingsRepository
+import it.attendance100.mybicocca.domain.repository.CareerCourseRepository
 import it.attendance100.mybicocca.domain.repository.CourseSelectionRepository
 import it.attendance100.mybicocca.domain.repository.StudyPlanRepository
 import it.attendance100.mybicocca.domain.repository.TaxRepository
 import it.attendance100.mybicocca.domain.repository.TranscriptRepository
 import it.attendance100.mybicocca.domain.repository.UpdateRepository
+import it.attendance100.mybicocca.domain.repository.ProgrammeOfferRepository
 import it.attendance100.mybicocca.domain.repository.VideoPlaybackRepository
 import javax.inject.Singleton
 
@@ -119,6 +129,17 @@ abstract class RepositoryModule {
 
     @Binds
     @Singleton
+    abstract fun bindCalendarFolderRepository(impl: DemoCalendarFolderRepository): CalendarFolderRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindProgrammeOfferRepository(impl: DemoProgrammeOfferRepository): ProgrammeOfferRepository
+
+    @Binds
+    abstract fun bindCalendarExporter(impl: IcsCalendarExporter): CalendarExporter
+
+    @Binds
+    @Singleton
     abstract fun bindConnectivityRepository(impl: ConnectivityRepositoryImpl): ConnectivityRepository
 
     @Binds
@@ -128,6 +149,10 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindCourseSelectionRepository(impl: DemoCourseSelectionRepository): CourseSelectionRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindCareerCourseRepository(impl: DemoCareerCourseRepository): CareerCourseRepository
 
     @Binds
     @Singleton
@@ -274,6 +299,12 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindDeepLinkRepository(impl: DeepLinkRepositoryImpl): DeepLinkRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindCareerInViewRepository(
+        impl: CareerInViewRepositoryImpl,
+    ): CareerInViewRepository
 
     @Binds
     @Singleton

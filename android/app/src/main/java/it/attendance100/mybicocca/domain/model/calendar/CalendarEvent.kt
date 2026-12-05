@@ -1,14 +1,14 @@
 package it.attendance100.mybicocca.domain.model.calendar
 
-import it.attendance100.mybicocca.domain.model.career.CareerId
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 
 /**
- * One entry of the unified university calendar. Five sources feed it, each with its own
- * subtype: EasyStaff timetable lessons, Esse3 booked exams, Moodle assignment deadlines,
- * planning-portal segreteria appointments and Affluences library seat reservations.
+ * One entry of the unified calendar. Five university sources feed it, each with its own
+ * subtype: EasyStaff timetable lessons, Esse3 booked exams and public exam dates, Moodle
+ * assignment deadlines, planning-portal segreteria appointments and Affluences library seat
+ * reservations. Every event belongs to the folder of its [scope].
  *
  * Consumed by the calendar tab (month/week/day views, agenda sheet and event detail) and
  * indexed by the global search.
@@ -17,8 +17,8 @@ sealed interface CalendarEvent {
     /** Source-namespaced stable identity, unique across all sources. */
     val id: CalendarEventId
 
-    /** Career the event is attributed to; every calendar query is career-scoped. */
-    val careerId: CareerId
+    /** The folder the event belongs to: a career, a folder of the student's, or the account. */
+    val scope: CalendarScope
 
     /** Upstream feed that produced the event; fixed per subtype. */
     val source: EventSource
@@ -73,7 +73,7 @@ sealed interface CalendarEvent {
      */
     data class Lesson(
         override val id: CalendarEventId,
-        override val careerId: CareerId,
+        override val scope: CalendarScope,
         override val date: LocalDate,
         override val start: LocalTime,
         override val end: LocalTime,
@@ -105,7 +105,7 @@ sealed interface CalendarEvent {
      */
     data class Exam(
         override val id: CalendarEventId,
-        override val careerId: CareerId,
+        override val scope: CalendarScope,
         override val date: LocalDate,
         override val start: LocalTime,
         override val end: LocalTime,
@@ -133,7 +133,7 @@ sealed interface CalendarEvent {
      */
     data class AssignmentDeadline(
         override val id: CalendarEventId,
-        override val careerId: CareerId,
+        override val scope: CalendarScope,
         override val date: LocalDate,
         override val start: LocalTime,
         override val end: LocalTime,
@@ -160,7 +160,7 @@ sealed interface CalendarEvent {
      */
     data class Appointment(
         override val id: CalendarEventId,
-        override val careerId: CareerId,
+        override val scope: CalendarScope,
         override val date: LocalDate,
         override val start: LocalTime,
         override val end: LocalTime,
@@ -184,7 +184,7 @@ sealed interface CalendarEvent {
      */
     data class LibraryReservation(
         override val id: CalendarEventId,
-        override val careerId: CareerId,
+        override val scope: CalendarScope,
         override val date: LocalDate,
         override val start: LocalTime,
         override val end: LocalTime,
@@ -198,4 +198,49 @@ sealed interface CalendarEvent {
         override val source: EventSource get() = EventSource.LIBRARY
         override val activityCode: String? get() = null
     }
+
+    /**
+     * An exam date of a folder's course from the public Esse3 listing: an exam anyone may book,
+     * not a booking of the student's. It fills its day; [time] is when it starts.
+     *
+     * @property programId The programme (`cdsId`) the call is listed under, which may be another
+     *   programme's than the folder's.
+     * @property activityId `adId` of the call's course.
+     * @property callId `appId`; with [programId] and [activityId] it names the same call a
+     *   booking does.
+     * @property examType "Scritto", "Orale" and the like, as Esse3 words it.
+     * @property enrolFrom First day of the enrolment window.
+     * @property enrolTo Last day of the enrolment window.
+     */
+    data class PublicExam(
+        override val id: CalendarEventId,
+        override val scope: CalendarScope,
+        override val date: LocalDate,
+        override val title: String,
+        override val shortLabel: String?,
+        override val notes: String?,
+        override val activityCode: String?,
+        val programId: Long,
+        val activityId: Long,
+        val callId: Long,
+        val time: LocalTime?,
+        val examType: String?,
+        val enrolFrom: LocalDate?,
+        val enrolTo: LocalDate?,
+        val teachers: List<String>,
+    ) : CalendarEvent {
+        override val source: EventSource get() = EventSource.EXAM
+        override val start: LocalTime get() = time ?: LocalTime.MIDNIGHT
+        override val end: LocalTime get() = start
+        override val location: EventLocation? get() = null
+        override val status: EventStatus get() = EventStatus.CONFIRMED
+    }
 }
+
+/** The folder and source [this] event is shown, hidden and coloured with. */
+val CalendarEvent.calendarId: CalendarId
+    get() = CalendarId.of(scope, source)
+
+/** Whether the event fills its day instead of taking hours on the timeline. */
+val CalendarEvent.isAllDay: Boolean
+    get() = this is CalendarEvent.PublicExam

@@ -6,16 +6,16 @@
 
 	interface Props {
 		careers: readonly Career[];
-		selected: number | null | undefined;
+		/** Whether a career is ticked. */
+		picked: (id: number) => boolean;
 		/** The question the careers answer, for screen readers: the step's own title. */
 		label: string;
 		disabled?: boolean;
-		onselect: (id: number) => void;
+		onpick: (id: number, picked: boolean) => void;
 	}
 
-	let { careers, selected, label, disabled = false, onselect }: Props = $props();
+	let { careers, picked, label, disabled = false, onpick }: Props = $props();
 
-	const id = $props.id();
 	const groups = $derived(careerGroups(careers));
 </script>
 
@@ -24,15 +24,13 @@
 		{#each list as career (career.id)}
 			<CareerOption
 				{career}
-				name="{id}-career"
-				checked={selected === career.id}
-				onselect={() => onselect(career.id)}
+				checked={picked(career.id)}
+				onchange={(checked) => onpick(career.id, checked)}
 			/>
 		{/each}
 	</div>
 {/snippet}
 
-<!-- One radio group across both lists, so the arrow keys walk from the open careers to the ended. -->
 <fieldset class="careers" {disabled}>
 	<legend class="sr-only">{label}</legend>
 	{#if groups.open.length > 0}

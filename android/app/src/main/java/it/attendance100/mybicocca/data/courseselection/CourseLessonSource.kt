@@ -8,6 +8,8 @@ import it.attendance100.mybicocca.data.remote.easystaff.dto.EasyStaffScheduleCel
 import it.attendance100.mybicocca.data.remote.esse3.api.Esse3Api
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
+import it.attendance100.mybicocca.domain.model.calendar.CalendarFolder
+import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
 import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.courseselection.CourseEdition
 import it.attendance100.mybicocca.domain.model.courseselection.CourseEditionKey
@@ -44,6 +46,7 @@ class CourseLessonSource @Inject constructor(
     private val sessionManager: SessionManager,
     private val catalogSource: CourseCatalogSource,
     private val store: CourseSelectionStore,
+    private val publicEsse3: PublicEsse3,
 ) {
 
     /**
@@ -69,10 +72,59 @@ class CourseLessonSource @Inject constructor(
         val matched = matchLessons(career, courses, month, refetch) { course ->
             editions[CourseEditionKey(course.activityCode, academicYear)]?.edition
         }
+        // Lessons take the course's name as the plan, or the student when adding it, gives it, as on
+        // the web: EasyStaff may list them under a variant's or a host course's name.
+        val names = selection.courses.mapNotNull { selected ->
+            (planned[selected.activityCode]?.name ?: selected.added?.name)?.let { selected.activityCode to it }
+        }.toMap()
         val start = month.atDay(1)
         val end = month.atEndOfMonth()
         return matched.asSequence()
-            .mapNotNull { (cell, activityCode) -> cell.toLesson(career.id, activityCode) }
+            .mapNotNull { (cell, activityCode) -> cell.toLesson(CalendarScope.Career(career.id), activityCode, names[activityCode]) }
+            .filter { it.date in start..end }
+            .distinctBy { it.id }
+            .toList()
+    }
+
+    /**
+     * The lessons of [month] for the courses of [folder], with the splits it names, when the month
+     * falls in the folder's academic year. The folder's programme stands for a career: the
+     * editions come from the public logistics, a shared course's through the unit ids the folder
+     * carries. Throws when Esse3 or EasyStaff cannot be read.
+     */
+    suspend fun folderLessons(folder: CalendarFolder, month: YearMonth, refetch: Boolean = false): List<CalendarEvent.Lesson> {
+        val definition = folder.definition
+        val academicYear = academicYearOf(month)
+        if (!definition.include.lessons || definition.courses.isEmpty() || academicYear != definition.academicYear) return emptyList()
+        val career = catalogSource.programmeCareer(definition.programmeCode, folder.programId ?: 0L)
+        val courses = definition.courses.map { course ->
+            SelectedCourse(
+                activityCode = course.activityCode,
+                split = SplitChoice(course.stream, course.exerciseGroup, course.labGroup),
+            ) to PlanCourse(
+                activityCode = course.activityCode,
+                name = course.name,
+                courseYear = course.courseYear,
+                offerYear = course.offerYear,
+                programmeCode = course.programmeCode ?: definition.programmeCode,
+                status = CourseStatus.Planned,
+                added = course.programmeCode != null && course.programmeCode != definition.programmeCode,
+            )
+        }
+        val editions = catalogSource.editions(
+            esse3 = publicEsse3.api,
+            career = career,
+            requests = courses.map { (_, course) -> course to academicYear },
+            extraUnits = definition.courses.associate { it.activityCode to it.unitIds.toSet() },
+        )
+        val matched = matchLessons(career, courses, month, refetch) { course ->
+            editions[CourseEditionKey(course.activityCode, academicYear)]?.edition
+        }
+        val names = definition.courses.associate { it.activityCode to it.name }
+        val start = month.atDay(1)
+        val end = month.atEndOfMonth()
+        return matched.asSequence()
+            .mapNotNull { (cell, activityCode) -> cell.toLesson(folder.scope, activityCode, names[activityCode]) }
             .filter { it.date in start..end }
             .distinctBy { it.id }
             .toList()

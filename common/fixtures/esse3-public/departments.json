@@ -1,0 +1,79 @@
+{
+ "departments": [
+  {
+   "id": 10048,
+   "code": "003512",
+   "name": "CENTRO DI ATENEO PER LA FORMAZIONE DEGLI INSEGNANTI"
+  },
+  {
+   "id": 10035,
+   "code": "2950",
+   "name": "DIPARTIMENTO DI BIOTECNOLOGIE E BIOSCIENZE"
+  },
+  {
+   "id": 10029,
+   "code": "2956",
+   "name": "DIPARTIMENTO DI ECONOMIA, METODI QUANTITATIVI E STRATEGIE DI IMPRESA"
+  },
+  {
+   "id": 10034,
+   "code": "2951",
+   "name": "DIPARTIMENTO DI FISICA \"GIUSEPPE OCCHIALINI\""
+  },
+  {
+   "id": 10039,
+   "code": "001145",
+   "name": "DIPARTIMENTO DI GIURISPRUDENZA (SCHOOL OF LAW)"
+  },
+  {
+   "id": 10033,
+   "code": "2952",
+   "name": "DIPARTIMENTO DI INFORMATICA, SISTEMISTICA E COMUNICAZIONE"
+  },
+  {
+   "id": 10032,
+   "code": "2953",
+   "name": "DIPARTIMENTO DI MATEMATICA E APPLICAZIONI"
+  },
+  {
+   "id": 10040,
+   "code": "001144",
+   "name": "DIPARTIMENTO DI MEDICINA E CHIRURGIA (SCHOOL OF MEDICINE AND SURGERY)"
+  },
+  {
+   "id": 10024,
+   "code": "2961",
+   "name": "DIPARTIMENTO DI PSICOLOGIA"
+  },
+  {
+   "id": 10031,
+   "code": "2954",
+   "name": "DIPARTIMENTO DI SCIENZA DEI MATERIALI"
+  },
+  {
+   "id": 10030,
+   "code": "2955",
+   "name": "DIPARTIMENTO DI SCIENZE DELL'AMBIENTE E DELLA TERRA (DEPARTMENT OF EARTH AND ENVIRONMENTAL SCIENCES - DISAT)"
+  },
+  {
+   "id": 10028,
+   "code": "2957",
+   "name": "DIPARTIMENTO DI SCIENZE ECONOMICO-AZIENDALI E DIRITTO PER L'ECONOMIA"
+  },
+  {
+   "id": 10023,
+   "code": "2962",
+   "name": "DIPARTIMENTO DI SCIENZE UMANE PER LA FORMAZIONE \"RICCARDO MASSA\""
+  },
+  {
+   "id": 10022,
+   "code": "2963",
+   "name": "DIPARTIMENTO DI SOCIOLOGIA E RICERCA SOCIALE"
+  },
+  {
+   "id": 10027,
+   "code": "2958",
+   "name": "DIPARTIMENTO DI STATISTICA E METODI QUANTITATIVI"
+  }
+ ]
+}

@@ -5,6 +5,8 @@ import type {
 	EasyStaffPlanningMonthSchedule
 } from '@mybicocca/data-api/easystaff';
 import { query, type Query } from '#lib/data/query.svelte.ts';
+import type { Career } from '#lib/data/account.ts';
+import { openCareers } from '#lib/data/careers.ts';
 import { session } from '#lib/data/session.svelte.ts';
 import type { IsoDate, YearMonth } from '#lib/format/days.ts';
 import { personName } from '#lib/format/names.ts';
@@ -26,6 +28,19 @@ import {
 	type Slot
 } from './slots.ts';
 
+/**
+ * The student number the form starts with: the open careers' when they share one. Careers with
+ * numbers of their own leave the field to the student, who knows which career the visit is for.
+ */
+function studentNumber(careers: readonly Career[]): string | null {
+	const numbers = new Set(
+		openCareers(careers)
+			.map((career) => career.studentNumber.trim())
+			.filter((number) => number !== '')
+	);
+	return numbers.size === 1 ? [...numbers][0] : null;
+}
+
 function identity(): Identity {
 	const scope = session.current;
 	const username = scope?.account.username ?? '';
@@ -33,7 +48,7 @@ function identity(): Identity {
 		email: username.includes('@') ? username : null,
 		fullName: personName(scope?.account.displayName ?? ''),
 		fiscalCode: scope?.account.fiscalCode ?? null,
-		studentNumber: scope?.career.studentNumber ?? null
+		studentNumber: scope ? studentNumber(scope.account.careers) : null
 	};
 }
 

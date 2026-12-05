@@ -72,7 +72,6 @@ class OnboardingViewModelTest {
         personId = 10L,
         fiscalCode = null,
         careers = emptyList(),
-        selectedCareerId = CareerId(1L),
     )
 
     private val learning = LearningIdentity(
@@ -156,7 +155,7 @@ class OnboardingViewModelTest {
         coEvery { verifyElearningSignIn("ws-tok", "priv-tok") } returns
             ElearningVerificationResult.Success(verifiedElearning)
         coEvery { completeSignIn(verifiedEsse3, verifiedElearning) } returns
-            SignInResult.Success(sampleAccount, requiresCareerPick = false)
+            SignInResult.Success(sampleAccount)
     }
 
     @After
@@ -190,6 +189,9 @@ class OnboardingViewModelTest {
             subscribeToElearningSpace = subscribeToElearningSpace,
             saveCourseSelection = saveCourseSelection,
             releaseStagedCourseSession = releaseStagedCourseSession,
+            programmeOffers = mockk(relaxed = true),
+            manageFolders = mockk(relaxed = true),
+            calendarSettings = mockk(relaxed = true),
         )
         return vm to callback
     }
@@ -202,17 +204,18 @@ class OnboardingViewModelTest {
         }
     }
 
-    /** Leaves the e-learning step and the list of its courses that follows it. */
+    /** Leaves the e-learning step, the list of its courses and the friends' folders that follow it. */
     private fun OnboardingViewModel.leaveElearning() {
         nextStep()
         if (uiState.value.currentStep == OnboardingStep.ElearningCourses) nextStep()
+        if (uiState.value.currentStep == OnboardingStep.Folders) nextStep()
     }
 
     private fun encodedMoodleToken(ws: String = "ws-tok", priv: String = "priv-tok"): String =
         Base64.encode("sig:::$ws:::$priv".encodeToByteArray())
 
     @Test
-    fun `first launch flow follows welcome, theme, esse3, career, courses, elearning, its courses, mensa, affluences, protection, complete order`() = runTest(dispatcher) {
+    fun `first launch flow follows welcome, theme, esse3, career, courses, elearning, its courses, folders, mensa, affluences, protection, complete order`() = runTest(dispatcher) {
         val (vm, _) = createViewModel()
         assertThat(vm.uiState.value.steps).containsExactly(
             OnboardingStep.Welcome,
@@ -222,6 +225,7 @@ class OnboardingViewModelTest {
             OnboardingStep.Courses,
             OnboardingStep.Elearning,
             OnboardingStep.ElearningCourses,
+            OnboardingStep.Folders,
             OnboardingStep.Mensa,
             OnboardingStep.Affluences,
             OnboardingStep.AccountProtection,
@@ -229,7 +233,7 @@ class OnboardingViewModelTest {
             OnboardingStep.Complete,
         ).inOrder()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Welcome)
-        assertThat(vm.uiState.value.trackedStepTotal).isEqualTo(11)
+        assertThat(vm.uiState.value.trackedStepTotal).isEqualTo(12)
     }
 
     @Test
@@ -332,6 +336,7 @@ class OnboardingViewModelTest {
         val (adding, _) = createViewModel(callback)
         runCurrent()
         adding.configure(OnboardingMode.AddAccount)
+        adding.nextStep()
         adding.setEmail("m.rossi")
         adding.setEsse3Password("secret")
         adding.connectEsse3()
@@ -602,7 +607,7 @@ class OnboardingViewModelTest {
     @Test
     fun `first launch finish persists protection settings, disarms app lock, and commits account`() = runTest(dispatcher) {
         coEvery { completeSignIn(verifiedEsse3, verifiedElearning) } returns
-            SignInResult.Success(sampleAccount, requiresCareerPick = true)
+            SignInResult.Success(sampleAccount)
 
         val (vm, callback) = createViewModel()
         runCurrent()
@@ -649,7 +654,7 @@ class OnboardingViewModelTest {
         coVerify(exactly = 1) { completeSignIn(verifiedEsse3, verifiedElearning) }
 
         assertThat(vm.events.first()).isEqualTo(
-            OnboardingEvent.Completed(sampleAccount, requiresCareerPick = true),
+            OnboardingEvent.Completed(sampleAccount),
         )
         assertThat(vm.uiState.value.completed).isTrue()
 
@@ -666,14 +671,19 @@ class OnboardingViewModelTest {
         vm.configure(OnboardingMode.AddAccount)
 
         assertThat(vm.uiState.value.steps).containsExactly(
+            OnboardingStep.Welcome,
             OnboardingStep.Esse3,
             OnboardingStep.Career,
             OnboardingStep.Courses,
             OnboardingStep.Elearning,
             OnboardingStep.ElearningCourses,
+            OnboardingStep.Folders,
             OnboardingStep.Mensa,
             OnboardingStep.Affluences,
+            OnboardingStep.Complete,
         ).inOrder()
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Welcome)
+        vm.nextStep()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Esse3)
 
         vm.setEmail("m.rossi")
@@ -692,8 +702,12 @@ class OnboardingViewModelTest {
         vm.skipMensa()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Affluences)
 
-        // Leaving the last step saves the account.
         vm.skipAffluences()
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Complete)
+        coVerify(exactly = 0) { completeSignIn(any(), any()) }
+
+        // "Entra" on the Complete page saves the account.
+        vm.finishOnboarding()
         advanceUntilIdle()
 
         coVerify(exactly = 0) { setAppLockEnabled(any()) }
@@ -706,7 +720,7 @@ class OnboardingViewModelTest {
         coVerify(exactly = 1) { mensaRepository.adoptStagedSignIn(sampleAccount.id) }
 
         assertThat(vm.events.first()).isEqualTo(
-            OnboardingEvent.Completed(sampleAccount, requiresCareerPick = false),
+            OnboardingEvent.Completed(sampleAccount),
         )
     }
 

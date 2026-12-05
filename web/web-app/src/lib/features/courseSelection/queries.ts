@@ -9,7 +9,7 @@ import { LocalDate } from '@mybicocca/data-api/runtime';
 import { academicYear } from '#lib/data/academicYear.ts';
 import { accountKey, careerKey, publicKey } from '#lib/data/keys.ts';
 import { cache, policies, prefetch, type QueryOptions } from '#lib/data/query.svelte.ts';
-import type { SessionScope } from '#lib/data/session.svelte.ts';
+import type { CareerScope, SessionScope } from '#lib/data/session.svelte.ts';
 import { enrolledCoursesQuery } from '#lib/features/elearning/queries.ts';
 import { addDays, toIsoDate, type IsoDate } from '#lib/format/days.ts';
 import { recordBookRowsQuery } from '#lib/features/profile/queries.ts';
@@ -119,7 +119,7 @@ async function pooled<T, R>(
 }
 
 /** The headers of the career's approved plans: Esse3 leaves the others out itself. */
-function approvedPlansQuery(scope: SessionScope): QueryOptions<Esse3StudyPlanHeader[]> {
+function approvedPlansQuery(scope: CareerScope): QueryOptions<Esse3StudyPlanHeader[]> {
 	const studentId = scope.career.id;
 	return {
 		key: careerKey(scope, 'courses', 'approvedPlans', studentId),
@@ -137,7 +137,7 @@ function approvedPlansQuery(scope: SessionScope): QueryOptions<Esse3StudyPlanHea
  * The courses of the career: its approved plans joined to the transcript, or the
  * transcript alone when no plan is approved yet.
  */
-export function planCoursesQuery(scope: SessionScope): QueryOptions<PlanCourse[]> {
+export function planCoursesQuery(scope: CareerScope): QueryOptions<PlanCourse[]> {
 	return {
 		key: careerKey(scope, 'courses', 'plan'),
 		load: async () => {
@@ -164,7 +164,7 @@ export function planCoursesQuery(scope: SessionScope): QueryOptions<PlanCourse[]
  * The partitions the student's transcript names, every row's in one answer. Esse3 names one only
  * for the courses that aren't split, and for the shared ones.
  */
-export function ownPartitionsQuery(scope: SessionScope): QueryOptions<OwnPartition[]> {
+export function ownPartitionsQuery(scope: CareerScope): QueryOptions<OwnPartition[]> {
 	const matId = scope.career.enrollmentTraitId;
 	return {
 		key: careerKey(scope, 'courses', 'ownPartitions', matId),
@@ -241,7 +241,7 @@ export type Programmes = ReadonlyMap<string, string>;
 const NO_PROGRAMMES: Programmes = new Map();
 
 /** The programmes that list the courses of the career's plan. */
-function programmesOfPlan(scope: SessionScope, courses: readonly PlanCourse[]): Programmes {
+function programmesOfPlan(scope: CareerScope, courses: readonly PlanCourse[]): Programmes {
 	return bulkProgrammes(courses, scope.career.easyStaffProgramCode);
 }
 
@@ -265,7 +265,7 @@ async function listedPartitions(
 }
 
 /** The teaching units and the lecturers of each partition of a logistic unit, without their syllabus. */
-function unitQuery(scope: SessionScope, unitId: number): QueryOptions<WireUnitDetail[]> {
+export function unitQuery(scope: SessionScope, unitId: number): QueryOptions<WireUnitDetail[]> {
 	return {
 		key: publicKey('courses', 'unit.v2', unitId),
 		load: async () => {
@@ -356,7 +356,7 @@ export async function loadEdition(
  * The edition a course is taught in now: this academic year's, else the one of the year the
  * student was offered it in. A course no plan of the career lists is asked by its `adCod` alone.
  */
-async function teachingEdition(scope: SessionScope, adCod: string): Promise<Partition[]> {
+async function teachingEdition(scope: CareerScope, adCod: string): Promise<Partition[]> {
 	const [courses, own] = await Promise.all([
 		fetchQuery(planCoursesQuery(scope)),
 		fetchQuery(ownPartitionsQuery(scope))
@@ -378,7 +378,7 @@ async function teachingEdition(scope: SessionScope, adCod: string): Promise<Part
  * tell it; a course with no lessons has none.
  */
 export async function coursePeriods(
-	scope: SessionScope,
+	scope: CareerScope,
 	adCods: readonly string[]
 ): Promise<Map<string, string>> {
 	const periods = new Map<string, string>();
@@ -395,7 +395,7 @@ export async function coursePeriods(
  * Who teaches a course, as Esse3's logistics tell it: the lecturers of the partitions the
  * student's saved split shows, or of every partition without one.
  */
-export async function courseLecturers(scope: SessionScope, adCod: string): Promise<string[]> {
+export async function courseLecturers(scope: CareerScope, adCod: string): Promise<string[]> {
 	const [partitions, saved] = await Promise.all([
 		teachingEdition(scope, adCod),
 		selectionStore(scope).load()
@@ -479,7 +479,7 @@ function timetableWeekQuery(
  * subject list is no index of it: it drops the subjects whose period has ended.
  */
 function lessonCodesQuery(
-	scope: SessionScope,
+	scope: CareerScope,
 	year: number,
 	programme: string
 ): QueryOptions<string[]> {
@@ -529,7 +529,7 @@ export async function programmeCells(
  * course's own when it was added from another programme, and those that teach its partitions.
  */
 export function lessonProgrammes(
-	scope: SessionScope,
+	scope: CareerScope,
 	course: Pick<PlanCourse, 'added' | 'programCode'>,
 	partitions: readonly Pick<Partition, 'programCode'>[]
 ): string[] {
@@ -577,7 +577,7 @@ type OfferedCourse = EditionCourse & Pick<PlanCourse, 'added' | 'programCode'>;
  * nothing.
  */
 async function offeredPartitions(
-	scope: SessionScope,
+	scope: CareerScope,
 	course: OfferedCourse,
 	year: number,
 	own: readonly OwnPartition[],
@@ -610,7 +610,7 @@ const ownCodes = (own: readonly OwnPartition[], rowId: number | null, year: numb
  * default check, and every partition of its edition as its split.
  */
 async function catalogCourse(
-	scope: SessionScope,
+	scope: CareerScope,
 	course: PlanCourse,
 	currentYear: number,
 	own: readonly OwnPartition[],
@@ -638,7 +638,7 @@ async function catalogCourse(
 
 /** The split of a course with only the partitions that have lessons. */
 async function offeredSplit(
-	scope: SessionScope,
+	scope: CareerScope,
 	course: OfferedCourse & Pick<CatalogCourse, 'splitYear'>,
 	own: readonly OwnPartition[],
 	programmes: Programmes
@@ -656,7 +656,7 @@ async function offeredSplit(
  * step that waits for EasyStaff, kept apart so the list never does.
  */
 export function offeredSplitQuery(
-	scope: SessionScope,
+	scope: CareerScope,
 	course: Pick<CatalogCourse, 'code' | 'rowId' | 'programCode' | 'splitYear'>
 ): QueryOptions<OfferedSplit> {
 	return {
@@ -678,7 +678,7 @@ export function offeredSplitQuery(
  * {@link CatalogCourse.unfiltered}. A failure of any course fails the whole, since a course shown
  * without its lessons would be shown wrong.
  */
-export function courseCatalogQuery(scope: SessionScope): QueryOptions<CourseCatalog> {
+export function courseCatalogQuery(scope: CareerScope): QueryOptions<CourseCatalog> {
 	return {
 		key: careerKey(scope, 'courses', 'catalog'),
 		load: async () => {
@@ -723,7 +723,7 @@ export function courseCatalogQuery(scope: SessionScope): QueryOptions<CourseCata
  * same for everyone.
  */
 export function addedCourseQuery(
-	scope: SessionScope,
+	scope: CareerScope,
 	adCod: string,
 	added: AddedCourse
 ): QueryOptions<CatalogCourse> {
@@ -745,6 +745,103 @@ export function addedCourseQuery(
 	};
 }
 
+/** A degree programme a folder takes its courses from. */
+export interface ProgrammeRef {
+	/** `cdsId`, as the public offer gives it. */
+	id: number;
+	/** `cdsCod`. */
+	code: string;
+	name: string;
+}
+
+/** A programme's course as the folder's list keeps it: of another programme than the career's. */
+function programmeCourse(
+	code: string,
+	name: string,
+	programme: ProgrammeRef,
+	year: number,
+	courseYear: number
+): PlanCourse {
+	return {
+		...addedPlanCourse(code, {
+			name,
+			offerYear: year,
+			programCode: programme.code,
+			programName: null
+		}),
+		courseYear
+	};
+}
+
+/**
+ * Every course a programme offers in `year`, as the Courses step lists them, for a folder of
+ * another programme: the public offer names them, one logistics answer for the whole programme
+ * tells which have lessons and their splits, still {@link CatalogCourse.unfiltered}. Nothing of
+ * it depends on the student. Every course goes under `courseYear`, the year the folder is for.
+ */
+export function programmeCatalogQuery(
+	scope: CareerScope,
+	programme: ProgrammeRef,
+	year: number,
+	courseYear: number
+): QueryOptions<CourseCatalog> {
+	return {
+		key: publicKey('courses', 'programmeCatalog', programme.code, year, courseYear),
+		load: async () => {
+			const [offered, byCourse] = await Promise.all([
+				everyPage((start) =>
+					patient(() =>
+						scope.api.esse3Public.offer.getTeachingActivityOffers(year, programme.id, {
+							start,
+							limit: PAGE
+						})
+					)
+				),
+				fetchQuery(programmeLogisticsQuery(scope, programme.code, year))
+			]);
+			const names = new Map<string, string>();
+			for (const { contextualizedTeachingActivityKey: key } of offered) {
+				if (key.activityCode && !names.has(key.activityCode)) {
+					names.set(key.activityCode, key.activityDescription ?? key.activityCode);
+				}
+			}
+			const courses = [...names].map(([code, name]): CatalogCourse => {
+				const partitions = byCourse[code] ?? [];
+				const options = distinctOptions(partitions);
+				return {
+					...programmeCourse(code, name, programme, year, courseYear),
+					hasLessons: partitions.length > 0,
+					semester: semesterRank(partitions),
+					splitYear: year,
+					options,
+					known: {},
+					selectedByDefault: false,
+					unfiltered: hasChoice(partitions)
+				};
+			});
+			return { currentYear: year, courses };
+		},
+		policy: policies.memory(30)
+	};
+}
+
+/** The split of a programme's course narrowed to the partitions with lessons on EasyStaff. */
+export function programmeSplitQuery(
+	scope: CareerScope,
+	course: Pick<CatalogCourse, 'code' | 'splitYear' | 'added' | 'programCode'>
+): QueryOptions<OfferedSplit> {
+	return {
+		key: publicKey('courses', 'programmeSplit', course.code, course.splitYear),
+		load: () => {
+			const programmes: Programmes = new Map(
+				course.programCode === null ? [] : [[course.code, course.programCode]]
+			);
+			return offeredSplit(scope, { ...course, rowId: null }, [], programmes);
+		},
+		policy: policies.memory(10)
+	};
+}
+
 /** What a search for courses of other programmes found. */
 export interface CourseSearch {
 	courses: FoundCourse[];
@@ -760,7 +857,7 @@ export interface CourseSearch {
  * @param listed The `adCod`s the student already has in the list: left out of the answer.
  */
 export async function searchCourses(
-	scope: SessionScope,
+	scope: CareerScope,
 	year: number,
 	pattern: string,
 	listed: ReadonlySet<string>
@@ -806,7 +903,7 @@ export async function searchCourses(
  * The default selection of a career, for one that never saved its own: only the courses
  * not passed and already offered are looked up.
  */
-function defaultSelectionQuery(scope: SessionScope): QueryOptions<SavedCourse[]> {
+function defaultSelectionQuery(scope: CareerScope): QueryOptions<SavedCourse[]> {
 	return {
 		key: careerKey(scope, 'courses', 'default'),
 		load: async () => {
@@ -840,7 +937,7 @@ function defaultSelectionQuery(scope: SessionScope): QueryOptions<SavedCourse[]>
  * The selection the calendar shows: the one the student saved, else the default one, computed
  * when first needed and never stored, so it follows the semesters until the student chooses.
  */
-export async function activeSelection(scope: SessionScope): Promise<SavedCourse[]> {
+export async function activeSelection(scope: CareerScope): Promise<SavedCourse[]> {
 	const saved = await selectionStore(scope).load();
 	return saved ?? fetchQuery(defaultSelectionQuery(scope));
 }
@@ -857,7 +954,7 @@ export interface SelectedEdition {
  * is read from what was saved of it; any other course no longer in the plan is left out.
  */
 export async function selectedEditions(
-	scope: SessionScope,
+	scope: CareerScope,
 	selection: readonly SavedCourse[],
 	year: number
 ): Promise<SelectedEdition[]> {
@@ -886,7 +983,7 @@ export interface SearchedCourse extends MoodleCandidate {
 }
 
 /** The Moodle courses a search for `adCod` finds: candidates, matched by shortname. */
-function moodleSearchQuery(scope: SessionScope, adCod: string): QueryOptions<SearchedCourse[]> {
+function moodleSearchQuery(scope: CareerScope, adCod: string): QueryOptions<SearchedCourse[]> {
 	return {
 		key: accountKey(scope.account, 'courses', 'moodleSearch', adCod),
 		load: () =>
@@ -921,7 +1018,7 @@ export interface CourseSpaces {
 }
 
 /** The open self-enrolment instance of a course, if it has one. */
-async function openInstance(scope: SessionScope, courseId: number): Promise<number | null> {
+async function openInstance(scope: CareerScope, courseId: number): Promise<number | null> {
 	const methods = await scope.api.moodle((moodle, auth) =>
 		moodle.course.getCourseEnrolmentMethods(courseId, auth)
 	);
@@ -938,7 +1035,7 @@ async function openInstance(scope: SessionScope, courseId: number): Promise<numb
  * answer.
  */
 export async function loadCourseSpaces(
-	scope: SessionScope,
+	scope: CareerScope,
 	selection: readonly SavedCourse[]
 ): Promise<CourseSpaces[]> {
 	const currentYear = academicYear();
@@ -986,7 +1083,7 @@ export async function loadCourseSpaces(
  * Subscribes the student to a space through its open self-enrolment. False when Moodle
  * refuses, as for a course that asks an enrolment key: the course page takes over then.
  */
-export async function subscribe(scope: SessionScope, space: SpaceEntry): Promise<boolean> {
+export async function subscribe(scope: CareerScope, space: SpaceEntry): Promise<boolean> {
 	if (space.instanceId === null) return false;
 	const instanceId = space.instanceId;
 	try {
@@ -1018,7 +1115,7 @@ export interface EnrolledSpace {
  * the course. The student's own spaces come first.
  */
 export function enrolledSpacesQuery(
-	scope: SessionScope,
+	scope: CareerScope,
 	adCod: string,
 	year: number
 ): QueryOptions<EnrolledSpace[]> {

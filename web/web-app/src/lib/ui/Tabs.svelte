@@ -11,6 +11,8 @@
 		icon?: Icon;
 		/** Small count after the label (e.g. unread posts). */
 		count?: number;
+		/** A second, muted line under the label, such as whether a career is still open. */
+		detail?: string;
 	}
 
 	interface Props {
@@ -112,7 +114,14 @@
 
 {#snippet inner(item: TabItem)}
 	{#if item.icon}<item.icon aria-hidden="true" />{/if}
-	<span class="text">{item.label}</span>
+	{#if item.detail}
+		<span class="text two-line">
+			<span class="label">{item.label}</span>
+			<span class="detail">{item.detail}</span>
+		</span>
+	{:else}
+		<span class="text">{item.label}</span>
+	{/if}
 	{#if item.count !== undefined}<span class="count">{item.count}</span>{/if}
 {/snippet}
 
@@ -256,6 +265,18 @@
 		font-variant-numeric: tabular-nums;
 		text-align: center;
 		line-height: 20px;
+	}
+
+	.two-line {
+		display: grid;
+		padding-block: 6px;
+		text-align: start;
+	}
+
+	.detail {
+		color: var(--text-muted);
+		font: var(--type-label);
+		font-weight: 400;
 	}
 
 	.active .count {

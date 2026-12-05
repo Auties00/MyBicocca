@@ -20,7 +20,9 @@
 	} from '../layout.ts';
 	import { cardText } from '../measure.ts';
 	import { weekendWeights } from '../weekColumns.ts';
-	import { isInProgress, type CalendarEvent } from '../model.ts';
+	import { isAllDay, isInProgress, type CalendarEvent } from '../model.ts';
+	import type { CalendarColors } from '../palette.ts';
+	import AllDayRow from './AllDayRow.svelte';
 	import EventCard from './EventCard.svelte';
 
 	interface Props {
@@ -41,6 +43,8 @@
 		/** What an empty period offers, under its serif line. */
 		empty?: Snippet;
 		selectedId: string | null;
+		/** The colours the user gave their calendars. */
+		colors?: CalendarColors;
 		/** Room the floating tab bar takes at the bottom, as a CSS length. */
 		bottomInset?: string;
 		/** Names the scrolling grid for screen readers: "Impegni: 26 ottobre – 1 novembre 2026". */
@@ -63,6 +67,7 @@
 		loading = false,
 		empty,
 		selectedId,
+		colors,
 		bottomInset = '0px',
 		label,
 		onopen,
@@ -78,6 +83,11 @@
 	const layouts = $derived(
 		new Map(allDays.map((day) => [day, layoutDay(byDay.get(day) ?? [])] as const))
 	);
+	/* All-day events sit in a row above the hours, as tall on every page as the fullest day needs. */
+	const allDay = $derived(
+		new Map(allDays.map((day) => [day, (byDay.get(day) ?? []).filter(isAllDay)] as const))
+	);
+	const allDayLines = $derived(Math.max(0, ...[...allDay.values()].map((list) => list.length)));
 	const hours = $derived(
 		Array.from(
 			{ length: Math.floor(span.end / 60) - Math.ceil(span.start / 60) + 1 },
@@ -456,7 +466,7 @@
 	>
 		<div class="grid">
 			<div class="gutter" aria-hidden="true">
-				{#if header}<div class="gutter-head"></div>{/if}
+				{#if header || allDayLines > 0}<div class="gutter-head"></div>{/if}
 				<div class="labels">
 					{#each hours as hour (hour)}
 						{#if hour * 60 < span.end}
@@ -486,9 +496,20 @@
 							inert={!current}
 							aria-hidden={!current}
 						>
-							{#if header}
+							{#if header || allDayLines > 0}
 								<div class="head" {@attach current ? measureHead : undefined}>
-									{@render header(page)}
+									{#if header}{@render header(page)}{/if}
+									{#if allDayLines > 0}
+										<AllDayRow
+											days={page}
+											byDay={allDay}
+											lines={allDayLines}
+											{loading}
+											{colors}
+											{selectedId}
+											{onopen}
+										/>
+									{/if}
 								</div>
 							{/if}
 							<div class="body">
@@ -528,6 +549,7 @@
 														density={geometry.density}
 														inProgress={isInProgress(placed.item, now.date, now.minutes)}
 														selected={placed.item.id === selectedId}
+														{colors}
 														widthPx={geometry.widthPx}
 														heightPx={geometry.heightPx}
 														top={geometry.top}

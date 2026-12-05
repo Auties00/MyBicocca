@@ -20,13 +20,16 @@ import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Two academic years of fees, all paid except the current year's last instalment, due next month. */
+/**
+ * Two academic years of fees, all paid except the current year's last instalment, due next month;
+ * the closed career's first year, paid; and an admission fee no career is charged for.
+ */
 @Singleton
 class DemoTaxRepository @Inject constructor() : TaxRepository {
 
     private val today: LocalDate = DemoClock.now.toLocalDate()
 
-    private val invoices = listOf(
+    private val openCareerInvoices = listOf(
         invoice(6003, 2025, "Terza rata", 612.0, issued = today.minusDays(20), expires = today.plusDays(27), paidOn = null),
         invoice(6002, 2025, "Seconda rata", 612.0, issued = LocalDate.of(2026, 1, 12), expires = LocalDate.of(2026, 2, 16), paidOn = LocalDate.of(2026, 2, 9)),
         invoice(6001, 2025, "Prima rata", 156.0, issued = LocalDate.of(2025, 7, 15), expires = LocalDate.of(2025, 9, 30), paidOn = LocalDate.of(2025, 9, 2)),
@@ -35,10 +38,31 @@ class DemoTaxRepository @Inject constructor() : TaxRepository {
         invoice(5001, 2024, "Prima rata", 156.0, issued = LocalDate.of(2024, 7, 15), expires = LocalDate.of(2024, 9, 30), paidOn = LocalDate.of(2024, 9, 18)),
     )
 
-    override suspend fun getInvoices(careerId: CareerId): List<TaxInvoice> = invoices
+    private val closedCareerInvoices = listOf(
+        invoice(4002, 2023, "Seconda rata", 540.0, issued = LocalDate.of(2024, 1, 15), expires = LocalDate.of(2024, 2, 19), paidOn = LocalDate.of(2024, 2, 12)),
+        invoice(4001, 2023, "Prima rata", 156.0, issued = LocalDate.of(2023, 7, 14), expires = LocalDate.of(2023, 9, 29), paidOn = LocalDate.of(2023, 9, 11)),
+    )
+
+    /** Charged to no career, like a competition fee: the account's. */
+    private val accountInvoices = listOf(
+        invoice(7001, 2023, "Contributo concorso di ammissione", 30.0, issued = LocalDate.of(2023, 7, 3), expires = LocalDate.of(2023, 7, 20), paidOn = LocalDate.of(2023, 7, 10))
+            .copy(items = emptyList()),
+    )
+
+    private val invoices = openCareerInvoices + closedCareerInvoices + accountInvoices
+
+    /** Every invoice of the person, as Esse3 lists them, with only [careerId]'s charges joined. */
+    override suspend fun getInvoices(careerId: CareerId): List<TaxInvoice> {
+        val own = when (careerId) {
+            DemoStudent.careerId -> openCareerInvoices
+            DemoStudent.closedCareerId -> closedCareerInvoices
+            else -> emptyList()
+        }.mapTo(HashSet()) { it.id }
+        return invoices.map { if (it.id in own) it else it.copy(items = emptyList()) }
+    }
 
     override suspend fun getSummary(careerId: CareerId): TaxSummary {
-        val due = invoices.filter { it.status == TaxStatus.PENDING }
+        val due = openCareerInvoices.filter { it.status == TaxStatus.PENDING }
         return TaxSummary(light = TaxLight.YELLOW, dueAmount = due.sumOf { it.amount }, expiredCount = 0, dueCount = due.size)
     }
 
@@ -89,6 +113,36 @@ class DemoTaxRepository @Inject constructor() : TaxRepository {
             processingDate = LocalDate.of(2025, 10, 20),
             paymentDate = LocalDate.of(2025, 11, 3),
             creditDate = LocalDate.of(2025, 11, 5),
+        ),
+        Refund(
+            invoiceId = 4002,
+            academicYear = 2023,
+            amount = 270.0,
+            description = "Rimborso per rinuncia agli studi",
+            reasonCode = "RINUNCIA",
+            mandateNumber = "2024/002651",
+            refunded = true,
+            note = null,
+            collectedBy = "Accredito su conto corrente",
+            issueDate = LocalDate.of(2024, 3, 4),
+            processingDate = LocalDate.of(2024, 3, 18),
+            paymentDate = LocalDate.of(2024, 4, 2),
+            creditDate = LocalDate.of(2024, 4, 4),
+        ),
+        Refund(
+            invoiceId = 7001,
+            academicYear = 2023,
+            amount = 30.0,
+            description = "Rimborso contributo concorso",
+            reasonCode = "CONCORSO",
+            mandateNumber = "2023/011902",
+            refunded = true,
+            note = null,
+            collectedBy = "Accredito su conto corrente",
+            issueDate = LocalDate.of(2023, 9, 1),
+            processingDate = LocalDate.of(2023, 9, 15),
+            paymentDate = LocalDate.of(2023, 10, 2),
+            creditDate = LocalDate.of(2023, 10, 4),
         ),
     )
 

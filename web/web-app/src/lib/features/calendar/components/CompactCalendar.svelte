@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import IconCalendarDots from '~icons/ph/calendar-dots';
-	import IconListChecks from '~icons/ph/list-checks';
+	import IconSlidersHorizontal from '~icons/ph/sliders-horizontal';
 	import { monthOf } from '#lib/format/days.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -38,6 +38,8 @@
 
 	let drag = $state(0);
 	let agendaProgress = $state(0);
+	/* The floating buttons fade and shrink as the month's agenda opens over them, as on Android. */
+	const fabFade = $derived(view === 'month' ? agendaProgress : 0);
 	let sheetRoom = $state(220);
 
 	const segments = $derived([
@@ -102,13 +104,17 @@
 		/>
 	</div>
 	<!-- Beside the views, so the header keeps taking no room on phones. -->
-	<IconButton
-		icon={IconListChecks}
-		label={m.courses_manage()}
-		variant="outline"
-		size="lg"
-		onclick={() => (ctl.managing = true)}
-	/>
+	<span class={['calendars', { flagged: ctl.anyHidden }]}>
+		<IconButton
+			icon={IconSlidersHorizontal}
+			label={ctl.anyHidden
+				? `${m.calendars_title()} · ${m.calendars_some_hidden()}`
+				: m.calendars_title()}
+			variant="outline"
+			size="lg"
+			onclick={ctl.calendars.showList}
+		/>
+	</span>
 </div>
 <SyncStatus {data} />
 {#if !data.failed}
@@ -141,6 +147,7 @@
 							today={ctl.today}
 							variant="compact"
 							loading={ctl.loading}
+							colors={data.colors}
 							onselect={(day) => ctl.goTo(day)}
 						/>
 						<div {@attach measureRoom}><BusyLegend /></div>
@@ -155,6 +162,7 @@
 								loading={ctl.loading}
 								expandable={expanded}
 								courses={data.courses}
+								colors={data.colors}
 								onopen={ctl.open}
 							/>
 						{/snippet}
@@ -167,11 +175,7 @@
 <!-- Floating over the timeline's foot, above the tab bar. -->
 <div class="dock">
 	{#if !ctl.todayOnScreen && !data.failed}
-		<div
-			class="fab"
-			style:opacity={view === 'month' ? 1 - agendaProgress : 1}
-			style:--fab-scale={view === 'month' ? 1 - agendaProgress * 0.2 : 1}
-		>
+		<div class="fab" style:opacity={1 - fabFade} style:--fab-scale={1 - fabFade * 0.2}>
 			<Button variant="solid" size="lg" icon={IconCalendarDots} onclick={() => ctl.goTo(ctl.today)}>
 				{m.calendar_go_to_today()}
 			</Button>
@@ -217,6 +221,25 @@
 		min-inline-size: 0;
 	}
 
+	.calendars {
+		position: relative;
+		display: inline-flex;
+	}
+
+	/* A dot over the button while a calendar is hidden, as Android's top bar lights up. */
+	.flagged::after {
+		content: '';
+		position: absolute;
+		inset-block-start: 4px;
+		inset-inline-end: 4px;
+		inline-size: 10px;
+		block-size: 10px;
+		border-radius: var(--r-pill);
+		background: var(--accent);
+		box-shadow: 0 0 0 2px var(--calendar-bg, var(--bg));
+		pointer-events: none;
+	}
+
 	.week {
 		--sticky-join-bg: var(--calendar-bg, var(--bg));
 		padding-block-end: 0;
@@ -228,8 +251,8 @@
 		inset-block-end: calc(var(--shell-inset-bottom) + 12px);
 		z-index: var(--z-nav);
 		display: flex;
-		flex-direction: column;
 		align-items: flex-end;
+		justify-content: flex-end;
 		gap: 12px;
 		pointer-events: none;
 	}

@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.studyPlan
 
+import it.attendance100.mybicocca.data.repository.CareerInViewRepositoryImpl
+import it.attendance100.mybicocca.domain.usecase.career.CareerInViewUseCase
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -22,7 +24,6 @@ import it.attendance100.mybicocca.domain.model.studyplan.StudyPlanType
 import it.attendance100.mybicocca.domain.model.studyplan.StudyYear
 import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
 import it.attendance100.mybicocca.domain.usecase.studyplan.GetStudyPathUseCase
-import it.attendance100.mybicocca.domain.usecase.studyplan.GetStudyPlanPrintUseCase
 import it.attendance100.mybicocca.domain.usecase.studyplan.GetStudyPlanUseCase
 import it.attendance100.mybicocca.testing.setBicoccaContent
 import it.attendance100.mybicocca.ui.theme.BicoccaTheme
@@ -51,7 +52,6 @@ class StudyPlanPageTest {
 
     private val getStudyPlan: GetStudyPlanUseCase = mockk()
     private val getStudyPath: GetStudyPathUseCase = mockk()
-    private val getStudyPlanPrint: GetStudyPlanPrintUseCase = mockk(relaxed = true)
     private val observeActiveAccount: ObserveActiveAccountUseCase = mockk()
 
     private fun course(id: Long, year: Int) = StudyPlanCourse(
@@ -86,7 +86,7 @@ class StudyPlanPageTest {
     )
 
     private fun viewModel(): StudyPlanViewModel =
-        StudyPlanViewModel(getStudyPlan, getStudyPath, getStudyPlanPrint, observeActiveAccount)
+        StudyPlanViewModel(getStudyPlan, getStudyPath, CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()))
 
     private fun setScreen(vm: StudyPlanViewModel) {
         compose.setBicoccaContent {
@@ -163,7 +163,6 @@ class StudyPlanPageTest {
                     status = CareerStatus.ACTIVE,
                 ),
             ),
-            selectedCareerId = careerId,
         ),
         learning = LearningIdentity(
             lmsUserId = 11,

@@ -1,6 +1,5 @@
 package it.attendance100.mybicocca.ui.screen.calendar
 
-import androidx.compose.material.icons.outlined.EditCalendar
 import it.attendance100.mybicocca.ui.component.bar.TopBarAction
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
@@ -18,6 +17,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material3.DatePicker
@@ -51,7 +51,6 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.state.SyncStatus
-import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEventId
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
@@ -59,10 +58,10 @@ import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
 import it.attendance100.mybicocca.ui.screen.calendar.component.CalendarSegmentedControl
+import it.attendance100.mybicocca.ui.screen.calendar.component.CalendarsFab
 import it.attendance100.mybicocca.ui.screen.calendar.component.DayView
 import it.attendance100.mybicocca.ui.screen.calendar.component.MonthView
 import it.attendance100.mybicocca.ui.screen.calendar.component.TIMELINE_ZOOM_DEFAULT
-import it.attendance100.mybicocca.ui.screen.calendar.component.TodayFab
 import it.attendance100.mybicocca.ui.screen.calendar.component.WeekView
 import it.attendance100.mybicocca.ui.screen.calendar.state.CalendarOneShotEvent
 import it.attendance100.mybicocca.ui.screen.calendar.state.CalendarViewMode
@@ -75,15 +74,16 @@ import java.time.ZoneId
 import it.attendance100.mybicocca.ui.component.feedback.LocalAppSnackbarController
 
 /**
- * The calendar tab: the student's unified schedule — lessons, booked exams, assignment
- * deadlines, segreteria appointments and library seat reservations — switchable between
+ * The calendar tab: the union of the student's folders (each career's lessons, bookings and
+ * deadlines, the account's appointments and library seats, and the folders they added), in the
+ * colours they picked for each source and without the ones they hid, switchable between
  * day, week and month layouts through the segmented control on top. Day and week are
  * pinch-zoomable timelines sharing one zoom level; month is a busy-tinted grid with a
- * draggable agenda sheet for the selected day. A "go to today" FAB floats whenever today
- * is off-screen, mode changes slide the content horizontally toward the picked mode, and
- * the whole tab is pull-to-refresh. Tapping any event opens its detail sheet
- * ([SheetRoute.CalendarEvent]). The tab's top bar action opens "Gestisci corsi"
- * ([SheetRoute.ManageCourses]), where the student picks the courses whose lessons show up.
+ * draggable agenda sheet for the selected day. Mode changes slide the content horizontally toward
+ * the picked mode, and the whole tab is pull-to-refresh. Tapping any event opens its detail sheet
+ * ([SheetRoute.CalendarEvent]). The FAB opens Calendari ([SheetRoute.Calendars]), where the student
+ * shows, hides, colours, shares and adds folders and reaches "Gestisci corsi"; a badge on it says a
+ * source is hidden.
  *
  * A month's first-ever load renders the empty calendar with the refresh indicator pinned
  * for the entire initial fetch (the same language as the e-learning tab), driven by
@@ -99,7 +99,7 @@ import it.attendance100.mybicocca.ui.component.feedback.LocalAppSnackbarControll
  *
  * @param isActive true only while this is the visible tab. The shell keeps every tab
  *   composed in its pager cache, so per-tab chrome must be claimed on each activation
- *   rather than once on composition; the calendar registers its "Gestisci corsi" sheet there.
+ *   rather than once on composition; the calendar has no top bar action and clears it there.
  * @param coverProgress how far shell-level chrome covers the tab — the max of the
  *   sub-page transition and the search-overlay open fraction, 0 when the tab root is
  *   fully on top. Gating the popups on it hides them the instant a sub-page push/pop or a
@@ -143,18 +143,16 @@ fun CalendarScreen(
     val eventsByDay by viewModel.eventsByDay.collectAsStateWithLifecycle()
     // The event sheet resolves its event from these lists: keep them subscribed while the tab is
     // shown, so a tapped event opens with its data instead of an empty first frame.
-    viewModel.events.collectAsStateWithLifecycle()
-    viewModel.dayEvents.collectAsStateWithLifecycle()
+    viewModel.allEvents.collectAsStateWithLifecycle()
+    viewModel.allDayEvents.collectAsStateWithLifecycle()
+    val tree by viewModel.tree.collectAsStateWithLifecycle()
+    val anyHidden by viewModel.anyHidden.collectAsStateWithLifecycle()
     val selectedEventId by viewModel.selectedEventId.collectAsStateWithLifecycle()
     val courseSpaces by viewModel.courseSpaces.collectAsStateWithLifecycle()
 
-    LaunchedEffect(isActive, navigator) {
+    LaunchedEffect(isActive) {
         if (isActive) {
-            onProvideTopBarAction(
-                navigator?.let { nav ->
-                    TopBarAction(Icons.Outlined.EditCalendar, R.string.manage_courses_title) { nav.navigate(SheetRoute.ManageCourses) }
-                },
-            )
+            onProvideTopBarAction(null)
         }
     }
 
@@ -219,7 +217,7 @@ fun CalendarScreen(
         }
     }
 
-    ProvideEventPalette {
+    ProvideEventPalette(tree = tree) {
         Box(
             modifier = modifier
                 .testTag(CalendarTestTags.ROOT)
@@ -348,14 +346,12 @@ fun CalendarScreen(
 
             if (chromeVisible && !keyboardOpen) {
                 androidx.compose.runtime.key(agendaPresence > 0.01f) {
-                    TodayFab(
+                    CalendarsFab(
                         viewMode = viewMode,
-                        selectedDay = selectedDay,
-                        weekStart = weekStart,
-                        selectedMonth = selectedMonth,
+                        anyHidden = anyHidden,
                         agendaProgress = agendaProgress.value,
                         bottomNavBarPadding = bottomNavBarPadding,
-                        onJumpToToday = { viewModel.selectDay(java.time.LocalDate.now(AppClock.clock)) },
+                        onClick = { navigator?.navigate(SheetRoute.Calendars) },
                     )
                 }
             }

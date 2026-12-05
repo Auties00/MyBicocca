@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.booking
 
+import it.attendance100.mybicocca.data.repository.CareerInViewRepositoryImpl
+import it.attendance100.mybicocca.domain.usecase.career.CareerInViewUseCase
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
@@ -52,7 +54,7 @@ class BookableExamsViewModelTest {
 
     private fun viewModel(): BookableExamsViewModel {
         every { observeActiveAccount() } returns flowOf(account)
-        return BookableExamsViewModel(getExamCalls, observeActiveAccount)
+        return BookableExamsViewModel(getExamCalls, CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()))
     }
 
     @Test
@@ -61,7 +63,7 @@ class BookableExamsViewModelTest {
         coEvery { getExamCalls(careerId) } returns calls
 
         every { observeActiveAccount() } returns flowOf(account)
-        val vm = BookableExamsViewModel(getExamCalls, observeActiveAccount)
+        val vm = BookableExamsViewModel(getExamCalls, CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()))
 
         coVerify { getExamCalls(careerId) }
         val data = vm.examCalls.value
@@ -73,7 +75,7 @@ class BookableExamsViewModelTest {
     @Test
     fun `no active career leaves the list NotYetLoaded and never fetches`() = runTest {
         every { observeActiveAccount() } returns flowOf(null)
-        val vm = BookableExamsViewModel(getExamCalls, observeActiveAccount)
+        val vm = BookableExamsViewModel(getExamCalls, CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()))
 
         assertThat(vm.examCalls.value).isEqualTo(Loadable.NotYetLoaded)
         assertThat(vm.syncStatus.value).isEqualTo(SyncStatus.Idle)
@@ -188,7 +190,6 @@ class BookableExamsViewModelTest {
                         status = CareerStatus.ACTIVE,
                     ),
                 ),
-                selectedCareerId = careerId,
             ),
             learning = LearningIdentity(
                 lmsUserId = 11,

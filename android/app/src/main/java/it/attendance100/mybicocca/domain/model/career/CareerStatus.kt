@@ -21,9 +21,7 @@ enum class CareerStatus {
 
 /**
  * Whether the student can still operate in this career (active, provisional or merely
- * suspended). Ended careers stay pickable; this drives how the pickers group and style them, the
- * default selection, whether sign-in asks for a pick, and the reconciliation events fired when a
- * selected career ends.
+ * suspended). Closed careers are still shown, last, with their actions turned off.
  */
 val CareerStatus.isOpen: Boolean
     get() = this == CareerStatus.ACTIVE ||

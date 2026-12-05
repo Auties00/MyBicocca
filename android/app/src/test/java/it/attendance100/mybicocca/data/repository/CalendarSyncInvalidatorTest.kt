@@ -2,6 +2,7 @@ package it.attendance100.mybicocca.data.repository
 
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
+import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
 import it.attendance100.mybicocca.domain.model.calendar.EventSource
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import kotlinx.coroutines.test.runTest
@@ -18,12 +19,12 @@ class CalendarSyncInvalidatorTest {
     private val invalidator = CalendarSyncInvalidator()
 
     @Test
-    fun `invalidate emits the career and source to a live collector`() = runTest {
+    fun `invalidate emits the folder and source to a live collector`() = runTest {
         invalidator.invalidations.test {
             invalidator.invalidate(CareerId(7L), EventSource.EXAM)
 
             val event = awaitItem()
-            assertThat(event.careerId).isEqualTo(CareerId(7L))
+            assertThat(event.scope).isEqualTo(CalendarScope.Career(CareerId(7L)))
             assertThat(event.source).isEqualTo(EventSource.EXAM)
             cancelAndIgnoreRemainingEvents()
         }
@@ -47,13 +48,13 @@ class CalendarSyncInvalidatorTest {
             invalidator.invalidate(CareerId(3L), EventSource.LIBRARY)
 
             assertThat(awaitItem()).isEqualTo(
-                CalendarSyncInvalidator.Invalidation(CareerId(1L), EventSource.EXAM),
+                CalendarSyncInvalidator.Invalidation(CalendarScope.Career(CareerId(1L)), EventSource.EXAM),
             )
             assertThat(awaitItem()).isEqualTo(
-                CalendarSyncInvalidator.Invalidation(CareerId(2L), EventSource.APPOINTMENT),
+                CalendarSyncInvalidator.Invalidation(CalendarScope.Career(CareerId(2L)), EventSource.APPOINTMENT),
             )
             assertThat(awaitItem()).isEqualTo(
-                CalendarSyncInvalidator.Invalidation(CareerId(3L), EventSource.LIBRARY),
+                CalendarSyncInvalidator.Invalidation(CalendarScope.Career(CareerId(3L)), EventSource.LIBRARY),
             )
             cancelAndIgnoreRemainingEvents()
         }

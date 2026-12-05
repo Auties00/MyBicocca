@@ -28,6 +28,7 @@ import it.attendance100.mybicocca.domain.model.attendance.PresenceScan
 import it.attendance100.mybicocca.domain.model.attendance.SessionAttendance
 import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.career.isOpen
 import it.attendance100.mybicocca.domain.model.elearning.course.EnrolledCourse
 import it.attendance100.mybicocca.domain.model.courseselection.CourseTeaching
 import it.attendance100.mybicocca.domain.model.studyplan.Semester
@@ -73,11 +74,13 @@ class AttendanceRepositoryImpl @Inject constructor(
 ) : AttendanceRepository {
 
     /**
-     * Attendance modules discovered on the last [getPendingCourses] pass, reused to resolve
-     * which course a scanned QR's session belongs to (the QR carries only sessid).
+     * Attendance modules discovered on the last [getPendingCourses] pass of each career, reused to
+     * resolve which course a scanned QR's session belongs to (the QR carries only sessid).
      */
-    @Volatile
-    private var cachedModules: List<AttendanceModuleRef> = emptyList()
+    private val modulesByCareer = ConcurrentHashMap<CareerId, List<AttendanceModuleRef>>()
+
+    private val cachedModules: List<AttendanceModuleRef>
+        get() = modulesByCareer.values.flatten().distinctBy { it.courseModuleId }
 
     /** The sessions each module's page offered on its last read, by course module id. */
     private val lastReadSessions = ConcurrentHashMap<Int, ReadSessions>()
@@ -148,7 +151,7 @@ class AttendanceRepositoryImpl @Inject constructor(
             .awaitAll()
             .sortedWith(compareBy({ it.year.value }, { it.semester.ordinal }, { it.name }))
 
-        cachedModules = courses.flatMap { it.attendanceModules }.distinctBy { it.courseModuleId }
+        modulesByCareer[careerId] = courses.flatMap { it.attendanceModules }.distinctBy { it.courseModuleId }
         courses
     }
 
@@ -475,8 +478,8 @@ class AttendanceRepositoryImpl @Inject constructor(
 
     private suspend fun resolveModules(): List<AttendanceModuleRef> {
         cachedModules.takeIf { it.isNotEmpty() }?.let { return it }
-        val careerId = sessionManager.activeAccount.value?.academic?.selectedCareerId ?: return emptyList()
-        runCatching { getPendingCourses(careerId) }
+        val careers = sessionManager.activeAccount.value?.academic?.careers.orEmpty().filter { it.status.isOpen }
+        careers.forEach { career -> runCatching { getPendingCourses(career.id) } }
         return cachedModules
     }
 

@@ -12,5 +12,9 @@ value class CalendarEventId(val value: String) {
         /** Builds the namespaced id from a source tag and that source's native identifier. */
         fun of(source: EventSource, nativeId: String) =
             CalendarEventId("${source.code}_$nativeId")
+
+        /** The id of the booking of exam call [callId] of course [activityId] in programme [programId]. */
+        fun ofBooking(programId: Long, activityId: Long, callId: Long) =
+            of(EventSource.EXAM, "${programId}_${activityId}_$callId")
     }
 }

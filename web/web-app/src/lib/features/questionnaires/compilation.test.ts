@@ -9,7 +9,7 @@ import {
 import { DecodeError } from '@mybicocca/data-api/runtime';
 import { DataFailure } from '#lib/data/errors.ts';
 import { cache, policies } from '#lib/data/query.svelte.ts';
-import type { SessionScope } from '#lib/data/session.svelte.ts';
+import type { CareerScope } from '#lib/data/session.svelte.ts';
 import { Compilation } from './compilation.svelte.ts';
 import type { TeachingUnit } from './model.ts';
 import { recordBookQuestionnairesQuery, teachingUnitsQuery } from './queries.ts';
@@ -126,7 +126,7 @@ function setup() {
 		account: { id: `test-${++accounts}` },
 		career: { id: 7, enrollmentTraitId: 70 },
 		api: { esse3: { questionnaires: esse3.api } }
-	} as unknown as SessionScope;
+	} as unknown as CareerScope;
 	const compilation = new Compilation(scope, {
 		activityChoiceId: ACTIVITY,
 		questionnaireId: 42,

@@ -51,8 +51,125 @@ export const DemoStudent = {
 			);
 			return Math.min(academicYear() - 1, ...starts);
 		}
+	},
+	/**
+	 * A first career the student left for Informatica: Fisica, ended by a renunciation (`X`),
+	 * with nothing of its own left to show. It makes every career control show a closed career.
+	 */
+	pastCareer: {
+		id: 700002,
+		enrollmentTraitId: 710002,
+		programId: 10034,
+		easyStaffProgramCode: 'E3005Q',
+		academicYearEnrollmentId: 720002,
+		description: 'FISICA',
+		statusCode: 'X',
+		statusDescription: 'Cessato',
+		statusReason: 'Rinuncia',
+		courseTypeCode: 'L2',
+		get academicYear(): number {
+			return DemoStudent.career.academicYear - 1;
+		}
+	},
+	/**
+	 * A second career open beside Informatica, as the law has allowed since 2022: Matematica,
+	 * started the same year and enrolled just before it, so Informatica stays the one in view. It
+	 * gives the e-learning chips, search and the onboarding's courses a second open career.
+	 */
+	secondCareer: {
+		id: 700003,
+		enrollmentTraitId: 710003,
+		programId: 10411,
+		easyStaffProgramCode: 'E3501Q',
+		academicYearEnrollmentId: 720000,
+		studentNumber: '900124',
+		description: 'MATEMATICA',
+		statusCode: 'A',
+		courseTypeCode: 'L2',
+		get academicYear(): number {
+			return DemoStudent.career.academicYear;
+		}
 	}
 } as const;
+
+/** A folder of the demo student's calendar: what its definition holds, made for a year. */
+export interface DemoFolder {
+	kind: 'programme' | 'imported';
+	programName: string;
+	colorKey: 'teal' | 'violet';
+	definition(year: number): {
+		name: string;
+		academicYear: number;
+		programCode: string;
+		include: { lessons: boolean; exams: boolean };
+		courses: {
+			adCod: string;
+			name: string;
+			offerYear: number;
+			courseYear: number;
+			programCode: string | null;
+			stream: string | null;
+			exerciseGroup: string | null;
+			labGroup: string | null;
+			unitIds: number[];
+		}[];
+	};
+}
+
+const folderCourse = (
+	adCod: string,
+	name: string,
+	year: number,
+	courseYear: number,
+	split: { stream?: string; labGroup?: string } = {}
+) => ({
+	adCod,
+	name,
+	offerYear: year,
+	courseYear,
+	programCode: null,
+	stream: split.stream ?? null,
+	exerciseGroup: null,
+	labGroup: split.labGroup ?? null,
+	unitIds: []
+});
+
+/**
+ * The demo student's folders: a classmate's, shared by link, with the other turno of a course
+ * the student follows too; and one of another programme, Data Science, with its exam dates.
+ */
+export const DemoFolders: readonly DemoFolder[] = [
+	{
+		kind: 'imported',
+		programName: 'INFORMATICA',
+		colorKey: 'teal',
+		definition: (year) => ({
+			name: 'Lezioni di Giulia',
+			academicYear: year,
+			programCode: 'E3101Q',
+			include: { lessons: true, exams: false },
+			courses: [
+				folderCourse('E3101Q110', 'Linguaggi di Programmazione', year, 2, { stream: 'T2' }),
+				folderCourse('E3101Q108', 'Sistemi Operativi', year, 2, { labGroup: 'TUGLA' })
+			]
+		})
+	},
+	{
+		kind: 'programme',
+		programName: 'DATA SCIENCE',
+		colorKey: 'violet',
+		definition: (year) => ({
+			name: 'Data Science · 1° anno',
+			academicYear: year,
+			programCode: 'F9101Q',
+			include: { lessons: true, exams: true },
+			courses: [
+				folderCourse('F9101Q004', 'Machine Learning', year, 1),
+				folderCourse('F9101Q010', 'Data Management', year, 1)
+			]
+		})
+	}
+];
 
 /** One taught course of the demo student's degree, shared by every feature's fixtures. */
 export interface DemoCourse {
@@ -286,6 +403,60 @@ export const DemoCareer = {
 	callKey(of: DemoCourse, call: number) {
 		return { courseOfStudyId: COURSE_OF_STUDY_ID, activityId: activityId(of), callId: call };
 	}
+} as const;
+
+/**
+ * The Esse3 side of the closed Fisica career: the first-year exams the student passed before
+ * leaving for Informatica, so its pages and its Profile have something to show.
+ */
+export const DemoPastCareer = {
+	courseOfStudyId: DemoStudent.pastCareer.programId,
+	degree: 'FISICA',
+	totalCredits: 180,
+	activities(): DemoActivity[] {
+		const year = DemoStudent.pastCareer.academicYear + 1;
+		return [
+			activity(30001, 'E3005Q001', 'ANALISI MATEMATICA I', 1, 12, 26, new Date(year, 0, 27)),
+			activity(30002, 'E3005Q002', 'FISICA I', 1, 12, 24, new Date(year, 1, 12)),
+			activity(30003, 'E3005Q003', 'GEOMETRIA', 1, 6, 30, new Date(year, 5, 18), true),
+			activity(30004, 'E3005Q004', 'LABORATORIO DI FISICA I', 1, 6, null, new Date(year, 6, 2)),
+			activity(30005, 'E3005Q005', 'CHIMICA', 1, 6),
+			activity(30006, 'E3005Q006', 'ANALISI MATEMATICA II', 2, 12)
+		];
+	}
+} as const;
+
+/**
+ * The Esse3 side of the Matematica career: a first-year exam passed alongside Informatica's and
+ * the courses still to come, none of them attended now, so the calendar stays Informatica's.
+ */
+export const DemoSecondCareer = {
+	courseOfStudyId: DemoStudent.secondCareer.programId,
+	degree: 'MATEMATICA',
+	totalCredits: 180,
+	activities(): DemoActivity[] {
+		return [
+			activity(50001, 'E3501Q001', 'ANALISI MATEMATICA I', 1, 12, 27, fromAndroid(2025, 2, 17)),
+			activity(50002, 'E3501Q005', 'ALGEBRA I', 1, 8),
+			activity(50003, 'E3501Q014', 'ANALISI NUMERICA', 2, 8),
+			activity(50004, 'E3501Q030', 'TEORIA DEI NUMERI', 3, 6)
+		];
+	}
+} as const;
+
+/**
+ * Ricerca operativa is shared ("mutuato"): Matematica teaches it, and its material is in the
+ * host's space, whose idnumber names the host's code and its year in Matematica, never
+ * Informatica's. The transcript reaches the host only through the student's own logistic unit.
+ */
+export const DemoSharedCourse = {
+	/** `adCod` in Informatica's plan. */
+	code: 'E3101Q114',
+	/** `adCod` of the course hosting it. */
+	host: 'E3501Q020',
+	hostProgramme: 'E3501Q',
+	/** The year of Matematica the host is taught in. */
+	hostYear: 1
 } as const;
 
 /** A Moodle assignment of a course; `index` keeps a course's assignments apart. */

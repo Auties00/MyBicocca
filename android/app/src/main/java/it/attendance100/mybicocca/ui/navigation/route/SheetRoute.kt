@@ -143,11 +143,49 @@ sealed interface SheetRoute : Route {
     @Serializable
     data class CourseSpacePicker(val activityCode: String, val date: String) : InSheetPage
 
-    /** Gestisci corsi: which courses, and which split of each, put their lessons in the calendar. */
+    /**
+     * Gestisci corsi: which courses, and which split of each, put their lessons in the calendar, for
+     * career [careerId] (a `stuId`), the newest open career when null.
+     */
     @Serializable
-    data object ManageCourses : SheetRoute
+    data class ManageCourses(val careerId: Long? = null) : SheetRoute
 
-    /** Account switcher (avatar in the top bar): accounts list plus the add-account sign-in. */
+    /** Calendari: the account's folder with a folder per career, then the folders the student added. */
+    @Serializable
+    data object Calendars : SheetRoute
+
+    /** The colour of one source of a folder ([calendarId] is its `CalendarId` value), a page inside [Calendars]. */
+    @Serializable
+    data class CalendarLayer(val calendarId: String) : InSheetPage
+
+    /** A folder's new name, a page inside [Calendars]. */
+    @Serializable
+    data class FolderRename(val folderId: String) : InSheetPage
+
+    /** Asks before a folder the student added is removed. */
+    @Serializable
+    data class FolderDelete(val folderId: String) : InSheetPage
+
+    /** The share of a folder, by its scope key (`career:<stuId>`, `folder:<uuid>`): what goes in, then the link and its QR code. */
+    @Serializable
+    data class FolderShare(val scope: String) : InSheetPage
+
+    /** The preview of a folder share [link]: a page inside [Calendars], its own sheet for a link opened from outside. */
+    @Serializable
+    data class FolderImport(val link: String) : InSheetPage
+
+    /** "Nuova cartella": a folder of another programme's courses. */
+    @Serializable
+    data object NewFolder : InSheetPage
+
+    /**
+     * The export of the calendar as `.ics` files, a page inside [Calendars]: of [calendarIds] when
+     * given, else of every folder's lessons and exams.
+     */
+    @Serializable
+    data class CalendarExport(val calendarIds: List<String> = emptyList()) : InSheetPage
+
+    /** Account switcher (avatar in the top bar): the stored accounts and the way to add one. */
     @Serializable
     data object AccountSwitcher : SheetRoute
 
@@ -166,10 +204,6 @@ sealed interface SheetRoute : Route {
     /** Passed exams by year (Profilo), as grades or as credits. */
     @Serializable
     data class ExamsByYear(val mode: ExamValueMode) : SheetRoute
-
-    /** Map building filter (top-bar filter toggle on the Mappa tab). */
-    @Serializable
-    data object MapFilter : SheetRoute
 
     /** E-learning catalog: browse and enrol in a course. */
     @Serializable

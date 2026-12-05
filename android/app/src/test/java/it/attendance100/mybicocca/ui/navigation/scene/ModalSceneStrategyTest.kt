@@ -90,7 +90,7 @@ class ModalSceneStrategyTest {
             ),
             entryProvider = destinationEntryProvider(entryProvider {
                 entry<AppRoute.TabRoot> { Text("tabs") }
-                entry<AppRoute.Profile> { Text("profile page") }
+                entry<AppRoute.Settings> { Text("settings page") }
                 entry<AppRoute.FileViewer> { key -> Text("viewer ${key.fileName}") }
                 entry<SheetRoute.Isee>(
                     metadata = sheetHeader<SheetRoute.Isee> { SheetHeaderSpec(title = "ISEE", subtitle = "dichiarazioni") },
@@ -163,7 +163,7 @@ class ModalSceneStrategyTest {
     fun `a stacked sheet and repeated dismissals never pop below the sheet`() {
         setShell()
         rule.runOnIdle {
-            navigator.navigate(AppRoute.Profile)
+            navigator.navigate(AppRoute.Settings)
             navigator.navigate(SheetRoute.Isee)
             navigator.navigate(SheetRoute.Appelli)
         }
@@ -178,9 +178,9 @@ class ModalSceneStrategyTest {
         rule.waitForIdle()
         rule.runOnIdle {
             assertThat(navigator.entries.map { it.route })
-                .containsExactly(AppRoute.TabRoot, AppRoute.Profile).inOrder()
+                .containsExactly(AppRoute.TabRoot, AppRoute.Settings).inOrder()
         }
-        rule.onNodeWithText("profile page").assertExists()
+        rule.onNodeWithText("settings page").assertExists()
     }
 
     @Test

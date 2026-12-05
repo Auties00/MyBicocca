@@ -103,6 +103,12 @@ import it.attendance100.mybicocca.ui.screen.calendar.CalendarScreen
 import it.attendance100.mybicocca.ui.screen.calendar.CalendarViewModel
 import it.attendance100.mybicocca.ui.screen.calendar.calendarSheetEntries
 import it.attendance100.mybicocca.ui.screen.calendar.openReservation
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarExport.CalendarExportViewModel
+import it.attendance100.mybicocca.ui.screen.calendar.CalendarSheetModels
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.folderImport.FolderImportViewModel
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.folderShare.FolderShareViewModel
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.newFolder.NewFolderViewModel
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.CalendarsViewModel
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.manageCourses.ManageCoursesViewModel
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.teacherDetail.TeacherDetailScreen
 import it.attendance100.mybicocca.ui.screen.elearning.ElearningScreen
@@ -117,7 +123,6 @@ import it.attendance100.mybicocca.ui.screen.elearning.subscreen.videoPlayer.Vide
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.videoPlayer.VideoPlayerViewModel
 import it.attendance100.mybicocca.ui.screen.map.MapScreen
 import it.attendance100.mybicocca.ui.screen.map.MapViewModel
-import it.attendance100.mybicocca.ui.screen.map.mapSheetEntries
 import it.attendance100.mybicocca.ui.screen.profile.ProfileScreen
 import it.attendance100.mybicocca.ui.screen.profile.ProfileViewModel
 import it.attendance100.mybicocca.ui.screen.registry.RegistryScreen
@@ -148,7 +153,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
-import java.io.File
 
 /**
  * The signed-in shell: a Scaffold whose global chrome (morphing top bar, bottom tab bar, snackbar
@@ -186,12 +190,14 @@ import java.io.File
  * the app opens the Presenze sheet to run the marking flow, and a libretto course deep-links into
  * exam booking by arming a focus request on the bookable-exams ViewModel, landing on the Servizi
  * tab and opening the Appelli sheet over it — the sheet then enters its booking flow on the
- * pending focus and scrolls to that exam's section.
+ * pending focus and scrolls to that exam's section. A calendar folder's link opened from outside
+ * opens its preview over the calendar tab.
  */
 @OptIn(ExperimentalSharedTransitionApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun MainShell(
     modifier: Modifier = Modifier,
+    onAddAccount: () -> Unit = {},
     accountViewModel: AccountViewModel = hiltViewModel(
         checkNotNull(
             LocalViewModelStoreOwner.current
@@ -207,9 +213,7 @@ fun MainShell(
     val strShellUpdateAvailable = stringResource(R.string.shell_update_available)
     val strShellAccountRemoved = stringResource(R.string.shell_account_removed)
     val strCoursesSaved = stringResource(R.string.manage_courses_saved)
-    val strShellCareerMissing = stringResource(R.string.shell_career_missing)
     val strShellNewCareerAvailable = stringResource(R.string.shell_new_career_available)
-    val strShellCareerEnded = stringResource(R.string.shell_career_ended)
     val strShellSignOutFailed = stringResource(R.string.shell_signout_failed)
 
     /**
@@ -269,6 +273,11 @@ fun MainShell(
 
     val calendarViewModel: CalendarViewModel = hiltViewModel()
     val manageCoursesViewModel: ManageCoursesViewModel = hiltViewModel()
+    val calendarsViewModel: CalendarsViewModel = hiltViewModel()
+    val calendarExportViewModel: CalendarExportViewModel = hiltViewModel()
+    val folderShareViewModel: FolderShareViewModel = hiltViewModel()
+    val folderImportViewModel: FolderImportViewModel = hiltViewModel()
+    val newFolderViewModel: NewFolderViewModel = hiltViewModel()
     val elearningViewModel: ElearningViewModel = hiltViewModel()
     val addCourseViewModel: AddCourseViewModel = hiltViewModel()
     val mapViewModel: MapViewModel = hiltViewModel()
@@ -445,6 +454,15 @@ fun MainShell(
     }
     LaunchedEffect(pendingPresenceScan) {
         if (pendingPresenceScan != null) navigator.navigate(SheetRoute.Attendance)
+    }
+    // A calendar folder's link opened from outside: its preview opens over the calendar.
+    val pendingFolderLink by folderImportViewModel.pendingLink.collectAsStateWithLifecycle(null)
+    LaunchedEffect(pendingFolderLink) {
+        val link = pendingFolderLink ?: return@LaunchedEffect
+        folderImportViewModel.consumePending()
+        navigator.popToRoot()
+        pagerState.scrollToPage(ShellTab.Calendar.ordinal)
+        navigator.navigate(SheetRoute.FolderImport(link))
     }
 
     val fileOpenViewModel: FileOpenPreferenceViewModel = hiltViewModel()
@@ -699,14 +717,6 @@ fun MainShell(
                     strShellNewCareerAvailable.format(event.career.description)
                 )
 
-                is AccountEvent.SelectedCareerEnded -> snackbarController.showInfo(
-                    strShellCareerEnded.format(event.career.description)
-                )
-
-                is AccountEvent.SelectedCareerMissing -> snackbarController.showInfo(
-                    strShellCareerMissing
-                )
-
                 is AccountEvent.SignOutFailed -> snackbarController.showError(
                     strShellSignOutFailed,
                     event.error
@@ -906,9 +916,7 @@ fun MainShell(
                                 }
 
                                 entry<AppRoute.Profile> {
-                                    SubPage(topInset) {
-                                        ProfileScreen(viewModel = profileViewModel)
-                                    }
+                                    SubPage(topInset) { ProfileScreen(viewModel = profileViewModel) }
                                 }
                                 entry<AppRoute.Settings> {
                                     SubPage(topInset) { SettingsScreen() }
@@ -1016,6 +1024,7 @@ fun MainShell(
                                         // A libretto course deep-links into booking: land on the
                                         // Servizi tab with the Appelli sheet focused on it.
                                         bookableExamsViewModel.requestFocus(courseKey)
+                                        navigator.popToRoot()
                                         scope.launch {
                                             pagerState.scrollToPage(ShellTab.Registry.ordinal)
                                         }
@@ -1039,11 +1048,19 @@ fun MainShell(
                                     onShowMensaPickup = showMensaPickup,
                                 )
                                 calendarSheetEntries(
-                                    calendarViewModel = calendarViewModel,
-                                    manageCoursesViewModel = manageCoursesViewModel,
+                                    models = CalendarSheetModels(
+                                        calendar = calendarViewModel,
+                                        manageCourses = manageCoursesViewModel,
+                                        calendars = calendarsViewModel,
+                                        export = calendarExportViewModel,
+                                        share = folderShareViewModel,
+                                        import = folderImportViewModel,
+                                        newFolder = newFolderViewModel,
+                                    ),
                                     examBookingTotals = examBookingTotals,
                                     onExamEventShown = onExamEventShown,
                                     onCoursesSaved = { scope.launch { snackbarController.showInfo(strCoursesSaved) } },
+                                    onMessage = { message -> scope.launch { snackbarController.showInfo(message) } },
                                 )
                                 elearningSheetEntries(
                                     elearningViewModel = elearningViewModel,
@@ -1054,8 +1071,16 @@ fun MainShell(
                                     openFile = openFile,
                                     openExternally = { externalFile = it },
                                 )
-                                accountSheetEntries(accountViewModel = accountViewModel)
-                                mapSheetEntries(mapViewModel = mapViewModel)
+                                accountSheetEntries(
+                                    accountViewModel = accountViewModel,
+                                    // The app leaves for the onboarding once the sheet is down.
+                                    onAddAccount = {
+                                        scope.launch {
+                                            delay(ACCOUNT_SHEET_EXIT_MS)
+                                            onAddAccount()
+                                        }
+                                    },
+                                )
                             }
                         }
                     }
@@ -1076,6 +1101,7 @@ fun MainShell(
                                 selectRoom = mapViewModel::selectRoomByCode,
                                 requestAddCourse = elearningViewModel::requestAddCourse,
                                 requestHypotheticalCalculator = profileViewModel::requestHypotheticalCalculator,
+                                showCareer = profileViewModel::showCareer,
                             )
                         }
 
@@ -1142,6 +1168,7 @@ fun MainShell(
  */
 private const val SEARCH_NAV_STEP_DELAY_MS = 550L
 private const val ROUTE_PUSH_GAP_MS = 400L
+private const val ACCOUNT_SHEET_EXIT_MS = 350L
 
 /**
  * Sub-page container: an opaque surface that covers the tab pager, inset below the global top bar

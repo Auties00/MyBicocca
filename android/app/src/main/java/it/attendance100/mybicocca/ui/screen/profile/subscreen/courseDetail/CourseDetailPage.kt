@@ -91,7 +91,7 @@ fun CourseDetailPage(
     val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
 
     LaunchedEffect(row.id) {
-        viewModel.load(activityChoiceId = row.id, alreadyPassed = row.passed)
+        viewModel.load(careerId = row.careerId, activityChoiceId = row.id, alreadyPassed = row.passed)
     }
 
     Column(
@@ -107,7 +107,7 @@ fun CourseDetailPage(
             when (val data = detail) {
                 Loadable.NotYetLoaded -> when (syncStatus) {
                     is SyncStatus.Failed -> DetailError(
-                        onRetry = { viewModel.retry(row.id, row.passed) },
+                        onRetry = { viewModel.retry(row.careerId, row.id, row.passed) },
                     )
 
                     else -> Box(

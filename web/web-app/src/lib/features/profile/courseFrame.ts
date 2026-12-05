@@ -7,6 +7,8 @@ import type { Href } from '#lib/ui/types.ts';
  */
 export interface CourseFrame {
 	readonly docked: boolean;
+	/** In a pane over the page: the course's actions stay in it, never in floating buttons. */
+	readonly inline?: boolean;
 	readonly back?: { readonly href: Href; readonly label: string };
 }
 

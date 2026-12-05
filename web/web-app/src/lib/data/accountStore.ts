@@ -74,21 +74,13 @@ export const accountStore = {
 /** Plain values about the signed-in state, readable before the vault key is. */
 export interface Meta {
 	activeAccountId: string | null;
-	/** Accounts whose careers still wait for a pick; survives reloads until the user picks. */
-	careerPickPending: string[];
 }
 
 export async function readMeta(): Promise<Meta> {
-	const [activeAccountId, careerPickPending] = await Promise.all([
-		idbGet<string | null>('meta', 'activeAccountId'),
-		idbGet<string[]>('meta', 'careerPickPending')
-	]);
-	return { activeAccountId: activeAccountId ?? null, careerPickPending: careerPickPending ?? [] };
+	const activeAccountId = await idbGet<string | null>('meta', 'activeAccountId');
+	return { activeAccountId: activeAccountId ?? null };
 }
 
 export async function writeMeta(meta: Meta): Promise<void> {
-	await Promise.all([
-		idbPut('meta', 'activeAccountId', meta.activeAccountId),
-		idbPut('meta', 'careerPickPending', meta.careerPickPending)
-	]);
+	await idbPut('meta', 'activeAccountId', meta.activeAccountId);
 }

@@ -24,7 +24,6 @@ class AccountMapperTest {
 
     private fun accountEntity(
         id: String = "uuid-1",
-        selectedCareerId: Long = 100L,
         createdAt: Long = 1_000L,
         lastUsedAt: Long = 2_000L,
         lastSyncedAt: Long = 3_000L,
@@ -35,7 +34,6 @@ class AccountMapperTest {
         recordUserId = "rec-1",
         personId = 55L,
         fiscalCode = "RSSMRA80A01F205X",
-        selectedCareerId = selectedCareerId,
         lmsUserId = 4242,
         lmsUsername = "lms-user",
         lmsLocale = "it",
@@ -77,7 +75,6 @@ class AccountMapperTest {
         assertThat(domain.academic.recordUserId).isEqualTo("rec-1")
         assertThat(domain.academic.personId).isEqualTo(55L)
         assertThat(domain.academic.fiscalCode).isEqualTo("RSSMRA80A01F205X")
-        assertThat(domain.academic.selectedCareerId).isEqualTo(CareerId(100L))
         assertThat(domain.academic.careers).hasSize(1)
         assertThat(domain.learning.lmsUserId).isEqualTo(4242)
         assertThat(domain.learning.maxUploadFileSizeBytes).isEqualTo(52_428_800L)
@@ -134,7 +131,6 @@ class AccountMapperTest {
                 personId = 99L,
                 fiscalCode = "FC9",
                 careers = emptyList(),
-                selectedCareerId = CareerId(900L),
             ),
             learning = LearningIdentity(
                 lmsUserId = 9,
@@ -154,7 +150,6 @@ class AccountMapperTest {
         assertThat(entity.id).isEqualTo("uuid-9")
         assertThat(entity.recordUserId).isEqualTo("rec-9")
         assertThat(entity.personId).isEqualTo(99L)
-        assertThat(entity.selectedCareerId).isEqualTo(900L)
         assertThat(entity.lmsLocale).isEqualTo("en")
         assertThat(entity.lmsIsSiteAdmin).isTrue()
         assertThat(entity.createdAtEpochMillis).isEqualTo(11L)

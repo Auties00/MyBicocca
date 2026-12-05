@@ -4,7 +4,7 @@ import type {
 } from '@mybicocca/data-api/esse3';
 import { careerKey } from '#lib/data/keys.ts';
 import { policies, type QueryKey, type QueryOptions } from '#lib/data/query.svelte.ts';
-import type { SessionScope } from '#lib/data/session.svelte.ts';
+import type { CareerScope } from '#lib/data/session.svelte.ts';
 
 /**
  * The teaching-evaluation event Bicocca configures. Every questionnaire call takes it: with any
@@ -23,7 +23,7 @@ const UNITS = 'esse3.questionnaires.getTeachingUnitQuestionnaireEvaluation';
  * hub can read it for the count of questionnaires to fill in.
  */
 export function recordBookQuestionnairesQuery(
-	scope: SessionScope
+	scope: CareerScope
 ): QueryOptions<Esse3TranscriptRowWithQuestionnaireStatus[]> {
 	const matId = scope.career.enrollmentTraitId;
 	return {
@@ -37,7 +37,7 @@ export function recordBookQuestionnairesQuery(
 }
 
 export function teachingUnitsQuery(
-	scope: SessionScope,
+	scope: CareerScope,
 	activityChoiceId: number
 ): QueryOptions<Esse3TeachingUnitWithQuestionnaire> {
 	return {
@@ -52,6 +52,6 @@ export function teachingUnitsQuery(
 }
 
 /** What a sent questionnaire changes: every activity's status, and its own activity's units. */
-export function sentQuestionnaireKeys(scope: SessionScope, activityChoiceId: number): QueryKey[] {
+export function sentQuestionnaireKeys(scope: CareerScope, activityChoiceId: number): QueryKey[] {
 	return [careerKey(scope, RECORD_BOOK), careerKey(scope, UNITS, activityChoiceId)];
 }

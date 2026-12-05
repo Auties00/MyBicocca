@@ -13,12 +13,15 @@ import it.attendance100.mybicocca.data.mapper.courseselection.toPartition
 import it.attendance100.mybicocca.data.remote.easystaff.api.EasyStaffApi
 import it.attendance100.mybicocca.data.remote.easystaff.dto.EasyStaffScheduleCell
 import it.attendance100.mybicocca.data.remote.easystaff.dto.EasyStaffScheduleSpan
+import it.attendance100.mybicocca.data.remote.easystaff.dto.EasyStaffStudyProgram
 import it.attendance100.mybicocca.data.remote.esse3.api.Esse3Api
 import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3State3
 import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3StudyPlanStateFilter
 import it.attendance100.mybicocca.data.remote.runtime.ApiException
 import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.career.CareerStatus
+import it.attendance100.mybicocca.domain.model.courseselection.LessonKeys
 import it.attendance100.mybicocca.domain.model.courseselection.AddedCourse
 import it.attendance100.mybicocca.domain.model.courseselection.CourseCatalog
 import it.attendance100.mybicocca.domain.model.courseselection.CourseEdition
@@ -82,6 +85,7 @@ class CourseCatalogSource @Inject constructor(
     private val weeks = TimedCache<Triple<Int, String, LocalDate>, List<EasyStaffScheduleCell>>(WEEK_TTL_MS)
     private val subjectLists = TimedCache<Pair<Int, String>, Set<String>>(SUBJECT_LIST_TTL_MS)
     private val searches = TimedCache<Pair<Int, String>, CourseSearchResult>(LOGISTICS_TTL_MS)
+    private val studyPrograms = TimedCache<Int, List<EasyStaffStudyProgram>>(YEAR_LABELS_TTL_MS)
 
     /** The courses of [career]: its approved plan joined to its transcript by identifier. */
     suspend fun planCourses(esse3: Esse3Api, career: Career, force: Boolean = false): List<PlanCourse> =
@@ -112,6 +116,7 @@ class CourseCatalogSource @Inject constructor(
         career: Career,
         requests: Collection<Pair<PlanCourse, Int>>,
         force: Boolean = false,
+        extraUnits: Map<String, Set<Long>> = emptyMap(),
     ): Map<CourseEditionKey, StoredEdition> {
         if (requests.isEmpty()) return emptyMap()
         val saved = store.editions(career.id)
@@ -138,7 +143,7 @@ class CourseCatalogSource @Inject constructor(
                 async {
                     val key = CourseEditionKey(course.activityCode, year)
                     try {
-                        key to loadEdition(esse3, career, course, year, bulk, own)
+                        key to loadEdition(esse3, career, course, year, bulk, own, extraUnits[course.activityCode].orEmpty())
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -158,10 +163,11 @@ class CourseCatalogSource @Inject constructor(
         year: Int,
         bulk: BulkLogistics,
         ownByRow: Deferred<Result<Map<Long, List<OwnPartition>>>>,
+        extraUnits: Set<Long>,
     ): StoredEdition {
         val own = course.transcriptRowId?.let { rowId -> ownByRow.await().getOrThrow()[rowId] }.orEmpty()
             .filter { it.academicYear == year }
-        val partitions = partitions(esse3, career, course, year, own.mapNotNullTo(HashSet()) { it.activityLogId }, bulk)
+        val partitions = partitions(esse3, career, course, year, own.mapNotNullTo(HashSet()) { it.activityLogId } + extraUnits, bulk)
         return StoredEdition(
             edition = CourseEdition(academicYear = year, partitions = partitions),
             ownPartitionCodes = own.map { it.code }.filter { it.isNotEmpty() }.distinct(),
@@ -273,6 +279,45 @@ class CourseCatalogSource @Inject constructor(
                 .filter { it.activityCode != null }
                 .groupBy { it.activityCode!! }
         }
+
+    /** Every logistics row of [programme] for [academicYear], by course: the courses it teaches that year. */
+    internal suspend fun programmeListing(esse3: Esse3Api, programme: String, academicYear: Int): Map<String, List<LogisticsRow>> =
+        programmeRows(esse3, programme, academicYear)
+
+    /**
+     * A career standing for a programme with no student behind it, for a folder of the programme's
+     * courses: no transcript or plan of its own, the programme's timetable as its own. Editions read
+     * for it are kept under an id of its own, negative so it never meets a real career's.
+     */
+    fun programmeCareer(programmeCode: String, programId: Long): Career = Career(
+        id = CareerId(-1L - (programmeCode.hashCode().toLong() and 0x7fffffffL)),
+        enrollmentTraitId = 0L,
+        programId = programId,
+        easyStaffProgramCode = programmeCode,
+        academicYearEnrollmentId = 0L,
+        studentNumber = "",
+        description = programmeCode,
+        academicYear = 0,
+        status = CareerStatus.ACTIVE,
+    )
+
+    /**
+     * The year of course of each of [courses] that [programme]'s EasyStaff timetable lists for
+     * [academicYear], by the course's own codes: a subject code naming one of its partitions, or
+     * equal to its own code or a unit's. Courses the timetable does not list are left out; it drops
+     * the subjects whose teaching period has ended.
+     */
+    suspend fun courseYears(academicYear: Int, programme: String, courses: List<SelectableCourse>): Map<String, Int> {
+        val years = studyPrograms.get(academicYear) { easyStaffApi.core.getStudyPrograms(academicYear.toString()) }
+            .firstOrNull { it.code == programme }?.years.orEmpty()
+        val listed = years.mapNotNull { year ->
+            year.code.substringAfterLast('|').toIntOrNull()?.let { number -> number to year.subjects.map { it.code } }
+        }
+        return courses.mapNotNull { course ->
+            val keys = LessonKeys(course.activityCode, course.shownEdition(academicYear)?.partitions.orEmpty())
+            listed.firstOrNull { (_, codes) -> codes.any { keys.matches(it, it) } }?.let { course.activityCode to it.first }
+        }.toMap()
+    }
 
     private suspend fun unitPartitions(esse3: Esse3Api, activityLogId: Long): List<CoursePartition> =
         units.get(activityLogId) {

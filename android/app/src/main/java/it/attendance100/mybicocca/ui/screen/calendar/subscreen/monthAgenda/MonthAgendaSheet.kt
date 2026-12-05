@@ -69,10 +69,11 @@ import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEventId
+import it.attendance100.mybicocca.domain.model.calendar.isAllDay
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
 import it.attendance100.mybicocca.domain.model.elearning.course.EnrolledCourse
 import it.attendance100.mybicocca.ui.screen.calendar.ext.colorsFor
-import it.attendance100.mybicocca.ui.screen.calendar.ext.formatTimeRange
+import it.attendance100.mybicocca.ui.screen.calendar.ext.timeLabel
 import it.attendance100.mybicocca.ui.screen.calendar.ext.locationLine
 import it.attendance100.mybicocca.ui.screen.calendar.ext.rememberCurrentTime
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventDetail.EventDetailContent
@@ -89,7 +90,7 @@ private const val ExpansionThreshold = 0.5f
 
 /**
  * Bottom agenda companion of the month view: a popup-window sheet pinned to the bottom
- * edge listing the selected day's events under an "OGGI"/"SELEZIONATO" date header with
+ * edge listing the selected day's events, all-day ones first, under an "OGGI"/"SELEZIONATO" date header with
  * the event count, or a "Nessun impegno" placeholder when the day is free. Collapsed it
  * fills the space measured under the month grid; dragging raises it to roughly four
  * fifths of the screen while a second, full-window popup fades in a tap-to-dismiss scrim
@@ -316,11 +317,12 @@ private fun AgendaSheetSurface(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    events.forEachIndexed { index, e ->
+                    val listed = remember(events) { events.sortedBy { !it.isAllDay } }
+                    listed.forEachIndexed { index, e ->
                         AgendaRow(
                             event = e,
                             isFirst = index == 0,
-                            isLast = index == events.lastIndex,
+                            isLast = index == listed.lastIndex,
                             isInlineExpanded = expandedEventId == e.id,
                             elearningCourses = elearningCoursesFor(e),
                             examTotalBookings = (e as? CalendarEvent.Exam)
@@ -500,7 +502,7 @@ private fun AgendaRow(
                             overflow = TextOverflow.Ellipsis,
                         )
                         val parts = listOfNotNull(
-                            event.formatTimeRange(),
+                            event.timeLabel(),
                             event.locationLine().takeIf { it.isNotBlank() },
                         ).joinToString(" · ")
                         Text(

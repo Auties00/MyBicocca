@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
+import it.attendance100.mybicocca.ui.screen.calendar.ext.visibleWeekDays
 import it.attendance100.mybicocca.ui.screen.calendar.ext.weekStartFor
 import it.attendance100.mybicocca.ui.screen.calendar.state.timelineWindowFor
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
@@ -63,9 +64,10 @@ private val CellGapDp = 2.dp
 
 /**
  * Day mode of the calendar tab: a week-strip carousel header over an hour-gutter timeline
- * whose day pages swipe through a virtually unbounded horizontal pager. Dragging a day
- * page pulls the header strip along fractionally — crossing a week boundary slides the
- * whole strip to the adjacent week — and tapping a strip day jumps the pager there.
+ * whose day pages swipe through a virtually unbounded horizontal pager, the day's all-day
+ * events in a strip above its hours. Dragging a day page pulls the header strip along
+ * fractionally (crossing a week boundary slides the whole strip to the adjacent week), and
+ * tapping a strip day jumps the pager there.
  * A vertical two-finger pinch rescales the timeline around the gesture's focal point,
  * compensating the scroll offset so the content under the fingers stays anchored; [zoom]
  * is hoisted so day and week modes share one scale.
@@ -107,6 +109,11 @@ fun DayView(
     val minuteHeight = minuteHeightFor(zoom)
     val window = remember(eventsByDay) { timelineWindowFor(eventsByDay.values) }
     val timelineH = timelineHeightFor(minuteHeight, window)
+    // Every day of the selected week keeps the same strip, so swiping between them never jumps.
+    val allDayLines = remember(eventsByDay, selectedDay) {
+        allDayLines(visibleWeekDays(weekStartFor(selectedDay)), eventsByDay)
+    }
+    val allDayH = allDayStripHeight(allDayLines)
     val scroll = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
 
@@ -137,26 +144,37 @@ fun DayView(
                 .verticalScroll(scroll)
                 .padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
         ) {
-            HourGutterColumn(
-                minuteHeight = minuteHeight,
-                window = window,
-                modifier = Modifier.height(timelineH),
-            )
+            Column {
+                Spacer(Modifier.height(allDayH))
+                HourGutterColumn(
+                    minuteHeight = minuteHeight,
+                    window = window,
+                    modifier = Modifier.height(timelineH),
+                )
+            }
             HorizontalPager(
                 state = eventsPagerState,
                 modifier = Modifier
                     .weight(1f)
-                    .height(timelineH),
+                    .height(allDayH + timelineH),
                 beyondViewportPageCount = 1,
             ) { page ->
                 val day = anchorDay.plusDays((page - PAGER_ANCHOR).toLong())
-                DayEventsLayer(
-                    selectedDay = day,
-                    events = eventsByDay[day].orEmpty(),
-                    onEventClick = onEventClick,
-                    minuteHeight = minuteHeight,
-                    window = window,
-                )
+                Column {
+                    AllDayStrip(
+                        days = listOf(day),
+                        eventsByDay = eventsByDay,
+                        lines = allDayLines,
+                        onEventClick = onEventClick,
+                    )
+                    DayEventsLayer(
+                        selectedDay = day,
+                        events = eventsByDay[day].orEmpty(),
+                        onEventClick = onEventClick,
+                        minuteHeight = minuteHeight,
+                        window = window,
+                    )
+                }
             }
         }
     }

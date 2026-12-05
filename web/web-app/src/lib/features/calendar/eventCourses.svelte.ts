@@ -1,6 +1,6 @@
 import { academicYear, academicYearLabel } from '#lib/data/academicYear.ts';
 import { query } from '#lib/data/query.svelte.ts';
-import { session } from '#lib/data/session.svelte.ts';
+import { leadScope } from '#lib/data/careerInView.svelte.ts';
 import { enrolledSpacesQuery } from '#lib/features/courseSelection/queries.ts';
 import { toJsDate } from '#lib/format/days.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -16,19 +16,22 @@ export interface EventCourse {
 }
 
 /**
- * The e-learning courses the student follows for the course of a lesson or an exam, found by the
- * course's `adCod` in Moodle's shortnames: those of the edition of the event's academic year, the
- * student's own first. Create it while a component initializes.
+ * The e-learning courses the student follows for the course of a lesson, an exam or an event of
+ * the user's linked to a course, found by the course's `adCod` in Moodle's shortnames: those of
+ * the edition of the event's academic year, the student's own first. Create it while a component
+ * initializes.
  */
 export class EventCourses {
 	readonly list: EventCourse[];
 
 	constructor(event: () => CalendarEvent | undefined) {
 		const spaces = query(() => {
-			const scope = session.current;
+			const scope = leadScope();
 			const shown = event();
 			if (!scope || !shown?.activityCode) return undefined;
-			if (shown.source !== 'lesson' && shown.source !== 'exam') return undefined;
+			if (shown.source !== 'lesson' && shown.source !== 'exam') {
+				return undefined;
+			}
 			return enrolledSpacesQuery(scope, shown.activityCode, academicYear(toJsDate(shown.date)));
 		});
 		this.list = $derived(
