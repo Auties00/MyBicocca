@@ -67,7 +67,8 @@ class CareerInViewUseCaseTest {
 
         val other = useCase().first()!!
         assertThat(other.id).isEqualTo(closed.id)
-        assertThat(other.switchable).isFalse()
+        assertThat(other.switchable).isTrue()
+        assertThat(other.several).isFalse()
 
         active.value = account("a", listOf(closed, newerOpen))
         assertThat(useCase().first()!!.id).isEqualTo(newerOpen.id)
