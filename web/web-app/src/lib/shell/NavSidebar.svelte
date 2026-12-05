@@ -42,7 +42,6 @@
 	const primaryIndex = $derived(primaryDestinations.findIndex((d) => d.id === shown));
 	const secondaryIndex = $derived(secondaryDestinations.findIndex((d) => d.id === shown));
 	const me = $derived(account.accounts.find((a) => a.id === account.activeId));
-	const career = $derived(me?.careers.find((c) => c.id === me.selectedCareerId));
 </script>
 
 {#snippet item(destination: Destination)}
@@ -134,7 +133,7 @@
 							<Avatar name={me.name} src={me.photo} size={36} />
 							<span class="account-text">
 								<span class="account-name">{me.name}</span>
-								{#if career}<span class="account-career">{career.title}</span>{/if}
+								{#if me.careers}<span class="account-career">{me.careers}</span>{/if}
 							</span>
 							<IconCaretUpDown class="account-caret" aria-hidden="true" />
 						</button>

@@ -3,18 +3,16 @@
 	import IconBooks from '~icons/ph/books-duotone';
 	import IconCalculator from '~icons/ph/calculator';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
+	import { isOpenCareer } from '#lib/data/careers.ts';
 	import { query } from '#lib/data/query.svelte.ts';
-	import { session } from '#lib/data/session.svelte.ts';
 	import { formatAverage } from '#lib/format/grades.ts';
-	import { careerTitle } from '#lib/format/names.ts';
 	import { formatCredits } from '#lib/format/numbers.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Card from '#lib/ui/Card.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
-	import Page from '#lib/ui/Page.svelte';
-	import PageHeader from '#lib/ui/PageHeader.svelte';
+	import Banner from '#lib/ui/Banner.svelte';
 	import SectionHeader from '#lib/ui/SectionHeader.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import { Libretto } from '../libretto.svelte.ts';
@@ -36,7 +34,7 @@
 
 	/* The photo is on the back of the card: it loads once the back may be seen. */
 	let revealed = $state(false);
-	const photo = query(() => revealed && session.current && personPhotoQuery(session.current));
+	const photo = query(() => revealed && libretto.scope && personPhotoQuery(libretto.scope));
 	let photoUrl = $state<string | null>(null);
 
 	$effect(() => {
@@ -50,19 +48,8 @@
 		};
 	});
 
-	const scope = $derived(session.current);
-	const subtitle = $derived.by(() => {
-		if (!scope) return undefined;
-		const programme = careerTitle(scope.career);
-		switch (scope.career.level) {
-			case 'bachelor':
-				return m.profile_subtitle_bachelor({ programme });
-			case 'master':
-				return m.profile_subtitle_master({ programme });
-			default:
-				return programme;
-		}
-	});
+	const scope = $derived(libretto.scope);
+	const closed = $derived(scope !== undefined && !isOpenCareer(scope.career));
 	const summary = $derived(libretto.summary);
 	const rollup = $derived(libretto.rollup);
 	const points = $derived(libretto.plan && trendPoints(libretto.plan));
@@ -83,12 +70,10 @@
 	const ids = $props.id();
 </script>
 
-<svelte:head>
-	<title>{m.profile_title()} · {m.app_name()}</title>
-</svelte:head>
-
-<Page width="dashboard">
-	<PageHeader title={m.profile_title()} {subtitle} />
+<div class="profile">
+	{#if closed}
+		<Banner tone="neutral" message={m.common_career_closed_profile()} />
+	{/if}
 
 	{#if libretto.staleError}
 		<ErrorState
@@ -255,9 +240,14 @@
 			{/if}
 		</div>
 	</div>
-</Page>
+</div>
 
 <style>
+	.profile {
+		display: grid;
+		gap: var(--sp-5);
+	}
+
 	.board {
 		container: board / inline-size;
 	}

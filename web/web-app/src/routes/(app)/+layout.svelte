@@ -1,9 +1,12 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { careerInView } from '#lib/data/careerInView.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
 	import ReauthPrompt from '#lib/features/auth/components/ReauthPrompt.svelte';
+	import ProfilePane from '#lib/features/profile/components/ProfilePane.svelte';
+	import { isProfileUrl, PROFILE_PARAM, profilePane } from '#lib/features/profile/pane.svelte.ts';
 	import { useSearch } from '#lib/features/search/search.svelte.ts';
 	import AppLockGate from '#lib/features/settings/components/security/AppLockGate.svelte';
 	import { careerTitle } from '#lib/format/names.ts';
@@ -23,16 +26,39 @@
 	useSearch();
 
 	/*
-	 * Keyed on the account and its career, not on session.current: signing the same account in again
-	 * reopens its clients, and the shell, the page and what was typed on it must stay through that.
+	 * Keyed on the account, not on session.current: signing the same account in again reopens its
+	 * clients, and the shell, the page and what was typed on it must stay through that.
 	 */
-	const ready = $derived(session.career !== undefined && !session.needsCareerPick);
+	const ready = $derived(session.active !== undefined);
 
 	// Signing out here or in another tab leaves the signed-in pages.
 	$effect(() => {
-		if (!session.loaded) return;
-		if (session.active === undefined) void goto(resolve('login'), { replace: true });
-		else if (session.needsCareerPick) void goto(resolve('login/career'), { replace: true });
+		if (session.loaded && session.active === undefined)
+			void goto(resolve('login'), { replace: true });
+	});
+
+	// A link naming a career (`?carriera=`) puts it in view for Servizi and the Profile.
+	afterNavigate(({ to }) => {
+		if (!to) return;
+		careerInView.follow(to.url);
+		// An address of the Profile loaded directly lands here, to open the pane over the calendar.
+		const profile = to.url.searchParams.get(PROFILE_PARAM);
+		if (profile !== null) {
+			const clean = new URL(to.url);
+			clean.searchParams.delete(PROFILE_PARAM);
+			void goto(`${clean.pathname}${clean.search}`, { replace: true }).then(() =>
+				profilePane.show(profile)
+			);
+		}
+	});
+
+	// Links to the Profile open its pane over the page, or move inside the open pane.
+	beforeNavigate((navigation) => {
+		const { to, type } = navigation;
+		if (navigation.shallow || !to || (type !== 'link' && type !== 'goto')) return;
+		if (!isProfileUrl(to.url)) return;
+		navigation.cancel();
+		profilePane.show(to.url);
 	});
 
 	// Account events (expired sign-in, career changes) surface once as toasts. The active account's
@@ -45,10 +71,8 @@
 				toast.show({ message: m.shell_reauth_required({ name }), tone: 'warning', duration: 0 });
 			} else if (event.type === 'new_career') {
 				toast.info(m.shell_new_career({ name: careerTitle(event.career) }));
-			} else if (event.type === 'selected_career_ended') {
-				toast.info(m.shell_career_ended({ name: careerTitle(event.career) }));
 			} else {
-				toast.show({ message: m.shell_career_missing(), tone: 'warning' });
+				toast.info(m.shell_career_ended({ name: careerTitle(event.career) }));
 			}
 			session.dismissEvent(event);
 		}
@@ -59,6 +83,7 @@
 	<AppShell {account}>
 		{@render children()}
 	</AppShell>
+	<ProfilePane />
 	<ReauthPrompt />
 	<AppLockGate />
 {/if}

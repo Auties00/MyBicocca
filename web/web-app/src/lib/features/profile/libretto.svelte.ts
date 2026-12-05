@@ -1,15 +1,18 @@
 import { query } from '#lib/data/query.svelte.ts';
-import { session } from '#lib/data/session.svelte.ts';
+import type { CareerScope } from '#lib/data/session.svelte.ts';
+import { scopeReader } from '#lib/features/careers/scope.svelte.ts';
 import { careerStatsQuery, recordBookRowsQuery } from './queries.ts';
 import { careerStats, gradeRollup, loadedAt, studyPlanRows, toLibrettoRow } from './transcript.ts';
 
 /**
- * The active career's record book and Esse3's statistics, as every profile page reads them.
- * Create it while a component initializes.
+ * A career's record book and Esse3's statistics, as every profile page reads them: the career
+ * the page or the Profile pane shows. Create it while a component initializes.
  */
 export class Libretto {
-	readonly rows = query(() => session.current && recordBookRowsQuery(session.current));
-	readonly stats = query(() => session.current && careerStatsQuery(session.current));
+	readonly #read = scopeReader();
+	readonly scope: CareerScope | undefined = $derived(this.#read());
+	readonly rows = query(() => this.scope && recordBookRowsQuery(this.scope));
+	readonly stats = query(() => this.scope && careerStatsQuery(this.scope));
 
 	/** Every row of the career, supernumerary ones included. */
 	readonly all = $derived(this.rows.data?.map(toLibrettoRow));

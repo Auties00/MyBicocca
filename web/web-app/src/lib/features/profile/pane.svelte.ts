@@ -1,0 +1,77 @@
+import { goto } from '$app/navigation';
+import { resolve } from '$app/paths';
+import { page } from '$app/state';
+import { careerInView } from '#lib/data/careerInView.svelte.ts';
+
+/*
+ * The Profile is a pane over the page the student is on, not a page: opening it, and each page
+ * inside it (the libretto, a course, the simulator), is a shallow navigation to its `/profile`
+ * address, so Back steps out of it and the address can be shared. Loaded directly, an address of
+ * the Profile opens it over the calendar.
+ */
+
+/** The query parameter that carries a Profile address through the redirect to the calendar. */
+export const PROFILE_PARAM = 'profilo';
+
+const ROOT = resolve('profile');
+
+interface ProfileState {
+	/** How many entries the pane pushed, so closing it can step back over all of them. */
+	depth: number;
+}
+
+/** Whether `url` is an address of the Profile. */
+export function isProfileUrl(url: Pick<URL, 'pathname'>): boolean {
+	return url.pathname === ROOT || url.pathname.startsWith(`${ROOT}/`);
+}
+
+function profileState(): ProfileState | undefined {
+	return (page.state as { profile?: ProfileState }).profile;
+}
+
+class ProfilePane {
+	/** Whether the pane is open. */
+	get open(): boolean {
+		return profileState() !== undefined;
+	}
+
+	/** The address of the page the pane shows. */
+	get url(): URL {
+		const shown = page.shallow?.url;
+		return shown && isProfileUrl(shown) ? new URL(shown.href) : new URL(ROOT, page.url.href);
+	}
+
+	/** Whether the pane shows a page inside it, which Back leaves for the one before. */
+	get inner(): boolean {
+		return (profileState()?.depth ?? 0) > 1;
+	}
+
+	/**
+	 * Shows `target`, an address of the Profile: opens the pane on it, or moves inside the open
+	 * pane, in place when it is the same page with other options (a tab, a filter).
+	 */
+	show(target: URL | string = ROOT): void {
+		const url = new URL(target, page.url.href);
+		careerInView.follow(url);
+		const state = profileState();
+		const same = state !== undefined && new URL(this.url).pathname === url.pathname;
+		const depth = state === undefined ? 1 : same ? state.depth : state.depth + 1;
+		void goto(`${url.pathname}${url.search}`, {
+			shallow: true,
+			replace: same,
+			state: { ...page.state, profile: { depth } } as App.PageState
+		});
+	}
+
+	/** Back to the page before inside the pane. */
+	back(): void {
+		if (this.inner) history.back();
+	}
+
+	close(): void {
+		const depth = profileState()?.depth ?? 0;
+		if (depth > 0) history.go(-depth);
+	}
+}
+
+export const profilePane = new ProfilePane();
