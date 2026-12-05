@@ -3,11 +3,15 @@ package it.attendance100.mybicocca.ui.screen.onboarding
 import it.attendance100.mybicocca.domain.model.account.SignInFailure
 import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.career.CareerId
-import it.attendance100.mybicocca.domain.model.career.CareerStatus
+import it.attendance100.mybicocca.domain.model.career.inDisplayOrder
+import it.attendance100.mybicocca.domain.model.career.isOpen
+import it.attendance100.mybicocca.domain.model.calendar.FolderDefinition
+import it.attendance100.mybicocca.domain.repository.OfferedProgramme
 import it.attendance100.mybicocca.domain.model.courseselection.CourseCatalog
 import it.attendance100.mybicocca.domain.model.courseselection.CourseElearningSpaces
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSelection
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSelectionDraft
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.folderImport.FolderImportState
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.LibraryLoginFeedback
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.LibraryLoginPhase
 
@@ -21,15 +25,24 @@ enum class OnboardingStep {
     Theme,
     Esse3,
 
-    /** The student picks the career the account works in. */
+    /**
+     * The student ticks the careers to follow: each gets its courses and its calendar folder
+     * shown. Left out for an account with one career.
+     */
     Career,
 
-    /** The student picks the courses whose lessons go in the calendar, and the split of each. */
+    /**
+     * The student picks, for each followed career, the courses whose lessons go in the calendar,
+     * and the split of each.
+     */
     Courses,
     Elearning,
 
-    /** The e-learning spaces of the picked courses, with the ones still to subscribe to. */
+    /** The e-learning spaces of the courses picked in every followed career, with the ones still to subscribe to. */
     ElearningCourses,
+
+    /** Optional: folders friends shared, opened from a link or a QR code. */
+    Folders,
     Mensa,
     Affluences,
     AccountProtection,
@@ -87,14 +100,15 @@ data class CoursesStepState(
 }
 
 /**
- * The Elearning courses step: the Moodle spaces of the picked courses.
+ * The Elearning courses step: the Moodle spaces of the courses picked in every followed career.
  *
- * @property selection The selection [courses] were found for, so a changed one is looked up again.
+ * @property selections The selection of each career [courses] were found for, so a changed one is
+ *   looked up again.
  * @property subscribing The spaces being subscribed to right now, by Moodle course id.
  * @property failed The spaces whose last subscription did not go through, by Moodle course id.
  */
 data class ElearningCoursesStepState(
-    val selection: CourseSelection? = null,
+    val selections: Map<CareerId, CourseSelection>? = null,
     val loading: Boolean = false,
     val error: Throwable? = null,
     val courses: List<CourseElearningSpaces>? = null,
@@ -104,6 +118,16 @@ data class ElearningCoursesStepState(
     /** The spaces of the student's own split that are still open to subscribe to. */
     val subscribable get() = courses.orEmpty().flatMap { it.spaces }.filter { it.canSubscribeAsOwn }
 }
+
+/**
+ * A folder a friend shared, waiting to be added with the account.
+ *
+ * @property programme What the public offer says of its programme, when it could be read.
+ */
+data class FriendFolder(
+    val definition: FolderDefinition,
+    val programme: OfferedProgramme?,
+)
 
 data class AccountProtectionDraft(
     val lockEnabled: Boolean = false,
@@ -127,9 +151,17 @@ data class OnboardingUiState(
     val esse3AwaitingSave: Boolean = false,
     /** The careers of the account that signed in to Esse3. */
     val careers: List<Career> = emptyList(),
-    val selectedCareerId: CareerId? = null,
-    val courses: CoursesStepState = CoursesStepState(),
+    /** The careers the student follows: each gets its courses and its calendar folder shown. */
+    val followedCareerIds: Set<CareerId> = emptySet(),
+    /** The Courses step of each followed career read so far. */
+    val courses: Map<CareerId, CoursesStepState> = emptyMap(),
+    /** The career whose courses the Courses step shows. */
+    val coursesCareerId: CareerId? = null,
     val elearningCourses: ElearningCoursesStepState = ElearningCoursesStepState(),
+    /** The folders friends shared that will be added with the account. */
+    val friendFolders: List<FriendFolder> = emptyList(),
+    /** The preview of a folder link just scanned or pasted. */
+    val folderPreview: FolderImportState? = null,
     val elearningState: ServiceConnectionState = ServiceConnectionState.Idle,
     /** The Moodle account the browser signed in as, shown so a wrong one can be changed. */
     val elearningUsername: String? = null,
@@ -160,11 +192,28 @@ data class OnboardingUiState(
     val askNotifications: Boolean = true,
 ) {
     val steps: List<OnboardingStep>
-        get() = when (mode) {
-            OnboardingMode.FirstLaunch ->
-                if (askNotifications) FIRST_LAUNCH_STEPS else FIRST_LAUNCH_STEPS - OnboardingStep.Notifications
-            OnboardingMode.AddAccount -> ADD_ACCOUNT_STEPS
+        get() {
+            val all = when (mode) {
+                OnboardingMode.FirstLaunch ->
+                    if (askNotifications) FIRST_LAUNCH_STEPS else FIRST_LAUNCH_STEPS - OnboardingStep.Notifications
+                OnboardingMode.AddAccount -> ADD_ACCOUNT_STEPS
+            }
+            // With one career there is nothing to choose; the step is known to be pointless only
+            // once Esse3 has listed the careers.
+            return if (careers.size == 1) all - OnboardingStep.Career else all
         }
+
+    /** The careers the student follows, in the order career controls list them. */
+    val followedCareers: List<Career>
+        get() = careers.inDisplayOrder().filter { it.id in followedCareerIds }
+
+    /** The Courses step of the career it shows. */
+    val coursesInView: CoursesStepState
+        get() = coursesCareerId?.let { courses[it] ?: CoursesStepState(careerId = it) } ?: CoursesStepState()
+
+    /** The selection of each followed career whose courses were read. */
+    val selections: Map<CareerId, CourseSelection>
+        get() = followedCareers.mapNotNull { career -> courses[career.id]?.selection?.let { career.id to it } }.toMap()
 
     val currentStep: OnboardingStep
         get() = steps[stepIndex.coerceIn(0, steps.lastIndex)]
@@ -228,6 +277,7 @@ data class OnboardingUiState(
             OnboardingStep.Courses,
             OnboardingStep.Elearning,
             OnboardingStep.ElearningCourses,
+            OnboardingStep.Folders,
             OnboardingStep.Mensa,
             OnboardingStep.Affluences,
             OnboardingStep.AccountProtection,
@@ -241,18 +291,18 @@ data class OnboardingUiState(
             OnboardingStep.Courses,
             OnboardingStep.Elearning,
             OnboardingStep.ElearningCourses,
+            OnboardingStep.Folders,
             OnboardingStep.Mensa,
             OnboardingStep.Affluences,
         )
 
         /**
-         * The career a sign-in starts on: the active one with the latest enrolment year. An account
-         * with no active career starts on its latest one, so the step always has a selection.
+         * The careers a sign-in starts following: the open ones. An account with no open career
+         * starts on its latest one, so the Courses step always has a career.
          */
-        fun preselectedCareer(careers: List<Career>): CareerId? {
-            val pool = careers.filter { it.status == CareerStatus.ACTIVE }.ifEmpty { careers }
-            return pool.maxWithOrNull(compareBy({ it.academicYearEnrollmentId }, { it.academicYear }))?.id
-        }
+        fun defaultFollowed(careers: List<Career>): Set<CareerId> =
+            careers.filter { it.status.isOpen }.map { it.id }.toSet()
+                .ifEmpty { setOfNotNull(careers.inDisplayOrder().firstOrNull()?.id) }
 
         fun normalizeEmail(raw: String): String {
             val trimmed = raw.trim().lowercase()

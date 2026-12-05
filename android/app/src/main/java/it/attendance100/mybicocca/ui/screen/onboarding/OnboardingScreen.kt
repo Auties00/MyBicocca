@@ -65,6 +65,8 @@ import it.attendance100.mybicocca.ui.screen.onboarding.component.CareerStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.CompleteStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.CoursesStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.ElearningCoursesStepPage
+import it.attendance100.mybicocca.ui.screen.onboarding.component.FoldersStepActions
+import it.attendance100.mybicocca.ui.screen.onboarding.component.FoldersStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.ElearningStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.Esse3LoginModalSheet
 import it.attendance100.mybicocca.ui.screen.onboarding.component.Esse3StepPage
@@ -216,7 +218,13 @@ internal class OnboardingCallbacks(
     val onFinishEsse3SignIn: () -> Unit = {},
     val onDismissError: () -> Unit = {},
     val onRetryError: () -> Unit = {},
-    val onSelectCareer: (CareerId) -> Unit = {},
+    val onToggleCareer: (CareerId) -> Unit = {},
+    val onShowCoursesOf: (CareerId) -> Unit = {},
+    val onOpenFolderLink: (String) -> Unit = {},
+    val onFolderPreviewNameChange: (String) -> Unit = {},
+    val onAddFolderPreview: () -> Unit = {},
+    val onDismissFolderPreview: () -> Unit = {},
+    val onRemoveFriendFolder: (Int) -> Unit = {},
     val onToggleCourse: (String) -> Unit = {},
     val onCourseSplitChange: (String, SplitChoice) -> Unit = { _, _ -> },
     val onCourseSplitsNeeded: (String) -> Unit = {},
@@ -264,7 +272,13 @@ private fun OnboardingViewModel.toCallbacks(): OnboardingCallbacks = OnboardingC
     onFinishEsse3SignIn = ::finishEsse3SignIn,
     onDismissError = ::dismissError,
     onRetryError = ::retryError,
-    onSelectCareer = ::selectCareer,
+    onToggleCareer = ::toggleCareer,
+    onShowCoursesOf = ::showCoursesOf,
+    onOpenFolderLink = ::openFolderLink,
+    onFolderPreviewNameChange = ::setFolderPreviewName,
+    onAddFolderPreview = ::addFolderPreview,
+    onDismissFolderPreview = ::dismissFolderPreview,
+    onRemoveFriendFolder = ::removeFriendFolder,
     onToggleCourse = ::toggleCourse,
     onCourseSplitChange = ::setCourseSplit,
     onCourseSplitsNeeded = ::loadCourseSplits,
@@ -483,14 +497,16 @@ internal fun OnboardingContent(
 
                     OnboardingStep.Career -> CareerStepPage(
                         careers = state.careers,
-                        selectedCareerId = state.selectedCareerId,
+                        followed = state.followedCareerIds,
                         applySystemBarPadding = applySystemBarPadding,
-                        onSelect = callbacks.onSelectCareer,
+                        onToggle = callbacks.onToggleCareer,
                         onContinue = callbacks.onNext,
                     )
 
                     OnboardingStep.Courses -> CoursesStepPage(
-                        state = state.courses,
+                        state = state.coursesInView,
+                        careers = state.followedCareers,
+                        onSelectCareer = callbacks.onShowCoursesOf,
                         applySystemBarPadding = applySystemBarPadding,
                         onToggleCourse = callbacks.onToggleCourse,
                         onSplitChange = callbacks.onCourseSplitChange,
@@ -508,6 +524,20 @@ internal fun OnboardingContent(
                         onSubscribeAll = callbacks.onSubscribeToAllSpaces,
                         onRetry = callbacks.onRetryElearningCourses,
                         onContinue = callbacks.onNext,
+                    )
+
+                    OnboardingStep.Folders -> FoldersStepPage(
+                        folders = state.friendFolders,
+                        preview = state.folderPreview,
+                        applySystemBarPadding = applySystemBarPadding,
+                        actions = FoldersStepActions(
+                            onOpenLink = callbacks.onOpenFolderLink,
+                            onPreviewNameChange = callbacks.onFolderPreviewNameChange,
+                            onAddPreview = callbacks.onAddFolderPreview,
+                            onDismissPreview = callbacks.onDismissFolderPreview,
+                            onRemove = callbacks.onRemoveFriendFolder,
+                            onContinue = callbacks.onNext,
+                        ),
                     )
 
                     OnboardingStep.Elearning -> ElearningStepPage(

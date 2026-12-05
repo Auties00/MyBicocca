@@ -13,15 +13,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -35,10 +35,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,6 +46,7 @@ import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.career.CareerStatus
+import it.attendance100.mybicocca.domain.model.career.inDisplayOrder
 import it.attendance100.mybicocca.domain.model.career.isOpen
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseLevel
 import it.attendance100.mybicocca.ui.screen.account.subscreen.accountSwitcher.component.LevelPip
@@ -58,33 +57,32 @@ private val GroupShape = RoundedCornerShape(28.dp)
 private val TileShape = RoundedCornerShape(18.dp)
 
 /**
- * The student picks the career the account works in. The careers are laid out like the account
- * switcher's, as tiles in a container, open ones above the closed ones; with both kinds each gets
- * its own titled container. The active career with the latest enrolment starts selected, so an
- * account with one career only confirms, and the copy says so instead of asking for a choice.
+ * The student ticks the careers to follow. The careers are laid out like the account switcher's,
+ * as tiles in a container: the open ones, ticked to start with, then the closed ones under
+ * "Carriere concluse", unticked. A followed career gets its courses on the next step and its
+ * folder in the calendar; unticking one only hides its folder. At least one stays ticked.
  */
 @Composable
 internal fun CareerStepPage(
     careers: List<Career>,
-    selectedCareerId: CareerId?,
+    followed: Set<CareerId>,
     applySystemBarPadding: Boolean,
-    onSelect: (CareerId) -> Unit,
+    onToggle: (CareerId) -> Unit,
     onContinue: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val (open, closed) = remember(careers) { careers.partition { it.status.isOpen } }
-    val single = careers.size == 1
+    val (open, closed) = remember(careers) { careers.inDisplayOrder().partition { it.status.isOpen } }
     val titled = open.isNotEmpty() && closed.isNotEmpty()
     OnboardingListStepLayout(
         applySystemBarPadding = applySystemBarPadding,
-        title = stringResource(if (single) R.string.onboarding_career_single_title else R.string.onboarding_career_title),
-        body = stringResource(if (single) R.string.onboarding_career_single_body else R.string.onboarding_career_body),
+        title = stringResource(R.string.onboarding_career_title),
+        body = stringResource(R.string.onboarding_career_body),
         modifier = modifier,
         bottomActions = {
             OnboardingSegmentedActionRow(
                 primaryText = stringResource(R.string.onboarding_continue),
                 primaryLeadingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
-                primaryEnabled = selectedCareerId != null,
+                primaryEnabled = followed.isNotEmpty(),
                 primaryTestTag = OnboardingTestTags.CAREER_CONTINUE,
                 onPrimaryClick = onContinue,
             )
@@ -95,21 +93,26 @@ internal fun CareerStepPage(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 12.dp)
-                .selectableGroup(),
+                .padding(bottom = 12.dp),
         ) {
             CareerGroup(
                 title = stringResource(R.string.onboarding_career_open).takeIf { titled },
                 careers = open,
-                selectedCareerId = selectedCareerId,
-                onSelect = onSelect,
+                followed = followed,
+                onToggle = onToggle,
             )
             if (titled) Spacer(Modifier.height(8.dp))
             CareerGroup(
                 title = stringResource(R.string.onboarding_career_closed).takeIf { titled },
                 careers = closed,
-                selectedCareerId = selectedCareerId,
-                onSelect = onSelect,
+                followed = followed,
+                onToggle = onToggle,
+            )
+            Text(
+                text = stringResource(R.string.onboarding_career_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 12.dp),
             )
         }
     }
@@ -120,8 +123,8 @@ internal fun CareerStepPage(
 private fun CareerGroup(
     title: String?,
     careers: List<Career>,
-    selectedCareerId: CareerId?,
-    onSelect: (CareerId) -> Unit,
+    followed: Set<CareerId>,
+    onToggle: (CareerId) -> Unit,
 ) {
     if (careers.isEmpty()) return
     val scheme = MaterialTheme.colorScheme
@@ -148,8 +151,8 @@ private fun CareerGroup(
             careers.forEach { career ->
                 CareerTile(
                     career = career,
-                    selected = career.id == selectedCareerId,
-                    onClick = { onSelect(career.id) },
+                    checked = career.id in followed,
+                    onToggle = { onToggle(career.id) },
                     modifier = Modifier.testTag(OnboardingTestTags.career(career.id.value)),
                 )
             }
@@ -158,31 +161,31 @@ private fun CareerGroup(
 }
 
 /**
- * One career to pick, in the colours of the account switcher's career tile. It carries more than
+ * One career to tick, in the colours of the account switcher's career tile. It carries more than
  * that tile, since here careers have to be told apart: the programme over its level, code and
  * year of course, the matricola and enrolment year, and the status in words.
  */
 @Composable
 private fun CareerTile(
     career: Career,
-    selected: Boolean,
-    onClick: () -> Unit,
+    checked: Boolean,
+    onToggle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptic = rememberHapticManager()
     val scheme = MaterialTheme.colorScheme
     val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
     val container by animateColorAsState(
-        targetValue = if (selected) scheme.primaryContainer else scheme.surfaceContainerLow,
+        targetValue = if (checked) scheme.primaryContainer else scheme.surfaceContainerLow,
         animationSpec = effects,
         label = "CareerTileContainer",
     )
     val titleColor = when {
-        selected -> scheme.onPrimaryContainer
+        checked -> scheme.onPrimaryContainer
         career.status.isOpen -> scheme.onSurface
         else -> scheme.onSurfaceVariant
     }
-    val supportColor = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant
+    val supportColor = if (checked) scheme.onPrimaryContainer else scheme.onSurfaceVariant
     val programme = listOfNotNull(
         career.level?.let { stringResource(it.nameRes) },
         career.easyStaffProgramCode?.takeIf { it.isNotBlank() },
@@ -190,21 +193,19 @@ private fun CareerTile(
     ).joinToString(" · ")
 
     Surface(
-        selected = selected,
-        onClick = { haptic.tap(); onClick() },
+        checked = checked,
+        onCheckedChange = { haptic.tap(); onToggle() },
         shape = TileShape,
         color = container,
-        modifier = modifier
-            .fillMaxWidth()
-            .semantics { role = Role.RadioButton },
+        modifier = modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.padding(start = 16.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
+            modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 14.dp, bottom = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // The level is spelled out in the text beside it, so the pip stays out of TalkBack.
             career.level?.let { level ->
-                Box(Modifier.clearAndSetSemantics {}) { LevelPip(level = level, active = selected) }
+                Box(Modifier.clearAndSetSemantics {}) { LevelPip(level = level, active = checked) }
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -235,19 +236,18 @@ private fun CareerTile(
                 )
                 if (career.status != CareerStatus.OTHER) {
                     Spacer(Modifier.height(8.dp))
-                    CareerStatusChip(status = career.status, selected = selected)
+                    CareerStatusChip(status = career.status, selected = checked)
                 }
             }
-            // Always laid out, so picking a career never reflows its text.
-            Box(modifier = Modifier.size(24.dp)) {
-                if (selected) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = null,
-                        tint = scheme.onPrimaryContainer,
-                    )
-                }
-            }
+            Checkbox(
+                checked = checked,
+                onCheckedChange = null,
+                colors = CheckboxDefaults.colors(
+                    checkedColor = scheme.primary,
+                    checkmarkColor = scheme.onPrimary,
+                    uncheckedColor = scheme.outline,
+                ),
+            )
         }
     }
 }
@@ -343,23 +343,9 @@ private fun CareerStepPagePreview() {
     OnboardingPreviewTheme {
         CareerStepPage(
             careers = PreviewCareers,
-            selectedCareerId = CareerId(2L),
+            followed = setOf(CareerId(2L)),
             applySystemBarPadding = false,
-            onSelect = {},
-            onContinue = {},
-        )
-    }
-}
-
-@OnboardingScreenPreviews
-@Composable
-private fun CareerStepPageSinglePreview() {
-    OnboardingPreviewTheme {
-        CareerStepPage(
-            careers = PreviewCareers.take(1),
-            selectedCareerId = CareerId(2L),
-            applySystemBarPadding = false,
-            onSelect = {},
+            onToggle = {},
             onContinue = {},
         )
     }

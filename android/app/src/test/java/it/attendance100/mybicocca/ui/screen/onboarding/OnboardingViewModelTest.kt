@@ -189,6 +189,9 @@ class OnboardingViewModelTest {
             subscribeToElearningSpace = subscribeToElearningSpace,
             saveCourseSelection = saveCourseSelection,
             releaseStagedCourseSession = releaseStagedCourseSession,
+            programmeOffers = mockk(relaxed = true),
+            manageFolders = mockk(relaxed = true),
+            calendarSettings = mockk(relaxed = true),
         )
         return vm to callback
     }
@@ -201,17 +204,18 @@ class OnboardingViewModelTest {
         }
     }
 
-    /** Leaves the e-learning step and the list of its courses that follows it. */
+    /** Leaves the e-learning step, the list of its courses and the friends' folders that follow it. */
     private fun OnboardingViewModel.leaveElearning() {
         nextStep()
         if (uiState.value.currentStep == OnboardingStep.ElearningCourses) nextStep()
+        if (uiState.value.currentStep == OnboardingStep.Folders) nextStep()
     }
 
     private fun encodedMoodleToken(ws: String = "ws-tok", priv: String = "priv-tok"): String =
         Base64.encode("sig:::$ws:::$priv".encodeToByteArray())
 
     @Test
-    fun `first launch flow follows welcome, theme, esse3, career, courses, elearning, its courses, mensa, affluences, protection, complete order`() = runTest(dispatcher) {
+    fun `first launch flow follows welcome, theme, esse3, career, courses, elearning, its courses, folders, mensa, affluences, protection, complete order`() = runTest(dispatcher) {
         val (vm, _) = createViewModel()
         assertThat(vm.uiState.value.steps).containsExactly(
             OnboardingStep.Welcome,
@@ -221,6 +225,7 @@ class OnboardingViewModelTest {
             OnboardingStep.Courses,
             OnboardingStep.Elearning,
             OnboardingStep.ElearningCourses,
+            OnboardingStep.Folders,
             OnboardingStep.Mensa,
             OnboardingStep.Affluences,
             OnboardingStep.AccountProtection,
@@ -228,7 +233,7 @@ class OnboardingViewModelTest {
             OnboardingStep.Complete,
         ).inOrder()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Welcome)
-        assertThat(vm.uiState.value.trackedStepTotal).isEqualTo(11)
+        assertThat(vm.uiState.value.trackedStepTotal).isEqualTo(12)
     }
 
     @Test
@@ -670,6 +675,7 @@ class OnboardingViewModelTest {
             OnboardingStep.Courses,
             OnboardingStep.Elearning,
             OnboardingStep.ElearningCourses,
+            OnboardingStep.Folders,
             OnboardingStep.Mensa,
             OnboardingStep.Affluences,
         ).inOrder()

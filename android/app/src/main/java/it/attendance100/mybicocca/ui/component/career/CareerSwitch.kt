@@ -54,6 +54,7 @@ import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.career.CareerInView
 import it.attendance100.mybicocca.domain.model.career.isOpen
+import it.attendance100.mybicocca.domain.model.career.shortName
 import kotlin.math.roundToInt
 
 /** Test tags of [CareerSwitch]. */
@@ -75,12 +76,22 @@ fun CareerSwitch(
     onSelect: (CareerId) -> Unit,
     modifier: Modifier = Modifier,
     todo: Map<CareerId, Int> = emptyMap(),
+) = CareerSwitch(view.careers, view.id, view.names, onSelect, modifier, todo)
+
+/** [CareerSwitch] over [careers] as listed, with [selected] in view and [names] as labels. */
+@Composable
+fun CareerSwitch(
+    careers: List<Career>,
+    selected: CareerId,
+    names: Map<CareerId, String>,
+    onSelect: (CareerId) -> Unit,
+    modifier: Modifier = Modifier,
+    todo: Map<CareerId, Int> = emptyMap(),
 ) {
-    if (!view.switchable) return
-    val careers = view.careers
+    if (careers.size < 2) return
     val haptic = rememberHapticManager()
     val scheme = MaterialTheme.colorScheme
-    val selectedIndex = careers.indexOfFirst { it.id == view.id }.coerceAtLeast(0)
+    val selectedIndex = careers.indexOfFirst { it.id == selected }.coerceAtLeast(0)
     val shape = RoundedCornerShape(100.dp)
 
     BoxWithConstraints(
@@ -125,14 +136,14 @@ fun CareerSwitch(
                 )
                 Row(Modifier.fillMaxHeight().selectableGroup()) {
                     careers.forEach { career ->
-                        val selected = career.id == view.id
+                        val current = career.id == selected
                         Segment(
                             career = career,
-                            name = view.nameOf(career),
-                            selected = selected,
-                            todo = if (selected) 0 else todo[career.id] ?: 0,
+                            name = names[career.id] ?: career.shortName(),
+                            selected = current,
+                            todo = if (current) 0 else todo[career.id] ?: 0,
                             onClick = {
-                                if (!selected) {
+                                if (!current) {
                                     haptic.tap()
                                     onSelect(career.id)
                                 }
