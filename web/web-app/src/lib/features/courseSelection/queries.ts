@@ -265,7 +265,7 @@ async function listedPartitions(
 }
 
 /** The teaching units and the lecturers of each partition of a logistic unit, without their syllabus. */
-function unitQuery(scope: SessionScope, unitId: number): QueryOptions<WireUnitDetail[]> {
+export function unitQuery(scope: SessionScope, unitId: number): QueryOptions<WireUnitDetail[]> {
 	return {
 		key: publicKey('courses', 'unit.v2', unitId),
 		load: async () => {
