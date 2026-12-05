@@ -181,7 +181,6 @@
 		ontoday={() => ctl.goTo(ctl.today)}
 		onzoom={ctl.zoomBy}
 		oncalendars={ctl.calendars.showList}
-		onnew={ctl.newEvent}
 		hidden={ctl.anyHidden}
 	/>
 </div>
@@ -218,7 +217,6 @@
 						counts={ctl.periodCounts}
 						libraryLinked={data.libraryLinked}
 						onmanagecourses={ctl.manageCourses}
-						onnewevent={ctl.newEvent}
 					/>
 					<div class="zoom" role="group" aria-label={m.calendar_density()}>
 						<IconButton
@@ -258,7 +256,7 @@
 									variant="wide"
 									heads={monthHeads}
 									loading={ctl.loading}
-									colors={data.catalog.colors}
+									colors={data.colors}
 									onselect={(day) => ctl.goTo(day)}
 									onopen={ctl.openOnDay}
 								/>
@@ -280,7 +278,7 @@
 									events={ctl.dayEvents}
 									loading={ctl.loading}
 									courses={data.courses}
-									colors={data.catalog.colors}
+									colors={data.colors}
 									selectedId={ctl.nav.eventId}
 									heading="medium"
 									onopen={ctl.open}
@@ -333,7 +331,7 @@
 								events={ctl.dayEvents}
 								loading={ctl.loading}
 								courses={data.courses}
-								colors={data.catalog.colors}
+								colors={data.colors}
 								heading="medium"
 								upcoming={ctl.comingUp}
 								onopen={ctl.open}

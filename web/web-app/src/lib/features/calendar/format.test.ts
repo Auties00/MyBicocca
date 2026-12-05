@@ -1,76 +1,52 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { overwriteGetLocale } from '#lib/paraglide/runtime.js';
 import { detailKind, detailTime, kindLabel, timeRange } from './format.ts';
-import type { UserEvent } from './model.ts';
+import type { ExamEvent } from './model.ts';
 
-const SERIES = '0b7c2c3e-5d0a-4a43-9f3e-1d5a6c7b8e9f';
-
-function user(fields: Partial<UserEvent> = {}): UserEvent {
+function examDate(fields: Partial<ExamEvent> = {}): ExamEvent {
 	return {
-		id: `user_${SERIES}_20261204`,
-		source: 'user',
-		date: '2026-12-04',
-		start: 17 * 60,
-		end: 19 * 60,
-		title: 'Studio Algoritmi',
+		id: 'pubexam_10865_50172_8_1',
+		source: 'exam',
+		date: '2027-01-19',
+		start: 9 * 60,
+		end: 9 * 60,
+		title: 'ALGEBRA LINEARE E GEOMETRIA',
 		shortLabel: null,
 		location: null,
 		cancelled: false,
-		activityCode: null,
-		calendarId: SERIES,
-		calendarName: 'Studio',
-		seriesId: SERIES,
-		occurrenceId: `user_${SERIES}_20261204`,
-		allDay: false,
-		recurring: false,
-		continuesBefore: false,
-		continuesAfter: false,
-		firstDate: '2026-12-04',
-		lastDate: '2026-12-04',
-		startTime: '17:00',
-		endTime: '19:00',
-		notes: null,
-		url: null,
-		courseName: null,
+		activityCode: 'E3101Q132',
+		examTypeLabel: 'Scritto',
+		bookingPosition: null,
+		bookedAt: null,
+		cancellableUntil: null,
+		allDay: true,
+		listing: {
+			time: '09:00',
+			enrolFrom: '2026-12-20',
+			enrolTo: '2027-01-16',
+			teachers: ['BORGHESI SIMONE'],
+			cdsId: 10865,
+			adId: 50172,
+			appId: 8
+		},
 		...fields
 	};
 }
 
-beforeEach(() => overwriteGetLocale(() => 'it'));
+beforeEach(() => {
+	overwriteGetLocale(() => 'it');
+});
 
-describe('the user events, as the calendar words them', () => {
-	it('names the calendar on cards, unless the title already does', () => {
-		expect(kindLabel(user())).toBe('Studio');
-		expect(kindLabel(user({ title: 'Palestra', calendarName: 'palestra' }))).toBe('Evento');
+describe('an exam date of the public page, as the calendar words it', () => {
+	it('is a date, not a booking', () => {
+		expect(kindLabel(examDate())).toBe('Data d’esame · Scritto');
+		expect(detailKind(examDate({ examTypeLabel: null }))).toBe('Data d’esame');
 	});
 
-	it('says whether the event repeats in the detail', () => {
-		expect(detailKind(user())).toBe('Evento');
-		expect(detailKind(user({ recurring: true }))).toBe('Evento ricorrente');
-	});
-
-	it('words the time of all-day, multi-day and point-in-time events', () => {
-		expect(detailTime(user())).toBe('17:00–19:00 · 2 h');
-		expect(timeRange(user({ allDay: true, start: 0, end: 1440 }))).toBe('Tutto il giorno');
-		expect(detailTime(user({ allDay: true, startTime: null, endTime: null }))).toBe(
-			'Tutto il giorno'
-		);
-		expect(detailTime(user({ start: 600, end: 600 }))).toBe('10:00');
-		expect(
-			detailTime(
-				user({ firstDate: '2026-12-04', lastDate: '2026-12-05', endTime: '02:00', end: 1440 })
-			)
-		).toBe('Ven 4 dic, 17:00 – Sab 5 dic, 02:00');
-		expect(
-			detailTime(
-				user({
-					allDay: true,
-					firstDate: '2026-12-07',
-					lastDate: '2026-12-09',
-					startTime: null,
-					endTime: null
-				})
-			)
-		).toBe('Lun 7 dic – Mer 9 dic');
+	it('fills its day and says when it starts', () => {
+		expect(timeRange(examDate())).toBe('Tutto il giorno');
+		expect(detailTime(examDate())).toBe('Inizio alle 09:00');
+		const listing = { ...examDate().listing!, time: null };
+		expect(detailTime(examDate({ listing }))).toBe('Tutto il giorno');
 	});
 });

@@ -26,7 +26,7 @@ const data = {
 	failed: false,
 	hydrated: true,
 	complete: true,
-	catalog: { hidden: new Set<string>() },
+	owners: new Map<string, string>(),
 	find(id: string) {
 		return this.all.find((event) => event.id === id);
 	},
@@ -44,14 +44,13 @@ vi.mock('#lib/ui/media.ts', () => ({ sizeClass: size }));
 vi.mock('#lib/ui/platform.ts', () => ({
 	isTypingTarget: (target: { typing?: boolean } | null) => target?.typing === true
 }));
-vi.mock('#lib/features/calendars/events.svelte.ts', () => ({
-	EventActions: class {
-		create = vi.fn();
-	}
-}));
+const folders = { anyHidden: false };
 vi.mock('#lib/features/calendars/manager.svelte.ts', () => ({
 	CalendarsManager: class {
 		open = false;
+		get anyHidden() {
+			return folders.anyHidden;
+		}
 		showList = vi.fn(() => {
 			this.open = true;
 		});
@@ -73,7 +72,7 @@ afterEach(() => {
 	size.current = 'expanded';
 	data.all = [hiddenLesson];
 	data.complete = true;
-	data.catalog.hidden = new Set();
+	folders.anyHidden = false;
 });
 
 function key(target: EventTarget, name: string): KeyboardEvent {
@@ -118,10 +117,10 @@ describe('CalendarController', () => {
 		expect(ctl.overlaid).toBe(true);
 	});
 
-	it('lights the Calendari button while a calendar is hidden', () => {
+	it('lights the Calendari button while a feed is hidden', () => {
 		const ctl = controller();
 		expect(ctl.anyHidden).toBe(false);
-		data.catalog.hidden = new Set(['system:lesson']);
+		folders.anyHidden = true;
 		expect(ctl.anyHidden).toBe(true);
 	});
 
@@ -141,15 +140,14 @@ describe('CalendarController', () => {
 		}
 	});
 
-	it('starts a new event on the day on screen on n', () => {
+	it('starts nothing on n: the calendar has no events of the user', () => {
 		vi.stubGlobal('document', { querySelector: () => null });
 		vi.stubGlobal('Element', class {});
 		try {
 			const ctl = controller();
-			ctl.keydown(key({ typing: true } as unknown as EventTarget, 'n'));
-			expect(ctl.events.create).not.toHaveBeenCalled();
-			ctl.keydown(key({} as EventTarget, 'n'));
-			expect(ctl.events.create).toHaveBeenCalledWith('2026-12-04');
+			const event = key({} as EventTarget, 'n');
+			ctl.keydown(event);
+			expect(event.preventDefault).not.toHaveBeenCalled();
 		} finally {
 			vi.unstubAllGlobals();
 		}

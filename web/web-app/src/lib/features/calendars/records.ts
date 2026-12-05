@@ -3,77 +3,62 @@ import { accountKey } from '#lib/data/keys.ts';
 import { withLock } from '#lib/data/locks.ts';
 import { keyString } from '#lib/data/queryCache.ts';
 import { idbPersistence, type RecordPersistence } from '#lib/data/queryStore.ts';
-import { toIsoDate, type IsoDate } from '#lib/format/days.ts';
-import { decodeRecord, type RecordKind, type RecordOf } from './bundle.ts';
-import { nextFreeColorKey, type ColorKey } from './colors.ts';
-import type { BundlePlan, CalendarsState } from './importer.ts';
+import { isColorKey, nextFreeColorKey, type ColorKey } from './colors.ts';
+import { folderName, MAX_COURSES, type FolderCourse, type SharedFolder } from './link.ts';
 import {
-	canAddEvents,
-	defaultSettings,
-	isEditable,
-	isNewer,
-	isSystemCalendarId,
+	entryId,
 	newId,
 	nextUpdatedAt,
-	systemCalendars,
-	type CalendarFolder,
-	type CalendarId,
-	type CalendarSettings,
-	type UserCalendar,
-	type UserEventSeries
+	userFolderId,
+	type UserFolder,
+	type UserFolderKind,
+	type ViewSettings
 } from './model.ts';
-import { occurrenceDates } from './recurrence.ts';
 
 /*
- * The user's calendars, folders, settings and events of one account, kept on this browser one
- * encrypted record per key under the account's prefix (`acct/<id>/-/calendars/<kind>/<id>`), so
- * signing out wipes them with the rest of the account. Every change goes through here: it stamps
- * updatedAt, takes a cross-tab lock, reads the records it changes again before writing them
- * (another tab may have changed them), and tells the other tabs which keys to read again.
- * store.svelte.ts makes it reactive.
+ * The folders the user made and how they see every folder and feed, of one account, kept on this
+ * browser one encrypted record per key under the account's prefix
+ * (`acct/<id>/-/calendarFolders/<kind>/<id>`), so signing out wipes them with the rest of the
+ * account. Every change takes a cross-tab lock, reads the records it changes again (another tab
+ * may have changed them), and tells the other tabs which keys to read again. store.svelte.ts makes
+ * it reactive.
+ *
+ * The first version kept the user's own calendars and events under `calendars`: that schema is
+ * gone, and its records are dropped the first time the folders load.
  */
 
-/** Deleted records are kept this long, so a backup carries the deletion to another device. */
-export const TOMBSTONE_TTL_MS = 180 * 24 * 60 * 60_000;
+const FEATURE = 'calendarFolders';
+const RETIRED_FEATURE = 'calendars';
 
-/** How many records one batch writes at once, so a large import never floods IndexedDB. */
-const WRITE_BATCH = 200;
+/** Deleted folders are kept this long, so another tab never brings one back. */
+export const TOMBSTONE_TTL_MS = 30 * 24 * 60 * 60_000;
 
-const kinds: readonly RecordKind[] = ['folder', 'calendar', 'settings', 'event'];
+type RecordKind = 'folder' | 'view';
+const kinds: readonly RecordKind[] = ['folder', 'view'];
 
-/** The fields of a series the user edits; the store sets UID, SEQUENCE and the timestamps. */
-export type EventDraft = Omit<
-	UserEventSeries,
-	'uid' | 'sequence' | 'createdAt' | 'updatedAt' | 'deletedAt'
-> & { uid?: string };
-
-export type SettingsPatch = Partial<Pick<CalendarSettings, 'colorKey' | 'visible' | 'folderId'>>;
-
-/** Why a change was refused. */
-export type CalendarsFailure = 'missing-calendar' | 'read-only' | 'deleted';
-
-export class CalendarsStoreError extends Error {
-	constructor(readonly reason: CalendarsFailure) {
-		super(`Calendars change refused: ${reason}`);
-	}
+interface RecordOf {
+	folder: UserFolder;
+	view: ViewSettings;
 }
 
+export type ViewPatch = Partial<Pick<ViewSettings, 'visible' | 'colorKey' | 'collapsed'>>;
+
 /** A message between the tabs of this browser: the keys of an account that changed. */
-export interface CalendarsMessage {
+export interface FoldersMessage {
 	account: string;
 	keys: string[];
 }
 
-export interface CalendarsBus {
-	post(message: CalendarsMessage): void;
+export interface FoldersBus {
+	post(message: FoldersMessage): void;
 	/** Calls `listener` for messages from other tabs; returns the function that stops it. */
-	listen(listener: (message: CalendarsMessage) => void): () => void;
+	listen(listener: (message: FoldersMessage) => void): () => void;
 }
 
-export interface CalendarsStoreDeps {
+export interface FolderRecordsDeps {
 	persistence: RecordPersistence;
 	lock: <T>(name: string, run: () => Promise<T>) => Promise<T>;
-	bus: CalendarsBus;
+	bus: FoldersBus;
 	now: () => number;
 	/** Whether storage lasts no longer than the tab. */
 	volatile: () => Promise<boolean>;
@@ -83,79 +68,88 @@ export interface CalendarsStoreDeps {
 
 /** What the records look like after a read or a write. */
 export interface RecordsView {
-	/** Every record, deleted ones included. */
-	state: CalendarsState;
-	/** Whether the stored records have been read. */
+	folders: UserFolder[];
+	views: ViewSettings[];
 	loaded: boolean;
-	/** Whether what is saved here ends with the tab, IndexedDB being unavailable. */
 	volatile: boolean;
 }
 
-/** What a change reads again before computing: whole kinds, or single records. */
-type Reads = ReadonlyArray<RecordKind | readonly [RecordKind, string]>;
-
 type Change =
-	| { [K in RecordKind]: { kind: K; record: RecordOf[K] } }[RecordKind]
+	| { kind: 'folder'; record: UserFolder }
+	| { kind: 'view'; record: ViewSettings }
 	| { kind: RecordKind; drop: string };
 
 interface Tables {
-	folder: Map<string, CalendarFolder>;
-	calendar: Map<string, UserCalendar>;
-	settings: Map<string, CalendarSettings>;
-	event: Map<string, UserEventSeries>;
+	folder: Map<string, UserFolder>;
+	view: Map<string, ViewSettings>;
 }
 
-const idOf = <K extends RecordKind>(kind: K, record: RecordOf[K]): string =>
-	kind === 'settings'
-		? (record as CalendarSettings).calendarId
-		: (record as { id: string } & RecordOf[K]).id;
+export const alive = (folder: UserFolder | undefined): folder is UserFolder =>
+	folder !== undefined && folder.deletedAt === null;
 
-export const alive = <T extends { deletedAt: string | null }>(record: T | undefined): record is T =>
-	record !== undefined && record.deletedAt === null;
+const text = (value: unknown): value is string => typeof value === 'string';
+const optionalText = (value: unknown): string | null => (text(value) ? value : null);
 
-/** Whether a change to a series moves its occurrences, which calendar apps need a SEQUENCE for. */
-/** Whether `series` still has an occurrence due on `day`, skipped or not. */
-function hasSlot(series: UserEventSeries, day: IsoDate | null): boolean {
-	return day !== null && occurrenceDates({ ...series, exDates: [] }, day, day).includes(day);
-}
-
-function timingChanged(before: UserEventSeries, after: Omit<EventDraft, 'uid'>): boolean {
-	return (
-		before.startDate !== after.startDate ||
-		before.endDate !== after.endDate ||
-		before.allDay !== after.allDay ||
-		before.startTime !== after.startTime ||
-		before.endTime !== after.endTime ||
-		before.timeZone !== after.timeZone ||
-		before.rrule !== after.rrule ||
-		before.exDates.join() !== after.exDates.join()
-	);
-}
-
-const sortedDays = (days: readonly string[]): string[] => [...new Set(days)].sort();
-
-/** What makes an event unique in its calendar: its UID and, for an edited occurrence, its day. */
-const uidKey = (row: Pick<UserEventSeries, 'calendarId' | 'uid' | 'recurrenceDate'>) =>
-	JSON.stringify([row.calendarId, row.uid, row.recurrenceDate ?? '']);
-
-/** Whether an event of `calendarId` other than `id`, deleted ones included, has `uid`. */
-function uidTaken(tables: Tables, calendarId: CalendarId, uid: string, id: string): boolean {
-	for (const row of tables.event.values()) {
-		if (row.calendarId === calendarId && row.uid === uid && row.id !== id) return true;
-	}
-	return false;
-}
-
-export abstract class CalendarRecords {
-	readonly accountId: string;
-	readonly #deps: CalendarsStoreDeps;
-	readonly #prefix: string;
-	readonly #tables: Tables = {
-		folder: new Map(),
-		calendar: new Map(),
-		settings: new Map(),
-		event: new Map()
+function decodeCourse(value: unknown): FolderCourse | null {
+	if (typeof value !== 'object' || value === null) return null;
+	const course = value as Record<string, unknown>;
+	if (!text(course.adCod) || !text(course.name)) return null;
+	if (!Number.isInteger(course.offerYear) || !Number.isInteger(course.courseYear)) return null;
+	return {
+		adCod: course.adCod,
+		name: course.name,
+		offerYear: course.offerYear as number,
+		courseYear: course.courseYear as number,
+		programCode: optionalText(course.programCode),
+		stream: optionalText(course.stream),
+		exerciseGroup: optionalText(course.exerciseGroup),
+		labGroup: optionalText(course.labGroup),
+		unitIds: Array.isArray(course.unitIds) ? course.unitIds.filter(Number.isInteger) : []
 	};
+}
+
+/** A stored record as this version reads it; null when it doesn't read as one. */
+function decodeRecord<K extends RecordKind>(kind: K, data: unknown): RecordOf[K] | null {
+	if (typeof data !== 'object' || data === null) return null;
+	const value = data as Record<string, unknown>;
+	if (!text(value.id) || !text(value.updatedAt)) return null;
+	if (kind === 'view') {
+		const view: ViewSettings = { id: value.id, updatedAt: value.updatedAt };
+		if (typeof value.visible === 'boolean') view.visible = value.visible;
+		if (typeof value.collapsed === 'boolean') view.collapsed = value.collapsed;
+		if (value.colorKey === null || isColorKey(value.colorKey)) view.colorKey = value.colorKey;
+		return view as RecordOf[K];
+	}
+	const include = value.include as { lessons?: unknown; exams?: unknown } | undefined;
+	if (value.kind !== 'programme' && value.kind !== 'imported') return null;
+	if (!text(value.name) || !text(value.programCode) || !Number.isInteger(value.academicYear)) {
+		return null;
+	}
+	if (!Array.isArray(value.courses) || !text(value.createdAt)) return null;
+	const courses = value.courses.map(decodeCourse);
+	if (courses.some((course) => course === null)) return null;
+	const folder: UserFolder = {
+		id: value.id,
+		kind: value.kind,
+		name: value.name,
+		academicYear: value.academicYear as number,
+		programCode: value.programCode,
+		programName: optionalText(value.programName),
+		include: { lessons: include?.lessons !== false, exams: include?.exams === true },
+		courses: courses as FolderCourse[],
+		sortOrder: Number.isInteger(value.sortOrder) ? (value.sortOrder as number) : 0,
+		createdAt: value.createdAt,
+		updatedAt: value.updatedAt,
+		deletedAt: optionalText(value.deletedAt)
+	};
+	return folder as RecordOf[K];
+}
+
+export abstract class FolderRecords {
+	readonly accountId: string;
+	readonly #deps: FolderRecordsDeps;
+	readonly #prefix: string;
+	readonly #tables: Tables = { folder: new Map(), view: new Map() };
 	/** Runs this tab's reads and writes one at a time, so a late read never undoes a write. */
 	#queue: Promise<unknown> = Promise.resolve();
 	#hydrating: Promise<void> | undefined;
@@ -165,250 +159,136 @@ export abstract class CalendarRecords {
 	#volatile = false;
 	readonly #unlisten: () => void;
 
-	constructor(accountId: string, deps: Partial<CalendarsStoreDeps> = {}) {
+	constructor(accountId: string, deps: Partial<FolderRecordsDeps> = {}) {
 		this.accountId = accountId;
 		this.#deps = { ...defaultDeps(), ...deps };
-		this.#prefix = keyString(accountKey({ id: accountId }, 'calendars'));
+		this.#prefix = keyString(accountKey({ id: accountId }, FEATURE));
 		this.#unlisten = this.#deps.bus.listen((message) => {
 			if (message.account === accountId) void this.#reloadKeys(message.keys);
 		});
 	}
 
 	/**
-	 * Reads the stored records, once, then forgets expired deletions (and seeds the demo's
-	 * calendars). Changes made meanwhile wait for the records.
+	 * Reads the stored records, once: drops the retired schema's, forgets expired deletions and
+	 * seeds the demo's folders. Changes made meanwhile wait for the records.
 	 */
 	load(): Promise<void> {
 		this.#loading ??= this.#hydrate().then(async () => {
+			const retired = keyString(accountKey({ id: this.accountId }, RETIRED_FEATURE));
+			await this.#deps.persistence.remove(retired).catch(() => undefined);
 			if (this.#hasExpired()) await this.purge().catch(() => undefined);
 			if (__DEMO__) {
-				const { demoRecords } = await import('./demo.ts');
-				const now = this.#deps.now();
-				await this.seedOnce(() => demoRecords(toIsoDate(new Date(now)), now));
+				const { demoFolders } = await import('./demo.ts');
+				await this.seedOnce(() => demoFolders(this.#deps.now()));
 			}
 		});
 		return this.#loading;
 	}
 
-	/**
-	 * Creates a calendar of the user's. Without a `colorKey` it takes a colour no other calendar has
-	 * yet; a null one leaves it uncoloured, so its events linked to a course take the course's.
-	 */
-	async createCalendar(input: {
-		name: string;
-		description?: string | null;
-		colorKey?: ColorKey | null;
-		folderId?: string | null;
-	}): Promise<UserCalendar> {
+	/** Creates a folder from a definition: another programme's, or one a link brought. */
+	async createFolder(
+		kind: UserFolderKind,
+		definition: SharedFolder,
+		options: { programName?: string | null; colorKey?: ColorKey | null } = {}
+	): Promise<UserFolder> {
 		this.#askPersistence();
-		return this.#transact(['settings', 'calendar', 'folder'], (tables) => {
-			const stamp = this.#stamp(null);
-			const calendar: UserCalendar = {
-				id: newId(),
-				kind: 'LOCAL',
-				name: input.name.trim(),
-				description: input.description?.trim() || null,
-				ownerId: null,
-				origin: null,
-				createdAt: stamp,
-				updatedAt: stamp,
-				deletedAt: null
-			};
-			const userRows = [...tables.settings.values()].filter((row) =>
-				alive(tables.calendar.get(row.calendarId))
-			);
-			const settings: CalendarSettings = {
-				calendarId: calendar.id,
-				colorKey:
-					input.colorKey === undefined
-						? nextFreeColorKey(userRows.map((row) => row.colorKey))
-						: input.colorKey,
-				visible: true,
-				folderId: this.#liveFolder(tables, input.folderId ?? null),
-				sortOrder: Math.max(-1, ...userRows.map((row) => row.sortOrder)) + 1,
-				updatedAt: stamp
-			};
-			return {
-				changes: [
-					{ kind: 'calendar', record: calendar },
-					{ kind: 'settings', record: settings }
-				],
-				result: calendar
-			};
-		});
-	}
-
-	/** Renames a calendar of the user's or changes its description. */
-	async updateCalendar(
-		id: CalendarId,
-		patch: { name?: string; description?: string | null }
-	): Promise<void> {
-		await this.#transact([['calendar', id]], (tables) => {
-			const calendar = this.#editable(tables, id);
-			const next: UserCalendar = {
-				...calendar,
-				name: patch.name?.trim() || calendar.name,
-				description:
-					patch.description === undefined
-						? calendar.description
-						: patch.description?.trim() || null,
-				updatedAt: this.#stamp(calendar.updatedAt)
-			};
-			return { changes: [{ kind: 'calendar', record: next }], result: undefined };
-		});
-	}
-
-	/** Deletes a calendar of the user's with its events; its settings row goes too. */
-	async deleteCalendar(id: CalendarId): Promise<void> {
-		await this.#transact([['calendar', id], ['settings', id], 'event'], (tables) => {
-			const calendar = this.#editable(tables, id);
-			const stamp = this.#stamp(calendar.updatedAt);
-			return {
-				changes: [
-					{
-						kind: 'calendar',
-						record: { ...calendar, updatedAt: stamp, deletedAt: stamp }
-					},
-					...this.#cascade(tables, id)
-				],
-				result: undefined
-			};
-		});
-	}
-
-	/**
-	 * Changes how calendars look: colour, visibility, folder. System calendars take settings too;
-	 * one whose colour is fixed keeps it. Calendars that are gone are skipped.
-	 */
-	async updateSettings(ids: readonly CalendarId[], patch: SettingsPatch): Promise<void> {
-		await this.#transact(
-			[...ids.flatMap((id) => [['settings', id] as const, ['calendar', id] as const]), 'folder'],
-			(tables) => ({
-				changes: ids.flatMap((id): Change[] => {
-					if (!this.#hasCalendar(tables, id)) return [];
-					const stored = tables.settings.get(id);
-					const current = stored ?? defaultsOf(id);
-					const recolorable =
-						systemCalendars.find((calendar) => calendar.id === id)?.recolorable ?? true;
-					const colorKey = patch.colorKey === undefined ? current.colorKey : patch.colorKey;
-					const next = {
-						colorKey: recolorable ? colorKey : null,
-						visible: patch.visible ?? current.visible,
-						folderId:
-							patch.folderId === undefined
-								? current.folderId
-								: this.#liveFolder(tables, patch.folderId)
-					};
-					const same =
-						stored !== undefined &&
-						next.colorKey === stored.colorKey &&
-						next.visible === stored.visible &&
-						next.folderId === stored.folderId;
-					if (same) return [];
-					const record: CalendarSettings = {
-						...current,
-						...next,
-						updatedAt: this.#stamp(stored?.updatedAt ?? null)
-					};
-					return [{ kind: 'settings', record }];
-				}),
-				result: undefined
-			})
-		);
-	}
-
-	/** Puts calendars in the order of `ids`. */
-	async reorderCalendars(ids: readonly CalendarId[]): Promise<void> {
-		await this.#transact(
-			ids.flatMap((id) => [['settings', id] as const, ['calendar', id] as const]),
-			(tables) => ({
-				changes: ids.flatMap((id, index): Change[] => {
-					if (!this.#hasCalendar(tables, id)) return [];
-					const stored = tables.settings.get(id);
-					if (stored?.sortOrder === index) return [];
-					const current = stored ?? defaultsOf(id);
-					return [
-						{
-							kind: 'settings',
-							record: {
-								...current,
-								sortOrder: index,
-								updatedAt: this.#stamp(stored?.updatedAt ?? null)
-							}
-						}
-					];
-				}),
-				result: undefined
-			})
-		);
-	}
-
-	async createFolder(name: string): Promise<CalendarFolder> {
-		return this.#transact(['folder'], (tables) => {
+		return this.#transact(['folder', 'view'], (tables) => {
 			const stamp = this.#stamp(null);
 			const live = [...tables.folder.values()].filter(alive);
-			const folder: CalendarFolder = {
+			const folder: UserFolder = {
 				id: newId(),
-				name: name.trim(),
+				kind,
+				name: folderName(definition.name),
+				academicYear: definition.academicYear,
+				programCode: definition.programCode,
+				programName: options.programName ?? null,
+				include: { ...definition.include },
+				courses: definition.courses.slice(0, MAX_COURSES).map((course) => ({
+					...course,
+					unitIds: [...course.unitIds]
+				})),
 				sortOrder: Math.max(-1, ...live.map((item) => item.sortOrder)) + 1,
-				collapsed: false,
 				createdAt: stamp,
 				updatedAt: stamp,
 				deletedAt: null
 			};
-			return { changes: [{ kind: 'folder', record: folder }], result: folder };
+			const used = [...tables.view.values()].map((view) => view.colorKey ?? null);
+			const colorKey =
+				options.colorKey === undefined ? nextFreeColorKey(used) : (options.colorKey ?? null);
+			const changes: Change[] = [{ kind: 'folder', record: folder }];
+			if (colorKey !== null) {
+				const id = entryId(userFolderId(folder.id), 'lesson');
+				changes.push({ kind: 'view', record: { id, colorKey, updatedAt: stamp } });
+			}
+			return { changes, result: folder };
 		});
 	}
 
-	async updateFolder(id: string, patch: { name?: string; collapsed?: boolean }): Promise<void> {
+	/** Renames a folder the user made; its definition stays as it was made. */
+	async renameFolder(id: string, name: string): Promise<void> {
 		await this.#transact([['folder', id]], (tables) => {
 			const folder = tables.folder.get(id);
-			if (!alive(folder)) return { changes: [], result: undefined };
-			const next: CalendarFolder = {
-				...folder,
-				name: patch.name?.trim() || folder.name,
-				collapsed: patch.collapsed ?? folder.collapsed,
-				updatedAt: this.#stamp(folder.updatedAt)
-			};
-			return { changes: [{ kind: 'folder', record: next }], result: undefined };
+			const trimmed = folderName(name);
+			if (!alive(folder) || trimmed === '' || trimmed === folder.name) {
+				return { changes: [], result: undefined };
+			}
+			const record = { ...folder, name: trimmed, updatedAt: this.#stamp(folder.updatedAt) };
+			return { changes: [{ kind: 'folder', record }], result: undefined };
 		});
 	}
 
-	/** Deletes a folder; its calendars stay, out of any folder. */
+	/** Deletes a folder the user made, and how it was shown. */
 	async deleteFolder(id: string): Promise<void> {
-		await this.#transact([['folder', id], 'settings'], (tables) => {
+		await this.#transact([['folder', id], 'view'], (tables) => {
 			const folder = tables.folder.get(id);
 			if (!alive(folder)) return { changes: [], result: undefined };
 			const stamp = this.#stamp(folder.updatedAt);
-			const ungrouped = [...tables.settings.values()]
-				.filter((row) => row.folderId === id)
-				.map((row): Change => ({
-					kind: 'settings',
-					record: { ...row, folderId: null, updatedAt: this.#stamp(row.updatedAt) }
-				}));
+			const prefix = userFolderId(id);
+			const views = [...tables.view.keys()]
+				.filter((key) => key === prefix || key.startsWith(`${prefix}/`))
+				.map((key): Change => ({ kind: 'view', drop: key }));
 			return {
 				changes: [
 					{ kind: 'folder', record: { ...folder, updatedAt: stamp, deletedAt: stamp } },
-					...ungrouped
+					...views
 				],
 				result: undefined
 			};
 		});
 	}
 
+	/** Puts the user's folders in the order of `ids`. */
 	async reorderFolders(ids: readonly string[]): Promise<void> {
+		await this.#transact(['folder'], (tables) => ({
+			changes: ids.flatMap((id, index): Change[] => {
+				const folder = tables.folder.get(id);
+				if (!alive(folder) || folder.sortOrder === index) return [];
+				const record = { ...folder, sortOrder: index, updatedAt: this.#stamp(folder.updatedAt) };
+				return [{ kind: 'folder', record }];
+			}),
+			result: undefined
+		}));
+	}
+
+	/** Changes how folders and feeds show: visible, colour, folded. */
+	async updateViews(ids: readonly string[], patch: ViewPatch): Promise<void> {
 		await this.#transact(
-			ids.map((id) => ['folder', id] as const),
+			ids.map((id) => ['view', id] as const),
 			(tables) => ({
-				changes: ids.flatMap((id, index): Change[] => {
-					const folder = tables.folder.get(id);
-					if (!alive(folder) || folder.sortOrder === index) return [];
-					return [
-						{
-							kind: 'folder',
-							record: { ...folder, sortOrder: index, updatedAt: this.#stamp(folder.updatedAt) }
-						}
-					];
+				changes: ids.flatMap((id): Change[] => {
+					const stored = tables.view.get(id);
+					const next: ViewSettings = { ...(stored ?? { id, updatedAt: '' }) };
+					if (patch.visible !== undefined) next.visible = patch.visible;
+					if (patch.collapsed !== undefined) next.collapsed = patch.collapsed;
+					if (patch.colorKey !== undefined) next.colorKey = patch.colorKey;
+					const same =
+						stored !== undefined &&
+						next.visible === stored.visible &&
+						next.collapsed === stored.collapsed &&
+						next.colorKey === stored.colorKey;
+					if (same) return [];
+					next.updatedAt = this.#stamp(stored?.updatedAt ?? null);
+					return [{ kind: 'view', record: next }];
 				}),
 				result: undefined
 			})
@@ -416,160 +296,32 @@ export abstract class CalendarRecords {
 	}
 
 	/**
-	 * Creates or updates series together, such as a master and the occurrence edited on its own.
-	 * SEQUENCE grows whenever a series' timing or rule changes. Every series must belong to a
-	 * calendar that takes events, and one deleted meanwhile is not brought back. An edited
-	 * occurrence stays in its master's calendar with its UID; a master's other edited occurrences
-	 * follow it to another calendar, and go when it stops repeating or no longer falls on their day.
+	 * Writes `build()` when the account has never had a folder, deleted ones included: the demo's
+	 * seeding, which must not come back once the user deletes it.
 	 */
-	async saveEvents(drafts: readonly EventDraft[]): Promise<UserEventSeries[]> {
-		this.#askPersistence();
-		const ids = new Set(drafts.flatMap((draft) => [draft.id, draft.seriesId ?? draft.id]));
-		for (const row of this.#tables.event.values()) {
-			if (row.seriesId !== null && ids.has(row.seriesId)) ids.add(row.id);
-		}
-		return this.#transact(
-			[
-				...[...ids].map((id) => ['event', id] as const),
-				...drafts.map((draft) => ['calendar', draft.calendarId] as const)
-			],
-			(tables) => {
-				const saved = new Map<string, UserEventSeries>();
-				// Masters first, so an occurrence saved with its master follows the new master.
-				const ordered = [...drafts].sort(
-					(a, b) => Number(a.seriesId !== null) - Number(b.seriesId !== null)
-				);
-				for (const draft of ordered) {
-					const before = tables.event.get(draft.id);
-					if (before && before.deletedAt !== null) throw new CalendarsStoreError('deleted');
-					const { uid, ...rest } = draft;
-					let fields = { ...rest, exDates: sortedDays(rest.exDates) };
-					let master: UserEventSeries | undefined;
-					if (draft.seriesId !== null) {
-						master = saved.get(draft.seriesId) ?? tables.event.get(draft.seriesId);
-						if (!alive(master)) throw new CalendarsStoreError('deleted');
-						fields = { ...fields, calendarId: master.calendarId, rrule: null, exDates: [] };
-					}
-					const calendar = tables.calendar.get(fields.calendarId);
-					if (!alive(calendar)) throw new CalendarsStoreError('missing-calendar');
-					if (!canAddEvents(calendar)) throw new CalendarsStoreError('read-only');
-					const stamp = this.#stamp(before?.updatedAt ?? null);
-					let eventUid = master?.uid ?? before?.uid ?? uid ?? `${draft.id}@mybicocca`;
-					// An imported event can share its UID with one already in the calendar it moves to.
-					const moved = !master && before && before.calendarId !== fields.calendarId;
-					if (moved && uidTaken(tables, fields.calendarId, eventUid, draft.id)) {
-						eventUid = `${draft.id}@mybicocca`;
-					}
-					const record: UserEventSeries = {
-						...fields,
-						uid: eventUid,
-						sequence: before
-							? before.sequence + (timingChanged(before, fields) ? 1 : 0)
-							: (master?.sequence ?? 0),
-						createdAt: before?.createdAt ?? stamp,
-						updatedAt: stamp,
-						deletedAt: null
-					};
-					saved.set(record.id, record);
-					tables.event.set(record.id, record);
-				}
-				const changes: Change[] = [...saved.values()].map((record) => ({ kind: 'event', record }));
-				for (const master of saved.values()) {
-					if (master.seriesId !== null) continue;
-					for (const row of tables.event.values()) {
-						if (row.seriesId !== master.id || saved.has(row.id) || !alive(row)) continue;
-						const slotKept = master.rrule !== null && hasSlot(master, row.recurrenceDate);
-						if (slotKept && row.calendarId === master.calendarId && row.uid === master.uid) {
-							continue;
-						}
-						const stamp = this.#stamp(row.updatedAt);
-						const record: UserEventSeries = {
-							...row,
-							calendarId: master.calendarId,
-							uid: master.uid,
-							updatedAt: stamp,
-							deletedAt: slotKept ? null : stamp
-						};
-						changes.push({ kind: 'event', record });
-					}
-				}
-				return { changes, result: drafts.map((draft) => saved.get(draft.id)!) };
-			}
-		);
-	}
-
-	/**
-	 * Deletes series; a master takes its edited occurrences with it, and an edited occurrence
-	 * deleted on its own leaves its day empty in the series.
-	 */
-	async deleteEvents(ids: readonly string[]): Promise<void> {
-		await this.#transact(['event', 'calendar'], (tables) => {
-			const doomed = new Set(ids);
-			for (const row of tables.event.values()) {
-				if (row.seriesId !== null && doomed.has(row.seriesId)) doomed.add(row.id);
-			}
-			const changes: Change[] = [];
-			const skipped = new Map<string, UserEventSeries>();
-			for (const id of doomed) {
-				const row = tables.event.get(id);
-				if (!alive(row)) continue;
-				const calendar = tables.calendar.get(row.calendarId);
-				if (alive(calendar) && !isEditable(calendar)) throw new CalendarsStoreError('read-only');
-				const stamp = this.#stamp(row.updatedAt);
-				changes.push({ kind: 'event', record: { ...row, updatedAt: stamp, deletedAt: stamp } });
-				if (row.seriesId === null || row.recurrenceDate === null || doomed.has(row.seriesId)) {
-					continue;
-				}
-				const stored = tables.event.get(row.seriesId);
-				const master = skipped.get(row.seriesId) ?? stored;
-				if (!alive(stored) || !alive(master) || master.exDates.includes(row.recurrenceDate)) {
-					continue;
-				}
-				skipped.set(master.id, {
-					...master,
-					exDates: sortedDays([...master.exDates, row.recurrenceDate]),
-					sequence: stored.sequence + 1,
-					updatedAt: this.#stamp(stored.updatedAt)
-				});
-			}
-			for (const record of skipped.values()) changes.push({ kind: 'event', record });
-			return { changes, result: undefined };
-		});
-	}
-
-	/**
-	 * Writes records an import or a restore planned: each one replaces the stored record only when
-	 * newer, so applying a plan twice changes nothing. A deleted calendar takes its events and its
-	 * settings row with it. Returns how many records were written.
-	 */
-	async apply(plan: Partial<BundlePlan>): Promise<number> {
-		this.#askPersistence();
-		return this.#transact(kinds, (tables) => this.#merge(tables, plan));
-	}
-
-	/**
-	 * Writes `build()` when the account has never had a calendar, folder or event, deleted ones
-	 * included: the demo's seeding, which must not come back once the user deletes it.
-	 */
-	async seedOnce(build: () => Partial<BundlePlan>): Promise<boolean> {
+	async seedOnce(build: () => { folders: UserFolder[]; views: ViewSettings[] }): Promise<boolean> {
 		return this.#transact(kinds, (tables) => {
-			if (tables.calendar.size + tables.folder.size + tables.event.size > 0) {
-				return { changes: [], result: false };
-			}
-			return { ...this.#merge(tables, build()), result: true };
+			if (tables.folder.size > 0) return { changes: [], result: false };
+			const { folders, views } = build();
+			return {
+				changes: [
+					...folders.map((record): Change => ({ kind: 'folder', record })),
+					...views.map((record): Change => ({ kind: 'view', record }))
+				],
+				result: true
+			};
 		});
 	}
 
-	/** Forgets records deleted longer than {@link TOMBSTONE_TTL_MS} ago. */
+	/** Forgets folders deleted longer than {@link TOMBSTONE_TTL_MS} ago. */
 	async purge(): Promise<void> {
-		await this.#transact(kinds, (tables) => {
+		await this.#transact(['folder'], (tables) => {
 			const cutoff = this.#deps.now() - TOMBSTONE_TTL_MS;
-			const expired = (record: { deletedAt: string | null }) =>
-				record.deletedAt !== null && Date.parse(record.deletedAt) < cutoff;
 			const changes: Change[] = [];
-			for (const kind of ['folder', 'calendar', 'event'] as const) {
-				for (const [id, record] of tables[kind])
-					if (expired(record)) changes.push({ kind, drop: id });
+			for (const [id, folder] of tables.folder) {
+				if (folder.deletedAt !== null && Date.parse(folder.deletedAt) < cutoff) {
+					changes.push({ kind: 'folder', drop: id });
+				}
 			}
 			return { changes, result: undefined };
 		});
@@ -580,77 +332,10 @@ export abstract class CalendarRecords {
 		this.#unlisten();
 	}
 
-	#merge(tables: Tables, plan: Partial<BundlePlan>): { changes: Change[]; result: number } {
-		const changes: Change[] = [];
-		const take = <K extends RecordKind>(kind: K, record: RecordOf[K]) => {
-			const current = tables[kind].get(idOf(kind, record)) as RecordOf[K] | undefined;
-			if (current && !isNewer(record, current)) return false;
-			changes.push({ kind, record } as Change);
-			(tables[kind] as Map<string, RecordOf[K]>).set(idOf(kind, record), record);
-			return true;
-		};
-		for (const folder of plan.folders ?? []) take('folder', folder);
-		for (const calendar of plan.calendars ?? []) {
-			if (!isSystemCalendarId(calendar.id)) take('calendar', calendar);
-		}
-		for (const row of plan.settings ?? []) {
-			if (this.#hasCalendar(tables, row.calendarId)) take('settings', row);
-		}
-		// One event per UID and day in a calendar, as Android keeps them: the first one stays.
-		const owners = new Map([...tables.event.values()].map((row) => [uidKey(row), row.id]));
-		for (const event of plan.events ?? []) {
-			const calendar = tables.calendar.get(event.calendarId);
-			const owner = owners.get(uidKey(event));
-			if (owner !== undefined && owner !== event.id) continue;
-			// A deleted calendar's events stay deleted.
-			if (calendar && (calendar.deletedAt === null || event.deletedAt !== null)) {
-				if (take('event', event)) owners.set(uidKey(event), event.id);
-			}
-		}
-		for (const calendar of plan.calendars ?? []) {
-			const current = tables.calendar.get(calendar.id);
-			if (current && current.deletedAt !== null)
-				changes.push(...this.#cascade(tables, calendar.id));
-		}
-		return { changes, result: changes.length };
-	}
-
-	/** What deleting `calendarId` does to the rest: its events deleted, its settings row gone. */
-	#cascade(tables: Tables, calendarId: CalendarId): Change[] {
-		const changes: Change[] = [];
-		for (const row of tables.event.values()) {
-			if (row.calendarId !== calendarId || row.deletedAt !== null) continue;
-			const stamp = this.#stamp(row.updatedAt);
-			const record = { ...row, updatedAt: stamp, deletedAt: stamp };
-			tables.event.set(row.id, record);
-			changes.push({ kind: 'event', record });
-		}
-		if (tables.settings.delete(calendarId)) changes.push({ kind: 'settings', drop: calendarId });
-		return changes;
-	}
-
-	/** Whether `id` is a system calendar or a live one of the user's. */
-	#hasCalendar(tables: Tables, id: CalendarId): boolean {
-		return isSystemCalendarId(id) || alive(tables.calendar.get(id));
-	}
-
-	#editable(tables: Tables, id: CalendarId): UserCalendar {
-		const calendar = tables.calendar.get(id);
-		if (!alive(calendar)) throw new CalendarsStoreError('missing-calendar');
-		if (!isEditable(calendar)) throw new CalendarsStoreError('read-only');
-		return calendar;
-	}
-
-	#liveFolder(tables: Tables, id: string | null): string | null {
-		return id !== null && alive(tables.folder.get(id)) ? id : null;
-	}
-
 	#hasExpired(): boolean {
 		const cutoff = this.#deps.now() - TOMBSTONE_TTL_MS;
-		return (['folder', 'calendar', 'event'] as const).some((kind) =>
-			[...this.#tables[kind].values()].some(
-				(record) => record.deletedAt !== null && Date.parse(record.deletedAt) < cutoff
-			)
+		return [...this.#tables.folder.values()].some(
+			(folder) => folder.deletedAt !== null && Date.parse(folder.deletedAt) < cutoff
 		);
 	}
 
@@ -669,7 +354,7 @@ export abstract class CalendarRecords {
 			try {
 				await this.#readAll();
 			} catch {
-				// Storage that can't be read leaves the calendars empty for this visit.
+				// Storage that can't be read leaves the folders empty for this visit.
 			}
 			this.#volatile = await this.#deps.volatile().catch(() => false);
 			this.#loaded = true;
@@ -687,33 +372,32 @@ export abstract class CalendarRecords {
 	/**
 	 * Runs one change: under the account's lock, with `reads` read again from storage, `change`
 	 * works out the records to write, which are written and then announced to the other tabs.
-	 * Nothing is written when `change` throws.
 	 */
 	async #transact<T>(
-		reads: Reads,
+		reads: ReadonlyArray<RecordKind | readonly [RecordKind, string]>,
 		change: (tables: Tables) => { changes: Change[]; result: T }
 	): Promise<T> {
 		await this.#hydrate();
 		return this.#serial(() =>
-			this.#deps.lock(`calendars:${this.accountId}`, async () => {
+			this.#deps.lock(`calendarFolders:${this.accountId}`, async () => {
 				await this.#reread(reads);
-				const working = this.#copyTables();
+				const working: Tables = {
+					folder: new Map(this.#tables.folder),
+					view: new Map(this.#tables.view)
+				};
 				const { changes: planned, result } = change(working);
-				// One write per key, the last planned, so concurrent writes of a key never race.
 				const changes = [
 					...new Map(planned.map((item) => [this.#keyOf(item), item] as const)).values()
 				];
 				if (changes.length === 0) return result;
 				const written: string[] = [];
 				try {
-					for (let start = 0; start < changes.length; start += WRITE_BATCH) {
-						await Promise.all(
-							changes.slice(start, start + WRITE_BATCH).map(async (item) => {
-								await this.#write(item);
-								written.push(this.#keyOf(item));
-							})
-						);
-					}
+					await Promise.all(
+						changes.map(async (item) => {
+							await this.#write(item);
+							written.push(this.#keyOf(item));
+						})
+					);
 				} finally {
 					if (written.length > 0) {
 						this.#deps.bus.post({ account: this.accountId, keys: written });
@@ -731,22 +415,14 @@ export abstract class CalendarRecords {
 			this.#tables[item.kind].delete(item.drop);
 			return;
 		}
-		const id = idOf(item.kind, item.record);
+		const id = item.record.id;
 		await this.#deps.persistence.write(
 			this.#key(item.kind, id),
 			{ data: item.record, updatedAt: Date.parse(item.record.updatedAt) },
 			true
 		);
-		(this.#tables[item.kind] as Map<string, typeof item.record>).set(id, item.record);
-	}
-
-	#copyTables(): Tables {
-		return {
-			folder: new Map(this.#tables.folder),
-			calendar: new Map(this.#tables.calendar),
-			settings: new Map(this.#tables.settings),
-			event: new Map(this.#tables.event)
-		};
+		if (item.kind === 'folder') this.#tables.folder.set(id, item.record);
+		else this.#tables.view.set(id, item.record);
 	}
 
 	#key(kind: RecordKind, id: string): string {
@@ -754,10 +430,9 @@ export abstract class CalendarRecords {
 	}
 
 	#keyOf(item: Change): string {
-		return this.#key(item.kind, 'drop' in item ? item.drop : idOf(item.kind, item.record));
+		return this.#key(item.kind, 'drop' in item ? item.drop : item.record.id);
 	}
 
-	/** The kind and id a key of this account stands for; null for any other key. */
 	#parseKey(key: string): { kind: RecordKind; id: string } | null {
 		if (!key.startsWith(`${this.#prefix}/`)) return null;
 		const [kind, id, ...rest] = key.slice(this.#prefix.length + 1).split('/');
@@ -765,11 +440,10 @@ export abstract class CalendarRecords {
 		return { kind: kind as RecordKind, id: decodeURIComponent(id) };
 	}
 
-	/** Keeps `data` as the record of `kind` and `id` when it reads as one; drops it otherwise. */
 	#take(kind: RecordKind, id: string, data: unknown): void {
 		const record = data === undefined ? null : decodeRecord(kind, data);
 		const table = this.#tables[kind] as Map<string, RecordOf[RecordKind]>;
-		if (record !== null && idOf(kind, record) === id) table.set(id, record);
+		if (record !== null && record.id === id) table.set(id, record);
 		else table.delete(id);
 	}
 
@@ -780,33 +454,26 @@ export abstract class CalendarRecords {
 			const parsed = this.#parseKey(key);
 			if (parsed) this.#take(parsed.kind, parsed.id, entry.data);
 		}
-		this.#publish();
 	}
 
-	async #readKind(kind: RecordKind): Promise<void> {
-		const entries = await this.#deps.persistence.entries(`${this.#prefix}/${kind}`, true);
-		this.#tables[kind].clear();
-		for (const [key, entry] of entries) {
-			const parsed = this.#parseKey(key);
-			if (parsed?.kind === kind) this.#take(kind, parsed.id, entry.data);
-		}
-	}
-
-	async #readOne(kind: RecordKind, id: string): Promise<void> {
-		const entry = await this.#deps.persistence.read(this.#key(kind, id), true);
-		this.#take(kind, id, entry?.data);
-	}
-
-	async #reread(reads: Reads): Promise<void> {
-		const whole = new Set(reads.filter((read): read is RecordKind => typeof read === 'string'));
-		const single = reads.filter(
-			(read): read is readonly [RecordKind, string] =>
-				typeof read !== 'string' && !whole.has(read[0])
+	async #reread(reads: ReadonlyArray<RecordKind | readonly [RecordKind, string]>): Promise<void> {
+		await Promise.all(
+			reads.map(async (read) => {
+				if (typeof read === 'string') {
+					const entries = await this.#deps.persistence.entries(`${this.#prefix}/${read}`, true);
+					this.#tables[read].clear();
+					for (const [key, entry] of entries) {
+						const parsed = this.#parseKey(key);
+						if (parsed?.kind === read) this.#take(read, parsed.id, entry.data);
+					}
+					return;
+				}
+				const [kind, id] = read;
+				if (reads.includes(kind)) return;
+				const entry = await this.#deps.persistence.read(this.#key(kind, id), true);
+				this.#take(kind, id, entry?.data);
+			})
 		);
-		await Promise.all([
-			...[...whole].map((kind) => this.#readKind(kind)),
-			...single.map(([kind, id]) => this.#readOne(kind, id))
-		]);
 		this.#publish();
 	}
 
@@ -827,43 +494,26 @@ export abstract class CalendarRecords {
 
 	#publish(): void {
 		this.changed({
-			state: {
-				folders: [...this.#tables.folder.values()],
-				calendars: [...this.#tables.calendar.values()],
-				settings: [...this.#tables.settings.values()],
-				events: [...this.#tables.event.values()]
-			},
+			folders: [...this.#tables.folder.values()],
+			views: [...this.#tables.view.values()],
 			loaded: this.#loaded,
 			volatile: this.#volatile
 		});
 	}
 }
 
-/** The settings of a calendar that has none stored. */
-export function defaultsOf(calendarId: CalendarId): CalendarSettings {
-	const system = systemCalendars.find((calendar) => calendar.id === calendarId);
-	return { ...defaultSettings(calendarId, ''), sortOrder: system?.sortOrder ?? 0 };
-}
-
-/** Settings rows by calendar. */
-export function settingsIndex(
-	rows: readonly CalendarSettings[]
-): ReadonlyMap<CalendarId, CalendarSettings> {
-	return new Map(rows.map((row) => [row.calendarId, row]));
-}
-
 let channel: BroadcastChannel | undefined;
-const listeners = new Set<(message: CalendarsMessage) => void>();
+const listeners = new Set<(message: FoldersMessage) => void>();
 
 /** One channel per tab, shared by every account's store. */
-const broadcastBus: CalendarsBus = {
+const broadcastBus: FoldersBus = {
 	post(message) {
 		channel?.postMessage(message);
 	},
 	listen(listener) {
 		if (channel === undefined && typeof BroadcastChannel !== 'undefined') {
-			channel = new BroadcastChannel('mybicocca-calendars');
-			channel.onmessage = (event: MessageEvent<CalendarsMessage>) => {
+			channel = new BroadcastChannel('mybicocca-calendar-folders');
+			channel.onmessage = (event: MessageEvent<FoldersMessage>) => {
 				for (const item of listeners) item(event.data);
 			};
 		}
@@ -872,7 +522,7 @@ const broadcastBus: CalendarsBus = {
 	}
 };
 
-function defaultDeps(): CalendarsStoreDeps {
+function defaultDeps(): FolderRecordsDeps {
 	return {
 		persistence: idbPersistence,
 		lock: withLock,

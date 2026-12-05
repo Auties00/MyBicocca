@@ -14,7 +14,10 @@ import {
 	loadCourseSpaces,
 	offeredSplitQuery,
 	planCoursesQuery,
+	programmeCatalogQuery,
+	programmeSplitQuery,
 	subscribe,
+	type ProgrammeRef,
 	type CatalogCourse,
 	type CourseCatalog,
 	type CourseSpaces,
@@ -71,6 +74,11 @@ export class CourseSelectionController {
 	plan = $state.raw<readonly PlanCourse[]>();
 	loading = $state(false);
 	error = $state.raw<DataError>();
+	/**
+	 * The programme whose courses are listed, for a folder of another programme; null for the
+	 * career's own plan. Its courses are listed unchecked, and nothing more can be added to them.
+	 */
+	programme = $state.raw<ProgrammeRef | null>(null);
 
 	readonly #checked = new SvelteSet<string>();
 	/** Whether the checks were set from the saved selection or the defaults. */
@@ -142,6 +150,7 @@ export class CourseSelectionController {
 	 * defaults when there is none; a reload for the same career keeps what the student changed.
 	 */
 	async load(scope: SessionScope, saved?: readonly SavedCourse[]): Promise<void> {
+		this.programme = null;
 		const options = courseCatalogQuery(scope);
 		const key = keyString(options.key);
 		if (key !== this.#key) {
@@ -181,6 +190,47 @@ export class CourseSelectionController {
 			this.catalog = catalog;
 			if (added !== undefined && !this.#seeded) this.#seed(catalog, saved, added);
 			this.#narrowShown();
+		} catch (error) {
+			if (run === this.#run) this.error = toDataError(error);
+		} finally {
+			if (run === this.#run) this.loading = false;
+		}
+	}
+
+	/**
+	 * Loads the courses `programme` offers in `year`, for a folder of that programme, every one of
+	 * them listed under `courseYear` and unchecked.
+	 */
+	async loadProgramme(
+		scope: SessionScope,
+		programme: ProgrammeRef,
+		year: number,
+		courseYear: number
+	): Promise<void> {
+		const options = programmeCatalogQuery(scope, programme, year, courseYear);
+		const key = keyString(options.key);
+		if (key !== this.#key) {
+			this.#key = key;
+			this.catalog = undefined;
+			this.plan = undefined;
+			this.#seeded = false;
+			this.#splits = {};
+			this.#added = [];
+			this.#resolving.clear();
+			this.#failed.clear();
+			this.#offers = {};
+			this.#narrowing.clear();
+		}
+		this.programme = programme;
+		this.#scope = scope;
+		const run = ++this.#run;
+		this.loading = true;
+		this.error = undefined;
+		try {
+			const catalog = await fetchQuery(options);
+			if (run !== this.#run) return;
+			this.catalog = catalog;
+			if (!this.#seeded) this.#seed(catalog, undefined, []);
 		} catch (error) {
 			if (run === this.#run) this.error = toDataError(error);
 		} finally {
@@ -255,7 +305,7 @@ export class CourseSelectionController {
 
 	/** Narrows the splits the student is likely to look at: the courses to pass and the checked ones. */
 	#narrowShown(): void {
-		if (!this.#seeded) return;
+		if (!this.#seeded || this.programme !== null) return;
 		for (const course of this.courses) {
 			if (course.status !== 'passed' || this.#checked.has(course.code)) void this.narrow(course);
 		}
@@ -269,17 +319,20 @@ export class CourseSelectionController {
 		const scope = this.#scope;
 		const key = this.#key;
 		const { code, known } = course;
+		const programme = this.programme !== null;
 		if (
 			scope === undefined ||
 			!course.unfiltered ||
-			course.added !== undefined ||
+			(course.added !== undefined && !programme) ||
 			this.#narrowing.has(code)
 		) {
 			return;
 		}
 		this.#narrowing.add(code);
 		try {
-			const offer = await fetchQuery(offeredSplitQuery(scope, course));
+			const offer = await fetchQuery(
+				programme ? programmeSplitQuery(scope, course) : offeredSplitQuery(scope, course)
+			);
 			if (key !== this.#key) return;
 			if (this.#splits[code] === known) this.#splits = { ...this.#splits, [code]: offer.known };
 			if (this.#initialSplits[code] === known) {
@@ -303,6 +356,7 @@ export class CourseSelectionController {
 	canAddTo(group: Pick<CourseYearGroup, 'courseYear' | 'academicYear'>): boolean {
 		const current = this.catalog?.currentYear;
 		return (
+			this.programme === null &&
 			current !== undefined &&
 			group.courseYear > 0 &&
 			group.academicYear > 0 &&

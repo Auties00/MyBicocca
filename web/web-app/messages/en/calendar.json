@@ -139,5 +139,10 @@
 	"calendar_action_open_link": "Open link",
 	"calendar_all_day_label": "All-day events",
 	"calendar_continues_before": "continues from the day before",
-	"calendar_continues_after": "continues the next day"
+	"calendar_continues_after": "continues the next day",
+	"calendar_detail_enrolment": "Enrolment",
+	"calendar_detail_enrolment_window": "From {from} to {to}",
+	"calendar_detail_exam_start": "Starts at {time}",
+	"calendar_type_exam_date": "Exam date",
+	"calendar_type_exam_date_with_type": "Exam date · {type}"
 }

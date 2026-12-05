@@ -29,7 +29,7 @@ export class EventCourses {
 			const scope = session.current;
 			const shown = event();
 			if (!scope || !shown?.activityCode) return undefined;
-			if (shown.source !== 'lesson' && shown.source !== 'exam' && shown.source !== 'user') {
+			if (shown.source !== 'lesson' && shown.source !== 'exam') {
 				return undefined;
 			}
 			return enrolledSpacesQuery(scope, shown.activityCode, academicYear(toJsDate(shown.date)));

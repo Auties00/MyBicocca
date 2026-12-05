@@ -141,7 +141,7 @@
 	"calendars_event_delete_confirm": "Delete event",
 	"calendars_event_delete_failed": "Event not deleted. Try again.",
 	"calendars_import": "Import",
-	"calendars_import_title": "Import calendars",
+	"calendars_import_title": "Import a folder",
 	"calendars_import_files": "Files to import",
 	"calendars_import_drop": "Drag files here",
 	"calendars_import_drop_release": "Drop to import",
@@ -256,5 +256,130 @@
 	"calendars_transfer_title": "Import and export",
 	"calendars_transfer_import_description": "From Google Calendar, Apple Calendar, Outlook or a MyBicocca file",
 	"calendars_transfer_export_description": ".ics files for other calendars, or to share",
-	"calendars_transfer_backup_description": "All your calendars, to restore here or on Android"
+	"calendars_transfer_backup_description": "All your calendars, to restore here or on Android",
+	"calendars_color": "Colour",
+	"calendars_course_count": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "1 course",
+				"countPlural=other": "{count} courses"
+			}
+		}
+	],
+	"calendars_exam_dates": "Exam dates",
+	"calendars_export_ics": "Export as .ics",
+	"calendars_other_deadlines": "Other deadlines",
+	"calendars_rename": "Rename",
+	"calendars_move_up": "Move up",
+	"calendars_move_down": "Move down",
+	"calendars_tag_account": "account",
+	"calendars_tag_imported": "from a link",
+	"calendars_tag_programme": "another programme",
+	"calendars_share": "Share",
+	"calendars_share_title": "Share {name}",
+	"calendars_share_from_account": "Sub-folder of {name}’s account",
+	"calendars_share_step_choose": "Step 1 of 2 · what to share",
+	"calendars_share_step_code": "Step 2 of 2 · link and QR",
+	"calendars_share_what": "What",
+	"calendars_share_lessons_row": "Lessons",
+	"calendars_share_lessons_description": "Times and rooms of the courses picked",
+	"calendars_share_exams_description": "The public exam sittings, without your bookings",
+	"calendars_share_courses": "Which courses · {chosen} of {total}",
+	"calendars_share_all": "All",
+	"calendars_share_none": "None",
+	"calendars_share_no_courses": "No courses to share",
+	"calendars_share_lessons": "Lessons",
+	"calendars_share_lessons_exams": "Lessons and exam dates",
+	"calendars_share_summary": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{what} · 1 course",
+				"countPlural=other": "{what} · {count} courses"
+			}
+		}
+	],
+	"calendars_share_qr_label": "QR code of the folder {name}",
+	"calendars_share_copy": "Copy link",
+	"calendars_share_copied": "Link copied",
+	"calendars_share_copy_failed": "The link could not be copied",
+	"calendars_share_send": "Share",
+	"calendars_share_save_qr": "Download QR",
+	"calendars_share_next": "Next",
+	"calendars_share_note": "Whoever opens it gets a copy of this choice; if you change the courses, share again.",
+	"calendars_share_note_choose": "Whoever opens it gets a copy of what you pick here.",
+	"calendars_share_failed": "The courses could not be read",
+	"calendars_share_failed_body": "Try again shortly: the courses you follow in this career are needed.",
+	"calendars_import_body": "Paste the link you were sent. A QR code opens with the phone’s camera.",
+	"calendars_import_link": "Folder link",
+	"calendars_import_link_invalid": "This isn’t a MyBicocca folder link",
+	"calendars_import_open": "Open",
+	"calendars_import_opening": "Opening the folder…",
+	"calendars_import_from_link": "From a link",
+	"calendars_import_cannot": "This folder doesn’t open",
+	"calendars_import_malformed": "The link is incomplete or isn’t a folder’s. Ask for it again.",
+	"calendars_import_newer": "Update the app to open this folder",
+	"calendars_import_empty": "The folder has no courses.",
+	"calendars_import_courses": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Courses · 1",
+				"countPlural=other": "Courses · {count}"
+			}
+		}
+	],
+	"calendars_import_present": "Already in your calendars",
+	"calendars_import_clashes": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "1 lesson this week overlaps yours.",
+				"countPlural=other": "{count} lessons this week overlap yours."
+			}
+		}
+	],
+	"calendars_import_note": "The folder keeps itself up to date with the university’s timetables and exams. You can change its name and colour, or delete it.",
+	"calendars_import_add": "Add folder",
+	"calendars_import_added": "{name} added to your calendars",
+	"calendars_new_step_programme": "Pick the programme",
+	"calendars_new_step_details": "Year and what to show",
+	"calendars_new_step_courses": "Pick the courses",
+	"calendars_new_intro": "A folder for the lessons and exam dates of another programme, which keeps itself up to date.",
+	"calendars_new_year": "Academic year",
+	"calendars_new_search": "Search a programme",
+	"calendars_new_search_placeholder": "Name or code",
+	"calendars_new_programmes": "Programmes",
+	"calendars_new_more": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "And one more: type to narrow",
+				"countPlural=other": "And {count} more: type to narrow"
+			}
+		}
+	],
+	"calendars_new_no_programmes": "No programme found",
+	"calendars_new_programmes_failed": "The programmes on offer could not be read.",
+	"calendars_new_course_year": "Year of the degree",
+	"calendars_new_include": "What to show",
+	"calendars_new_exams_description": "The public exam sittings of the courses picked",
+	"calendars_new_include_none": "Pick at least the lessons or the exam dates",
+	"calendars_new_chosen": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "1 course picked",
+				"countPlural=other": "{count} courses picked"
+			}
+		}
+	],
+	"calendars_new_create": "Create folder"
 }

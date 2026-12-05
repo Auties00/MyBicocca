@@ -147,7 +147,7 @@
 							today={ctl.today}
 							variant="compact"
 							loading={ctl.loading}
-							colors={data.catalog.colors}
+							colors={data.colors}
 							onselect={(day) => ctl.goTo(day)}
 						/>
 						<div {@attach measureRoom}><BusyLegend /></div>
@@ -162,7 +162,7 @@
 								loading={ctl.loading}
 								expandable={expanded}
 								courses={data.courses}
-								colors={data.catalog.colors}
+								colors={data.colors}
 								onopen={ctl.open}
 							/>
 						{/snippet}

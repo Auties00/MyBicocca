@@ -3,7 +3,7 @@ import type { ResolvedPathname } from '$app/types';
 import IconCalendarBlank from '~icons/ph/calendar-blank';
 import IconCalendarDots from '~icons/ph/calendar-dots';
 import { displayTitle, kindLabel, shortDate } from '#lib/features/calendar/format.ts';
-import { locationLine, type LessonEvent, type UserEvent } from '#lib/features/calendar/model.ts';
+import { locationLine, type LessonEvent } from '#lib/features/calendar/model.ts';
 import { withQuery } from '#lib/features/elearning/links.ts';
 import { formatDate, formatTime } from '#lib/format/dates.ts';
 import { toIsoDate, toJsDate, type IsoDate } from '#lib/format/days.ts';
@@ -58,45 +58,6 @@ export function lessonDocs(lessons: readonly LessonEvent[], now: WallClock): Sea
 					...category('calendar')
 				},
 				[lesson.shortLabel, lesson.subjectCode, ...lesson.teachers]
-			)
-		);
-	}
-	return docs;
-}
-
-/**
- * The user's own events still to come or under way, each series once: its next day, found by
- * its title, notes and course. Hidden calendars are searched too.
- */
-export function userEventDocs(events: readonly UserEvent[], now: WallClock): SearchDoc[] {
-	const upcoming = events
-		.filter(
-			(event) =>
-				!event.cancelled &&
-				(event.date > now.date ||
-					(event.date === now.date && (event.allDay || event.end > now.minutes)))
-		)
-		.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.start - b.start));
-	const seen = new Set<string>();
-	const docs: SearchDoc[] = [];
-	for (const event of upcoming) {
-		if (seen.has(event.seriesId)) continue;
-		seen.add(event.seriesId);
-		const day = shortDate(event.date);
-		const when = event.allDay ? day : `${day}, ${formatTime(toJsDate(event.date, event.start))}`;
-		docs.push(
-			searchDoc(
-				{
-					id: `event:${event.seriesId}`,
-					title: displayTitle(event) || kindLabel(event),
-					subtitle: [when, kindLabel(event), locationLine(event)]
-						.filter((part) => part !== '')
-						.join(' · '),
-					icon: IconCalendarBlank,
-					href: calendarHref(event.date, event.id),
-					...category('calendar')
-				},
-				[event.notes, event.courseName]
 			)
 		);
 	}

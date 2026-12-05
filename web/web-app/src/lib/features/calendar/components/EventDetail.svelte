@@ -2,43 +2,33 @@
 	import type { MoodleEnrolledCourse } from '@mybicocca/data-api/elearning';
 	import IconArmchair from '~icons/ph/armchair';
 	import IconBookOpen from '~icons/ph/book-open';
-	import IconCalendarBlank from '~icons/ph/calendar-blank';
+	import IconCalendarCheck from '~icons/ph/calendar-check';
 	import IconCalendarX from '~icons/ph/calendar-x';
 	import IconCaretRight from '~icons/ph/caret-right';
 	import IconClock from '~icons/ph/clock';
-	import IconCopy from '~icons/ph/copy';
-	import IconDotsThreeVertical from '~icons/ph/dots-three-vertical';
-	import IconExport from '~icons/ph/export';
 	import IconEyeSlash from '~icons/ph/eye-slash';
 	import IconGraduationCap from '~icons/ph/graduation-cap';
 	import IconMapPin from '~icons/ph/map-pin';
-	import IconLink from '~icons/ph/link';
 	import IconNavigationArrow from '~icons/ph/navigation-arrow';
-	import IconNote from '~icons/ph/note';
-	import IconPencilSimple from '~icons/ph/pencil-simple';
 	import IconTicket from '~icons/ph/ticket';
-	import IconTrash from '~icons/ph/trash';
 	import IconUser from '~icons/ph/user';
 	import IconUsers from '~icons/ph/users';
 	import { query } from '#lib/data/query.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
-	import { eventActions } from '#lib/features/calendars/events.svelte.ts';
-	import { calendarsStore } from '#lib/features/calendars/store.svelte.ts';
 	import { enrolledCountQuery } from '#lib/features/exams/queries.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
-	import IconButton from '#lib/ui/IconButton.svelte';
 	import IconChip from '#lib/ui/IconChip.svelte';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
-	import Menu, { type MenuEntry } from '#lib/ui/Menu.svelte';
 	import type { ResolvedPathname } from '$app/types';
 	import type { Href, Icon } from '#lib/ui/types.ts';
 	import { EventCourses } from '../eventCourses.svelte.ts';
-	import { dayMonth, detailTime, displayTitle, personName } from '../format.ts';
-	import { campusMapLink, links, mapsLink, placeSearchLink } from '../links.ts';
-	import { calendarIdOf, locationLine, type CalendarEvent } from '../model.ts';
+	import { dayMonth, detailTime, personName } from '../format.ts';
+	import { campusMapLink, links, mapsLink } from '../links.ts';
+	import { locationLine, type CalendarEvent } from '../model.ts';
+	import { eventVisibility } from '../visibility.ts';
 
 	interface Props {
 		event: CalendarEvent;
@@ -73,18 +63,20 @@
 	const eventCourses = new EventCourses(() => event);
 	const editions = $derived(eventCourses.list);
 
-	const store = $derived(session.current && calendarsStore(session.current.account.id));
-	/* Opened from a link or from search: the calendar it belongs to is hidden. */
-	const hidden = $derived(store ? !store.settingsOf(calendarIdOf(event)).visible : false);
+	/* Opened from a link or from search: the folder it belongs to is hidden. */
+	const visibility = eventVisibility();
+	const hidden = $derived(visibility?.hidden(event) ?? false);
 
 	function show() {
-		void store?.updateSettings([calendarIdOf(event)], { visible: true });
+		visibility?.show(event);
 	}
 
 	/* The seat count is a slow Esse3 call: made only for an exam on screen. */
 	const enrolled = query(() => {
 		const scope = session.current;
-		if (!scope || event.source !== 'exam' || event.bookingPosition === null) return undefined;
+		if (!scope || event.source !== 'exam' || event.bookingPosition === null || event.listing) {
+			return undefined;
+		}
 		const [courseOfStudyId, activityId, callId] = event.id.split('_').slice(1).map(Number);
 		return enrolledCountQuery(scope, { courseOfStudyId, activityId, callId });
 	});
@@ -110,7 +102,27 @@
 				value: event.teachers.map(personName).join(', ')
 			});
 		}
-		if (event.source === 'exam') {
+		if (event.source === 'exam' && event.listing) {
+			const { listing } = event;
+			list.push({
+				icon: IconCalendarCheck,
+				label: m.calendar_detail_enrolment(),
+				value: m.calendar_detail_enrolment_window({
+					from: dayMonth(listing.enrolFrom),
+					to: dayMonth(listing.enrolTo)
+				})
+			});
+			if (listing.teachers.length > 0) {
+				list.push({
+					icon: listing.teachers.length > 1 ? IconUsers : IconUser,
+					label:
+						listing.teachers.length > 1
+							? m.calendar_detail_teachers()
+							: m.calendar_detail_teacher(),
+					value: listing.teachers.map(personName).join(', ')
+				});
+			}
+		} else if (event.source === 'exam') {
 			const booking = bookingLine(event.bookingPosition, enrolled.data ?? null, event.bookedAt);
 			if (booking)
 				list.push({ icon: IconTicket, label: m.calendar_detail_booking(), value: booking });
@@ -130,23 +142,6 @@
 			const name = course?.displayName?.trim() || course?.fullName;
 			if (name) {
 				list.push({ icon: IconGraduationCap, label: m.calendar_detail_course(), value: name });
-			}
-		}
-		if (event.source === 'user') {
-			if (event.courseName) {
-				list.push({
-					icon: IconGraduationCap,
-					label: m.calendar_detail_course(),
-					value: displayTitle({ title: event.courseName })
-				});
-			}
-			list.push({
-				icon: IconCalendarBlank,
-				label: m.calendar_detail_calendar(),
-				value: event.calendarName
-			});
-			if (event.notes) {
-				list.push({ icon: IconNote, label: m.calendar_detail_notes(), value: event.notes });
 			}
 		}
 		return list;
@@ -184,33 +179,9 @@
 	});
 
 	const maps: Action | null = $derived.by(() => {
-		const href =
-			event.source === 'user'
-				? event.location?.building && placeSearchLink(event.location.building)
-				: mapsLink(event.location);
+		const href = mapsLink(event.location);
 		return href ? { label: m.calendar_action_maps(), icon: IconNavigationArrow, href } : null;
 	});
-
-	/* The user's link, when it is one a browser opens. */
-	const link: Action | null = $derived.by(() => {
-		if (event.source !== 'user' || !event.url || !/^https?:\/\//i.test(event.url)) return null;
-		return { label: m.calendar_action_open_link(), icon: IconLink, href: event.url as Href };
-	});
-
-	/* The calendar's editing, where events can be edited: not in the sign-in preview. */
-	const manage = eventActions();
-	const offered = $derived([maps, link, openCourse].filter((action) => action !== null));
-	const edit: Action | null = $derived(
-		event.source === 'user' && manage?.canEdit(event)
-			? {
-					label: m.calendars_edit(),
-					icon: IconPencilSimple,
-					onclick: () => {
-						if (event.source === 'user') manage.edit(event);
-					}
-				}
-			: null
-	);
 
 	/** The one or two actions: [secondary, primary]. */
 	const actions: [Action | null, Action | null] = $derived.by(() => {
@@ -218,6 +189,7 @@
 			case 'lesson':
 				return openCourse ? [maps, openCourse] : [null, maps];
 			case 'exam':
+				if (event.listing) return [null, openCourse];
 				return [
 					openCourse,
 					{ label: m.calendar_action_go_to_booking(), icon: IconTicket, href: links.exam(event) }
@@ -241,49 +213,7 @@
 						href: links.assignment(event.courseId, event.assignmentId)
 					}
 				];
-			case 'user': {
-				if (edit) return [offered.at(-1) ?? null, edit];
-				return [offered.at(-2) ?? null, offered.at(-1) ?? null];
-			}
 		}
-	});
-
-	/* The user's events keep the rest under a menu: the actions with no room, then their own. */
-	const more: MenuEntry[] = $derived.by(() => {
-		if (event.source !== 'user' || !manage) return [];
-		const user = event;
-		const entries: MenuEntry[] = offered
-			.filter((action) => !actions.includes(action))
-			.map((action) => ({
-				label: action.label,
-				icon: action.icon,
-				href: action.href,
-				onselect: action.onclick
-			}));
-		entries.push(
-			{
-				label: m.calendars_event_duplicate(),
-				icon: IconCopy,
-				onselect: () => manage.duplicate(user)
-			},
-			{
-				label: m.calendars_event_export(),
-				icon: IconExport,
-				onselect: () => manage.exportIcs(user)
-			}
-		);
-		if (edit) {
-			entries.push(
-				{ separator: true },
-				{
-					label: m.calendars_delete(),
-					icon: IconTrash,
-					tone: 'danger',
-					onselect: () => manage.askDelete(user)
-				}
-			);
-		}
-		return entries;
 	});
 </script>
 
@@ -332,7 +262,7 @@
 				</li>
 			{/each}
 		</ul>
-		{#if actions[0] || actions[1] || more.length > 0}
+		{#if actions[0] || actions[1]}
 			<div class="foot">
 				<div class={['actions', { dense }]}>
 					{#each actions as action, index (index)}
@@ -350,19 +280,6 @@
 						{/if}
 					{/each}
 				</div>
-				{#if more.length > 0}
-					<Menu items={more} label={m.calendars_event_more()} placement="top-end">
-						{#snippet trigger(props)}
-							<IconButton
-								{...props}
-								icon={IconDotsThreeVertical}
-								label={m.calendars_event_more()}
-								variant="tonal"
-								size={dense ? 'md' : 'lg'}
-							/>
-						{/snippet}
-					</Menu>
-				{/if}
 			</div>
 		{/if}
 	</div>

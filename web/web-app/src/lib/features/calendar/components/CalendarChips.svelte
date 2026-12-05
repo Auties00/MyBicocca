@@ -1,8 +1,9 @@
 <script lang="ts">
 	import IconArrowRight from '~icons/ph/arrow-right';
-	import { calendarName, type CalendarsManager } from '#lib/features/calendars/manager.svelte.ts';
-	import type { CalendarId } from '#lib/features/calendars/model.ts';
-	import { calendarSwatch } from '#lib/features/calendars/sections.ts';
+	import { session } from '#lib/data/session.svelte.ts';
+	import { entryName, folderName } from '#lib/features/calendars/labels.ts';
+	import type { CalendarsManager } from '#lib/features/calendars/manager.svelte.ts';
+	import { entrySwatch, type FolderNode } from '#lib/features/calendars/tree.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import FilterChip from '#lib/ui/FilterChip.svelte';
 	import { links } from '../links.ts';
@@ -10,27 +11,43 @@
 
 	interface Props {
 		manager: CalendarsManager;
-		/** How many events of each calendar the month shows. */
-		counts: ReadonlyMap<CalendarId, number>;
+		/** How many events of each feed the month shows. */
+		counts: ReadonlyMap<string, number>;
 		/** False when no library account is linked, which the seats need: a link says so. */
 		libraryLinked?: boolean | undefined;
 	}
 
 	let { manager, counts, libraryLinked }: Props = $props();
+
+	/* A career's or a folder's feeds carry its name; the account's own need none. */
+	const chips = $derived.by(() => {
+		const tree = manager.tree;
+		const account = session.current?.account.displayName ?? '';
+		const nodes: FolderNode[] = [...tree.account.careers, tree.account, ...tree.folders];
+		return nodes.flatMap((node) =>
+			node.entries.map((entry) => ({
+				entry,
+				label:
+					node.kind === 'account'
+						? entryName(entry)
+						: `${folderName(node, account)} · ${entryName(entry)}`
+			}))
+		);
+	});
 </script>
 
-<!-- Under the month grid, where the side column folds away: one chip per calendar shows or hides it. -->
+<!-- Under the month grid, where the side column folds away: one chip per feed shows or hides it. -->
 {#if manager.loaded}
 	<div class="chips" role="group" aria-label={m.calendars_title()}>
-		{#each manager.catalog.calendars as entry (entry.id)}
-			{@const swatch = calendarSwatch(entry)}
+		{#each chips as { entry, label } (entry.id)}
+			{@const swatch = entrySwatch(entry)}
 			<span
 				class={['tint', { 'calendar-swatch': swatch !== null }]}
 				style:--sw-h={swatch?.hue}
 				style:--sw-c={swatch?.chroma}
 			>
 				<FilterChip
-					label={calendarName(entry)}
+					{label}
 					selected={entry.visible}
 					count={entry.visible ? counts.get(entry.id) : undefined}
 					onchange={(visible) => manager.setVisible([entry.id], visible)}

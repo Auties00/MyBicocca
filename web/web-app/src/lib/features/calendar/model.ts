@@ -3,8 +3,8 @@ import type { IsoDate } from '#lib/format/days.ts';
 /** A built-in feed; also the prefix of its events' ids (`lesson_123`). Codes are persisted. */
 export type SystemSource = 'lesson' | 'exam' | 'deadline' | 'appointment' | 'library';
 
-/** Where an event comes from: a built-in feed, or one of the user's calendars. */
-export type EventSource = SystemSource | 'user';
+/** Where an event comes from. */
+export type EventSource = SystemSource;
 
 export interface EventLocation {
 	room: string | null;
@@ -57,6 +57,23 @@ export interface ExamEvent extends EventBase {
 	bookingPosition: number | null;
 	bookedAt: IsoDate | null;
 	cancellableUntil: IsoDate | null;
+	/** A date from the public exam page fills its day: the student hasn't booked it. */
+	allDay?: boolean;
+	/** What the public exam page says of a date; absent for a booking. */
+	listing?: ExamListing;
+}
+
+/** An exam date as the public page lists it, for a programme's or a friend's folder. */
+export interface ExamListing {
+	/** `HH:mm`; null when the page gives none. */
+	time: string | null;
+	enrolFrom: IsoDate;
+	enrolTo: IsoDate;
+	teachers: string[];
+	/** The keys a booking of the same sitting carries. */
+	cdsId: number;
+	adId: number;
+	appId: number;
 }
 
 export interface DeadlineEvent extends EventBase {
@@ -75,44 +92,12 @@ export interface LibraryEvent extends EventBase {
 	seatName: string | null;
 }
 
-/**
- * One day of an occurrence of the user's own series. An occurrence across several days is one
- * entry per day: a timed one runs to midnight on its first day and from midnight on its last, and
- * fills the days between as all-day.
- */
-export interface UserEvent extends EventBase {
-	source: 'user';
-	calendarId: string;
-	calendarName: string;
-	seriesId: string;
-	/** `user_<series>_<yyyymmdd>`, the same on every day of the occurrence. */
-	occurrenceId: string;
-	allDay: boolean;
-	recurring: boolean;
-	continuesBefore: boolean;
-	continuesAfter: boolean;
-	/** The whole occurrence, for the detail: its first and last day and times (null all-day). */
-	firstDate: IsoDate;
-	lastDate: IsoDate;
-	startTime: string | null;
-	endTime: string | null;
-	notes: string | null;
-	url: string | null;
-	/** The course the event is about, named as it was when linked. */
-	courseName: string | null;
-}
-
 export type CalendarEvent =
-	LessonEvent | ExamEvent | DeadlineEvent | AppointmentEvent | LibraryEvent | UserEvent;
+	LessonEvent | ExamEvent | DeadlineEvent | AppointmentEvent | LibraryEvent;
 
-/** The calendar an event belongs to: `system:<source>`, or the user's calendar's id. */
-export function calendarIdOf(event: CalendarEvent): string {
-	return event.source === 'user' ? event.calendarId : `system:${event.source}`;
-}
-
-/** Whether `event` fills its day rather than taking hours on the timeline. */
+/** Whether `event` fills its day rather than taking hours on the timeline: an exam date. */
 export function isAllDay(event: CalendarEvent): boolean {
-	return event.source === 'user' && event.allDay;
+	return event.source === 'exam' && event.allDay === true;
 }
 
 export function isPointInTime(event: CalendarEvent): boolean {

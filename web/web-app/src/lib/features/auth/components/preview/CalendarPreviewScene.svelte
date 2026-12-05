@@ -111,7 +111,6 @@
 						ontoday={() => {}}
 						onzoom={() => {}}
 						oncalendars={() => {}}
-						onnew={() => {}}
 						onrefresh={() => {}}
 					/>
 				</div>

@@ -1,6 +1,5 @@
 import { formatTime } from '#lib/format/dates.ts';
 import { addDays, monthOf, startOfWeek, toJsDate, type IsoDate } from '#lib/format/days.ts';
-import { timeToMinutes } from '#lib/features/calendars/occurrences.ts';
 import { partitionText } from '#lib/features/courseSelection/labels.ts';
 import { cached, intlLocale } from '#lib/format/locale.ts';
 import { capitalize, italianTitleCase } from '#lib/format/names.ts';
@@ -120,21 +119,17 @@ export function duration(minutes: number): string {
 }
 
 /**
- * The detail's time line: "Entro le 23:59", or "09:30–11:30 · 2 h". The user's events say
- * "Tutto il giorno", and one over several days gives its first and last: "Ven 4 dic, 19:00 – Sab 5
- * dic, 02:00", "Lun 7 dic – Mer 9 dic".
+ * The detail's time line: "Entro le 23:59", or "09:30–11:30 · 2 h". An exam date says when it
+ * starts, "Inizio alle 09:00", or "Tutto il giorno" when the page gives no time.
  */
 export function detailTime(event: CalendarEvent): string {
-	if (event.source === 'user' && event.firstDate !== event.lastDate) {
-		const end = (date: string, time: string | null) =>
-			time === null ? shortDate(date) : `${shortDate(date)}, ${clockTime(timeToMinutes(time))}`;
-		return `${end(event.firstDate, event.startTime)} – ${end(event.lastDate, event.endTime)}`;
+	if (event.source === 'exam' && event.listing) {
+		return event.listing.time
+			? m.calendar_detail_exam_start({ time: event.listing.time })
+			: m.calendar_all_day();
 	}
 	if (isAllDay(event)) return m.calendar_all_day();
-	if (event.source !== 'user' && isPointInTime(event)) {
-		return m.calendar_detail_by_time({ time: clockTime(event.start) });
-	}
-	if (isPointInTime(event)) return clockTime(event.start);
+	if (isPointInTime(event)) return m.calendar_detail_by_time({ time: clockTime(event.start) });
 	return m.calendar_detail_time_duration({
 		range: timeRange(event),
 		duration: duration(event.end - event.start)
@@ -149,6 +144,11 @@ export function kindLabel(event: CalendarEvent): string {
 				? m.calendar_type_lesson_with_group({ group: partitionText(event.partition) })
 				: m.calendar_type_lesson();
 		case 'exam':
+			if (event.listing) {
+				return event.examTypeLabel
+					? m.calendar_type_exam_date_with_type({ type: event.examTypeLabel })
+					: m.calendar_type_exam_date();
+			}
 			return event.examTypeLabel
 				? m.calendar_type_exam_with_type({ type: event.examTypeLabel })
 				: m.calendar_type_exam();
@@ -158,17 +158,7 @@ export function kindLabel(event: CalendarEvent): string {
 			return m.calendar_type_appointment();
 		case 'library':
 			return m.calendar_type_library();
-		case 'user':
-			return userKind(event);
 	}
-}
-
-/** The calendar the event is in, unless the title says it already ("Palestra" in "Palestra"). */
-function userKind(event: Extract<CalendarEvent, { source: 'user' }>): string {
-	const name = event.calendarName.trim();
-	return !name || name.toLocaleLowerCase() === event.title.trim().toLocaleLowerCase()
-		? m.calendar_type_event()
-		: name;
 }
 
 /** The kind, as the detail's subtitle says it. */
@@ -179,6 +169,11 @@ export function detailKind(event: CalendarEvent): string {
 				? m.calendar_type_lesson_with_group({ group: partitionText(event.partition) })
 				: m.calendar_detail_type_lesson();
 		case 'exam':
+			if (event.listing) {
+				return event.examTypeLabel
+					? m.calendar_type_exam_date_with_type({ type: event.examTypeLabel })
+					: m.calendar_type_exam_date();
+			}
 			return event.examTypeLabel
 				? m.calendar_detail_type_exam_with_type({ type: event.examTypeLabel })
 				: m.calendar_detail_type_exam();
@@ -190,8 +185,6 @@ export function detailKind(event: CalendarEvent): string {
 				: m.calendar_detail_type_appointment();
 		case 'library':
 			return m.calendar_detail_type_library();
-		case 'user':
-			return event.recurring ? m.calendar_detail_type_recurring() : m.calendar_type_event();
 	}
 }
 

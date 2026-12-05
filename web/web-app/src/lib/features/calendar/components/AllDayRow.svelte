@@ -23,14 +23,11 @@
 	let { days, byDay, lines, loading = false, colors, selectedId, onopen }: Props = $props();
 
 	function label(event: CalendarEvent): string {
-		const continues = event.source === 'user' ? event : null;
 		return [
 			event.cancelled ? m.calendar_detail_cancelled() : null,
 			displayTitle(event),
 			kindLabel(event),
-			m.calendar_all_day(),
-			continues?.continuesBefore ? m.calendar_continues_before() : null,
-			continues?.continuesAfter ? m.calendar_continues_after() : null
+			m.calendar_all_day()
 		]
 			.filter(Boolean)
 			.join(', ');
@@ -48,7 +45,6 @@
 			{:else}
 				{#each byDay.get(day) ?? [] as event (event.id)}
 					{@const swatch = eventSwatch(event, false, colors)}
-					{@const span = event.source === 'user' ? event : null}
 					<li>
 						<button
 							type="button"
@@ -56,8 +52,6 @@
 								'chip',
 								'calendar-swatch',
 								{
-									before: span?.continuesBefore,
-									after: span?.continuesAfter,
 									cancelled: event.cancelled,
 									selected: event.id === selectedId
 								}
@@ -126,20 +120,6 @@
 		cursor: pointer;
 		touch-action: manipulation;
 		transition: background-color var(--dur-fast) var(--ease-out);
-	}
-
-	/* A span across days runs edge to edge between them, its accent only where it starts. */
-	.chip.before {
-		margin-inline-start: 0;
-		border-start-start-radius: 0;
-		border-end-start-radius: 0;
-		box-shadow: none;
-	}
-
-	.chip.after {
-		margin-inline-end: 0;
-		border-start-end-radius: 0;
-		border-end-end-radius: 0;
 	}
 
 	@media (hover: hover) {

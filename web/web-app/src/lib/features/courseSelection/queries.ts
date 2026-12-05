@@ -745,6 +745,103 @@ export function addedCourseQuery(
 	};
 }
 
+/** A degree programme a folder takes its courses from. */
+export interface ProgrammeRef {
+	/** `cdsId`, as the public offer gives it. */
+	id: number;
+	/** `cdsCod`. */
+	code: string;
+	name: string;
+}
+
+/** A programme's course as the folder's list keeps it: of another programme than the career's. */
+function programmeCourse(
+	code: string,
+	name: string,
+	programme: ProgrammeRef,
+	year: number,
+	courseYear: number
+): PlanCourse {
+	return {
+		...addedPlanCourse(code, {
+			name,
+			offerYear: year,
+			programCode: programme.code,
+			programName: null
+		}),
+		courseYear
+	};
+}
+
+/**
+ * Every course a programme offers in `year`, as the Courses step lists them, for a folder of
+ * another programme: the public offer names them, one logistics answer for the whole programme
+ * tells which have lessons and their splits, still {@link CatalogCourse.unfiltered}. Nothing of
+ * it depends on the student. Every course goes under `courseYear`, the year the folder is for.
+ */
+export function programmeCatalogQuery(
+	scope: SessionScope,
+	programme: ProgrammeRef,
+	year: number,
+	courseYear: number
+): QueryOptions<CourseCatalog> {
+	return {
+		key: publicKey('courses', 'programmeCatalog', programme.code, year, courseYear),
+		load: async () => {
+			const [offered, byCourse] = await Promise.all([
+				everyPage((start) =>
+					patient(() =>
+						scope.api.esse3Public.offer.getTeachingActivityOffers(year, programme.id, {
+							start,
+							limit: PAGE
+						})
+					)
+				),
+				fetchQuery(programmeLogisticsQuery(scope, programme.code, year))
+			]);
+			const names = new Map<string, string>();
+			for (const { contextualizedTeachingActivityKey: key } of offered) {
+				if (key.activityCode && !names.has(key.activityCode)) {
+					names.set(key.activityCode, key.activityDescription ?? key.activityCode);
+				}
+			}
+			const courses = [...names].map(([code, name]): CatalogCourse => {
+				const partitions = byCourse[code] ?? [];
+				const options = distinctOptions(partitions);
+				return {
+					...programmeCourse(code, name, programme, year, courseYear),
+					hasLessons: partitions.length > 0,
+					semester: semesterRank(partitions),
+					splitYear: year,
+					options,
+					known: {},
+					selectedByDefault: false,
+					unfiltered: hasChoice(partitions)
+				};
+			});
+			return { currentYear: year, courses };
+		},
+		policy: policies.memory(30)
+	};
+}
+
+/** The split of a programme's course narrowed to the partitions with lessons on EasyStaff. */
+export function programmeSplitQuery(
+	scope: SessionScope,
+	course: Pick<CatalogCourse, 'code' | 'splitYear' | 'added' | 'programCode'>
+): QueryOptions<OfferedSplit> {
+	return {
+		key: publicKey('courses', 'programmeSplit', course.code, course.splitYear),
+		load: () => {
+			const programmes: Programmes = new Map(
+				course.programCode === null ? [] : [[course.code, course.programCode]]
+			);
+			return offeredSplit(scope, { ...course, rowId: null }, [], programmes);
+		},
+		policy: policies.memory(10)
+	};
+}
+
 /** What a search for courses of other programmes found. */
 export interface CourseSearch {
 	courses: FoundCourse[];

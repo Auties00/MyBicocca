@@ -1,30 +1,37 @@
 <script lang="ts">
+	import IconArrowDown from '~icons/ph/arrow-down';
 	import IconArrowRight from '~icons/ph/arrow-right';
+	import IconArrowUp from '~icons/ph/arrow-up';
 	import IconCaretDown from '~icons/ph/caret-down';
 	import IconDotsThreeVertical from '~icons/ph/dots-three-vertical';
 	import IconEye from '~icons/ph/eye';
 	import IconFolderSimplePlus from '~icons/ph/folder-simple-plus';
-	import IconCalendarPlus from '~icons/ph/calendar-plus';
 	import IconListChecks from '~icons/ph/list-checks';
+	import IconPalette from '~icons/ph/palette';
 	import IconPencilSimple from '~icons/ph/pencil-simple';
-	import IconPlus from '~icons/ph/plus';
+	import IconShareNetwork from '~icons/ph/share-network';
 	import IconTrash from '~icons/ph/trash';
-	import IconTrayArrowDown from '~icons/ph/tray-arrow-down';
 	import IconTrayArrowUp from '~icons/ph/tray-arrow-up';
-	import type { CatalogCalendar } from '#lib/features/calendars/catalog.ts';
-	import { calendarName, type CalendarsManager } from '#lib/features/calendars/manager.svelte.ts';
-	import type { CalendarFolder, CalendarId } from '#lib/features/calendars/model.ts';
+	import { session } from '#lib/data/session.svelte.ts';
+	import CareerName from '#lib/features/careers/CareerName.svelte';
 	import {
-		calendarSwatch,
-		groupVisibility,
-		type CalendarSection
-	} from '#lib/features/calendars/sections.ts';
+		entryName,
+		folderName,
+		folderSubtitle,
+		folderTag
+	} from '#lib/features/calendars/labels.ts';
+	import type { CalendarsManager } from '#lib/features/calendars/manager.svelte.ts';
+	import {
+		entrySwatch,
+		nodeEntries,
+		nodeVisibility,
+		type CalendarEntry,
+		type FolderNode
+	} from '#lib/features/calendars/tree.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
-	import ListGroup from '#lib/ui/ListGroup.svelte';
-	import ListRow from '#lib/ui/ListRow.svelte';
 	import Menu, { type MenuEntry } from '#lib/ui/Menu.svelte';
 	import { links } from '../links.ts';
 	import { inProgressSwatch } from '../palette.ts';
@@ -34,211 +41,246 @@
 		manager: CalendarsManager;
 		/**
 		 * side: the calendar's side column, dense, the actions shown on hover; sheet and page: the
-		 * app's lists, in the Calendari sheet and in Settings.
+		 * Calendari sheet and Settings, with room for what each feed is.
 		 */
 		variant: 'side' | 'sheet' | 'page';
-		/** How many events of each calendar are on screen (side). */
-		counts?: ReadonlyMap<CalendarId, number>;
+		/** How many events of each feed are on screen (side). */
+		counts?: ReadonlyMap<string, number>;
 		/** Whether a library account is linked; false adds how to show seats (side). */
 		libraryLinked?: boolean | undefined;
-		/** Opens the course selection, from the lessons' calendar. */
+		/** Opens the course selection, from the lessons of the career it manages. */
 		onmanagecourses?: () => void;
-		/** Opens the editor on a new event, from the Add menu (side). */
-		onnewevent?: () => void;
 	}
 
-	let { manager, variant, counts, libraryLinked, onmanagecourses, onnewevent }: Props = $props();
+	let { manager, variant, counts, libraryLinked, onmanagecourses }: Props = $props();
 
 	const uid = $props.id();
 	const dense = $derived(variant === 'side');
+	const tree = $derived(manager.tree);
+	const accountName = $derived(session.current?.account.displayName ?? '');
+	/** The career whose courses "Gestisci corsi" edits: the one the course selection works on. */
+	const managedCareer = $derived(session.current?.career.id);
 
-	function sectionTitle(section: CalendarSection): string {
-		switch (section.kind) {
-			case 'university':
-				return m.calendars_university();
-			case 'other':
-				return m.calendars_other();
-			case 'folder':
-				return section.folder.name;
+	function entryDescription(node: FolderNode, entry: CalendarEntry): string | undefined {
+		if (dense) return undefined;
+		if (entry.source === 'lesson' && (node.kind === 'programme' || node.kind === 'imported')) {
+			return m.calendars_course_count({ count: node.folder.courses.length });
 		}
+		if (entry.source === 'lesson' && entry.colorKey === null) return m.calendars_course_colors();
+		return undefined;
 	}
 
-	function description(entry: CatalogCalendar): string | undefined {
-		if (entry.colorKey === null && entry.source === 'lesson') return m.calendars_course_colors();
-		const file = entry.calendar?.origin?.fileName;
-		return file ? m.calendars_imported_from({ name: file }) : undefined;
-	}
-
-	function calendarMenu(entry: CatalogCalendar): MenuEntry[] {
+	function entryMenu(node: FolderNode, entry: CalendarEntry): MenuEntry[] {
 		const items: MenuEntry[] = [
 			{
 				label: m.calendars_show_only(),
 				icon: IconEye,
 				onselect: () => manager.showOnly(entry.id)
-			},
-			{
-				label: m.calendars_edit(),
-				icon: IconPencilSimple,
-				onselect: () => manager.editCalendar(entry.id)
 			}
 		];
-		/* The sheet and the page name it on the row; the side column has no room. */
-		if (dense && entry.source === 'lesson' && onmanagecourses) {
-			items.push({ label: m.courses_manage(), icon: IconListChecks, onselect: onmanagecourses });
-		}
-		/* Lessons and exams go out as a copy of today; the other feeds are not exported. */
-		if (entry.source === null || entry.source === 'lesson' || entry.source === 'exam') {
+		if (entry.recolorable) {
 			items.push({
-				label: m.calendars_export(),
-				icon: IconTrayArrowUp,
-				onselect: () => manager.showExport({ format: 'ics', ids: [entry.id] })
+				label: m.calendars_color(),
+				icon: IconPalette,
+				onselect: () => manager.askColor(entry)
 			});
 		}
-		if (entry.editable) {
+		if (
+			entry.source === 'lesson' &&
+			node.kind === 'career' &&
+			node.career.id === managedCareer &&
+			onmanagecourses
+		) {
+			items.push({ label: m.courses_manage(), icon: IconListChecks, onselect: onmanagecourses });
+		}
+		if (entry.source === 'lesson' || entry.source === 'exam') {
+			items.push({
+				label: m.calendars_export_ics(),
+				icon: IconTrayArrowUp,
+				onselect: () => manager.showExport({ ids: [entry.id] })
+			});
+		}
+		return items;
+	}
+
+	function shareOf(node: FolderNode): (() => void) | undefined {
+		if (node.kind === 'career') {
+			return () => manager.showShare({ kind: 'career', careerId: node.career.id });
+		}
+		if (node.kind === 'programme' || node.kind === 'imported') {
+			return () => manager.showShare({ kind: 'folder', folder: node.folder });
+		}
+		return undefined;
+	}
+
+	function folderMenu(node: FolderNode): MenuEntry[] {
+		const items: MenuEntry[] = [];
+		const share = shareOf(node);
+		if (share) items.push({ label: m.calendars_share(), icon: IconShareNetwork, onselect: share });
+		const exportable = nodeEntries(node).filter(
+			(entry) => entry.source === 'lesson' || entry.source === 'exam'
+		);
+		if (exportable.length > 0) {
+			items.push({
+				label: m.calendars_export_ics(),
+				icon: IconTrayArrowUp,
+				onselect: () => manager.showExport({ ids: exportable.map((entry) => entry.id) })
+			});
+		}
+		if (node.kind === 'programme' || node.kind === 'imported') {
+			const folders = manager.store?.folders ?? [];
+			const index = folders.findIndex((folder) => folder.id === node.folder.id);
+			items.push({
+				label: m.calendars_rename(),
+				icon: IconPencilSimple,
+				onselect: () => manager.askRename(node.folder)
+			});
+			if (index > 0) {
+				items.push({
+					label: m.calendars_move_up(),
+					icon: IconArrowUp,
+					onselect: () => manager.move(node.folder, -1)
+				});
+			}
+			if (index >= 0 && index < folders.length - 1) {
+				items.push({
+					label: m.calendars_move_down(),
+					icon: IconArrowDown,
+					onselect: () => manager.move(node.folder, 1)
+				});
+			}
 			items.push(
 				{ separator: true },
 				{
 					label: m.calendars_delete(),
 					icon: IconTrash,
 					tone: 'danger',
-					onselect: () => manager.askDeleteCalendar(entry.id)
+					onselect: () => manager.askDelete(node.folder)
 				}
 			);
 		}
 		return items;
 	}
-
-	function folderMenu(folder: CalendarFolder): MenuEntry[] {
-		return [
-			{
-				label: m.calendars_new_calendar(),
-				icon: IconCalendarPlus,
-				onselect: () => manager.editCalendar(null, folder.id)
-			},
-			{
-				label: m.calendars_edit(),
-				icon: IconPencilSimple,
-				onselect: () => manager.editFolder(folder.id)
-			},
-			{ separator: true },
-			{
-				label: m.calendars_delete(),
-				icon: IconTrash,
-				tone: 'danger',
-				onselect: () => manager.askDeleteFolder(folder.id)
-			}
-		];
-	}
-
-	const addMenu: MenuEntry[] = $derived([
-		...(onnewevent
-			? [
-					{ label: m.calendars_event_new(), icon: IconPlus, shortcut: ['n'], onselect: onnewevent },
-					{ separator: true } as const
-				]
-			: []),
-		{
-			label: m.calendars_new_calendar(),
-			icon: IconCalendarPlus,
-			onselect: () => manager.editCalendar(null)
-		},
-		{
-			label: m.calendars_new_folder(),
-			icon: IconFolderSimplePlus,
-			onselect: () => manager.editFolder(null)
-		},
-		{ separator: true },
-		{ label: m.calendars_import(), icon: IconTrayArrowDown, onselect: manager.showImport }
-	]);
 </script>
 
 {#snippet more(items: MenuEntry[], name: string)}
-	<Menu {items} label={m.calendars_more_actions({ name })} placement="bottom-end">
-		{#snippet trigger(props)}
-			<IconButton
-				{...props}
-				icon={IconDotsThreeVertical}
-				label={m.calendars_more_actions({ name })}
-				size="sm"
-			/>
-		{/snippet}
-	</Menu>
+	{#if items.length > 0}
+		<Menu {items} label={m.calendars_more_actions({ name })} placement="bottom-end">
+			{#snippet trigger(props)}
+				<IconButton
+					{...props}
+					icon={IconDotsThreeVertical}
+					label={m.calendars_more_actions({ name })}
+					size="sm"
+				/>
+			{/snippet}
+		</Menu>
+	{/if}
 {/snippet}
 
-{#snippet folderCheck(section: CalendarSection)}
-	{@const visibility = groupVisibility(section.calendars)}
-	<CalendarCheck
-		swatch={undefined}
-		checked={visibility === 'all'}
-		indeterminate={visibility === 'some'}
-		disabled={section.calendars.length === 0}
-		aria-label={m.calendars_folder_visibility({ name: sectionTitle(section) })}
-		onchange={(checked) =>
-			manager.setVisible(
-				section.calendars.map((entry) => entry.id),
-				checked
-			)}
-	/>
+{#snippet entryRow(node: FolderNode, entry: CalendarEntry, depth: number)}
+	{@const name = entryName(entry)}
+	{@const description = entryDescription(node, entry)}
+	<li class="row entry" style:--depth={depth}>
+		<label class="toggle">
+			<CalendarCheck
+				swatch={entrySwatch(entry)}
+				checked={entry.visible}
+				onchange={(checked) => manager.setVisible([entry.id], checked)}
+			/>
+			<span class="text">
+				<span class="name">{name}</span>
+				{#if description}<span class="description">{description}</span>{/if}
+			</span>
+		</label>
+		{#if dense}
+			<span class="count">{(entry.visible && counts?.get(entry.id)) || ''}</span>
+		{/if}
+		<span class="more">{@render more(entryMenu(node, entry), name)}</span>
+	</li>
+{/snippet}
+
+{#snippet folderRow(node: FolderNode, depth: number)}
+	{@const name = folderName(node, accountName)}
+	{@const visibility = nodeVisibility(node)}
+	{@const tag = folderTag(node)}
+	{@const subtitle = folderSubtitle(node)}
+	{@const share = shareOf(node)}
+	{@const headingId = `${uid}-${node.id}`}
+	<li
+		class={[
+			'row',
+			'folder',
+			{ dim: node.kind === 'career' && !node.open && visibility === 'none' }
+		]}
+		style:--depth={depth}
+	>
+		<CalendarCheck
+			swatch={undefined}
+			checked={visibility === 'all'}
+			indeterminate={visibility === 'some'}
+			aria-label={m.calendars_folder_visibility({ name })}
+			onchange={(checked) => manager.setNodeVisible(node, checked)}
+		/>
+		<button
+			type="button"
+			class="folder-name"
+			id={headingId}
+			aria-expanded={!node.collapsed}
+			onclick={() => manager.setCollapsed(node.id, !node.collapsed)}
+		>
+			<span class="text">
+				{#if node.kind === 'career'}
+					<CareerName label={node.label} open={node.open} />
+				{:else}
+					<span class="title-line">
+						<span class="name strong">{name}</span>
+						{#if tag}<span class={['tag', { accent: node.kind === 'imported' }]}>{tag}</span>{/if}
+					</span>
+					{#if subtitle && !dense}<span class="description">{subtitle}</span>{/if}
+				{/if}
+			</span>
+			<IconCaretDown class={['caret', { collapsed: node.collapsed }]} aria-hidden="true" />
+		</button>
+		<span class="more">
+			{#if share && !dense}
+				<IconButton icon={IconShareNetwork} label={m.calendars_share()} size="sm" onclick={share} />
+			{/if}
+			{@render more(folderMenu(node), name)}
+		</span>
+	</li>
+	{#if !node.collapsed}
+		{#if node.kind === 'account'}
+			{#each node.careers as career (career.id)}
+				{@render folderRow(career, depth + 1)}
+			{/each}
+		{/if}
+		{#each node.entries as entry (entry.id)}
+			{@render entryRow(node, entry, depth + 1)}
+		{/each}
+	{/if}
 {/snippet}
 
 {#if manager.loaded}
-	{#if dense}
-		<div class="side">
-			{#each manager.sections as section (section.id)}
-				{@const headingId = `${uid}-${section.id}`}
-				{@const collapsed = section.kind === 'folder' && section.folder.collapsed}
-				<section class="group" aria-labelledby={headingId}>
-					{#if section.kind === 'folder'}
-						<div class="folder">
-							{@render folderCheck(section)}
-							<h2 id={headingId} class="folder-heading">
-								<button
-									type="button"
-									class="folder-name"
-									aria-expanded={!collapsed}
-									onclick={() => manager.setCollapsed(section.folder.id, !collapsed)}
-								>
-									<span class="folder-title">{section.folder.name}</span>
-									<IconCaretDown class={['caret', { collapsed }]} aria-hidden="true" />
-								</button>
-							</h2>
-							<span class="more"
-								>{@render more(folderMenu(section.folder), section.folder.name)}</span
-							>
-						</div>
-					{:else}
-						<h2 id={headingId} class="title">{sectionTitle(section)}</h2>
-					{/if}
-					{#if !collapsed}
-						<ul class={['rows', { nested: section.kind === 'folder' }]}>
-							{#each section.calendars as entry (entry.id)}
-								{@const name = calendarName(entry)}
-								<li class="row">
-									<label class="toggle">
-										<CalendarCheck
-											swatch={calendarSwatch(entry)}
-											checked={entry.visible}
-											onchange={(checked) => manager.setVisible([entry.id], checked)}
-										/>
-										<span class="name">{name}</span>
-									</label>
-									<span class="count">{(entry.visible && counts?.get(entry.id)) || ''}</span>
-									<span class="more">{@render more(calendarMenu(entry), name)}</span>
-								</li>
-							{:else}
-								<li class="empty">{m.calendars_folder_empty()}</li>
-							{/each}
-						</ul>
-					{/if}
-				</section>
+	<div class={['list', variant]}>
+		{#if manager.volatile && !dense}
+			<Banner
+				tone="warning"
+				title={m.calendars_volatile_title()}
+				message={m.calendars_volatile_body()}
+			/>
+		{/if}
+		<ul class="tree" aria-label={m.calendars_title()}>
+			{@render folderRow(tree.account, 0)}
+			{#each tree.folders as node (node.id)}
+				{@render folderRow(node, 0)}
 			{/each}
+		</ul>
+		{#if dense}
 			<div class="foot">
-				<Menu items={addMenu} label={m.calendars_add()}>
-					{#snippet trigger(props)}
-						<Button {...props} variant="ghost" size="sm" icon={IconPlus}>{m.calendars_add()}</Button
-						>
-					{/snippet}
-				</Menu>
+				<Button variant="ghost" size="sm" icon={IconFolderSimplePlus} onclick={manager.newFolder}>
+					{m.calendars_new_folder()}
+				</Button>
 				{#if manager.anyHidden}
 					<Button variant="ghost" size="sm" icon={IconEye} onclick={manager.showAll}>
 						{m.calendars_show_all()}
@@ -260,111 +302,53 @@
 					<IconArrowRight aria-hidden="true" />
 				</a>
 			{/if}
-		</div>
-	{:else}
-		<div class="lists">
-			{#if manager.volatile}
-				<Banner
-					tone="warning"
-					title={m.calendars_volatile_title()}
-					message={m.calendars_volatile_body()}
-				/>
-			{/if}
-			{#each manager.sections as section (section.id)}
-				{#snippet folderActions()}
-					{#if section.kind === 'folder'}
-						{@render folderCheck(section)}
-						{@render more(folderMenu(section.folder), section.folder.name)}
-					{/if}
-				{/snippet}
-				<ListGroup
-					title={sectionTitle(section)}
-					size="sm"
-					level={variant === 'page' ? 2 : 3}
-					actions={section.kind === 'folder' ? folderActions : undefined}
-				>
-					{#each section.calendars as entry (entry.id)}
-						{@const name = calendarName(entry)}
-						{#snippet check()}
-							<CalendarCheck
-								swatch={calendarSwatch(entry)}
-								checked={entry.visible}
-								onchange={(checked) => manager.setVisible([entry.id], checked)}
-							/>
-						{/snippet}
-						{#snippet actions()}
-							{#if entry.source === 'lesson' && onmanagecourses}
-								<Button variant="ghost" size="sm" onclick={onmanagecourses}>
-									{m.courses_manage()}
-								</Button>
-							{/if}
-							{@render more(calendarMenu(entry), name)}
-						{/snippet}
-						<ListRow
-							title={name}
-							description={description(entry)}
-							control={check}
-							controlStart
-							{actions}
-						/>
-					{:else}
-						<ListRow title={m.calendars_folder_empty()} muted />
-					{/each}
-				</ListGroup>
-			{/each}
-			{#if !manager.hasOwn}
-				<p class="hint-own">{m.calendars_own_empty()}</p>
-			{/if}
-		</div>
-	{/if}
+		{/if}
+	</div>
 {/if}
 
 <style>
-	/* The side column's list: compact rows, so it fits beside the timeline. */
-	.side {
+	.list {
 		display: grid;
 		gap: var(--sp-4);
 	}
 
-	.group {
+	.tree {
 		display: grid;
 		gap: 2px;
-	}
-
-	.title {
-		padding-inline: 6px;
-		color: var(--text-muted);
-		font: var(--type-overline);
-		font-size: 0.6875rem;
-		letter-spacing: var(--track-overline);
-		text-transform: uppercase;
-	}
-
-	.rows {
-		display: grid;
 		margin: 0;
 		padding: 0;
 		list-style: none;
 	}
 
-	.nested {
-		padding-inline-start: 14px;
-	}
-
-	.row,
-	.folder {
+	/* Each level steps in under its folder, the checkboxes in a column of their own. */
+	.row {
 		position: relative;
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto;
 		align-items: center;
+		min-block-size: 44px;
+		padding-inline-start: calc(var(--depth) * 22px);
+		border-radius: var(--r-xs);
+	}
+
+	.side .row {
 		min-block-size: 34px;
+		padding-inline-start: calc(var(--depth) * 14px);
 		border-radius: var(--r-2xs);
 	}
 
 	.folder {
 		grid-template-columns: auto minmax(0, 1fr) auto;
 		gap: 10px;
-		padding-inline-start: 6px;
+		padding-inline-start: calc(var(--depth) * 22px + 8px);
+	}
+
+	.side .folder {
+		padding-inline-start: calc(var(--depth) * 14px + 6px);
+	}
+
+	.folder.dim .text {
+		opacity: 0.62;
 	}
 
 	.toggle {
@@ -372,8 +356,24 @@
 		align-items: center;
 		gap: 10px;
 		min-inline-size: 0;
-		padding: 6px;
+		padding: 6px 8px;
 		cursor: pointer;
+	}
+
+	.side .toggle {
+		padding: 6px;
+	}
+
+	.text {
+		display: grid;
+		min-inline-size: 0;
+	}
+
+	.title-line {
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
+		min-inline-size: 0;
 	}
 
 	.name {
@@ -383,17 +383,33 @@
 		white-space: nowrap;
 	}
 
-	.folder-heading {
-		display: flex;
-		min-inline-size: 0;
-		font: inherit;
-		letter-spacing: inherit;
+	.name.strong,
+	.folder :global(.career .name) {
+		font: var(--type-ui-strong);
+	}
+
+	.description {
+		overflow: hidden;
+		color: var(--text-muted);
+		font: var(--type-meta);
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.tag {
+		flex: none;
+		color: var(--text-muted);
+		font: var(--type-label);
+	}
+
+	.tag.accent {
+		color: var(--accent-text);
 	}
 
 	.folder-name {
 		display: flex;
 		align-items: center;
-		gap: 4px;
+		gap: 6px;
 		min-inline-size: 0;
 		padding-block: 6px;
 		color: var(--text);
@@ -401,17 +417,11 @@
 		cursor: pointer;
 	}
 
-	.folder-title {
-		overflow: hidden;
-		font: var(--type-ui-strong);
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
 	.folder-name :global(.caret) {
 		flex: none;
 		inline-size: 14px;
 		block-size: 14px;
+		margin-inline-start: auto;
 		color: var(--text-muted);
 		transition: transform var(--dur-fast) var(--ease-out);
 	}
@@ -428,7 +438,7 @@
 
 	/* The count rests in the corner; the row's menu takes its place under the pointer. */
 	.count,
-	.row .more {
+	.entry .more {
 		grid-column: 2;
 		grid-row: 1;
 		justify-self: end;
@@ -443,21 +453,20 @@
 
 	.more {
 		display: flex;
+		align-items: center;
+		gap: 2px;
 	}
 
 	@media (hover: hover) {
-		.row:hover,
-		.folder:hover {
+		.row:hover {
 			background: var(--state-hover);
 		}
 
-		.row .more,
-		.folder .more {
+		.row .more {
 			opacity: 0;
 		}
 
 		.row:is(:hover, :focus-within) .more,
-		.folder:is(:hover, :focus-within) .more,
 		.more:has(:global([aria-expanded='true'])) {
 			opacity: 1;
 		}
@@ -472,12 +481,6 @@
 		.count {
 			display: none;
 		}
-	}
-
-	.empty {
-		padding: 6px;
-		color: var(--text-muted);
-		font: var(--type-meta);
 	}
 
 	.foot {
@@ -533,18 +536,5 @@
 	.hint:focus-visible {
 		outline: 2px solid var(--focus);
 		outline-offset: 1px;
-	}
-
-	/* The sheet's and the page's lists. */
-	.lists {
-		display: grid;
-		gap: var(--sp-5);
-	}
-
-	.hint-own {
-		max-inline-size: 60ch;
-		color: var(--text-muted);
-		font: var(--type-meta);
-		text-wrap: pretty;
 	}
 </style>

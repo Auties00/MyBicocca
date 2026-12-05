@@ -1,4 +1,4 @@
-import { calendarIdOf, type CalendarEvent, type SystemSource } from './model.ts';
+import type { CalendarEvent, SystemSource } from './model.ts';
 
 /**
  * Event colours. Each swatch is a hue (and a chroma scale for the two greys), rendered with
@@ -63,16 +63,15 @@ export function lessonSwatchIndex(title: string, id: string): number {
 	return (javaHashCode(key) & 0x7fffffff) % lessonPool.length;
 }
 
-/** The colour the user gave each calendar, by calendar id; calendars without one are absent. */
+/** The colour the user gave the feed of each event, by event id; events without one are absent. */
 export type CalendarColors = ReadonlyMap<string, Swatch>;
 
 const noColors: CalendarColors = new Map();
 
 /**
- * The swatch of `event`: in progress first, then its calendar's colour. Without one, a lesson
- * hashes its course's name, so the lectures and the lab of a course match; the user's event takes
- * the colour of the course it is linked to, else hashes its own title; the other feeds have their
- * own swatch.
+ * The swatch of `event`: in progress first, then its feed's colour. Without one, a lesson hashes
+ * its course's name, so the lectures and the lab of a course match; the other feeds have their own
+ * swatch.
  */
 export function eventSwatch(
 	event: CalendarEvent,
@@ -80,16 +79,11 @@ export function eventSwatch(
 	colors: CalendarColors = noColors
 ): Swatch {
 	if (inProgress) return inProgressSwatch;
-	const chosen = colors.get(calendarIdOf(event));
+	const chosen = colors.get(event.id);
 	if (chosen) return chosen;
-	switch (event.source) {
-		case 'lesson':
-			return lessonPool[lessonSwatchIndex(event.title, event.id)];
-		case 'user':
-			return lessonPool[lessonSwatchIndex(event.courseName || event.title, event.seriesId)];
-		default:
-			return sourceSwatches[event.source];
-	}
+	return event.source === 'lesson'
+		? lessonPool[lessonSwatchIndex(event.title, event.id)]
+		: sourceSwatches[event.source];
 }
 
 /**

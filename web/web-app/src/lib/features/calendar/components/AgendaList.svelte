@@ -6,7 +6,13 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import { clockTime, dayMonth, displayTitle, shortDate, timeRange } from '../format.ts';
-	import { isInProgress, isPointInTime, locationLine, type CalendarEvent } from '../model.ts';
+	import {
+		isAllDay,
+		isInProgress,
+		isPointInTime,
+		locationLine,
+		type CalendarEvent
+	} from '../model.ts';
 	import { eventSwatch, type CalendarColors } from '../palette.ts';
 	import EventDetail from './EventDetail.svelte';
 
@@ -58,8 +64,9 @@
 	let detailPage = $state<'event' | 'courses'>('event');
 
 	function when(event: CalendarEvent, withDate: boolean): string {
-		const time =
-			isPointInTime(event) && event.source !== 'user'
+		const time = isAllDay(event)
+			? m.calendar_all_day()
+			: isPointInTime(event)
 				? m.calendar_detail_by_time({ time: clockTime(event.start) })
 				: timeRange(event);
 		return [withDate ? shortDate(event.date) : '', time].filter(Boolean).join(' · ');

@@ -1,7 +1,5 @@
 import { onDestroy } from 'svelte';
-import { EventActions } from '#lib/features/calendars/events.svelte.ts';
 import { CalendarsManager } from '#lib/features/calendars/manager.svelte.ts';
-import type { CalendarId } from '#lib/features/calendars/model.ts';
 import { monthOf, weekDays, type IsoDate } from '#lib/format/days.ts';
 import { isTypingTarget } from '#lib/ui/platform.ts';
 import { clock } from './clock.svelte.ts';
@@ -12,7 +10,7 @@ import { clampZoom, timelineWindow } from './layout.ts';
 import { nextBySource, nextEvent, type CalendarEvent } from './model.ts';
 import { CalendarNav, type CalendarView } from './nav.svelte.ts';
 import { periodDays, showsToday, stepPeriod } from './period.ts';
-import { countByCalendar } from './visibility.ts';
+import { countByFeed } from './visibility.ts';
 import { sizeClass } from '#lib/ui/media.ts';
 
 const ZOOM_KEY = 'mybicocca:calendar-zoom';
@@ -41,7 +39,9 @@ function readZoom(): number {
  */
 export class CalendarController {
 	readonly nav = new CalendarNav();
-	readonly data = new CalendarData(() => monthOf(this.nav.date));
+	/** The folders and the Calendari sheet. */
+	readonly calendars = new CalendarsManager();
+	readonly data = new CalendarData(() => monthOf(this.nav.date), this.calendars);
 	readonly now = $derived(clock.now);
 	readonly today = $derived(this.now.date);
 	readonly view = $derived(this.nav.view);
@@ -103,12 +103,12 @@ export class CalendarController {
 	/** A week across two months abbreviates them, so the toolbar keeps to one row on a laptop. */
 	readonly barTitle = $derived(this.view === 'week' ? weekTitle(this.date, 'short') : this.title);
 	readonly periodEvents = $derived(this.period.flatMap((day) => this.data.byDay.get(day) ?? []));
-	/** How many events of each calendar the period on screen shows, for the calendar list. */
-	readonly periodCounts: ReadonlyMap<CalendarId, number> = $derived(
-		countByCalendar(this.periodEvents)
+	/** How many events of each feed the period on screen shows, for the folder list. */
+	readonly periodCounts: ReadonlyMap<string, number> = $derived(
+		countByFeed(this.periodEvents, this.data.owners)
 	);
-	/** Some calendar is hidden: the Calendari button says so, as Android's top bar does. */
-	readonly anyHidden = $derived(this.data.catalog.hidden.size > 0);
+	/** Some feed is hidden: the Calendari button says so, as Android's top bar does. */
+	readonly anyHidden = $derived(this.calendars.anyHidden);
 	readonly dayEvents = $derived(this.data.byDay.get(this.date) ?? []);
 	/** The first event after the period on screen, which an empty period offers to jump to. */
 	readonly upcoming = $derived(
@@ -133,14 +133,6 @@ export class CalendarController {
 	modalPage = $state<'event' | 'courses'>('event');
 	/** Whether the course selection is open ("Manage courses"). */
 	managing = $state(false);
-	/** The user's calendars and the Calendari sheet. */
-	readonly calendars = new CalendarsManager();
-	/** The user's events: the editor, and deleting, duplicating and exporting them. */
-	readonly events = new EventActions(this.calendars, {
-		now: () => ({ date: this.today, minutes: this.now.minutes }),
-		saved: (date, occurrenceId) => this.reveal(date, occurrenceId),
-		deleted: () => this.close()
-	});
 	/** The timeline on screen, which zooms around its middle. */
 	timeline = $state<{ zoomBy(factor: number): void }>();
 	/** The calendar's element, to find event cards in. */
@@ -224,23 +216,6 @@ export class CalendarController {
 		void this.nav.go({ event: null });
 	};
 
-	/** Opens the editor on a new event, on the day on screen. */
-	newEvent = (): void => {
-		this.events.create(this.date);
-	};
-
-	/**
-	 * Shows an event just saved: its day, when it is not on screen, and its details in place of the
-	 * ones open before the edit.
-	 */
-	reveal = (date: IsoDate, occurrenceId: string): void => {
-		const open = this.nav.eventId !== null;
-		void this.nav.go({
-			date: this.period.includes(date) ? undefined : date,
-			event: open ? occurrenceId : undefined
-		});
-	};
-
 	/** Opens the course selection in place of the Calendari sheet it was asked from. */
 	manageCourses = (): void => {
 		this.calendars.open = false;
@@ -261,7 +236,7 @@ export class CalendarController {
 
 	/**
 	 * Arrows and j/k page (up and down too, in month), t goes to today, d/w/m switch the view, +/-
-	 * zoom, c opens the calendars, n starts a new event.
+	 * zoom, c opens the folders.
 	 */
 	keydown = (event: KeyboardEvent): void => {
 		if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -276,7 +251,6 @@ export class CalendarController {
 		else if (key === 'w' || key === 'W') this.setView('week');
 		else if (key === 'm' || key === 'M') this.setView('month');
 		else if (key === 'c' || key === 'C') this.calendars.showList();
-		else if (key === 'n' || key === 'N') this.newEvent();
 		else if ((key === 'ArrowLeft' && !inGrid) || key === 'k') this.step(-1);
 		else if ((key === 'ArrowRight' && !inGrid) || key === 'j') this.step(1);
 		else if (key === 'ArrowUp' && this.view === 'month') this.step(-1);

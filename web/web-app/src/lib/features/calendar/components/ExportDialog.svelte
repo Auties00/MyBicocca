@@ -1,7 +1,6 @@
 <script lang="ts">
 	import IconCheck from '~icons/ph/check';
 	import IconDownloadSimple from '~icons/ph/download-simple';
-	import IconLock from '~icons/ph/lock-simple';
 	import IconInfo from '~icons/ph/info';
 	import IconShare from '~icons/ph/share-network';
 	import {
@@ -9,9 +8,9 @@
 		type ExportFile,
 		type SnapshotRange
 	} from '#lib/features/calendars/exporter.ts';
+	import { sharesFiles } from '#lib/features/calendars/export.svelte.ts';
 	import type { CalendarsManager } from '#lib/features/calendars/manager.svelte.ts';
-	import { calendarSwatch } from '#lib/features/calendars/sections.ts';
-	import { sharesFiles, type ExportFormat } from '#lib/features/calendars/transfer.svelte.ts';
+	import { entrySwatch } from '#lib/features/calendars/tree.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
@@ -35,24 +34,6 @@
 	const busy = $derived(exports?.preparing === true);
 	/* Phones hand the file to an app; elsewhere it is saved to the downloads. */
 	const shareable = $derived(compact.current && sharesFiles());
-
-	const formats = [
-		{
-			value: 'ics' as const,
-			label: m.calendars_export_format_ics(),
-			description: m.calendars_export_format_ics_description()
-		},
-		{
-			value: 'share' as const,
-			label: m.calendars_export_format_share(),
-			description: m.calendars_export_format_share_description()
-		},
-		{
-			value: 'backup' as const,
-			label: m.calendars_export_format_backup(),
-			description: m.calendars_export_format_backup_description()
-		}
-	];
 
 	const ranges = $derived.by(() => {
 		const today = clock.now.date;
@@ -86,11 +67,6 @@
 		}
 	];
 
-	const university = $derived(
-		exports?.choices.filter((choice) => choice.entry.source !== null) ?? []
-	);
-	const own = $derived(exports?.choices.filter((choice) => choice.entry.source === null) ?? []);
-
 	const missing = $derived.by(() => {
 		if (!exports?.partial) return '';
 		const lines: string[] = [];
@@ -111,13 +87,13 @@
 	}
 </script>
 
-{#snippet choices(list: NonNullable<typeof exports>['choices'], title: string)}
+{#snippet choices(list: NonNullable<typeof exports>['choices'])}
 	{#if exports && list.length > 0}
-		<ListGroup {title} size="sm" level={3}>
+		<ListGroup label={m.calendars_export_calendars()} size="sm" level={3}>
 			{#each list as choice (choice.entry.id)}
 				{#snippet check()}
 					<CalendarCheck
-						swatch={calendarSwatch(choice.entry)}
+						swatch={entrySwatch(choice.entry)}
 						checked={exports.selected.includes(choice.entry.id)}
 						disabled={busy}
 						onchange={(on) => exports.toggle(choice.entry.id, on)}
@@ -125,9 +101,7 @@
 				{/snippet}
 				<ListRow
 					title={choice.name}
-					description={choice.events === null
-						? m.calendars_export_snapshot_row()
-						: m.calendars_export_event_count({ count: choice.events })}
+					description={m.calendars_export_snapshot_row()}
 					control={check}
 					controlStart
 				/>
@@ -160,30 +134,11 @@
 		</div>
 	{:else if manager.exporting && exports}
 		<div class="export">
-			<RadioGroup
-				label={m.calendars_export_format()}
-				variant="cards"
-				bind:value={
-					() => exports.format,
-					(format: ExportFormat | undefined) => (exports.format = format ?? 'ics')
-				}
-				options={formats.map((option) => ({ ...option, disabled: busy }))}
-			/>
+			<div class="calendars">
+				{@render choices(exports.choices)}
+			</div>
 
-			{#if exports.format !== 'backup'}
-				<div class="calendars">
-					{@render choices(university, m.calendars_university())}
-					{@render choices(
-						own,
-						exports.format === 'ics' ? m.calendars_other() : m.calendars_export_calendars()
-					)}
-					{#if exports.format === 'share' && own.length === 0}
-						<p class="note">{m.calendars_export_no_own()}</p>
-					{/if}
-				</div>
-			{/if}
-
-			{#if exports.format === 'ics' && exports.snapshot}
+			{#if exports.chosen.length > 0}
 				<div class="group">
 					<Select
 						label={m.calendars_export_range()}
@@ -199,7 +154,7 @@
 				</div>
 			{/if}
 
-			{#if exports.format === 'ics' && exports.chosen.length > 1}
+			{#if exports.chosen.length > 1}
 				<RadioGroup
 					label={m.calendars_export_layout()}
 					variant="cards"
@@ -209,10 +164,6 @@
 					}
 					options={layouts.map((option) => ({ ...option, disabled: busy }))}
 				/>
-			{/if}
-
-			{#if exports.personal}
-				<p class="privacy"><IconLock aria-hidden="true" />{m.calendars_export_privacy()}</p>
 			{/if}
 
 			{#if exports.partial}
@@ -275,8 +226,7 @@
 		list-style: none;
 	}
 
-	.notes li,
-	.privacy {
+	.notes li {
 		display: grid;
 		grid-template-columns: 16px minmax(0, 1fr);
 		gap: 8px;
@@ -285,8 +235,7 @@
 		text-wrap: pretty;
 	}
 
-	.notes :global(svg),
-	.privacy :global(svg) {
+	.notes :global(svg) {
 		inline-size: 16px;
 		block-size: 16px;
 		margin-block-start: 1px;

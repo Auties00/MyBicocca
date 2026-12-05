@@ -1,283 +1,226 @@
+import { query } from '#lib/data/query.svelte.ts';
 import { session } from '#lib/data/session.svelte.ts';
-import { sourceName } from '#lib/features/calendar/format.ts';
+import { libraryLinks } from '#lib/features/library/account.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { toast } from '#lib/ui/toast.svelte.ts';
-import { calendarCatalog, emptyCatalog, type CatalogCalendar } from './catalog.ts';
+import type { ColorKey } from './colors.ts';
+import { CalendarExport } from './export.svelte.ts';
+import { deadlinesFeed, type FeedContext } from './feeds.ts';
+import { ACCOUNT_FOLDER, entryId, type UserFolder } from './model.ts';
+import { foldersStore, type FoldersStore } from './store.svelte.ts';
 import {
-	calendarForm,
-	folderForm,
-	nameProblem,
-	saveCalendar,
-	saveFolder,
-	sameCalendarForm,
-	sameFolderForm,
-	type CalendarForm,
-	type CalendarsWriter,
-	type FolderForm
-} from './forms.ts';
-import type { CalendarFolder, CalendarId } from './model.ts';
-import { calendarSections, showOnly } from './sections.ts';
-import { calendarsStore, type CalendarsStore } from './store.svelte.ts';
-import { CalendarExport, CalendarImport, type ExportPreset } from './transfer.svelte.ts';
+	folderTree,
+	nodeEntries,
+	type CalendarEntry,
+	type FolderNode,
+	type FolderTree
+} from './tree.ts';
 
-/** The name a calendar shows under: the user's own, or the feed's for a university one. */
-export function calendarName(entry: CatalogCalendar): string {
-	return entry.calendar?.name ?? (entry.source ? sourceName(entry.source) : '');
+/** What a share starts from: a career's lessons, or a folder the user made. */
+export type ShareSource =
+	{ kind: 'career'; careerId: number } | { kind: 'folder'; folder: UserFolder };
+
+/** What the export starts with: the feeds to tick. */
+export interface ExportPreset {
+	ids?: string[];
 }
-
-/** An open calendar editor: the form, and what it started from. */
-export class CalendarEditing {
-	/** Null for a calendar being created. */
-	readonly entry: CatalogCalendar | null;
-	readonly initial: CalendarForm;
-	form: CalendarForm = $state({ name: '', colorKey: null, folderId: null });
-	saving = $state(false);
-	/** A save was tried: a problem with the name shows from then on. */
-	tried = $state(false);
-	readonly dirty = $derived.by(() => !sameCalendarForm(this.initial, this.form));
-	/** University calendars keep the feed's name, which needs no checking. */
-	readonly problem = $derived.by(() =>
-		this.entry?.calendar === null ? null : nameProblem(this.form.name)
-	);
-	/** An existing calendar with nothing changed: there is nothing to save. */
-	readonly idle = $derived.by(() => this.entry !== null && !this.dirty);
-
-	constructor(
-		catalog: Parameters<typeof calendarForm>[0],
-		entry: CatalogCalendar | null,
-		folderId: string | null = null
-	) {
-		this.entry = entry;
-		this.initial = calendarForm(catalog, entry, folderId);
-		this.form = { ...this.initial };
-	}
-
-	/** Saves the form; false when it has a problem to fix or the write failed. */
-	async save(writer: CalendarsWriter): Promise<boolean> {
-		this.tried = true;
-		if (this.problem !== null || this.saving) return false;
-		this.saving = true;
-		try {
-			await saveCalendar(writer, this.entry, this.initial, this.form);
-			toast.success(this.entry ? m.calendars_updated() : m.calendars_created());
-			return true;
-		} catch {
-			toast.error(m.calendars_failed());
-			return false;
-		} finally {
-			this.saving = false;
-		}
-	}
-}
-
-/** An open folder editor. */
-export class FolderEditing {
-	/** Null for a folder being created. */
-	readonly folder: CalendarFolder | null;
-	readonly initial: FolderForm;
-	form: FolderForm = $state({ name: '', members: [] });
-	saving = $state(false);
-	tried = $state(false);
-	readonly dirty = $derived.by(() => !sameFolderForm(this.initial, this.form));
-	readonly problem = $derived(nameProblem(this.form.name));
-	readonly idle = $derived.by(() => this.folder !== null && !this.dirty);
-	/** The folder an earlier save created before failing: saving again updates it. */
-	#created: CalendarFolder | null = null;
-
-	constructor(catalog: Parameters<typeof folderForm>[0], folder: CalendarFolder | null) {
-		this.folder = folder;
-		this.initial = folderForm(catalog, folder);
-		this.form = { ...this.initial, members: [...this.initial.members] };
-	}
-
-	toggle(id: CalendarId, member: boolean): void {
-		const others = this.form.members.filter((existing) => existing !== id);
-		this.form.members = member ? [...others, id] : others;
-	}
-
-	async save(writer: CalendarsWriter): Promise<boolean> {
-		this.tried = true;
-		if (this.problem !== null || this.saving) return false;
-		this.saving = true;
-		try {
-			const created = this.#created;
-			const initial = created ? { ...this.initial, name: created.name } : this.initial;
-			await saveFolder(writer, this.folder ?? created, initial, this.form, (folder) => {
-				this.#created = folder;
-			});
-			toast.success(this.folder ? m.calendars_folder_updated() : m.calendars_folder_created());
-			return true;
-		} catch {
-			toast.error(m.calendars_failed());
-			return false;
-		} finally {
-			this.saving = false;
-		}
-	}
-}
-
-/** What the Calendari sheet shows: the list, or an editor pushed over it. */
-export type CalendarsPage =
-	| { kind: 'list' }
-	| { kind: 'calendar'; editing: CalendarEditing }
-	| { kind: 'folder'; editing: FolderEditing };
-
-/** A deletion waiting for the user to confirm it. */
-export type PendingDelete =
-	| { kind: 'calendar'; entry: CatalogCalendar; events: number }
-	| { kind: 'folder'; folder: CalendarFolder };
-
-const listPage: CalendarsPage = { kind: 'list' };
 
 /**
- * The user's calendars as the calendar list and the Calendari sheet handle them: the catalog
- * grouped for display, visibility changes applied on the spot, and the sheet's page and the
- * deletion it asks about. Create it while a component initializes.
+ * The calendar's folders as the Calendari list, the calendar and the settings handle them: the
+ * folder tree with each feed's visibility and colour, changes applied on the spot, and the sheet's
+ * dialogs. Create it while a component initializes.
  */
 export class CalendarsManager {
-	readonly store: CalendarsStore | undefined = $derived(
-		session.current ? calendarsStore(session.current.account.id) : undefined
+	readonly store: FoldersStore | undefined = $derived(
+		session.current ? foldersStore(session.current.account.id) : undefined
 	);
-	readonly catalog = $derived(this.store ? calendarCatalog(this.store.state) : emptyCatalog);
-	readonly sections = $derived(calendarSections(this.catalog));
 	readonly loaded = $derived(this.store?.loaded ?? false);
 	/** What is saved ends with the tab: the list warns about it. */
 	readonly volatile = $derived(this.store?.volatile ?? false);
-	readonly anyHidden = $derived(this.catalog.hidden.size > 0);
-	/** Whether the user has calendars of their own yet. */
-	readonly hasOwn = $derived(this.catalog.calendars.some((calendar) => calendar.source === null));
+
+	/** The tree without "Altre scadenze", which only the deadlines can tell. */
+	readonly #base: FolderTree = $derived(
+		folderTree({
+			careers: session.current?.account.careers ?? [],
+			folders: this.store?.folders ?? [],
+			views: this.store?.views ?? [],
+			otherDeadlines: false
+		})
+	);
+	readonly context: FeedContext | undefined = $derived.by(() => {
+		const scope = session.current;
+		if (!scope) return undefined;
+		return {
+			scope,
+			careers: scope.account.careers,
+			tree: this.#base,
+			libraryLink: libraryLinks.of(scope.account)
+		};
+	});
+	/* The deadlines of no career fill "Altre scadenze", which is listed only when it has some. */
+	readonly #deadlines = query(() => {
+		const context = this.context;
+		if (!context) return undefined;
+		return deadlinesFeed(context, (entry) => entry.visible).options;
+	});
+	readonly otherDeadlines: boolean = $derived.by(() => {
+		const data = this.#deadlines.data as Record<string, unknown[]> | undefined;
+		return (data?.[entryId(ACCOUNT_FOLDER, 'deadline')]?.length ?? 0) > 0;
+	});
+	readonly tree: FolderTree = $derived(
+		this.otherDeadlines
+			? folderTree({
+					careers: session.current?.account.careers ?? [],
+					folders: this.store?.folders ?? [],
+					views: this.store?.views ?? [],
+					otherDeadlines: true
+				})
+			: this.#base
+	);
+	/** Some feed is hidden that shows by default: a closed career starting hidden doesn't count. */
+	readonly anyHidden = $derived(
+		this.tree.entries.some((entry) => !entry.visible && entry.shownByDefault)
+	);
 
 	/** Whether the Calendari sheet is open. */
 	open = $state(false);
-	page = $state.raw<CalendarsPage>(listPage);
-	/**
-	 * The editors are pages over the list, which back returns to. False where the list is on the
-	 * page itself (settings): an editor then opens alone, and back closes it.
-	 */
-	readonly listed: boolean;
+	/** Whether the new folder flow is open. */
+	creating = $state(false);
+	/** A folder the user made, being renamed or waiting for its deletion to be confirmed. */
+	pending = $state.raw<UserFolder | null>(null);
+	renaming = $state(false);
 	deleting = $state(false);
-	pendingDelete = $state.raw<PendingDelete | null>(null);
-	/** Whether the import dialog is open, and its files. */
-	importing = $state(false);
-	imports = $state.raw<CalendarImport | null>(null);
-	/** Whether the export dialog is open, and its choices. */
+	/** The share dialog and what it shares. */
+	sharing = $state(false);
+	share = $state.raw<ShareSource | null>(null);
+	/** The colour dialog and the feed it colours. */
+	coloring = $state(false);
+	colorEntry = $state.raw<CalendarEntry | null>(null);
+	/** The export dialog and its choices. */
 	exporting = $state(false);
 	exports = $state.raw<CalendarExport | null>(null);
 
-	constructor(options: { listed?: boolean } = {}) {
-		this.listed = options.listed ?? true;
+	constructor() {
 		$effect(() => {
 			void this.store?.load();
 		});
 	}
 
+	/** The account's context once its folders are read, for what loads before the page renders. */
+	async ready(): Promise<FeedContext | undefined> {
+		await this.store?.load();
+		return this.context;
+	}
+
 	showList = (): void => {
-		this.page = listPage;
 		this.open = true;
 	};
 
-	/** Opens the editor of calendar `id`, or of a new calendar (in `folderId`) when null. */
-	editCalendar = (id: CalendarId | null, folderId: string | null = null): void => {
-		const entry = id === null ? null : (this.catalog.byId.get(id) ?? null);
-		if (id !== null && !entry) return;
-		this.page = { kind: 'calendar', editing: new CalendarEditing(this.catalog, entry, folderId) };
-		this.open = true;
-	};
-
-	editFolder = (id: string | null): void => {
-		const folder =
-			id === null ? null : (this.catalog.folders.find((item) => item.id === id) ?? null);
-		if (id !== null && !folder) return;
-		this.page = { kind: 'folder', editing: new FolderEditing(this.catalog, folder) };
-		this.open = true;
-	};
-
-	/** Opens the import dialog in place of the Calendari sheet, so two sheets never stack. */
-	showImport = (): void => {
+	/** Opens the new folder flow in place of the Calendari sheet, so two sheets never stack. */
+	newFolder = (): void => {
 		this.open = false;
-		this.imports = new CalendarImport(this);
-		this.importing = true;
+		this.creating = true;
 	};
 
-	/** Opens the export dialog, on `preset`'s format and calendars. */
+	setVisible = (ids: readonly string[], visible: boolean): void => {
+		if (ids.length > 0) void this.#write((store) => store.updateViews(ids, { visible }));
+	};
+
+	/** Shows or hides every feed of a folder, its sub-folders' included. */
+	setNodeVisible = (node: FolderNode, visible: boolean): void => {
+		this.setVisible(
+			nodeEntries(node).map((entry) => entry.id),
+			visible
+		);
+	};
+
+	/** Shows `id` alone. */
+	showOnly = (id: string): void => {
+		const hide = this.tree.entries.filter((entry) => entry.id !== id && entry.visible);
+		void this.#write(async (store) => {
+			await store.updateViews([id], { visible: true });
+			if (hide.length > 0) {
+				await store.updateViews(
+					hide.map((entry) => entry.id),
+					{ visible: false }
+				);
+			}
+		});
+	};
+
+	showAll = (): void =>
+		this.setVisible(
+			this.tree.entries.filter((entry) => !entry.visible).map((entry) => entry.id),
+			true
+		);
+
+	setColor = (id: string, colorKey: ColorKey | null): void => {
+		void this.#write((store) => store.updateViews([id], { colorKey }));
+	};
+
+	askColor = (entry: CalendarEntry): void => {
+		this.colorEntry = entry;
+		this.coloring = true;
+	};
+
+	setCollapsed = (folderId: string, collapsed: boolean): void => {
+		void this.#write((store) => store.updateViews([folderId], { collapsed }));
+	};
+
+	/** Moves a folder the user made one place up or down among them. */
+	move = (folder: UserFolder, delta: -1 | 1): void => {
+		const ids = (this.store?.folders ?? []).map((item) => item.id);
+		const from = ids.indexOf(folder.id);
+		const to = from + delta;
+		if (from < 0 || to < 0 || to >= ids.length) return;
+		[ids[from], ids[to]] = [ids[to], ids[from]];
+		void this.#write((store) => store.reorderFolders(ids));
+	};
+
+	askDelete = (folder: UserFolder): void => {
+		this.pending = folder;
+		this.deleting = true;
+	};
+
+	askRename = (folder: UserFolder): void => {
+		this.pending = folder;
+		this.renaming = true;
+	};
+
+	/** Deletes the folder the user confirmed. Throws when it fails. */
+	confirmDelete = async (): Promise<void> => {
+		const pending = this.pending;
+		if (!pending || !this.store) return;
+		await this.store.deleteFolder(pending.id);
+		toast.success(m.calendars_folder_deleted());
+	};
+
+	rename = async (name: string): Promise<boolean> => {
+		const pending = this.pending;
+		if (!pending || !this.store) return false;
+		try {
+			await this.store.renameFolder(pending.id, name);
+			return true;
+		} catch {
+			toast.error(m.calendars_failed());
+			return false;
+		}
+	};
+
+	/** Opens the share dialog in place of the Calendari sheet, so two sheets never stack. */
+	showShare = (source: ShareSource): void => {
+		this.open = false;
+		this.share = source;
+		this.sharing = true;
+	};
+
 	showExport = (preset: ExportPreset = {}): void => {
 		this.open = false;
 		this.exports = new CalendarExport(this, preset);
 		this.exporting = true;
 	};
 
-	/** Leaves an editor: to the list beneath it, or closing the sheet where there is none. */
-	back = (): void => {
-		if (this.listed) this.page = listPage;
-		else this.open = false;
-	};
-
-	/** Saves the editor on screen and leaves it once saved. */
-	save = async (): Promise<void> => {
-		const store = this.store;
-		if (!store || this.page.kind === 'list') return;
-		if (await this.page.editing.save(store)) this.back();
-	};
-
-	setVisible = (ids: readonly CalendarId[], visible: boolean): void => {
-		if (ids.length > 0) void this.#write((store) => store.updateSettings(ids, { visible }));
-	};
-
-	showOnly = (id: CalendarId): void => {
-		const { hide, show } = showOnly(this.catalog, id);
-		void this.#write(async (store) => {
-			if (show.length > 0) await store.updateSettings(show, { visible: true });
-			if (hide.length > 0) await store.updateSettings(hide, { visible: false });
-		});
-	};
-
-	showAll = (): void => this.setVisible([...this.catalog.hidden], true);
-
-	setCollapsed = (folderId: string, collapsed: boolean): void => {
-		void this.#write((store) => store.updateFolder(folderId, { collapsed }));
-	};
-
-	askDeleteCalendar = (id: CalendarId): void => {
-		const entry = this.catalog.byId.get(id);
-		if (!entry?.editable) return;
-		const events = (this.store?.events ?? []).filter(
-			(event) => event.calendarId === id && event.seriesId === null
-		).length;
-		this.pendingDelete = { kind: 'calendar', entry, events };
-		this.deleting = true;
-	};
-
-	askDeleteFolder = (id: string): void => {
-		const folder = this.catalog.folders.find((item) => item.id === id);
-		if (!folder) return;
-		this.pendingDelete = { kind: 'folder', folder };
-		this.deleting = true;
-	};
-
-	/** Runs the deletion confirmed; an editor of what went closes with it. Throws when it fails. */
-	confirmDelete = async (): Promise<void> => {
-		const pending = this.pendingDelete;
-		const store = this.store;
-		if (!pending || !store) return;
-		if (pending.kind === 'calendar') {
-			await store.deleteCalendar(pending.entry.id);
-			toast.success(m.calendars_deleted());
-		} else {
-			await store.deleteFolder(pending.folder.id);
-			toast.success(m.calendars_folder_deleted());
-		}
-		const page = this.page;
-		const gone =
-			(page.kind === 'calendar' &&
-				pending.kind === 'calendar' &&
-				page.editing.entry?.id === pending.entry.id) ||
-			(page.kind === 'folder' &&
-				pending.kind === 'folder' &&
-				page.editing.folder?.id === pending.folder.id);
-		if (gone) this.back();
-	};
-
-	async #write(change: (store: CalendarsStore) => Promise<unknown>): Promise<void> {
+	async #write(change: (store: FoldersStore) => Promise<unknown>): Promise<void> {
 		if (!this.store) return;
 		try {
 			await change(this.store);

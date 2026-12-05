@@ -1,24 +1,43 @@
 <script lang="ts">
 	import '../swatch.css';
 	import '../weekColumns.css';
-	import { provideEventActions } from '#lib/features/calendars/events.svelte.ts';
+	import { onMount } from 'svelte';
+	import { session } from '#lib/data/session.svelte.ts';
+	import { FolderImport } from '#lib/features/calendars/importing.svelte.ts';
+	import { takePendingFolder } from '#lib/features/calendars/pending.ts';
 	import ManageCourses from '#lib/features/courseSelection/components/ManageCourses.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { registerShortcuts } from '#lib/ui/shortcuts.svelte.ts';
 	import { CalendarController } from '../controller.svelte.ts';
+	import { provideEventVisibility } from '../visibility.ts';
 	import CalendarsSheet from './CalendarsSheet.svelte';
 	import CompactCalendar from './CompactCalendar.svelte';
-	import EventEditor from './EventEditor.svelte';
 	import EventOverlay from './EventOverlay.svelte';
+	import ImportPane from './ImportPane.svelte';
 	import WideCalendar from './WideCalendar.svelte';
 
 	const ctl = new CalendarController();
-	provideEventActions(ctl.events);
+	provideEventVisibility({
+		hidden: (event) => !ctl.data.shows(event),
+		show: (event) => {
+			const owner = ctl.data.owners.get(event.id);
+			if (owner) ctl.calendars.setVisible([owner], true);
+		}
+	});
+
+	/* A folder link opened from outside, or before signing in: its preview opens beside the week. */
+	let importing = $state.raw<FolderImport | null>(null);
+	onMount(() => {
+		const fragment = takePendingFolder();
+		const scope = session.current;
+		if (fragment && scope) {
+			importing = new FolderImport(fragment, scope, ctl.calendars.store, ctl.today);
+		}
+	});
 
 	registerShortcuts(() => [
 		{ keys: [['t']], label: m.calendar_go_to_today() },
 		{ keys: [['d'], ['w'], ['m']], label: m.calendar_keys_views() },
-		{ keys: [['n']], label: m.calendars_event_keys_new() },
 		{ keys: [['c']], label: m.calendars_keys_open() },
 		{ keys: [['left'], ['right']], label: m.calendar_keys_step() },
 		...(ctl.view === 'month'
@@ -53,7 +72,12 @@
 {/if}
 
 <CalendarsSheet manager={ctl.calendars} onmanagecourses={ctl.manageCourses} />
-<EventEditor actions={ctl.events} />
+<ImportPane
+	manager={ctl.calendars}
+	{importing}
+	shown={ctl.data.events}
+	onclose={() => (importing = null)}
+/>
 <ManageCourses bind:open={ctl.managing} />
 
 <style>
