@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.ui.screen.calendar
 
+import kotlinx.coroutines.flow.first
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
@@ -484,8 +485,9 @@ class CalendarViewModelTest {
 
         tree.value = treeOf()
 
-        assertThat(vm.eventsByDay.value[today]).containsExactly(lesson, exam).inOrder()
-        assertThat(vm.anyHidden.value).isFalse()
+        // eventsByDay is computed on Dispatchers.Default, so wait for it instead of reading it at once.
+        assertThat(vm.eventsByDay.first { it[today].orEmpty().size == 2 }[today]).containsExactly(lesson, exam).inOrder()
+        assertThat(vm.anyHidden.first { !it }).isFalse()
     }
 
     @Test
