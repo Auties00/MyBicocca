@@ -78,7 +78,26 @@ fun CareerSwitch(
     todo: Map<CareerId, Int> = emptyMap(),
 ) = CareerSwitch(view.careers, view.id, view.names, onSelect, modifier, todo)
 
-/** [CareerSwitch] over [careers] as listed, with [selected] in view and [names] as labels. */
+/** [CareerSwitch] over a [CareerPager]: the thumb follows the pager as it is swiped. */
+@Composable
+fun CareerSwitch(
+    state: CareerPagerState,
+    modifier: Modifier = Modifier,
+    todo: Map<CareerId, Int> = emptyMap(),
+) = CareerSwitch(
+    careers = state.view.careers,
+    selected = state.targetId,
+    names = state.view.names,
+    onSelect = state::select,
+    modifier = modifier,
+    todo = todo,
+    position = { state.position },
+)
+
+/**
+ * [CareerSwitch] over [careers] as listed, with [selected] in view and [names] as labels. With
+ * [position] (in segments) the thumb sits there instead of animating to [selected].
+ */
 @Composable
 fun CareerSwitch(
     careers: List<Career>,
@@ -87,6 +106,7 @@ fun CareerSwitch(
     onSelect: (CareerId) -> Unit,
     modifier: Modifier = Modifier,
     todo: Map<CareerId, Int> = emptyMap(),
+    position: (() -> Float)? = null,
 ) {
     if (careers.isEmpty()) return
     val haptic = rememberHapticManager()
@@ -128,7 +148,10 @@ fun CareerSwitch(
             ) {
                 Box(
                     modifier = Modifier
-                        .offset { IntOffset(thumb.value.roundToInt(), 0) }
+                        .offset {
+                            val x = if (position != null) position() * segmentPx else thumb.value
+                            IntOffset(x.roundToInt(), 0)
+                        }
                         .width(segmentWidth)
                         .fillMaxHeight()
                         .clip(shape)

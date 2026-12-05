@@ -43,6 +43,9 @@ class CareerScopedLoads<T>(
     val entries: StateFlow<Map<CareerId, Loadable<T>>> = _entries.asStateFlow()
 
     private val statuses = MutableStateFlow<Map<CareerId, SyncStatus>>(emptyMap())
+
+    /** Each career's last load, for a page showing a career other than the one in view. */
+    val statusByCareer: StateFlow<Map<CareerId, SyncStatus>> = statuses.asStateFlow()
     private val mutexes = ConcurrentHashMap<CareerId, Mutex>()
 
     val data: StateFlow<Loadable<T>> = combine(view, _entries) { view, entries ->
