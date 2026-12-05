@@ -3,6 +3,7 @@
 	import IconGraduationCap from '~icons/ph/graduation-cap';
 	import { untrack } from 'svelte';
 	import { academicYear, academicYearLabel } from '#lib/data/academicYear.ts';
+	import { leadScope } from '#lib/data/careerInView.svelte.ts';
 	import { query } from '#lib/data/query.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
 	import { programmeTitle } from '#lib/features/calendars/labels.ts';
@@ -114,7 +115,7 @@
 	function toCourses(event: SubmitEvent) {
 		event.preventDefault();
 		nameTried = true;
-		const scope = session.current;
+		const scope = leadScope();
 		if (nameProblem !== null || !programme || !scope || (!lessons && !exams)) return;
 		step = 'courses';
 		void controller.loadProgramme(scope, programme, year, courseYear);
@@ -285,7 +286,7 @@
 					{controller}
 					level={3}
 					onretry={() => {
-						const scope = session.current;
+						const scope = leadScope();
 						if (scope && programme)
 							void controller.loadProgramme(scope, programme, year, courseYear);
 					}}

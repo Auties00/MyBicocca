@@ -2,7 +2,7 @@
 import { academicYear } from '#lib/data/academicYear.ts';
 import type { Career } from '#lib/data/account.ts';
 import { careerShortLabel } from '#lib/data/careers.ts';
-import type { SessionScope } from '#lib/data/session.svelte.ts';
+import { careerScope, type SessionScope } from '#lib/data/session.svelte.ts';
 import { courseName } from '#lib/features/courseSelection/labels.ts';
 import {
 	activeSelection,
@@ -10,7 +10,6 @@ import {
 	planCoursesQuery,
 	selectedEditions
 } from '#lib/features/courseSelection/queries.ts';
-import { careerScope } from './feeds.ts';
 import { encodeFolderLink, type FolderCourse, type SharedFolder } from './link.ts';
 import type { ShareSource } from './manager.svelte.ts';
 

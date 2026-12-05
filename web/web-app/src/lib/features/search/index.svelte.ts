@@ -3,7 +3,7 @@ import { today } from '#lib/data/clock.svelte.ts';
 import type { DataError } from '#lib/data/errors.ts';
 import { network } from '#lib/data/network.svelte.ts';
 import { cache, policies, type QueryOptions, type QueryPolicy } from '#lib/data/query.svelte.ts';
-import type { SessionScope } from '#lib/data/session.svelte.ts';
+import type { CareerScope } from '#lib/data/session.svelte.ts';
 import { clock } from '#lib/features/calendar/clock.svelte.ts';
 import { lessonsQuery } from '#lib/features/calendar/queries.ts';
 import { toEnrolledCourses } from '#lib/features/elearning/courses.ts';
@@ -60,12 +60,12 @@ class Source<T> {
 	#generation = 0;
 
 	constructor(
-		readonly options: (scope: SessionScope) => QueryOptions<T> | undefined,
+		readonly options: (scope: CareerScope) => QueryOptions<T> | undefined,
 		readonly label?: () => string
 	) {}
 
 	/** Resolves once whatever was kept has been read. */
-	async open(scope: SessionScope): Promise<void> {
+	async open(scope: CareerScope): Promise<void> {
 		const options = this.options(scope);
 		if (options === undefined) return;
 		const cached = cache.peek<T>(options.key).data;
@@ -263,7 +263,7 @@ export class SearchIndex {
 	});
 
 	/** Reads the session's data, loading what search needs and nobody loaded. */
-	open(scope: SessionScope): void {
+	open(scope: CareerScope): void {
 		untrack(() => {
 			const key = `${scope.account.id}/${scope.career.id}`;
 			if (key !== this.#scope) {

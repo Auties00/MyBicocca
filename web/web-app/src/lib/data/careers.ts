@@ -59,3 +59,42 @@ export function careerShortLabels(careers: readonly Career[]): Map<number, strin
 export function careerShortLabel(career: Career, careers: readonly Career[]): string {
 	return careerShortLabels(careers).get(career.id) ?? baseLabel(career);
 }
+
+/**
+ * The career the app leans on where it needs one and none is in view: the newest open career,
+ * else the newest closed one.
+ */
+export function leadCareer<T extends Career>(careers: readonly T[]): T | undefined {
+	return orderedCareers(careers)[0];
+}
+
+/** The open careers, newest first. */
+export function openCareers<T extends Career>(careers: readonly T[]): T[] {
+	return orderedCareers(careers).filter(isOpenCareer);
+}
+
+function programmeCode(career: Career): string {
+	return career.easyStaffProgramCode?.trim().toLowerCase() ?? '';
+}
+
+/**
+ * How a link names a career (`?carriera=`): its programme code in lower case, unless another
+ * career shares it, then the career id. Never the student number, which careers can share.
+ */
+export function careerParam(career: Career, careers: readonly Career[]): string {
+	const code = programmeCode(career);
+	const shared = careers.some((other) => other.id !== career.id && programmeCode(other) === code);
+	return code === '' || shared ? String(career.id) : code;
+}
+
+/** The career a `?carriera=` value names, by programme code or by career id. */
+export function careerFromParam<T extends Career>(
+	param: string | null | undefined,
+	careers: readonly T[]
+): T | undefined {
+	const value = param?.trim().toLowerCase();
+	if (!value) return undefined;
+	const byCode = careers.filter((career) => programmeCode(career) === value);
+	if (byCode.length > 0) return orderedCareers(byCode)[0];
+	return careers.find((career) => String(career.id) === value);
+}

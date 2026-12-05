@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SessionScope } from '#lib/data/session.svelte.ts';
+import type { CareerScope } from '#lib/data/session.svelte.ts';
 import { ElearningCoursesController } from './controller.svelte.ts';
 import type { PlanCourse } from './model.ts';
 import type { SpaceRole } from './moodle.ts';
@@ -7,7 +7,7 @@ import { loadCourseSpaces, subscribe, type CourseSpaces, type SpaceEntry } from 
 
 vi.mock('./queries.ts', () => ({ loadCourseSpaces: vi.fn(), subscribe: vi.fn() }));
 
-const scope = {} as SessionScope;
+const scope = {} as CareerScope;
 
 const space = (
 	id: number,

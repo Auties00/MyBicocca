@@ -9,7 +9,7 @@
 	import { toDataError } from '#lib/data/errors.ts';
 	import { network } from '#lib/data/network.svelte.ts';
 	import { query } from '#lib/data/query.svelte.ts';
-	import { session } from '#lib/data/session.svelte.ts';
+	import { flowScope } from '#lib/features/careers/scope.svelte.ts';
 	import { systemEventIds, systemEventUid } from '#lib/features/calendars/model.ts';
 	import { formatDate, formatDateTime, formatTime } from '#lib/format/dates.ts';
 	import { toIsoDate } from '#lib/format/days.ts';
@@ -43,7 +43,9 @@
 
 	let { slug }: Props = $props();
 
-	const bookings = query(() => session.current && bookingsQuery(session.current));
+	const scopeOf = flowScope();
+	const scope = $derived(scopeOf());
+	const bookings = query(() => scope && bookingsQuery(scope));
 
 	let confirming = $state(false);
 	let cancelling = $state(false);
@@ -57,14 +59,11 @@
 		}
 		return undefined;
 	});
-	const cancelled = $derived(
-		session.current && !booking ? outcomes.cancelled(session.current, slug) : undefined
-	);
+	const cancelled = $derived(scope && !booking ? outcomes.cancelled(scope, slug) : undefined);
 	const upcoming = $derived(booking !== undefined && isUpcoming(booking, now.current));
 
 	/* The queue's length is a slow request of its own, made only where the position shows. */
 	const total = query(() => {
-		const scope = session.current;
 		return (
 			scope &&
 			booking &&
@@ -120,12 +119,11 @@
 	});
 
 	const student = $derived({
-		name: personName(session.current?.account.displayName ?? ''),
-		number: session.current?.career.studentNumber ?? ''
+		name: personName(scope?.account.displayName ?? ''),
+		number: scope?.career.studentNumber ?? ''
 	});
 
 	async function cancel() {
-		const scope = session.current;
 		if (!scope || !booking) return;
 		cancelling = true;
 		try {
@@ -136,7 +134,6 @@
 	}
 
 	async function open(kind: 'receipt' | 'presence') {
-		const scope = session.current;
 		const studentId = booking?.studentId;
 		if (!scope || !booking || studentId === null || studentId === undefined || downloading) return;
 		const { courseOfStudyId, activityId, callId } = booking.key;

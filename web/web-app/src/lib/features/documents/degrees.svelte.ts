@@ -1,14 +1,17 @@
 import { createContext } from 'svelte';
 import { resolve } from '$app/paths';
 import type { ResolvedPathname } from '$app/types';
+import { leadScope } from '#lib/data/careerInView.svelte.ts';
 import { query } from '#lib/data/query.svelte.ts';
-import { session } from '#lib/data/session.svelte.ts';
 import { groupTitles, latestTitle, toTitles, type AcademicTitle } from './degrees.ts';
 import { titlesQuery } from './queries.ts';
 
 /** The person's qualifications, shared by the list and the title open beside it. */
 export class Degrees {
-	readonly query = query(() => session.current && titlesQuery(session.current));
+	readonly query = query(() => {
+		const scope = leadScope();
+		return scope && titlesQuery(scope);
+	});
 	readonly titles: AcademicTitle[] = $derived(
 		this.query.data === undefined ? [] : toTitles(this.query.data)
 	);

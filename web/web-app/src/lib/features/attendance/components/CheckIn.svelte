@@ -8,7 +8,7 @@
 	import IconScan from '~icons/ph/scan';
 	import IconWifiSlash from '~icons/ph/wifi-slash';
 	import { network } from '#lib/data/network.svelte.ts';
-	import { session } from '#lib/data/session.svelte.ts';
+	import { openScope } from '#lib/features/careers/scope.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { canScanQr } from '#lib/qr/camera.ts';
 	import type QrScanner from '#lib/qr/QrScanner.svelte';
@@ -56,8 +56,9 @@
 	});
 
 	function submit(flow: CheckInFlow, source: CheckInSource) {
-		if (session.current === undefined || offline) return;
-		void flow.submit(session.current, source);
+		const scope = openScope();
+		if (scope === undefined || offline) return;
+		void flow.submit(scope, source);
 	}
 
 	/* A code typed in the link's field would go to EasyBadge as a lesson code: point to its form. */

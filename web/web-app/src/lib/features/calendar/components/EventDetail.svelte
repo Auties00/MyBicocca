@@ -13,8 +13,8 @@
 	import IconTicket from '~icons/ph/ticket';
 	import IconUser from '~icons/ph/user';
 	import IconUsers from '~icons/ph/users';
+	import { leadScope } from '#lib/data/careerInView.svelte.ts';
 	import { query } from '#lib/data/query.svelte.ts';
-	import { session } from '#lib/data/session.svelte.ts';
 	import { enrolledCountQuery } from '#lib/features/exams/queries.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
@@ -73,7 +73,7 @@
 
 	/* The seat count is a slow Esse3 call: made only for an exam on screen. */
 	const enrolled = query(() => {
-		const scope = session.current;
+		const scope = leadScope();
 		if (!scope || event.source !== 'exam' || event.bookingPosition === null || event.listing) {
 			return undefined;
 		}

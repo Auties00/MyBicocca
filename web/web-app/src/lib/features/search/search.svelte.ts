@@ -1,4 +1,5 @@
 import { network } from '#lib/data/network.svelte.ts';
+import { leadScope } from '#lib/data/careerInView.svelte.ts';
 import { session } from '#lib/data/session.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { registerPaletteProvider, type PaletteNotice } from '#lib/shell/palette.svelte.ts';
@@ -64,8 +65,9 @@ export function useSearch(): void {
 		if (!shell.paletteOpen && history) history.cleared = undefined;
 	});
 
+	/* Search reads the newest open career's records, besides what is the account's. */
 	$effect(() => {
-		const scope = session.current;
+		const scope = leadScope();
 		if (index === undefined) return;
 		if (scope && shell.paletteOpen) index.open(scope);
 		else index.close();

@@ -6,7 +6,7 @@ import type {
 import { toDataError } from '#lib/data/errors.ts';
 import { accountKey, careerKey } from '#lib/data/keys.ts';
 import { cache, policies, type QueryOptions, type QueryPolicy } from '#lib/data/query.svelte.ts';
-import type { SessionScope } from '#lib/data/session.svelte.ts';
+import type { CareerScope } from '#lib/data/session.svelte.ts';
 import { prerequisiteStatus, type PrerequisiteStatus } from './attempts.ts';
 
 /** The record book's freshness on Android (`StalePolicy`, 10 minutes). */
@@ -27,7 +27,7 @@ const PREREQUISITES = policies.fresh(60);
 const FAN_OUT = 3;
 
 /** Every row of the career's record book (libretto); the calendar reads it too. */
-export function recordBookRowsQuery(scope: SessionScope): QueryOptions<Esse3TranscriptRow[]> {
+export function recordBookRowsQuery(scope: CareerScope): QueryOptions<Esse3TranscriptRow[]> {
 	const matId = scope.career.enrollmentTraitId;
 	return {
 		key: careerKey(scope, 'esse3.transcript.getRecordBookRows', matId),
@@ -41,7 +41,7 @@ export function recordBookRowsQuery(scope: SessionScope): QueryOptions<Esse3Tran
  * averages inline, so `/medie` fills them in; its failure only leaves them out. Read them with
  * `careerStats`: the Today page shows the weighted average and the credits from here.
  */
-export function careerStatsQuery(scope: SessionScope): QueryOptions<Esse3TranscriptStats> {
+export function careerStatsQuery(scope: CareerScope): QueryOptions<Esse3TranscriptStats> {
 	const matId = scope.career.enrollmentTraitId;
 	const { transcript } = scope.api.esse3;
 	return {
@@ -58,7 +58,7 @@ export function careerStatsQuery(scope: SessionScope): QueryOptions<Esse3Transcr
 }
 
 /** The student's photo from Esse3, or null when there is none. */
-export function personPhotoQuery(scope: SessionScope): QueryOptions<Uint8Array | null> {
+export function personPhotoQuery(scope: CareerScope): QueryOptions<Uint8Array | null> {
 	const { personId } = scope.account;
 	return {
 		key: accountKey(scope.account, 'esse3.personalData.getPersonPhoto', personId),
@@ -76,7 +76,7 @@ export function personPhotoQuery(scope: SessionScope): QueryOptions<Uint8Array |
 
 /** Esse3's prerequisite check for one row; failures (422 on passed rows) read as unknown. */
 async function checkPrerequisites(
-	scope: SessionScope,
+	scope: CareerScope,
 	activityChoiceId: number
 ): Promise<PrerequisiteStatus> {
 	try {
@@ -113,7 +113,7 @@ async function pool<T, R>(
  * check goes through its row's own query, so a course opened from the list asks Esse3 nothing new.
  */
 export function prerequisitesQuery(
-	scope: SessionScope,
+	scope: CareerScope,
 	pendingIds: readonly number[]
 ): QueryOptions<Record<number, PrerequisiteStatus>> {
 	const ids = [...pendingIds].sort((a, b) => a - b);
@@ -132,7 +132,7 @@ export function prerequisitesQuery(
 
 /** The attempts ("prove") of one row: fetched live, as on Android. */
 export function rowTestsQuery(
-	scope: SessionScope,
+	scope: CareerScope,
 	activityChoiceId: number
 ): QueryOptions<Esse3TranscriptTest[]> {
 	const matId = scope.career.enrollmentTraitId;
@@ -144,7 +144,7 @@ export function rowTestsQuery(
 
 /** One row as Esse3 has it now: its count of bookable exam calls is live. */
 export function rowQuery(
-	scope: SessionScope,
+	scope: CareerScope,
 	activityChoiceId: number
 ): QueryOptions<Esse3TranscriptRow> {
 	const matId = scope.career.enrollmentTraitId;
@@ -156,7 +156,7 @@ export function rowQuery(
 
 /** The prerequisite check of one row, for its detail. */
 export function rowPrerequisitesQuery(
-	scope: SessionScope,
+	scope: CareerScope,
 	activityChoiceId: number
 ): QueryOptions<PrerequisiteStatus> {
 	return {

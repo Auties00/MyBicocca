@@ -1,7 +1,7 @@
 import { SvelteSet } from 'svelte/reactivity';
 import { toDataError, type DataError } from '#lib/data/errors.ts';
 import { keyString } from '#lib/data/queryCache.ts';
-import type { SessionScope } from '#lib/data/session.svelte.ts';
+import type { CareerScope } from '#lib/data/session.svelte.ts';
 import { partitionText, splitText } from './labels.ts';
 import type { AddedCourse, PlanCourse, SavedCourse, SplitSelection } from './model.ts';
 import { hasChoice, splitOptions, validSelection, type SplitOption } from './partitions.ts';
@@ -99,7 +99,7 @@ export class CourseSelectionController {
 	#initialSplits = $state.raw<Readonly<Record<string, SplitSelection>>>({});
 	/** The scope the state belongs to: another career starts over. */
 	#key: string | undefined;
-	#scope: SessionScope | undefined;
+	#scope: CareerScope | undefined;
 	#run = 0;
 
 	/** Every course in the list: the plan's, then the added ones. */
@@ -141,7 +141,7 @@ export class CourseSelectionController {
 	readonly ready: boolean = $derived(this.catalog !== undefined && this.#seeded);
 
 	/** The scope whose courses are listed, for the search of other programmes' courses. */
-	get scope(): SessionScope | undefined {
+	get scope(): CareerScope | undefined {
 		return this.#scope;
 	}
 
@@ -149,7 +149,7 @@ export class CourseSelectionController {
 	 * Loads the courses of `scope`'s career. The checks and splits start from `saved`, or from the
 	 * defaults when there is none; a reload for the same career keeps what the student changed.
 	 */
-	async load(scope: SessionScope, saved?: readonly SavedCourse[]): Promise<void> {
+	async load(scope: CareerScope, saved?: readonly SavedCourse[]): Promise<void> {
 		this.programme = null;
 		const options = courseCatalogQuery(scope);
 		const key = keyString(options.key);
@@ -202,7 +202,7 @@ export class CourseSelectionController {
 	 * them listed under `courseYear` and unchecked.
 	 */
 	async loadProgramme(
-		scope: SessionScope,
+		scope: CareerScope,
 		programme: ProgrammeRef,
 		year: number,
 		courseYear: number
@@ -521,7 +521,7 @@ export class ElearningCoursesController {
 	/** How far "subscribe to all" is, while it runs. */
 	progress = $state.raw<{ done: number; total: number }>();
 
-	#scope: SessionScope | undefined;
+	#scope: CareerScope | undefined;
 	readonly #subscribing = new SvelteSet<number>();
 	readonly #subscribed = new SvelteSet<number>();
 	readonly #refused = new SvelteSet<number>();
@@ -556,7 +556,7 @@ export class ElearningCoursesController {
 
 	readonly busy: boolean = $derived(this.#subscribing.size > 0);
 
-	async load(scope: SessionScope, selection: readonly SavedCourse[]): Promise<void> {
+	async load(scope: CareerScope, selection: readonly SavedCourse[]): Promise<void> {
 		this.#scope = scope;
 		const run = ++this.#run;
 		this.loading = true;

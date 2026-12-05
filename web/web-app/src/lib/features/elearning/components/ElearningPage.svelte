@@ -12,6 +12,7 @@
 	import { now as minute } from '#lib/data/clock.svelte.ts';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
 	import { query } from '#lib/data/query.svelte.ts';
+	import { leadCareer } from '#lib/data/careers.ts';
 	import { session } from '#lib/data/session.svelte.ts';
 	import { formatRelative } from '#lib/format/dates.ts';
 	import { formatNumber } from '#lib/format/numbers.ts';
@@ -66,7 +67,11 @@
 
 	const scope = $derived(session.current);
 	const favourites = $derived(scope && favouritesOf(scope.account.id));
-	const careers = $derived(scope && new CourseCareers(scope.account.careers, scope.career.id));
+	/* Courses no career claims fall to the newest open one. */
+	const careers = $derived.by(() => {
+		const lead = scope && leadCareer(scope.account.careers);
+		return scope && lead && new CourseCareers(scope.account.careers, lead.id);
+	});
 	const enrolled = $derived(courses.data && toEnrolledCourses(courses.data, getLocale()));
 	const visible = $derived(enrolled?.filter((course) => !course.hidden) ?? []);
 	const isFavourite = (course: { id: number; moodleFavourite: boolean }) =>
