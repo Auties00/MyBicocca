@@ -103,7 +103,6 @@
     <string name="calendar_view_day">Day</string>
     <string name="calendar_view_week">Week</string>
     <string name="calendar_view_month">Month</string>
-    <string name="calendar_go_to_today">Go to today</string>
 
     <!-- Event type labels (compact) -->
     <string name="event_type_lesson">Lecture</string>

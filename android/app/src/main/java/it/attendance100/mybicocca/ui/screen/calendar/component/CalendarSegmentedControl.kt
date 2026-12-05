@@ -6,7 +6,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,11 +13,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.Icon
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,13 +30,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.attendance100.mybicocca.core.os.rememberHapticManager
@@ -58,8 +48,6 @@ import java.util.Locale
 private val DisplayLocale: Locale = Locale.getDefault()
 private val IndicatorEasing = CubicBezierEasing(0.5f, 0.05f, 0.1f, 1f)
 private const val IndicatorDurationMs = 320
-private val ControlHeight = 56.dp
-private val ControlShape = RoundedCornerShape(22.dp)
 
 /**
  * Day/Week/Month switcher pinned above the calendar content: a pill-shaped container with
@@ -77,7 +65,6 @@ fun CalendarSegmentedControl(
     selectedMonth: YearMonth,
     onSelect: (CalendarViewMode) -> Unit,
     modifier: Modifier = Modifier,
-    horizontalPadding: Dp = 20.dp,
 ) {
     val haptic = rememberHapticManager()
     val scheme = MaterialTheme.colorScheme
@@ -111,9 +98,9 @@ fun CalendarSegmentedControl(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = horizontalPadding)
-            .height(ControlHeight)
-            .clip(ControlShape)
+            .padding(horizontal = 20.dp)
+            .height(56.dp)
+            .clip(RoundedCornerShape(22.dp))
             .background(containerColor)
             .padding(4.dp),
     ) {
@@ -151,48 +138,6 @@ fun CalendarSegmentedControl(
                         .testTag(CalendarTestTags.segment(segment.mode)),
                 )
             }
-        }
-    }
-}
-
-/**
- * The "Calendari" button beside the switcher, in its container: it opens the calendar list, and a
- * dot on it says some calendars are hidden, so missing events are explained.
- */
-@Composable
-fun CalendarsButton(
-    anyHidden: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val haptic = rememberHapticManager()
-    val scheme = MaterialTheme.colorScheme
-    val dark = LocalDarkTheme.current
-    val title = stringResource(R.string.calendars_title)
-    val label = if (anyHidden) "$title, ${stringResource(R.string.calendars_some_hidden)}" else title
-    Box(
-        modifier = modifier
-            .size(ControlHeight)
-            .clip(ControlShape)
-            .background(if (dark) scheme.surfaceContainerHigh else scheme.surfaceContainer)
-            .clickable(onClickLabel = title, role = Role.Button) { haptic.tap(); onClick() }
-            .semantics { contentDescription = label }
-            .testTag(CalendarTestTags.CALENDARS_BUTTON),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = Icons.Outlined.Tune,
-            contentDescription = null,
-            tint = if (anyHidden) scheme.primary else scheme.onSurfaceVariant,
-        )
-        if (anyHidden) {
-            Box(
-                Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(10.dp)
-                    .size(8.dp)
-                    .background(scheme.primary, CircleShape),
-            )
         }
     }
 }

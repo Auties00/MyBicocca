@@ -9,11 +9,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -52,7 +50,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
-import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEventId
@@ -61,11 +58,10 @@ import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
 import it.attendance100.mybicocca.ui.screen.calendar.component.CalendarSegmentedControl
-import it.attendance100.mybicocca.ui.screen.calendar.component.CalendarsButton
+import it.attendance100.mybicocca.ui.screen.calendar.component.CalendarsFab
 import it.attendance100.mybicocca.ui.screen.calendar.component.DayView
 import it.attendance100.mybicocca.ui.screen.calendar.component.MonthView
 import it.attendance100.mybicocca.ui.screen.calendar.component.TIMELINE_ZOOM_DEFAULT
-import it.attendance100.mybicocca.ui.screen.calendar.component.TodayFab
 import it.attendance100.mybicocca.ui.screen.calendar.component.WeekView
 import it.attendance100.mybicocca.ui.screen.calendar.state.CalendarOneShotEvent
 import it.attendance100.mybicocca.ui.screen.calendar.state.CalendarViewMode
@@ -74,7 +70,6 @@ import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.monthAgenda.MonthAgendaSheet
 import it.attendance100.mybicocca.ui.screen.calendar.theme.ProvideEventPalette
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 import it.attendance100.mybicocca.ui.component.feedback.LocalAppSnackbarController
 
@@ -84,13 +79,11 @@ import it.attendance100.mybicocca.ui.component.feedback.LocalAppSnackbarControll
  * colours they picked for each source and without the ones they hid, switchable between
  * day, week and month layouts through the segmented control on top. Day and week are
  * pinch-zoomable timelines sharing one zoom level; month is a busy-tinted grid with a
- * draggable agenda sheet for the selected day. A "Vai a oggi" FAB floats whenever today is
- * off-screen. Mode changes
- * slide the content horizontally toward the picked mode, and the whole tab is pull-to-refresh.
- * Tapping any event opens its detail sheet ([SheetRoute.CalendarEvent]). The button beside the
- * segmented control opens Calendari ([SheetRoute.Calendars]), where the student shows, hides,
- * colours, shares and adds folders and reaches "Gestisci corsi"; a dot on it says a source is
- * hidden.
+ * draggable agenda sheet for the selected day. Mode changes slide the content horizontally toward
+ * the picked mode, and the whole tab is pull-to-refresh. Tapping any event opens its detail sheet
+ * ([SheetRoute.CalendarEvent]). The FAB opens Calendari ([SheetRoute.Calendars]), where the student
+ * shows, hides, colours, shares and adds folders and reaches "Gestisci corsi"; a badge on it says a
+ * source is hidden.
  *
  * A month's first-ever load renders the empty calendar with the refresh indicator pinned
  * for the entire initial fetch (the same language as the e-learning tab), driven by
@@ -252,30 +245,19 @@ fun CalendarScreen(
                             .fillMaxSize()
                     ) {
                         Spacer(Modifier.height(16.dp))
-                        Row(
-                            modifier = Modifier.padding(horizontal = 20.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            CalendarSegmentedControl(
-                                viewMode = viewMode,
-                                selectedDay = selectedDay,
-                                weekStart = weekStart,
-                                selectedMonth = selectedMonth,
-                                onSelect = { mode ->
-                                    if (mode == viewMode) {
-                                        showDatePicker = true
-                                    } else {
-                                        viewModel.selectViewMode(mode)
-                                    }
-                                },
-                                horizontalPadding = 0.dp,
-                                modifier = Modifier.weight(1f),
-                            )
-                            CalendarsButton(
-                                anyHidden = anyHidden,
-                                onClick = { navigator?.navigate(SheetRoute.Calendars) },
-                            )
-                        }
+                        CalendarSegmentedControl(
+                            viewMode = viewMode,
+                            selectedDay = selectedDay,
+                            weekStart = weekStart,
+                            selectedMonth = selectedMonth,
+                            onSelect = { mode ->
+                                if (mode == viewMode) {
+                                    showDatePicker = true
+                                } else {
+                                    viewModel.selectViewMode(mode)
+                                }
+                            },
+                        )
                         Spacer(Modifier.height(16.dp))
 
                         val viewSpatial = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
@@ -364,14 +346,12 @@ fun CalendarScreen(
 
             if (chromeVisible && !keyboardOpen) {
                 androidx.compose.runtime.key(agendaPresence > 0.01f) {
-                    TodayFab(
+                    CalendarsFab(
                         viewMode = viewMode,
-                        selectedDay = selectedDay,
-                        weekStart = weekStart,
-                        selectedMonth = selectedMonth,
+                        anyHidden = anyHidden,
                         agendaProgress = agendaProgress.value,
                         bottomNavBarPadding = bottomNavBarPadding,
-                        onJumpToToday = { viewModel.selectDay(LocalDate.now(AppClock.clock)) },
+                        onClick = { navigator?.navigate(SheetRoute.Calendars) },
                     )
                 }
             }
