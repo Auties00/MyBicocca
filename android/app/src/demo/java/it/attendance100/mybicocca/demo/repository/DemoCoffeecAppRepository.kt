@@ -1,8 +1,10 @@
 package it.attendance100.mybicocca.demo.repository
 
+import it.attendance100.mybicocca.demo.DemoStudent
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.account.ServiceSlot
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppSession
+import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppSex
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppSubWallet
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppTag
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppTransaction
@@ -42,6 +44,11 @@ class DemoCoffeecAppRepository @Inject constructor() : CoffeecAppRepository {
             uid = "demo-coffeecapp",
             wallet = wallet,
             tag = tag,
+            username = DEMO_USERNAME,
+            name = DemoStudent.FULL_NAME,
+            email = DEMO_EMAIL,
+            birthDate = DEMO_BIRTH_DATE,
+            sex = CoffeecAppSex.Male,
         ),
     )
     private var linkedTag: CoffeecAppTag? = tag
@@ -56,6 +63,11 @@ class DemoCoffeecAppRepository @Inject constructor() : CoffeecAppRepository {
             uid = "demo-coffeecapp",
             wallet = wallet,
             tag = linkedTag,
+            username = DEMO_USERNAME,
+            name = DemoStudent.FULL_NAME,
+            email = DEMO_EMAIL,
+            birthDate = DEMO_BIRTH_DATE,
+            sex = CoffeecAppSex.Male,
         ).also { if (slot == ServiceSlot.Active) session.value = it }
 
     // The demo student is always signed in, so a sign-in made during onboarding has nothing to add.
@@ -93,3 +105,10 @@ class DemoCoffeecAppRepository @Inject constructor() : CoffeecAppRepository {
         return OfflineDispenseResult("demo-offline-transaction", qr.machineId)
     }
 }
+
+/** Invented, like the rest of the demo student; a CoffeecApp account uses a personal address. */
+private const val DEMO_EMAIL = "marco.rossi@example.com"
+private const val DEMO_USERNAME = "marcorossi"
+
+/** Matches the demo student's invented fiscal code. */
+private val DEMO_BIRTH_DATE = java.time.LocalDate.of(2003, 1, 1)

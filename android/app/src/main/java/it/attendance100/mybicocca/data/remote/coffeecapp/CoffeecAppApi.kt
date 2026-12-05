@@ -28,6 +28,10 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.security.SecureRandom
 import java.time.Instant
+import kotlinx.serialization.json.JsonPrimitive
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppSex
 
 /**
  * Hand-written client for CoffeecApp (`com.yourvoice.ccApp`), the vending-machine service.
@@ -430,7 +434,55 @@ private fun parseExpire(expire: String?, expiresIn: Long?): Long {
 data class UserInfoDto(
     val wallet: WalletDto? = null,
     val ccards: List<JsonObject>? = null,
-)
+    val user: JsonObject? = null,
+    val profile: JsonObject? = null,
+) {
+    // The snapshot's profile keys are not documented, so these accept the usual spellings and
+    // give up quietly: the account page works with just the phone number.
+
+    /** The account holder's name, when the snapshot has one. */
+    val displayName: String?
+        get() {
+            for (source in listOfNotNull(profile, user)) {
+                val first = source.text("firstName", "firstname", "first_name", "givenName", "name")
+                val last = source.text("lastName", "lastname", "last_name", "familyName", "surname")
+                if (first != null || last != null) return listOfNotNull(first, last).joinToString(" ")
+                source.text("fullName", "displayName", "nickname", "username")?.let { return it }
+            }
+            return null
+        }
+
+    val email: String?
+        get() = listOfNotNull(profile, user).firstNotNullOfOrNull { it.text("email", "mail") }
+
+    val username: String?
+        get() = listOfNotNull(user, profile).firstNotNullOfOrNull { it.text("username", "nickname") }
+
+    /** ISO (`2004-05-19`, with or without a time) or Italian (`19/05/2004`) dates. */
+    val birthDate: LocalDate?
+        get() {
+            val raw = listOfNotNull(profile, user).firstNotNullOfOrNull {
+                it.text("birth_date", "birthDate", "birthdate", "dateOfBirth")
+            } ?: return null
+            return runCatching { LocalDate.parse(raw.take(10)) }.getOrNull()
+                ?: runCatching { LocalDate.parse(raw, DateTimeFormatter.ofPattern("dd/MM/yyyy")) }.getOrNull()
+        }
+
+    val sex: CoffeecAppSex?
+        get() {
+            val raw = listOfNotNull(profile, user).firstNotNullOfOrNull { it.text("sex", "gender") } ?: return null
+            return when (raw.lowercase()) {
+                "m", "male", "maschio", "uomo" -> CoffeecAppSex.Male
+                "f", "female", "femmina", "donna" -> CoffeecAppSex.Female
+                "o", "other", "altro", "x" -> CoffeecAppSex.Other
+                else -> null
+            }
+        }
+
+    private fun JsonObject.text(vararg keys: String): String? = keys.firstNotNullOfOrNull { key ->
+        (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.takeIf { it.isNotEmpty() }
+    }
+}
 
 @Serializable
 data class WalletDto(

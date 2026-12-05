@@ -2642,6 +2642,17 @@
     <string name="coffeecapp_login_failed">Impossibile accedere. Riprova.</string>
     <string name="coffeecapp_phone_invalid">Inserisci un numero di telefono valido.</string>
     <string name="coffeecapp_home_subtitle">Distributori e tag NFC</string>
+    <string name="coffeecapp_home_balance">Credito %1$s</string>
+    <string name="coffeecapp_account_title">Account CoffeecApp</string>
+    <string name="coffeecapp_profile_phone">Telefono</string>
+    <string name="coffeecapp_profile_email">Email</string>
+    <string name="coffeecapp_profile_birth_date">Data di nascita</string>
+    <string name="coffeecapp_profile_sex">Sesso</string>
+    <string name="coffeecapp_profile_sex_male">Maschio</string>
+    <string name="coffeecapp_profile_sex_female">Femmina</string>
+    <string name="coffeecapp_profile_sex_other">Altro</string>
+    <string name="coffeecapp_top_up">Ricarica</string>
+    <string name="coffeecapp_top_up_body">Ricarica il credito o gestisci il tuo account</string>
     <string name="coffeecapp_wallet_title">Saldo CoffeecApp</string>
     <string name="coffeecapp_wallet_low">Saldo insufficiente per un distributore d\'acqua (serve almeno 0,01 €). Ricarica nell\'app CoffeecApp.</string>
     <string name="coffeecapp_wallet_unknown">Saldo non disponibile</string>

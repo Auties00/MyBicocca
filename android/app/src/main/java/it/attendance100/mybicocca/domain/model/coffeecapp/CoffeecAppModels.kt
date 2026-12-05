@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.math.BigDecimal
 import java.util.Locale
+import java.time.LocalDate
 
 /** CoffeecApp stores every amount as an integer number of milli-euros: 10 = €0.01. */
 const val COFFEECAPP_MILLI_EUROS_PER_EURO = 1000L
@@ -42,7 +43,15 @@ data class CoffeecAppSession(
     val uid: String,
     val wallet: CoffeecAppWallet,
     val tag: CoffeecAppTag?,
+    // The account holder's details, when CoffeecApp shares them; loaded with the wallet.
+    val username: String? = null,
+    val name: String? = null,
+    val email: String? = null,
+    val birthDate: LocalDate? = null,
+    val sex: CoffeecAppSex? = null,
 )
+
+enum class CoffeecAppSex { Male, Female, Other }
 
 data class CoffeecAppTransaction(
     val id: String,

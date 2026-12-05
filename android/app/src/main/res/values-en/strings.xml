@@ -2637,6 +2637,17 @@
     <string name="coffeecapp_login_failed">Could not sign in. Try again.</string>
     <string name="coffeecapp_phone_invalid">Enter a valid phone number.</string>
     <string name="coffeecapp_home_subtitle">Dispensers and NFC tag</string>
+    <string name="coffeecapp_home_balance">Balance %1$s</string>
+    <string name="coffeecapp_account_title">CoffeecApp account</string>
+    <string name="coffeecapp_profile_phone">Phone</string>
+    <string name="coffeecapp_profile_email">Email</string>
+    <string name="coffeecapp_profile_birth_date">Date of birth</string>
+    <string name="coffeecapp_profile_sex">Sex</string>
+    <string name="coffeecapp_profile_sex_male">Male</string>
+    <string name="coffeecapp_profile_sex_female">Female</string>
+    <string name="coffeecapp_profile_sex_other">Other</string>
+    <string name="coffeecapp_top_up">Top up</string>
+    <string name="coffeecapp_top_up_body">Top up the balance or manage your account</string>
     <string name="coffeecapp_wallet_title">CoffeecApp balance</string>
     <string name="coffeecapp_wallet_low">Not enough for a water dispenser (at least €0.01 is needed). Top up in the CoffeecApp app.</string>
     <string name="coffeecapp_wallet_unknown">Balance unavailable</string>

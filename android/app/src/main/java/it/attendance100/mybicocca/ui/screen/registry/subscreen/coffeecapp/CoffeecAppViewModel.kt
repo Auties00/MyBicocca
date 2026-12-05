@@ -38,6 +38,7 @@ import it.attendance100.mybicocca.domain.model.phone.DialRegions
 sealed interface CoffeecAppPage {
     data object Login : CoffeecAppPage
     data object Home : CoffeecAppPage
+    data object Account : CoffeecAppPage
     data object LinkTag : CoffeecAppPage
     data object Emulator : CoffeecAppPage
     data object Dispenser : CoffeecAppPage

@@ -10,6 +10,8 @@ object CoffeecAppTestTags {
     const val HOME_TAG = "coffeecapp_home_tag"
     const val HOME_EMULATE = "coffeecapp_home_emulate"
     const val HOME_DISPENSER = "coffeecapp_home_dispenser"
+    const val ACCOUNT_BUTTON = "coffeecapp_account_button"
+    const val ACCOUNT_PAGE = "coffeecapp_account_page"
     const val TAG_INPUT = "coffeecapp_tag_input"
     const val TAG_LINK = "coffeecapp_tag_link_action"
     const val TAG_SCAN = "coffeecapp_tag_scan"

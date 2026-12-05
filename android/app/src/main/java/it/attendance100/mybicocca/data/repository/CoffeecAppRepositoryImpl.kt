@@ -305,6 +305,11 @@ class CoffeecAppRepositoryImpl @Inject constructor(
             uid = auth.uid,
             wallet = wallet,
             tag = tag,
+            username = info.username,
+            name = info.displayName,
+            email = info.email,
+            birthDate = info.birthDate,
+            sex = info.sex,
         )
         sessionFlow.value = session
         return session

@@ -35,6 +35,9 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.compon
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppLinkTagPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppLoginPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppForgotPasswordHeaderAction
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppAccountAction
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppAccountPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.coffeecAppPrice
 
 /**
  * The CoffeecApp sheet: account, linked NFC tag, tag emulation and vending machines, as a single
@@ -94,10 +97,23 @@ fun CoffeecAppPage(
                     trailing = { CoffeecAppForgotPasswordHeaderAction(enabled = !state.loginSubmitting) },
                 )
 
+                // The balance is what people check most, so it sits under the title.
                 CoffeecAppPage.Home -> SheetHeaderSpec(
                     title = stringResource(R.string.coffeecapp_title),
-                    subtitle = state.session?.phone?.takeIf { it.isNotBlank() }
-                        ?: stringResource(R.string.coffeecapp_home_subtitle),
+                    subtitle = state.session?.wallet?.let {
+                        stringResource(R.string.coffeecapp_home_balance, coffeecAppPrice(it.totalBalanceMilliEuros))
+                    } ?: stringResource(R.string.coffeecapp_home_subtitle),
+                    trailing = {
+                        CoffeecAppAccountAction(
+                            session = state.session,
+                            onOpenAccount = { viewModel.navigate(CoffeecAppPage.Account) },
+                        )
+                    },
+                )
+
+                CoffeecAppPage.Account -> SheetHeaderSpec(
+                    title = stringResource(R.string.coffeecapp_account_title),
+                    subtitle = state.session?.phone?.takeIf { it.isNotBlank() },
                     trailing = {
                         IconButton(
                             enabled = !state.refreshing,
@@ -157,6 +173,12 @@ fun CoffeecAppPage(
                 onEmulate = { viewModel.navigate(CoffeecAppPage.Emulator) },
                 onDispenser = { viewModel.navigate(CoffeecAppPage.Dispenser) },
                 onStopEmulation = viewModel::stopEmulation,
+                onDismissMessage = viewModel::dismissHomeMessage,
+            )
+
+            CoffeecAppPage.Account -> CoffeecAppAccountPage(
+                state = state,
+                onLinkTag = { viewModel.navigate(CoffeecAppPage.LinkTag) },
                 onRemoveTag = viewModel::removeTag,
                 onDismissMessage = viewModel::dismissHomeMessage,
                 onLogout = { showLogoutConfirm = true },
