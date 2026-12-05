@@ -93,6 +93,7 @@ export class CalendarData {
 		const answered = (item: Feed) => snapshot(item).status !== 'pending';
 
 		const byFeed = $derived.by(() => {
+			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- built anew on each run
 			const map = new Map<string, CalendarEvent[]>();
 			for (const item of feeds) {
 				const data = snapshot(item).data;

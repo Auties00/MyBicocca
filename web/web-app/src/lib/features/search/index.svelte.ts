@@ -20,7 +20,7 @@ import {
 	publishedResultsQuery,
 	studentPlanQuery
 } from '#lib/features/services/sources.ts';
-import { addMonths, lastOfMonth, monthOf, toIsoDate } from '#lib/format/days.ts';
+import { addMonths, monthOf, toIsoDate } from '#lib/format/days.ts';
 import { cached, intlLocale } from '#lib/format/locale.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';

@@ -1,3 +1,4 @@
+/* eslint-disable svelte/prefer-svelte-reactivity -- the set of courses left out is replaced whole, never changed in place */
 import { academicYear } from '#lib/data/academicYear.ts';
 import type { Career } from '#lib/data/account.ts';
 import { careerShortLabel } from '#lib/data/careers.ts';

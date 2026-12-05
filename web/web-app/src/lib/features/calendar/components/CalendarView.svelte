@@ -71,7 +71,15 @@
 	<EventOverlay {ctl} />
 {/if}
 
-<CalendarsSheet manager={ctl.calendars} onmanagecourses={ctl.manageCourses} />
+<CalendarsSheet
+	manager={ctl.calendars}
+	onmanagecourses={ctl.manageCourses}
+	onimport={(fragment) => {
+		if (session.current) {
+			importing = new FolderImport(fragment, session.current, ctl.calendars.store, ctl.today);
+		}
+	}}
+/>
 <ImportPane
 	manager={ctl.calendars}
 	{importing}

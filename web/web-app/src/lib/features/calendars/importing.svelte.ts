@@ -60,7 +60,10 @@ export class FolderImport {
 			const monday = startOfWeek(today);
 			const sunday = addDays(monday, 6);
 			const preview = previewFolder(folder, fragment);
-			const months = [...new Set([monthOf(monday), monthOf(sunday)])];
+			const months =
+				monthOf(monday) === monthOf(sunday)
+					? [monthOf(monday)]
+					: [monthOf(monday), monthOf(sunday)];
 			void Promise.all(
 				months.map((month) => {
 					const options = folderLessonsQuery(scope, preview, month);

@@ -1,3 +1,4 @@
+/* eslint-disable svelte/prefer-svelte-reactivity -- every map here is replaced whole, never changed in place */
 import { untrack } from 'svelte';
 import { cache, policies, type QueryOptions } from './query.svelte.ts';
 import { keyString, type QuerySnapshot } from './queryCache.ts';

@@ -7,6 +7,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { entryName } from '#lib/features/calendars/labels.ts';
+	import { keepPendingFolder } from '#lib/features/calendars/pending.ts';
 	import { folderName as cleanName, linkFragment } from '#lib/features/calendars/link.ts';
 	import type { CalendarsManager } from '#lib/features/calendars/manager.svelte.ts';
 	import { entrySwatch } from '#lib/features/calendars/tree.ts';
@@ -24,11 +25,13 @@
 
 	interface Props {
 		manager: CalendarsManager;
+		/** Opens a pasted folder link's preview; elsewhere than the calendar it opens there. */
+		onimport?: (fragment: string) => void;
 		/** Opens the course selection, from the lessons of the career it works on. */
 		onmanagecourses?: () => void;
 	}
 
-	let { manager, onmanagecourses }: Props = $props();
+	let { manager, onmanagecourses, onimport }: Props = $props();
 
 	const formId = $props.id();
 
@@ -50,7 +53,12 @@
 		pasteTried = true;
 		if (pastedFragment === null) return;
 		importing = false;
-		void goto(`${resolve('/cartella')}#${pastedFragment}`);
+		if (onimport) {
+			onimport(pastedFragment);
+		} else {
+			keepPendingFolder(pastedFragment);
+			void goto(resolve('/(app)/calendar'));
+		}
 	}
 
 	/* Renaming a folder the user made: the field starts from its name. */
