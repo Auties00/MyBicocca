@@ -1496,6 +1496,9 @@
     <string name="account_career_status_graduated">Completed</string>
     <string name="account_career_status_interrupted">Interrupted</string>
     <string name="account_career_status_provisional">Provisional</string>
+    <!-- The second line of every career control: whether the career is open. -->
+    <string name="career_state_active">Active</string>
+    <string name="career_state_inactive">Inactive</string>
 
     <!-- Top bar / search (added) -->
     <string name="topbar_search">Search</string>

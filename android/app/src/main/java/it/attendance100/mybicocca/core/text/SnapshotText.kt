@@ -1,4 +1,4 @@
-package it.attendance100.mybicocca.data.calendar
+package it.attendance100.mybicocca.core.text
 
 import java.util.Locale
 

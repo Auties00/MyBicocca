@@ -61,6 +61,7 @@ private fun toDomainCareer(career: Esse3Career, courseTypeCode: String?): Career
     academicYear = career.academicYearImm1 ?: career.academicYearId ?: 0,
     status = mapCareerStatus(career.studentStatusCode, career.statusReasonCode),
     level = mapCareerLevel(courseTypeCode),
+    courseTypeCode = courseTypeCode?.trim()?.uppercase()?.takeIf { it.isNotEmpty() },
 )
 
 /**

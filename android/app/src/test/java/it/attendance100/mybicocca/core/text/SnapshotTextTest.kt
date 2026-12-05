@@ -1,4 +1,4 @@
-package it.attendance100.mybicocca.data.calendar
+package it.attendance100.mybicocca.core.text
 
 import com.google.common.truth.Truth.assertWithMessage
 import it.attendance100.mybicocca.testing.Fixtures

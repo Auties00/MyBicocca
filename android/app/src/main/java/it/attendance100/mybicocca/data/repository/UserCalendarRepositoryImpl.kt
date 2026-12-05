@@ -6,7 +6,7 @@ import it.attendance100.mybicocca.data.calendar.CalendarFormats
 import it.attendance100.mybicocca.data.calendar.CalendarImportPlanner
 import it.attendance100.mybicocca.data.calendar.RecurrenceExpander
 import it.attendance100.mybicocca.data.calendar.RecurrenceRule
-import it.attendance100.mybicocca.data.calendar.SnapshotText
+import it.attendance100.mybicocca.core.text.SnapshotText
 import it.attendance100.mybicocca.data.calendar.StoredChanges
 import it.attendance100.mybicocca.data.calendar.SystemEventKey
 import it.attendance100.mybicocca.data.calendar.UserCalendarStorage

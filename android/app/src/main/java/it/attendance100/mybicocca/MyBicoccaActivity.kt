@@ -37,6 +37,7 @@ import it.attendance100.mybicocca.core.os.PipController
 import it.attendance100.mybicocca.core.os.PipState
 import it.attendance100.mybicocca.core.os.ProvideHapticManager
 import it.attendance100.mybicocca.core.os.getDeviceType
+import it.attendance100.mybicocca.data.auth.CareerRefresher
 import it.attendance100.mybicocca.data.auth.ElearningAuthenticator
 import it.attendance100.mybicocca.data.auth.MoodleAuthCallback
 import it.attendance100.mybicocca.data.notification.NotificationRouter
@@ -114,6 +115,9 @@ class MyBicoccaActivity : AppCompatActivity() {
     lateinit var updateChecker: UpdateChecker
 
     @Inject
+    lateinit var careerRefresher: CareerRefresher
+
+    @Inject
     lateinit var startLibraryCrowdingSync: StartLibraryCrowdingSyncUseCase
 
     @Inject
@@ -159,6 +163,7 @@ class MyBicoccaActivity : AppCompatActivity() {
         }
 
         updateChecker.start()
+        careerRefresher.start()
         lifecycleScope.launch { runCatching { startLibraryCrowdingSync() } }
 
         splashScreen.setOnExitAnimationListener { provider -> provider.animateExitAndRemove() }
