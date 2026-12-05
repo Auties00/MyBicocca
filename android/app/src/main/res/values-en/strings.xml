@@ -81,7 +81,6 @@
     <string name="account_switcher_title">Accounts</string>
     <string name="account_switcher_settings">Settings</string>
     <string name="account_switcher_add_account">Add another account</string>
-    <string name="account_switcher_career_active">Active career</string>
     <string name="account_switcher_remove">Remove</string>
     <string name="account_switcher_remove_account">Remove account</string>
 
@@ -95,8 +94,6 @@
     <string name="shell_session_expired">Your session has expired. Please sign in again.</string>
     <string name="shell_account_removed">Account removed</string>
     <string name="shell_new_career_available">New career available: %s</string>
-    <string name="shell_career_ended">The career \"%s\" has ended</string>
-    <string name="shell_career_missing">The selected career is no longer available</string>
     <string name="shell_update_available">New version available</string>
     <string name="shell_signout_failed">Sign out failed</string>
 
@@ -2496,4 +2493,26 @@
     <string name="mensa_art_bar">Bar</string>
     <string name="mensa_art_gluten_free">Gluten free</string>
     <string name="mensa_map_bar_action">Bar menu</string>
+
+    <!-- Career in view (Servizi and Profilo) -->
+    <string name="career_closed_switch">Switch to %1$s</string>
+    <string name="account_switcher_open_profile">Open profile</string>
+    <string name="profile_close">Back to accounts</string>
+    <string name="studyplan_closed">%1$s is inactive: you can still read the plan, but not change it.</string>
+    <string name="attendance_closed">%1$s is inactive: attendance stays here, but you can no longer check in.</string>
+    <string name="exam_results_closed">%1$s is inactive: results stay in the archive, with no decisions to make.</string>
+    <string name="appelli_closed">%1$s is inactive: past bookings stay here, but you can no longer book.</string>
+    <string name="questionnaires_closed">%1$s is inactive: questionnaires can no longer be filled in.</string>
+    <string name="enrollments_closed">%1$s is inactive: there is no enrolment to renew.</string>
+    <plurals name="career_switch_todo">
+        <item quantity="one">%d to do</item>
+        <item quantity="other">%d to do</item>
+    </plurals>
+
+    <!-- Enrolment renewal card -->
+    <string name="enrollments_renew_card_body">Renewal is open. You complete it on the Esse3 website, by paying the first instalment.</string>
+    <string name="enrollments_renew_action">Renew on Esse3</string>
+
+    <!-- Folder share -->
+    <string name="folder_share_always_included">Always included</string>
 </resources>
