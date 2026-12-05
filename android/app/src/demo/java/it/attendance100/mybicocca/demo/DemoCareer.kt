@@ -50,6 +50,7 @@ object DemoCareer {
         passed(20007, "E3101Q112", "LINGUA INGLESE", 1, 3f, null, LocalDate.of(2025, 9, 9)),
         passed(20008, "E3101Q113", "FISICA", 2, 8f, 25, LocalDate.of(2026, 1, 20)),
         passed(20009, "E3101Q114", "RICERCA OPERATIVA", 2, 8f, 28, LocalDate.of(2026, 2, 5)),
+        passed(20010, "E3101Q142", "MATEMATICA II", 2, 6f, 27, LocalDate.of(2026, 2, 17)),
         DemoActivity(WEB_LAB_ID, "E3101Q119", "LABORATORIO DI PROGRAMMAZIONE WEB", 2, 3f),
     ) + DemoCourses.current.map(::attending) + listOf(
         DemoActivity(activityId(DemoCourses.softwareEngineering), "E3101Q115", "INGEGNERIA DEL SOFTWARE", 3, 8f),
@@ -61,6 +62,16 @@ object DemoCareer {
     )
 
     fun activity(course: DemoCourse): DemoActivity = activities.first { it.id == activityId(course) }
+
+    /**
+     * The courses hosting the shared ones, by academic year: Matematica II is taught by
+     * Matematica's ESM02Q005 in 2025/26.
+     */
+    val hosts: Map<String, Map<Int, Set<String>>> = mapOf("E3101Q142" to mapOf(2025 to setOf("ESM02Q005")))
+
+    /** The academic year [careerId]'s courses of year [courseYear] are offered in, as its start year. */
+    fun offerYear(careerId: CareerId, courseYear: Int): Int =
+        (if (careerId == DemoStudent.closedCareerId) 2022 else 2023) + courseYear
 
     /** The activities of [careerId]: those of the closed Matematica career, or of this one. */
     fun activitiesOf(careerId: CareerId): List<DemoActivity> =

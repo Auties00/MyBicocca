@@ -8,7 +8,10 @@ import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import it.attendance100.mybicocca.data.local.calendar.folder.CalendarFolderEntity
+import it.attendance100.mybicocca.data.local.careercourse.CareerCourseEntity
+import it.attendance100.mybicocca.data.local.careercourse.CareerCourseHostEntity
 import it.attendance100.mybicocca.data.local.calendar.folder.CalendarSettingsEntity
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -23,9 +26,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Opens a version 5 or 6 database, built from the exported schema, with the current
- * [MyBicoccaDatabase]. Room runs the 5 to 6 auto-migration and the 6 to 7 one and checks every
- * table against the entities, so a schema the migrations do not produce fails here.
+ * Opens a version 5, 6 or 7 database, built from the exported schema, with the current
+ * [MyBicoccaDatabase]. Room runs the 5 to 6 auto-migration and the 6 to 7 and 7 to 8 ones and checks
+ * every table against the entities, so a schema the migrations do not produce fails here.
  * MigrationTestHelper reads schemas from the instrumentation assets, which Robolectric unit tests
  * do not have, so the old database is built by hand from the same file.
  */
@@ -72,6 +75,30 @@ class MyBicoccaDatabaseMigrationTest {
             }
             assertThat(tables).containsNoneOf("user_calendars", "user_events")
             checkFolders(db)
+        }
+    }
+
+    @Test
+    fun `version 7 gains the plan courses of each career, kept until the account goes`() = runBlocking {
+        create(7) { db ->
+            db.execSQL(ACCOUNT)
+            db.execSQL(CAREER)
+        }
+        open { db ->
+            assertThat(db.accountDao().getById("acc")?.careers?.single()?.id).isEqualTo(7L)
+            val dao = db.careerCourseDao()
+            dao.replace(
+                careerId = 7,
+                courses = listOf(CareerCourseEntity(7, "E3101Q142", "Matematica II", 2, 2025)),
+                hosts = listOf(CareerCourseHostEntity(7, "E3101Q142", 2025, "ESM02Q005")),
+                refreshedAtMs = 5,
+            )
+            assertThat(dao.observeCourses(listOf(7L)).first().single().courseYear).isEqualTo(2)
+            assertThat(dao.observeHosts(listOf(7L)).first().single().hostCode).isEqualTo("ESM02Q005")
+            assertThat(dao.lastRefreshedAt(7)).isEqualTo(5L)
+            dao.deleteForAccount("acc")
+            assertThat(dao.observeCourses(listOf(7L)).first()).isEmpty()
+            assertThat(dao.lastRefreshedAt(7)).isNull()
         }
     }
 

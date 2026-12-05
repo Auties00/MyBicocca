@@ -80,6 +80,10 @@ import it.attendance100.mybicocca.data.local.transcript.TranscriptRowEntity
 import it.attendance100.mybicocca.data.local.transcript.TranscriptStatsEntity
 import it.attendance100.mybicocca.data.local.transcript.TranscriptSyncStateDao
 import it.attendance100.mybicocca.data.local.transcript.TranscriptSyncStateEntity
+import it.attendance100.mybicocca.data.local.careercourse.CareerCourseDao
+import it.attendance100.mybicocca.data.local.careercourse.CareerCourseEntity
+import it.attendance100.mybicocca.data.local.careercourse.CareerCourseHostEntity
+import it.attendance100.mybicocca.data.local.careercourse.CareerCourseSyncStateEntity
 
 /**
  * The app's single Room database — the local source of truth every offline-first screen reads.
@@ -93,6 +97,8 @@ import it.attendance100.mybicocca.data.local.transcript.TranscriptSyncStateEntit
  *   assignments, quizzes (attempts, answers, best grades), forums (discussions, posts), grades,
  *   badges, video progress, and per-resource sync state
  * - transcript: Esse3 exam rows and aggregate stats with sync state
+ * - career courses: each career's plan courses with their year of course and the courses hosting
+ *   shared ones, which place Moodle courses under the e-learning filters
  * - map: campus buildings and rooms with sync state
  * - reservations: appointment (Portale Planning) and library-seat (Affluences) bookings, stored
  *   device-locally rather than per account
@@ -137,6 +143,9 @@ import it.attendance100.mybicocca.data.local.transcript.TranscriptSyncStateEntit
         TranscriptRowEntity::class,
         TranscriptStatsEntity::class,
         TranscriptSyncStateEntity::class,
+        CareerCourseEntity::class,
+        CareerCourseHostEntity::class,
+        CareerCourseSyncStateEntity::class,
         MapBuildingEntity::class,
         MapRoomEntity::class,
         MapRoomSyncStateEntity::class,
@@ -159,7 +168,7 @@ import it.attendance100.mybicocca.data.local.transcript.TranscriptSyncStateEntit
         TitleAttributeEntity::class,
         BadgeImageEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
@@ -176,6 +185,7 @@ abstract class MyBicoccaDatabase : RoomDatabase() {
     abstract fun calendarFolderDao(): CalendarFolderDao
     abstract fun transcriptDao(): TranscriptDao
     abstract fun transcriptSyncStateDao(): TranscriptSyncStateDao
+    abstract fun careerCourseDao(): CareerCourseDao
 
     abstract fun elearningCourseDao(): CourseDao
     abstract fun elearningDeadlineDao(): DeadlineDao
@@ -204,7 +214,7 @@ abstract class MyBicoccaDatabase : RoomDatabase() {
 
     companion object {
         /** The hand-written migrations, registered on every builder of the database. */
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_6_7)
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_6_7, MIGRATION_7_8)
     }
 }
 
