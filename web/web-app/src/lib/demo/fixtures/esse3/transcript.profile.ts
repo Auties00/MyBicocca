@@ -1,6 +1,12 @@
 import { academicYear } from '#lib/data/academicYear.ts';
 import { days, esse3Date, esse3DateTime } from '../../dates.ts';
-import { DemoCareer, DemoCourses, DemoStudent, type DemoActivity } from '../../persona.ts';
+import {
+	DemoCareer,
+	DemoCourses,
+	DemoPastCareer,
+	DemoStudent,
+	type DemoActivity
+} from '../../persona.ts';
 import { esse3Error, json, route, type DemoRequest } from '../../router.ts';
 import { demoActivityKey, demoOfferYear } from './courses.state.ts';
 
@@ -10,8 +16,28 @@ const LIBRETTO = `${API}/libretto-service-v2/libretti/:matId`;
 /** Activities whose prerequisites are not met yet: the networks course needs Operating Systems. */
 const UNMET_PREREQUISITES = new Set([20102, 20106]);
 
-const isStudent = ({ params }: DemoRequest) =>
-	Number(params.matId) === DemoStudent.career.enrollmentTraitId;
+/** A record book of the demo student: the Informatica career's, or the closed Fisica one's. */
+interface DemoBook {
+	matId: number;
+	stuId: number;
+	activities: () => DemoActivity[];
+}
+
+const BOOKS: readonly DemoBook[] = [
+	{
+		matId: DemoStudent.career.enrollmentTraitId,
+		stuId: DemoStudent.career.id,
+		activities: () => DemoCareer.activities()
+	},
+	{
+		matId: DemoStudent.pastCareer.enrollmentTraitId,
+		stuId: DemoStudent.pastCareer.id,
+		activities: () => DemoPastCareer.activities()
+	}
+];
+
+const bookOf = ({ params }: DemoRequest) =>
+	BOOKS.find((book) => book.matId === Number(params.matId));
 
 const notFound = () => esse3Error(404, 'Libretto non trovato');
 
@@ -41,13 +67,13 @@ function outcome(activity: DemoActivity) {
 	};
 }
 
-function row(activity: DemoActivity, order: number) {
+function row(activity: DemoActivity, order: number, book: DemoBook = BOOKS[0]) {
 	const state = passed(activity) ? 'S' : activity.attending ? 'F' : 'P';
 	return {
-		matId: DemoStudent.career.enrollmentTraitId,
+		matId: book.matId,
 		ord: order,
 		adsceId: activity.id,
-		stuId: DemoStudent.career.id,
+		stuId: book.stuId,
 		pianoId: 880001,
 		itmId: 890000 + order,
 		adCod: activity.code,
@@ -79,12 +105,14 @@ function row(activity: DemoActivity, order: number) {
 	};
 }
 
-const rows = () => DemoCareer.activities().map((activity, index) => row(activity, index + 1));
+const rows = (book: DemoBook) =>
+	book.activities().map((activity, index) => row(activity, index + 1, book));
 
 function activity(request: DemoRequest): DemoActivity | undefined {
-	if (!isStudent(request)) return undefined;
 	const id = Number(request.params.adsceId);
-	return DemoCareer.activities().find((candidate) => candidate.id === id);
+	return bookOf(request)
+		?.activities()
+		.find((candidate) => candidate.id === id);
 }
 
 /** Esse3's averages on base 30 and their projection on the graduation base of 110. */
@@ -199,14 +227,22 @@ function tests(item: DemoActivity) {
 }
 
 export const routes = [
-	route(`GET ${LIBRETTO}/righe/`, (request) => (isStudent(request) ? json(rows()) : notFound()), {
-		empty: () => esse3Error(404, 'Nessuna riga di libretto trovata')
-	}),
+	route(
+		`GET ${LIBRETTO}/righe/`,
+		(request) => {
+			const book = bookOf(request);
+			return book ? json(rows(book)) : notFound();
+		},
+		{
+			empty: () => esse3Error(404, 'Nessuna riga di libretto trovata')
+		}
+	),
 	route(`GET ${LIBRETTO}/righe/:adsceId`, (request) => {
 		const item = activity(request);
 		if (item === undefined) return esse3Error(404, 'Riga di libretto non trovata');
-		const order = DemoCareer.activities().indexOf(item) + 1;
-		return json(row(item, order));
+		const book = bookOf(request) ?? BOOKS[0];
+		const order = book.activities().indexOf(item) + 1;
+		return json(row(item, order, book));
 	}),
 	route(
 		`GET ${LIBRETTO}/righe/:adsceId/prove`,
@@ -226,12 +262,18 @@ export const routes = [
 	}),
 	route(
 		`GET ${LIBRETTO}/stats`,
-		(request) => (isStudent(request) ? json(stats(DemoCareer.activities())) : notFound()),
+		(request) => {
+			const book = bookOf(request);
+			return book ? json(stats(book.activities())) : notFound();
+		},
 		{ empty: () => json(stats([])) }
 	),
 	route(
 		`GET ${LIBRETTO}/medie`,
-		(request) => (isStudent(request) ? json(averages(DemoCareer.activities())) : notFound()),
+		(request) => {
+			const book = bookOf(request);
+			return book ? json(averages(book.activities())) : notFound();
+		},
 		{ empty: () => esse3Error(404, 'Nessuna media trovata') }
 	)
 ];
