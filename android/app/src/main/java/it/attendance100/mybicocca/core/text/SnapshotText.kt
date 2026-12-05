@@ -28,7 +28,7 @@ object SnapshotText {
     private val FINAL_ACCENT = Regex("""([aeiou])['’]$""")
     private val ACCENTED = mapOf("a" to "à", "e" to "è", "i" to "ì", "o" to "ò", "u" to "ù")
     private val LETTER = Regex("""\p{L}""")
-    private val WHITESPACE = Regex("""(?U)\s+""")
+    private val WHITESPACE = Regex("""[\s\p{Z}]+""")
 
     private val ITALIAN: Locale = Locale.ITALIAN
 

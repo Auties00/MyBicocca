@@ -42,10 +42,11 @@ data class PublicExamListing(val programmes: List<PublicListingOption>, val exam
  */
 object PublicExamPageParser {
 
-    private val SPACES = Regex("(?U)\\s+")
+    // Android's ICU regex engine rejects the (?U) flag, so Unicode spaces are spelled out.
+    private val SPACES = Regex("[\\s\\p{Z}]+")
     private val TAG = Regex("<[^>]+>")
-    private val CODED = Regex("(?U)\\[(\\w+)\\]\\s*(.*)", RegexOption.DOT_MATCHES_ALL)
-    private val DEPARTMENT_SUFFIX = Regex("(?U)\\s*\\(DIP\\)$")
+    private val CODED = Regex("\\[([\\p{L}\\p{N}_]+)\\][\\s\\p{Z}]*(.*)", RegexOption.DOT_MATCHES_ALL)
+    private val DEPARTMENT_SUFFIX = Regex("[\\s\\p{Z}]*\\(DIP\\)$")
     private val ROW = Regex("<tr.*?</tr>", RegexOption.DOT_MATCHES_ALL)
     private val CELL = Regex("<td([^>]*)>(.*?)</td>", RegexOption.DOT_MATCHES_ALL)
     private val KEYS = Regex("ad_id=(\\d+)&amp;cds_id=(\\d+)&amp;app_id=(\\d+)&amp;app_log_id=(\\d+)")
