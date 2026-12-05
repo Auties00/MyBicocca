@@ -4,27 +4,19 @@ import it.attendance100.mybicocca.domain.model.account.AccountId
 import java.time.Instant
 
 /**
- * How one calendar looks to this student, for system and user calendars alike. Kept apart from the
- * calendar's content so a shared calendar can look different to each person who sees it. A
- * calendar with no stored row uses [defaults].
+ * What the student changed about one source of a folder, or about a folder itself. A source or
+ * folder with no stored row, or a null field, keeps its default.
  *
- * @property colorKey The chosen colour; null keeps the calendar's default colour.
- * @property folderId The [CalendarFolder] the calendar is filed in; null when it is in none.
+ * @property key A [CalendarId] value for a source, a [CalendarScope] key for a folder.
+ * @property colorKey The chosen colour; null keeps the source's default colour.
+ * @property visible Whether the source shows; null keeps the default.
+ * @property collapsed Whether the folder is folded away in Calendari; null keeps the default.
  */
 data class CalendarSettings(
     val accountId: AccountId,
-    val calendarId: CalendarId,
+    val key: String,
     val colorKey: CalendarColorKey? = null,
-    val visible: Boolean = true,
-    val folderId: String? = null,
-    val sortOrder: Int = 0,
+    val visible: Boolean? = null,
+    val collapsed: Boolean? = null,
     val updatedAt: Instant = Instant.EPOCH,
-) {
-    companion object {
-        fun defaults(accountId: AccountId, calendarId: CalendarId) = CalendarSettings(
-            accountId = accountId,
-            calendarId = calendarId,
-            sortOrder = SystemCalendar.of(calendarId)?.defaultSortOrder ?: 0,
-        )
-    }
-}
+)

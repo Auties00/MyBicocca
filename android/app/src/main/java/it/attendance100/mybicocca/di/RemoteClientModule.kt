@@ -5,7 +5,9 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import io.ktor.client.plugins.HttpTimeout
+import it.attendance100.mybicocca.data.courseselection.PublicEsse3
 import it.attendance100.mybicocca.data.observability.HttpMetrics
+import it.attendance100.mybicocca.data.remote.esse3.api.Esse3Api
 import it.attendance100.mybicocca.data.remote.affluences.api.AffluencesApi
 import it.attendance100.mybicocca.data.remote.compass.api.CompassApi
 import it.attendance100.mybicocca.data.remote.easystaff.api.EasyStaffApi
@@ -43,6 +45,20 @@ object RemoteClientModule {
         }
         install(HttpMetrics)
     }
+
+    /** Esse3 with no credential, for the public offer and logistics of any programme. */
+    @Provides
+    @Singleton
+    fun providePublicEsse3(): PublicEsse3 = PublicEsse3(
+        Esse3Api {
+            install(HttpTimeout) {
+                connectTimeoutMillis = HTTP_TIMEOUT_MS
+                socketTimeoutMillis = HTTP_TIMEOUT_MS
+                requestTimeoutMillis = HTTP_TIMEOUT_MS
+            }
+            install(HttpMetrics)
+        },
+    )
 
     /** Portale Planning's information desks, where appointments are booked. */
     @Provides

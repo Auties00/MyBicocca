@@ -104,9 +104,11 @@ import it.attendance100.mybicocca.ui.screen.calendar.CalendarViewModel
 import it.attendance100.mybicocca.ui.screen.calendar.calendarSheetEntries
 import it.attendance100.mybicocca.ui.screen.calendar.openReservation
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarExport.CalendarExportViewModel
-import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarImport.CalendarImportViewModel
+import it.attendance100.mybicocca.ui.screen.calendar.CalendarSheetModels
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.folderImport.FolderImportViewModel
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.folderShare.FolderShareViewModel
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.newFolder.NewFolderViewModel
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.CalendarsViewModel
-import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventEditor.EventEditorViewModel
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.manageCourses.ManageCoursesViewModel
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.teacherDetail.TeacherDetailScreen
 import it.attendance100.mybicocca.ui.screen.elearning.ElearningScreen
@@ -190,8 +192,8 @@ import java.io.File
  * the app opens the Presenze sheet to run the marking flow, and a libretto course deep-links into
  * exam booking by arming a focus request on the bookable-exams ViewModel, landing on the Servizi
  * tab and opening the Appelli sheet over it — the sheet then enters its booking flow on the
- * pending focus and scrolls to that exam's section. A calendar file opened or shared with the app
- * opens its import over the calendar tab.
+ * pending focus and scrolls to that exam's section. A calendar folder's link opened from outside
+ * opens its preview over the calendar tab.
  */
 @OptIn(ExperimentalSharedTransitionApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -275,9 +277,10 @@ fun MainShell(
     val calendarViewModel: CalendarViewModel = hiltViewModel()
     val manageCoursesViewModel: ManageCoursesViewModel = hiltViewModel()
     val calendarsViewModel: CalendarsViewModel = hiltViewModel()
-    val eventEditorViewModel: EventEditorViewModel = hiltViewModel()
-    val calendarImportViewModel: CalendarImportViewModel = hiltViewModel()
     val calendarExportViewModel: CalendarExportViewModel = hiltViewModel()
+    val folderShareViewModel: FolderShareViewModel = hiltViewModel()
+    val folderImportViewModel: FolderImportViewModel = hiltViewModel()
+    val newFolderViewModel: NewFolderViewModel = hiltViewModel()
     val elearningViewModel: ElearningViewModel = hiltViewModel()
     val addCourseViewModel: AddCourseViewModel = hiltViewModel()
     val mapViewModel: MapViewModel = hiltViewModel()
@@ -455,14 +458,14 @@ fun MainShell(
     LaunchedEffect(pendingPresenceScan) {
         if (pendingPresenceScan != null) navigator.navigate(SheetRoute.Attendance)
     }
-    // Calendar files opened or shared with the app: the import opens on them over the calendar.
-    val pendingCalendarImport by calendarImportViewModel.pendingFiles.collectAsStateWithLifecycle()
-    LaunchedEffect(pendingCalendarImport) {
-        val uris = pendingCalendarImport ?: return@LaunchedEffect
-        calendarImportViewModel.consumePending()
+    // A calendar folder's link opened from outside: its preview opens over the calendar.
+    val pendingFolderLink by folderImportViewModel.pendingLink.collectAsStateWithLifecycle(null)
+    LaunchedEffect(pendingFolderLink) {
+        val link = pendingFolderLink ?: return@LaunchedEffect
+        folderImportViewModel.consumePending()
         navigator.popToRoot()
         pagerState.scrollToPage(ShellTab.Calendar.ordinal)
-        navigator.navigate(SheetRoute.CalendarImport(uris))
+        navigator.navigate(SheetRoute.FolderImport(link))
     }
 
     val fileOpenViewModel: FileOpenPreferenceViewModel = hiltViewModel()
@@ -1057,12 +1060,15 @@ fun MainShell(
                                     onShowMensaPickup = showMensaPickup,
                                 )
                                 calendarSheetEntries(
-                                    calendarViewModel = calendarViewModel,
-                                    manageCoursesViewModel = manageCoursesViewModel,
-                                    calendarsViewModel = calendarsViewModel,
-                                    eventEditorViewModel = eventEditorViewModel,
-                                    calendarImportViewModel = calendarImportViewModel,
-                                    calendarExportViewModel = calendarExportViewModel,
+                                    models = CalendarSheetModels(
+                                        calendar = calendarViewModel,
+                                        manageCourses = manageCoursesViewModel,
+                                        calendars = calendarsViewModel,
+                                        export = calendarExportViewModel,
+                                        share = folderShareViewModel,
+                                        import = folderImportViewModel,
+                                        newFolder = newFolderViewModel,
+                                    ),
                                     examBookingTotals = examBookingTotals,
                                     onExamEventShown = onExamEventShown,
                                     onCoursesSaved = { scope.launch { snackbarController.showInfo(strCoursesSaved) } },

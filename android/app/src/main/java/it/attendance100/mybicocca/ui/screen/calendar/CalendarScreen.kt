@@ -79,19 +79,18 @@ import java.time.ZoneId
 import it.attendance100.mybicocca.ui.component.feedback.LocalAppSnackbarController
 
 /**
- * The calendar tab: the student's unified schedule (lessons, booked exams, assignment
- * deadlines, segreteria appointments, library seat reservations and their own events, in the
- * colours they picked for each calendar and without the calendars they hid), switchable between
+ * The calendar tab: the union of the student's folders (each career's lessons, bookings and
+ * deadlines, the account's appointments and library seats, and the folders they added), in the
+ * colours they picked for each source and without the ones they hid, switchable between
  * day, week and month layouts through the segmented control on top. Day and week are
  * pinch-zoomable timelines sharing one zoom level; month is a busy-tinted grid with a
  * draggable agenda sheet for the selected day. A "Vai a oggi" FAB floats whenever today is
- * off-screen; a long press on an empty hour of the day or week opens the event editor
- * ([SheetRoute.EventEditor]) there. Mode changes
+ * off-screen. Mode changes
  * slide the content horizontally toward the picked mode, and the whole tab is pull-to-refresh.
  * Tapping any event opens its detail sheet ([SheetRoute.CalendarEvent]). The button beside the
  * segmented control opens Calendari ([SheetRoute.Calendars]), where the student shows, hides,
- * colours and files their calendars and reaches "Gestisci corsi"; a dot on it says a calendar
- * is hidden.
+ * colours, shares and adds folders and reaches "Gestisci corsi"; a dot on it says a source is
+ * hidden.
  *
  * A month's first-ever load renders the empty calendar with the refresh indicator pinned
  * for the entire initial fetch (the same language as the e-learning tab), driven by
@@ -153,7 +152,7 @@ fun CalendarScreen(
     // shown, so a tapped event opens with its data instead of an empty first frame.
     viewModel.allEvents.collectAsStateWithLifecycle()
     viewModel.allDayEvents.collectAsStateWithLifecycle()
-    val catalog by viewModel.catalog.collectAsStateWithLifecycle()
+    val tree by viewModel.tree.collectAsStateWithLifecycle()
     val anyHidden by viewModel.anyHidden.collectAsStateWithLifecycle()
     val selectedEventId by viewModel.selectedEventId.collectAsStateWithLifecycle()
     val courseSpaces by viewModel.courseSpaces.collectAsStateWithLifecycle()
@@ -183,14 +182,6 @@ fun CalendarScreen(
     )
     LaunchedEffect(viewMode) {
         if (viewMode != CalendarViewMode.MONTH) agendaProgress.snapTo(0f)
-    }
-
-    // A long press on an empty hour opens the editor on a new event there.
-    val onCreateAt: ((LocalDate, Int) -> Unit)? = navigator?.let { nav ->
-        { day, minute ->
-            haptic.longPress()
-            nav.navigate(SheetRoute.EventEditor(date = day.toString(), startMinute = minute))
-        }
     }
 
     var monthSheetSize by remember { mutableStateOf(IntSize.Zero) }
@@ -233,7 +224,7 @@ fun CalendarScreen(
         }
     }
 
-    ProvideEventPalette(catalog = catalog) {
+    ProvideEventPalette(tree = tree) {
         Box(
             modifier = modifier
                 .testTag(CalendarTestTags.ROOT)
@@ -313,7 +304,6 @@ fun CalendarScreen(
                                     modifier = Modifier.fillMaxSize(),
                                     zoom = timelineZoom,
                                     onZoomChange = { timelineZoom = it },
-                                    onLongPressSlot = onCreateAt,
                                 )
 
                                 CalendarViewMode.WEEK -> WeekView(
@@ -324,7 +314,6 @@ fun CalendarScreen(
                                     modifier = Modifier.fillMaxSize(),
                                     zoom = timelineZoom,
                                     onZoomChange = { timelineZoom = it },
-                                    onLongPressSlot = onCreateAt,
                                 )
 
                                 CalendarViewMode.MONTH -> MonthView(

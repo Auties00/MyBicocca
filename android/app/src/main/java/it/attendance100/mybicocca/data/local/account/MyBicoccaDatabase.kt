@@ -5,17 +5,16 @@ import androidx.room.Database
 import androidx.room.DeleteTable
 import androidx.room.RoomDatabase
 import androidx.room.migration.AutoMigrationSpec
+import androidx.room.migration.Migration
 import it.attendance100.mybicocca.data.local.appointment.AppointmentReservationDao
 import it.attendance100.mybicocca.data.local.appointment.AppointmentReservationEntity
 import it.attendance100.mybicocca.data.local.calendar.CalendarDao
 import it.attendance100.mybicocca.data.local.calendar.CalendarEventEntity
 import it.attendance100.mybicocca.data.local.calendar.CalendarSyncStateDao
 import it.attendance100.mybicocca.data.local.calendar.CalendarSyncStateEntity
-import it.attendance100.mybicocca.data.local.calendar.user.CalendarFolderEntity
-import it.attendance100.mybicocca.data.local.calendar.user.CalendarSettingsEntity
-import it.attendance100.mybicocca.data.local.calendar.user.UserCalendarDao
-import it.attendance100.mybicocca.data.local.calendar.user.UserCalendarEntity
-import it.attendance100.mybicocca.data.local.calendar.user.UserEventEntity
+import it.attendance100.mybicocca.data.local.calendar.folder.CalendarFolderDao
+import it.attendance100.mybicocca.data.local.calendar.folder.CalendarFolderEntity
+import it.attendance100.mybicocca.data.local.calendar.folder.CalendarSettingsEntity
 import it.attendance100.mybicocca.data.local.document.AcademicTitleEntity
 import it.attendance100.mybicocca.data.local.document.BadgeImageEntity
 import it.attendance100.mybicocca.data.local.document.DocumentCacheDao
@@ -87,10 +86,9 @@ import it.attendance100.mybicocca.data.local.transcript.TranscriptSyncStateEntit
  *
  * Entity groups it hosts:
  * - accounts and careers: the saved Esse3 identities behind multi-account support
- * - calendar: merged events plus per-source sync state (EasyStaff lessons, Esse3 exams, and the
- *   other calendar sources)
- * - user calendars: the student's own calendars, folders, per-calendar settings (system calendars
- *   included) and personal events
+ * - calendar: cached events and per-source sync state, per folder (EasyStaff lessons, Esse3
+ *   bookings, public exam dates), the folders the student added and what they set about each
+ *   folder and source
  * - elearning: courses with sections/modules/staff/syllabi, activity completion, deadlines,
  *   assignments, quizzes (attempts, answers, best grades), forums (discussions, posts), grades,
  *   badges, video progress, and per-resource sync state
@@ -113,10 +111,8 @@ import it.attendance100.mybicocca.data.local.transcript.TranscriptSyncStateEntit
         CareerEntity::class,
         CalendarEventEntity::class,
         CalendarSyncStateEntity::class,
-        UserCalendarEntity::class,
         CalendarSettingsEntity::class,
         CalendarFolderEntity::class,
-        UserEventEntity::class,
         EnrolledCourseEntity::class,
         CourseSectionEntity::class,
         CourseModuleEntity::class,
@@ -163,7 +159,7 @@ import it.attendance100.mybicocca.data.local.transcript.TranscriptSyncStateEntit
         TitleAttributeEntity::class,
         BadgeImageEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
@@ -177,7 +173,7 @@ abstract class MyBicoccaDatabase : RoomDatabase() {
     abstract fun accountDao(): AccountDao
     abstract fun calendarDao(): CalendarDao
     abstract fun calendarSyncStateDao(): CalendarSyncStateDao
-    abstract fun userCalendarDao(): UserCalendarDao
+    abstract fun calendarFolderDao(): CalendarFolderDao
     abstract fun transcriptDao(): TranscriptDao
     abstract fun transcriptSyncStateDao(): TranscriptSyncStateDao
 
@@ -205,6 +201,11 @@ abstract class MyBicoccaDatabase : RoomDatabase() {
     abstract fun enrollmentCacheDao(): EnrollmentCacheDao
     abstract fun questionnaireCacheDao(): QuestionnaireCacheDao
     abstract fun documentCacheDao(): DocumentCacheDao
+
+    companion object {
+        /** The hand-written migrations, registered on every builder of the database. */
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_6_7)
+    }
 }
 
 @DeleteTable(tableName = "cached_certificate")

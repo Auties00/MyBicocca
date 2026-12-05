@@ -52,6 +52,7 @@ internal fun CareerEntity.toDomain(): Career = Career(
     academicYear = academicYear,
     status = parseCareerStatus(status),
     level = level?.let { runCatching { CourseLevel.valueOf(it) }.getOrNull() },
+    courseTypeCode = courseTypeCode,
 )
 
 internal fun Account.toEntity(): AccountEntity = AccountEntity(
@@ -85,6 +86,7 @@ internal fun Career.toEntity(accountId: AccountId): CareerEntity = CareerEntity(
     academicYear = academicYear,
     status = status.name,
     level = level?.name,
+    courseTypeCode = courseTypeCode,
 )
 
 private fun parseCareerStatus(name: String): CareerStatus =

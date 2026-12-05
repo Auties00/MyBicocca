@@ -10,8 +10,6 @@ object CalendarExportTestTags {
     const val SINGLE = "calendar_export_single"
     const val SEPARATE = "calendar_export_separate"
 
-    fun format(format: ExportFormat) = "calendar_export_format_${format.name.lowercase()}"
-
     fun calendar(id: CalendarId) = "calendar_export_calendar_${id.value}"
 
     fun range(range: SnapshotRange) = "calendar_export_range_${range.name.lowercase()}"

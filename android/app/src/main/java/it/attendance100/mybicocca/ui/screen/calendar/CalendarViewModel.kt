@@ -6,21 +6,22 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import it.attendance100.mybicocca.core.state.Loadable
+import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.core.state.map
 import it.attendance100.mybicocca.core.state.valueOrNull
-import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.domain.model.account.AccountId
-import it.attendance100.mybicocca.domain.model.calendar.CalendarCatalog
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEventId
 import it.attendance100.mybicocca.domain.model.calendar.CalendarId
+import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
+import it.attendance100.mybicocca.domain.model.calendar.CalendarTree
 import it.attendance100.mybicocca.domain.model.calendar.calendarId
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.courseselection.CalendarCourseSpaces
 import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
 import it.attendance100.mybicocca.domain.usecase.calendar.IsCalendarMonthFreshUseCase
-import it.attendance100.mybicocca.domain.usecase.calendar.ObserveCalendarCatalogUseCase
+import it.attendance100.mybicocca.domain.usecase.calendar.ObserveCalendarTreeUseCase
 import it.attendance100.mybicocca.domain.usecase.calendar.ObserveDayEventsUseCase
 import it.attendance100.mybicocca.domain.usecase.calendar.ObserveMonthEventsUseCase
 import it.attendance100.mybicocca.domain.usecase.calendar.ObserveMonthHydratedUseCase
@@ -55,29 +56,37 @@ import java.time.YearMonth
 import javax.inject.Inject
 
 /**
- * Backs the calendar tab: a unified schedule of lessons, booked exams, assignment
- * deadlines, appointments, library reservations and the student's own events, read
+ * The e-learning spaces behind calendar events, per career: an event of a career's folder is
+ * resolved with that career's selection and editions, any other with the first career that knows
+ * its course.
+ */
+class CalendarCourseSpacesByCareer(private val byCareer: Map<CareerId, CalendarCourseSpaces>) {
+    fun spacesFor(scope: CalendarScope?, activityCode: String, date: LocalDate) =
+        (scope as? CalendarScope.Career)?.let { byCareer[it.careerId]?.spacesFor(activityCode, date) }
+            ?: byCareer.values.asSequence().map { it.spacesFor(activityCode, date) }.firstOrNull { it.isNotEmpty() }
+            ?: emptyList()
+
+    companion object {
+        val Empty = CalendarCourseSpacesByCareer(emptyMap())
+    }
+}
+
+/**
+ * Backs the calendar tab: the union of every folder of the account the student shows, read
  * month-by-month from the local cache as the source of truth and refreshed per month on demand.
  *
- * Selection state — [viewMode], [selectedMonth], [selectedDay] and [selectedEventId] — is
- * user input persisted through [SavedStateHandle] so it survives process death;
- * [weekStart] derives from the selected day. Cached-data streams: [events] and
- * [dayEvents] expose the visible month and day as [Loadable], so the UI can tell an
- * unloaded cache from an empty one; [eventsByDay] merges the visible month with both
- * neighbors so week and day views spanning month edges render seamlessly;
+ * Selection state ([viewMode], [selectedMonth], [selectedDay] and [selectedEventId]) is user input
+ * persisted through [SavedStateHandle] so it survives process death; [weekStart] derives from the
+ * selected day. Cached-data streams: [events] and [dayEvents] expose the visible month and day as
+ * [Loadable], so the UI can tell an unloaded cache from an empty one; [eventsByDay] merges the
+ * visible month with both neighbours so week and day views spanning month edges render seamlessly;
  * [courseSpaces] resolves an event's course to the e-learning spaces it can open.
  *
- * Hiding a calendar is a view concern, applied here and only here: [events], [dayEvents] and
- * [eventsByDay] leave out the events of the calendars [catalog] hides, and wait for the catalog
- * before their first value so a hidden calendar never flashes. [allEvents] and [allDayEvents]
- * keep everything, so [liveEvent] still finds an event of a hidden calendar opened from search.
- * Sync state is independent of the data: [syncStatus] tracks the in-flight refresh,
- * [initialLoading] flags a month awaiting its first-ever sync, and [oneShotEvents]
- * delivers fire-exactly-once failures.
- *
- * A career or month change triggers a freshness-gated refresh plus an adjacent-month
- * prefetch; [pullToRefresh] forces one. The select/shift methods move the visible
- * day/week/month, and [openEventDetail]/[closeEventDetail] drive the detail sheet.
+ * Hiding is a view concern, applied here: [events], [dayEvents] and [eventsByDay] keep the events
+ * of the sources [tree] shows, each once, and wait for the tree before their first value so a
+ * hidden source never flashes. [allEvents] and [allDayEvents] keep everything, so [liveEvent] still
+ * finds an event of a hidden source opened from search. Only the folders with something shown
+ * are synced.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -91,7 +100,7 @@ class CalendarViewModel @Inject constructor(
     private val refreshMonth: RefreshCalendarMonthUseCase,
     private val prefetchAdjacent: PrefetchAdjacentMonthsUseCase,
     observeCalendarCourseSpaces: ObserveCalendarCourseSpacesUseCase,
-    observeCalendarCatalog: ObserveCalendarCatalogUseCase,
+    observeCalendarTree: ObserveCalendarTreeUseCase,
     private val updateCalendarSettings: UpdateCalendarSettingsUseCase,
 ) : ViewModel() {
 
@@ -120,93 +129,94 @@ class CalendarViewModel @Inject constructor(
         .map { it?.let(::CalendarEventId) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    private val activeCareerId: Flow<CareerId?> = observeActiveAccount()
-        .map { it?.academic?.selectedCareerId }
-        .distinctUntilChanged()
-
     private val activeAccountId: Flow<AccountId?> = observeActiveAccount()
         .map { it?.id }
+        .distinctUntilChanged()
+
+    private val careerIds: Flow<List<CareerId>> = observeActiveAccount()
+        .map { account -> account?.academic?.careers.orEmpty().map { it.id } }
         .distinctUntilChanged()
 
     /**
      * Resolves an event's course to the e-learning spaces the student is enrolled in, letting
      * the event detail offer "Apri corso" whenever the course also exists on e-learning.
      */
-    val courseSpaces: StateFlow<CalendarCourseSpaces> =
-        combine(activeAccountId, activeCareerId) { account, career -> account to career }
-            .flatMapLatest { (account, career) ->
-                if (account == null || career == null) flowOf(CalendarCourseSpaces.Empty)
-                else observeCalendarCourseSpaces(account, career)
+    val courseSpaces: StateFlow<CalendarCourseSpacesByCareer> =
+        combine(activeAccountId, careerIds) { account, careers -> account to careers }
+            .flatMapLatest { (account, careers) ->
+                if (account == null || careers.isEmpty()) {
+                    flowOf(CalendarCourseSpacesByCareer.Empty)
+                } else {
+                    combine(careers.map { career -> observeCalendarCourseSpaces(account, career).map { career to it } }) { pairs ->
+                        CalendarCourseSpacesByCareer(pairs.toMap())
+                    }
+                }
             }
             .flowOn(Dispatchers.Default)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STATE_KEEP_ALIVE_MS), CalendarCourseSpaces.Empty)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STATE_KEEP_ALIVE_MS), CalendarCourseSpacesByCareer.Empty)
 
-    /**
-     * Every calendar of the account with its colour, visibility and folder; null until it first
-     * loads, and empty with no account.
-     */
-    val catalog: StateFlow<CalendarCatalog?> = activeAccountId
-        .flatMapLatest { account ->
-            if (account == null) flowOf(CalendarCatalog(emptyList(), emptyList()))
-            else observeCalendarCatalog(account)
-        }
+    /** The account's folders with their settings; null until they first load. */
+    val tree: StateFlow<CalendarTree?> = observeCalendarTree()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STATE_KEEP_ALIVE_MS), null)
 
-    /** Whether any calendar is hidden, so the top bar can show the calendar is filtered. */
-    val anyHidden: StateFlow<Boolean> = catalog
+    /** Whether any source is hidden, so the top bar can show the calendar is filtered. */
+    val anyHidden: StateFlow<Boolean> = tree
         .map { it?.anyHidden == true }
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STATE_KEEP_ALIVE_MS), false)
 
-    private val loadedCatalog: Flow<CalendarCatalog> = catalog.filterNotNull()
+    private val loadedTree: Flow<CalendarTree> = tree.filterNotNull()
 
-    /** The visible month, hidden calendars included. */
+    /** The folders with something shown: the ones synced. */
+    private val shownScopes: Flow<Set<CalendarScope>> = loadedTree
+        .map { tree -> tree.layers.filter { it.visible }.mapNotNullTo(LinkedHashSet()) { it.id.scope } }
+        .distinctUntilChanged()
+
+    /** The visible month, hidden sources included. */
     val allEvents: StateFlow<Loadable<List<CalendarEvent>>> =
-        combine(activeCareerId, selectedMonth) { c, ym -> c to ym }
-            .flatMapLatest { (c, ym) ->
-                if (c == null) flowOf(Loadable.Loaded(emptyList()))
-                else observeMonthEvents(c, ym)
+        combine(activeAccountId, selectedMonth) { a, ym -> a to ym }
+            .flatMapLatest { (a, ym) ->
+                if (a == null) flowOf(Loadable.Loaded(emptyList()))
+                else observeMonthEvents(a, ym)
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STATE_KEEP_ALIVE_MS), Loadable.NotYetLoaded)
 
-    /** The visible month without the events of hidden calendars. */
+    /** The visible month as the student sees it: shown sources, each event once. */
     val events: StateFlow<Loadable<List<CalendarEvent>>> =
-        combine(allEvents, loadedCatalog) { all, catalog -> all.map { it.visibleIn(catalog) } }
+        combine(allEvents, loadedTree) { all, tree -> all.map(tree::visible) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STATE_KEEP_ALIVE_MS), Loadable.NotYetLoaded)
 
-    /** The visible month and both neighbours by day, without the events of hidden calendars. */
+    /** The visible month and both neighbours by day, as the student sees them. */
     val eventsByDay: StateFlow<Map<LocalDate, List<CalendarEvent>>> =
-        combine(activeCareerId, selectedMonth) { c, ym -> c to ym }
-            .flatMapLatest { (c, ym) ->
-                if (c == null) flowOf(emptyMap())
+        combine(activeAccountId, selectedMonth) { a, ym -> a to ym }
+            .flatMapLatest { (a, ym) ->
+                if (a == null) flowOf(emptyMap())
                 else combine(
-                    observeMonthEvents(c, ym.minusMonths(1)),
-                    observeMonthEvents(c, ym),
-                    observeMonthEvents(c, ym.plusMonths(1)),
-                    loadedCatalog,
-                ) { prev, curr, next, catalog ->
-                    (
-                        prev.valueOrNull().orEmpty() +
-                            curr.valueOrNull().orEmpty() +
-                            next.valueOrNull().orEmpty()
-                        ).visibleIn(catalog).groupBy(CalendarEvent::date)
+                    observeMonthEvents(a, ym.minusMonths(1)),
+                    observeMonthEvents(a, ym),
+                    observeMonthEvents(a, ym.plusMonths(1)),
+                    loadedTree,
+                ) { prev, curr, next, tree ->
+                    tree.visible(
+                        prev.valueOrNull().orEmpty() + curr.valueOrNull().orEmpty() + next.valueOrNull().orEmpty(),
+                    ).groupBy(CalendarEvent::date)
                 }
             }
             .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STATE_KEEP_ALIVE_MS), emptyMap())
 
-    /** The selected day, hidden calendars included. */
+    /** The selected day, hidden sources included. */
     val allDayEvents: StateFlow<Loadable<List<CalendarEvent>>> =
-        combine(activeCareerId, selectedDay) { c, d -> c to d }
-            .flatMapLatest { (c, d) ->
-                if (c == null) flowOf(Loadable.Loaded(emptyList()))
-                else observeDayEvents(c, d)
+        combine(activeAccountId, selectedDay) { a, d -> a to d }
+            .flatMapLatest { (a, d) ->
+                if (a == null) flowOf(Loadable.Loaded(emptyList()))
+                else observeDayEvents(a, d)
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STATE_KEEP_ALIVE_MS), Loadable.NotYetLoaded)
 
-    /** The selected day without the events of hidden calendars. */
+    /** The selected day as the student sees it. */
     val dayEvents: StateFlow<Loadable<List<CalendarEvent>>> =
-        combine(allDayEvents, loadedCatalog) { all, catalog -> all.map { it.visibleIn(catalog) } }
+        combine(allDayEvents, loadedTree) { all, tree -> all.map(tree::visible) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STATE_KEEP_ALIVE_MS), Loadable.NotYetLoaded)
 
     private val _syncStatus = MutableStateFlow<SyncStatus>(SyncStatus.Idle)
@@ -214,20 +224,19 @@ class CalendarViewModel @Inject constructor(
 
     /**
      * Whether the visible month has completed a sync before, so it has cached events to show.
-     * Read from the persisted sync stamp — a cache snapshot, not a timing heuristic.
+     * Read from the persisted sync stamp: a cache snapshot, not a timing heuristic.
      */
     val monthHydrated: StateFlow<Boolean> =
-        combine(activeCareerId, selectedMonth) { c, ym -> c to ym }
-            .flatMapLatest { (c, ym) ->
-                if (c == null) flowOf(true)
-                else observeMonthHydrated(c, ym)
+        combine(activeAccountId, selectedMonth) { a, ym -> a to ym }
+            .flatMapLatest { (a, ym) ->
+                if (a == null) flowOf(true)
+                else observeMonthHydrated(a, ym)
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STATE_KEEP_ALIVE_MS), true)
 
     /**
      * True until the visible month completes its first-ever sync: the screen keeps the
-     * pull-to-refresh indicator pinned over the still-empty calendar. An already-synced month
-     * renders instantly even while a background refresh is in flight.
+     * pull-to-refresh indicator pinned over the still-empty calendar.
      */
     val initialLoading: StateFlow<Boolean> =
         combine(monthHydrated, _syncStatus) { hydrated, status ->
@@ -239,11 +248,11 @@ class CalendarViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            combine(activeCareerId.filterNotNull(), selectedMonth) { c, ym -> c to ym }
+            combine(activeAccountId.filterNotNull(), selectedMonth, shownScopes) { a, ym, scopes -> Triple(a, ym, scopes) }
                 .distinctUntilChanged()
-                .collect { (c, ym) ->
-                    runRefresh(c, ym, force = false)
-                    launch { runCatching { prefetchAdjacent(c, ym) } }
+                .collect { (a, ym, scopes) ->
+                    runRefresh(a, ym, scopes, force = false)
+                    launch { runCatching { prefetchAdjacent(a, ym, scopes) } }
                 }
         }
     }
@@ -282,38 +291,40 @@ class CalendarViewModel @Inject constructor(
 
     /**
      * The event [id] among everything loaded for the visible month and the selected day, hidden
-     * calendars included; null when it is in neither. Read while collecting [allEvents] and
-     * [allDayEvents].
+     * sources included, in the folder that shows it when one does; null when it is in neither.
      */
-    fun liveEvent(id: CalendarEventId): CalendarEvent? =
-        allEvents.value.valueOrNull()?.firstOrNull { it.id == id }
-            ?: allDayEvents.value.valueOrNull()?.firstOrNull { it.id == id }
+    fun liveEvent(id: CalendarEventId): CalendarEvent? {
+        val tree = tree.value
+        val candidates = (allEvents.value.valueOrNull().orEmpty() + allDayEvents.value.valueOrNull().orEmpty()).filter { it.id == id }
+        return candidates.firstOrNull { tree?.isVisible(it.calendarId) == true } ?: candidates.firstOrNull()
+    }
 
-    /** Shows [calendarId] again, from the detail of an event of a hidden calendar. */
+    /** Shows [calendarId] again, from the detail of an event of a hidden source. */
     fun showCalendar(calendarId: CalendarId) {
         viewModelScope.launch {
             val account = activeAccountId.filterNotNull().first()
             runCatching { updateCalendarSettings.setVisible(account, listOf(calendarId), visible = true) }
-                .onFailure { Log.w(TAG, "Showing calendar ${calendarId.value} failed", it) }
+                .onFailure { Log.w(TAG, "Showing ${calendarId.value} failed", it) }
         }
     }
 
     fun pullToRefresh() {
         viewModelScope.launch {
-            val careerId = activeCareerId.filterNotNull().first()
-            runRefresh(careerId, selectedMonth.value, force = true)
+            val account = activeAccountId.filterNotNull().first()
+            val scopes = shownScopes.first()
+            runRefresh(account, selectedMonth.value, scopes, force = true)
         }
     }
 
     /**
-     * Awaits the month refresh unconditionally — TTL-fresh sources no-op inside — but
-     * raises the sync indicator only when network work is actually expected: swiping
-     * across already-fresh months must not flash the spinner.
+     * Awaits the month refresh unconditionally (TTL-fresh sources no-op inside) but raises the
+     * sync indicator only when network work is actually expected: swiping across already-fresh
+     * months must not flash the spinner.
      */
-    private suspend fun runRefresh(careerId: CareerId, yearMonth: YearMonth, force: Boolean) {
-        val showIndicator = force || runCatching { !isMonthFresh(careerId, yearMonth) }.getOrDefault(true)
+    private suspend fun runRefresh(accountId: AccountId, yearMonth: YearMonth, scopes: Set<CalendarScope>, force: Boolean) {
+        val showIndicator = force || runCatching { !isMonthFresh(accountId, yearMonth, scopes) }.getOrDefault(true)
         if (showIndicator) _syncStatus.value = SyncStatus.Refreshing
-        runCatching { refreshMonth(careerId, yearMonth, force) }
+        runCatching { refreshMonth(accountId, yearMonth, scopes, force) }
             .onSuccess { _syncStatus.value = SyncStatus.Idle }
             .onFailure {
                 Log.w(TAG, "Calendar refresh of $yearMonth failed", it)
@@ -321,9 +332,6 @@ class CalendarViewModel @Inject constructor(
                 oneShotChannel.trySend(CalendarOneShotEvent.RefreshFailed(it))
             }
     }
-
-    private fun List<CalendarEvent>.visibleIn(catalog: CalendarCatalog): List<CalendarEvent> =
-        if (!catalog.anyHidden) this else filter { catalog.isVisible(it.calendarId) }
 
     private companion object {
         const val KEY_VIEW_MODE = "calendar_view_mode"
@@ -334,4 +342,3 @@ class CalendarViewModel @Inject constructor(
         const val TAG = "Calendar"
     }
 }
-

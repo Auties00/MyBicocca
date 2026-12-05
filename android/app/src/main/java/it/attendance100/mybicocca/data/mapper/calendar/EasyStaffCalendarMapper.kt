@@ -8,7 +8,7 @@ import it.attendance100.mybicocca.domain.model.calendar.CalendarEventId
 import it.attendance100.mybicocca.domain.model.calendar.EventLocation
 import it.attendance100.mybicocca.domain.model.calendar.EventSource
 import it.attendance100.mybicocca.domain.model.calendar.EventStatus
-import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
 
 /**
  * Maps an EasyStaff weekly-grid cell to a calendar lesson, or null for any other kind of cell
@@ -21,7 +21,7 @@ import it.attendance100.mybicocca.domain.model.career.CareerId
  * EasyStaff names its subject.
  */
 internal fun EasyStaffScheduleCell.toLesson(
-    careerId: CareerId,
+    scope: CalendarScope,
     activityCode: String?,
     courseName: String? = null,
 ): CalendarEvent.Lesson? {
@@ -30,7 +30,7 @@ internal fun EasyStaffScheduleCell.toLesson(
     val name = courseName?.takeIf { it.isNotBlank() } ?: subjectName ?: return null
     return CalendarEvent.Lesson(
         id = CalendarEventId.of(EventSource.LESSON, id),
-        careerId = careerId,
+        scope = scope,
         date = date ?: return null,
         start = startTime ?: return null,
         end = endTime ?: return null,

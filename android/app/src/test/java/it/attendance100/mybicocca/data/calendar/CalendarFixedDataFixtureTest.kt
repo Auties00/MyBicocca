@@ -4,7 +4,6 @@ import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import it.attendance100.mybicocca.data.calendar.ics.IcsZones
 import it.attendance100.mybicocca.domain.model.calendar.CalendarColorKey
-import it.attendance100.mybicocca.domain.model.calendar.SystemCalendar
 import it.attendance100.mybicocca.testing.Fixtures
 import kotlinx.serialization.Serializable
 import org.junit.Test
@@ -30,15 +29,6 @@ class CalendarFixedDataFixtureTest {
 
     @Serializable
     private data class Colors(val pool: List<PoolEntry>, val snap: List<Snap>, val colorNames: List<ColorName>)
-
-    @Serializable
-    private data class SystemEntry(
-        val id: String,
-        val source: String,
-        val sortOrder: Int,
-        val defaultColor: String,
-        val recolorable: Boolean,
-    )
 
     private val colors = Fixtures.decode<Colors>("calendar/colors.json")
 
@@ -78,18 +68,5 @@ class CalendarFixedDataFixtureTest {
         }
         assertThat(IcsZones.resolve("Europe/Rome")).isEqualTo(ZoneId.of("Europe/Rome"))
         assertThat(IcsZones.resolve("Mars/Olympus_Mons")).isNull()
-    }
-
-    @Test
-    fun `system calendars are the fixture's, in its order`() {
-        val entries = Fixtures.decode<List<SystemEntry>>("calendar/system-calendars.json")
-        assertThat(SystemCalendar.entries.map { it.id.value }).isEqualTo(entries.map { it.id })
-        for (entry in entries) {
-            val calendar = SystemCalendar.entries.first { it.id.value == entry.id }
-            assertThat(calendar.source.code).isEqualTo(entry.source)
-            assertThat(calendar.defaultSortOrder).isEqualTo(entry.sortOrder)
-            assertThat(calendar.recolorable).isEqualTo(entry.recolorable)
-            assertThat(if (calendar.hashesCourses) "courseHash" else calendar.source.code).isEqualTo(entry.defaultColor)
-        }
     }
 }

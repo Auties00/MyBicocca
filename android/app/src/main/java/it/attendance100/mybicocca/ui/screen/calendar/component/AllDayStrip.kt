@@ -38,7 +38,6 @@ import it.attendance100.mybicocca.ui.screen.calendar.ext.colorsFor
 import it.attendance100.mybicocca.ui.screen.calendar.ext.compactLabel
 import it.attendance100.mybicocca.ui.screen.calendar.ext.rememberCurrentTime
 import java.time.LocalDate
-import java.time.temporal.ChronoUnit
 
 private val ChipHeight = 20.dp
 private val ChipGap = 2.dp
@@ -78,15 +77,15 @@ fun allDayRows(days: List<LocalDate>, eventsByDay: Map<LocalDate, List<CalendarE
     }
 }
 
-/** What the days of one event over several days share. */
+/** What the days of one event over several days share; every all-day event fills a single day now. */
 private val CalendarEvent.spanKey: CalendarEventId?
-    get() = (this as? CalendarEvent.UserEvent)?.occurrenceId
+    get() = null
 
 private val CalendarEvent.spanFirst: LocalDate
-    get() = (this as? CalendarEvent.UserEvent)?.firstDate ?: date
+    get() = date
 
 private val CalendarEvent.spanLength: Long
-    get() = (this as? CalendarEvent.UserEvent)?.let { ChronoUnit.DAYS.between(it.firstDate, it.lastDate) } ?: 0L
+    get() = 0L
 
 /** Height of an [AllDayStrip] of [lines] lines; nothing when there are none. */
 fun allDayStripHeight(lines: Int): Dp =
@@ -143,9 +142,8 @@ private fun AllDayChip(event: CalendarEvent, onClick: () -> Unit) {
     val haptic = rememberHapticManager()
     val now by rememberCurrentTime()
     val colors = event.colorsFor(now)
-    val user = event as? CalendarEvent.UserEvent
-    val before = user?.continuesBefore == true
-    val after = user?.continuesAfter == true
+    val before = false
+    val after = false
     val cancelled = event.status == EventStatus.CANCELLED
     val corner = 6.dp
     val shape = RoundedCornerShape(

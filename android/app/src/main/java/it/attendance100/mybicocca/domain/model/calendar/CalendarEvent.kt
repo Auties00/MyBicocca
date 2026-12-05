@@ -1,15 +1,14 @@
 package it.attendance100.mybicocca.domain.model.calendar
 
-import it.attendance100.mybicocca.domain.model.career.CareerId
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 
 /**
  * One entry of the unified calendar. Five university sources feed it, each with its own
- * subtype: EasyStaff timetable lessons, Esse3 booked exams, Moodle assignment deadlines,
- * planning-portal segreteria appointments and Affluences library seat reservations. The
- * student's own events join them as [UserEvent], one per day they fall on.
+ * subtype: EasyStaff timetable lessons, Esse3 booked exams and public exam dates, Moodle
+ * assignment deadlines, planning-portal segreteria appointments and Affluences library seat
+ * reservations. Every event belongs to the folder of its [scope].
  *
  * Consumed by the calendar tab (month/week/day views, agenda sheet and event detail) and
  * indexed by the global search.
@@ -18,8 +17,8 @@ sealed interface CalendarEvent {
     /** Source-namespaced stable identity, unique across all sources. */
     val id: CalendarEventId
 
-    /** Career the event is attributed to; every calendar query is career-scoped. */
-    val careerId: CareerId
+    /** The folder the event belongs to: a career, a folder of the student's, or the account. */
+    val scope: CalendarScope
 
     /** Upstream feed that produced the event; fixed per subtype. */
     val source: EventSource
@@ -74,7 +73,7 @@ sealed interface CalendarEvent {
      */
     data class Lesson(
         override val id: CalendarEventId,
-        override val careerId: CareerId,
+        override val scope: CalendarScope,
         override val date: LocalDate,
         override val start: LocalTime,
         override val end: LocalTime,
@@ -106,7 +105,7 @@ sealed interface CalendarEvent {
      */
     data class Exam(
         override val id: CalendarEventId,
-        override val careerId: CareerId,
+        override val scope: CalendarScope,
         override val date: LocalDate,
         override val start: LocalTime,
         override val end: LocalTime,
@@ -134,7 +133,7 @@ sealed interface CalendarEvent {
      */
     data class AssignmentDeadline(
         override val id: CalendarEventId,
-        override val careerId: CareerId,
+        override val scope: CalendarScope,
         override val date: LocalDate,
         override val start: LocalTime,
         override val end: LocalTime,
@@ -161,7 +160,7 @@ sealed interface CalendarEvent {
      */
     data class Appointment(
         override val id: CalendarEventId,
-        override val careerId: CareerId,
+        override val scope: CalendarScope,
         override val date: LocalDate,
         override val start: LocalTime,
         override val end: LocalTime,
@@ -185,7 +184,7 @@ sealed interface CalendarEvent {
      */
     data class LibraryReservation(
         override val id: CalendarEventId,
-        override val careerId: CareerId,
+        override val scope: CalendarScope,
         override val date: LocalDate,
         override val start: LocalTime,
         override val end: LocalTime,
@@ -201,72 +200,47 @@ sealed interface CalendarEvent {
     }
 
     /**
-     * One day of an occurrence of the student's own event. An occurrence over several days is
-     * one entry per day: a timed one runs to the end of its first day ([end] is
-     * [LocalTime.MAX]) and from midnight on its last, and fills the days between as all-day.
+     * An exam date of a folder's course from the public Esse3 listing: an exam anyone may book,
+     * not a booking of the student's. It fills its day; [time] is when it starts.
      *
-     * @property id Unique per day: [occurrenceId] on the occurrence's first day, with the day
-     *   added on the following ones.
-     * @property calendarId The user calendar the event is in.
-     * @property seriesId The event as the student edits it: the series a changed occurrence
-     *   belongs to, else the event itself.
-     * @property rowId The stored row this entry comes from: the changed occurrence's own row, or
-     *   [seriesId].
-     * @property occurrenceId `user_<series>_<yyyymmdd>`, the same on every day of the occurrence
-     *   and when the event later gains a repeat rule or another day.
-     * @property occurrenceDate The day of the series the occurrence stands for: its start day,
-     *   or for a changed occurrence the day it replaces.
-     * @property allDay Whether this entry fills its day: all-day events, and the middle days of
-     *   a timed one spanning several.
-     * @property recurring Whether the occurrence belongs to a repeating series.
-     * @property continuesBefore Whether the occurrence started on an earlier day.
-     * @property continuesAfter Whether the occurrence goes on to a later day.
-     * @property firstDate The occurrence's first day.
-     * @property lastDate The occurrence's last day, inclusive.
-     * @property startTime The occurrence's start on [firstDate]; null when it is all-day.
-     * @property endTime The occurrence's end on [lastDate]; null when it is all-day.
-     * @property url A link the student attached; taken as written.
-     * @property courseName The linked course's name as it was when linked; null with no course.
+     * @property programId The programme (`cdsId`) the call is listed under, which may be another
+     *   programme's than the folder's.
+     * @property activityId `adId` of the call's course.
+     * @property callId `appId`; with [programId] and [activityId] it names the same call a
+     *   booking does.
+     * @property examType "Scritto", "Orale" and the like, as Esse3 words it.
+     * @property enrolFrom First day of the enrolment window.
+     * @property enrolTo Last day of the enrolment window.
      */
-    data class UserEvent(
+    data class PublicExam(
         override val id: CalendarEventId,
-        override val careerId: CareerId,
+        override val scope: CalendarScope,
         override val date: LocalDate,
-        override val start: LocalTime,
-        override val end: LocalTime,
         override val title: String,
         override val shortLabel: String?,
-        override val location: EventLocation?,
-        override val status: EventStatus,
         override val notes: String?,
         override val activityCode: String?,
-        val calendarId: CalendarId,
-        val seriesId: String,
-        val rowId: String,
-        val occurrenceId: CalendarEventId,
-        val occurrenceDate: LocalDate,
-        val allDay: Boolean,
-        val recurring: Boolean,
-        val continuesBefore: Boolean,
-        val continuesAfter: Boolean,
-        val firstDate: LocalDate,
-        val lastDate: LocalDate,
-        val startTime: LocalTime?,
-        val endTime: LocalTime?,
-        val url: String?,
-        val courseName: String?,
+        val programId: Long,
+        val activityId: Long,
+        val callId: Long,
+        val time: LocalTime?,
+        val examType: String?,
+        val enrolFrom: LocalDate?,
+        val enrolTo: LocalDate?,
+        val teachers: List<String>,
     ) : CalendarEvent {
-        override val source: EventSource get() = EventSource.USER
+        override val source: EventSource get() = EventSource.EXAM
+        override val start: LocalTime get() = time ?: LocalTime.MIDNIGHT
+        override val end: LocalTime get() = start
+        override val location: EventLocation? get() = null
+        override val status: EventStatus get() = EventStatus.CONFIRMED
     }
 }
 
-/**
- * The calendar [this] event belongs to: the user calendar of a [CalendarEvent.UserEvent], else
- * the system calendar of its source.
- */
+/** The folder and source [this] event is shown, hidden and coloured with. */
 val CalendarEvent.calendarId: CalendarId
-    get() = if (this is CalendarEvent.UserEvent) calendarId else CalendarId.system(source)
+    get() = CalendarId.of(scope, source)
 
 /** Whether the event fills its day instead of taking hours on the timeline. */
 val CalendarEvent.isAllDay: Boolean
-    get() = this is CalendarEvent.UserEvent && allDay
+    get() = this is CalendarEvent.PublicExam

@@ -11,6 +11,7 @@ import it.attendance100.mybicocca.domain.model.calendar.EventLocation
 import it.attendance100.mybicocca.domain.model.calendar.EventSource
 import it.attendance100.mybicocca.domain.model.calendar.EventStatus
 import it.attendance100.mybicocca.domain.model.career.Career
+import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.career.CareerStatus
 import it.attendance100.mybicocca.domain.model.elearning.assignment.AssignmentId
@@ -28,6 +29,7 @@ import java.time.temporal.ChronoUnit
 
 internal object OnboardingDemoFixtures {
     val careerId = CareerId(900123L)
+    private val scope = CalendarScope.Career(careerId)
     val today: LocalDate = LocalDate.of(2026, 6, 18)
     val weekStart: LocalDate = LocalDate.of(2026, 6, 15)
     val selectedMonth: YearMonth = YearMonth.of(2026, 6)
@@ -98,7 +100,7 @@ internal object OnboardingDemoFixtures {
             lesson("thu2", today, 13, 30, 15, 30, "SISTEMI OPERATIVI", "SO", "U7", "LAB 713"),
             CalendarEvent.LibraryReservation(
                 id = CalendarEventId.of(EventSource.LIBRARY, "thu3"),
-                careerId = careerId,
+                scope = scope,
                 date = today,
                 start = LocalTime.of(16, 0),
                 end = LocalTime.of(17, 30),
@@ -115,7 +117,7 @@ internal object OnboardingDemoFixtures {
             lesson("fri2", weekStart.plusDays(4), 10, 30, 12, 30, "ALGORITMI E STRUTTURE DATI", "ASD", "U14", "T024"),
             CalendarEvent.Appointment(
                 id = CalendarEventId.of(EventSource.APPOINTMENT, "fri3"),
-                careerId = careerId,
+                scope = scope,
                 date = weekStart.plusDays(4),
                 start = LocalTime.of(14, 0),
                 end = LocalTime.of(14, 30),
@@ -236,7 +238,7 @@ internal object OnboardingDemoFixtures {
         room: String,
     ) = CalendarEvent.Lesson(
         id = CalendarEventId.of(EventSource.LESSON, id),
-        careerId = careerId,
+        scope = scope,
         date = date,
         start = LocalTime.of(startH, startM),
         end = LocalTime.of(endH, endM),

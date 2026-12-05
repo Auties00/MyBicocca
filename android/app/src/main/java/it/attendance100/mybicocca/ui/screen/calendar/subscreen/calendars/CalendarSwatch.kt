@@ -15,7 +15,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Assignment
-import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.LocalLibrary
 import androidx.compose.material.icons.outlined.School
@@ -43,19 +42,17 @@ import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.calendar.CalendarColorKey
-import it.attendance100.mybicocca.domain.model.calendar.CatalogCalendar
+import it.attendance100.mybicocca.domain.model.calendar.CalendarLayer
+import it.attendance100.mybicocca.domain.model.calendar.EventSource
 import it.attendance100.mybicocca.domain.model.calendar.SystemCalendar
 import it.attendance100.mybicocca.ui.screen.calendar.theme.EventColorVariant
 import it.attendance100.mybicocca.ui.screen.calendar.theme.EventPalette
 import it.attendance100.mybicocca.ui.screen.calendar.theme.LocalEventPalette
 
-/** The name a calendar is listed under: the university's in the app's language, the student's own as they named it. */
+/** The name a source is listed under, in the app's language. */
 @Composable
 @ReadOnlyComposable
-fun CatalogCalendar.displayName(): String = when (this) {
-    is CatalogCalendar.System -> stringResource(calendar.nameRes())
-    is CatalogCalendar.User -> calendar.name
-}
+fun CalendarLayer.displayName(): String = stringResource(SystemCalendar.of(source).nameRes())
 
 @StringRes
 fun SystemCalendar.nameRes(): Int = when (this) {
@@ -66,14 +63,13 @@ fun SystemCalendar.nameRes(): Int = when (this) {
     SystemCalendar.LIBRARY -> R.string.calendars_library
 }
 
-/** The glyph a calendar's chip carries, the one the services directory uses for the same feed. */
-fun CatalogCalendar.icon(): ImageVector = when ((this as? CatalogCalendar.System)?.calendar) {
-    SystemCalendar.LESSONS -> Icons.Outlined.School
-    SystemCalendar.EXAMS -> Icons.Outlined.EventAvailable
-    SystemCalendar.DEADLINES -> Icons.AutoMirrored.Outlined.Assignment
-    SystemCalendar.APPOINTMENTS -> Icons.Outlined.SupportAgent
-    SystemCalendar.LIBRARY -> Icons.Outlined.LocalLibrary
-    null -> Icons.Outlined.CalendarMonth
+/** The glyph a source's chip carries, the one the services directory uses for the same feed. */
+fun EventSource.icon(): ImageVector = when (this) {
+    EventSource.LESSON -> Icons.Outlined.School
+    EventSource.EXAM -> Icons.Outlined.EventAvailable
+    EventSource.DEADLINE -> Icons.AutoMirrored.Outlined.Assignment
+    EventSource.APPOINTMENT -> Icons.Outlined.SupportAgent
+    EventSource.LIBRARY -> Icons.Outlined.LocalLibrary
 }
 
 @StringRes
@@ -99,20 +95,20 @@ fun CalendarColorKey.labelRes(): Int = when (this) {
 fun EventPalette.swatchOf(key: CalendarColorKey): EventColorVariant = variants[key.poolIndex]
 
 /**
- * The swatch a calendar's events take when it has no colour of its own: the fixed one of a
- * university feed, or null where every course has its own (lessons, the student's calendars).
+ * The swatch a source's events take when it has no colour of its own: the fixed one of a
+ * university feed, or null where every course has its own (lessons).
  */
-fun EventPalette.defaultSwatchOf(system: SystemCalendar?): EventColorVariant? = when (system) {
-    SystemCalendar.EXAMS -> exam
-    SystemCalendar.DEADLINES -> deadline
-    SystemCalendar.APPOINTMENTS -> appointment
-    SystemCalendar.LIBRARY -> library
-    SystemCalendar.LESSONS, null -> null
+fun EventPalette.defaultSwatchOf(source: EventSource): EventColorVariant? = when (source) {
+    EventSource.EXAM -> exam
+    EventSource.DEADLINE -> deadline
+    EventSource.APPOINTMENT -> appointment
+    EventSource.LIBRARY -> library
+    EventSource.LESSON -> null
 }
 
-/** The swatch [entry] shows in, or null where its events take their courses' colours. */
-fun EventPalette.swatchOf(entry: CatalogCalendar): EventColorVariant? =
-    entry.colorKey?.let(::swatchOf) ?: defaultSwatchOf((entry as? CatalogCalendar.System)?.calendar)
+/** The swatch [layer] shows in, or null where its events take their courses' colours. */
+fun EventPalette.swatchOf(layer: CalendarLayer): EventColorVariant? =
+    layer.colorKey?.let(::swatchOf) ?: defaultSwatchOf(layer.source)
 
 /** A few pool colours side by side, standing for "one colour per course". */
 private fun EventPalette.courseColors(pick: (EventColorVariant) -> Color): Brush =
@@ -121,13 +117,13 @@ private fun EventPalette.courseColors(pick: (EventColorVariant) -> Color): Brush
 private val COURSE_MIX = listOf(0, 4, 8, 12)
 
 /**
- * The rounded-square chip leading a calendar's row: its glyph on the calendar's colour, or on the
+ * The rounded-square chip leading a source's row: its glyph on the source's colour, or on the
  * course colours mixed where it has none of its own.
  */
 @Composable
-fun CalendarChip(entry: CatalogCalendar, modifier: Modifier = Modifier, size: Dp = 44.dp) {
+fun CalendarChip(layer: CalendarLayer, modifier: Modifier = Modifier, size: Dp = 44.dp) {
     val palette = LocalEventPalette.current
-    val swatch = palette.swatchOf(entry)
+    val swatch = palette.swatchOf(layer)
     val shape = RoundedCornerShape(14.dp)
     Box(
         modifier = modifier
@@ -140,7 +136,7 @@ fun CalendarChip(entry: CatalogCalendar, modifier: Modifier = Modifier, size: Dp
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = entry.icon(),
+            imageVector = layer.source.icon(),
             contentDescription = null,
             tint = swatch?.onContainer ?: MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.size(22.dp),
@@ -148,11 +144,11 @@ fun CalendarChip(entry: CatalogCalendar, modifier: Modifier = Modifier, size: Dp
     }
 }
 
-/** A small dot in [entry]'s colour, or in the course colours mixed where it has none, for chips naming a calendar. */
+/** A small dot in [layer]'s colour, or in the course colours mixed where it has none, for chips naming a source. */
 @Composable
-fun CalendarDot(entry: CatalogCalendar, modifier: Modifier = Modifier, size: Dp = 18.dp) {
+fun CalendarDot(layer: CalendarLayer, modifier: Modifier = Modifier, size: Dp = 18.dp) {
     val palette = LocalEventPalette.current
-    val swatch = palette.swatchOf(entry)
+    val swatch = palette.swatchOf(layer)
     Box(
         modifier = modifier
             .size(size)
@@ -165,7 +161,7 @@ fun CalendarDot(entry: CatalogCalendar, modifier: Modifier = Modifier, size: Dp 
 }
 
 /**
- * The colour choice of the calendar editor: the calendar's default ([defaultLabel], previewed with
+ * The colour choice of a source: the calendar's default ([defaultLabel], previewed with
  * [defaultSwatch], or with the course colours when null) above the 16 colours of the pool. Each
  * colour is a dot, the chosen one ringed and checked.
  */

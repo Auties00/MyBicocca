@@ -7,7 +7,8 @@ import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import it.attendance100.mybicocca.data.local.calendar.user.UserCalendarEntity
+import it.attendance100.mybicocca.data.local.calendar.folder.CalendarFolderEntity
+import it.attendance100.mybicocca.data.local.calendar.folder.CalendarSettingsEntity
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -22,11 +23,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Opens a version 5 database, built from the exported 5.json, with the current [MyBicoccaDatabase].
- * Room then runs the 5 to 6 auto-migration and checks every table against the entities, so a
- * schema the migration does not produce fails here. MigrationTestHelper reads schemas from the
- * instrumentation assets, which Robolectric unit tests do not have, so the old database is built
- * by hand from the same file.
+ * Opens a version 5 or 6 database, built from the exported schema, with the current
+ * [MyBicoccaDatabase]. Room runs the 5 to 6 auto-migration and the 6 to 7 one and checks every
+ * table against the entities, so a schema the migrations do not produce fails here.
+ * MigrationTestHelper reads schemas from the instrumentation assets, which Robolectric unit tests
+ * do not have, so the old database is built by hand from the same file.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -41,35 +42,67 @@ class MyBicoccaDatabaseMigrationTest {
     }
 
     @Test
-    fun `version 5 migrates to 6 keeping its rows`() = runBlocking {
-        createVersion5 { db ->
+    fun `version 5 migrates through 6 to 7 keeping its accounts and careers`() = runBlocking {
+        create(5) { db ->
+            db.execSQL(ACCOUNT)
+            db.execSQL(CAREER)
+        }
+        open { db ->
+            assertThat(db.accountDao().getById("acc")?.account?.username).isEqualTo("user")
+            assertThat(db.accountDao().getById("acc")?.careers?.single()?.courseTypeCode).isNull()
+            checkFolders(db)
+        }
+    }
+
+    @Test
+    fun `version 6 drops the student's own calendars and events and keeps the rest`() = runBlocking {
+        create(6) { db ->
+            db.execSQL(ACCOUNT)
+            db.execSQL(CAREER)
             db.execSQL(
-                "INSERT INTO accounts (id, username, display_name, record_user_id, person_id, fiscal_code, " +
-                    "selected_career_id, lms_user_id, lms_username, lms_locale, lms_is_site_admin, lms_max_upload_bytes, " +
-                    "lms_storage_quota_bytes, created_at, last_used_at, last_synced_at) " +
-                    "VALUES ('acc', 'user', 'User', 'record', 1, NULL, 1, 1, 'user', 'it', 0, 0, 0, 0, 0, 0)"
+                "INSERT INTO user_calendars (account_id, id, kind, name, description, owner_id, origin_file_name, " +
+                    "origin_ics_name, origin_prod_id, origin_copied_from, origin_imported_at, created_at, updated_at, deleted_at) " +
+                    "VALUES ('acc', 'cal', 'LOCAL', 'Studio', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0, 0, NULL)"
             )
         }
+        open { db ->
+            assertThat(db.accountDao().getById("acc")?.careers?.single()?.id).isEqualTo(7L)
+            val tables = db.openHelper.readableDatabase.query("SELECT name FROM sqlite_master WHERE type = 'table'").use { cursor ->
+                buildList { while (cursor.moveToNext()) add(cursor.getString(0)) }
+            }
+            assertThat(tables).containsNoneOf("user_calendars", "user_events")
+            checkFolders(db)
+        }
+    }
 
-        val db = Room.databaseBuilder(context, MyBicoccaDatabase::class.java, NAME).allowMainThreadQueries().build()
+    /** The new tables work and hang off the account row like the rest. */
+    private suspend fun checkFolders(db: MyBicoccaDatabase) {
+        val dao = db.calendarFolderDao()
+        dao.upsertFolder(
+            CalendarFolderEntity("acc", "f1", "IMPORTED", "Lezioni di Giulia", 2026, "E4102B", true, false, "[]", null, null, null, 0, 0, 0),
+        )
+        dao.upsertSettings(listOf(CalendarSettingsEntity("acc", "folder:f1/lesson", "teal", false, null, 0)))
+        assertThat(dao.folders("acc").map { it.id }).containsExactly("f1")
+        db.accountDao().delete("acc")
+        assertThat(dao.folders("acc")).isEmpty()
+        assertThat(dao.settings("acc")).isEmpty()
+    }
+
+    private suspend fun open(block: suspend (MyBicoccaDatabase) -> Unit) {
+        val db = Room.databaseBuilder(context, MyBicoccaDatabase::class.java, NAME)
+            .addMigrations(*MyBicoccaDatabase.MIGRATIONS)
+            .allowMainThreadQueries()
+            .build()
         try {
-            assertThat(db.accountDao().getById("acc")?.account?.username).isEqualTo("user")
-
-            val dao = db.userCalendarDao()
-            dao.upsertCalendars(listOf(calendar("acc", "cal")))
-            assertThat(dao.calendars("acc").map { it.id }).containsExactly("cal")
-
-            // The new tables hang off the account row like the rest.
-            db.accountDao().delete("acc")
-            assertThat(dao.calendars("acc")).isEmpty()
+            block(db)
         } finally {
             db.close()
         }
     }
 
-    private fun createVersion5(seed: (SupportSQLiteDatabase) -> Unit) {
-        val schema = schema(5)
-        val callback = object : SupportSQLiteOpenHelper.Callback(5) {
+    private fun create(version: Int, seed: (SupportSQLiteDatabase) -> Unit) {
+        val schema = schema(version)
+        val callback = object : SupportSQLiteOpenHelper.Callback(version) {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 for (entity in schema["entities"]!!.jsonArray.map { it.jsonObject }) {
                     val table = entity["tableName"]!!.jsonPrimitive.content
@@ -94,25 +127,15 @@ class MyBicoccaDatabaseMigrationTest {
         return Json.parseToJsonElement(text).jsonObject["database"]!!.jsonObject
     }
 
-    private fun calendar(account: String, id: String) = UserCalendarEntity(
-        accountId = account,
-        id = id,
-        kind = "LOCAL",
-        name = "Studio",
-        description = null,
-        ownerId = null,
-        originFileName = null,
-        originIcsName = null,
-        originProdId = null,
-        originCopiedFrom = null,
-        originImportedAt = null,
-        createdAt = 0L,
-        updatedAt = 0L,
-        deletedAt = null,
-    )
-
     private companion object {
         const val NAME = "migration-test.db"
         const val TABLE_NAME = "\${TABLE_NAME}"
+        const val ACCOUNT = "INSERT INTO accounts (id, username, display_name, record_user_id, person_id, fiscal_code, " +
+            "selected_career_id, lms_user_id, lms_username, lms_locale, lms_is_site_admin, lms_max_upload_bytes, " +
+            "lms_storage_quota_bytes, created_at, last_used_at, last_synced_at) " +
+            "VALUES ('acc', 'user', 'User', 'record', 1, NULL, 7, 1, 'user', 'it', 0, 0, 0, 0, 0, 0)"
+        const val CAREER = "INSERT INTO careers (id, account_id, enrollment_trait_id, program_id, easy_staff_program_code, " +
+            "academic_year_enrollment_id, student_number, description, academic_year, status, level) " +
+            "VALUES (7, 'acc', 70, 700, 'E3101Q', 2025, '900123', 'INFORMATICA', 2025, 'ACTIVE', 'Bachelor')"
     }
 }

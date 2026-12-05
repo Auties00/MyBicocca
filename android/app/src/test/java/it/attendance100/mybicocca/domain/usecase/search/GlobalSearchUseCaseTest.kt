@@ -7,7 +7,7 @@ import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEventId
-import it.attendance100.mybicocca.domain.model.calendar.CalendarId
+import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
 import it.attendance100.mybicocca.domain.model.calendar.EventStatus
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.search.SearchResult
@@ -52,7 +52,7 @@ class GlobalSearchUseCaseTest {
 
     private fun lesson(id: String, date: LocalDate) = CalendarEvent.Lesson(
         id = CalendarEventId(id),
-        careerId = career,
+        scope = CalendarScope.Career(career),
         date = date,
         start = LocalTime.of(9, 30),
         end = LocalTime.of(11, 30),
@@ -67,45 +67,31 @@ class GlobalSearchUseCaseTest {
         cfu = null,
     )
 
-    private fun studySession(date: LocalDate): CalendarEvent.UserEvent {
-        val id = CalendarEventId("user_study_${date.toString().replace("-", "")}")
-        return CalendarEvent.UserEvent(
-            id = id,
-            careerId = career,
-            date = date,
-            start = LocalTime.of(18, 0),
-            end = LocalTime.of(19, 0),
-            title = "Analisi Matematica I",
-            shortLabel = null,
-            location = null,
-            status = EventStatus.CONFIRMED,
-            notes = null,
-            activityCode = null,
-            calendarId = CalendarId("4f1c2a9e-5d1b-4c8e-9a51-2b7d0c3e6f10"),
-            seriesId = "study",
-            rowId = "study",
-            occurrenceId = id,
-            occurrenceDate = date,
-            allDay = false,
-            recurring = false,
-            continuesBefore = false,
-            continuesAfter = false,
-            firstDate = date,
-            lastDate = date,
-            startTime = LocalTime.of(18, 0),
-            endTime = LocalTime.of(19, 0),
-            url = null,
-            courseName = null,
-        )
-    }
+    private fun examDate(date: LocalDate) = CalendarEvent.PublicExam(
+        id = CalendarEventId("pubexam_1_2_3_1"),
+        scope = CalendarScope.Folder("f1"),
+        date = date,
+        title = "Analisi Matematica I",
+        shortLabel = null,
+        notes = null,
+        activityCode = null,
+        programId = 1,
+        activityId = 2,
+        callId = 3,
+        time = null,
+        examType = "Scritto",
+        enrolFrom = null,
+        enrolTo = null,
+        teachers = emptyList(),
+    )
 
     @Test
-    fun `a personal event named like a course leaves the course's next lesson in the results`() = runTest {
-        val events = listOf(lesson("lesson_2", today.plusDays(1)), lesson("lesson_3", today.plusDays(2)), studySession(today))
+    fun `an exam date named like a course leaves the course's next lesson in the results`() = runTest {
+        val events = listOf(lesson("lesson_2", today.plusDays(1)), lesson("lesson_3", today.plusDays(2)), examDate(today))
 
         val results = search(events)(flowOf("analisi"), account, career).first()
 
         val entries = results.filterIsInstance<SearchResult.CalendarEntry>().map { it.eventId.value }
-        assertThat(entries).containsExactly("lesson_2", "user_study_20261204")
+        assertThat(entries).containsExactly("lesson_2", "pubexam_1_2_3_1")
     }
 }

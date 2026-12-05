@@ -1,47 +1,105 @@
 package it.attendance100.mybicocca.data.calendar.ics
 
 import com.google.common.truth.Truth.assertThat
-import com.google.common.truth.Truth.assertWithMessage
-import it.attendance100.mybicocca.data.calendar.bundle.BundleEvent
-import it.attendance100.mybicocca.data.calendar.bundle.toDomain
-import it.attendance100.mybicocca.domain.model.account.AccountId
-import it.attendance100.mybicocca.domain.model.calendar.CalendarColorKey
+import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEventId
+import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
+import it.attendance100.mybicocca.domain.model.calendar.EventLocation
+import it.attendance100.mybicocca.domain.model.calendar.EventStatus
+import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.testing.Fixtures
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Test
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 
-/** The writer against `calendar/ics-export/`, byte for byte, as the web writer is. */
+/** The snapshot writer against the snapshot both apps write of `calendar/roundtrip/university.json`, byte for byte. */
 class IcsWriterFixtureTest {
 
     @Serializable
-    private data class Calendar(val name: String, val colorKey: String?)
+    private data class University(val examStart: String, val lessons: List<Lesson>, val exams: List<Exam>)
 
     @Serializable
-    private data class ExportCase(val dtstamp: String, val calendar: Calendar, val events: List<BundleEvent>)
+    private data class Lesson(
+        val id: String,
+        val date: String,
+        val start: String,
+        val end: String,
+        val title: String,
+        val building: String?,
+        val room: String?,
+        val teachers: List<String>,
+        val cancelled: Boolean,
+    )
 
-    private val account = AccountId("account")
+    @Serializable
+    private data class Exam(
+        val id: String,
+        val date: String,
+        val start: String,
+        val end: String,
+        val title: String,
+        val building: String?,
+        val room: String?,
+        val examTypeLabel: String?,
+        val cancelled: Boolean,
+    )
 
-    private fun write(case: String): String {
-        val input = Fixtures.decode<ExportCase>("calendar/ics-export/$case.json")
-        return IcsWriter.write(
-            name = input.calendar.name,
-            colorKey = CalendarColorKey.fromKey(input.calendar.colorKey),
-            events = input.events.map { it.toDomain(account) },
-            dtstamp = Instant.parse(input.dtstamp),
+    private val university = Fixtures.decode<University>("$DIR/university.json")
+    private val now = Instant.parse(Json.parseToJsonElement(Fixtures.text("$DIR/expected.json")).jsonObject.getValue("now").jsonPrimitive.content)
+    private val scope = CalendarScope.Career(CareerId(1L))
+
+    private fun location(building: String?, room: String?) =
+        if (building == null && room == null) null else EventLocation(room = room, building = building)
+
+    private fun status(cancelled: Boolean) = if (cancelled) EventStatus.CANCELLED else EventStatus.CONFIRMED
+
+    private fun events(): List<CalendarEvent> = university.lessons.map {
+        CalendarEvent.Lesson(
+            id = CalendarEventId(it.id),
+            scope = scope,
+            date = LocalDate.parse(it.date),
+            start = LocalTime.parse(it.start),
+            end = LocalTime.parse(it.end),
+            title = it.title,
+            shortLabel = null,
+            location = location(it.building, it.room),
+            status = status(it.cancelled),
+            notes = null,
+            activityCode = null,
+            subjectCode = null,
+            teachers = it.teachers,
+            cfu = null,
+        )
+    } + university.exams.map {
+        CalendarEvent.Exam(
+            id = CalendarEventId(it.id),
+            scope = scope,
+            date = LocalDate.parse(it.date),
+            start = LocalTime.parse(it.start),
+            end = LocalTime.parse(it.end),
+            title = it.title,
+            shortLabel = null,
+            location = location(it.building, it.room),
+            status = status(it.cancelled),
+            notes = null,
+            activityCode = null,
+            examTypeLabel = it.examTypeLabel,
+            bookingPosition = null,
+            bookedAt = null,
+            cancellableUntil = null,
         )
     }
 
     @Test
-    fun `each export matches its file byte for byte`() {
-        for (case in listOf("personal", "allday-no-color", "combined")) {
-            val expected = Fixtures.bytes("calendar/ics-export/$case.ics")
-            val actual = write(case)
-            assertWithMessage(case).that(actual).isEqualTo(expected.toString(Charsets.UTF_8))
-            assertWithMessage(case).that(actual.toByteArray(Charsets.UTF_8)).isEqualTo(expected)
-        }
+    fun `a snapshot is the one both apps write, byte for byte`() {
+        val written = IcsWriter.snapshot("Università", null, events(), university.examStart, now)
+        assertThat(written.toByteArray(Charsets.UTF_8)).isEqualTo(Fixtures.bytes("$DIR/android-snapshot.ics"))
+        assertThat(written.toByteArray(Charsets.UTF_8)).isEqualTo(Fixtures.bytes("$DIR/web-snapshot.ics"))
     }
 
     @Test
@@ -57,26 +115,14 @@ class IcsWriterFixtureTest {
     }
 
     @Test
-    fun `an exported calendar reads back as it was written`() {
-        val input = Fixtures.decode<ExportCase>("calendar/ics-export/personal.json").events.map { it.toDomain(account) }
-        val read = IcsReader.read(write("personal").toByteArray(), LocalDate.of(2026, 10, 1))
-        assertThat(read.skipped.malformed).isEqualTo(0)
-        assertThat(read.warnings).isEmpty()
-        assertThat(read.calendar.name).isEqualTo("Studio")
-        assertThat(read.calendar.colorKey).isEqualTo(CalendarColorKey.TEAL)
-        assertThat(read.events.map { it.uid }).isEqualTo(input.map { it.uid })
-        for ((event, original) in read.events.zip(input)) {
-            assertWithMessage(original.title).that(event.startDate).isEqualTo(original.startDate)
-            assertWithMessage(original.title).that(event.endDate).isEqualTo(original.endDate)
-            assertWithMessage(original.title).that(event.startTime).isEqualTo(original.startTime)
-            assertWithMessage(original.title).that(event.endTime).isEqualTo(original.endTime)
-            assertWithMessage(original.title).that(event.rrule).isEqualTo(original.rrule)
-            assertWithMessage(original.title).that(event.exDates).isEqualTo(original.exDates)
-            assertWithMessage(original.title).that(event.recurrenceDate).isEqualTo(original.recurrenceDate)
-            assertWithMessage(original.title).that(event.title).isEqualTo(original.title)
-            assertWithMessage(original.title).that(event.url).isEqualTo(original.url)
-            assertWithMessage(original.title).that(event.status).isEqualTo(original.status.value)
-            assertWithMessage(original.title).that(event.sequence).isEqualTo(original.sequence)
-        }
+    fun `a later snapshot supersedes an earlier one event by event`() {
+        val earlier = IcsWriter.snapshot("U", null, events(), university.examStart, now)
+        val later = IcsWriter.snapshot("U", null, events(), university.examStart, now.plusSeconds(86_400))
+        fun sequences(text: String) = text.split("\r\n").filter { it.startsWith("SEQUENCE:") }.map { it.removePrefix("SEQUENCE:").toInt() }
+        sequences(earlier).zip(sequences(later)).forEach { (before, after) -> assertThat(after).isGreaterThan(before) }
+    }
+
+    private companion object {
+        const val DIR = "calendar/roundtrip"
     }
 }

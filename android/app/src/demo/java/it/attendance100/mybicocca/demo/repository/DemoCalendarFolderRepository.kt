@@ -1,0 +1,133 @@
+package it.attendance100.mybicocca.demo.repository
+
+import it.attendance100.mybicocca.demo.DemoClock
+import it.attendance100.mybicocca.demo.DemoStudent
+import it.attendance100.mybicocca.domain.model.account.AccountId
+import it.attendance100.mybicocca.domain.model.calendar.CalendarColorKey
+import it.attendance100.mybicocca.domain.model.calendar.CalendarFolder
+import it.attendance100.mybicocca.domain.model.calendar.CalendarId
+import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
+import it.attendance100.mybicocca.domain.model.calendar.CalendarSettings
+import it.attendance100.mybicocca.domain.model.calendar.FolderCourse
+import it.attendance100.mybicocca.domain.model.calendar.FolderDefinition
+import it.attendance100.mybicocca.domain.model.calendar.FolderInclude
+import it.attendance100.mybicocca.domain.model.calendar.FolderKind
+import it.attendance100.mybicocca.domain.model.courseselection.academicYearOf
+import it.attendance100.mybicocca.domain.repository.CalendarFolderRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import java.time.Instant
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * The demo student's folders, in memory: a friend's folder opened from a link and a folder of
+ * another programme with its exam dates, so every kind of folder shows without a sign-in.
+ */
+@Singleton
+class DemoCalendarFolderRepository @Inject constructor() : CalendarFolderRepository {
+
+    private val folders = MutableStateFlow(seed())
+    private val settings = MutableStateFlow<Map<String, CalendarSettings>>(emptyMap())
+
+    override fun observeFolders(accountId: AccountId): Flow<List<CalendarFolder>> =
+        folders.map { all -> all.filter { it.accountId == accountId }.sortedWith(compareBy({ it.sortOrder }, { it.createdAt })) }
+
+    override fun observeSettings(accountId: AccountId): Flow<List<CalendarSettings>> =
+        settings.map { all -> all.values.filter { it.accountId == accountId } }
+
+    override suspend fun saveFolder(folder: CalendarFolder, resync: Boolean) {
+        folders.update { all -> all.filterNot { it.id == folder.id } + folder }
+    }
+
+    override suspend fun deleteFolder(accountId: AccountId, folderId: String) {
+        folders.update { all -> all.filterNot { it.accountId == accountId && it.id == folderId } }
+        val scope = CalendarScope.Folder(folderId).key
+        settings.update { all -> all.filterKeys { it != scope && !it.startsWith("$scope/") } }
+    }
+
+    override suspend fun setVisible(accountId: AccountId, ids: Collection<CalendarId>, visible: Boolean) =
+        update(accountId, ids.map { it.value }) { it.copy(visible = visible) }
+
+    override suspend fun setColor(accountId: AccountId, id: CalendarId, colorKey: CalendarColorKey?) =
+        update(accountId, listOf(id.value)) { it.copy(colorKey = colorKey) }
+
+    override suspend fun setCollapsed(accountId: AccountId, scope: CalendarScope, collapsed: Boolean) =
+        update(accountId, listOf(scope.key)) { it.copy(collapsed = collapsed) }
+
+    private fun update(accountId: AccountId, keys: List<String>, change: (CalendarSettings) -> CalendarSettings) {
+        settings.update { all ->
+            all + keys.associateWith { key -> change(all[key] ?: CalendarSettings(accountId, key)) }
+        }
+    }
+
+    companion object {
+        const val FRIEND_ID = "demo-friend"
+        const val PROGRAMME_ID = "demo-physics"
+
+        private val year: Int = academicYearOf(DemoClock.now.toLocalDate())
+
+        private fun seed(): List<CalendarFolder> {
+            val created = DemoClock.fixed.instant().minusSeconds(86_400L * 20)
+            return listOf(
+                folder(
+                    id = FRIEND_ID,
+                    kind = FolderKind.IMPORTED,
+                    created = created,
+                    order = 0,
+                    programmeName = "Statistica e Gestione delle Informazioni",
+                    definition = FolderDefinition(
+                        name = "Lezioni di Giulia",
+                        academicYear = year,
+                        programmeCode = "E4102B",
+                        include = FolderInclude(lessons = true, exams = false),
+                        courses = listOf(
+                            FolderCourse("E4102B064", "Statistica Sociale", year, 2),
+                            FolderCourse("E4102B088", "Inferenza Statistica", year, 2, stream = "T2"),
+                            FolderCourse("E4102B071", "Modelli Lineari", year, 2, exerciseGroup = "E2"),
+                        ),
+                    ),
+                ),
+                folder(
+                    id = PROGRAMME_ID,
+                    kind = FolderKind.PROGRAMME,
+                    created = created.plusSeconds(3_600),
+                    order = 1,
+                    programmeName = "Fisica",
+                    definition = FolderDefinition(
+                        name = "Fisica · 1° anno",
+                        academicYear = year,
+                        programmeCode = "E3001Q",
+                        include = FolderInclude(lessons = true, exams = true),
+                        courses = listOf(
+                            FolderCourse("E3001Q012", "Fisica I", year, 1),
+                            FolderCourse("E3101Q109", "Probabilità e Statistica", year, 2, programmeCode = "E3101Q"),
+                        ),
+                    ),
+                ),
+            )
+        }
+
+        private fun folder(
+            id: String,
+            kind: FolderKind,
+            created: Instant,
+            order: Int,
+            programmeName: String,
+            definition: FolderDefinition,
+        ) = CalendarFolder(
+            accountId = DemoStudent.accountId,
+            id = id,
+            kind = kind,
+            definition = definition,
+            programId = 20000L + order,
+            departmentCode = "2951",
+            programmeName = programmeName,
+            sortOrder = order,
+            createdAt = created,
+            updatedAt = created,
+        )
+    }
+}

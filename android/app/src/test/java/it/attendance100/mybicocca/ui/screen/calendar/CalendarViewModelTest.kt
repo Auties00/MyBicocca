@@ -13,21 +13,20 @@ import it.attendance100.mybicocca.domain.model.account.AcademicIdentity
 import it.attendance100.mybicocca.domain.model.account.Account
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.account.LearningIdentity
-import it.attendance100.mybicocca.domain.model.calendar.CalendarCatalog
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEventId
 import it.attendance100.mybicocca.domain.model.calendar.CalendarId
-import it.attendance100.mybicocca.domain.model.calendar.CalendarKind
+import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
+import it.attendance100.mybicocca.domain.model.calendar.CalendarTree
 import it.attendance100.mybicocca.domain.model.calendar.CalendarSettings
 import it.attendance100.mybicocca.domain.model.calendar.EventSource
 import it.attendance100.mybicocca.domain.model.calendar.EventStatus
-import it.attendance100.mybicocca.domain.model.calendar.UserCalendar
 import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.career.CareerStatus
 import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
 import it.attendance100.mybicocca.domain.usecase.calendar.IsCalendarMonthFreshUseCase
-import it.attendance100.mybicocca.domain.usecase.calendar.ObserveCalendarCatalogUseCase
+import it.attendance100.mybicocca.domain.usecase.calendar.ObserveCalendarTreeUseCase
 import it.attendance100.mybicocca.domain.usecase.calendar.ObserveDayEventsUseCase
 import it.attendance100.mybicocca.domain.usecase.calendar.ObserveMonthEventsUseCase
 import it.attendance100.mybicocca.domain.usecase.calendar.ObserveMonthHydratedUseCase
@@ -112,7 +111,7 @@ class CalendarViewModelTest {
 
     private fun lesson(id: String, date: LocalDate): CalendarEvent.Lesson = CalendarEvent.Lesson(
         id = CalendarEventId(id),
-        careerId = careerId,
+        scope = CalendarScope.Career(careerId),
         date = date,
         start = LocalTime.of(9, 0),
         end = LocalTime.of(11, 0),
@@ -135,12 +134,14 @@ class CalendarViewModelTest {
     private val refreshMonth: RefreshCalendarMonthUseCase = mockk(relaxed = true)
     private val prefetchAdjacent: PrefetchAdjacentMonthsUseCase = mockk(relaxed = true)
     private val observeCalendarCourseSpaces: ObserveCalendarCourseSpacesUseCase = mockk()
-    private val catalog = MutableStateFlow(CalendarCatalog(emptyList(), emptyList()))
-    private val observeCalendarCatalog: ObserveCalendarCatalogUseCase = mockk()
+    private fun treeOf(settings: List<CalendarSettings> = emptyList()) =
+        CalendarTree.build("Mario Rossi", account.academic.careers, emptyList(), settings, hasOtherDeadlines = false)
+    private val tree by lazy { MutableStateFlow(treeOf()) }
+    private val observeCalendarTree: ObserveCalendarTreeUseCase = mockk()
     private val updateCalendarSettings: UpdateCalendarSettingsUseCase = mockk(relaxed = true)
 
     init {
-        every { observeCalendarCatalog(any()) } returns catalog
+        every { observeCalendarTree() } answers { tree }
     }
 
     private fun viewModel(
@@ -151,7 +152,7 @@ class CalendarViewModelTest {
         every { observeDayEvents(any(), any()) } returns flowOf(Loadable.Loaded(emptyList()))
         every { observeMonthHydrated(any(), any()) } returns flowOf(true)
         every { observeCalendarCourseSpaces(any(), any()) } returns flowOf(CalendarCourseSpaces.Empty)
-        coEvery { isMonthFresh(any(), any()) } returns true
+        coEvery { isMonthFresh(any(), any(), any()) } returns true
         return CalendarViewModel(
             savedState = savedState,
             observeActiveAccount = observeActiveAccount,
@@ -162,7 +163,7 @@ class CalendarViewModelTest {
             refreshMonth = refreshMonth,
             prefetchAdjacent = prefetchAdjacent,
             observeCalendarCourseSpaces = observeCalendarCourseSpaces,
-            observeCalendarCatalog = observeCalendarCatalog,
+            observeCalendarTree = observeCalendarTree,
             updateCalendarSettings = updateCalendarSettings,
         )
     }
@@ -172,14 +173,14 @@ class CalendarViewModelTest {
         val today = LocalDate.now()
         val current = YearMonth.from(today)
         every { observeActiveAccount() } returns flowOf(account)
-        every { observeMonthEvents(careerId, current) } returns
+        every { observeMonthEvents(accountId, current) } returns
             flowOf(Loadable.Loaded(listOf(lesson("lesson_1", today))))
-        every { observeMonthEvents(careerId, current.minusMonths(1)) } returns flowOf(Loadable.Loaded(emptyList()))
-        every { observeMonthEvents(careerId, current.plusMonths(1)) } returns flowOf(Loadable.Loaded(emptyList()))
+        every { observeMonthEvents(accountId, current.minusMonths(1)) } returns flowOf(Loadable.Loaded(emptyList()))
+        every { observeMonthEvents(accountId, current.plusMonths(1)) } returns flowOf(Loadable.Loaded(emptyList()))
         every { observeDayEvents(any(), any()) } returns flowOf(Loadable.Loaded(emptyList()))
         every { observeMonthHydrated(any(), any()) } returns flowOf(true)
         every { observeCalendarCourseSpaces(any(), any()) } returns flowOf(CalendarCourseSpaces.Empty)
-        coEvery { isMonthFresh(any(), any()) } returns true
+        coEvery { isMonthFresh(any(), any(), any()) } returns true
 
         val vm = CalendarViewModel(
             savedState = SavedStateHandle(),
@@ -191,7 +192,7 @@ class CalendarViewModelTest {
             refreshMonth = refreshMonth,
             prefetchAdjacent = prefetchAdjacent,
             observeCalendarCourseSpaces = observeCalendarCourseSpaces,
-            observeCalendarCatalog = observeCalendarCatalog,
+            observeCalendarTree = observeCalendarTree,
             updateCalendarSettings = updateCalendarSettings,
         )
 
@@ -214,8 +215,8 @@ class CalendarViewModelTest {
         every { observeMonthEvents(any(), any()) } returns flowOf(Loadable.Loaded(emptyList()))
         every { observeMonthHydrated(any(), any()) } returns flowOf(true)
         every { observeCalendarCourseSpaces(any(), any()) } returns flowOf(CalendarCourseSpaces.Empty)
-        coEvery { isMonthFresh(any(), any()) } returns true
-        every { observeDayEvents(careerId, today) } returns
+        coEvery { isMonthFresh(any(), any(), any()) } returns true
+        every { observeDayEvents(accountId, today) } returns
             flowOf(Loadable.Loaded(listOf(lesson("lesson_d", today))))
 
         val vm = CalendarViewModel(
@@ -228,7 +229,7 @@ class CalendarViewModelTest {
             refreshMonth = refreshMonth,
             prefetchAdjacent = prefetchAdjacent,
             observeCalendarCourseSpaces = observeCalendarCourseSpaces,
-            observeCalendarCatalog = observeCalendarCatalog,
+            observeCalendarTree = observeCalendarTree,
             updateCalendarSettings = updateCalendarSettings,
         )
 
@@ -248,18 +249,18 @@ class CalendarViewModelTest {
     fun `init runs a non-forced refresh and sets sync status Idle on success`() = runTest {
         val vm = viewModel()
 
-        coVerify { refreshMonth(careerId, YearMonth.from(LocalDate.now()), false) }
+        coVerify { refreshMonth(accountId, YearMonth.from(LocalDate.now()), any(), false) }
         assertThat(vm.syncStatus.value).isEqualTo(SyncStatus.Idle)
     }
 
     @Test
     fun `pullToRefresh forces a refresh and sets Refreshing then Idle on success`() = runTest {
-        coEvery { isMonthFresh(any(), any()) } returns true
+        coEvery { isMonthFresh(any(), any(), any()) } returns true
         val vm = viewModel()
 
         vm.pullToRefresh()
 
-        coVerify { refreshMonth(careerId, YearMonth.from(LocalDate.now()), true) }
+        coVerify { refreshMonth(accountId, YearMonth.from(LocalDate.now()), any(), true) }
         assertThat(vm.syncStatus.value).isEqualTo(SyncStatus.Idle)
     }
 
@@ -272,12 +273,12 @@ class CalendarViewModelTest {
         every { observeDayEvents(any(), any()) } returns flowOf(Loadable.Loaded(emptyList()))
         every { observeMonthHydrated(any(), any()) } returns flowOf(true)
         every { observeCalendarCourseSpaces(any(), any()) } returns flowOf(CalendarCourseSpaces.Empty)
-        every { observeMonthEvents(careerId, current.minusMonths(1)) } returns flowOf(Loadable.Loaded(emptyList()))
-        every { observeMonthEvents(careerId, current.plusMonths(1)) } returns flowOf(Loadable.Loaded(emptyList()))
-        every { observeMonthEvents(careerId, current) } returns
+        every { observeMonthEvents(accountId, current.minusMonths(1)) } returns flowOf(Loadable.Loaded(emptyList()))
+        every { observeMonthEvents(accountId, current.plusMonths(1)) } returns flowOf(Loadable.Loaded(emptyList()))
+        every { observeMonthEvents(accountId, current) } returns
             flowOf(Loadable.Loaded(listOf(lesson("lesson_keep", today))))
-        coEvery { isMonthFresh(any(), any()) } returns false
-        coEvery { refreshMonth(any(), any(), any()) } throws boom
+        coEvery { isMonthFresh(any(), any(), any()) } returns false
+        coEvery { refreshMonth(any(), any(), any(), any()) } throws boom
 
         val vm = CalendarViewModel(
             savedState = SavedStateHandle(),
@@ -289,7 +290,7 @@ class CalendarViewModelTest {
             refreshMonth = refreshMonth,
             prefetchAdjacent = prefetchAdjacent,
             observeCalendarCourseSpaces = observeCalendarCourseSpaces,
-            observeCalendarCatalog = observeCalendarCatalog,
+            observeCalendarTree = observeCalendarTree,
             updateCalendarSettings = updateCalendarSettings,
         )
 
@@ -318,7 +319,7 @@ class CalendarViewModelTest {
 
     @Test
     fun `fresh month skips the sync indicator on the non-forced init refresh`() = runTest {
-        coEvery { isMonthFresh(any(), any()) } returns true
+        coEvery { isMonthFresh(any(), any(), any()) } returns true
         val vm = viewModel()
 
         assertThat(vm.syncStatus.value).isEqualTo(SyncStatus.Idle)
@@ -405,13 +406,13 @@ class CalendarViewModelTest {
     }
 
     @Test
-    fun `no active career renders an empty Loaded list instead of staying NotYetLoaded`() = runTest {
+    fun `no active account renders an empty Loaded list instead of staying NotYetLoaded`() = runTest {
         every { observeActiveAccount() } returns flowOf(null)
         every { observeMonthEvents(any(), any()) } returns flowOf(Loadable.Loaded(emptyList()))
         every { observeDayEvents(any(), any()) } returns flowOf(Loadable.Loaded(emptyList()))
         every { observeMonthHydrated(any(), any()) } returns flowOf(true)
         every { observeCalendarCourseSpaces(any(), any()) } returns flowOf(CalendarCourseSpaces.Empty)
-        coEvery { isMonthFresh(any(), any()) } returns true
+        coEvery { isMonthFresh(any(), any(), any()) } returns true
 
         val vm = CalendarViewModel(
             savedState = SavedStateHandle(),
@@ -423,7 +424,7 @@ class CalendarViewModelTest {
             refreshMonth = refreshMonth,
             prefetchAdjacent = prefetchAdjacent,
             observeCalendarCourseSpaces = observeCalendarCourseSpaces,
-            observeCalendarCatalog = observeCalendarCatalog,
+            observeCalendarTree = observeCalendarTree,
             updateCalendarSettings = updateCalendarSettings,
         )
 
@@ -433,11 +434,9 @@ class CalendarViewModelTest {
         }
     }
 
-    private val studyCalendar = CalendarId("4f1c2a9e-5d1b-4c8e-9a51-2b7d0c3e6f10")
-
     private fun exam(id: String, date: LocalDate): CalendarEvent.Exam = CalendarEvent.Exam(
         id = CalendarEventId(id),
-        careerId = careerId,
+        scope = CalendarScope.Career(careerId),
         date = date,
         start = LocalTime.of(14, 0),
         end = LocalTime.of(16, 0),
@@ -453,70 +452,20 @@ class CalendarViewModelTest {
         cancellableUntil = null,
     )
 
-    private fun study(date: LocalDate): CalendarEvent.UserEvent = CalendarEvent.UserEvent(
-        id = CalendarEventId("user_s1_${date.toString().replace("-", "")}"),
-        careerId = careerId,
-        date = date,
-        start = LocalTime.of(17, 0),
-        end = LocalTime.of(20, 0),
-        title = "Studio Algoritmi",
-        shortLabel = "SA",
-        location = null,
-        status = EventStatus.CONFIRMED,
-        notes = null,
-        activityCode = null,
-        calendarId = studyCalendar,
-        seriesId = "s1",
-        rowId = "s1",
-        occurrenceId = CalendarEventId("user_s1_${date.toString().replace("-", "")}"),
-        occurrenceDate = date,
-        allDay = false,
-        recurring = true,
-        continuesBefore = false,
-        continuesAfter = false,
-        firstDate = date,
-        lastDate = date,
-        startTime = LocalTime.of(17, 0),
-        endTime = LocalTime.of(20, 0),
-        url = null,
-        courseName = null,
-    )
-
-    /** The lessons and the study calendar hidden, everything else shown. */
-    private fun hidingLessonsAndStudy(): CalendarCatalog = CalendarCatalog.resolve(
-        accountId = accountId,
-        calendars = listOf(
-            UserCalendar(
-                accountId = accountId,
-                id = studyCalendar,
-                kind = CalendarKind.LOCAL,
-                name = "Studio",
-                description = null,
-                ownerId = null,
-                origin = null,
-                createdAt = Instant.EPOCH,
-                updatedAt = Instant.EPOCH,
-                deletedAt = null,
-            ),
-        ),
-        settings = listOf(
-            CalendarSettings(accountId, CalendarId.system(EventSource.LESSON), visible = false),
-            CalendarSettings(accountId, studyCalendar, visible = false),
-        ),
-        folders = emptyList(),
-    )
+    /** The lessons hidden, everything else shown. */
+    private fun hidingLessons(): CalendarTree =
+        treeOf(listOf(CalendarSettings(accountId, CalendarId.of(CalendarScope.Career(careerId), EventSource.LESSON).value, visible = false)))
 
     @Test
-    fun `a hidden calendar leaves the views, the heat and the day list while liveEvent still finds it`() = runTest {
+    fun `a hidden source leaves the views, the heat and the day list while liveEvent still finds it`() = runTest {
         val today = LocalDate.now()
         val current = YearMonth.from(today)
         val lesson = lesson("lesson_hidden", today)
-        val session = study(today)
         val exam = exam("exam_shown", today)
         val vm = viewModel()
-        every { observeMonthEvents(careerId, current) } returns flowOf(Loadable.Loaded(listOf(lesson, exam, session)))
-        every { observeDayEvents(careerId, today) } returns flowOf(Loadable.Loaded(listOf(lesson, exam, session)))
-        catalog.value = hidingLessonsAndStudy()
+        every { observeMonthEvents(accountId, current) } returns flowOf(Loadable.Loaded(listOf(lesson, exam)))
+        every { observeDayEvents(accountId, today) } returns flowOf(Loadable.Loaded(listOf(lesson, exam)))
+        tree.value = hidingLessons()
         val collector = UnconfinedTestDispatcher(testScheduler)
         backgroundScope.launch(collector) { vm.eventsByDay.collect {} }
         backgroundScope.launch(collector) { vm.dayEvents.collect {} }
@@ -528,28 +477,26 @@ class CalendarViewModelTest {
         assertThat(vm.eventsByDay.value[today]).containsExactly(exam)
         assertThat(vm.dayEvents.value).isEqualTo(Loadable.Loaded(listOf(exam)))
         assertThat(vm.events.value).isEqualTo(Loadable.Loaded(listOf(exam)))
-        // Two hours of exam alone; with the hidden lesson and study session the day would be full.
+        // Two hours of exam alone; with the hidden lesson the day would be busier.
         assertThat(busyLevelOf(vm.eventsByDay.value[today].orEmpty())).isEqualTo(BusyLevel.LIGHT)
-        assertThat(busyLevelOf(listOf(lesson, exam, session))).isEqualTo(BusyLevel.FULL)
         assertThat(vm.liveEvent(lesson.id)).isEqualTo(lesson)
-        assertThat(vm.liveEvent(session.id)).isEqualTo(session)
         assertThat(vm.anyHidden.value).isTrue()
 
-        catalog.value = CalendarCatalog(emptyList(), emptyList())
+        tree.value = treeOf()
 
-        assertThat(vm.eventsByDay.value[today]).containsExactly(lesson, exam, session).inOrder()
+        assertThat(vm.eventsByDay.value[today]).containsExactly(lesson, exam).inOrder()
         assertThat(vm.anyHidden.value).isFalse()
     }
 
     @Test
-    fun `events wait for the catalog so a hidden calendar never shows on first paint`() = runTest {
+    fun `events wait for the folders so a hidden source never shows on first paint`() = runTest {
         val today = LocalDate.now()
         val lesson = lesson("lesson_hidden", today)
-        val pending = MutableStateFlow<CalendarCatalog?>(null)
-        every { observeCalendarCatalog(any()) } returns pending.filterNotNull()
+        val pending = MutableStateFlow<CalendarTree?>(null)
+        every { observeCalendarTree() } returns pending.filterNotNull()
         val vm = viewModel()
-        every { observeMonthEvents(careerId, YearMonth.from(today)) } returns flowOf(Loadable.Loaded(listOf(lesson)))
-        every { observeDayEvents(careerId, today) } returns flowOf(Loadable.Loaded(listOf(lesson)))
+        every { observeMonthEvents(accountId, YearMonth.from(today)) } returns flowOf(Loadable.Loaded(listOf(lesson)))
+        every { observeDayEvents(accountId, today) } returns flowOf(Loadable.Loaded(listOf(lesson)))
         val collector = UnconfinedTestDispatcher(testScheduler)
         backgroundScope.launch(collector) { vm.eventsByDay.collect {} }
         backgroundScope.launch(collector) { vm.dayEvents.collect {} }
@@ -557,16 +504,16 @@ class CalendarViewModelTest {
         assertThat(vm.eventsByDay.value).isEmpty()
         assertThat(vm.dayEvents.value).isEqualTo(Loadable.NotYetLoaded)
 
-        pending.value = hidingLessonsAndStudy()
+        pending.value = hidingLessons()
 
         assertThat(vm.eventsByDay.value[today]).isNull()
         assertThat(vm.dayEvents.value).isEqualTo(Loadable.Loaded(emptyList<CalendarEvent>()))
     }
 
     @Test
-    fun `showCalendar makes the calendar visible again`() = runTest {
+    fun `showCalendar makes the source visible again`() = runTest {
         val vm = viewModel()
-        val lessons = CalendarId.system(EventSource.LESSON)
+        val lessons = CalendarId.of(CalendarScope.Career(careerId), EventSource.LESSON)
 
         vm.showCalendar(lessons)
 
