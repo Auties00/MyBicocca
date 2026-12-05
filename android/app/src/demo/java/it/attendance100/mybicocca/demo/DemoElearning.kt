@@ -307,7 +307,13 @@ object DemoElearning {
     )
 
     private fun titleCase(name: String): String =
-        name.lowercase().split(' ').joinToString(" ") { word ->
-            if (word in setOf("e", "di", "del", "della")) word else word.replaceFirstChar(Char::uppercase)
+        name.split(' ').joinToString(" ") { original ->
+            val word = original.lowercase()
+            when {
+                // Roman numerals stay as they are: "Matematica II".
+                original.all { it in "IVX" } -> original
+                word in setOf("e", "di", "del", "della") -> word
+                else -> word.replaceFirstChar(Char::uppercase)
+            }
         }
 }
