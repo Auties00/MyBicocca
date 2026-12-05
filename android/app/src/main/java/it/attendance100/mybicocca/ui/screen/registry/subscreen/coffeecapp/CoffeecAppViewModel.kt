@@ -44,6 +44,11 @@ sealed interface CoffeecAppPage {
 
 enum class CoffeecAppLoginError { InvalidCredentials, InvalidPhone, Generic }
 
+/** How a failed sign-in reads to the user, the same here and in onboarding. */
+internal fun coffeecAppLoginErrorFor(error: Throwable): CoffeecAppLoginError =
+    if (error is CoffeecAppInvalidCredentialsException) CoffeecAppLoginError.InvalidCredentials
+    else CoffeecAppLoginError.Generic
+
 enum class CoffeecAppTagError { Invalid, InUse, Failed }
 
 enum class CoffeecAppHomeMessage { TagLinked, TagRemoved, TagRemoveFailed }
@@ -247,12 +252,8 @@ class CoffeecAppViewModel @Inject constructor(
                 }
             } catch (error: CancellationException) {
                 throw error
-            } catch (error: CoffeecAppInvalidCredentialsException) {
-                _state.update {
-                    it.copy(loginSubmitting = false, loginError = CoffeecAppLoginError.InvalidCredentials)
-                }
-            } catch (_: Throwable) {
-                _state.update { it.copy(loginSubmitting = false, loginError = CoffeecAppLoginError.Generic) }
+            } catch (error: Throwable) {
+                _state.update { it.copy(loginSubmitting = false, loginError = coffeecAppLoginErrorFor(error)) }
             }
         }
     }

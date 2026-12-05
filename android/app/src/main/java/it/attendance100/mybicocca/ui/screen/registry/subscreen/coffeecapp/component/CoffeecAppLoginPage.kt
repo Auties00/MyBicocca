@@ -3,7 +3,6 @@ package it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.compo
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -14,14 +13,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Coffee
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Coffee
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -32,10 +29,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
@@ -54,15 +47,17 @@ import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.ui.component.input.PasswordTextField
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppLoginError
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppTestTags
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppUiState
 
 /**
- * Coffee cApp sign-in. MyBicocca deliberately cannot create accounts or top up: the notice sends
- * the user to the official app for anything but signing in to an account they already have.
+ * CoffeecApp sign-in, used by the registry page and by onboarding. MyBicocca cannot create
+ * accounts or top up; the link below opens the official app for that.
  */
 @Composable
 internal fun CoffeecAppLoginPage(
-    state: CoffeecAppUiState,
+    phone: String,
+    password: String,
+    submitting: Boolean,
+    error: CoffeecAppLoginError?,
     onPhoneChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onLogin: () -> Unit,
@@ -71,8 +66,7 @@ internal fun CoffeecAppLoginPage(
     val scheme = MaterialTheme.colorScheme
     val haptic = rememberHapticManager()
     val context = LocalContext.current
-    val submitting = state.loginSubmitting
-    val canSubmit = !submitting && state.phone.isNotBlank() && state.password.isNotBlank()
+    val canSubmit = !submitting && phone.isNotBlank() && password.isNotBlank()
 
     Column(
         modifier = modifier
@@ -107,7 +101,7 @@ internal fun CoffeecAppLoginPage(
         }
 
         OutlinedTextField(
-            value = state.phone,
+            value = phone,
             onValueChange = onPhoneChange,
             enabled = !submitting,
             singleLine = true,
@@ -123,7 +117,7 @@ internal fun CoffeecAppLoginPage(
         )
 
         PasswordTextField(
-            value = state.password,
+            value = password,
             onValueChange = onPasswordChange,
             enabled = !submitting,
             labelRes = R.string.coffeecapp_login_password,
@@ -137,7 +131,7 @@ internal fun CoffeecAppLoginPage(
                 .testTag(CoffeecAppTestTags.LOGIN_PASSWORD),
         )
 
-        state.loginError?.let { error ->
+        error?.let { error ->
             Text(
                 text = stringResource(
                     when (error) {
@@ -171,29 +165,6 @@ internal fun CoffeecAppLoginPage(
             )
         }
 
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = scheme.surfaceContainerHigh,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(
-                modifier = Modifier.padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Icon(
-                    Icons.Outlined.Info,
-                    contentDescription = null,
-                    tint = scheme.primary,
-                    modifier = Modifier.size(22.dp),
-                )
-                Text(
-                    text = stringResource(R.string.coffeecapp_login_notice),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                )
-            }
-        }
-
         TextButton(onClick = { haptic.tap(); openOfficialCoffeeApp(context) }) {
             Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
             Text(
@@ -211,7 +182,10 @@ internal fun CoffeecAppLoginPage(
 private fun CoffeecAppLoginPreview() {
     CoffeecAppPreviewHost {
         CoffeecAppLoginPage(
-            state = CoffeecAppUiState(phone = "333 123 4567"),
+            phone = "333 123 4567",
+            password = "",
+            submitting = false,
+            error = null,
             onPhoneChange = {},
             onPasswordChange = {},
             onLogin = {},
@@ -224,7 +198,10 @@ private fun CoffeecAppLoginPreview() {
 private fun CoffeecAppLoginDarkPreview() {
     CoffeecAppPreviewHost(dark = true) {
         CoffeecAppLoginPage(
-            state = CoffeecAppUiState(loginError = CoffeecAppLoginError.InvalidCredentials),
+            phone = "",
+            password = "",
+            submitting = false,
+            error = CoffeecAppLoginError.InvalidCredentials,
             onPhoneChange = {},
             onPasswordChange = {},
             onLogin = {},

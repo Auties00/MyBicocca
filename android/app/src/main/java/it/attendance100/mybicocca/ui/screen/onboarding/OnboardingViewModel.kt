@@ -51,6 +51,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import javax.inject.Inject
+import it.attendance100.mybicocca.domain.repository.CoffeecAppRepository
+import it.attendance100.mybicocca.domain.model.coffeecapp.normalizeCoffeecAppPhone
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppLoginError
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.coffeecAppLoginErrorFor
 
 sealed interface OnboardingError {
     /** An Esse3 failure the user can't fix by retyping; wrong credentials stay inline. */
@@ -87,6 +91,7 @@ class OnboardingViewModel @Inject constructor(
     private val getLibraryPendingState: GetLibraryPendingStateUseCase,
     private val libraryRepository: LibraryRepository,
     private val mensaRepository: MensaRepository,
+    private val coffeecAppRepository: CoffeecAppRepository,
     private val setAppLockEnabled: SetAppLockEnabledUseCase,
     private val setLockTimeoutMinutes: SetLockTimeoutUseCase,
     private val setSecureScreenEnabled: SetSecureScreenUseCase,
@@ -149,16 +154,22 @@ class OnboardingViewModel @Inject constructor(
 
     /**
      * Continues where the first-launch flow was left. Only the step and address are restored:
-     * verified sessions and passwords live in memory, so a step that needs them starts over.
+     * verified sessions and passwords live in memory, and every step after Esse3 ends in a save
+     * that needs them, so a flow left past Esse3 resumes at Esse3 with the address filled in.
      */
     private suspend fun restoreProgress() {
+        // The restored state starts signed out of CoffeecApp, so tokens staged before the restart
+        // would otherwise be adopted without the user seeing them.
+        runCatching { coffeecAppRepository.discardStagedSignIn() }
         val saved = onboardingProgress.progress.first() ?: return
         if (saved.mode != OnboardingMode.FirstLaunch.name) return
         val step = runCatching { OnboardingStep.valueOf(saved.step) }.getOrNull() ?: return
         _uiState.update { state ->
             if (state.mode != OnboardingMode.FirstLaunch) return@update state
             val index = state.steps.indexOf(step)
-            if (index < 0) state else state.copy(stepIndex = index, emailInput = saved.email)
+            if (index < 0) return@update state
+            val resumeAt = minOf(index, state.steps.indexOf(OnboardingStep.Esse3).takeIf { it >= 0 } ?: index)
+            state.copy(stepIndex = resumeAt, emailInput = saved.email)
         }
     }
 
@@ -175,6 +186,7 @@ class OnboardingViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching { libraryRepository.discardStagedSignIn() }
             runCatching { mensaRepository.discardStagedSignIn() }
+            runCatching { coffeecAppRepository.discardStagedSignIn() }
             if (mode == OnboardingMode.FirstLaunch) onboardingProgress.clear()
         }
         _uiState.value = freshState(mode)
@@ -785,6 +797,75 @@ class OnboardingViewModel @Inject constructor(
         }
     }
 
+    fun setCoffeecAppPhone(value: String) {
+        _uiState.update { it.copy(coffeecAppPhone = value, coffeecAppLoginError = null) }
+    }
+
+    fun setCoffeecAppPassword(value: String) {
+        _uiState.update { it.copy(coffeecAppPassword = value, coffeecAppLoginError = null) }
+    }
+
+    /**
+     * Signs in to CoffeecApp into the staging slot, adopted when the account is saved. The sheet
+     * then offers to save the credentials before [finishCoffeecAppSignIn] moves the flow on.
+     */
+    fun connectCoffeecApp() {
+        val state = _uiState.value
+        if (state.coffeecAppState == ServiceConnectionState.Loading || state.coffeecAppAwaitingSave) return
+        val phone = normalizeCoffeecAppPhone(state.coffeecAppPhone)
+        if (phone == null) {
+            _uiState.update { it.copy(coffeecAppLoginError = CoffeecAppLoginError.InvalidPhone) }
+            return
+        }
+        if (state.coffeecAppPassword.isBlank()) return
+        val password = state.coffeecAppPassword
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(coffeecAppState = ServiceConnectionState.Loading, coffeecAppLoginError = null)
+            }
+            try {
+                coffeecAppRepository.login(phone, password, ServiceSlot.Staged)
+                _uiState.update { current ->
+                    current.copy(
+                        coffeecAppState = ServiceConnectionState.Connected,
+                        coffeecAppAwaitingSave = current.currentStep == OnboardingStep.CoffeecApp,
+                        coffeecAppPassword = if (current.currentStep == OnboardingStep.CoffeecApp) password else "",
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                _uiState.update {
+                    it.copy(coffeecAppState = ServiceConnectionState.Idle, coffeecAppLoginError = coffeecAppLoginErrorFor(e))
+                }
+            }
+        }
+    }
+
+    /** Clears the CoffeecApp password and moves on to the tag setup once the save prompt closes. */
+    fun finishCoffeecAppSignIn() {
+        _uiState.update { current ->
+            if (!current.coffeecAppAwaitingSave) return@update current
+            val updated = current.copy(coffeecAppAwaitingSave = false, coffeecAppPassword = "")
+            if (updated.currentStep == OnboardingStep.CoffeecApp) advanceStep(updated) else updated
+        }
+        finishIfLastStep(OnboardingStep.CoffeecApp)
+    }
+
+    fun skipCoffeecApp() {
+        // A sign-in made before going back and skipping must not be adopted behind the user's back.
+        viewModelScope.launch { runCatching { coffeecAppRepository.discardStagedSignIn() } }
+        _uiState.update { current ->
+            val skipped = current.copy(
+                coffeecAppState = ServiceConnectionState.Skipped,
+                coffeecAppPassword = "",
+                coffeecAppLoginError = null,
+            )
+            if (skipped.currentStep == OnboardingStep.CoffeecApp) advanceStep(skipped) else skipped
+        }
+        finishIfLastStep(OnboardingStep.CoffeecApp)
+    }
+
     /** Replaces the temporary password with [newPassword], then offers to save the new one. */
     fun changeMensaPassword(newPassword: String) {
         val state = _uiState.value
@@ -911,6 +992,7 @@ class OnboardingViewModel @Inject constructor(
                         // The Library and Fresh & Natural sign-ins made during setup become the account's own.
                         runCatching { libraryRepository.adoptStagedSignIn(result.account.id) }
                         runCatching { mensaRepository.adoptStagedSignIn(result.account.id) }
+                        runCatching { coffeecAppRepository.adoptStagedSignIn(result.account.id) }
                         clearStagedState()
                         onboardingProgress.clear()
                         _uiState.update { it.copy(committing = false, completed = true) }

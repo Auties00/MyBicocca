@@ -1,7 +1,6 @@
 package it.attendance100.mybicocca.ui.screen.onboarding.component
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +46,7 @@ import it.attendance100.mybicocca.ui.screen.settings.subscreen.settingsAppearanc
 import it.attendance100.mybicocca.ui.theme.LocalThemeReveal
 import it.attendance100.mybicocca.ui.theme.isDynamicColorAvailable
 import it.attendance100.mybicocca.ui.theme.prepareThemeReveal
+import it.attendance100.mybicocca.ui.theme.systemInDarkTheme
 
 private val ThemeModes = listOf(ThemeMode.System, ThemeMode.Light, ThemeMode.Dark)
 
@@ -85,7 +85,7 @@ internal fun ThemeStepPage(
     onContinue: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val systemDark = isSystemInDarkTheme()
+    val systemDark = systemInDarkTheme()
     val dark = themeMode.resolveDark(systemDark)
     val reveal = LocalThemeReveal.current
     val view = LocalView.current

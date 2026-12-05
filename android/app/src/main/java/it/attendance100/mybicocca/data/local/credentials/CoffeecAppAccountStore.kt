@@ -13,6 +13,7 @@ import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Named
 import javax.inject.Singleton
+import it.attendance100.mybicocca.domain.model.account.ServiceSlot
 
 /**
  * Each MyBicocca account's Coffee cApp state: phone, OAuth tokens and expiry, account id, linked
@@ -74,8 +75,19 @@ class CoffeecAppAccountStore @Inject constructor(
         )
     }
 
-    suspend fun saveAuth(auth: CoffeecAppAuth, phone: String) = withContext(Dispatchers.IO) {
-        val owner = currentOwner() ?: return@withContext
+    /**
+     * Saves the sign-in under the active account, or for [ServiceSlot.Staged] in the slot an
+     * account being set up waits in until [adoptStaged] gives it its id.
+     */
+    suspend fun saveAuth(
+        auth: CoffeecAppAuth,
+        phone: String,
+        slot: ServiceSlot = ServiceSlot.Active,
+    ) = withContext(Dispatchers.IO) {
+        val owner = when (slot) {
+            ServiceSlot.Active -> currentOwner() ?: return@withContext
+            ServiceSlot.Staged -> STAGED_OWNER
+        }
         prefs.get().edit {
             putString(keyOf(owner, NAME_PHONE), phone)
             putString(keyOf(owner, NAME_ACCESS_TOKEN), auth.accessToken)
@@ -113,6 +125,26 @@ class CoffeecAppAccountStore @Inject constructor(
         }
     }
 
+    /**
+     * Moves the staged sign-in under [accountId], replacing what it had. With nothing staged the
+     * account keeps its own session.
+     */
+    suspend fun adoptStaged(accountId: AccountId) = withContext(Dispatchers.IO) {
+        val store = prefs.get()
+        if (ALL_KEYS.none { store.contains(keyOf(STAGED_OWNER, it)) }) return@withContext
+        store.edit {
+            for (name in ALL_KEYS) {
+                val staged = store.getString(keyOf(STAGED_OWNER, name), null)
+                if (staged != null) putString(keyOf(accountId.value, name), staged) else remove(keyOf(accountId.value, name))
+                remove(keyOf(STAGED_OWNER, name))
+            }
+        }
+    }
+
+    suspend fun clearStaged() = withContext(Dispatchers.IO) {
+        prefs.get().edit { ALL_KEYS.forEach { remove(keyOf(STAGED_OWNER, it)) } }
+    }
+
     /** The MyBicocca account whose Coffee cApp session is active; lets callers fence late writes. */
     suspend fun activeOwnerId(): String? = currentOwner()
 
@@ -122,6 +154,7 @@ class CoffeecAppAccountStore @Inject constructor(
     private fun keyOf(owner: String, name: String): String = "coffeecapp:$owner:$name"
 
     private companion object {
+        const val STAGED_OWNER = "staged"
         const val NAME_PHONE = "phone"
         const val NAME_ACCESS_TOKEN = "access_token"
         const val NAME_REFRESH_TOKEN = "refresh_token"

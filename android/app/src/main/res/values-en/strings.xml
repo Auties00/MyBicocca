@@ -2628,7 +2628,6 @@
     <string name="coffeecapp_login_phone_hint">e.g. 333 123 4567</string>
     <string name="coffeecapp_login_password">Password</string>
     <string name="coffeecapp_login_action">Sign in</string>
-    <string name="coffeecapp_login_notice">MyBicocca does not create accounts or handle payments. Create the account and top up the wallet in the official Coffee cApp app (at least €0.01 for water dispensers).</string>
     <string name="coffeecapp_open_official">Open Coffee cApp</string>
     <string name="coffeecapp_login_invalid">Wrong phone number or password.</string>
     <string name="coffeecapp_login_failed">Could not sign in. Try again.</string>
@@ -2741,10 +2740,8 @@
     <string name="coffeecapp_setup_permission_ready">Permission already granted.</string>
     <string name="coffeecapp_setup_nfc_note">NFC must be on to use the emulated tag.</string>
     <string name="coffeecapp_setup_choose_body">Choose how to grant the one-time permission. You can switch methods later.</string>
-    <string name="coffeecapp_setup_recommended">Recommended</string>
     <string name="coffeecapp_setup_wireless_card_title">Set up on this phone</string>
-    <string name="coffeecapp_setup_wireless_card_body">Use Wireless Debugging. No computer needed.</string>
-    <string name="coffeecapp_setup_wireless_card_action">Continue</string>
+    <string name="coffeecapp_setup_wireless_card_body">Use Wireless Debugging.\nNo computer needed.</string>
     <string name="coffeecapp_setup_manual_card_title">Use a computer</string>
     <string name="coffeecapp_setup_manual_card_body">Run one adb command from a laptop.</string>
     <string name="coffeecapp_setup_wizard_intro">This authorises MyBicocca to emulate your Coffee cApp tag. It takes less than a minute.</string>
@@ -2753,6 +2750,7 @@
     <string name="coffeecapp_setup_step_dev_body">Open Settings → About phone, then tap Build number 7 times. This unlocks Developer options.</string>
     <string name="coffeecapp_setup_open_about">Open About phone</string>
     <string name="coffeecapp_setup_build_number_hint">Build number</string>
+    <string name="coffeecapp_setup_build_number_next">SE for Android status</string>
     <string name="coffeecapp_setup_step_notifications_title">Allow pairing notifications</string>
     <string name="coffeecapp_setup_step_notifications_done">Notifications are allowed</string>
     <string name="coffeecapp_setup_step_notifications_body">The 6-digit pairing code arrives as a MyBicocca notification while Settings stays in front. Allow notifications so the code can reach you.</string>
@@ -2769,7 +2767,7 @@
     <string name="coffeecapp_setup_pairing_bullet_3">Pull down the notification shade, reply to the MyBicocca notification, and enter the code.</string>
     <string name="coffeecapp_setup_notifications_needed_hint">Allow notifications first so the pairing code can reach you.</string>
     <string name="coffeecapp_setup_pairing_waiting">Looking for Wireless debugging…</string>
-    <string name="coffeecapp_setup_pairing_found">Pairing port %1$d found. Open Wireless debugging and tap “Pair device with pairing code”.</string>
+    <string name="coffeecapp_setup_pairing_found">Pairing port %1$d found!</string>
     <string name="coffeecapp_setup_pairing_active">Pairing with this phone…</string>
     <string name="coffeecapp_setup_wizard_ready_title">NFC emulation is ready</string>
     <string name="coffeecapp_setup_wizard_ready_body">You can now use your phone as your Coffee cApp tag while the Coffee cApp sheet is open.</string>
@@ -2780,7 +2778,6 @@
     <string name="coffeecapp_setup_manual_step_run_title">Run this command</string>
     <string name="coffeecapp_setup_manual_step_run_body">In a terminal on the computer:</string>
     <string name="coffeecapp_setup_copy_command">Copy command</string>
-    <string name="coffeecapp_setup_copied">Copied</string>
     <string name="coffeecapp_setup_manual_command_note">This command only grants the permission; it does not install anything.</string>
     <string name="coffeecapp_setup_manual_step_check_title">Return to MyBicocca</string>
     <string name="coffeecapp_setup_manual_step_check_body">Tap “Check again”. The permission is read from the system, so no restart is needed.</string>
@@ -2789,7 +2786,10 @@
     <string name="coffeecapp_setup_use_wireless">Use Wireless Debugging instead</string>
     <string name="coffeecapp_setup_wireless_requires_android11">Wireless Debugging needs Android 11 or later. Use a computer to grant the permission on this device.</string>
     <string name="coffeecapp_onboarding_title">Coffee cApp</string>
-    <string name="coffeecapp_onboarding_body">Link your Coffee cApp tag and emulate the key fob from your phone at vending machines.</string>
+    <string name="coffeecapp_onboarding_body">Sign in with your CoffeecApp account to see your balance and use the vending machines from MyBicocca.</string>
+    <string name="coffeecapp_onboarding_sign_in">Sign in</string>
+    <string name="coffeecapp_onboarding_nfc_title">Tag emulation</string>
+    <string name="coffeecapp_onboarding_nfc_body">Use your phone instead of the key fob at the vending machines. It needs a one-time authorisation.</string>
     <string name="coffeecapp_onboarding_setup">Set up</string>
     <string name="coffeecapp_onboarding_continue">Continue</string>
     <string name="coffeecapp_onboarding_later">Not now</string>

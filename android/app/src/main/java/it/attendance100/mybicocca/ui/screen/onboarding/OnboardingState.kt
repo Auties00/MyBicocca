@@ -1,6 +1,7 @@
 package it.attendance100.mybicocca.ui.screen.onboarding
 
 import it.attendance100.mybicocca.domain.model.account.SignInFailure
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppLoginError
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.LibraryLoginFeedback
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.LibraryLoginPhase
 
@@ -15,8 +16,11 @@ enum class OnboardingStep {
     Esse3,
     Elearning,
     Mensa,
-    CoffeecApp,
     Affluences,
+    CoffeecApp,
+
+    /** NFC tag emulation setup: only in the flow once the CoffeecApp sign-in succeeded. */
+    CoffeecAppNfc,
     AccountProtection,
     Notifications,
     Complete,
@@ -96,6 +100,13 @@ data class OnboardingUiState(
     val mensaTemporaryPassword: Boolean = false,
     val mensaPasswordChanging: Boolean = false,
     val mensaPasswordChangeFailed: Boolean = false,
+    val coffeecAppPhone: String = "",
+    val coffeecAppPassword: String = "",
+    val coffeecAppState: ServiceConnectionState = ServiceConnectionState.Idle,
+    /** Shown inline on the CoffeecApp sheet, which keeps its form for a retry. */
+    val coffeecAppLoginError: CoffeecAppLoginError? = null,
+    /** Verified, still on the CoffeecApp sheet while the password manager offers to save. */
+    val coffeecAppAwaitingSave: Boolean = false,
     val committing: Boolean = false,
     val completed: Boolean = false,
     val navigatingForward: Boolean = true,
@@ -104,10 +115,14 @@ data class OnboardingUiState(
     val askNotifications: Boolean = true,
 ) {
     val steps: List<OnboardingStep>
-        get() = when (mode) {
-            OnboardingMode.FirstLaunch ->
-                if (askNotifications) FIRST_LAUNCH_STEPS else FIRST_LAUNCH_STEPS - OnboardingStep.Notifications
-            OnboardingMode.AddAccount -> ADD_ACCOUNT_STEPS
+        get() {
+            val all = when (mode) {
+                OnboardingMode.FirstLaunch ->
+                    if (askNotifications) FIRST_LAUNCH_STEPS else FIRST_LAUNCH_STEPS - OnboardingStep.Notifications
+                OnboardingMode.AddAccount -> ADD_ACCOUNT_STEPS
+            }
+            // Emulating the tag needs a CoffeecApp account, so its setup only follows a sign-in.
+            return if (coffeecAppState == ServiceConnectionState.Connected) all else all - OnboardingStep.CoffeecAppNfc
         }
 
     val currentStep: OnboardingStep
@@ -148,7 +163,7 @@ data class OnboardingUiState(
 
     /** Some service is already signed in, so leaving the flow would throw that away. */
     val hasSignedIn: Boolean
-        get() = listOf(esse3State, elearningState, mensaState, affluencesState)
+        get() = listOf(esse3State, elearningState, mensaState, affluencesState, coffeecAppState)
             .any { it == ServiceConnectionState.Connected }
 
     val hasInFlightWork: Boolean
@@ -159,6 +174,8 @@ data class OnboardingUiState(
             mensaState == ServiceConnectionState.Loading ||
             mensaAwaitingSave ||
             mensaPasswordChanging ||
+            coffeecAppState == ServiceConnectionState.Loading ||
+            coffeecAppAwaitingSave ||
             committing
 
     companion object {
@@ -170,8 +187,9 @@ data class OnboardingUiState(
             OnboardingStep.Esse3,
             OnboardingStep.Elearning,
             OnboardingStep.Mensa,
-            OnboardingStep.CoffeecApp,
             OnboardingStep.Affluences,
+            OnboardingStep.CoffeecApp,
+            OnboardingStep.CoffeecAppNfc,
             OnboardingStep.AccountProtection,
             OnboardingStep.Notifications,
             OnboardingStep.Complete,
@@ -181,8 +199,9 @@ data class OnboardingUiState(
             OnboardingStep.Esse3,
             OnboardingStep.Elearning,
             OnboardingStep.Mensa,
-            OnboardingStep.CoffeecApp,
             OnboardingStep.Affluences,
+            OnboardingStep.CoffeecApp,
+            OnboardingStep.CoffeecAppNfc,
         )
 
         fun normalizeEmail(raw: String): String {

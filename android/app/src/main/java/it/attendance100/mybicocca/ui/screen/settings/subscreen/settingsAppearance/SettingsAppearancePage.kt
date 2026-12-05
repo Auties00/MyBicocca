@@ -3,7 +3,6 @@ package it.attendance100.mybicocca.ui.screen.settings.subscreen.settingsAppearan
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import it.attendance100.mybicocca.ui.theme.LocalThemeReveal
 import it.attendance100.mybicocca.ui.theme.prepareThemeReveal
+import it.attendance100.mybicocca.ui.theme.systemInDarkTheme
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -79,7 +79,7 @@ fun SettingsAppearancePage(
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
 //    val badgeCardTheme by viewModel.badgeCardTheme.collectAsStateWithLifecycle()
 
-    val systemDark = isSystemInDarkTheme()
+    val systemDark = systemInDarkTheme()
     val dark = when (themeMode) {
         ThemeMode.System -> systemDark
         ThemeMode.Light -> false
