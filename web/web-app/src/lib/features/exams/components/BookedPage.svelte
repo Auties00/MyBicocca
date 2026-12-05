@@ -163,10 +163,10 @@
 					</section>
 				{:else}
 					<EmptyState
-						size="page"
+						size={closed ? 'section' : 'page'}
 						icon={IconCalendarBlank}
 						title={m.exams_empty_title()}
-						body={m.exams_empty_body()}
+						body={closed ? undefined : m.exams_empty_body()}
 					>
 						{#snippet action()}
 							{#if !closed}
@@ -180,7 +180,7 @@
 
 				{#if calls.data && bookable.length > 0}
 					<OpenCallsRow calls={bookable} now={now.current} />
-				{:else if calls.data === undefined && calls.status === 'pending'}
+				{:else if !closed && calls.data === undefined && calls.status === 'pending'}
 					<OpenCallsRowSkeleton />
 				{/if}
 			</div>
