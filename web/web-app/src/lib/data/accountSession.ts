@@ -75,6 +75,8 @@ export class AccountSession implements AccountApi {
 	readonly affluences: DeviceClients['affluences'];
 	readonly compass: DeviceClients['compass'];
 	readonly moodleWebPublic: DeviceClients['moodleWebPublic'];
+	readonly esse3Public: DeviceClients['esse3Public'];
+	readonly esse3Pages: DeviceClients['esse3Pages'];
 
 	readonly #options: AccountSessionOptions;
 	readonly #id: string;
@@ -146,6 +148,8 @@ export class AccountSession implements AccountApi {
 		this.affluences = device.affluences;
 		this.compass = device.compass;
 		this.moodleWebPublic = device.moodleWebPublic;
+		this.esse3Public = device.esse3Public;
+		this.esse3Pages = device.esse3Pages;
 	}
 
 	/** Opens the account's session from what the vault keeps. */

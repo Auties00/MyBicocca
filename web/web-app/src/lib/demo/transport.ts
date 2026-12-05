@@ -98,13 +98,20 @@ async function dispatch(
 	return response;
 }
 
+/** The Esse3 services that answer anyone, as the public offer and the logistics do. */
+const ANONYMOUS_ESSE3 = /^\/e3rest\/api\/(offerta|logistica)-service-v1\//;
+
 /** What the real server answers to a request without valid credentials. */
 async function gate(
 	url: URL,
 	headers: Headers,
 	request: DemoRequest
 ): Promise<Response | undefined> {
-	if (url.host === 's3w.si.unimib.it' && url.pathname.startsWith('/e3rest/api/')) {
+	if (
+		url.host === 's3w.si.unimib.it' &&
+		url.pathname.startsWith('/e3rest/api/') &&
+		!ANONYMOUS_ESSE3.test(url.pathname)
+	) {
 		const minting = url.pathname === '/e3rest/api/login/jwt/new';
 		if (!esse3Accepts(headers.get('authorization'), minting)) {
 			return esse3Error(401, 'Utente non autenticato');
