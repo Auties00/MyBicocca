@@ -156,6 +156,10 @@
 
     <!-- E-Learning: home screen -->
     <string name="elearning_add_course">Aggiungi corso</string>
+    <string name="elearning_filter_all">Tutti</string>
+    <string name="elearning_filter_favourites">Preferiti</string>
+    <string name="elearning_filter_year">%1$d° anno · %2$s</string>
+    <string name="elearning_filter_others">Altri corsi</string>
     <string name="elearning_filter_no_courses">Nessun corso per questo filtro</string>
     <string name="elearning_filter_change_hint">Cambia filtro per vedere altri corsi.</string>
     <string name="elearning_no_courses">Nessun corso</string>

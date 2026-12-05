@@ -34,10 +34,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.R
-import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseFilter
-import it.attendance100.mybicocca.domain.model.elearning.course.CourseLevel
-import it.attendance100.mybicocca.domain.model.studyplan.StudyYear
+import it.attendance100.mybicocca.domain.model.elearning.course.CourseFilterOptions
 import it.attendance100.mybicocca.ui.screen.elearning.ElearningTestTags
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 
@@ -48,34 +46,31 @@ private val InnerCornerRadius = 6.dp
 
 /**
  * Course-home filter bar: a horizontally scrollable connected toggle group with "Tutti",
- * "Preferiti", one segment per study year of the selected career, and one per other career
- * that has courses ("Triennale", "Magistrale", …). Segments share an outer pill
- * silhouette — large corners on the group's ends, tight corners between neighbours — and
- * exactly one is always checked; the checked segment fills with the brand colour (its container
- * in dark mode) and gains a leading check glyph.
+ * "Preferiti", one segment per year of course of each career with courses ("2° anno ·
+ * Informatica L"), one per folder with courses, and "Altri corsi" for the courses no career or
+ * folder claims. Segments share an outer pill silhouette (large corners on the group's ends, tight
+ * corners between neighbours) and exactly one is always checked; the checked segment fills with
+ * the brand colour (its container in dark mode) and gains a leading check glyph.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun HomeFilterBar(
     selected: CourseFilter,
-    studyYears: List<StudyYear>,
+    options: CourseFilterOptions,
     onSelect: (CourseFilter) -> Unit,
     modifier: Modifier = Modifier,
-    otherCareers: List<Career> = emptyList(),
 ) {
-    val careerLabels = careerChipLabels(otherCareers)
-    // Note: filter labels are built dynamically and contain non-translatable year values
-    // Only the base "Tutti" and "Preferiti" are translatable
-    val options = remember(studyYears, otherCareers, careerLabels) {
+    val all = stringResource(R.string.elearning_filter_all)
+    val favourites = stringResource(R.string.elearning_filter_favourites)
+    val others = stringResource(R.string.elearning_filter_others)
+    val yearLabels = options.years.map { stringResource(R.string.elearning_filter_year, it.year, it.careerName) }
+    val chips = remember(options, all, favourites, others, yearLabels) {
         buildList {
-            add(FilterOption(CourseFilter.All, "Tutti"))
-            add(FilterOption(CourseFilter.Favourites, "Preferiti"))
-            studyYears.forEach { y ->
-                add(FilterOption(CourseFilter.ByYear(y), "${y.value}° anno"))
-            }
-            otherCareers.zip(careerLabels).forEach { (career, label) ->
-                add(FilterOption(CourseFilter.ByCareer(career.id), label))
-            }
+            add(FilterOption(CourseFilter.All, all))
+            add(FilterOption(CourseFilter.Favourites, favourites))
+            options.years.zip(yearLabels).forEach { (chip, label) -> add(FilterOption(chip.filter, label)) }
+            options.folders.forEach { add(FilterOption(it.filter, it.name)) }
+            if (options.others) add(FilterOption(CourseFilter.Others, others))
         }
     }
 
@@ -99,11 +94,11 @@ fun HomeFilterBar(
             .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(SegmentSpacing),
     ) {
-        options.forEachIndexed { index, opt ->
+        chips.forEachIndexed { index, opt ->
             FilterToggle(
                 option = opt,
                 active = opt.value == selected,
-                shapes = shapesForIndex(index, options.size),
+                shapes = shapesForIndex(index, chips.size),
                 colors = colors,
                 onCheck = {
                     haptic.tap()
@@ -115,35 +110,13 @@ fun HomeFilterBar(
     }
 }
 
-/**
- * A career chip names the career's degree level ("Triennale"), else its programme; two careers
- * with the same label are told apart by the year they started.
- */
-@Composable
-private fun careerChipLabels(careers: List<Career>): List<String> {
-    val labels = careers.map { career ->
-        when (career.level) {
-            CourseLevel.Bachelor -> stringResource(R.string.elearning_course_level_bachelor)
-            CourseLevel.Master -> stringResource(R.string.elearning_course_level_master)
-            CourseLevel.Doctorate -> stringResource(R.string.elearning_course_level_doctorate)
-            null -> career.description
-        }
-    }
-    return labels.mapIndexed { index, label ->
-        val year = careers[index].academicYear
-        if (labels.count { it == label } > 1 && year > 0) "$label $year" else label
-    }
-}
-
-/**
- * Stable per-option key for the filter toggle's testTag (e.g. "all", "favourites", "year:1",
- * "career:42").
- */
-private fun CourseFilter.tagKey(): String = when (this) {
+/** Stable per-option key for the filter toggle's testTag, e.g. "all", "year:700001:2", "folder:abc". */
+fun CourseFilter.tagKey(): String = when (this) {
     CourseFilter.All -> "all"
     CourseFilter.Favourites -> "favourites"
-    is CourseFilter.ByYear -> "year:${year.value}"
-    is CourseFilter.ByCareer -> "career:${careerId.value}"
+    CourseFilter.Others -> "others"
+    is CourseFilter.ByYear -> "year:${careerId?.value}:$year"
+    is CourseFilter.ByFolder -> "folder:$folderId"
 }
 
 private data class FilterOption(val value: CourseFilter, val label: String)
