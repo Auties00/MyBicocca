@@ -7,25 +7,37 @@ import it.attendance100.mybicocca.ui.navigation.route.AppRoute
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.navigation.sheetHeaderInPage
 import it.attendance100.mybicocca.ui.navigation.sheetStyle
+import it.attendance100.mybicocca.ui.screen.account.subscreen.accountSwitcher.AccountSheetLayer
 import it.attendance100.mybicocca.ui.screen.account.subscreen.accountSwitcher.AccountSwitcherPage
 import it.attendance100.mybicocca.ui.screen.account.subscreen.accountSwitcher.AccountSwitcherSheetStyle
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.LocalActivity
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import it.attendance100.mybicocca.ui.navigation.RootViewModel
+import it.attendance100.mybicocca.ui.screen.profile.ProfileModalPage
+import it.attendance100.mybicocca.ui.screen.profile.ProfileViewModel
 
-/** The account switcher, opened from the avatar in the top bar; it shares the shell's [accountViewModel]. */
-fun EntryProviderScope<NavKey>.accountSheetEntries(accountViewModel: AccountViewModel) {
+/**
+ * The account switcher, opened from the avatar in the top bar, with the Profile as a page of it;
+ * it shares the shell's [accountViewModel] and [profileViewModel].
+ */
+fun EntryProviderScope<NavKey>.accountSheetEntries(
+    accountViewModel: AccountViewModel,
+    profileViewModel: ProfileViewModel,
+) {
     entry<SheetRoute.AccountSwitcher>(
         metadata = sheetHeaderInPage() + sheetStyle(AccountSwitcherSheetStyle),
-    ) {
+    ) { route ->
         val navigator = requireAppNavigator()
-        val rootViewModel: RootViewModel = hiltViewModel(checkNotNull(LocalActivity.current as? ComponentActivity))
         AccountSwitcherPage(
-            onOpenProfile = { navigator.navigate(AppRoute.Profile) },
             onOpenSettings = { navigator.navigate(AppRoute.Settings) },
-            onCareerPickRequired = { account -> rootViewModel.onSignedIn(account.id, requiresPick = true) },
             viewModel = accountViewModel,
+            startOn = if (route.profile) AccountSheetLayer.Profile else AccountSheetLayer.Roster,
+            profile = { onExit, exitMorph, exitArrow, modifier ->
+                ProfileModalPage(
+                    viewModel = profileViewModel,
+                    onExit = onExit,
+                    exitMorph = exitMorph,
+                    exitArrow = exitArrow,
+                    modifier = modifier,
+                )
+            },
         )
     }
 }
