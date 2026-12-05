@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
-import it.attendance100.mybicocca.core.state.map
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.career.CareerInView
 import it.attendance100.mybicocca.domain.model.studyplan.StudyPath
@@ -16,10 +15,13 @@ import it.attendance100.mybicocca.domain.usecase.studyplan.GetStudyPlanUseCase
 import it.attendance100.mybicocca.ui.screen.registry.career.CareerScopedLoads
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import javax.inject.Inject
 
 /**
@@ -39,13 +41,20 @@ class StudyPlanViewModel @Inject constructor(
     private val careerInView: CareerInViewUseCase,
 ) : ViewModel() {
 
+    /**
+     * Each career's path, kept apart from the plan: a plan that fails to load still shows its
+     * path, and a path that fails degrades to null without failing the page.
+     */
+    private val paths = MutableStateFlow<Map<CareerId, StudyPath?>>(emptyMap())
+
     /** Plan and path fan out together so the sheet paints once, complete. */
     private val loads = CareerScopedLoads(viewModelScope, careerInView(), prefetchOthers = true) { career ->
-        coroutineScope {
+        val (plan, path) = coroutineScope {
             val path = async { runCatching { getStudyPath(career.id) }.getOrNull() }
-            val plan = getStudyPlan(career.id)
-            PlanAndPath(plan, path.await())
+            runCatching { getStudyPlan(career.id) } to path.await()
         }
+        paths.update { it + (career.id to path) }
+        plan.getOrThrow()
     }
 
     val careers: StateFlow<CareerInView?> = loads.view
@@ -56,23 +65,21 @@ class StudyPlanViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val plan: StateFlow<Loadable<StudyPlan?>> = loads.data
-        .map { it.map { both -> both.plan } }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, Loadable.NotYetLoaded)
 
-    val studyPath: StateFlow<Loadable<StudyPath?>> = loads.data
-        .map { it.map { both -> both.path } }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, Loadable.NotYetLoaded)
+    val studyPath: StateFlow<Loadable<StudyPath?>> = combine(loads.view, paths) { view, paths ->
+        if (view != null && view.id in paths) Loadable.Loaded(paths[view.id]) else Loadable.NotYetLoaded
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, Loadable.NotYetLoaded)
 
     val syncStatus: StateFlow<SyncStatus> = loads.status
 
-    /** True while the compilation window of the plan's choice regulation is open. */
-    val editable: StateFlow<Boolean> = loads.data
-        .map { (it as? Loadable.Loaded)?.value?.path?.editingOpen == true && careers.value?.isClosed == false }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    /** True while the compilation window of the plan's choice regulation is open, never for a closed career. */
+    val editable: StateFlow<Boolean> = combine(loads.view, paths) { view, paths ->
+        view != null && !view.isClosed && paths[view.id]?.editingOpen == true
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     /** Every career's plan loaded so far. */
     val plans: StateFlow<Map<CareerId, StudyPlan?>> = loads.entries
-        .map { entries -> entries.mapNotNull { (id, loadable) -> (loadable as? Loadable.Loaded)?.let { id to it.value.plan } }.toMap() }
+        .map { entries -> entries.mapNotNull { (id, loadable) -> (loadable as? Loadable.Loaded)?.let { id to it.value } }.toMap() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     fun refresh() = loads.refresh()
@@ -81,6 +88,4 @@ class StudyPlanViewModel @Inject constructor(
         val view = careers.value ?: return
         careerInView.show(view.accountId, careerId)
     }
-
-    private data class PlanAndPath(val plan: StudyPlan?, val path: StudyPath?)
 }
