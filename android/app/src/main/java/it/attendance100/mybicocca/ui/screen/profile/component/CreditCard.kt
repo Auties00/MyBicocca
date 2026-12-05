@@ -362,7 +362,7 @@ fun CreditCard(
  * the Material primary, so it reads as the physical university ID card in both modes.
  */
 @Composable
-private fun CardFace(
+internal fun CardFace(
     modifier: Modifier = Modifier,
     background: Color = Color.White,
     isChromatic: Boolean = false,

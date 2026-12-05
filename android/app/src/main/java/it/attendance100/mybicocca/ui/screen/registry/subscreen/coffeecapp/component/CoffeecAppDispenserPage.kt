@@ -31,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,11 +69,25 @@ internal fun CoffeecAppDispenserPage(
     onBluetoothPermissionMissing: () -> Unit,
     onBluetoothDisabled: () -> Unit,
     modifier: Modifier = Modifier,
+    scanOnOpen: Boolean = false,
+    onScanOpened: () -> Unit = {},
+    onLeave: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
     val haptic = rememberHapticManager()
     var showQr by remember { mutableStateOf(false) }
+    // Opened from the home's QR card: the camera comes up at once, and closing it without a scan
+    // goes back home rather than leaving an empty page.
+    var scannerFromHome by remember { mutableStateOf(false) }
+    LaunchedEffect(scanOnOpen) {
+        if (!scanOnOpen) return@LaunchedEffect
+        onScanOpened()
+        if (state.dispenser == CoffeecAppDispenserState.Idle) {
+            showQr = true
+            scannerFromHome = true
+        }
+    }
     var pendingOfflineCode by remember { mutableStateOf<String?>(null) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -204,9 +219,14 @@ internal fun CoffeecAppDispenserPage(
         QrScannerScreen(
             onResult = { raw ->
                 showQr = false
+                scannerFromHome = false
                 handleScan(raw)
             },
-            onClose = { showQr = false },
+            onClose = {
+                showQr = false
+                if (scannerFromHome && state.dispenser == CoffeecAppDispenserState.Idle) onLeave()
+                scannerFromHome = false
+            },
             hint = stringResource(R.string.coffeecapp_dispenser_scan_hint),
             manualDescription = stringResource(R.string.coffeecapp_dispenser_body),
             manualLabel = stringResource(R.string.coffeecapp_dispenser_title),

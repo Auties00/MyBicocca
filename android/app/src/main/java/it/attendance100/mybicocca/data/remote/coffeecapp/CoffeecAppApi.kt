@@ -434,54 +434,41 @@ private fun parseExpire(expire: String?, expiresIn: Long?): Long {
 data class UserInfoDto(
     val wallet: WalletDto? = null,
     val ccards: List<JsonObject>? = null,
-    val user: JsonObject? = null,
-    val profile: JsonObject? = null,
+    // The holder's details sit at the top level of the snapshot, as the official app's profile
+    // form names them; any of them may be null or empty when the account never filled it in.
+    @SerialName("name") val firstNameRaw: String? = null,
+    @SerialName("lastName") val lastNameRaw: String? = null,
+    @SerialName("displayName") val displayNameRaw: String? = null,
+    @SerialName("email") val emailRaw: String? = null,
+    /** ISO, usually with a time (`2004-05-19T00:00:00`). */
+    @SerialName("birthDate") val birthDateRaw: String? = null,
+    @SerialName("sex") val sexRaw: String? = null,
 ) {
-    // The snapshot's profile keys are not documented, so these accept the usual spellings and
-    // give up quietly: the account page works with just the phone number.
+    val firstName: String? get() = firstNameRaw.clean()
+    val lastName: String? get() = lastNameRaw.clean()
+    val email: String? get() = emailRaw.clean()
 
-    /** The account holder's name, when the snapshot has one. */
+    /** The name to show: the one the holder chose, else first and last name together. */
     val displayName: String?
-        get() {
-            for (source in listOfNotNull(profile, user)) {
-                val first = source.text("firstName", "firstname", "first_name", "givenName", "name")
-                val last = source.text("lastName", "lastname", "last_name", "familyName", "surname")
-                if (first != null || last != null) return listOfNotNull(first, last).joinToString(" ")
-                source.text("fullName", "displayName", "nickname", "username")?.let { return it }
-            }
-            return null
-        }
+        get() = displayNameRaw.clean()
+            ?: listOfNotNull(firstName, lastName).joinToString(" ").ifBlank { null }
 
-    val email: String?
-        get() = listOfNotNull(profile, user).firstNotNullOfOrNull { it.text("email", "mail") }
-
-    val username: String?
-        get() = listOfNotNull(user, profile).firstNotNullOfOrNull { it.text("username", "nickname") }
-
-    /** ISO (`2004-05-19`, with or without a time) or Italian (`19/05/2004`) dates. */
     val birthDate: LocalDate?
         get() {
-            val raw = listOfNotNull(profile, user).firstNotNullOfOrNull {
-                it.text("birth_date", "birthDate", "birthdate", "dateOfBirth")
-            } ?: return null
+            val raw = birthDateRaw.clean() ?: return null
             return runCatching { LocalDate.parse(raw.take(10)) }.getOrNull()
                 ?: runCatching { LocalDate.parse(raw, DateTimeFormatter.ofPattern("dd/MM/yyyy")) }.getOrNull()
         }
 
     val sex: CoffeecAppSex?
-        get() {
-            val raw = listOfNotNull(profile, user).firstNotNullOfOrNull { it.text("sex", "gender") } ?: return null
-            return when (raw.lowercase()) {
-                "m", "male", "maschio", "uomo" -> CoffeecAppSex.Male
-                "f", "female", "femmina", "donna" -> CoffeecAppSex.Female
-                "o", "other", "altro", "x" -> CoffeecAppSex.Other
-                else -> null
-            }
+        get() = when (sexRaw.clean()?.lowercase()) {
+            "m", "male", "maschio", "uomo" -> CoffeecAppSex.Male
+            "f", "female", "femmina", "donna" -> CoffeecAppSex.Female
+            "o", "other", "altro", "x" -> CoffeecAppSex.Other
+            else -> null
         }
 
-    private fun JsonObject.text(vararg keys: String): String? = keys.firstNotNullOfOrNull { key ->
-        (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.takeIf { it.isNotEmpty() }
-    }
+    private fun String?.clean(): String? = this?.trim()?.takeIf { it.isNotEmpty() }
 }
 
 @Serializable

@@ -1,10 +1,7 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Refresh
+import android.widget.Toast
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -16,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
@@ -30,9 +28,10 @@ import it.attendance100.mybicocca.ui.component.modal.SheetPager
 import it.attendance100.mybicocca.ui.navigation.DisposableEffectOnPop
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppAdbSetupSheet
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppDispenserPage
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppEmulatorPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppEmulationOverlay
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppHomePage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppLinkTagPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppTagPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppLoginPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppForgotPasswordHeaderAction
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppAccountAction
@@ -41,7 +40,8 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.compon
 
 /**
  * The CoffeecApp sheet: account, linked NFC tag, tag emulation and vending machines, as a single
- * morphing [SheetPager]. The sheet owns the emulation lifetime: leaving it stops the emulated tag.
+ * morphing [SheetPager]. Emulating the tag happens in an overlay above it, for exactly as long as
+ * the overlay is up; leaving the sheet closes it too.
  */
 @Composable
 fun CoffeecAppPage(
@@ -49,7 +49,9 @@ fun CoffeecAppPage(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val badge by viewModel.badge.collectAsStateWithLifecycle()
     val page = state.page
+    val context = LocalContext.current
 
     LaunchedEffect(viewModel) { viewModel.onSheetOpened() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -67,6 +69,15 @@ fun CoffeecAppPage(
 
     var showLogoutConfirm by remember { mutableStateOf(false) }
     var showAdbSetup by remember { mutableStateOf(false) }
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                CoffeecAppEvent.OpenAdbSetup -> showAdbSetup = true
+                CoffeecAppEvent.EmulationUnsupported ->
+                    Toast.makeText(context, R.string.coffeecapp_emulate_unsupported_toast, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     val busy = state.loginSubmitting ||
         state.tagLinking ||
@@ -85,7 +96,15 @@ fun CoffeecAppPage(
 
     SheetPager(
         page = page,
-        depth = { if (it == CoffeecAppPage.Login || it == CoffeecAppPage.Home) 0 else 1 },
+        // Account, then its tag, then linking one: each a step deeper, so the pager slides the right way.
+        depth = {
+            when (it) {
+                CoffeecAppPage.Login, CoffeecAppPage.Home -> 0
+                CoffeecAppPage.Tag -> 2
+                CoffeecAppPage.LinkTag -> 3
+                else -> 1
+            }
+        },
         backTo = backTo,
         onBack = viewModel::back,
         modifier = modifier.testTag(CoffeecAppTestTags.ROOT),
@@ -114,28 +133,16 @@ fun CoffeecAppPage(
                 CoffeecAppPage.Account -> SheetHeaderSpec(
                     title = stringResource(R.string.coffeecapp_account_title),
                     subtitle = state.session?.phone?.takeIf { it.isNotBlank() },
-                    trailing = {
-                        IconButton(
-                            enabled = !state.refreshing,
-                            onClick = viewModel::refresh,
-                        ) {
-                            Icon(Icons.Outlined.Refresh, contentDescription = stringResource(R.string.coffeecapp_refresh))
-                        }
-                    },
+                )
+
+                CoffeecAppPage.Tag -> SheetHeaderSpec(
+                    title = stringResource(R.string.coffeecapp_tag_page_title),
+                    subtitle = state.session?.tag?.displayUid ?: stringResource(R.string.coffeecapp_tag_none),
                 )
 
                 CoffeecAppPage.LinkTag -> SheetHeaderSpec(
                     title = stringResource(R.string.coffeecapp_tag_link_title),
                     subtitle = state.session?.tag?.displayUid ?: stringResource(R.string.coffeecapp_tag_none),
-                )
-
-                CoffeecAppPage.Emulator -> SheetHeaderSpec(
-                    title = stringResource(R.string.coffeecapp_emulate_title),
-                    subtitle = if (state.emulation.active) {
-                        stringResource(R.string.coffeecapp_emulate_active)
-                    } else {
-                        stringResource(R.string.coffeecapp_emulate_inactive)
-                    },
                 )
 
                 CoffeecAppPage.Dispenser -> SheetHeaderSpec(
@@ -170,18 +177,23 @@ fun CoffeecAppPage(
             CoffeecAppPage.Home -> CoffeecAppHomePage(
                 state = state,
                 onLinkTag = { viewModel.navigate(CoffeecAppPage.LinkTag) },
-                onEmulate = { viewModel.navigate(CoffeecAppPage.Emulator) },
-                onDispenser = { viewModel.navigate(CoffeecAppPage.Dispenser) },
-                onStopEmulation = viewModel::stopEmulation,
+                onEmulate = viewModel::openEmulator,
+                onDispenser = viewModel::openDispenserScanner,
                 onDismissMessage = viewModel::dismissHomeMessage,
             )
 
             CoffeecAppPage.Account -> CoffeecAppAccountPage(
                 state = state,
-                onLinkTag = { viewModel.navigate(CoffeecAppPage.LinkTag) },
-                onRemoveTag = viewModel::removeTag,
+                onManageTag = { viewModel.navigate(CoffeecAppPage.Tag) },
                 onDismissMessage = viewModel::dismissHomeMessage,
                 onLogout = { showLogoutConfirm = true },
+            )
+
+            CoffeecAppPage.Tag -> CoffeecAppTagPage(
+                state = state,
+                onLink = { viewModel.navigate(CoffeecAppPage.LinkTag) },
+                onRemove = viewModel::removeTag,
+                onDismissMessage = viewModel::dismissHomeMessage,
             )
 
             CoffeecAppPage.LinkTag -> CoffeecAppLinkTagPage(
@@ -190,16 +202,11 @@ fun CoffeecAppPage(
                 onLink = viewModel::linkTag,
             )
 
-            CoffeecAppPage.Emulator -> CoffeecAppEmulatorPage(
-                state = state,
-                onStart = viewModel::startEmulation,
-                onStop = viewModel::stopEmulation,
-                onSetup = { showAdbSetup = true },
-                onLinkTag = { viewModel.navigate(CoffeecAppPage.LinkTag) },
-            )
-
             CoffeecAppPage.Dispenser -> CoffeecAppDispenserPage(
                 state = state,
+                scanOnOpen = state.scanOnOpen,
+                onScanOpened = viewModel::consumeScanOnOpen,
+                onLeave = viewModel::back,
                 onCode = viewModel::openDispenserCode,
                 onClose = viewModel::closeDispenser,
                 onRetry = viewModel::retryDispenser,
@@ -210,6 +217,16 @@ fun CoffeecAppPage(
                 onBluetoothDisabled = viewModel::reportBluetoothDisabled,
             )
         }
+    }
+
+    if (state.emulatorOpen) {
+        CoffeecAppEmulationOverlay(
+            emulation = state.emulation,
+            badge = badge,
+            onStop = viewModel::stopEmulation,
+            onClosed = viewModel::closeEmulator,
+            onRetry = viewModel::startEmulation,
+        )
     }
 
     if (showAdbSetup) {

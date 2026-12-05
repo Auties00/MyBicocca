@@ -46,6 +46,8 @@ data class CoffeecAppSession(
     // The account holder's details, when CoffeecApp shares them; loaded with the wallet.
     val username: String? = null,
     val name: String? = null,
+    val firstName: String? = null,
+    val lastName: String? = null,
     val email: String? = null,
     val birthDate: LocalDate? = null,
     val sex: CoffeecAppSex? = null,

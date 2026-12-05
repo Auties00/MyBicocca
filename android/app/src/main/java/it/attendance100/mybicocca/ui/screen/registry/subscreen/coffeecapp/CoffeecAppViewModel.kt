@@ -1,13 +1,20 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.nfc.NfcAdapter
+import android.os.Build
+import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import it.attendance100.mybicocca.core.adb.AdbGrantState
 import it.attendance100.mybicocca.core.nfc.EmulatedNfcTag
-import it.attendance100.mybicocca.core.nfc.NfcUidEmulator
+import it.attendance100.mybicocca.core.nfc.NfcTagEmulator
 import it.attendance100.mybicocca.data.coffeecapp.CoffeecAppBleDispenser
 import it.attendance100.mybicocca.di.ApplicationScope
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppSession
@@ -22,6 +29,17 @@ import it.attendance100.mybicocca.domain.repository.CoffeecAppDispenserException
 import it.attendance100.mybicocca.domain.repository.CoffeecAppInvalidCredentialsException
 import it.attendance100.mybicocca.domain.repository.CoffeecAppRepository
 import it.attendance100.mybicocca.domain.repository.CoffeecAppTagException
+import it.attendance100.mybicocca.domain.model.account.Account
+import it.attendance100.mybicocca.domain.model.career.Career
+import it.attendance100.mybicocca.domain.model.settings.BadgeCardTheme
+import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
+import it.attendance100.mybicocca.domain.usecase.settings.ObserveBadgeCardThemeUseCase
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -39,8 +57,9 @@ sealed interface CoffeecAppPage {
     data object Login : CoffeecAppPage
     data object Home : CoffeecAppPage
     data object Account : CoffeecAppPage
+    /** The linked key fob: its code, and changing or removing it. */
+    data object Tag : CoffeecAppPage
     data object LinkTag : CoffeecAppPage
-    data object Emulator : CoffeecAppPage
     data object Dispenser : CoffeecAppPage
 }
 
@@ -62,6 +81,16 @@ data class CoffeecAppEmulationState(
     val starting: Boolean = false,
     val error: CoffeecAppEmulationError? = null,
 )
+
+/** What the emulation overlay shows of the student: the badge as the profile draws it. */
+data class CoffeecAppBadge(
+    val account: Account? = null,
+    val career: Career? = null,
+    val theme: BadgeCardTheme = BadgeCardTheme.Default,
+)
+
+/** One-off requests the sheet acts on outside its pages. */
+enum class CoffeecAppEvent { OpenAdbSetup, EmulationUnsupported }
 
 enum class CoffeecAppDispenserError {
     InvalidQr,
@@ -109,8 +138,14 @@ data class CoffeecAppUiState(
     val tagLinking: Boolean = false,
     val tagError: CoffeecAppTagError? = null,
     val emulation: CoffeecAppEmulationState = CoffeecAppEmulationState(),
+    /** The emulation overlay is up: the tag is emulated exactly while it is. */
+    val emulatorOpen: Boolean = false,
+    /** This phone lacks the OEM extension, as last probed on this OS build. */
+    val emulationUnsupported: Boolean = false,
     val dispenser: CoffeecAppDispenserState = CoffeecAppDispenserState.Idle,
     val homeMessage: CoffeecAppHomeMessage? = null,
+    /** Set by the home's QR card: the dispenser page opens straight on the camera, once. */
+    val scanOnOpen: Boolean = false,
 ) {
     val page: CoffeecAppPage get() = pages.last()
 
@@ -124,11 +159,29 @@ class CoffeecAppViewModel @Inject constructor(
     private val ble: CoffeecAppBleDispenser,
     @ApplicationContext private val context: Context,
     @ApplicationScope private val appScope: CoroutineScope,
+    private val emulator: NfcTagEmulator,
+    observeActiveAccount: ObserveActiveAccountUseCase,
+    observeBadgeCardTheme: ObserveBadgeCardThemeUseCase,
 ) : ViewModel() {
 
-    private val emulator = NfcUidEmulator(context)
-    private val _state = MutableStateFlow(CoffeecAppUiState())
+    private val prefs = context.getSharedPreferences(EMULATION_PREFS, Context.MODE_PRIVATE)
+    private val _state = MutableStateFlow(
+        CoffeecAppUiState(emulationUnsupported = prefs.getString(UNSUPPORTED_BUILD, null) == Build.FINGERPRINT),
+    )
     val state: StateFlow<CoffeecAppUiState> = _state.asStateFlow()
+
+    private val eventChannel = Channel<CoffeecAppEvent>(Channel.BUFFERED)
+    val events: Flow<CoffeecAppEvent> = eventChannel.receiveAsFlow()
+
+    val badge: StateFlow<CoffeecAppBadge> = combine(observeActiveAccount(), observeBadgeCardTheme()) { account, theme ->
+        CoffeecAppBadge(
+            account = account,
+            career = account?.academic?.careers?.firstOrNull { it.id == account.academic.selectedCareerId },
+            theme = theme,
+        )
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, CoffeecAppBadge())
+
+    private var nfcStateReceiver: BroadcastReceiver? = null
 
     private var pollJob: Job? = null
     private var openJob: Job? = null
@@ -162,16 +215,22 @@ class CoffeecAppViewModel @Inject constructor(
     fun onSheetOpened() {
         AdbGrantState.refreshPermission(context)
         if (_state.value.session != null) refresh()
+        recordSupport()
     }
 
     fun onResumed() {
         // Returning from Settings or the official top-up app can change the grant or the wallet.
         if (_state.value.session != null) refresh()
         AdbGrantState.refreshPermission(context)
+        // The NFC panel may have turned NFC on without the broadcast reaching us.
+        val current = _state.value
+        if (current.emulatorOpen && current.emulation.error == CoffeecAppEmulationError.NfcOff && emulator.isNfcEnabled()) {
+            startEmulation()
+        }
     }
 
     fun onSheetClosed() {
-        stopEmulation()
+        closeEmulator()
         closeDispenser()
         pollJob?.cancel()
         pollJob = null
@@ -179,7 +238,7 @@ class CoffeecAppViewModel @Inject constructor(
     }
 
     fun resetNavigation() {
-        stopEmulation()
+        closeEmulator()
         closeDispenser()
         _state.update {
             it.copy(
@@ -193,6 +252,92 @@ class CoffeecAppViewModel @Inject constructor(
                 homeMessage = null,
                 emulation = it.emulation.copy(error = null),
             )
+        }
+    }
+
+    /** The home's QR card: the dispenser page, with the camera already open. */
+    fun openDispenserScanner() {
+        navigate(CoffeecAppPage.Dispenser)
+        _state.update { it.copy(scanOnOpen = true) }
+    }
+
+    fun consumeScanOnOpen() {
+        _state.update { it.copy(scanOnOpen = false) }
+    }
+
+    /**
+     * The home's NFC card. What is missing decides where it leads: linking a tag, the one-time
+     * setup, a notice when the phone cannot emulate, or the overlay, which starts emulating at once.
+     * With NFC off the overlay still opens, to show the error and offer to turn it on.
+     */
+    fun openEmulator() {
+        val current = _state.value
+        when {
+            current.session?.tag == null -> navigate(CoffeecAppPage.LinkTag)
+            current.emulationUnsupported || !recordSupport() -> eventChannel.trySend(CoffeecAppEvent.EmulationUnsupported)
+            !emulator.hasPermission() -> eventChannel.trySend(CoffeecAppEvent.OpenAdbSetup)
+            else -> {
+                _state.update { it.copy(emulatorOpen = true, emulation = CoffeecAppEmulationState()) }
+                watchNfcState()
+                startEmulation()
+            }
+        }
+    }
+
+    /** Leaving the overlay, by any route, ends the emulation. */
+    fun closeEmulator() {
+        unwatchNfcState()
+        stopEmulation()
+        _state.update { it.copy(emulatorOpen = false, emulation = it.emulation.copy(error = null)) }
+    }
+
+    /**
+     * Probes the OEM extension and remembers a phone without it, per OS build. Only a missing
+     * extension counts: a start that fails is an error, not proof the phone cannot emulate.
+     */
+    private fun recordSupport(): Boolean {
+        if (emulator.isNfcAvailable() && (!emulator.isNfcEnabled() || emulator.isSupported())) {
+            if (_state.value.emulationUnsupported) {
+                prefs.edit { remove(UNSUPPORTED_BUILD) }
+                _state.update { it.copy(emulationUnsupported = false) }
+            }
+            return true
+        }
+        prefs.edit { putString(UNSUPPORTED_BUILD, Build.FINGERPRINT) }
+        _state.update { it.copy(emulationUnsupported = true) }
+        return false
+    }
+
+    /** NFC switched off mid-emulation is the one failure the phone reports while emulating. */
+    private fun watchNfcState() {
+        if (nfcStateReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                when (intent.getIntExtra(NfcAdapter.EXTRA_ADAPTER_STATE, NfcAdapter.STATE_OFF)) {
+                    NfcAdapter.STATE_TURNING_OFF, NfcAdapter.STATE_OFF -> onNfcTurnedOff()
+                    NfcAdapter.STATE_ON -> if (_state.value.emulation.error == CoffeecAppEmulationError.NfcOff) startEmulation()
+                }
+            }
+        }
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            IntentFilter(NfcAdapter.ACTION_ADAPTER_STATE_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        nfcStateReceiver = receiver
+    }
+
+    private fun unwatchNfcState() {
+        nfcStateReceiver?.let { runCatching { context.unregisterReceiver(it) } }
+        nfcStateReceiver = null
+    }
+
+    private fun onNfcTurnedOff() {
+        if (!_state.value.emulatorOpen || _state.value.emulation.error == CoffeecAppEmulationError.NfcOff) return
+        viewModelScope.launch {
+            runCatching { emulator.stop() }
+            _state.update { it.copy(emulation = CoffeecAppEmulationState(error = CoffeecAppEmulationError.NfcOff)) }
         }
     }
 
@@ -270,7 +415,7 @@ class CoffeecAppViewModel @Inject constructor(
     fun logout() {
         viewModelScope.launch {
             runCatching { repository.logout() }
-            stopEmulation()
+            closeEmulator()
             closeDispenser()
             _state.update {
                 it.copy(
@@ -356,7 +501,7 @@ class CoffeecAppViewModel @Inject constructor(
             _state.update { it.copy(emulation = it.emulation.copy(error = CoffeecAppEmulationError.NoTag)) }
             return
         }
-        if (!AdbGrantState.isPermissionGranted(context)) {
+        if (!emulator.hasPermission()) {
             _state.update {
                 it.copy(emulation = it.emulation.copy(error = CoffeecAppEmulationError.PermissionMissing))
             }
@@ -368,7 +513,7 @@ class CoffeecAppViewModel @Inject constructor(
             }
             return
         }
-        if (!emulator.isSupported()) {
+        if (!recordSupport()) {
             _state.update {
                 it.copy(emulation = it.emulation.copy(error = CoffeecAppEmulationError.Unsupported))
             }
@@ -564,6 +709,7 @@ class CoffeecAppViewModel @Inject constructor(
     }
 
     override fun onCleared() {
+        unwatchNfcState()
         pollJob?.cancel()
         openJob?.cancel()
         dispatchJob?.cancel()
@@ -572,5 +718,10 @@ class CoffeecAppViewModel @Inject constructor(
             appScope.launch { emulator.stop() }
         }
         super.onCleared()
+    }
+
+    private companion object {
+        const val EMULATION_PREFS = "coffeecapp_emulation"
+        const val UNSUPPORTED_BUILD = "unsupported_build"
     }
 }

@@ -22,20 +22,25 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.Nfc
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -48,10 +53,12 @@ import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppSession
+import it.attendance100.mybicocca.ui.component.shape.TopLeftCutRoundedCornerShape
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppHomeMessage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppTestTags
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppUiState
 import kotlinx.coroutines.delay
+
 
 /**
  * Landing page of the CoffeecApp sheet, laid out like the canteen's: two big cards for the two
@@ -64,7 +71,6 @@ internal fun CoffeecAppHomePage(
     onLinkTag: () -> Unit,
     onEmulate: () -> Unit,
     onDispenser: () -> Unit,
-    onStopEmulation: () -> Unit,
     onDismissMessage: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -78,8 +84,14 @@ internal fun CoffeecAppHomePage(
     ) {
         state.homeMessage?.let { CoffeecAppMessageBanner(message = it, onDismiss = onDismissMessage) }
         if (state.lowBalance) LowBalanceBanner()
-        if (state.emulation.active) EmulationActiveBanner(onStop = onStopEmulation)
 
+        // Both cards are ways to pay at a dispenser, so they share one heading.
+        Text(
+            text = stringResource(R.string.coffeecapp_home_use_dispenser),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             ActionCard(
                 tag = CoffeecAppTestTags.HOME_DISPENSER,
@@ -87,25 +99,26 @@ internal fun CoffeecAppHomePage(
                 body = stringResource(R.string.coffeecapp_action_dispenser_body),
                 onClick = onDispenser,
                 modifier = Modifier.weight(1f),
-            ) { CoffeecAppQrStickerArt(modifier = it) }
+            ) { CoffeecAppQrScanArt(modifier = it) }
             // Emulating needs a linked tag, so without one this card links it first.
             ActionCard(
                 tag = CoffeecAppTestTags.HOME_EMULATE,
                 title = stringResource(
-                    if (tagLinked) R.string.coffeecapp_action_emulate_title else R.string.coffeecapp_tag_link,
+                    if (tagLinked) R.string.coffeecapp_action_emulate_title else R.string.coffeecapp_action_link_title,
                 ),
                 body = stringResource(
                     if (tagLinked) R.string.coffeecapp_action_emulate_body else R.string.coffeecapp_tag_none_body,
                 ),
                 onClick = if (tagLinked) onEmulate else onLinkTag,
+                // Still tappable, to say why it is grey.
+                greyed = tagLinked && state.emulationUnsupported,
                 modifier = Modifier.weight(1f),
-            ) { CoffeecAppFobArt(modifier = it) }
+            ) { CoffeecAppFobArt(modifier = it.offset(y = (-16).dp)) }
         }
 
         TopUpRow()
     }
 }
-
 /**
  * A tall card whose artwork overflows its top edge, like the canteen's: the dispenser on the left
  * and the card's own object in front of it on the right. The artwork answers the tap too.
@@ -117,6 +130,7 @@ private fun ActionCard(
     body: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    greyed: Boolean = false,
     obj: @Composable (Modifier) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -125,6 +139,7 @@ private fun ActionCard(
     Box(
         modifier = modifier
             .height(ACTION_CARD_HEIGHT)
+            .then(if (greyed) Modifier.greyedOut() else Modifier)
             .testTag(tag)
             .clickable(interactionSource = press, indication = null) { haptic.tap(); onClick() },
     ) {
@@ -132,45 +147,62 @@ private fun ActionCard(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = ACTION_CARD_ART_OVERHANG),
-            shape = RoundedCornerShape(28.dp),
+            shape = TopLeftCutRoundedCornerShape(28.dp, cutHeight = (78.25 + 11).dp, cutWidth = (108 + 11).dp),
             color = scheme.primaryContainer,
-            contentColor = scheme.onPrimaryContainer,
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .indication(press, ripple())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.Bottom,
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = body,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            Box(modifier = Modifier.fillMaxSize().indication(press, ripple()))
         }
         CoffeecAppDispenserArt(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .offset(x = (-6).dp)
+                .offset(x = (-6.5).dp)
                 .height(ACTION_CARD_DISPENSER_HEIGHT),
         )
         obj(
             Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = ACTION_CARD_OBJECT_TOP, end = 4.dp)
-                .height(ACTION_CARD_OBJECT_HEIGHT),
+                .height(ACTION_CARD_OBJECT_HEIGHT)
+                .offset(x = 20.dp, y = 20.dp),
         )
+        // Above the art, so a title that wraps stays readable where the object reaches down.
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = ACTION_CARD_ART_OVERHANG)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.Bottom,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = scheme.onPrimaryContainer,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onPrimaryContainer,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** Drained of colour and faded, for a card whose action this phone cannot do. */
+private fun Modifier.greyedOut(): Modifier = drawWithContent {
+    val paint = Paint().apply {
+        colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+        alpha = 0.55f
+    }
+    drawIntoCanvas { canvas ->
+        canvas.saveLayer(Rect(Offset.Zero, size), paint)
+        drawContent()
+        canvas.restore()
     }
 }
 
@@ -234,36 +266,6 @@ private fun LowBalanceBanner() {
         ) {
             Icon(Icons.Outlined.WarningAmber, contentDescription = null, modifier = Modifier.size(20.dp))
             Text(text = stringResource(R.string.coffeecapp_wallet_low), style = MaterialTheme.typography.bodyMedium)
-        }
-    }
-}
-
-@Composable
-private fun EmulationActiveBanner(onStop: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    val haptic = rememberHapticManager()
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = scheme.tertiaryContainer,
-        contentColor = scheme.onTertiaryContainer,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Outlined.Nfc, contentDescription = null, modifier = Modifier.size(20.dp))
-            Text(
-                text = stringResource(R.string.coffeecapp_emulate_active),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 8.dp),
-            )
-            TextButton(onClick = { haptic.tap(); onStop() }) {
-                Text(stringResource(R.string.coffeecapp_emulate_stop))
-            }
         }
     }
 }
@@ -348,11 +350,11 @@ internal fun CoffeecAppSession.initials(): String? {
     }
 }
 
-private val ACTION_CARD_HEIGHT = 348.dp
+private val ACTION_CARD_HEIGHT = 328.dp
 private val ACTION_CARD_ART_OVERHANG = 116.dp
 private val ACTION_CARD_DISPENSER_HEIGHT = 232.dp
 private val ACTION_CARD_OBJECT_TOP = 92.dp
-private val ACTION_CARD_OBJECT_HEIGHT = 112.dp
+private val ACTION_CARD_OBJECT_HEIGHT = 152.dp
 
 @Preview(name = "CoffeecApp home", widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 560)
 @Composable
@@ -363,7 +365,6 @@ private fun CoffeecAppHomePreview() {
             onLinkTag = {},
             onEmulate = {},
             onDispenser = {},
-            onStopEmulation = {},
             onDismissMessage = {},
         )
     }
@@ -378,7 +379,6 @@ private fun CoffeecAppHomeLowBalancePreview() {
             onLinkTag = {},
             onEmulate = {},
             onDispenser = {},
-            onStopEmulation = {},
             onDismissMessage = {},
         )
     }
