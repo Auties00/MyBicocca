@@ -5,6 +5,7 @@ object CoffeecAppTestTags {
     const val LOGIN_PHONE = "coffeecapp_login_phone"
     const val LOGIN_PASSWORD = "coffeecapp_login_password"
     const val LOGIN_ACTION = "coffeecapp_login_action"
+    const val LOGIN_FORGOT_PASSWORD = "coffeecapp_login_forgot_password"
     const val HOME_BALANCE = "coffeecapp_home_balance"
     const val HOME_TAG = "coffeecapp_home_tag"
     const val HOME_EMULATE = "coffeecapp_home_emulate"

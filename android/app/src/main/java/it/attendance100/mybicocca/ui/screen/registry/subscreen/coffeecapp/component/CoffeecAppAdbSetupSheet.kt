@@ -411,7 +411,7 @@ private fun CoffeecAppSetupPagerPreview(
     }
 }
 
-@Preview(name = "Coffee cApp setup — chooser", widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 760)
+@Preview(name = "CoffeecApp setup — chooser", widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 760)
 @Composable
 private fun CoffeecAppSetupChooserSheetPreview() {
     CoffeecAppSetupPagerPreview(page = CoffeecAppSetupPage.Chooser)
@@ -423,7 +423,7 @@ private fun CoffeecAppSetupChooserSheetDarkPreview() {
     CoffeecAppSetupPagerPreview(page = CoffeecAppSetupPage.Chooser, dark = true)
 }
 
-@Preview(name = "Coffee cApp setup — wireless", widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 1_500)
+@Preview(name = "CoffeecApp setup — wireless", widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 1_500)
 @Composable
 private fun CoffeecAppWirelessSheetPreview() {
     CoffeecAppSetupPagerPreview(
@@ -448,7 +448,7 @@ private fun CoffeecAppWirelessSheetDarkPreview() {
     )
 }
 
-@Preview(name = "Coffee cApp setup — manual", widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 1_100)
+@Preview(name = "CoffeecApp setup — manual", widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 1_100)
 @Composable
 private fun CoffeecAppManualSheetPreview() {
     CoffeecAppSetupPagerPreview(page = CoffeecAppSetupPage.Manual)

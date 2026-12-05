@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** The invented Coffee cApp account of the demo build: linked tag and a small wallet balance. */
+/** The invented CoffeecApp account of the demo build: linked tag and a small wallet balance. */
 @Singleton
 class DemoCoffeecAppRepository @Inject constructor() : CoffeecAppRepository {
 

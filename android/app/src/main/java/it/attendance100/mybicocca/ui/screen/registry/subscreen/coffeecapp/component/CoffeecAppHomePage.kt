@@ -55,7 +55,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.Coffee
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppUiState
 import kotlinx.coroutines.delay
 
-/** The Coffee cApp landing page: wallet, linked tag, and the two things the tag is for. */
+/** The CoffeecApp landing page: wallet, linked tag, and the two things the tag is for. */
 @Composable
 internal fun CoffeecAppHomePage(
     state: CoffeecAppUiState,
@@ -371,7 +371,7 @@ private fun CoffeeActionRow(
     }
 }
 
-@Preview(name = "Coffee cApp home", widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 780)
+@Preview(name = "CoffeecApp home", widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 780)
 @Composable
 private fun CoffeecAppHomePreview() {
     CoffeecAppPreviewHost {
@@ -388,7 +388,7 @@ private fun CoffeecAppHomePreview() {
     }
 }
 
-@Preview(name = "Coffee cApp home, low balance", widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 780)
+@Preview(name = "CoffeecApp home, low balance", widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 780)
 @Composable
 private fun CoffeecAppHomeLowBalancePreview() {
     CoffeecAppPreviewHost(dark = true) {

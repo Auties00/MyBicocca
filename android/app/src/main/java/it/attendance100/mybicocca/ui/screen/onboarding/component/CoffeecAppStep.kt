@@ -39,6 +39,7 @@ import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
 import it.attendance100.mybicocca.ui.screen.onboarding.ServiceConnectionState
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppLoginError
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppLoginPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppForgotPasswordHeaderAction
 
 /**
  * Connects the CoffeecApp account; the sign-in form is the registry's, in [CoffeecAppLoginModalSheet].
@@ -98,12 +99,14 @@ internal fun CoffeecAppStepPage(
 @Composable
 internal fun CoffeecAppLoginModalSheet(
     phone: String,
+    region: String?,
     password: String,
     connectionState: ServiceConnectionState,
     error: CoffeecAppLoginError?,
     awaitingSave: Boolean,
     controller: ModalSheetController,
     onPhoneChange: (String) -> Unit,
+    onRegionChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onLogin: () -> Unit,
     onSaveHandled: () -> Unit,
@@ -124,10 +127,12 @@ internal fun CoffeecAppLoginModalSheet(
         )
         CoffeecAppLoginSheetBody(
             phone = phone,
+            region = region,
             password = password,
             submitting = locked,
             error = error,
             onPhoneChange = onPhoneChange,
+            onRegionChange = onRegionChange,
             onPasswordChange = onPasswordChange,
             onLogin = onLogin,
         )
@@ -138,10 +143,12 @@ internal fun CoffeecAppLoginModalSheet(
 @Composable
 private fun CoffeecAppLoginSheetBody(
     phone: String,
+    region: String?,
     password: String,
     submitting: Boolean,
     error: CoffeecAppLoginError?,
     onPhoneChange: (String) -> Unit,
+    onRegionChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onLogin: () -> Unit,
 ) {
@@ -149,14 +156,17 @@ private fun CoffeecAppLoginSheetBody(
         header = SheetHeaderSpec(
             title = stringResource(R.string.coffeecapp_title),
             subtitle = stringResource(R.string.coffeecapp_login_subtitle),
+            trailing = { CoffeecAppForgotPasswordHeaderAction(enabled = !submitting) },
         ),
     ) {
         CoffeecAppLoginPage(
             phone = phone,
+            region = region,
             password = password,
             submitting = submitting,
             error = error,
             onPhoneChange = onPhoneChange,
+            onRegionChange = onRegionChange,
             onPasswordChange = onPasswordChange,
             onLogin = onLogin,
         )
@@ -285,10 +295,12 @@ private fun CoffeecAppPreviewScene(
 private fun CoffeecAppSheetPreview() = OnboardingSheetPreview {
     CoffeecAppLoginSheetBody(
         phone = "333 123 4567",
+        region = "IT",
         password = "",
         submitting = false,
         error = null,
         onPhoneChange = {},
+        onRegionChange = {},
         onPasswordChange = {},
         onLogin = {},
     )

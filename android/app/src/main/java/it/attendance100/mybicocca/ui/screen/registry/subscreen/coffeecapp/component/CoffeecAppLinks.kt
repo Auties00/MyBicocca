@@ -7,7 +7,7 @@ import androidx.core.net.toUri
 internal const val COFFEECAPP_PACKAGE = "com.yourvoice.ccApp"
 
 /**
- * Opens the official Coffee cApp, which is the only place an account can be created and the
+ * Opens the official CoffeecApp, which is the only place an account can be created and the
  * wallet topped up. Falls back to its store page when the app is not installed.
  */
 internal fun openOfficialCoffeeApp(context: Context) {

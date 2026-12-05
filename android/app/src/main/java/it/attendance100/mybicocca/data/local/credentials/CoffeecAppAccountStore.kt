@@ -16,7 +16,7 @@ import javax.inject.Singleton
 import it.attendance100.mybicocca.domain.model.account.ServiceSlot
 
 /**
- * Each MyBicocca account's Coffee cApp state: phone, OAuth tokens and expiry, account id, linked
+ * Each MyBicocca account's CoffeecApp state: phone, OAuth tokens and expiry, account id, linked
  * tag and a cached wallet balance. The tokens grant access to the account's wallet and tag, so
  * they live in the same Keystore-backed encrypted preferences as the university credentials.
  */
@@ -145,7 +145,7 @@ class CoffeecAppAccountStore @Inject constructor(
         prefs.get().edit { ALL_KEYS.forEach { remove(keyOf(STAGED_OWNER, it)) } }
     }
 
-    /** The MyBicocca account whose Coffee cApp session is active; lets callers fence late writes. */
+    /** The MyBicocca account whose CoffeecApp session is active; lets callers fence late writes. */
     suspend fun activeOwnerId(): String? = currentOwner()
 
     private suspend fun currentOwner(): String? =

@@ -6,7 +6,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.math.BigDecimal
 import java.util.Locale
 
-/** Coffee cApp stores every amount as an integer number of milli-euros: 10 = €0.01. */
+/** CoffeecApp stores every amount as an integer number of milli-euros: 10 = €0.01. */
 const val COFFEECAPP_MILLI_EUROS_PER_EURO = 1000L
 const val COFFEECAPP_MINIMUM_DISPENSER_BALANCE = 10L
 const val COFFEECAPP_TAG_PREFIX = "https://tags.n-and.tech/v1/tags/"
@@ -144,18 +144,21 @@ fun formatMilliEuros(amount: Long): String =
     BigDecimal(amount).movePointLeft(3).setScale(2, java.math.RoundingMode.HALF_UP).toPlainString()
 
 /**
- * Coffee cApp signs in with an E.164 phone number. Accepts the usual Italian spellings and
- * returns null when the result is not a plausible phone number.
+ * CoffeecApp signs in with an E.164 phone number. A national number gets [dialCode], the chosen
+ * country's code; returns null when the result is not a plausible phone number.
  */
-fun normalizeCoffeecAppPhone(raw: String): String? {
+fun normalizeCoffeecAppPhone(raw: String, dialCode: String = "39"): String? {
     val compact = raw.trim().filterNot { it.isWhitespace() || it == '-' || it == '(' || it == ')' }
     if (compact.isEmpty()) return null
     val digits = compact.filter { it.isDigit() }
     val normalized = when {
+        // An explicit international prefix wins over the chosen country.
         compact.startsWith("+") -> "+$digits"
         compact.startsWith("00") -> "+${digits.drop(2)}"
-        compact.startsWith("39") && digits.length >= 11 -> "+$digits"
-        else -> "+39$digits"
+        dialCode == "39" && compact.startsWith("39") && digits.length >= 11 -> "+$digits"
+        // Italy keeps its leading 0 abroad; elsewhere it is the national trunk prefix, dropped.
+        dialCode != "39" && digits.startsWith("0") -> "+$dialCode${digits.drop(1)}"
+        else -> "+$dialCode$digits"
     }
     return normalized.takeIf { it.matches(Regex("^\\+[1-9]\\d{6,14}$")) }
 }

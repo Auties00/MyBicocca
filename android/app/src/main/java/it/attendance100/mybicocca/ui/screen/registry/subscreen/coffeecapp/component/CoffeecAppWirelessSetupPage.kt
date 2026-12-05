@@ -1044,7 +1044,7 @@ private fun CoffeecAppWirelessSetupPreview() {
 }
 
 @Preview(
-    name = "Coffee cApp wireless setup, pairing",
+    name = "CoffeecApp wireless setup, pairing",
     widthDp = COFFEECAPP_PREVIEW_WIDTH,
     heightDp = 975,
     uiMode = Configuration.UI_MODE_NIGHT_YES or Configuration.UI_MODE_TYPE_NORMAL,

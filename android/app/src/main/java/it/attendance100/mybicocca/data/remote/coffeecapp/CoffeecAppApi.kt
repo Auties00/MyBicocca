@@ -30,7 +30,7 @@ import java.security.SecureRandom
 import java.time.Instant
 
 /**
- * Hand-written client for Coffee cApp (`com.yourvoice.ccApp`), the vending-machine service.
+ * Hand-written client for CoffeecApp (`com.yourvoice.ccApp`), the vending-machine service.
  *
  * The service has two hosts: the OAuth server issues and refreshes tokens, and the API server
  * carries the user snapshot, tags and dispenser transactions. The OAuth flow is the app's
@@ -376,7 +376,7 @@ class CoffeecAppApiException(
     val subCode: String? = null,
     val serverMessage: String? = null,
     val url: String? = null,
-) : Exception(serverMessage ?: "Coffee cApp request failed (HTTP $httpStatus)") {
+) : Exception(serverMessage ?: "CoffeecApp request failed (HTTP $httpStatus)") {
 
     val isUnauthorized: Boolean
         get() = httpStatus == 401 || type == "Unauthorized"

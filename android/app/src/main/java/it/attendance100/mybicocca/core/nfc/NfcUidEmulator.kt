@@ -12,7 +12,7 @@ import kotlinx.coroutines.withContext
 import java.lang.reflect.InvocationTargetException
 import java.util.Locale
 
-/** One NFC-A tag identity to emulate. The Coffee cApp key fob is a 7-byte NFC-A UID. */
+/** One NFC-A tag identity to emulate. The CoffeecApp key fob is a 7-byte NFC-A UID. */
 data class EmulatedNfcTag(
     val uidHex: String,
     val atqaHex: String = "0400",

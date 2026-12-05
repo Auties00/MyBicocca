@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import it.attendance100.mybicocca.domain.model.phone.DialRegions
 
 sealed interface CoffeecAppPage {
     data object Login : CoffeecAppPage
@@ -98,6 +99,8 @@ data class CoffeecAppUiState(
     val sessionLoading: Boolean = true,
     val refreshing: Boolean = false,
     val phone: String = "",
+    /** The country whose code a national number gets; null until the form picks the device's. */
+    val phoneRegion: String? = null,
     val password: String = "",
     val loginSubmitting: Boolean = false,
     val loginError: CoffeecAppLoginError? = null,
@@ -221,6 +224,10 @@ class CoffeecAppViewModel @Inject constructor(
         _state.update { it.copy(phone = value, loginError = null) }
     }
 
+    fun setPhoneRegion(iso: String) {
+        _state.update { it.copy(phoneRegion = iso, loginError = null) }
+    }
+
     fun setPassword(value: String) {
         _state.update { it.copy(password = value, loginError = null) }
     }
@@ -228,7 +235,8 @@ class CoffeecAppViewModel @Inject constructor(
     fun login() {
         val current = _state.value
         if (current.loginSubmitting) return
-        val phone = normalizeCoffeecAppPhone(current.phone)
+        val dialCode = DialRegions.byIso(current.phoneRegion)?.dialCode ?: DialRegions.Italy.dialCode
+        val phone = normalizeCoffeecAppPhone(current.phone, dialCode)
         if (phone == null) {
             _state.update { it.copy(loginError = CoffeecAppLoginError.InvalidPhone) }
             return

@@ -101,6 +101,8 @@ data class OnboardingUiState(
     val mensaPasswordChanging: Boolean = false,
     val mensaPasswordChangeFailed: Boolean = false,
     val coffeecAppPhone: String = "",
+    /** The country whose code a national number gets; null until the form picks the device's. */
+    val coffeecAppRegion: String? = null,
     val coffeecAppPassword: String = "",
     val coffeecAppState: ServiceConnectionState = ServiceConnectionState.Idle,
     /** Shown inline on the CoffeecApp sheet, which keeps its form for a retry. */

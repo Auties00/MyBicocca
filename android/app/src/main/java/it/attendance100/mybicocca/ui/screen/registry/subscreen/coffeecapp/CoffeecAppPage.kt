@@ -34,9 +34,10 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.compon
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppHomePage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppLinkTagPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppLoginPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppForgotPasswordHeaderAction
 
 /**
- * The Coffee cApp sheet: account, linked NFC tag, tag emulation and vending machines, as a single
+ * The CoffeecApp sheet: account, linked NFC tag, tag emulation and vending machines, as a single
  * morphing [SheetPager]. The sheet owns the emulation lifetime: leaving it stops the emulated tag.
  */
 @Composable
@@ -90,6 +91,7 @@ fun CoffeecAppPage(
                 CoffeecAppPage.Login -> SheetHeaderSpec(
                     title = stringResource(R.string.coffeecapp_title),
                     subtitle = stringResource(R.string.coffeecapp_login_subtitle),
+                    trailing = { CoffeecAppForgotPasswordHeaderAction(enabled = !state.loginSubmitting) },
                 )
 
                 CoffeecAppPage.Home -> SheetHeaderSpec(
@@ -139,10 +141,12 @@ fun CoffeecAppPage(
         when (current) {
             CoffeecAppPage.Login -> CoffeecAppLoginPage(
                 phone = state.phone,
+                region = state.phoneRegion,
                 password = state.password,
                 submitting = state.loginSubmitting,
                 error = state.loginError,
                 onPhoneChange = viewModel::setPhone,
+                onRegionChange = viewModel::setPhoneRegion,
                 onPasswordChange = viewModel::setPassword,
                 onLogin = viewModel::login,
             )
