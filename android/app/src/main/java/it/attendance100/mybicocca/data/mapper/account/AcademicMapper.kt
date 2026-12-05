@@ -30,7 +30,6 @@ internal fun buildAcademicIdentity(
         personId = session.user.personId ?: 0L,
         fiscalCode = session.user.fiscalCode,
         careers = mappedCareers,
-        selectedCareerId = chooseDefaultSelectedCareer(mappedCareers),
     )
 }
 
@@ -63,13 +62,3 @@ private fun toDomainCareer(career: Esse3Career, courseTypeCode: String?): Career
     level = mapCareerLevel(courseTypeCode),
     courseTypeCode = courseTypeCode?.trim()?.uppercase()?.takeIf { it.isNotEmpty() },
 )
-
-/**
- * Default selection policy: the selectable career with the most recent starting academic year;
- * ended careers are considered only when no selectable one exists.
- */
-private fun chooseDefaultSelectedCareer(careers: List<Career>): CareerId {
-    val pool = careers.filter { it.status.isOpen }
-        .ifEmpty { careers }
-    return pool.maxByOrNull { it.academicYear }?.id ?: careers.first().id
-}

@@ -38,7 +38,6 @@ import org.junit.Test
 import java.io.IOException
 import java.time.Instant
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseFilterOptions
-import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.account.AcademicIdentity
 
 /**
@@ -59,7 +58,6 @@ class ElearningViewModelTest {
             personId = 1L,
             fiscalCode = null,
             careers = emptyList(),
-            selectedCareerId = CareerId(1L),
         )
     }
 

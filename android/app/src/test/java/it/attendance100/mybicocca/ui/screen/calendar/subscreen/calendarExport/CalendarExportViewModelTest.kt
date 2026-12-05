@@ -45,7 +45,7 @@ class CalendarExportViewModelTest {
         id = accountId,
         username = "u",
         displayName = "Marco Rossi",
-        academic = AcademicIdentity("u", 1, null, listOf(career), career.id),
+        academic = AcademicIdentity("u", 1, null, listOf(career)),
         learning = LearningIdentity(1, "u", "it", false, 0, 0),
         createdAt = Instant.EPOCH,
         lastUsedAt = Instant.EPOCH,

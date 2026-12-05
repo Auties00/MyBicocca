@@ -67,7 +67,11 @@ import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.domain.model.questionnaire.QuestionnaireActivity
 import it.attendance100.mybicocca.domain.model.questionnaire.QuestionnaireActivityStatus
+import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.career.CareerInView
 import it.attendance100.mybicocca.ui.component.button.RetryButton
+import it.attendance100.mybicocca.ui.component.career.CareerSwitch
+import it.attendance100.mybicocca.ui.component.career.ClosedCareerNotice
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
 import it.attendance100.mybicocca.ui.component.feedback.rememberMinDurationLoading
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
@@ -133,6 +137,8 @@ fun QuestionnairesPage(
     val selectedActivity by viewModel.selectedActivity.collectAsStateWithLifecycle()
     val activityDetail by viewModel.activityDetail.collectAsStateWithLifecycle()
     val detailStatus by viewModel.detailStatus.collectAsStateWithLifecycle()
+    val view by viewModel.careers.collectAsStateWithLifecycle()
+    val todo by viewModel.todo.collectAsStateWithLifecycle()
 
     LaunchedEffect(viewModel) { viewModel.refresh() }
 
@@ -284,6 +290,9 @@ fun QuestionnairesPage(
                     syncStatus = syncStatus,
                     onRetry = viewModel::refresh,
                     onOpenActivity = viewModel::openActivity,
+                    view = view,
+                    todo = todo,
+                    onShowCareer = viewModel::showCareer,
                 )
 
                 QPage.Units -> Box(modifier = Modifier.testTag(QuestionnairesTestTags.UNITS_PAGE)) {
@@ -291,11 +300,14 @@ fun QuestionnairesPage(
                     QuestionnaireUnitsPage(
                         detail = activityDetail,
                         detailStatus = detailStatus,
+                        compileEnabled = view?.isClosed == false,
                         onCompileUnit = { detail, unit ->
                             val questionnaireId = detail.questionnaireId
                             val questionnaireConfigId = detail.questionnaireConfigId
-                            if (questionnaireId != null && questionnaireConfigId != null) {
+                            val careerId = view?.takeIf { !it.isClosed }?.id
+                            if (questionnaireId != null && questionnaireConfigId != null && careerId != null) {
                                 compileRequest = QuestionnaireCompilationRequest(
+                                    careerId = careerId,
                                     activityChoiceId = detail.activityChoiceId,
                                     questionnaireId = questionnaireId,
                                     questionnaireConfigId = questionnaireConfigId,
@@ -441,8 +453,9 @@ private fun ConfirmPage(
 /**
  * Root body states: an error message with retry when the first load failed, a loading
  * indicator (held for a minimum beat so quick fetches don't flash it), an empty message
- * when no course evaluation is open, and otherwise the activity list. Height changes are
- * animated so the modal never snaps to a new size as content lands.
+ * when no course evaluation is open, and otherwise the activity list; a closed career's note
+ * above and the career switch below. Height changes are animated so the modal never snaps to a
+ * new size as content lands.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -452,6 +465,9 @@ private fun ActivitiesPage(
     syncStatus: SyncStatus,
     onRetry: () -> Unit,
     onOpenActivity: (QuestionnaireActivity) -> Unit,
+    view: CareerInView?,
+    todo: Map<CareerId, Int>,
+    onShowCareer: (CareerId) -> Unit,
 ) {
     val failure = syncStatus as? SyncStatus.Failed
     val showLoading = rememberMinDurationLoading(loading = !loaded)
@@ -465,6 +481,14 @@ private fun ActivitiesPage(
             .fillMaxWidth()
             .animateContentSize(animationSpec = sizeSpec),
     ) {
+        if (view != null && settled) {
+            ClosedCareerNotice(
+                view = view,
+                message = stringResource(R.string.questionnaires_closed, view.name),
+                onSwitch = onShowCareer,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+            )
+        }
         when {
             failure != null && activities.isNullOrEmpty() -> {
                 val haptic = rememberHapticManager()
@@ -490,6 +514,14 @@ private fun ActivitiesPage(
             )
 
             else -> ActivityList(activities = activities, onOpenActivity = onOpenActivity)
+        }
+        if (view != null && view.switchable) {
+            CareerSwitch(
+                view = view,
+                todo = todo,
+                onSelect = onShowCareer,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+            )
         }
     }
 }

@@ -19,7 +19,6 @@ internal fun AccountWithCareers.toDomain(): Account {
         personId = account.personId,
         fiscalCode = account.fiscalCode,
         careers = careers.map(CareerEntity::toDomain),
-        selectedCareerId = CareerId(account.selectedCareerId),
     )
     val learning = LearningIdentity(
         lmsUserId = account.lmsUserId,
@@ -62,7 +61,6 @@ internal fun Account.toEntity(): AccountEntity = AccountEntity(
     recordUserId = academic.recordUserId,
     personId = academic.personId,
     fiscalCode = academic.fiscalCode,
-    selectedCareerId = academic.selectedCareerId.value,
     lmsUserId = learning.lmsUserId,
     lmsUsername = learning.lmsUsername,
     lmsLocale = learning.locale,

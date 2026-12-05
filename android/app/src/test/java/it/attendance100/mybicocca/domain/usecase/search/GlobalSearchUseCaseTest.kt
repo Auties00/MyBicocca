@@ -89,7 +89,7 @@ class GlobalSearchUseCaseTest {
     fun `an exam date named like a course leaves the course's next lesson in the results`() = runTest {
         val events = listOf(lesson("lesson_2", today.plusDays(1)), lesson("lesson_3", today.plusDays(2)), examDate(today))
 
-        val results = search(events)(flowOf("analisi"), account, career).first()
+        val results = search(events)(flowOf("analisi"), account, listOf(career)).first()
 
         val entries = results.filterIsInstance<SearchResult.CalendarEntry>().map { it.eventId.value }
         assertThat(entries).containsExactly("lesson_2", "pubexam_1_2_3_1")

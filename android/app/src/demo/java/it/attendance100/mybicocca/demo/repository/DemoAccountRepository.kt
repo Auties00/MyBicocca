@@ -15,7 +15,6 @@ import it.attendance100.mybicocca.domain.model.account.Esse3VerificationResult
 import it.attendance100.mybicocca.domain.model.account.SignInResult
 import it.attendance100.mybicocca.domain.model.account.VerifiedElearningSession
 import it.attendance100.mybicocca.domain.model.account.VerifiedEsse3Session
-import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.repository.AccountRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -66,21 +65,11 @@ class DemoAccountRepository @Inject constructor(
     override suspend fun completeSignIn(
         esse3: VerifiedEsse3Session,
         elearning: VerifiedElearningSession,
-        selectedCareerId: CareerId?,
-    ): SignInResult {
-        selectedCareerId?.let { selectCareer(account.value.id, it) }
-        return SignInResult.Success(account.value, requiresCareerPick = false)
-    }
+    ): SignInResult = SignInResult.Success(account.value)
 
     override suspend fun signOut(accountId: AccountId) = Unit
 
     override suspend fun switchAccount(accountId: AccountId) = Unit
-
-    override suspend fun selectCareer(accountId: AccountId, careerId: CareerId) {
-        val current = account.value
-        if (current.academic.careers.none { it.id == careerId }) return
-        account.value = current.copy(academic = current.academic.copy(selectedCareerId = careerId))
-    }
 
     override suspend fun refreshCareers(accountId: AccountId) = Unit
 

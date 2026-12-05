@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.enrollments
 
+import it.attendance100.mybicocca.data.repository.CareerInViewRepositoryImpl
+import it.attendance100.mybicocca.domain.usecase.career.CareerInViewUseCase
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
@@ -49,7 +51,7 @@ class EnrollmentsViewModelTest {
 
     private fun viewModel(): EnrollmentsViewModel {
         every { observeActiveAccount() } returns flowOf(account(careerId))
-        return EnrollmentsViewModel(observeActiveAccount, getEnrollmentHistory, getRenewalWebUrl)
+        return EnrollmentsViewModel(CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()), getEnrollmentHistory, getRenewalWebUrl)
     }
 
     @Test
@@ -133,7 +135,6 @@ class EnrollmentsViewModelTest {
                         status = CareerStatus.ACTIVE,
                     ),
                 ),
-                selectedCareerId = careerId,
             ),
             learning = LearningIdentity(
                 lmsUserId = 11,

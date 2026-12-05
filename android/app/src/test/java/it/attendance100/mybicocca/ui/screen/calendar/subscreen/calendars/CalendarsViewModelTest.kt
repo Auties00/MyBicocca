@@ -47,7 +47,7 @@ class CalendarsViewModelTest {
         id = accountId,
         username = "u",
         displayName = "Marco Rossi",
-        academic = AcademicIdentity("u", 1, null, listOf(open, closed), open.id),
+        academic = AcademicIdentity("u", 1, null, listOf(open, closed)),
         learning = LearningIdentity(1, "u", "it", false, 0, 0),
         createdAt = Instant.EPOCH,
         lastUsedAt = Instant.EPOCH,

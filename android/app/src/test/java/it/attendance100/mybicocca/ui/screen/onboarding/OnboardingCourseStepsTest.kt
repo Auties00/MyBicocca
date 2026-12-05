@@ -91,7 +91,6 @@ class OnboardingCourseStepsTest {
         personId = 10L,
         fiscalCode = null,
         careers = listOf(bachelor, olderActive, master),
-        selectedCareerId = bachelor.id,
     )
 
     private val learning = LearningIdentity(
@@ -165,7 +164,7 @@ class OnboardingCourseStepsTest {
         Dispatchers.setMain(dispatcher)
         coEvery { verifyEsse3SignIn(any(), any()) } returns Esse3VerificationResult.Success(verifiedEsse3)
         coEvery { verifyElearningSignIn(any(), any()) } returns ElearningVerificationResult.Success(verifiedElearning)
-        coEvery { completeSignIn(any(), any(), any()) } returns SignInResult.Success(account, requiresCareerPick = false)
+        coEvery { completeSignIn(any(), any()) } returns SignInResult.Success(account)
         coEvery { getCourseCatalog(any(), any(), any()) } answers { catalog(secondArg<Career>().id) }
         coEvery { getCourseCatalog.splits(any(), any(), any(), any()) } answers { thirdArg() }
         coEvery { getCourseElearningSpaces(any(), any(), any()) } returns spaces
@@ -477,7 +476,7 @@ class OnboardingCourseStepsTest {
     }
 
     @Test
-    fun `finishing saves the account on the picked career with the picked courses`() = runTest(dispatcher) {
+    fun `finishing saves the account with the picked courses for the picked career`() = runTest(dispatcher) {
         val vm = signedIn()
         vm.toggleCourse("SPLIT")
         vm.nextStep()
@@ -487,7 +486,7 @@ class OnboardingCourseStepsTest {
         vm.finishOnboarding()
         advanceUntilIdle()
 
-        coVerify { completeSignIn(verifiedEsse3, verifiedElearning, master.id) }
+        coVerify { completeSignIn(verifiedEsse3, verifiedElearning) }
         coVerify { saveCourseSelection(account.id, master.id, CourseSelection(listOf(SelectedCourse("CURRENT")))) }
         coVerify { releaseStagedCourseSession() }
     }
@@ -503,7 +502,7 @@ class OnboardingCourseStepsTest {
         vm.finishOnboarding()
         advanceUntilIdle()
 
-        coVerify { completeSignIn(verifiedEsse3, verifiedElearning, master.id) }
+        coVerify { completeSignIn(verifiedEsse3, verifiedElearning) }
         coVerify(exactly = 0) { saveCourseSelection(any(), any(), any()) }
     }
 }

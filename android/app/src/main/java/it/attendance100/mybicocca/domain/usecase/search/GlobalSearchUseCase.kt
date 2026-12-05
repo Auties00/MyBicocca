@@ -4,6 +4,7 @@ import it.attendance100.mybicocca.core.search.MatchInput
 import it.attendance100.mybicocca.core.search.SearchMatcher
 import it.attendance100.mybicocca.core.search.normalizeForSearch
 import it.attendance100.mybicocca.core.search.parseDateQuery
+import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.domain.model.account.AccountId
@@ -30,6 +31,7 @@ import it.attendance100.mybicocca.domain.repository.TranscriptRepository
 import it.attendance100.mybicocca.domain.usecase.search.GlobalSearchUseCase.Companion.MAX_RESULTS
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -70,13 +72,20 @@ class GlobalSearchUseCase @Inject constructor(
     operator fun invoke(
         query: Flow<String>,
         accountId: AccountId,
-        careerId: CareerId,
+        careerIds: List<CareerId>,
     ): Flow<List<SearchResult>> {
+        val transcriptRows = if (careerIds.isEmpty()) {
+            flowOf(Loadable.Loaded(emptyList()))
+        } else {
+            combine(careerIds.map { transcriptRepository.observeRows(it) }) { rows ->
+                Loadable.Loaded(rows.flatMap { it.valueOrNull().orEmpty() })
+            }
+        }
         val cachedContent = combine(
             courseRepository.observeEnrolledCourses(accountId),
             calendarRepository.observeUpcoming(accountId, LocalDate.now(AppClock.clock), UPCOMING_WINDOW),
             mapRepository.observeBuildings(),
-            transcriptRepository.observeRows(careerId),
+            transcriptRows,
             historyRepository.observeHistory(accountId),
         ) { courses, events, buildings, rows, history ->
             PrimarySources(

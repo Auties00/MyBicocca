@@ -4,25 +4,19 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.CoPresent
 import androidx.compose.material.icons.outlined.QrCodeScanner
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,7 +26,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -45,7 +38,13 @@ import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.domain.model.attendance.CourseAttendance
 import it.attendance100.mybicocca.domain.model.attendance.PresenceMarkOutcome
+import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.career.CareerInView
 import it.attendance100.mybicocca.ui.component.button.RetryButton
+import it.attendance100.mybicocca.ui.component.button.SheetHeaderActions
+import it.attendance100.mybicocca.ui.component.button.SheetIconAction
+import it.attendance100.mybicocca.ui.component.career.CareerSwitch
+import it.attendance100.mybicocca.ui.component.career.ClosedCareerNotice
 import it.attendance100.mybicocca.ui.component.directory.segmentedShape
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
 import it.attendance100.mybicocca.ui.component.feedback.rememberMinDurationLoading
@@ -64,7 +63,6 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.subscr
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.subscreen.rilevaPresenza.component.PresenceMarkingProgress
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.subscreen.rilevaPresenza.component.PresenceResultContent
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.subscreen.rilevaPresenza.component.QrScannerScreen
-import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
@@ -74,8 +72,9 @@ import java.time.format.DateTimeFormatter
  * the percorso sheet.
  *
  * A [SheetPager] (pinned morphing header over a multi-level body) is driven by a local
- * state machine: the root lists the courses still to attend, a course row pushes its
- * overview, and the footer's "Rileva presenza" pushes the QR/code marking flow, whose
+ * state machine: the root lists the courses still to attend of the career in view (with the
+ * career switch at its foot), a course row pushes its overview, and the header's "Rileva
+ * presenza" button pushes the QR/code marking flow, off for a closed career, whose
  * progress and result pages ride the in-flight [MarkUiState]. System back walks the pager up one level before dismissing the sheet and is
  * swallowed mid-submission, when there is nothing sensible to go back to.
  *
@@ -92,6 +91,7 @@ fun AttendancePage(
     val data by viewModel.courses.collectAsStateWithLifecycle()
     val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
     val markState by viewModel.markState.collectAsStateWithLifecycle()
+    val view by viewModel.careers.collectAsStateWithLifecycle()
 
     LaunchedEffect(viewModel) { viewModel.refresh() }
 
@@ -202,6 +202,25 @@ fun AttendancePage(
                         } ?: stringResource(R.string.attendance_rileva_title)
                     },
                     showBack = target !is AttendancePage.RilevaProgress && target !is AttendancePage.RilevaResult,
+                    trailing = if (target == AttendancePage.Root && loaded) {
+                        {
+                            SheetHeaderActions {
+                                SheetIconAction(
+                                    icon = Icons.Outlined.QrCodeScanner,
+                                    label = stringResource(R.string.attendance_mark_presence),
+                                    onClick = {
+                                        viewModel.resetMarkState()
+                                        rilevaOpen = true
+                                    },
+                                    enabled = view?.isClosed != true,
+                                    brand = true,
+                                    modifier = Modifier.testTag(AttendanceTestTags.RILEVA_BUTTON),
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
                 )
             },
         ) { target ->
@@ -212,10 +231,8 @@ fun AttendancePage(
                     syncStatus = syncStatus,
                     onRetry = viewModel::refresh,
                     onOpenCourse = { detailCourse = it },
-                    onStartRileva = {
-                        viewModel.resetMarkState()
-                        rilevaOpen = true
-                    },
+                    view = view,
+                    onShowCareer = viewModel::showCareer,
                 )
 
                 is AttendancePage.Course -> androidx.compose.foundation.layout.Box(
@@ -298,11 +315,10 @@ private fun coursesSummary(count: Int): String = when (count) {
 private val TimeFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
 /**
- * Root page body: error / loading / empty / course-list states over the optional "Rileva
- * presenza" footer. The loading state is held for a minimum beat so quick fetches do not
- * flash it, and the footer shows once content settles without failure — rileva works even
- * with no pending course, since a typed lesson code needs no list. Height changes are
- * animated so the modal grows and shrinks smoothly as content lands.
+ * Root page body: error / loading / empty / course-list states, a closed career's note above them
+ * and the career switch below. The loading state is held for a minimum beat so quick fetches do
+ * not flash it. Height changes are animated so the modal grows and shrinks smoothly as content
+ * lands.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -312,12 +328,13 @@ private fun SheetBody(
     syncStatus: SyncStatus,
     onRetry: () -> Unit,
     onOpenCourse: (CourseAttendance) -> Unit,
-    onStartRileva: () -> Unit,
+    view: CareerInView?,
+    onShowCareer: (CareerId) -> Unit,
 ) {
     val failure = syncStatus as? SyncStatus.Failed
     val showLoading = rememberMinDurationLoading(loading = !loaded)
     val settled = loaded && !showLoading
-    val showFooter = settled && failure == null
+    val showFooter = view?.switchable == true
 
     val motion = MaterialTheme.motionScheme
     val sizeSpec = remember(motion) { motion.defaultSpatialSpec<IntSize>() }
@@ -327,6 +344,14 @@ private fun SheetBody(
             .fillMaxWidth()
             .animateContentSize(animationSpec = sizeSpec),
     ) {
+        if (view != null && settled) {
+            ClosedCareerNotice(
+                view = view,
+                message = stringResource(R.string.attendance_closed, view.name),
+                onSwitch = onShowCareer,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+            )
+        }
         when {
             failure != null && courses.isEmpty() -> SheetError(
                 cause = failure.cause,
@@ -353,42 +378,13 @@ private fun SheetBody(
             )
         }
 
-        if (showFooter) {
-            RilevaFooterButton(
-                onClick = onStartRileva,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 24.dp)
-                    .testTag(AttendanceTestTags.RILEVA_BUTTON),
+        if (showFooter && view != null) {
+            CareerSwitch(
+                view = view,
+                onSelect = onShowCareer,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
             )
         }
-    }
-}
-
-/** The sheet's pinned brand-filled action opening the rileva flow, same brand language as the percorso footer. */
-@Composable
-private fun RilevaFooterButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val haptic = rememberHapticManager()
-    val scheme = MaterialTheme.colorScheme
-    val dark = LocalDarkTheme.current
-    Button(
-        onClick = { haptic.tap(); onClick() },
-        modifier = modifier.height(56.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = if (dark) scheme.primaryContainer else scheme.primary,
-            contentColor = if (dark) scheme.onPrimaryContainer else scheme.onPrimary,
-        ),
-    ) {
-        Icon(
-            imageVector = Icons.Outlined.QrCodeScanner,
-            contentDescription = null,
-            modifier = Modifier.size(20.dp),
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(stringResource(R.string.attendance_mark_presence), fontWeight = FontWeight.SemiBold)
     }
 }
 

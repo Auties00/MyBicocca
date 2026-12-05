@@ -56,6 +56,7 @@ fun QuestionnaireUnitsPage(
     detailStatus: SyncStatus,
     onCompileUnit: (ActivityQuestionnaires, QuestionnaireUnit) -> Unit,
     onRetry: () -> Unit,
+    compileEnabled: Boolean = true,
 ) {
     when (detail) {
         Loadable.NotYetLoaded -> when (detailStatus) {
@@ -72,6 +73,7 @@ fun QuestionnaireUnitsPage(
         is Loadable.Loaded -> UnitsList(
             detail = detail.value,
             onCompileUnit = onCompileUnit,
+            compileEnabled = compileEnabled,
         )
     }
 }
@@ -89,6 +91,7 @@ fun QuestionnaireUnitsPage(
 private fun UnitsList(
     detail: ActivityQuestionnaires,
     onCompileUnit: (ActivityQuestionnaires, QuestionnaireUnit) -> Unit,
+    compileEnabled: Boolean,
 ) {
     val scheme = MaterialTheme.colorScheme
     val dark = LocalDarkTheme.current
@@ -177,7 +180,7 @@ private fun UnitsList(
                             val haptic = rememberHapticManager()
                             Button(
                                 onClick = { haptic.tap(); onCompileUnit(detail, unit) },
-                                enabled = isOnline,
+                                enabled = isOnline && compileEnabled,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = brandBg,
                                     contentColor = brandFg,

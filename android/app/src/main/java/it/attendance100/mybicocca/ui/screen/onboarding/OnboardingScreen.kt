@@ -91,7 +91,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 fun OnboardingScreen(
-    onFinished: (account: Account, requiresCareerPick: Boolean) -> Unit,
+    onFinished: (account: Account) -> Unit,
     modifier: Modifier = Modifier,
     onHandoffStarted: () -> Unit = {},
     onHandoffCancelled: () -> Unit = {},
@@ -141,7 +141,7 @@ fun OnboardingScreen(
         applySystemBarPadding = true,
         callbacks = viewModel.toCallbacks(),
         readyToEnter = completion != null,
-        onEnterApp = { completion?.let { onFinished(it.account, it.requiresCareerPick) } },
+        onEnterApp = { completion?.let { onFinished(it.account) } },
         onHandoffStarted = onHandoffStarted,
         onHandoffCancelled = onHandoffCancelled,
         modifier = modifier
@@ -157,7 +157,7 @@ fun OnboardingScreen(
  */
 @Composable
 fun AddAccountOnboardingSheet(
-    onFinished: (account: Account, requiresCareerPick: Boolean) -> Unit,
+    onFinished: (account: Account) -> Unit,
     modifier: Modifier = Modifier,
     header: @Composable () -> Unit = {},
     viewModel: OnboardingViewModel = hiltViewModel(),
@@ -189,7 +189,7 @@ fun AddAccountOnboardingSheet(
                     if (!opened) viewModel.onElearningBrowserUnavailable()
                 }
                 is OnboardingEvent.OpenUrl -> context.launchCustomTab(event.url, toolbarColor)
-                is OnboardingEvent.Completed -> onFinished(event.account, event.requiresCareerPick)
+                is OnboardingEvent.Completed -> onFinished(event.account)
             }
         }
     }

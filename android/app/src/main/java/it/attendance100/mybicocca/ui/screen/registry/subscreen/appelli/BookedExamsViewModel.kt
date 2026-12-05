@@ -10,7 +10,9 @@ import it.attendance100.mybicocca.core.text.UiText
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.exam.BookedExam
 import it.attendance100.mybicocca.domain.model.exam.ExamCallKey
-import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
+import it.attendance100.mybicocca.domain.model.career.CareerInView
+import it.attendance100.mybicocca.domain.usecase.career.CareerInViewUseCase
+import it.attendance100.mybicocca.ui.screen.registry.career.CareerScopedLoads
 import it.attendance100.mybicocca.domain.usecase.exam.CancelBookingUseCase
 import it.attendance100.mybicocca.domain.usecase.exam.GetBookingSlipUseCase
 import it.attendance100.mybicocca.domain.usecase.exam.GetBookingsUseCase
@@ -24,31 +26,26 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 import javax.inject.Inject
 
 /**
  * Drives the booked-exams (prenotazioni) side of the Appelli sheet. Bookings come live from
  * Esse3 on every fetch — no local cache — and load independently of the bookable calls (see
  * BookableExamsViewModel), so the list shows as soon as bookings arrive without waiting on
- * the catalogue. The active career is observed and each change triggers a refetch.
+ * the catalogue. They are kept per career; the career in view loads first, the other open
+ * careers after it, for the merged deadline list.
  *
  * Streams by role: [bookings] is the loadable booking list; [syncStatus] tracks the
  * in-flight refresh separately so stale data keeps rendering; [cancelAction] and
  * [docDownload] scope the per-booking spinners; [events] is the one-shot channel for
  * cancellation outcomes, PDFs to open, and user-facing messages.
  *
- * Actions: [refresh] refetches for the active career (refreshes are mutex-guarded, so
+ * Actions: [refresh] refetches for the career in view (refreshes are mutex-guarded, so
  * overlapping requests collapse into one); [cancel] cancels a booking, optimistically
  * dropping the row before reconciling with the server; [downloadBookingSlip] and
  * [downloadPresenceCertificate] fetch the corresponding PDF.
@@ -60,19 +57,23 @@ class BookedExamsViewModel @Inject constructor(
     private val getBookingSlip: GetBookingSlipUseCase,
     private val getPresenceCertificate: GetPresenceCertificateUseCase,
     private val getCallTotalBookings: GetExamCallTotalBookingsUseCase,
-    observeActiveAccount: ObserveActiveAccountUseCase,
+    private val careerInView: CareerInViewUseCase,
 ) : ViewModel() {
 
-    private val activeCareerId: StateFlow<CareerId?> = observeActiveAccount()
-        .map { it?.academic?.selectedCareerId }
-        .distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    private val loads = CareerScopedLoads(viewModelScope, careerInView(), prefetchOthers = true) { career ->
+        getBookings(career.id)
+    }
 
-    private val _bookings = MutableStateFlow<Loadable<List<BookedExam>>>(Loadable.NotYetLoaded)
-    val bookings: StateFlow<Loadable<List<BookedExam>>> = _bookings.asStateFlow()
+    val careers: StateFlow<CareerInView?> = loads.view
 
-    private val _syncStatus = MutableStateFlow<SyncStatus>(SyncStatus.Idle)
-    val syncStatus: StateFlow<SyncStatus> = _syncStatus.asStateFlow()
+    private val activeCareerId: CareerId? get() = loads.careerId
+
+    val bookings: StateFlow<Loadable<List<BookedExam>>> = loads.data
+
+    /** Every career's bookings loaded so far, for the merged deadline list. */
+    val bookingsByCareer: StateFlow<Map<CareerId, Loadable<List<BookedExam>>>> = loads.entries
+
+    val syncStatus: StateFlow<SyncStatus> = loads.status
 
     private val _cancelAction = MutableStateFlow<CancelActionState>(CancelActionState.Idle)
     val cancelAction: StateFlow<CancelActionState> = _cancelAction.asStateFlow()
@@ -89,15 +90,9 @@ class BookedExamsViewModel @Inject constructor(
 
     private val totalsInFlight = mutableSetOf<ExamCallKey>()
 
-    private val refreshMutex = Mutex()
-
-    init {
-        viewModelScope.launch {
-            activeCareerId.filterNotNull().collect { careerId ->
-                _callTotals.value = emptyMap()
-                fetch(careerId)
-            }
-        }
+    fun showCareer(careerId: CareerId) {
+        val view = careers.value ?: return
+        careerInView.show(view.accountId, careerId)
     }
 
     /**
@@ -111,7 +106,7 @@ class BookedExamsViewModel @Inject constructor(
      * viewModelScope resumes on Main.immediate, so every access is main-thread-confined.
      */
     fun loadTotalBookings(booking: BookedExam) {
-        val careerId = activeCareerId.value ?: return
+        val careerId = activeCareerId ?: return
         val key = booking.key
         if (!totalsInFlight.add(key)) return
         viewModelScope.launch {
@@ -128,13 +123,10 @@ class BookedExamsViewModel @Inject constructor(
         }
     }
 
-    fun refresh() {
-        val careerId = activeCareerId.value ?: return
-        viewModelScope.launch { fetch(careerId) }
-    }
+    fun refresh() = loads.refresh()
 
     fun cancel(booking: BookedExam) {
-        val careerId = activeCareerId.value ?: return
+        val careerId = activeCareerId ?: return
         val studentId = booking.studentId ?: return
         if (_cancelAction.value is CancelActionState.InProgress) return
         viewModelScope.launch {
@@ -143,12 +135,11 @@ class BookedExamsViewModel @Inject constructor(
                 .onSuccess {
                     _cancelAction.value = CancelActionState.Idle
                     _events.trySend(BookedEvent.CancellationSucceeded)
-                    val current = (_bookings.value as? Loadable.Loaded)?.value.orEmpty()
-                    _bookings.value = Loadable.Loaded(current.filterNot { it.identityKey() == booking.identityKey() })
+                    loads.update(careerId) { list -> list.filterNot { it.identityKey() == booking.identityKey() } }
                     // awaitTurn: a refresh already in flight predates the cancellation, so its
                     // response still contains the dropped row; queueing (rather than tryLock's
                     // silent skip) guarantees the reconcile lands last with post-cancel data.
-                    fetch(careerId, awaitTurn = true)
+                    loads.fetch(careerId, awaitTurn = true)
                 }
                 .onFailure { cause ->
                     _cancelAction.value = CancelActionState.Idle
@@ -163,7 +154,7 @@ class BookedExamsViewModel @Inject constructor(
         downloadDocument(booking, ExamDocument.PresenceCertificate)
 
     private fun downloadDocument(booking: BookedExam, document: ExamDocument) {
-        val careerId = activeCareerId.value ?: return
+        val careerId = activeCareerId ?: return
         val studentId = booking.studentId ?: return
         if (_docDownload.value is DocDownloadState.InProgress) return
         viewModelScope.launch {
@@ -182,26 +173,6 @@ class BookedExamsViewModel @Inject constructor(
         }
     }
 
-    /**
-     * [awaitTurn] false (the default) collapses overlapping refreshes into one; true queues
-     * behind an in-flight refresh instead, for callers whose fetch must not be skipped —
-     * the post-cancellation reconcile, whose data supersedes any refresh already running.
-     */
-    private suspend fun fetch(careerId: CareerId, awaitTurn: Boolean = false) {
-        if (awaitTurn) refreshMutex.lock() else if (!refreshMutex.tryLock()) return
-        try {
-            _syncStatus.value = SyncStatus.Refreshing
-            runCatching { getBookings(careerId) }.fold(
-                onSuccess = { list ->
-                    _bookings.value = Loadable.Loaded(list)
-                    _syncStatus.value = SyncStatus.Idle
-                },
-                onFailure = { cause -> _syncStatus.value = SyncStatus.Failed(cause) },
-            )
-        } finally {
-            refreshMutex.unlock()
-        }
-    }
 }
 
 /**

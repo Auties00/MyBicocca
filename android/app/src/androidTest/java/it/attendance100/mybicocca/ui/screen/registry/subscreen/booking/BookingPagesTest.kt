@@ -8,6 +8,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.mockk.mockk
 import io.mockk.verify
+import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.domain.model.exam.ExamCall
 import it.attendance100.mybicocca.domain.model.exam.ExamCallKey
@@ -153,7 +154,7 @@ class BookingPagesTest {
 
         compose.setBicoccaContent {
                 CallPage(
-                    target = BookingTarget(call = examCall(examCallId = 50L), activityChoiceId = 99L),
+                    target = BookingTarget(call = examCall(examCallId = 50L), activityChoiceId = 99L, careerId = CareerId(101L)),
                     onBook = onBook,
                 )
 

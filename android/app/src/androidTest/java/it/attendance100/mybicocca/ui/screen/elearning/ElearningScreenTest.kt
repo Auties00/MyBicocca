@@ -24,8 +24,6 @@ import it.attendance100.mybicocca.domain.usecase.elearning.course.ObserveEnrolle
 import it.attendance100.mybicocca.domain.usecase.elearning.course.ObserveFilteredCoursesUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.course.RefreshEnrolledCoursesUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.course.SetCourseFilterUseCase
-import it.attendance100.mybicocca.domain.usecase.elearning.course.SetCourseHiddenUseCase
-import it.attendance100.mybicocca.domain.usecase.elearning.course.ToggleCourseFavouriteUseCase
 import it.attendance100.mybicocca.testing.setBicoccaContent
 import io.mockk.coEvery
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,7 +33,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.IOException
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseFilterOptions
-import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.account.AcademicIdentity
 
 /**
@@ -65,7 +62,6 @@ class ElearningScreenTest {
             personId = 1L,
             fiscalCode = null,
             careers = emptyList(),
-            selectedCareerId = CareerId(1L),
         )
     }
 

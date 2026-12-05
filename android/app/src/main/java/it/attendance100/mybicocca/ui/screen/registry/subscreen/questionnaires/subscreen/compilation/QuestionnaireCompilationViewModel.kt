@@ -13,7 +13,6 @@ import it.attendance100.mybicocca.domain.model.questionnaire.QuestionnaireQuesti
 import it.attendance100.mybicocca.domain.model.questionnaire.QuestionnaireQuestionKind
 import it.attendance100.mybicocca.domain.model.questionnaire.QuestionnaireSession
 import it.attendance100.mybicocca.domain.model.questionnaire.QuestionnaireTarget
-import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
 import it.attendance100.mybicocca.domain.usecase.questionnaire.ConfirmQuestionnaireUseCase
 import it.attendance100.mybicocca.domain.usecase.questionnaire.GetNextQuestionnairePageUseCase
 import it.attendance100.mybicocca.domain.usecase.questionnaire.GetPreviousQuestionnairePageUseCase
@@ -54,7 +53,6 @@ import kotlinx.coroutines.launch
 @HiltViewModel(assistedFactory = QuestionnaireCompilationViewModel.Factory::class)
 class QuestionnaireCompilationViewModel @AssistedInject constructor(
     @Assisted private val key: QuestionnaireCompilationRequest,
-    private val observeActiveAccount: ObserveActiveAccountUseCase,
     private val startQuestionnaire: StartQuestionnaireUseCase,
     private val savePage: SaveQuestionnairePageUseCase,
     private val getNextPage: GetNextQuestionnairePageUseCase,
@@ -238,11 +236,8 @@ class QuestionnaireCompilationViewModel @AssistedInject constructor(
         _step.value = QuestionnaireCompilationStep.Starting
         viewModelScope.launch {
             runCatching {
-                val careerId = observeActiveAccount()
-                    .mapNotNull { it?.academic?.selectedCareerId }
-                    .first()
                 startQuestionnaire(
-                    careerId = careerId,
+                    careerId = key.careerId,
                     target = QuestionnaireTarget(
                         activityChoiceId = key.activityChoiceId,
                         questionnaireId = key.questionnaireId,

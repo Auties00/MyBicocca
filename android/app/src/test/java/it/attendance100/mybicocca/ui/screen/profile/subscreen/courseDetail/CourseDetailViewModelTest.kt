@@ -3,17 +3,13 @@ package it.attendance100.mybicocca.ui.screen.profile.subscreen.courseDetail
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
-import io.mockk.every
 import io.mockk.mockk
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
-import it.attendance100.mybicocca.domain.model.account.Account
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.transcript.CourseDetail
-import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
 import it.attendance100.mybicocca.domain.usecase.transcript.GetCourseDetailUseCase
 import it.attendance100.mybicocca.testing.MainDispatcherRule
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -30,19 +26,9 @@ class CourseDetailViewModelTest {
 
     private val careerId = CareerId(123L)
 
-    private fun account(career: CareerId? = careerId): Account = mockk(relaxed = true) {
-        every { academic.selectedCareerId } returns (career ?: CareerId(0L))
-    }
-
     private fun build(
-        activeAccount: Account? = account(),
         getCourseDetail: GetCourseDetailUseCase = mockk(relaxed = true),
-    ): CourseDetailViewModel = CourseDetailViewModel(
-        getCourseDetail = getCourseDetail,
-        observeActiveAccount = mockk {
-            every { this@mockk.invoke() } returns MutableStateFlow<Account?>(activeAccount)
-        },
-    )
+    ): CourseDetailViewModel = CourseDetailViewModel(getCourseDetail = getCourseDetail)
 
     @Test
     fun `load fetches the detail and settles syncStatus Idle`() = runTest {
@@ -50,7 +36,7 @@ class CourseDetailViewModelTest {
         val get = mockk<GetCourseDetailUseCase>()
         coEvery { get.invoke(careerId, 5L, false) } returns detail
         val vm = build(getCourseDetail = get)
-        vm.load(activityChoiceId = 5L, alreadyPassed = false)
+        vm.load(careerId = careerId, activityChoiceId = 5L, alreadyPassed = false)
         assertThat(vm.detail.value).isEqualTo(Loadable.Loaded(detail))
         assertThat(vm.syncStatus.value).isEqualTo(SyncStatus.Idle)
     }
@@ -59,7 +45,7 @@ class CourseDetailViewModelTest {
     fun `load passes alreadyPassed through to skip the prerequisite call`() = runTest {
         val get = mockk<GetCourseDetailUseCase>(relaxed = true)
         val vm = build(getCourseDetail = get)
-        vm.load(activityChoiceId = 5L, alreadyPassed = true)
+        vm.load(careerId = careerId, activityChoiceId = 5L, alreadyPassed = true)
         coVerify { get.invoke(careerId, 5L, true) }
     }
 
@@ -69,7 +55,7 @@ class CourseDetailViewModelTest {
         val get = mockk<GetCourseDetailUseCase>()
         coEvery { get.invoke(careerId, 5L, false) } throws cause
         val vm = build(getCourseDetail = get)
-        vm.load(activityChoiceId = 5L, alreadyPassed = false)
+        vm.load(careerId = careerId, activityChoiceId = 5L, alreadyPassed = false)
         assertThat(vm.syncStatus.value).isEqualTo(SyncStatus.Failed(cause))
         assertThat(vm.detail.value).isEqualTo(Loadable.NotYetLoaded)
     }
@@ -80,8 +66,8 @@ class CourseDetailViewModelTest {
         val get = mockk<GetCourseDetailUseCase>()
         coEvery { get.invoke(careerId, 5L, false) } returns detail
         val vm = build(getCourseDetail = get)
-        vm.load(activityChoiceId = 5L, alreadyPassed = false)
-        vm.load(activityChoiceId = 5L, alreadyPassed = false)
+        vm.load(careerId = careerId, activityChoiceId = 5L, alreadyPassed = false)
+        vm.load(careerId = careerId, activityChoiceId = 5L, alreadyPassed = false)
         coVerify(exactly = 1) { get.invoke(careerId, 5L, false) }
     }
 
@@ -91,8 +77,8 @@ class CourseDetailViewModelTest {
         val get = mockk<GetCourseDetailUseCase>()
         coEvery { get.invoke(any(), any(), any()) } returns detail
         val vm = build(getCourseDetail = get)
-        vm.load(activityChoiceId = 5L, alreadyPassed = false)
-        vm.load(activityChoiceId = 6L, alreadyPassed = false)
+        vm.load(careerId = careerId, activityChoiceId = 5L, alreadyPassed = false)
+        vm.load(careerId = careerId, activityChoiceId = 6L, alreadyPassed = false)
         coVerify { get.invoke(careerId, 5L, false) }
         coVerify { get.invoke(careerId, 6L, false) }
     }
@@ -103,17 +89,8 @@ class CourseDetailViewModelTest {
         val get = mockk<GetCourseDetailUseCase>()
         coEvery { get.invoke(careerId, 5L, false) } returns detail
         val vm = build(getCourseDetail = get)
-        vm.load(activityChoiceId = 5L, alreadyPassed = false)
-        vm.retry(activityChoiceId = 5L, alreadyPassed = false)
+        vm.load(careerId = careerId, activityChoiceId = 5L, alreadyPassed = false)
+        vm.retry(careerId = careerId, activityChoiceId = 5L, alreadyPassed = false)
         coVerify(exactly = 2) { get.invoke(careerId, 5L, false) }
-    }
-
-    @Test
-    fun `fetch without an active career fails fast`() = runTest {
-        val get = mockk<GetCourseDetailUseCase>(relaxed = true)
-        val vm = build(activeAccount = null, getCourseDetail = get)
-        vm.load(activityChoiceId = 5L, alreadyPassed = false)
-        assertThat(vm.syncStatus.value).isInstanceOf(SyncStatus.Failed::class.java)
-        coVerify(exactly = 0) { get.invoke(any(), any(), any()) }
     }
 }

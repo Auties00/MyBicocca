@@ -89,7 +89,7 @@ class CalendarRepositoryImplTest {
         id = accountId,
         username = "mario.rossi@campus.unimib.it",
         displayName = "Mario Rossi",
-        academic = AcademicIdentity("user-1", 999L, null, listOf(career), careerId),
+        academic = AcademicIdentity("user-1", 999L, null, listOf(career)),
         learning = LearningIdentity(1, "mario.rossi@campus.unimib.it", "it", false, 0L, 0L),
         createdAt = Instant.EPOCH,
         lastUsedAt = Instant.EPOCH,

@@ -22,13 +22,11 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
-import it.attendance100.mybicocca.domain.model.account.Account
 import it.attendance100.mybicocca.ui.component.bar.ConnectivityBannerHost
 import it.attendance100.mybicocca.ui.navigation.route.RootPhase
 import it.attendance100.mybicocca.ui.navigation.route.RootRoute
 import it.attendance100.mybicocca.ui.navigation.route.toRootRoute
 import it.attendance100.mybicocca.ui.navigation.transitions.LocalRootSharedTransitionScope
-import it.attendance100.mybicocca.ui.screen.account.CareerPickerScreen
 import it.attendance100.mybicocca.ui.screen.lock.AppLockScreen
 import it.attendance100.mybicocca.ui.screen.lock.AppLockViewModel
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingScreen
@@ -87,19 +85,15 @@ private const val ONBOARDING_EXIT_FADE_MS = 1_000
 /**
  * The phase-driven NavDisplay behind [AppRoot], composed only once the phase has resolved. The
  * first non-loading phase seeds the single-entry back stack (the elvis fallback is unreachable);
- * later phase changes replace that entry, each swap playing as a symmetric cross-fade. The
- * career-pick account is retained past the phase change because the cast on [RootPhase] would
- * turn null the moment the phase advances and blank the still-exiting career-pick entry.
+ * later phase changes replace that entry, each swap playing as a symmetric cross-fade.
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun RootNavDisplay(phase: RootPhase, viewModel: RootViewModel) {
     val backStack = rememberNavBackStack(phase.toRootRoute() ?: RootRoute.Login)
-    var careerPickAccount by remember { mutableStateOf<Account?>(null) }
     // Leaving onboarding fades slower, giving the wordmark time to fly into the app bar.
     var leavingOnboarding by remember { mutableStateOf(false) }
     LaunchedEffect(phase) {
-        (phase as? RootPhase.NeedsCareerPick)?.let { careerPickAccount = it.account }
         val target = phase.toRootRoute() ?: return@LaunchedEffect
         if (backStack.lastOrNull() != target) {
             leavingOnboarding = backStack.lastOrNull() == RootRoute.Login
@@ -123,25 +117,10 @@ private fun RootNavDisplay(phase: RootPhase, viewModel: RootViewModel) {
                 entryProvider = entryProvider {
                     entry<RootRoute.Login> {
                         OnboardingScreen(
-                            onFinished = { account, requiresPick ->
-                                viewModel.onSignedIn(account.id, requiresPick)
-                            },
+                            onFinished = { viewModel.onSignedIn() },
                             onHandoffStarted = viewModel::holdForOnboardingHandoff,
                             onHandoffCancelled = viewModel::releaseHandoffHold,
                         )
-                    }
-                    entry<RootRoute.CareerPick> {
-                        careerPickAccount?.let { account ->
-                            CareerPickerScreen(
-                                account = account,
-                                onPicked = { careerId ->
-                                    viewModel.onCareerPicked(
-                                        account.id,
-                                        careerId
-                                    )
-                                },
-                            )
-                        }
                     }
                     entry<RootRoute.Main> { MainShell() }
                 },

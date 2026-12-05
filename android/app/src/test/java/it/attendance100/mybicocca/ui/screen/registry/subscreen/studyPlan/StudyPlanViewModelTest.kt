@@ -1,6 +1,7 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.studyPlan
 
-import app.cash.turbine.test
+import it.attendance100.mybicocca.data.repository.CareerInViewRepositoryImpl
+import it.attendance100.mybicocca.domain.usecase.career.CareerInViewUseCase
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.every
@@ -19,10 +20,8 @@ import it.attendance100.mybicocca.domain.model.studyplan.StudyPlan
 import it.attendance100.mybicocca.domain.model.studyplan.StudyPlanType
 import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
 import it.attendance100.mybicocca.domain.usecase.studyplan.GetStudyPathUseCase
-import it.attendance100.mybicocca.domain.usecase.studyplan.GetStudyPlanPrintUseCase
 import it.attendance100.mybicocca.domain.usecase.studyplan.GetStudyPlanUseCase
 import it.attendance100.mybicocca.testing.MainDispatcherRule
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.studyPlan.state.StudyPlanEvent
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -37,8 +36,7 @@ import java.time.Instant
 /**
  * State-machine coverage for the Percorso e piano sheet: the plan/path fan-out, the
  * Loaded(null) "no plan" distinction, the path degrading silently to Loaded(null) without
- * failing sync, the editable gate riding StudyPath.editingOpen, and the printPlan one-shot
- * PDF / error events.
+ * failing sync, and the editable gate riding StudyPath.editingOpen.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -52,7 +50,6 @@ class StudyPlanViewModelTest {
 
     private val getStudyPlan: GetStudyPlanUseCase = mockk()
     private val getStudyPath: GetStudyPathUseCase = mockk()
-    private val getStudyPlanPrint: GetStudyPlanPrintUseCase = mockk()
     private val observeActiveAccount: ObserveActiveAccountUseCase = mockk()
 
     private fun plan(): StudyPlan = StudyPlan(
@@ -85,8 +82,7 @@ class StudyPlanViewModelTest {
         return StudyPlanViewModel(
             getStudyPlan,
             getStudyPath,
-            getStudyPlanPrint,
-            observeActiveAccount
+            CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl())
         )
     }
 
@@ -107,7 +103,7 @@ class StudyPlanViewModelTest {
         coEvery { getStudyPath(careerId) } returns path(editingOpen = false)
 
         val vm =
-            StudyPlanViewModel(getStudyPlan, getStudyPath, getStudyPlanPrint, observeActiveAccount)
+            StudyPlanViewModel(getStudyPlan, getStudyPath, CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()))
 
         assertThat(vm.plan.value).isEqualTo(Loadable.Loaded(null))
     }
@@ -120,7 +116,7 @@ class StudyPlanViewModelTest {
         coEvery { getStudyPath(careerId) } returns path(editingOpen = true)
 
         val vm =
-            StudyPlanViewModel(getStudyPlan, getStudyPath, getStudyPlanPrint, observeActiveAccount)
+            StudyPlanViewModel(getStudyPlan, getStudyPath, CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()))
 
         assertThat((vm.syncStatus.value as SyncStatus.Failed).cause).isEqualTo(boom)
         assertThat(vm.studyPath.value).isInstanceOf(Loadable.Loaded::class.java)
@@ -134,7 +130,7 @@ class StudyPlanViewModelTest {
         coEvery { getStudyPath(careerId) } throws IOException("path offline")
 
         val vm =
-            StudyPlanViewModel(getStudyPlan, getStudyPath, getStudyPlanPrint, observeActiveAccount)
+            StudyPlanViewModel(getStudyPlan, getStudyPath, CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()))
 
         assertThat(vm.studyPath.value).isEqualTo(Loadable.Loaded(null))
         assertThat(vm.plan.value).isInstanceOf(Loadable.Loaded::class.java)
@@ -149,53 +145,11 @@ class StudyPlanViewModelTest {
         coEvery { getStudyPath(careerId) } returns path(editingOpen = true)
 
         val vm =
-            StudyPlanViewModel(getStudyPlan, getStudyPath, getStudyPlanPrint, observeActiveAccount)
+            StudyPlanViewModel(getStudyPlan, getStudyPath, CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()))
 
         assertThat(vm.editable.value).isTrue()
     }
 
-    @Test
-    fun `printPlan emits an OpenPdf event with the plan-id filename`() = runTest {
-        val vm = viewModel()
-        coEvery { getStudyPlanPrint(careerId, 555L) } returns byteArrayOf(1, 2, 3)
-
-        vm.events.test {
-            vm.printPlan()
-            val event = awaitItem()
-            assertThat(event).isInstanceOf(StudyPlanEvent.OpenPdf::class.java)
-            assertThat((event as StudyPlanEvent.OpenPdf).fileName).isEqualTo("piano_di_studi_555.pdf")
-            cancelAndIgnoreRemainingEvents()
-        }
-        assertThat(vm.actionInProgress.value).isFalse()
-    }
-
-    @Test
-    fun `printPlan emits a message when the print fails`() = runTest {
-        val vm = viewModel()
-        coEvery { getStudyPlanPrint(careerId, 555L) } throws IOException("no pdf")
-
-        vm.events.test {
-            vm.printPlan()
-            assertThat(awaitItem()).isInstanceOf(StudyPlanEvent.ShowMessage::class.java)
-            cancelAndIgnoreRemainingEvents()
-        }
-        assertThat(vm.actionInProgress.value).isFalse()
-    }
-
-    @Test
-    fun `printPlan is a no-op when there is no plan id`() = runTest {
-        every { observeActiveAccount() } returns flowOf(account())
-        coEvery { getStudyPlan(careerId) } returns null
-        coEvery { getStudyPath(careerId) } returns path(editingOpen = false)
-        val vm =
-            StudyPlanViewModel(getStudyPlan, getStudyPath, getStudyPlanPrint, observeActiveAccount)
-
-        vm.events.test {
-            vm.printPlan()
-            expectNoEvents()
-            cancelAndIgnoreRemainingEvents()
-        }
-    }
 
     @Test
     fun `activeCareerId exposes the selected career for the no-plan edit entry`() = runTest {
@@ -225,7 +179,6 @@ class StudyPlanViewModelTest {
                     status = CareerStatus.ACTIVE,
                 ),
             ),
-            selectedCareerId = careerId,
         ),
         learning = LearningIdentity(
             lmsUserId = 11,

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -23,7 +22,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,7 +49,13 @@ import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.domain.model.exam.BookedExam
+import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.career.CareerInView
 import it.attendance100.mybicocca.ui.component.button.RetryButton
+import it.attendance100.mybicocca.ui.component.button.SheetHeaderActions
+import it.attendance100.mybicocca.ui.component.button.SheetIconAction
+import it.attendance100.mybicocca.ui.component.career.CareerSwitch
+import it.attendance100.mybicocca.ui.component.career.ClosedCareerNotice
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
 import it.attendance100.mybicocca.ui.component.feedback.rememberMinDurationLoading
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
@@ -90,8 +94,9 @@ import java.time.LocalDate
 
 /**
  * Appelli: the unified exams modal folding the student's prenotazioni and the Prenota esame
- * flow into one sheet. The root lists only the active prenotazioni, with a Prenota footer
- * that pushes the booking sub-flow — bookable calendar -> appello -> conferma — as deeper
+ * flow into one sheet. The root lists the active prenotazioni of the career in view (career switch
+ * at its foot). The round Prenota button in the header, off for a closed career, pushes
+ * the booking sub-flow (bookable calendar -> appello -> conferma) as deeper
  * pages of the same sheet; the booking detail, the cancel confirmation and the outcome
  * result page are further pages of the same [SheetPager], all beneath one pinned morphing
  * header. System back walks the pager up one level (predictively, header and body in
@@ -140,6 +145,9 @@ fun AppelliPage(
     val callsData by bookableViewModel.examCalls.collectAsStateWithLifecycle()
     val callsSync by bookableViewModel.syncStatus.collectAsStateWithLifecycle()
     val pendingFocus by bookableViewModel.pendingFocusCourseKey.collectAsStateWithLifecycle()
+    val view by viewModel.careers.collectAsStateWithLifecycle()
+    val todo by bookableViewModel.todo.collectAsStateWithLifecycle()
+    val closed = view?.isClosed == true
 
     val target by sheetViewModel.target.collectAsStateWithLifecycle()
     val step by sheetViewModel.step.collectAsStateWithLifecycle()
@@ -169,7 +177,7 @@ fun AppelliPage(
     var outcomeKind by remember { mutableStateOf(AppelliOutcomeKind.Booking) }
     val detailBooking = detailKey?.let { key -> bookings.firstOrNull { it.identityKey() == key } }
 
-    LaunchedEffect(pendingFocus) { if (pendingFocus != null) booking = true }
+    LaunchedEffect(pendingFocus, closed) { if (pendingFocus != null && !closed) booking = true }
     LaunchedEffect(booking) { if (booking) bookableViewModel.refresh() }
 
     // Opening a booking's detail lazily fetches its live numIscritti (see loadTotalBookings).
@@ -303,7 +311,10 @@ fun AppelliPage(
                         AppelliPage.Root -> if (loaded) activeSummary(active.size) else null
                         AppelliPage.Detail -> stringResource(R.string.appelli_booking_details)
                         AppelliPage.ConfirmCancel -> shownDetail?.displayTitle()
-                        AppelliPage.BookingCalendar -> callGroups?.let { rootSubtitle(it) }
+                        AppelliPage.BookingCalendar -> callGroups?.let { groups ->
+                            val counts = rootSubtitle(groups)
+                            view?.takeIf { it.switchable }?.let { "${it.name} · $counts" } ?: counts
+                        }
                         AppelliPage.BookingCall -> shownTarget?.call?.headerSubtitle()
                         AppelliPage.BookingConfirm -> shownTarget?.call?.title()
                         AppelliPage.Result -> when (outcomeKind) {
@@ -316,6 +327,22 @@ fun AppelliPage(
                         AppelliPage.BookingConfirm -> !submitting
                         else -> true
                     },
+                    trailing = if (shownPage == AppelliPage.Root && loaded) {
+                        {
+                            SheetHeaderActions {
+                                SheetIconAction(
+                                    icon = Icons.Outlined.EditCalendar,
+                                    label = stringResource(R.string.appelli_book),
+                                    onClick = { booking = true },
+                                    enabled = !closed,
+                                    brand = true,
+                                    modifier = Modifier.testTag(AppelliTestTags.PRENOTA_BUTTON),
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
                 )
             },
         ) { current ->
@@ -326,7 +353,9 @@ fun AppelliPage(
                     syncStatus = syncStatus,
                     onRetry = viewModel::refresh,
                     onOpenDetail = { detailKey = it.identityKey() },
-                    onPrenota = { booking = true },
+                    view = view,
+                    todo = todo,
+                    onShowCareer = viewModel::showCareer,
                 )
 
                 AppelliPage.Detail -> shownDetail?.let { booked ->
@@ -402,11 +431,9 @@ private enum class AppelliPage(val depth: Int, val key: String) {
 private enum class AppelliOutcomeKind { Booking, Cancellation, Document }
 
 /**
- * Root page: the active prenotazioni list with the Prenota footer pinned at the bottom. The
- * footer is the only way into the booking sub-flow, available the moment the list settles
- * without a hard failure — including when the list is empty, so a first booking can be
- * made. First-load failures render an error page with retry; loading holds a
- * minimum-duration indicator so quick fetches don't flash it.
+ * Root page: the active prenotazioni list, a closed career's note above it and the career switch
+ * below. First-load failures render an error page with retry; loading holds a minimum-duration
+ * indicator so quick fetches don't flash it.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -416,7 +443,9 @@ private fun ActiveBody(
     syncStatus: SyncStatus,
     onRetry: () -> Unit,
     onOpenDetail: (BookedExam) -> Unit,
-    onPrenota: () -> Unit,
+    view: CareerInView?,
+    todo: Map<CareerId, Int>,
+    onShowCareer: (CareerId) -> Unit,
 ) {
     val failure = syncStatus as? SyncStatus.Failed
     val showLoading = rememberMinDurationLoading(loading = !loaded)
@@ -432,6 +461,14 @@ private fun ActiveBody(
             .fillMaxWidth()
             .animateContentSize(animationSpec = sizeSpec),
     ) {
+        if (view != null && settled) {
+            ClosedCareerNotice(
+                view = view,
+                message = stringResource(R.string.appelli_closed, view.name),
+                onSwitch = onShowCareer,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+            )
+        }
         when {
             failure != null && !loaded -> SheetMessage(
                 icon = Icons.Outlined.CloudOff,
@@ -474,46 +511,16 @@ private fun ActiveBody(
             }
         }
 
-        if (settled && failure == null) {
-            PrenotaFooterButton(
-                onClick = { haptic.tap(); onPrenota() },
-                modifier = Modifier
-                    .testTag(AppelliTestTags.PRENOTA_BUTTON)
-                    .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 24.dp),
+        if (view != null && view.switchable) {
+            CareerSwitch(
+                view = view,
+                todo = todo,
+                onSelect = onShowCareer,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
             )
+        } else if (settled) {
+            Spacer(Modifier.height(16.dp))
         }
-    }
-}
-
-/** Footer CTA in the shared sheet idiom (cf. the biblioteca footer): brand fill, leading icon. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun PrenotaFooterButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val scheme = MaterialTheme.colorScheme
-    val dark = LocalDarkTheme.current
-    Button(
-        onClick = onClick,
-        shapes = ButtonDefaults.shapes(),
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = ButtonDefaults.MediumContainerHeight),
-        contentPadding = ButtonDefaults.MediumContentPadding,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = if (dark) scheme.primaryContainer else scheme.primary,
-            contentColor = if (dark) scheme.onPrimaryContainer else scheme.onPrimary,
-        ),
-    ) {
-        Icon(
-            Icons.Outlined.EditCalendar,
-            contentDescription = null,
-            modifier = Modifier.size(20.dp)
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            stringResource(R.string.appelli_book),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold
-        )
     }
 }
 

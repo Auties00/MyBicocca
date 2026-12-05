@@ -75,6 +75,7 @@ class QuestionnaireCompilationViewModelTest {
     )
 
     private fun request() = QuestionnaireCompilationRequest(
+        careerId = careerId,
         activityChoiceId = 7L,
         questionnaireId = 1,
         questionnaireConfigId = 2,
@@ -117,7 +118,6 @@ class QuestionnaireCompilationViewModelTest {
             QuestionnaireCompilationStart(session, firstPage)
         return QuestionnaireCompilationViewModel(
             key = request(),
-            observeActiveAccount = observeActiveAccount,
             startQuestionnaire = startQuestionnaire,
             savePage = savePage,
             getNextPage = getNextPage,
@@ -144,7 +144,7 @@ class QuestionnaireCompilationViewModelTest {
         coEvery { startQuestionnaire(any(), any()) } throws boom
 
         val vm = QuestionnaireCompilationViewModel(
-            request(), observeActiveAccount, startQuestionnaire, savePage,
+            request(), startQuestionnaire, savePage,
             getNextPage, getPreviousPage, getSummary, confirmQuestionnaire,
         )
 
@@ -377,7 +377,6 @@ class QuestionnaireCompilationViewModelTest {
                     status = CareerStatus.ACTIVE,
                 ),
             ),
-            selectedCareerId = careerId,
         ),
         learning = LearningIdentity(
             lmsUserId = 11,

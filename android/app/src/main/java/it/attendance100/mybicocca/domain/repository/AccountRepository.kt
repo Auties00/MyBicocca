@@ -8,7 +8,6 @@ import it.attendance100.mybicocca.domain.model.account.Esse3VerificationResult
 import it.attendance100.mybicocca.domain.model.account.SignInResult
 import it.attendance100.mybicocca.domain.model.account.VerifiedElearningSession
 import it.attendance100.mybicocca.domain.model.account.VerifiedEsse3Session
-import it.attendance100.mybicocca.domain.model.career.CareerId
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -42,13 +41,11 @@ interface AccountRepository {
 
     /**
      * Persists credentials, tokens, account metadata, and careers for a verified Esse3 +
-     * E-Learning pair and switches the active account to it. [selectedCareerId] is the career
-     * picked while signing in: it becomes the account's career and no career pick is asked after.
+     * E-Learning pair and switches the active account to it.
      */
     suspend fun completeSignIn(
         esse3: VerifiedEsse3Session,
         elearning: VerifiedElearningSession,
-        selectedCareerId: CareerId? = null,
     ): SignInResult
 
     /** Removes the account together with its credentials, cached sessions, and cached data. */
@@ -56,9 +53,6 @@ interface AccountRepository {
 
     /** Makes the given saved account the active one. */
     suspend fun switchAccount(accountId: AccountId)
-
-    /** Marks the career as the account's selected one; the career must belong to the account. */
-    suspend fun selectCareer(accountId: AccountId, careerId: CareerId)
 
     /** Replaces the cached career list with a fresh Esse3 snapshot; emits [events] on changes. */
     suspend fun refreshCareers(accountId: AccountId)

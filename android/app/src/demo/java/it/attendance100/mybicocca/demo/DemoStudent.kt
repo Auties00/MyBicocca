@@ -65,7 +65,6 @@ object DemoStudent {
             personId = 730001L,
             fiscalCode = FISCAL_CODE,
             careers = listOf(career, closedCareer),
-            selectedCareerId = careerId,
         ),
         learning = LearningIdentity(
             lmsUserId = 40001,

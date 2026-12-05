@@ -13,6 +13,7 @@ package it.attendance100.mybicocca.ui.screen.registry.subscreen.examResults
  * page's accept/reject pair and the reject-confirmation pair carry their own tags.
  */
 object ExamResultsTestTags {
+    const val FILTER = "exam_results_filter"
     const val ROOT = "esiti:root"
     const val STATE_LOADING = "esiti:state:loading"
     const val STATE_ERROR = "esiti:state:error"

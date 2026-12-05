@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli
 
+import it.attendance100.mybicocca.data.repository.CareerInViewRepositoryImpl
+import it.attendance100.mybicocca.domain.usecase.career.CareerInViewUseCase
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -75,10 +77,10 @@ class AppelliPageTest {
             cancelBooking = cancelBooking,
             getBookingSlip = getBookingSlip,
             getPresenceCertificate = getPresenceCertificate,
-            observeActiveAccount = observeActiveAccount,
+            careerInView = CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()),
         )
-        val bookableVm = BookableExamsViewModel(getExamCalls, observeActiveAccount)
-        val sheetVm = BookingSheetViewModel(bookExam, observeActiveAccount)
+        val bookableVm = BookableExamsViewModel(getExamCalls, CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()))
+        val sheetVm = BookingSheetViewModel(bookExam, CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()))
         compose.setBicoccaContent {
             AppelliPage(
                 bookableViewModel = bookableVm,
@@ -199,7 +201,6 @@ class AppelliPageTest {
                         status = CareerStatus.ACTIVE,
                     ),
                 ),
-                selectedCareerId = careerId,
             ),
             learning = LearningIdentity(
                 lmsUserId = 11,
