@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.demo.repository
 
+import it.attendance100.mybicocca.domain.model.account.AccountId
+import it.attendance100.mybicocca.domain.model.account.ServiceSlot
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppSession
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppSubWallet
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppTag
@@ -48,13 +50,18 @@ class DemoCoffeecAppRepository @Inject constructor() : CoffeecAppRepository {
 
     override suspend fun isLoggedIn(): Boolean = session.value != null
 
-    override suspend fun login(phone: String, password: String): CoffeecAppSession =
+    override suspend fun login(phone: String, password: String, slot: ServiceSlot): CoffeecAppSession =
         CoffeecAppSession(
             phone = phone,
             uid = "demo-coffeecapp",
             wallet = wallet,
             tag = linkedTag,
-        ).also { session.value = it }
+        ).also { if (slot == ServiceSlot.Active) session.value = it }
+
+    // The demo student is always signed in, so a sign-in made during onboarding has nothing to add.
+    override suspend fun adoptStagedSignIn(accountId: AccountId) = Unit
+
+    override suspend fun discardStagedSignIn() = Unit
 
     override suspend fun logout() {
         session.value = null

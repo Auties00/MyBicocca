@@ -21,18 +21,21 @@ fun BicoccaTheme(
     appTheme: AppTheme = AppTheme.Default,
     content: @Composable () -> Unit,
 ) {
-    // Provided here, not only by the activity, so everything drawn inside the theme reads the same flag.
-    CompositionLocalProvider(LocalDarkTheme provides dark) {
-        val colorScheme = appTheme.colorScheme(dark)
-        MaterialExpressiveTheme(
-            colorScheme = colorScheme,
-            motionScheme = MotionScheme.standard(),
-        ) {
-            // Brand tint instead of the platform's yellow behind fields a password manager filled.
-            CompositionLocalProvider(
-                LocalAutofillHighlightBrush provides SolidColor(colorScheme.primary.copy(alpha = AUTOFILL_HIGHLIGHT_ALPHA)),
-                content = content,
-            )
+    // Provided here, not only by the activity, so everything drawn inside the theme reads the same
+    // flag and loads the matching -night resources, previews included.
+    ProvideThemedResources(dark = dark) {
+        CompositionLocalProvider(LocalDarkTheme provides dark) {
+            val colorScheme = appTheme.colorScheme(dark)
+            MaterialExpressiveTheme(
+                colorScheme = colorScheme,
+                motionScheme = MotionScheme.standard(),
+            ) {
+                // Brand tint instead of the platform's yellow behind fields a password manager filled.
+                CompositionLocalProvider(
+                    LocalAutofillHighlightBrush provides SolidColor(colorScheme.primary.copy(alpha = AUTOFILL_HIGHLIGHT_ALPHA)),
+                    content = content,
+                )
+            }
         }
     }
 }

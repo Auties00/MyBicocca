@@ -27,6 +27,8 @@ object OnboardingTestTags {
     const val MENSA_PASSWORD = "onboarding:mensa:password"
     const val MENSA_CONNECT = "onboarding:mensa:connect"
     const val MENSA_SKIP = "onboarding:mensa:skip"
+    const val COFFEECAPP_SIGN_IN = "onboarding:coffeecapp:signIn"
+    const val COFFEECAPP_SIGN_IN_SKIP = "onboarding:coffeecapp:signInSkip"
     const val COFFEECAPP_SETUP = "onboarding:coffeecapp:setup"
     const val COFFEECAPP_SKIP = "onboarding:coffeecapp:skip"
     const val PROTECTION_ENABLE = "onboarding:protection:enable"

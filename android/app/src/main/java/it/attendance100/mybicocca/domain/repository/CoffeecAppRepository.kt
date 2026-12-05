@@ -8,6 +8,8 @@ import it.attendance100.mybicocca.domain.model.coffeecapp.OfflineDispensePhase
 import it.attendance100.mybicocca.domain.model.coffeecapp.OfflineDispenseResult
 import it.attendance100.mybicocca.domain.model.coffeecapp.OfflineDispenserQr
 import kotlinx.coroutines.flow.Flow
+import it.attendance100.mybicocca.domain.model.account.AccountId
+import it.attendance100.mybicocca.domain.model.account.ServiceSlot
 
 /**
  * Coffee cApp account, tag and dispenser state for the active MyBicocca account.
@@ -21,8 +23,16 @@ interface CoffeecAppRepository {
 
     suspend fun isLoggedIn(): Boolean
 
-    /** Signs in with the Coffee cApp phone number and password, then loads wallet and tag. */
-    suspend fun login(phone: String, password: String): CoffeecAppSession
+    /**
+     * Signs in with the CoffeecApp phone number and password, then loads wallet and tag. A
+     * [ServiceSlot.Staged] sign-in only keeps the tokens, for the account being set up.
+     */
+    suspend fun login(phone: String, password: String, slot: ServiceSlot = ServiceSlot.Active): CoffeecAppSession
+
+    /** Makes the staged sign-in [accountId]'s own, once onboarding has saved that account. */
+    suspend fun adoptStagedSignIn(accountId: AccountId)
+
+    suspend fun discardStagedSignIn()
 
     suspend fun logout()
 

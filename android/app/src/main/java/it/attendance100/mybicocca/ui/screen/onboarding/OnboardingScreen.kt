@@ -55,6 +55,8 @@ import it.attendance100.mybicocca.ui.screen.onboarding.component.AccountProtecti
 import it.attendance100.mybicocca.ui.screen.onboarding.component.AffluencesLoginModalSheet
 import it.attendance100.mybicocca.ui.screen.onboarding.component.AffluencesStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.CoffeecAppStepPage
+import it.attendance100.mybicocca.ui.screen.onboarding.component.CoffeecAppNfcStepPage
+import it.attendance100.mybicocca.ui.screen.onboarding.component.CoffeecAppLoginModalSheet
 import it.attendance100.mybicocca.ui.screen.onboarding.component.CompleteStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.ElearningStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.Esse3LoginModalSheet
@@ -223,6 +225,11 @@ internal class OnboardingCallbacks(
     val onChangeMensaPassword: (String) -> Unit = {},
     val onKeepTemporaryMensaPassword: () -> Unit = {},
     val onSkipMensa: () -> Unit = {},
+    val onCoffeecAppPhoneChange: (String) -> Unit = {},
+    val onCoffeecAppPasswordChange: (String) -> Unit = {},
+    val onConnectCoffeecApp: () -> Unit = {},
+    val onFinishCoffeecAppSignIn: () -> Unit = {},
+    val onSkipCoffeecApp: () -> Unit = {},
     val onEnableProtection: () -> Unit = {},
     val onSkipProtection: () -> Unit = {},
     val onSelectProtectionTimeout: (Int) -> Unit = {},
@@ -261,6 +268,11 @@ private fun OnboardingViewModel.toCallbacks(): OnboardingCallbacks = OnboardingC
     onChangeMensaPassword = ::changeMensaPassword,
     onKeepTemporaryMensaPassword = ::keepTemporaryMensaPassword,
     onSkipMensa = ::skipMensa,
+    onCoffeecAppPhoneChange = ::setCoffeecAppPhone,
+    onCoffeecAppPasswordChange = ::setCoffeecAppPassword,
+    onConnectCoffeecApp = ::connectCoffeecApp,
+    onFinishCoffeecAppSignIn = ::finishCoffeecAppSignIn,
+    onSkipCoffeecApp = ::skipCoffeecApp,
     onEnableProtection = ::enableProtection,
     onSkipProtection = ::skipProtection,
     onSelectProtectionTimeout = ::selectProtectionTimeout,
@@ -293,9 +305,11 @@ internal fun OnboardingContent(
     var showEsse3Modal by rememberSaveable { mutableStateOf(false) }
     var showAffluencesModal by rememberSaveable { mutableStateOf(false) }
     var showMensaModal by rememberSaveable { mutableStateOf(false) }
+    var showCoffeecAppModal by rememberSaveable { mutableStateOf(false) }
     val esse3SheetController = remember { ModalSheetController() }
     val affluencesSheetController = remember { ModalSheetController() }
     val mensaSheetController = remember { ModalSheetController() }
+    val coffeecAppSheetController = remember { ModalSheetController() }
     val errorSheetController = remember { ModalSheetController() }
 
     var rootCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -358,9 +372,21 @@ internal fun OnboardingContent(
             mensaSheetController.hide()
             showMensaModal = false
         }
+        if (step != OnboardingStep.CoffeecApp && showCoffeecAppModal) {
+            coffeecAppSheetController.hide()
+            showCoffeecAppModal = false
+        }
+        // Leaving Complete (the save sent the flow back for a missing sign-in) ends the hand-off,
+        // or its job would keep waiting and swallow every later Enter tap and back press.
+        if (step != OnboardingStep.Complete && handoffJob != null) {
+            handoffJob?.cancel()
+            handoffJob = null
+            onHandoffCancelled()
+        }
         if (step != OnboardingStep.Complete && zoomingToApp) {
             zoomingToApp = false
             zoomProgress.snapTo(0f)
+            zoomStartBounds = null
         }
     }
 
@@ -484,6 +510,14 @@ internal fun OnboardingContent(
                     OnboardingStep.CoffeecApp -> CoffeecAppStepPage(
                         applySystemBarPadding = applySystemBarPadding,
                         showTourMedia = showTourMedia,
+                        connected = state.coffeecAppState == ServiceConnectionState.Connected,
+                        onSignIn = { showCoffeecAppModal = true },
+                        onContinue = callbacks.onNext,
+                        onSkip = callbacks.onSkipCoffeecApp,
+                    )
+
+                    OnboardingStep.CoffeecAppNfc -> CoffeecAppNfcStepPage(
+                        applySystemBarPadding = applySystemBarPadding,
                         onContinue = callbacks.onNext,
                         onSkip = callbacks.onNext,
                     )
@@ -534,6 +568,10 @@ internal fun OnboardingContent(
         value = state,
     )
     val mensaSheet = rememberHeldWhile(hold = showMensaModal && step != OnboardingStep.Mensa, value = state)
+    val coffeecAppSheet = rememberHeldWhile(
+        hold = showCoffeecAppModal && step != OnboardingStep.CoffeecApp,
+        value = state,
+    )
 
     if (showEsse3Modal) {
         Esse3LoginModalSheet(
@@ -606,6 +644,22 @@ internal fun OnboardingContent(
                 showMensaModal = false
                 callbacks.onDismissError()
             },
+        )
+    }
+
+    if (showCoffeecAppModal) {
+        CoffeecAppLoginModalSheet(
+            phone = coffeecAppSheet.coffeecAppPhone,
+            password = coffeecAppSheet.coffeecAppPassword,
+            connectionState = coffeecAppSheet.coffeecAppState,
+            error = coffeecAppSheet.coffeecAppLoginError,
+            awaitingSave = coffeecAppSheet.coffeecAppAwaitingSave,
+            controller = coffeecAppSheetController,
+            onPhoneChange = callbacks.onCoffeecAppPhoneChange,
+            onPasswordChange = callbacks.onCoffeecAppPasswordChange,
+            onLogin = callbacks.onConnectCoffeecApp,
+            onSaveHandled = callbacks.onFinishCoffeecAppSignIn,
+            onDismiss = { showCoffeecAppModal = false },
         )
     }
 

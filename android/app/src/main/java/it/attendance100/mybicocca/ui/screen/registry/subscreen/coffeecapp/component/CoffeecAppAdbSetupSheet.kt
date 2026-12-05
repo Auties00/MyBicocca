@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component
 
+import android.content.res.Configuration
 import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -14,19 +15,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -53,9 +55,10 @@ import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetPager
+import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import kotlinx.coroutines.launch
 
-internal enum class CoffeecAppSetupPage { Chooser, Wireless, Manual }
+internal enum class CoffeecAppSetupPage { Chooser, Wireless, Manual, Ready }
 
 /** Fixed values for the modal previews, where the real device checks are meaningless. */
 internal data class CoffeecAppSetupPreview(
@@ -69,7 +72,9 @@ internal data class CoffeecAppSetupPreview(
 /**
  * The one-time NFC-emulation authorisation. The modal opens at chooser height; picking a path
  * animates the same sheet to full height while its body slides over, and back returns both the
- * page and the height. This is the standard [SheetPager] motion used by the canteen menu.
+ * page and the height. This is the standard [SheetPager] motion used by the canteen menu. Once the
+ * permission is granted the sheet moves on to [CoffeecAppSetupPage.Ready], which shrinks back to
+ * its own content.
  */
 @Composable
 internal fun CoffeecAppAdbSetupSheet(
@@ -124,10 +129,25 @@ internal fun CoffeecAppSetupPager(
     preview: CoffeecAppSetupPreview? = null,
 ) {
     val haptic = rememberHapticManager()
+    val grantState by AdbGrantState.state.collectAsStateWithLifecycle()
+    val granted = preview?.granted ?: grantState.isPermissionGranted
+    LaunchedEffect(granted, page) {
+        if (granted && page != CoffeecAppSetupPage.Ready) onPage(CoffeecAppSetupPage.Ready)
+    }
     SheetPager(
         page = page,
-        depth = { if (it == CoffeecAppSetupPage.Chooser) 0 else 1 },
-        backTo = if (page == CoffeecAppSetupPage.Chooser) null else CoffeecAppSetupPage.Chooser,
+        depth = {
+            when (it) {
+                CoffeecAppSetupPage.Chooser -> 0
+                CoffeecAppSetupPage.Wireless, CoffeecAppSetupPage.Manual -> 1
+                CoffeecAppSetupPage.Ready -> 2
+            }
+        },
+        // Ready is the end of the flow: nothing behind it is worth going back to.
+        backTo = when (page) {
+            CoffeecAppSetupPage.Chooser, CoffeecAppSetupPage.Ready -> null
+            CoffeecAppSetupPage.Wireless, CoffeecAppSetupPage.Manual -> CoffeecAppSetupPage.Chooser
+        },
         onBack = { onPage(CoffeecAppSetupPage.Chooser) },
         header = { current ->
             when (current) {
@@ -145,6 +165,8 @@ internal fun CoffeecAppSetupPager(
                     title = stringResource(R.string.coffeecapp_setup_manual_title),
                     subtitle = null,
                 )
+
+                CoffeecAppSetupPage.Ready -> null
             }
         },
     ) { current ->
@@ -161,18 +183,23 @@ internal fun CoffeecAppSetupPager(
             )
 
             CoffeecAppSetupPage.Wireless -> CoffeecAppWirelessSetupContent(
-                onDone = onClose,
                 previewDevelopmentEnabled = preview?.developmentEnabled,
                 previewNotificationsGranted = preview?.notificationsGranted,
                 previewWirelessEnabled = preview?.wirelessEnabled,
-                previewGranted = preview?.granted,
                 previewPhase = preview?.phase,
             )
 
             CoffeecAppSetupPage.Manual -> CoffeecAppManualSetupContent(
                 onWireless = { onPage(CoffeecAppSetupPage.Wireless) },
-                onDone = onClose,
                 previewGranted = preview?.granted,
+            )
+
+            CoffeecAppSetupPage.Ready -> CoffeecAppSetupSuccessBody(
+                onDone = {
+                    haptic.tap()
+                    onClose()
+                },
+                modifier = Modifier.navigationBarsPadding(),
             )
         }
     }
@@ -248,33 +275,29 @@ internal fun CoffeecAppSetupChooserContent(
 @Composable
 private fun WirelessSetupCard(onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
+    // primaryContainer is too saturated on a dark sheet: there the card only takes a light primary
+    // tint over the neighbouring card's colour.
+    val container = if (LocalDarkTheme.current) {
+        scheme.primary.copy(alpha = 0.16f).compositeOver(scheme.surfaceContainerHigh)
+    } else {
+        scheme.primaryContainer
+    }
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(30.dp),
-        color = scheme.primaryContainer,
-        contentColor = scheme.onPrimaryContainer,
+        color = container,
+        contentColor = if (LocalDarkTheme.current) scheme.onSurface else scheme.onPrimaryContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.padding(18.dp),
+            modifier = Modifier.padding(start = 18.dp, top = 18.dp, bottom = 18.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(7.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = scheme.primary,
-                    contentColor = scheme.onPrimary,
-                ) {
-                    Text(
-                        text = stringResource(R.string.coffeecapp_setup_recommended),
-                        style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-                    )
-                }
                 Text(
                     text = stringResource(R.string.coffeecapp_setup_wireless_card_title),
                     style = MaterialTheme.typography.titleLargeEmphasized,
@@ -283,25 +306,18 @@ private fun WirelessSetupCard(onClick: () -> Unit) {
                 Text(
                     text = stringResource(R.string.coffeecapp_setup_wireless_card_body),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.onPrimaryContainer.copy(alpha = 0.78f),
+                    color = LocalContentColor.current.copy(alpha = 0.78f),
                 )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = stringResource(R.string.coffeecapp_setup_wireless_card_action),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Icon(
-                        Icons.AutoMirrored.Outlined.ArrowForward,
-                        contentDescription = null,
-                        modifier = Modifier.padding(start = 6.dp).size(18.dp),
-                    )
-                }
             }
             Image(
-                painter = painterResource(R.drawable.coffeecapp_setup_wireless),
+                painter = painterResource(R.drawable.wireless_debugging),
                 contentDescription = null,
-                modifier = Modifier.size(104.dp),
+                modifier = Modifier.height(88.dp),
+            )
+            Icon(
+                Icons.Outlined.ChevronRight,
+                contentDescription = null,
+                tint = LocalContentColor.current.copy(alpha = 0.78f),
             )
         }
     }
@@ -323,9 +339,9 @@ private fun ManualSetupCard(onClick: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Image(
-                painter = painterResource(R.drawable.coffeecapp_setup_computer),
+                painter = painterResource(R.drawable.usb_debugging),
                 contentDescription = null,
-                modifier = Modifier.size(58.dp),
+                modifier = Modifier.height(56.dp),
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -401,7 +417,7 @@ private fun CoffeecAppSetupChooserSheetPreview() {
     CoffeecAppSetupPagerPreview(page = CoffeecAppSetupPage.Chooser)
 }
 
-@Preview(name = "Coffee cApp setup — chooser, dark", widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 760)
+@Preview(name = "CoffeecApp setup — chooser, dark", uiMode = Configuration.UI_MODE_NIGHT_YES, widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 760)
 @Composable
 private fun CoffeecAppSetupChooserSheetDarkPreview() {
     CoffeecAppSetupPagerPreview(page = CoffeecAppSetupPage.Chooser, dark = true)
@@ -422,8 +438,43 @@ private fun CoffeecAppWirelessSheetPreview() {
     )
 }
 
+@Preview(name = "CoffeecApp setup — wireless, dark", uiMode = Configuration.UI_MODE_NIGHT_YES, widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 1_500)
+@Composable
+private fun CoffeecAppWirelessSheetDarkPreview() {
+    CoffeecAppSetupPagerPreview(
+        page = CoffeecAppSetupPage.Wireless,
+        preview = CoffeecAppSetupPreview(notificationsGranted = true),
+        dark = true,
+    )
+}
+
 @Preview(name = "Coffee cApp setup — manual", widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 1_100)
 @Composable
 private fun CoffeecAppManualSheetPreview() {
     CoffeecAppSetupPagerPreview(page = CoffeecAppSetupPage.Manual)
+}
+
+@Preview(name = "CoffeecApp setup — manual, dark", uiMode = Configuration.UI_MODE_NIGHT_YES, widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 1_100)
+@Composable
+private fun CoffeecAppManualSheetDarkPreview() {
+    CoffeecAppSetupPagerPreview(page = CoffeecAppSetupPage.Manual, dark = true)
+}
+
+@Preview(name = "CoffeecApp setup — ready", widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 760)
+@Composable
+private fun CoffeecAppReadySheetPreview() {
+    CoffeecAppSetupPagerPreview(
+        page = CoffeecAppSetupPage.Ready,
+        preview = CoffeecAppSetupPreview(granted = true, phase = AdbGrantPhase.GRANTED),
+    )
+}
+
+@Preview(name = "CoffeecApp setup — ready, dark", uiMode = Configuration.UI_MODE_NIGHT_YES, widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 760)
+@Composable
+private fun CoffeecAppReadySheetDarkPreview() {
+    CoffeecAppSetupPagerPreview(
+        page = CoffeecAppSetupPage.Ready,
+        preview = CoffeecAppSetupPreview(granted = true, phase = AdbGrantPhase.GRANTED),
+        dark = true,
+    )
 }
