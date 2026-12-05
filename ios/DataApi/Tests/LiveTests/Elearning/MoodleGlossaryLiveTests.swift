@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle Glossary module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle Glossary module, planned from `common/api/moodle/tests.yaml`.
 final class MoodleGlossaryLiveTests: XCTestCase {
     func test_getAuthors1() async throws {
         try await liveCase(MoodleLive.api, "Glossary.getAuthors#1") { live in

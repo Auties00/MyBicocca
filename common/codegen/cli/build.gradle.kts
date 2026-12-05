@@ -21,7 +21,7 @@ application {
     mainClass.set("it.attendance100.mybicocca.codegen.cli.MainKt")
 }
 
-// Paths given on the command line are relative to `common/`, which holds `specs/`.
+// Paths given on the command line are relative to `common/`, which holds `api/`.
 tasks.named<JavaExec>("run") {
     workingDir = rootDir.parentFile
 }

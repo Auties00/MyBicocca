@@ -5,7 +5,7 @@ import { decodeAffluencesCheckinRequest } from "../../src/affluences/models/inde
 import { liveCase } from "../runtime/live.js";
 import { AffluencesLive } from "./AffluencesLive.js";
 
-// The live tests of the Affluences Account module, planned from common/specs/affluences/tests.yaml.
+// The live tests of the Affluences Account module, planned from common/api/affluences/tests.yaml.
 describe("Affluences Account", () => {
   liveCase(AffluencesLive, "Account.checkIn#1", { effect: "benign" }, async (live) => {
     await live.call("{\"k\":\"record\",\"n\":\"AffluencesCheckin\"}", { envelope: ["data"] }, async () => live.api.account.checkIn(live.decode(decodeAffluencesCheckinRequest, "{\"deviceId\":\"mybicocca-live-tests\",\"deviceLang\":\"it\"}")));

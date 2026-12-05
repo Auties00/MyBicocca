@@ -5,7 +5,7 @@ import { MoodleTokenAuth } from "../../src/elearning/models/index.js";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { MoodleLive, bigbluebuttonbnGetBigbluebuttonbnsByCourses, blockRecentlyaccesseditemsGetRecentItems, blogGetEntries, tokenCredentials, writeMoodleBigbluebuttonbnCanJoinResponse, writeMoodleBigbluebuttonbnGetBigbluebuttonbnsByCoursesResponse, writeMoodleBigbluebuttonbnGetRecordingsResponse, writeMoodleBigbluebuttonbnMeetingInfoResponse } from "./MoodleLive.js";
 
-// The live tests of the Moodle Bigbluebuttonbn module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle Bigbluebuttonbn module, planned from common/api/moodle/tests.yaml.
 describe("Moodle Bigbluebuttonbn", () => {
   liveCase(MoodleLive, "Bigbluebuttonbn.canJoin#1", {}, async (live) => {
     const cmId = live.choose("cmId", [await blockRecentlyaccesseditemsGetRecentItems(live)].flat().map((it) => it.cmId).filter(isPresent));

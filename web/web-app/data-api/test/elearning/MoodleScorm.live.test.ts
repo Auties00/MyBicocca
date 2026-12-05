@@ -5,7 +5,7 @@ import { MoodleTokenAuth } from "../../src/elearning/models/index.js";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { MoodleLive, quizGetAttemptReview, scormGetScormUserData, scormGetScormsByCourses, siteGetSiteInfo, tokenCredentials, writeMoodleScormGetScormAccessInformationResponse, writeMoodleScormGetScormAttemptCountResponse, writeMoodleScormGetScormScoTracksResponse, writeMoodleScormGetScormScoesResponse, writeMoodleScormGetScormUserDataResponse, writeMoodleScormGetScormsByCoursesResponse } from "./MoodleLive.js";
 
-// The live tests of the Moodle Scorm module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle Scorm module, planned from common/api/moodle/tests.yaml.
 describe("Moodle Scorm", () => {
   liveCase(MoodleLive, "Scorm.getScormAccessInformation#1", {}, async (live) => {
     const scormid = live.choose("scormid", [await scormGetScormsByCourses(live)].map((it) => it.scorms).filter(isPresent).flat().map((it) => it.id).filter(isPresent));

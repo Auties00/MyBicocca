@@ -6,7 +6,7 @@ import it.attendance100.mybicocca.data.remote.runtime.live.LiveTest
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
-/** The live tests of the EasyStaffPlanning Portals module, planned from `common/specs/easystaff-planning/tests.yaml`. */
+/** The live tests of the EasyStaffPlanning Portals module, planned from `common/api/easystaff-planning/tests.yaml`. */
 class EasyStaffPlanningPortalsLiveTest : LiveTest<EasyStaffPlanningApi>(EasyStaffPlanningLive) {
     @Test
     @DisplayName("Portals.getPortals#1")

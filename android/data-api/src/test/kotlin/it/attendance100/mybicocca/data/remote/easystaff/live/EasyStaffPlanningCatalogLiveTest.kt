@@ -6,7 +6,7 @@ import it.attendance100.mybicocca.data.remote.runtime.live.LiveTest
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
-/** The live tests of the EasyStaffPlanning Catalog module, planned from `common/specs/easystaff-planning/tests.yaml`. */
+/** The live tests of the EasyStaffPlanning Catalog module, planned from `common/api/easystaff-planning/tests.yaml`. */
 class EasyStaffPlanningCatalogLiveTest : LiveTest<EasyStaffPlanningApi>(EasyStaffPlanningLive) {
     @Test
     @DisplayName("Catalog.getServiceGroups#1")

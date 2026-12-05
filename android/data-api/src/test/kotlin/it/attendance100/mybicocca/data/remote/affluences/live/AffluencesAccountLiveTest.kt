@@ -9,7 +9,7 @@ import kotlinx.serialization.decodeFromString
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
-/** The live tests of the Affluences Account module, planned from `common/specs/affluences/tests.yaml`. */
+/** The live tests of the Affluences Account module, planned from `common/api/affluences/tests.yaml`. */
 class AffluencesAccountLiveTest : LiveTest<AffluencesApi>(AffluencesLive) {
     @Test
     @DisplayName("Account.checkIn#1")

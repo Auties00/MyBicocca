@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle Book module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle Book module, planned from `common/api/moodle/tests.yaml`.
 final class MoodleBookLiveTests: XCTestCase {
     func test_getBooksByCourses1() async throws {
         try await liveCase(MoodleLive.api, "Book.getBooksByCourses#1") { live in

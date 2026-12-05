@@ -7,7 +7,7 @@ import it.attendance100.mybicocca.data.remote.runtime.live.LiveTest
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
-/** The live tests of the Moodle Site module, planned from `common/specs/moodle/tests.yaml`. */
+/** The live tests of the Moodle Site module, planned from `common/api/moodle/tests.yaml`. */
 class MoodleSiteLiveTest : LiveTest<MoodleApi>(MoodleLive) {
     @Test
     @DisplayName("Site.componentStrings#1")

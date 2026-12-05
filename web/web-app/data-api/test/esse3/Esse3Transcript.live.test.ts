@@ -4,7 +4,7 @@ import { describe } from "vitest";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { Esse3Live, careersGetCareers, certificatesGetCertificates, examsCalendarGetExamCallTypes, offerGetGenericTeachingActivities, personalDataGetCareers, plansGetStudentPlanHeaders, recordsFindMinutes, transcriptGetBookingsByMatId, transcriptGetRecordBookAverages, transcriptGetRecordBookPartitions, transcriptGetRecordBookRows, transcriptGetRecordBookSegments, writeEsse3AttendanceReleaseDetail, writeEsse3CareerPortion, writeEsse3ExamSessionEnrollment, writeEsse3ExamSessionTranscript, writeEsse3PrerequisitesCheck, writeEsse3SyllabusActivityTranscript, writeEsse3SyllabusTeachingUnitTranscript, writeEsse3TranscriptAverage, writeEsse3TranscriptPartition, writeEsse3TranscriptRow, writeEsse3TranscriptSegment, writeEsse3TranscriptStats, writeEsse3TranscriptTest } from "./Esse3Live.js";
 
-// The live tests of the Esse3 Transcript module, planned from common/specs/esse3/tests.yaml.
+// The live tests of the Esse3 Transcript module, planned from common/api/esse3/tests.yaml.
 describe("Esse3 Transcript", () => {
   liveCase(Esse3Live, "Transcript.getCareerSegments#1", {}, async (live) => {
     const result = await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"Esse3CareerPortion\"}}", {}, async () => live.api.transcript.getCareerSegments());

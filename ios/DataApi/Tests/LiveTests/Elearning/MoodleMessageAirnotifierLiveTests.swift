@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle MessageAirnotifier module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle MessageAirnotifier module, planned from `common/api/moodle/tests.yaml`.
 final class MoodleMessageAirnotifierLiveTests: XCTestCase {
     func test_isSystemConfigured1() async throws {
         try await liveCase(MoodleLive.api, "MessageAirnotifier.isSystemConfigured#1") { live in

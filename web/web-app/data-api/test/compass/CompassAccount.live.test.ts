@@ -4,7 +4,7 @@ import { describe } from "vitest";
 import { liveCase } from "../runtime/live.js";
 import { CompassLive } from "./CompassLive.js";
 
-// The live tests of the Compass Account module, planned from common/specs/compass/tests.yaml.
+// The live tests of the Compass Account module, planned from common/api/compass/tests.yaml.
 describe("Compass Account", () => {
   liveCase(CompassLive, "Account.isAuthenticated#1", {}, async (live) => {
     await live.call("{\"k\":\"record\",\"n\":\"CompassAuthStatusData\"}", { envelope: ["data"] }, async () => live.api.account.isAuthenticated());

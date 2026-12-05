@@ -5,7 +5,7 @@ import { MoodleTokenAuth } from "../../src/elearning/models/index.js";
 import { liveCase } from "../runtime/live.js";
 import { MoodleLive, tokenCredentials, writeMoodleFiltersGetAllStatesResponse } from "./MoodleLive.js";
 
-// The live tests of the Moodle Filters module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle Filters module, planned from common/api/moodle/tests.yaml.
 describe("Moodle Filters", () => {
   liveCase(MoodleLive, "Filters.getAllStates#1", {}, async (live) => {
     const auth = await tokenCredentials(live);

@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle Completion module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle Completion module, planned from `common/api/moodle/tests.yaml`.
 final class MoodleCompletionLiveTests: XCTestCase {
     func test_getActivitiesCompletionStatus1() async throws {
         try await liveCase(MoodleLive.api, "Completion.getActivitiesCompletionStatus#1") { live in

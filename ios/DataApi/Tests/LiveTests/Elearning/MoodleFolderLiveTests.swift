@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle Folder module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle Folder module, planned from `common/api/moodle/tests.yaml`.
 final class MoodleFolderLiveTests: XCTestCase {
     func test_getFoldersByCourses1() async throws {
         try await liveCase(MoodleLive.api, "Folder.getFoldersByCourses#1") { live in

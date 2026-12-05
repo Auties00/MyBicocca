@@ -4,7 +4,7 @@ import DataApiRuntime
 import Elearning
 import Foundation
 
-/// The live tests of MoodleWeb: see `common/specs/moodle-web/tests.yaml`.
+/// The live tests of MoodleWeb: see `common/api/moodle-web/tests.yaml`.
 enum MoodleWebLive {
     static let api = LiveApi<MoodleWebApi>(
         id: "moodle-web",

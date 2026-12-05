@@ -8,9 +8,9 @@ Kotlin API client for [Segreterie OnLine](https://s3w.si.unimib.it/) (Esse3), po
 ## Overview
 
 This API is a typed Kotlin client for the Esse3 REST platform under `https://s3w.si.unimib.it/e3rest/api`,
-generated from `common/specs/esse3`. It works with structured JSON endpoints, except for the
+generated from `common/api/esse3`. It works with structured JSON endpoints, except for the
 web portal pages the REST API doesn't cover, which are read out of their HTML as modules of the
-same `Esse3Api` (`common/specs/esse3/web`):
+same `Esse3Api` (`common/api/esse3/web`):
 
 | Module         | What it is                                                                          |
 |----------------|-------------------------------------------------------------------------------------|
@@ -93,7 +93,7 @@ api.close()
 
 ### REST service architecture
 
-Every module extends the generated runtime's `RestApi`, with the policy `common/specs/esse3/client.yaml` describes:
+Every module extends the generated runtime's `RestApi`, with the policy `common/api/esse3/client.yaml` describes:
 
 - Base URL: `https://s3w.si.unimib.it/e3rest/api`
 - List services answering HTTP 404 return an empty list
@@ -117,4 +117,4 @@ Each domain API maps to a service base path (examples):
 
 ### Code generation
 
-API classes and DTOs are generated from the Esse3 specs in [common/specs/esse3](../../../common/specs/esse3) by the shared code generator in [common/codegen](../../../common/codegen), which also produces the Swift and web SDKs. Every file is generated, the client, `Esse3Exception` and the `Esse3PermissionLevel` roles included, and must not be edited.
+API classes and DTOs are generated from the Esse3 specs in [common/api/esse3](../../../common/api/esse3) by the shared code generator in [common/codegen](../../../common/codegen), which also produces the Swift and web SDKs. Every file is generated, the client, `Esse3Exception` and the `Esse3PermissionLevel` roles included, and must not be edited.

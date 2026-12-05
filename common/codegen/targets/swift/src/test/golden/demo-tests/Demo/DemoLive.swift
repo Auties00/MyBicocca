@@ -4,7 +4,7 @@ import DataApiRuntime
 import Demo
 import Foundation
 
-/// The live tests of Demo: see `common/specs/demo/tests.yaml`.
+/// The live tests of Demo: see `common/api/demo/tests.yaml`.
 enum DemoLive {
     static let api = LiveApi<DemoApi>(
         id: "demo",

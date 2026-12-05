@@ -5,7 +5,7 @@ import { MoodleTokenAuth } from "../../src/elearning/models/index.js";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { MoodleLive, blogGetEntries, courseGetUsersCourses, feedbackGetFeedbacksByCourses, tokenCredentials, writeMoodleFeedbackGetAnalysisResponse, writeMoodleFeedbackGetCurrentCompletedTmpResponse, writeMoodleFeedbackGetFeedbackAccessInformationResponse, writeMoodleFeedbackGetFeedbacksByCoursesResponse, writeMoodleFeedbackGetFinishedResponsesResponse, writeMoodleFeedbackGetItemsResponse, writeMoodleFeedbackGetLastCompletedResponse, writeMoodleFeedbackGetNonRespondentsResponse, writeMoodleFeedbackGetResponsesAnalysisResponse, writeMoodleFeedbackLaunchFeedbackResponse } from "./MoodleLive.js";
 
-// The live tests of the Moodle Feedback module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle Feedback module, planned from common/api/moodle/tests.yaml.
 describe("Moodle Feedback", () => {
   liveCase(MoodleLive, "Feedback.getAnalysis#1", {}, async (live) => {
     const feedbackid = live.choose("feedbackid", [await feedbackGetFeedbacksByCourses(live)].map((it) => it.feedbacks).filter(isPresent).flat().map((it) => it.id).filter(isPresent));

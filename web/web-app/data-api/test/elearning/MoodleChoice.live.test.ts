@@ -5,7 +5,7 @@ import { MoodleTokenAuth } from "../../src/elearning/models/index.js";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { MoodleLive, choiceGetChoicesByCourses, tokenCredentials, writeMoodleChoiceGetChoiceOptionsResponse, writeMoodleChoiceGetChoiceResultsResponse, writeMoodleChoiceGetChoicesByCoursesResponse } from "./MoodleLive.js";
 
-// The live tests of the Moodle Choice module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle Choice module, planned from common/api/moodle/tests.yaml.
 describe("Moodle Choice", () => {
   liveCase(MoodleLive, "Choice.getChoiceOptions#1", {}, async (live) => {
     const choiceid = live.choose("choiceid", [await choiceGetChoicesByCourses(live)].map((it) => it.choices).filter(isPresent).flat().map((it) => it.id).filter(isPresent));

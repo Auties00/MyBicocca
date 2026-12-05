@@ -5,7 +5,7 @@ import { MoodleTokenAuth } from "../../src/elearning/models/index.js";
 import { liveCase } from "../runtime/live.js";
 import { MoodleLive, tokenCredentials, writeMoodleFolderGetFoldersByCoursesResponse } from "./MoodleLive.js";
 
-// The live tests of the Moodle Folder module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle Folder module, planned from common/api/moodle/tests.yaml.
 describe("Moodle Folder", () => {
   liveCase(MoodleLive, "Folder.getFoldersByCourses#1", {}, async (live) => {
     const auth = await tokenCredentials(live);

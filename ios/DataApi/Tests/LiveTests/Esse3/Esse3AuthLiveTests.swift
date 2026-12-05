@@ -5,7 +5,7 @@ import Esse3
 import Foundation
 import XCTest
 
-/// The live tests of the Esse3 Auth module, planned from `common/specs/esse3/tests.yaml`.
+/// The live tests of the Esse3 Auth module, planned from `common/api/esse3/tests.yaml`.
 final class Esse3AuthLiveTests: XCTestCase {
     func test_checkLogon1() async throws {
         try await liveCase(Esse3Live.api, "Auth.checkLogon#1", effect: "benign") { live in

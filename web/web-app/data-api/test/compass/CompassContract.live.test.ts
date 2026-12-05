@@ -4,7 +4,7 @@ import { describe } from "vitest";
 import { liveCase } from "../runtime/live.js";
 import { CompassLive, writeCompassAllergensData, writeCompassContractFrontendData, writeCompassProvincesData } from "./CompassLive.js";
 
-// The live tests of the Compass Contract module, planned from common/specs/compass/tests.yaml.
+// The live tests of the Compass Contract module, planned from common/api/compass/tests.yaml.
 describe("Compass Contract", () => {
   liveCase(CompassLive, "Contract.getContractFrontend#1", {}, async (live) => {
     const result = await live.call("{\"k\":\"record\",\"n\":\"CompassContractFrontendData\"}", { envelope: ["data"] }, async () => live.api.contract.getContractFrontend());

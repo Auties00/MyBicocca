@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle Policy module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle Policy module, planned from `common/api/moodle/tests.yaml`.
 final class MoodlePolicyLiveTests: XCTestCase {
     func test_getUserAcceptances1() async throws {
         try await liveCase(MoodleLive.api, "Policy.getUserAcceptances#1") { live in

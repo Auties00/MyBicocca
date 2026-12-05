@@ -5,7 +5,7 @@ import { MoodleTokenAuth } from "../../src/elearning/models/index.js";
 import { liveCase } from "../runtime/live.js";
 import { MoodleLive, tokenCredentials, writeMoodleImscpGetImscpsByCoursesResponse } from "./MoodleLive.js";
 
-// The live tests of the Moodle Imscp module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle Imscp module, planned from common/api/moodle/tests.yaml.
 describe("Moodle Imscp", () => {
   liveCase(MoodleLive, "Imscp.getImscpsByCourses#1", {}, async (live) => {
     const auth = await tokenCredentials(live);

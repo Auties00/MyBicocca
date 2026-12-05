@@ -10,7 +10,7 @@ import kotlinx.serialization.decodeFromString
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
-/** The live tests of the Demo Pages module, planned from `common/specs/demo/tests.yaml`. */
+/** The live tests of the Demo Pages module, planned from `common/api/demo/tests.yaml`. */
 class DemoPagesLiveTest : LiveTest<DemoApi>(DemoLive) {
     @Test
     @DisplayName("Pages.getRooms#1")

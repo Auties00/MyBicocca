@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle Filters module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle Filters module, planned from `common/api/moodle/tests.yaml`.
 final class MoodleFiltersLiveTests: XCTestCase {
     func test_getAllStates1() async throws {
         try await liveCase(MoodleLive.api, "Filters.getAllStates#1") { live in

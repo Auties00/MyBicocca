@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle Wiki module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle Wiki module, planned from `common/api/moodle/tests.yaml`.
 final class MoodleWikiLiveTests: XCTestCase {
     func test_getPageContents1() async throws {
         try await liveCase(MoodleLive.api, "Wiki.getPageContents#1") { live in

@@ -4,7 +4,7 @@ import { describe } from "vitest";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { Esse3Live, careersGetCareers, degreeAwardGetThesisRelatedDocuments, examsCalendarGetActivitiesForExamCalls, logisticsGetLogistics, logisticsGetTeachingUnitLogWithDetails, offerGetGenericTeachingActivities, offerGetInvoicePartial, offerGetOffers, offerGetPartialDomicile, personalDataGetCareers, recordsFindMinutes, transcriptGetCareerSegments, writeEsse3ActivityDeletable, writeEsse3ContextualizedActivity, writeEsse3ContextualizedSegment, writeEsse3ContextualizedTeachingUnit, writeEsse3DeletedOffer, writeEsse3FullPartitions, writeEsse3GenericActivity, writeEsse3Offer, writeEsse3OfferActivityDeletable, writeEsse3OfferTeachingUnitDeletable, writeEsse3PartitionFactor } from "./Esse3Live.js";
 
-// The live tests of the Esse3 Offer module, planned from common/specs/esse3/tests.yaml.
+// The live tests of the Esse3 Offer module, planned from common/api/esse3/tests.yaml.
 describe("Esse3 Offer", () => {
   liveCase(Esse3Live, "Offer.getGenericTeachingActivities#1", {}, async (live) => {
     const result = await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"Esse3GenericActivity\"}}", {}, async () => live.api.offer.getGenericTeachingActivities());

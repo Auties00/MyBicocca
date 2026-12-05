@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle Blog module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle Blog module, planned from `common/api/moodle/tests.yaml`.
 final class MoodleBlogLiveTests: XCTestCase {
     func test_getAccessInformation1() async throws {
         try await liveCase(MoodleLive.api, "Blog.getAccessInformation#1") { live in

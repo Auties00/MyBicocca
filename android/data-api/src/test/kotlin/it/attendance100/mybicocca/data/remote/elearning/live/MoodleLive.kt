@@ -401,7 +401,7 @@ import it.attendance100.mybicocca.data.remote.runtime.live.LiveCase
 import it.attendance100.mybicocca.data.remote.runtime.live.LiveFingerprint
 import it.attendance100.mybicocca.data.remote.runtime.live.LiveTemplates
 
-/** The live tests of Moodle: see `common/specs/moodle/tests.yaml`. */
+/** The live tests of Moodle: see `common/api/moodle/tests.yaml`. */
 internal object MoodleLive : LiveApi<MoodleApi>(
     id = "moodle",
     env = listOf("MOODLE_TOKEN"),

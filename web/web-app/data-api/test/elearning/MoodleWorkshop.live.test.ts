@@ -5,7 +5,7 @@ import { MoodleTokenAuth } from "../../src/elearning/models/index.js";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { MoodleLive, blogGetEntries, siteGetSiteInfo, tokenCredentials, workshopGetGradesReport, workshopGetWorkshopsByCourses, writeMoodleWorkshopGetGradesReportResponse, writeMoodleWorkshopGetGradesResponse, writeMoodleWorkshopGetReviewerAssessmentsResponse, writeMoodleWorkshopGetSubmissionResponse, writeMoodleWorkshopGetSubmissionsResponse, writeMoodleWorkshopGetUserPlanResponse, writeMoodleWorkshopGetWorkshopAccessInformationResponse, writeMoodleWorkshopGetWorkshopsByCoursesResponse } from "./MoodleLive.js";
 
-// The live tests of the Moodle Workshop module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle Workshop module, planned from common/api/moodle/tests.yaml.
 describe("Moodle Workshop", () => {
   liveCase(MoodleLive, "Workshop.getGrades#1", {}, async (live) => {
     const workshopid = live.choose("workshopid", [await workshopGetWorkshopsByCourses(live)].map((it) => it.workshops).filter(isPresent).flat().map((it) => it.id).filter(isPresent));

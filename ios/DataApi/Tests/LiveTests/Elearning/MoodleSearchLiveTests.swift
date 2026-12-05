@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle Search module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle Search module, planned from `common/api/moodle/tests.yaml`.
 final class MoodleSearchLiveTests: XCTestCase {
     func test_getSearchAreasList1() async throws {
         try await liveCase(MoodleLive.api, "Search.getSearchAreasList#1") { live in

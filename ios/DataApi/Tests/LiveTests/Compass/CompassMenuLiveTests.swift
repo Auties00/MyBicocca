@@ -5,7 +5,7 @@ import DataApiRuntime
 import Foundation
 import XCTest
 
-/// The live tests of the Compass Menu module, planned from `common/specs/compass/tests.yaml`.
+/// The live tests of the Compass Menu module, planned from `common/api/compass/tests.yaml`.
 final class CompassMenuLiveTests: XCTestCase {
     func test_getMenusFrontend1() async throws {
         try await liveCase(CompassLive.api, "Menu.getMenusFrontend#1") { live in

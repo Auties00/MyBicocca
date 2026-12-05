@@ -4,7 +4,7 @@ import { describe } from "vitest";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { Esse3Live, servicesGetLanguages, writeEsse3AddressType, writeEsse3IdentityDocumentType, writeEsse3Languages, writeEsse3MaritalStatusType, writeEsse3PaymentRefundType } from "./Esse3Live.js";
 
-// The live tests of the Esse3 Services module, planned from common/specs/esse3/tests.yaml.
+// The live tests of the Esse3 Services module, planned from common/api/esse3/tests.yaml.
 describe("Esse3 Services", () => {
   liveCase(Esse3Live, "Services.getLanguages#1", {}, async (live) => {
     const result = await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"Esse3Languages\"}}", {}, async () => live.api.services.getLanguages());

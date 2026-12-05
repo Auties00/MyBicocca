@@ -5,7 +5,7 @@ import Demo
 import Foundation
 import XCTest
 
-/// The live tests of the Demo Shared module, planned from `common/specs/demo/tests.yaml`.
+/// The live tests of the Demo Shared module, planned from `common/api/demo/tests.yaml`.
 final class DemoSharedLiveTests: XCTestCase {
     func test_ping1() async throws {
         try await liveCase(DemoLive.api, "Shared.ping#1") { live in

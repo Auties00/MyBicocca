@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle Reportbuilder module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle Reportbuilder module, planned from `common/api/moodle/tests.yaml`.
 final class MoodleReportbuilderLiveTests: XCTestCase {
     func test_listReports1() async throws {
         try await liveCase(MoodleLive.api, "Reportbuilder.listReports#1") { live in

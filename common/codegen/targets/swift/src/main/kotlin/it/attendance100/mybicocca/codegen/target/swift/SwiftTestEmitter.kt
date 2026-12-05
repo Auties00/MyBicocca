@@ -61,7 +61,7 @@ internal class SwiftTestEmitter(private val plan: TestPlan, private val layout: 
     private fun supportFile(out: CodeWriter) {
         val account = plan.account
         out.apply {
-            line("/// The live tests of ${spec.prefix}: see `common/specs/${spec.id}/tests.yaml`.")
+            line("/// The live tests of ${spec.prefix}: see `common/api/${spec.id}/tests.yaml`.")
             block("enum $support {") {
                 line("static let api = LiveApi<$apiType>(")
                 indent {
@@ -178,7 +178,7 @@ internal class SwiftTestEmitter(private val plan: TestPlan, private val layout: 
 
     private fun testFile(out: CodeWriter, module: String, cases: List<TestCase>) {
         out.apply {
-            line("/// The live tests of the ${spec.prefix} $module module, planned from `common/specs/${spec.id}/tests.yaml`.")
+            line("/// The live tests of the ${spec.prefix} $module module, planned from `common/api/${spec.id}/tests.yaml`.")
             block("final class ${spec.prefix}${module}LiveTests: XCTestCase {") {
                 separated(cases) { case(it) }
             }

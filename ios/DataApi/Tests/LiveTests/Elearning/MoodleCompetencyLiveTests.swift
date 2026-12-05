@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle Competency module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle Competency module, planned from `common/api/moodle/tests.yaml`.
 final class MoodleCompetencyLiveTests: XCTestCase {
     func test_competencyViewed1() async throws {
         try await liveCase(MoodleLive.api, "Competency.competencyViewed#1") { live in

@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle Dataprivacy module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle Dataprivacy module, planned from `common/api/moodle/tests.yaml`.
 final class MoodleDataprivacyLiveTests: XCTestCase {
     func test_getAccessInformation1() async throws {
         try await liveCase(MoodleLive.api, "Dataprivacy.getAccessInformation#1") { live in

@@ -7,7 +7,7 @@ import it.attendance100.mybicocca.data.remote.runtime.live.LiveApi
 import it.attendance100.mybicocca.data.remote.runtime.live.LiveCase
 import it.attendance100.mybicocca.data.remote.runtime.live.LiveTemplates
 
-/** The live tests of MoodleWeb: see `common/specs/moodle-web/tests.yaml`. */
+/** The live tests of MoodleWeb: see `common/api/moodle-web/tests.yaml`. */
 internal object MoodleWebLive : LiveApi<MoodleWebApi>(
     id = "moodle-web",
     env = listOf(),

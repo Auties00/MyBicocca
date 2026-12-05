@@ -5,7 +5,7 @@ import DataApiRuntime
 import Foundation
 import XCTest
 
-/// The live tests of the Compass Contract module, planned from `common/specs/compass/tests.yaml`.
+/// The live tests of the Compass Contract module, planned from `common/api/compass/tests.yaml`.
 final class CompassContractLiveTests: XCTestCase {
     func test_getContractFrontend1() async throws {
         try await liveCase(CompassLive.api, "Contract.getContractFrontend#1") { live in

@@ -4,7 +4,7 @@ import { describe } from "vitest";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { EasyStaffLive, coreGetAcademicYears, writeEasyStaffAcademicYear, writeEasyStaffStudyProgram, writeEasyStaffTeacher } from "./EasyStaffLive.js";
 
-// The live tests of the EasyStaff Core module, planned from common/specs/easystaff-agenda/tests.yaml.
+// The live tests of the EasyStaff Core module, planned from common/api/easystaff-agenda/tests.yaml.
 describe("EasyStaff Core", () => {
   liveCase(EasyStaffLive, "Core.getAcademicYears#1", {}, async (live) => {
     const result = await live.call("{\"k\":\"map\",\"v\":{\"k\":\"record\",\"n\":\"EasyStaffAcademicYear\"}}", { variable: "anni_accademici_ec" }, async () => live.api.core.getAcademicYears());

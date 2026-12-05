@@ -4,7 +4,7 @@ import DataApiRuntime
 import Elearning
 import Foundation
 
-/// The live tests of Kaltura: see `common/specs/kaltura/tests.yaml`.
+/// The live tests of Kaltura: see `common/api/kaltura/tests.yaml`.
 enum KalturaLive {
     static let api = LiveApi<KalturaApi>(
         id: "kaltura",

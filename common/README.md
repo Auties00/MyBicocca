@@ -2,7 +2,7 @@
 
 Everything here is shared by the Android, iOS and web apps.
 
-- [`specs/`](specs) describes the university services the apps talk to, one folder per API.
+- [`api/`](api) describes the university services the apps talk to, one folder per API.
 - [`codegen/`](codegen) turns those descriptions into the Kotlin, Swift and TypeScript code the
   apps use, and the data they ship.
 - [`screenshots/`](screenshots) holds the images the READMEs share.
@@ -31,12 +31,12 @@ does. An API that ships data, such as the course catalog, keeps it in `resources
 
 ## Changing an API
 
-1. Edit the spec in `specs/<api>`. An operation that isn't a GET also needs its effect: whether
+1. Edit the spec in `api/<api>`. An operation that isn't a GET also needs its effect: whether
    it only reads, or changes something and how much.
 2. Run the generator from `codegen/`:
 
    ```sh
-   ../../android/gradlew :cli:run --args="specs/<api>"
+   ../../android/gradlew :cli:run --args="api/<api>"
    ```
 
 3. Commit the spec and the generated code together. CI fails if they don't match.

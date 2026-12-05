@@ -104,7 +104,7 @@ internal class TsTestEmitter(private val plan: TestPlan, private val layout: TsL
             line("/** What the responses of ${spec.prefix} look like, for the runtime to check real ones against. */")
             line("const SHAPES = ${TsSyntax.string(plan.shapes)};")
             line()
-            line("/** The live tests of ${spec.prefix}: see `common/specs/${spec.id}/tests.yaml`. */")
+            line("/** The live tests of ${spec.prefix}: see `common/api/${spec.id}/tests.yaml`. */")
             block("export const $support: LiveApi<$apiType> = {", "};") {
                 line("id: ${TsSyntax.string(spec.id)},")
                 line("env: [${account.env.joinToString { TsSyntax.string(it) }}],")
@@ -217,7 +217,7 @@ internal class TsTestEmitter(private val plan: TestPlan, private val layout: TsL
         live(file, "liveCase")
         file.importFile(support, supportFile)
         file.body.apply {
-            line("// The live tests of the ${spec.prefix} $module module, planned from common/specs/${spec.id}/tests.yaml.")
+            line("// The live tests of the ${spec.prefix} $module module, planned from common/api/${spec.id}/tests.yaml.")
             block("describe(${TsSyntax.string("${spec.prefix} $module")}, () => {", "});") {
                 separated(cases) { case(it, file) }
             }

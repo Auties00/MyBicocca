@@ -9,7 +9,7 @@ import kotlin.io.path.readText
 
 /**
  * The web service functions dumped from a Moodle source tree by
- * `common/specs/moodle/tools/dump-functions.php`.
+ * `common/api/moodle/tools/dump-functions.php`.
  *
  * @property moodle The Moodle release the functions were dumped from.
  */

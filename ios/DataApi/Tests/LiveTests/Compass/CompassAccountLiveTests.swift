@@ -5,7 +5,7 @@ import DataApiRuntime
 import Foundation
 import XCTest
 
-/// The live tests of the Compass Account module, planned from `common/specs/compass/tests.yaml`.
+/// The live tests of the Compass Account module, planned from `common/api/compass/tests.yaml`.
 final class CompassAccountLiveTests: XCTestCase {
     func test_isAuthenticated1() async throws {
         try await liveCase(CompassLive.api, "Account.isAuthenticated#1") { live in

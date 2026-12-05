@@ -4,7 +4,7 @@ import { describe } from "vitest";
 import { liveCase } from "../runtime/live.js";
 import { DemoLive } from "./DemoLive.js";
 
-// The live tests of the Demo Shared module, planned from common/specs/demo/tests.yaml.
+// The live tests of the Demo Shared module, planned from common/api/demo/tests.yaml.
 describe("Demo Shared", () => {
   liveCase(DemoLive, "Shared.ping#1", {}, async (live) => {
     const result = await live.call("{\"k\":\"string\"}", {}, async () => live.api.shared.ping());

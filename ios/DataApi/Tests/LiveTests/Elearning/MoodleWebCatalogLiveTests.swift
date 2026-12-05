@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the MoodleWeb Catalog module, planned from `common/specs/moodle-web/tests.yaml`.
+/// The live tests of the MoodleWeb Catalog module, planned from `common/api/moodle-web/tests.yaml`.
 final class MoodleWebCatalogLiveTests: XCTestCase {
     func test_getCourseInfo1() async throws {
         try await liveCase(MoodleWebLive.api, "Catalog.getCourseInfo#1", effect: "benign") { live in

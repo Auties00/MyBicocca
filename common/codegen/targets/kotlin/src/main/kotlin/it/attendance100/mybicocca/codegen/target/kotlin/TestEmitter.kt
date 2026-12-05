@@ -60,7 +60,7 @@ internal class TestEmitter(private val plan: TestPlan, private val layout: Kotli
         file.import("io.ktor.client.HttpClientConfig")
         val account = plan.account
         file.body.apply {
-            line("/** The live tests of ${spec.prefix}: see `common/specs/${spec.id}/tests.yaml`. */")
+            line("/** The live tests of ${spec.prefix}: see `common/api/${spec.id}/tests.yaml`. */")
             line("internal object $support : LiveApi<$apiType>(")
             indent {
                 line("id = ${KotlinSyntax.string(spec.id)},")
@@ -200,7 +200,7 @@ internal class TestEmitter(private val plan: TestPlan, private val layout: Kotli
         file.import("org.junit.jupiter.api.DisplayName")
         file.import("org.junit.jupiter.api.Test")
         file.body.apply {
-            line("/** The live tests of the ${spec.prefix} $module module, planned from `common/specs/${spec.id}/tests.yaml`. */")
+            line("/** The live tests of the ${spec.prefix} $module module, planned from `common/api/${spec.id}/tests.yaml`. */")
             block("class ${spec.prefix}${module}LiveTest : LiveTest<$apiType>($support) {") {
                 separated(cases) { case(it, file) }
             }

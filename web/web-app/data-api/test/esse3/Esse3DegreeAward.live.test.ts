@@ -4,7 +4,7 @@ import { describe } from "vitest";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { Esse3Live, careersGetCareers, degreeAwardGetTheses, personalDataGetPersonTitles, writeEsse3ExamSession, writeEsse3ExternalSubject, writeEsse3SupervisorTeacher, writeEsse3TeachingDomainSummary, writeEsse3ThesisTeachingDomainSummary, writeEsse3ThesisTypes } from "./Esse3Live.js";
 
-// The live tests of the Esse3 DegreeAward module, planned from common/specs/esse3/tests.yaml.
+// The live tests of the Esse3 DegreeAward module, planned from common/api/esse3/tests.yaml.
 describe("Esse3 DegreeAward", () => {
   liveCase(Esse3Live, "DegreeAward.getCommitteeCall#1", {}, async (live) => {
     const callCommitteeId = live.choose("callCommitteeId", [await degreeAwardGetTheses(live)].map((it) => it.callCommitteeId).filter(isPresent));

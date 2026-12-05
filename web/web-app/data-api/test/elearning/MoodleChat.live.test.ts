@@ -5,7 +5,7 @@ import { MoodleTokenAuth } from "../../src/elearning/models/index.js";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { MoodleLive, blogGetEntries, chatGetChatsByCourses, chatGetSessions, tokenCredentials, writeMoodleChatGetChatsByCoursesResponse, writeMoodleChatGetSessionMessagesResponse, writeMoodleChatGetSessionsResponse } from "./MoodleLive.js";
 
-// The live tests of the Moodle Chat module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle Chat module, planned from common/api/moodle/tests.yaml.
 describe("Moodle Chat", () => {
   liveCase(MoodleLive, "Chat.getChatsByCourses#1", {}, async (live) => {
     const auth = await tokenCredentials(live);

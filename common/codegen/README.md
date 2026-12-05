@@ -1,7 +1,7 @@
 # Codegen
 
 Codegen writes the code our apps use to talk to the university's services. You describe an API
-once in `common/specs`, and it generates a client for each platform:
+once in `common/api`, and it generates a client for each platform:
 
 | Platform | Target    | Package                          | Built on                    |
 |----------|-----------|----------------------------------|-----------------------------|
@@ -41,11 +41,11 @@ Run these from `common/codegen`, using the Android Gradle wrapper:
 ```sh
 ../../android/gradlew :cli:run                                    # every API and the telemetry types
 ../../android/gradlew :cli:run --args="telemetry"                 # only the telemetry types
-../../android/gradlew :cli:run --args="specs/esse3"               # one API
-../../android/gradlew :cli:run --args="--target web specs/esse3"  # one API, one platform
+../../android/gradlew :cli:run --args="api/esse3"               # one API
+../../android/gradlew :cli:run --args="--target web api/esse3"  # one API, one platform
 ../../android/gradlew :cli:run --args="--check"                   # only check nothing is out of date
-../../android/gradlew :cli:run --args="--plan specs/esse3"        # list the live tests and what they skip
-../../android/gradlew :cli:run --args="--resources specs/esse3"   # fetch its resources' data again (slow)
+../../android/gradlew :cli:run --args="--plan api/esse3"        # list the live tests and what they skip
+../../android/gradlew :cli:run --args="--resources api/esse3"   # fetch its resources' data again (slow)
 ../../android/gradlew :cli:run --args="--help"                    # all the options
 ```
 
@@ -64,7 +64,7 @@ breaks the others.
 ## How it works
 
 ```
-specs/<api>/  ──reader──▶  model  ──validator──▶  target  ──▶  files on disk
+api/<api>/  ──reader──▶  model  ──validator──▶  target  ──▶  files on disk
 ```
 
 1. A **reader** turns a spec into the model, a description of the API that doesn't depend on
@@ -90,13 +90,13 @@ There are three readers:
 - `esse3` reads the Swagger specs published by Esse3, plus our fixes on top of them (a glossary
   of names, enum names, fields that are really required).
 - `moodle` reads the list of Moodle web service functions, extracted from Moodle's source. See
-  `specs/moodle`.
+  `api/moodle`.
 - `openapi` reads hand-written OpenAPI 3.0 files, with our own `x-mb-*` extensions (listed in
   its `Extensions.kt`). Affluences, the EasyStaff portals, Kaltura and the Moodle pages use it.
 
 ### Configuring an API
 
-Each API has a `specs/<api>/codegen.json` that says which reader to use and where each target
+Each API has a `api/<api>/codegen.json` that says which reader to use and where each target
 writes:
 
 ```json
@@ -230,7 +230,7 @@ x-mb-resources:
     description: The courses on the university's Moodle.
 ```
 
-The data lives next to the spec, in `specs/<api>/resources/<name>.json`, and generating never
+The data lives next to the spec, in `api/<api>/resources/<name>.json`, and generating never
 touches the network: every target writes the same minified JSON into its platform's resources,
 with a typed loader.
 

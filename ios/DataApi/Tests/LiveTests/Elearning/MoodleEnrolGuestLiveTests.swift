@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle EnrolGuest module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle EnrolGuest module, planned from `common/api/moodle/tests.yaml`.
 final class MoodleEnrolGuestLiveTests: XCTestCase {
     func test_getInstanceInfo1() async throws {
         try await liveCase(MoodleLive.api, "EnrolGuest.getInstanceInfo#1") { live in

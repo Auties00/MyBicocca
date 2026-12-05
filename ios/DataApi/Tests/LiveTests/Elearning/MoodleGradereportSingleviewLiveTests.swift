@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle GradereportSingleview module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle GradereportSingleview module, planned from `common/api/moodle/tests.yaml`.
 final class MoodleGradereportSingleviewLiveTests: XCTestCase {
     func test_getGradeItemsForSearchWidget1() async throws {
         try await liveCase(MoodleLive.api, "GradereportSingleview.getGradeItemsForSearchWidget#1") { live in

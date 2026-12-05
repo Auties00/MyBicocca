@@ -10,7 +10,7 @@ import java.time.LocalDate
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
-/** The live tests of the Demo Calendar module, planned from `common/specs/demo/tests.yaml`. */
+/** The live tests of the Demo Calendar module, planned from `common/api/demo/tests.yaml`. */
 class DemoCalendarLiveTest : LiveTest<DemoApi>(DemoLive) {
     @Test
     @DisplayName("Calendar.getCalendar#1")

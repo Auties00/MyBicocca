@@ -5,7 +5,7 @@ import { LocalDate, decodeList, decodeString } from "../../src/runtime/index.js"
 import { LiveTemplates, liveCase } from "../runtime/live.js";
 import { EasyStaffLive, writeEasyStaffEvent, writeEasyStaffEventType } from "./EasyStaffLive.js";
 
-// The live tests of the EasyStaff Events module, planned from common/specs/easystaff-agenda/tests.yaml.
+// The live tests of the EasyStaff Events module, planned from common/api/easystaff-agenda/tests.yaml.
 describe("EasyStaff Events", () => {
   liveCase(EasyStaffLive, "Events.getEventTypes#1", {}, async (live) => {
     const result = await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffEventType\"}}", { variable: "elenco_tipi" }, async () => live.api.events.getEventTypes());

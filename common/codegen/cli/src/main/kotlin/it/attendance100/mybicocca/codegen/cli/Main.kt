@@ -58,7 +58,7 @@ private class Codegen : CoreCliktCommand(name = "codegen") {
 
     override fun help(context: Context): String =
         "Generates the SDKs of the APIs whose spec directories are given, and the telemetry vocabulary when its directory is; " +
-            "with none given, every API under ./$DEFAULT_SPECS_ROOT and the catalog in ./$DEFAULT_TELEMETRY_DIR."
+            "with none given, every API under ./$DEFAULT_API_ROOT and the catalog in ./$DEFAULT_TELEMETRY_DIR."
 
     override fun run() {
         if (resources && (check || plan)) throw UsageError("--resources writes the resources' data; it can't go with --check or --plan")
@@ -87,8 +87,8 @@ private class Codegen : CoreCliktCommand(name = "codegen") {
     }
 
     private fun allSpecDirs(): List<Path> {
-        if (!DEFAULT_SPECS_ROOT.isDirectory()) throw UsageError("No spec directories given and ./$DEFAULT_SPECS_ROOT doesn't exist")
-        return DEFAULT_SPECS_ROOT.listDirectoryEntries()
+        if (!DEFAULT_API_ROOT.isDirectory()) throw UsageError("No spec directories given and ./$DEFAULT_API_ROOT doesn't exist")
+        return DEFAULT_API_ROOT.listDirectoryEntries()
             .filter { it.resolve(CodegenConfig.FILE_NAME).exists() }
             .sortedBy { it.name }
     }
@@ -97,7 +97,7 @@ private class Codegen : CoreCliktCommand(name = "codegen") {
     private fun defaultTelemetryDirs(): List<Path> = listOf(DEFAULT_TELEMETRY_DIR).filter(TelemetryGenerator::isCatalogDir)
 
     private companion object {
-        val DEFAULT_SPECS_ROOT = Path("specs")
+        val DEFAULT_API_ROOT = Path("api")
         val DEFAULT_TELEMETRY_DIR = Path("telemetry")
     }
 }

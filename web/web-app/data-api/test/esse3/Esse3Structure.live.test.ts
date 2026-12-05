@@ -4,7 +4,7 @@ import { describe } from "vitest";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { Esse3Live, careersGetCareers, personalDataGetCareers, personalDataGetPersonTitles, structureGetCourseOfStudy, structureGetCourseTypes, structureGetCoursesOfStudy, structureGetDidacticStructures, structureGetDisciplinaryAreas, structureGetSites, writeEsse3AdmissionTitlesWithCode, writeEsse3CourseTypes, writeEsse3DeletedStudyCourse, writeEsse3DisciplinaryArea, writeEsse3ExternalEntity, writeEsse3Location, writeEsse3RegulationWithPhDSectors, writeEsse3StructureWithLocations, writeEsse3StudyCourseWithStructure, writeEsse3StudyPath } from "./Esse3Live.js";
 
-// The live tests of the Esse3 Structure module, planned from common/specs/esse3/tests.yaml.
+// The live tests of the Esse3 Structure module, planned from common/api/esse3/tests.yaml.
 describe("Esse3 Structure", () => {
   liveCase(Esse3Live, "Structure.getDisciplinaryAreas#1", {}, async (live) => {
     const result = await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"Esse3DisciplinaryArea\"}}", {}, async () => live.api.structure.getDisciplinaryAreas());
