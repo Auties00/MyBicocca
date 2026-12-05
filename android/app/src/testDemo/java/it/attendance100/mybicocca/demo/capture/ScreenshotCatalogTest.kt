@@ -14,7 +14,6 @@ import it.attendance100.mybicocca.demo.repository.DemoCourseSelectionRepository
 import it.attendance100.mybicocca.demo.repository.DemoDocumentRepository
 import it.attendance100.mybicocca.demo.repository.DemoEnrollmentRepository
 import it.attendance100.mybicocca.demo.repository.DemoTaxRepository
-import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
 import it.attendance100.mybicocca.domain.model.calendar.CalendarTree
 import it.attendance100.mybicocca.domain.model.calendar.FolderLinkCodec
 import it.attendance100.mybicocca.domain.model.calendar.FolderLinkResult
@@ -116,6 +115,9 @@ class ScreenshotCatalogTest {
                 if (shot.building != null && shot.building !in buildings) {
                     add("${shot.name}: unknown building ${shot.building}")
                 }
+                if (shot.career != null && DemoStudent.account.academic.careers.none { it.id.value == shot.career }) {
+                    add("${shot.name}: unknown career ${shot.career}")
+                }
                 for (route in shot.routes) {
                     val valid = when (route) {
                         is AppRoute.CourseDetail -> DemoElearning.course(CourseId(route.courseId)) != null
@@ -144,7 +146,7 @@ class ScreenshotCatalogTest {
                         is SheetRoute.FolderDelete -> route.folderId in folderIds
                         is SheetRoute.FolderImport -> FolderLinkCodec.decode(route.link) is FolderLinkResult.Decoded
                         is SheetRoute.CalendarExport -> route.calendarIds.all { it in calendarIds }
-                        is SheetRoute.HypotheticalGrade, is SheetRoute.ExamsByYear -> true
+                        is SheetRoute.HypotheticalGrade, is SheetRoute.ExamsByYear, is SheetRoute.AccountSwitcher -> true
                         else -> route.javaClass.declaredFields.any { it.name == "INSTANCE" }
                     }
                     if (!valid) add("${shot.name}: $route")

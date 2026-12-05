@@ -86,7 +86,7 @@ sealed interface OnboardingEvent {
     data class OpenCustomTab(val url: String, val private: Boolean = false) : OnboardingEvent
     /** Opens a page in the browser: the e-learning space the app could not subscribe to itself. */
     data class OpenUrl(val url: String) : OnboardingEvent
-    data class Completed(val account: Account, val requiresCareerPick: Boolean) : OnboardingEvent
+    data class Completed(val account: Account) : OnboardingEvent
 }
 
 @HiltViewModel
@@ -1162,7 +1162,7 @@ class OnboardingViewModel @Inject constructor(
                     unlockApp()
                 }
                 val picked = _uiState.value
-                when (val result = completeSignIn(esse3, elearning, picked.selectedCareerId)) {
+                when (val result = completeSignIn(esse3, elearning)) {
                     is SignInResult.Success -> {
                         // The Library and Fresh & Natural sign-ins made during setup become the account's own.
                         runCatching { libraryRepository.adoptStagedSignIn(result.account.id) }
@@ -1177,7 +1177,7 @@ class OnboardingViewModel @Inject constructor(
                         runCatching { releaseStagedCourseSession() }
                         clearStagedState()
                         _uiState.update { it.copy(committing = false, completed = true) }
-                        _events.send(OnboardingEvent.Completed(result.account, result.requiresCareerPick))
+                        _events.send(OnboardingEvent.Completed(result.account))
                     }
 
                     is SignInResult.Failure -> {

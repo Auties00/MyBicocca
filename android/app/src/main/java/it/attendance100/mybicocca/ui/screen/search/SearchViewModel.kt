@@ -18,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import it.attendance100.mybicocca.domain.model.career.isOpen
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -61,17 +62,17 @@ class SearchViewModel @Inject constructor(
     private val activeAccount = observeActiveAccount()
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    private val accountAndCareer = activeAccount
-        .map { it?.id to it?.academic?.selectedCareerId }
+    private val accountAndCareers = activeAccount
+        .map { account -> account?.id to account?.academic?.careers.orEmpty().filter { it.status.isOpen }.map { it.id } }
         .distinctUntilChanged()
 
-    val results: StateFlow<List<SearchResult>> = accountAndCareer
-        .flatMapLatest { (accountId, careerId) ->
-            if (accountId == null || careerId == null) flowOf(emptyList())
+    val results: StateFlow<List<SearchResult>> = accountAndCareers
+        .flatMapLatest { (accountId, careerIds) ->
+            if (accountId == null) flowOf(emptyList())
             else globalSearch(
                 query = query.debounce(QUERY_DEBOUNCE_MS).map { it.trim() }.distinctUntilChanged(),
                 accountId = accountId,
-                careerId = careerId,
+                careerIds = careerIds,
             )
         }
         .flowOn(Dispatchers.Default)

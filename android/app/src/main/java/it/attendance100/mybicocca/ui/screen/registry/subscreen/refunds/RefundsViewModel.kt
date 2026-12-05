@@ -6,6 +6,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.career.newestOpenOrFirst
 import it.attendance100.mybicocca.domain.model.tax.Refund
 import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
 import it.attendance100.mybicocca.domain.usecase.tax.GetRefundsUseCase
@@ -22,8 +23,9 @@ import kotlinx.coroutines.sync.Mutex
 import javax.inject.Inject
 
 /**
- * Backs the Rimborsi sheet: the active career's reimbursements fetched live from Esse3 (no
- * local cache), sorted newest academic year first. [refunds] is the list as a [Loadable]
+ * Backs the Rimborsi sheet: the student's reimbursements fetched live from Esse3, sorted newest
+ * academic year first. Esse3 lists them per person, so they are read once, through the newest open
+ * career. [refunds] is the list as a [Loadable]
  * snapshot, [syncStatus] tracks the fetch, and [refresh] re-fetches on demand.
  */
 @HiltViewModel
@@ -33,7 +35,7 @@ class RefundsViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val activeCareerId: StateFlow<CareerId?> = observeActiveAccount()
-        .map { it?.academic?.selectedCareerId }
+        .map { it?.academic?.careers?.newestOpenOrFirst()?.id }
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 

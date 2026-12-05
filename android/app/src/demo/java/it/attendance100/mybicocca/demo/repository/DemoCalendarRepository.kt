@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.demo.repository
 
+import it.attendance100.mybicocca.core.text.SnapshotText
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.data.mapper.calendar.upcomingEvents
 import it.attendance100.mybicocca.demo.DemoClock
@@ -172,7 +173,7 @@ class DemoCalendarRepository @Inject constructor(
                         date = date,
                         start = slot.second,
                         end = slot.second.plusHours(2),
-                        title = course.name,
+                        title = SnapshotText.name(course.name),
                         shortLabel = course.name.take(3).uppercase(),
                         location = EventLocation(room = "${slot.third}-T0${course.activityCode.last()}", building = slot.third),
                         status = EventStatus.CONFIRMED,
@@ -198,7 +199,7 @@ class DemoCalendarRepository @Inject constructor(
                     id = CalendarEventId("pubexam_${folder.programId}_${40000 + index}_${call + 1}_1"),
                     scope = folder.scope,
                     date = date,
-                    title = course.name,
+                    title = SnapshotText.name(course.name),
                     shortLabel = course.name.take(3).uppercase(),
                     notes = if (call == 0) "Scritto · ore 09:00" else "Orale · ore 14:30",
                     activityCode = course.activityCode,
@@ -247,7 +248,7 @@ class DemoCalendarRepository @Inject constructor(
             date = date,
             start = start,
             end = end,
-            title = course.name,
+            title = SnapshotText.name(course.name),
             shortLabel = course.shortLabel,
             location = EventLocation(room = room, building = building),
             status = EventStatus.CONFIRMED,
@@ -286,7 +287,7 @@ class DemoCalendarRepository @Inject constructor(
         date = date,
         start = start,
         end = start.plusHours(2),
-        title = course.name,
+        title = SnapshotText.name(course.name),
         shortLabel = course.shortLabel,
         location = EventLocation(room = room, building = building),
         status = EventStatus.CONFIRMED,

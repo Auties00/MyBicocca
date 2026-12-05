@@ -19,8 +19,6 @@ import it.attendance100.mybicocca.domain.usecase.account.ObserveAccountsUseCase
 import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
 import it.attendance100.mybicocca.domain.usecase.account.SignOutUseCase
 import it.attendance100.mybicocca.domain.usecase.account.SwitchAccountUseCase
-import it.attendance100.mybicocca.domain.usecase.career.PickCareerUseCase
-import it.attendance100.mybicocca.domain.usecase.career.SwitchCareerUseCase
 import it.attendance100.mybicocca.testing.MainDispatcherRule
 import it.attendance100.mybicocca.ui.screen.account.state.AccountEvent
 import java.io.File
@@ -76,7 +74,6 @@ class AccountViewModelTest {
             personId = 7L,
             fiscalCode = null,
             careers = careers,
-            selectedCareerId = selected,
         ),
         learning = LearningIdentity(
             lmsUserId = 11,
@@ -98,8 +95,6 @@ class AccountViewModelTest {
     private val observeActiveAccount: ObserveActiveAccountUseCase = mockk()
     private val observeEvents: ObserveAccountEventsUseCase = mockk()
     private val switchAccountUseCase: SwitchAccountUseCase = mockk(relaxed = true)
-    private val switchCareerUseCase: SwitchCareerUseCase = mockk(relaxed = true)
-    private val pickCareerUseCase: PickCareerUseCase = mockk(relaxed = true)
     private val signOutUseCase: SignOutUseCase = mockk(relaxed = true)
     private val getUserPhotoUseCase: GetUserPhotoUseCase = mockk()
 
@@ -118,19 +113,16 @@ class AccountViewModelTest {
             observeActiveAccount,
             observeEvents,
             switchAccountUseCase,
-            switchCareerUseCase,
-            pickCareerUseCase,
             signOutUseCase,
             getUserPhotoUseCase,
         )
     }
 
     @Test
-    fun `accounts and careers and selectedCareerId derive from the streams`() = runTest {
+    fun `accounts and careers derive from the streams`() = runTest {
         val vm = viewModel()
 
         assertThat(vm.activeAccount.value).isEqualTo(active)
-        assertThat(vm.selectedCareerId.value).isEqualTo(careerA)
         vm.careers.test {
             assertThat(awaitItem()).hasSize(2)
             cancelAndIgnoreRemainingEvents()
@@ -173,24 +165,6 @@ class AccountViewModelTest {
     }
 
     @Test
-    fun `switchCareer delegates to the use case`() = runTest {
-        val vm = viewModel()
-
-        vm.switchCareer(accountId, careerB)
-
-        coVerify { switchCareerUseCase(accountId, careerB) }
-    }
-
-    @Test
-    fun `pickCareer delegates to the use case`() = runTest {
-        val vm = viewModel()
-
-        vm.pickCareer(accountId, careerA)
-
-        coVerify { pickCareerUseCase(accountId, careerA) }
-    }
-
-    @Test
     fun `signOut emits SignedOut on success`() = runTest {
         val vm = viewModel()
 
@@ -218,53 +192,14 @@ class AccountViewModelTest {
     }
 
     @Test
-    fun `selectAccountCareer activates a non-active account before switching career`() = runTest {
-        val vm = viewModel()
-
-        vm.selectAccountCareer(otherId, careerA)
-
-        coVerify { switchAccountUseCase(otherId) }
-    }
-
-    @Test
-    fun `selectAccountCareer skips the switch when the career already matches the active account`() = runTest {
-        val vm = viewModel()
-
-        vm.selectAccountCareer(accountId, careerA)
-
-        coVerify(exactly = 0) { switchAccountUseCase(any()) }
-        coVerify(exactly = 0) { switchCareerUseCase(any(), any()) }
-    }
-
-    @Test
-    fun `selectAccountCareer switches career when it differs on the active account`() = runTest {
-        val vm = viewModel()
-
-        vm.selectAccountCareer(accountId, careerB)
-
-        coVerify(exactly = 0) { switchAccountUseCase(any()) }
-        coVerify { switchCareerUseCase(accountId, careerB) }
-    }
-
-    @Test
-    fun `selectAccountCareer is a no-op for an unknown account`() = runTest {
-        val vm = viewModel()
-
-        vm.selectAccountCareer(AccountId("ghost"), careerA)
-
-        coVerify(exactly = 0) { switchAccountUseCase(any()) }
-        coVerify(exactly = 0) { switchCareerUseCase(any(), any()) }
-    }
-
-    @Test
     fun `domain reconciliation events are mapped and forwarded`() = runTest {
-        val domainEvent = DomainAccountEvent.SelectedCareerMissing(accountId)
+        val domainEvent = DomainAccountEvent.NewCareerAvailable(accountId, active.academic.careers.first())
         val vm = viewModel(domainEvents = flowOf(domainEvent))
 
         vm.events.test {
             val event = awaitItem()
-            assertThat(event).isInstanceOf(AccountEvent.SelectedCareerMissing::class.java)
-            assertThat((event as AccountEvent.SelectedCareerMissing).accountId).isEqualTo(accountId)
+            assertThat(event).isInstanceOf(AccountEvent.NewCareerAvailable::class.java)
+            assertThat((event as AccountEvent.NewCareerAvailable).accountId).isEqualTo(accountId)
             cancelAndIgnoreRemainingEvents()
         }
     }

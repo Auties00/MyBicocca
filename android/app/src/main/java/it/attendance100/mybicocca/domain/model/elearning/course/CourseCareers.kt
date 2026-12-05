@@ -3,6 +3,7 @@ package it.attendance100.mybicocca.domain.model.elearning.course
 import it.attendance100.mybicocca.domain.model.account.AcademicIdentity
 import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.career.newestOpenOrFirst
 import it.attendance100.mybicocca.domain.model.studyplan.StudyYear
 
 /**
@@ -22,7 +23,10 @@ class CourseCareers(
     private val careers: List<Career>,
     val selected: CareerId,
 ) {
-    constructor(academic: AcademicIdentity) : this(academic.careers, academic.selectedCareerId)
+    constructor(academic: AcademicIdentity) : this(
+        academic.careers,
+        academic.careers.newestOpenOrFirst()?.id ?: CareerId(0),
+    )
 
     private val byStart = careers.filter { it.academicYear > 0 }.sortedBy { it.academicYear }
 

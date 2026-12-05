@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.data.mapper.calendar
 
+import it.attendance100.mybicocca.core.text.SnapshotText
 import it.attendance100.mybicocca.data.remote.easystaff.dto.EasyStaffBookingStatus
 import it.attendance100.mybicocca.data.remote.easystaff.dto.EasyStaffScheduleCell
 import it.attendance100.mybicocca.data.remote.easystaff.dto.EasyStaffScheduleCellType
@@ -18,7 +19,9 @@ import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
  * event notes. The activity code is supplied by the caller, which resolves it from the study
  * plan via the cell's EasyStaff subject code; the feed carries no credit information, so cfu
  * stays null. The lesson is named [courseName] when the caller knows the course's name, else as
- * EasyStaff names its subject.
+ * EasyStaff names its subject. The course's name is title-cased when it comes in capitals, as on the
+ * web; EasyStaff's own names are kept, since they carry streams ("TURNO A") that title case would
+ * spoil.
  */
 internal fun EasyStaffScheduleCell.toLesson(
     scope: CalendarScope,
@@ -27,7 +30,7 @@ internal fun EasyStaffScheduleCell.toLesson(
 ): CalendarEvent.Lesson? {
     if (type != EasyStaffScheduleCellType.Lesson) return null
     val id = id ?: return null
-    val name = courseName?.takeIf { it.isNotBlank() } ?: subjectName ?: return null
+    val name = courseName?.takeIf { it.isNotBlank() }?.let(SnapshotText::name) ?: subjectName ?: return null
     return CalendarEvent.Lesson(
         id = CalendarEventId.of(EventSource.LESSON, id),
         scope = scope,

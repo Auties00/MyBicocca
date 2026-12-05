@@ -10,35 +10,32 @@ import it.attendance100.mybicocca.core.text.UiText
 import it.attendance100.mybicocca.domain.model.attendance.CourseAttendance
 import it.attendance100.mybicocca.domain.model.attendance.PresenceMarkOutcome
 import it.attendance100.mybicocca.domain.model.career.CareerId
-import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
+import it.attendance100.mybicocca.domain.model.career.CareerInView
+import it.attendance100.mybicocca.domain.usecase.career.CareerInViewUseCase
 import it.attendance100.mybicocca.domain.usecase.attendance.ConsumePresenceScanUseCase
 import it.attendance100.mybicocca.domain.usecase.attendance.GetPendingAttendanceCoursesUseCase
 import it.attendance100.mybicocca.domain.usecase.attendance.MarkPresenceUseCase
 import it.attendance100.mybicocca.domain.usecase.attendance.ObservePendingPresenceScanUseCase
 import it.attendance100.mybicocca.domain.usecase.attendance.ParsePresenceScanUseCase
+import it.attendance100.mybicocca.ui.screen.registry.career.CareerScopedLoads
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.state.AttendanceEvent
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.state.MarkUiState
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 import javax.inject.Inject
 
 /**
- * Owns the Presenze sheet: the pending-attendance course list for the active career and the
- * presence-marking flow.
+ * Owns the Presenze sheet: the pending-attendance course list of the career in view and the
+ * presence-marking flow, which is off while a closed career is in view.
  *
  * Streams by role: [courses] is the data to render, [syncStatus] the independent refresh
  * state, [markState] the lifecycle of a presence submission, and [events] one-shot requests
- * to the UI. The course list is fetched on every active-career change. A presence QR scanned
+ * to the UI. The course list is kept per career, fetched when the career in view changes. A presence QR scanned
  * outside the app is observed from the pending-scan store and consumed on arrival: the
  * ViewModel emits [AttendanceEvent.OpenRilevaSheet] and submits the payload immediately, so
  * the UI lands directly on the in-flight progress page.
@@ -53,19 +50,16 @@ class AttendanceViewModel @Inject constructor(
     private val parseScan: ParsePresenceScanUseCase,
     observePendingPresenceScan: ObservePendingPresenceScanUseCase,
     consumePresenceScan: ConsumePresenceScanUseCase,
-    observeActiveAccount: ObserveActiveAccountUseCase,
+    private val careerInView: CareerInViewUseCase,
 ) : ViewModel() {
 
-    private val activeCareerId: StateFlow<CareerId?> = observeActiveAccount()
-        .map { it?.academic?.selectedCareerId }
-        .distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    private val loads = CareerScopedLoads(viewModelScope, careerInView()) { career -> getPendingCourses(career.id) }
 
-    private val _courses = MutableStateFlow<Loadable<List<CourseAttendance>>>(Loadable.NotYetLoaded)
-    val courses: StateFlow<Loadable<List<CourseAttendance>>> = _courses.asStateFlow()
+    val careers: StateFlow<CareerInView?> = loads.view
 
-    private val _syncStatus = MutableStateFlow<SyncStatus>(SyncStatus.Idle)
-    val syncStatus: StateFlow<SyncStatus> = _syncStatus.asStateFlow()
+    val courses: StateFlow<Loadable<List<CourseAttendance>>> = loads.data
+
+    val syncStatus: StateFlow<SyncStatus> = loads.status
 
     private val _markState = MutableStateFlow<MarkUiState>(MarkUiState.Idle)
     val markState: StateFlow<MarkUiState> = _markState.asStateFlow()
@@ -73,12 +67,7 @@ class AttendanceViewModel @Inject constructor(
     private val _events = Channel<AttendanceEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
 
-    private val refreshMutex = Mutex()
-
     init {
-        viewModelScope.launch {
-            activeCareerId.filterNotNull().collect { careerId -> fetch(careerId) }
-        }
         viewModelScope.launch {
             observePendingPresenceScan().filterNotNull().collect { raw ->
                 consumePresenceScan()
@@ -88,9 +77,20 @@ class AttendanceViewModel @Inject constructor(
         }
     }
 
-    fun refresh() {
-        val careerId = activeCareerId.value ?: return
-        viewModelScope.launch { fetch(careerId) }
+    fun refresh() = loads.refresh()
+
+    fun showCareer(careerId: CareerId) {
+        val view = careers.value ?: return
+        careerInView.show(view.accountId, careerId)
+    }
+
+    /**
+     * The career a presence is registered with: the one in view when open, else the newest open
+     * one (a scan opened from outside the app lands here whatever the sheet showed last).
+     */
+    private fun markingCareer(): CareerId? {
+        val view = careers.value ?: return null
+        return if (view.isClosed) view.newestOpen?.id else view.id
     }
 
     /**
@@ -98,7 +98,7 @@ class AttendanceViewModel @Inject constructor(
      * provider can register it. A recorded outcome triggers a course-list refresh.
      */
     fun submitScan(raw: String) {
-        val careerId = activeCareerId.value
+        val careerId = markingCareer()
         if (careerId == null) {
             _markState.value =
                 MarkUiState.Done(PresenceMarkOutcome.Failed(message = UiText.StringResource(R.string.registry_no_active_career)))
@@ -114,21 +114,5 @@ class AttendanceViewModel @Inject constructor(
 
     fun resetMarkState() {
         _markState.value = MarkUiState.Idle
-    }
-
-    private suspend fun fetch(careerId: CareerId) {
-        if (!refreshMutex.tryLock()) return
-        try {
-            _syncStatus.value = SyncStatus.Refreshing
-            runCatching { getPendingCourses(careerId) }.fold(
-                onSuccess = { list ->
-                    _courses.value = Loadable.Loaded(list)
-                    _syncStatus.value = SyncStatus.Idle
-                },
-                onFailure = { cause -> _syncStatus.value = SyncStatus.Failed(cause) },
-            )
-        } finally {
-            refreshMutex.unlock()
-        }
     }
 }

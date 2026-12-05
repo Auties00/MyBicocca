@@ -3,6 +3,7 @@ package it.attendance100.mybicocca.demo.repository
 import it.attendance100.mybicocca.demo.DemoCourse
 import it.attendance100.mybicocca.demo.DemoCourses
 import it.attendance100.mybicocca.demo.DemoElearning
+import it.attendance100.mybicocca.demo.DemoStudent
 import it.attendance100.mybicocca.domain.model.attendance.AttendanceModuleRef
 import it.attendance100.mybicocca.domain.model.attendance.AttendanceStatusOption
 import it.attendance100.mybicocca.domain.model.attendance.ClassroomAttendance
@@ -37,7 +38,8 @@ class DemoAttendanceRepository @Inject constructor() : AttendanceRepository {
 
     private val marked = mutableSetOf<String>()
 
-    override suspend fun getPendingCourses(careerId: CareerId): List<CourseAttendance> = DemoCourses.current.map { course ->
+    override suspend fun getPendingCourses(careerId: CareerId): List<CourseAttendance> =
+        if (careerId == DemoStudent.closedCareerId) emptyList() else DemoCourses.current.map { course ->
         val (present, held) = attended.getValue(course)
         val percentage = present * 100.0 / held
         CourseAttendance(

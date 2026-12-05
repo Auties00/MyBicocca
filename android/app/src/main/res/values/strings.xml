@@ -82,7 +82,6 @@
     <string name="account_switcher_title">Account</string>
     <string name="account_switcher_settings">Impostazioni</string>
     <string name="account_switcher_add_account">Aggiungi un altro account</string>
-    <string name="account_switcher_career_active">Carriera attiva</string>
     <string name="account_switcher_remove">Rimuovi</string>
     <string name="account_switcher_remove_account">Rimuovi account</string>
 
@@ -96,8 +95,6 @@
     <string name="shell_session_expired">La sessione è scaduta. Effettua di nuovo l\'accesso.</string>
     <string name="shell_account_removed">Account rimosso</string>
     <string name="shell_new_career_available">Nuova carriera disponibile: %s</string>
-    <string name="shell_career_ended">La carriera \"%s\" è terminata</string>
-    <string name="shell_career_missing">La carriera selezionata non è più disponibile</string>
     <string name="shell_update_available">Nuova versione disponibile</string>
     <string name="shell_signout_failed">Disconnessione non riuscita</string>
 
@@ -2501,4 +2498,26 @@
     <string name="mensa_art_bar">Bar</string>
     <string name="mensa_art_gluten_free">Senza glutine</string>
     <string name="mensa_map_bar_action">Menù bar</string>
+
+    <!-- Career in view (Servizi and Profilo) -->
+    <string name="career_closed_switch">Passa a %1$s</string>
+    <string name="account_switcher_open_profile">Apri il profilo</string>
+    <string name="profile_close">Torna agli account</string>
+    <string name="studyplan_closed">%1$s è inattiva: il percorso resta consultabile, ma non si modifica più.</string>
+    <string name="attendance_closed">%1$s è inattiva: qui restano le frequenze, ma non si rilevano più presenze.</string>
+    <string name="exam_results_closed">%1$s è inattiva: gli esiti restano in archivio, senza decisioni da prendere.</string>
+    <string name="appelli_closed">%1$s è inattiva: qui restano le prenotazioni passate, ma non si prenota più.</string>
+    <string name="questionnaires_closed">%1$s è inattiva: i questionari non si compilano più.</string>
+    <string name="enrollments_closed">%1$s è inattiva: non ci sono iscrizioni da rinnovare.</string>
+    <plurals name="career_switch_todo">
+        <item quantity="one">%d da fare</item>
+        <item quantity="other">%d da fare</item>
+    </plurals>
+
+    <!-- Enrolment renewal card -->
+    <string name="enrollments_renew_card_body">Il rinnovo è aperto. Si completa sul sito di Esse3, con il pagamento della prima rata.</string>
+    <string name="enrollments_renew_action">Rinnova su Esse3</string>
+
+    <!-- Folder share -->
+    <string name="folder_share_always_included">Sempre incluse</string>
 </resources>

@@ -72,7 +72,6 @@ class OnboardingViewModelTest {
         personId = 10L,
         fiscalCode = null,
         careers = emptyList(),
-        selectedCareerId = CareerId(1L),
     )
 
     private val learning = LearningIdentity(
@@ -156,7 +155,7 @@ class OnboardingViewModelTest {
         coEvery { verifyElearningSignIn("ws-tok", "priv-tok") } returns
             ElearningVerificationResult.Success(verifiedElearning)
         coEvery { completeSignIn(verifiedEsse3, verifiedElearning) } returns
-            SignInResult.Success(sampleAccount, requiresCareerPick = false)
+            SignInResult.Success(sampleAccount)
     }
 
     @After
@@ -602,7 +601,7 @@ class OnboardingViewModelTest {
     @Test
     fun `first launch finish persists protection settings, disarms app lock, and commits account`() = runTest(dispatcher) {
         coEvery { completeSignIn(verifiedEsse3, verifiedElearning) } returns
-            SignInResult.Success(sampleAccount, requiresCareerPick = true)
+            SignInResult.Success(sampleAccount)
 
         val (vm, callback) = createViewModel()
         runCurrent()
@@ -649,7 +648,7 @@ class OnboardingViewModelTest {
         coVerify(exactly = 1) { completeSignIn(verifiedEsse3, verifiedElearning) }
 
         assertThat(vm.events.first()).isEqualTo(
-            OnboardingEvent.Completed(sampleAccount, requiresCareerPick = true),
+            OnboardingEvent.Completed(sampleAccount),
         )
         assertThat(vm.uiState.value.completed).isTrue()
 
@@ -706,7 +705,7 @@ class OnboardingViewModelTest {
         coVerify(exactly = 1) { mensaRepository.adoptStagedSignIn(sampleAccount.id) }
 
         assertThat(vm.events.first()).isEqualTo(
-            OnboardingEvent.Completed(sampleAccount, requiresCareerPick = false),
+            OnboardingEvent.Completed(sampleAccount),
         )
     }
 

@@ -56,7 +56,6 @@ internal object OnboardingDemoFixtures {
             personId = 1L,
             fiscalCode = null,
             careers = listOf(demoCareer),
-            selectedCareerId = careerId,
         ),
         learning = LearningIdentity(
             lmsUserId = 1,

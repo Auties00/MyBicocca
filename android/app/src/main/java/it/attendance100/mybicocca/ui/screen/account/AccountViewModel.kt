@@ -6,15 +6,12 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import it.attendance100.mybicocca.domain.model.account.Account
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.career.Career
-import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.usecase.account.GetUserPhotoUseCase
 import it.attendance100.mybicocca.domain.usecase.account.ObserveAccountEventsUseCase
 import it.attendance100.mybicocca.domain.usecase.account.ObserveAccountsUseCase
 import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
 import it.attendance100.mybicocca.domain.usecase.account.SignOutUseCase
 import it.attendance100.mybicocca.domain.usecase.account.SwitchAccountUseCase
-import it.attendance100.mybicocca.domain.usecase.career.PickCareerUseCase
-import it.attendance100.mybicocca.domain.usecase.career.SwitchCareerUseCase
 import it.attendance100.mybicocca.ui.screen.account.state.AccountEvent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -50,8 +47,6 @@ class AccountViewModel @Inject constructor(
     observeActiveAccount: ObserveActiveAccountUseCase,
     observeEvents: ObserveAccountEventsUseCase,
     private val switchAccountUseCase: SwitchAccountUseCase,
-    private val switchCareerUseCase: SwitchCareerUseCase,
-    private val pickCareerUseCase: PickCareerUseCase,
     private val signOutUseCase: SignOutUseCase,
     private val getUserPhotoUseCase: GetUserPhotoUseCase,
 ) : ViewModel() {
@@ -65,10 +60,6 @@ class AccountViewModel @Inject constructor(
     val careers: StateFlow<List<Career>> = activeAccount
         .map { it?.academic?.careers.orEmpty() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(KEEP_ALIVE_MS), emptyList())
-
-    val selectedCareerId: StateFlow<CareerId?> = activeAccount
-        .map { it?.academic?.selectedCareerId }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val userPhoto: StateFlow<File?> = activeAccount
         .map { it?.id }
@@ -147,14 +138,6 @@ class AccountViewModel @Inject constructor(
         }
     }
 
-    fun switchCareer(accountId: AccountId, careerId: CareerId) {
-        viewModelScope.launch { switchCareerUseCase(accountId, careerId) }
-    }
-
-    fun pickCareer(accountId: AccountId, careerId: CareerId) {
-        viewModelScope.launch { pickCareerUseCase(accountId, careerId) }
-    }
-
     fun signOut(accountId: AccountId) {
         viewModelScope.launch {
             try {
@@ -164,20 +147,6 @@ class AccountViewModel @Inject constructor(
                 throw e
             } catch (e: Exception) {
                 _ownEvents.send(AccountEvent.SignOutFailed(accountId, e))
-            }
-        }
-    }
-
-    // Picks a career and, if it belongs to a non-active account, makes that account active
-    // first. Both steps run in one coroutine so they never race against each other.
-    fun selectAccountCareer(accountId: AccountId, careerId: CareerId) {
-        viewModelScope.launch {
-            val account = accounts.value.firstOrNull { it.id == accountId } ?: return@launch
-            if (activeAccount.value?.id != accountId) {
-                switchAccountUseCase(accountId)
-            }
-            if (account.academic.selectedCareerId != careerId) {
-                switchCareerUseCase(accountId, careerId)
             }
         }
     }
@@ -222,8 +191,6 @@ class AccountViewModel @Inject constructor(
 
     private fun mapDomainEvent(event: DomainAccountEvent): AccountEvent = when (event) {
         is DomainAccountEvent.NewCareerAvailable -> AccountEvent.NewCareerAvailable(event.accountId, event.career)
-        is DomainAccountEvent.SelectedCareerEnded -> AccountEvent.SelectedCareerEnded(event.accountId, event.career)
-        is DomainAccountEvent.SelectedCareerMissing -> AccountEvent.SelectedCareerMissing(event.accountId)
         is DomainAccountEvent.RequireReauth -> AccountEvent.RequireReauth(event.accountId, event.cause)
     }
 

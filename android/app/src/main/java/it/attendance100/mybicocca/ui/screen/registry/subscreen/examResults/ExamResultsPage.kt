@@ -53,7 +53,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
@@ -78,14 +77,19 @@ import it.attendance100.mybicocca.domain.model.exam.AcknowledgmentStatus
 import it.attendance100.mybicocca.domain.model.exam.ExamGrade
 import it.attendance100.mybicocca.domain.model.exam.ExamResult
 import it.attendance100.mybicocca.domain.model.exam.requiresStudentDecision
+import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.career.CareerInView
 import it.attendance100.mybicocca.ui.component.button.RetryButton
+import it.attendance100.mybicocca.ui.component.button.SheetFilterDropdown
+import it.attendance100.mybicocca.ui.component.button.SheetHeaderActions
+import it.attendance100.mybicocca.ui.component.career.CareerSwitch
+import it.attendance100.mybicocca.ui.component.career.ClosedCareerNotice
 import it.attendance100.mybicocca.ui.component.card.DetailFactCard
 import it.attendance100.mybicocca.ui.component.exam.ExamGradeBadge
 import it.attendance100.mybicocca.ui.component.exam.shortLabel
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
 import it.attendance100.mybicocca.ui.component.feedback.rememberMinDurationLoading
-import it.attendance100.mybicocca.ui.component.input.SegmentedSwitch
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
 import it.attendance100.mybicocca.ui.component.modal.SheetOutcome
@@ -99,7 +103,6 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.examResults.state
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.examResults.state.groupByFilter
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -107,9 +110,10 @@ import java.time.temporal.ChronoUnit
 /**
  * Esiti: published exam outcomes as a modal sheet, in the same modal language as edifici
  * and appelli — a pinned morphing header over a paged body (feed -> esito detail -> reject
- * confirmation / result). The feed splits into the outcomes still waiting for the
- * student's accept/reject decision and the already-settled register, two pager tabs behind
- * a segmented switch; the grade leads everywhere, in an expressive polygon whose shape
+ * confirmation / result). The feed shows the outcomes of the career in view, with the career
+ * switch at its foot, split into the outcomes still waiting for the student's accept/reject
+ * decision and the already-settled register: two pager tabs chosen by swiping or with the
+ * drop-down in the header; the grade leads everywhere, in an expressive polygon whose shape
  * encodes the outcome. System back walks the pager up one level (predictively, header and
  * body in lockstep) before dismissing.
  *
@@ -133,6 +137,8 @@ fun ExamResultsPage(
     val resultsData by viewModel.results.collectAsStateWithLifecycle()
     val actionState by viewModel.actionState.collectAsStateWithLifecycle()
     val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
+    val view by viewModel.careers.collectAsStateWithLifecycle()
+    val todo by viewModel.todo.collectAsStateWithLifecycle()
 
     LaunchedEffect(viewModel) {
         if (viewModel.results.value is Loadable.Loaded) viewModel.refresh()
@@ -145,6 +151,8 @@ fun ExamResultsPage(
     val grouped = remember(results, today) { results.groupByFilter(today) }
 
     var section by remember { mutableStateOf(ExamResultFilter.Pending) }
+    // A section picked in the header's drop-down, for the pager to scroll to.
+    var requestedSection by remember { mutableStateOf<ExamResultFilter?>(null) }
 
     var detailId by remember { mutableStateOf<String?>(null) }
     var confirmingReject by remember { mutableStateOf(false) }
@@ -253,6 +261,22 @@ fun ExamResultsPage(
                         EsitiSheetPage.ConfirmReject -> shownDetail?.displayTitle()
                     },
                     showBack = target != EsitiSheetPage.Result,
+                    trailing = if (target == EsitiSheetPage.Root && loaded && grouped.values.any { it.isNotEmpty() }) {
+                        {
+                            SheetHeaderActions {
+                                SheetFilterDropdown(
+                                    options = ExamResultFilter.entries,
+                                    selected = section,
+                                    onSelect = { requestedSection = it },
+                                    label = { stringResource(it.labelRes) },
+                                    count = { grouped[it].orEmpty().size },
+                                    modifier = Modifier.testTag(ExamResultsTestTags.FILTER),
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
                 )
             },
         ) { target ->
@@ -264,7 +288,12 @@ fun ExamResultsPage(
                     syncStatus = syncStatus,
                     onRetry = viewModel::refresh,
                     onSectionChange = { section = it },
+                    requestedSection = requestedSection,
+                    onSectionRequestHandled = { requestedSection = null },
                     onOpenDetail = { detailId = it.identity() },
+                    view = view,
+                    todo = todo,
+                    onShowCareer = viewModel::showCareer,
                 )
 
                 EsitiSheetPage.Detail -> shownDetail?.let { result ->
@@ -274,7 +303,7 @@ fun ExamResultsPage(
                         inProgress = (actionState as? ExamResultActionState.InProgress)
                             ?.applicationListId == result.applicationListId,
                         acceptInFlight = acceptInFlight,
-                        actionEnabled = actionState is ExamResultActionState.Idle,
+                        actionEnabled = actionState is ExamResultActionState.Idle && view?.isClosed != true,
                         onAccept = {
                             acceptInFlight = true
                             viewModel.accept(result)
@@ -363,7 +392,8 @@ private fun sectionSummary(
 
 /**
  * Root feed body: a first-load failure page with retry, a minimum-duration loading
- * indicator so quick fetches don't flash it, the all-empty message, or the two-tab pager.
+ * indicator so quick fetches don't flash it, the all-empty message, or the two-tab pager; a closed
+ * career's note above and the career switch below.
  * Height changes animate so the modal grows and shrinks smoothly as content lands instead
  * of snapping to the new size.
  */
@@ -376,7 +406,12 @@ private fun SheetBody(
     syncStatus: SyncStatus,
     onRetry: () -> Unit,
     onSectionChange: (ExamResultFilter) -> Unit,
+    requestedSection: ExamResultFilter?,
+    onSectionRequestHandled: () -> Unit,
     onOpenDetail: (ExamResult) -> Unit,
+    view: CareerInView?,
+    todo: Map<CareerId, Int>,
+    onShowCareer: (CareerId) -> Unit,
 ) {
     val failure = syncStatus as? SyncStatus.Failed
     val showLoading = rememberMinDurationLoading(loading = !loaded)
@@ -391,6 +426,14 @@ private fun SheetBody(
             .fillMaxWidth()
             .animateContentSize(animationSpec = sizeSpec),
     ) {
+        if (view != null && settled) {
+            ClosedCareerNotice(
+                view = view,
+                message = stringResource(R.string.exam_results_closed, view.name),
+                onSwitch = onShowCareer,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+            )
+        }
         when {
             failure != null && !loaded -> SheetMessage(
                 icon = Icons.Outlined.CloudOff,
@@ -424,16 +467,26 @@ private fun SheetBody(
                 grouped = grouped,
                 today = today,
                 onSectionChange = onSectionChange,
+                requestedSection = requestedSection,
+                onSectionRequestHandled = onSectionRequestHandled,
                 onOpenDetail = onOpenDetail,
+            )
+        }
+        if (view != null && view.switchable) {
+            CareerSwitch(
+                view = view,
+                todo = todo,
+                onSelect = onShowCareer,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
             )
         }
     }
 }
 
 /**
- * Two-tab feed pager with the segmented switch beneath, landing on In sospeso when it has
- * anything and on Archiviati otherwise. The visible tab is reported upward so the header
- * subtitle follows swipes and taps. Deliberate motion choices: the snap uses a decelerating
+ * Two-tab feed pager, landing on In sospeso when it has anything and on Archiviati otherwise.
+ * The visible tab is reported upward so the header subtitle and drop-down follow swipes, and a
+ * tab picked in the drop-down ([requestedSection]) is scrolled to. Deliberate motion choices: the snap uses a decelerating
  * tween — the stock pager snap is a stiff critically-damped spring that reads as a hard
  * snap, while the expressive spatial spec is underdamped and overshoots at the edge;
  * overscroll is disabled because leftover fling velocity at the page bound triggers the
@@ -446,10 +499,11 @@ private fun EsitiPager(
     grouped: Map<ExamResultFilter, List<ExamResult>>,
     today: LocalDate,
     onSectionChange: (ExamResultFilter) -> Unit,
+    requestedSection: ExamResultFilter?,
+    onSectionRequestHandled: () -> Unit,
     onOpenDetail: (ExamResult) -> Unit,
 ) {
     val filters = ExamResultFilter.entries
-    val filterLabels = filters.associateWith { stringResource(it.labelRes) }
     val initialPage = remember(grouped) {
         filters.indexOfFirst { grouped[it].orEmpty().isNotEmpty() }.coerceAtLeast(0)
     }
@@ -462,6 +516,11 @@ private fun EsitiPager(
     )
 
     LaunchedEffect(pagerState.targetPage) { onSectionChange(filters[pagerState.targetPage]) }
+    LaunchedEffect(requestedSection) {
+        val target = requestedSection ?: return@LaunchedEffect
+        pagerState.animateScrollToPage(filters.indexOf(target))
+        onSectionRequestHandled()
+    }
 
     Column(
         modifier = Modifier
@@ -516,25 +575,6 @@ private fun EsitiPager(
                     }
                 }
             }
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 6.dp)
-                .background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(100)),
-        ) {
-            val haptic = rememberHapticManager()
-            SegmentedSwitch(
-                options = filters,
-                selected = filters[pagerState.targetPage],
-                onSelected = { filter ->
-                    haptic.tap()
-                    scope.launch { pagerState.animateScrollToPage(filters.indexOf(filter)) }
-                },
-                label = { filterLabels.getValue(it) },
-                borderColor = Color.White.copy(alpha = 0.5f),
-            )
         }
     }
 }
