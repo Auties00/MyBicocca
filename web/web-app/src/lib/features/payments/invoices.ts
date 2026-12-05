@@ -34,8 +34,9 @@ export interface Invoice {
 }
 
 /**
- * The person's invoices joined with the career's charges, in Esse3's order. Esse3 lists invoices
- * by person and charges by career, so another career's invoices come without items.
+ * The person's invoices, each once, joined with the charges of the careers given, in Esse3's
+ * order. Esse3 lists invoices by person and charges by career: an invoice of a career whose
+ * charges are missing comes without items.
  */
 export function toInvoices(
 	invoices: readonly Esse3Invoices[],

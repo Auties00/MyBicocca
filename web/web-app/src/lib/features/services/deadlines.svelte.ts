@@ -1,14 +1,22 @@
+import type { Esse3StudyPlan } from '@mybicocca/data-api/esse3';
 import { today } from '#lib/data/clock.svelte.ts';
 import type { DataError } from '#lib/data/errors.ts';
-import { query, type Query } from '#lib/data/query.svelte.ts';
-import { session } from '#lib/data/session.svelte.ts';
+import type { Career } from '#lib/data/account.ts';
+import { careerParam, careerShortLabels, openCareers } from '#lib/data/careers.ts';
+import { CareersQuery, joined } from '#lib/data/careersQuery.svelte.ts';
+import { query } from '#lib/data/query.svelte.ts';
+import { keyString } from '#lib/data/queryCache.ts';
+import { QueryGroup } from '#lib/data/queryGroup.svelte.ts';
+import { careerScope, session } from '#lib/data/session.svelte.ts';
 import { bookingsQuery, examCallsQuery } from '#lib/features/exams/queries.ts';
 import {
-	buildDeadlines,
 	currentPlanId,
+	mergeDeadlines,
 	serviceStatus,
 	summarize,
+	type CareerSources,
 	type Deadline,
+	type DeadlineCareer,
 	type DeadlineSources,
 	type DeadlineSummary,
 	type ServiceStatus
@@ -31,55 +39,145 @@ import {
 
 export type { DeadlineStream, StreamFailure } from './streams.ts';
 
-const settled = (q: Query<unknown>) => q.data !== undefined || q.error !== undefined;
+interface Source {
+	data: unknown;
+	error: DataError | undefined;
+	updatedAt: number | undefined;
+	refreshing: boolean;
+	refresh(): Promise<void>;
+}
+
+/** A per-career query as one stream source: data once every career answered, the first error. */
+function sourceOf<T>(careers: CareersQuery<T>): Source {
+	return {
+		get data() {
+			return careers.parts;
+		},
+		get error() {
+			return careers.error;
+		},
+		get updatedAt() {
+			return careers.updatedAt;
+		},
+		get refreshing() {
+			return careers.refreshing;
+		},
+		refresh: careers.refresh
+	};
+}
+
+const settled = (q: { data: unknown; error: DataError | undefined }) =>
+	q.data !== undefined || q.error !== undefined;
+
+function dataOf<T>(careers: CareersQuery<T>, career: Career): T | undefined {
+	return careers.careers.find((item) => item.career.id === career.id)?.data;
+}
 
 /**
- * The merged deadlines of the active career (spec §2.4), live: each source is its own cached
- * query shared with the page that owns it, so a booking or a payment there shows up here.
+ * The merged deadlines of every open career and of the person, live: each source is its own
+ * cached query shared with the page that owns it, so a booking or a payment there shows up here.
  * Create it while a component initializes, as `query`.
  *
  * Nothing is told before every stream answered once (see `mergeStatus`): `data`, `services` and
  * `summary` stay undefined until then, so no count contradicts another while the rest loads.
  */
 export class DeadlinesQuery {
-	readonly #results = query(() => session.current && publishedResultsQuery(session.current));
+	readonly #results = new CareersQuery(publishedResultsQuery, openCareers);
 	readonly #invoices = query(() => session.current && invoicesQuery(session.current));
-	readonly #charges = query(() => session.current && chargesQuery(session.current));
-	readonly #bookings = query(() => session.current && bookingsQuery(session.current));
-	readonly #calls = query(() => session.current && examCallsQuery(session.current));
-	readonly #headers = query(() => session.current && planHeadersQuery(session.current));
-	readonly #planId = $derived(
-		this.#headers.data === undefined ? undefined : currentPlanId(this.#headers.data)
+	readonly #charges = new CareersQuery(chargesQuery, openCareers);
+	readonly #bookings = new CareersQuery(bookingsQuery, openCareers);
+	readonly #calls = new CareersQuery(examCallsQuery, openCareers);
+	readonly #headers = new CareersQuery(planHeadersQuery, openCareers);
+	/** Each open career's current plan: an id, null for none, undefined while unknown. */
+	readonly #planIds: ReadonlyMap<number, number | null | undefined> = $derived(
+		new Map(
+			this.#headers.careers.map((item) => [
+				item.career.id,
+				item.data === undefined ? undefined : currentPlanId(item.data)
+			])
+		)
 	);
-	readonly #plan = query(() => {
+	readonly #plans = new QueryGroup<Esse3StudyPlan>(() => {
 		const scope = session.current;
-		const planId = this.#planId;
-		return scope && planId !== undefined && planId !== null && studentPlanQuery(scope, planId);
+		if (scope === undefined) return [];
+		return this.#headers.careers.flatMap(({ career }) => {
+			const planId = this.#planIds.get(career.id);
+			return typeof planId === 'number'
+				? [studentPlanQuery(careerScope(scope, career), planId)]
+				: [];
+		});
 	});
 
-	/** The study plan only narrows the bookable calls, so a failure or no plan settles it. */
+	#plan(career: Career): Esse3StudyPlan | null | undefined {
+		const scope = session.current;
+		const planId = this.#planIds.get(career.id);
+		if (scope === undefined || planId === undefined) return undefined;
+		if (planId === null) return null;
+		return this.#plans.get(keyString(studentPlanQuery(careerScope(scope, career), planId).key))
+			.data;
+	}
+
+	/** The study plans only narrow the bookable calls, so a failure or no plan settles them. */
 	readonly #planSettled = $derived(
-		this.#headers.error !== undefined ||
-			this.#planId === null ||
-			(this.#planId !== undefined && settled(this.#plan))
+		this.#headers.careers.every((item) => {
+			if (item.error !== undefined) return true;
+			const planId = this.#planIds.get(item.career.id);
+			if (planId === null) return true;
+			if (planId === undefined) return false;
+			const scope = session.current;
+			return (
+				scope !== undefined &&
+				settled(
+					this.#plans.get(keyString(studentPlanQuery(careerScope(scope, item.career), planId).key))
+				)
+			);
+		})
 	);
 
 	readonly #merge: MergeStatus = $derived(
 		mergeStatus([
-			streamOf('results', [this.#results]),
-			streamOf('fees', [this.#invoices, this.#charges]),
-			streamOf('exams', [this.#bookings]),
-			streamOf('bookings', [this.#calls], this.#planSettled)
+			streamOf('results', [sourceOf(this.#results)]),
+			streamOf('fees', [this.#invoices, sourceOf(this.#charges)]),
+			streamOf('exams', [sourceOf(this.#bookings)]),
+			streamOf('bookings', [sourceOf(this.#calls)], this.#planSettled)
 		])
 	);
 
+	/** Who each career is on the rows and in links, where the account has more than one. */
+	readonly #careers: ReadonlyMap<number, DeadlineCareer> = $derived.by(() => {
+		const careers = session.current?.account.careers ?? [];
+		if (careers.length < 2) return new Map();
+		const labels = careerShortLabels(careers);
+		const tagged = openCareers(careers).length > 1;
+		return new Map(
+			careers.map((career) => [
+				career.id,
+				{
+					id: career.id,
+					param: careerParam(career, careers),
+					tag: tagged ? (labels.get(career.id) ?? null) : null
+				}
+			])
+		);
+	});
+
+	readonly #shares: CareerSources[] = $derived(
+		this.#headers.careers.map(({ career }) => ({
+			career: this.#careers.get(career.id),
+			sources: {
+				results: dataOf(this.#results, career),
+				bookings: dataOf(this.#bookings, career),
+				calls: dataOf(this.#calls, career),
+				plan: this.#plan(career)
+			}
+		}))
+	);
+
+	/** Every career's sources in one, for the counts of the services hub. */
 	readonly #sources: DeadlineSources = $derived({
-		results: this.#results.data,
+		results: joined(this.#results.parts),
 		invoices: this.#invoices.data,
-		charges: this.#charges.data,
-		bookings: this.#bookings.data,
-		calls: this.#calls.data,
-		plan: this.#plan.data ?? (this.#planId === null ? null : undefined)
+		bookings: joined(this.#bookings.parts)
 	});
 
 	readonly status: MergeStatus['status'] = $derived(this.#merge.status);
@@ -93,7 +191,13 @@ export class DeadlinesQuery {
 	readonly failures: StreamFailure[] = $derived(this.#merge.failures);
 
 	readonly data: Deadline[] | undefined = $derived(
-		this.#merge.status === 'success' ? buildDeadlines(this.#sources, today.current) : undefined
+		this.#merge.status === 'success'
+			? mergeDeadlines(
+					this.#shares,
+					{ invoices: this.#invoices.data, charges: joined(this.#charges.parts) },
+					today.current
+				)
+			: undefined
 	);
 
 	readonly summary: DeadlineSummary | undefined = $derived(
@@ -121,15 +225,14 @@ export class DeadlinesQuery {
 		return today.current;
 	}
 
-	#queries(): Query<unknown>[] {
+	#queries(): Source[] {
 		return [
-			this.#results,
+			sourceOf(this.#results),
 			this.#invoices,
-			this.#charges,
-			this.#bookings,
-			this.#calls,
-			this.#headers,
-			this.#plan
+			sourceOf(this.#charges),
+			sourceOf(this.#bookings),
+			sourceOf(this.#calls),
+			sourceOf(this.#headers)
 		];
 	}
 
@@ -143,11 +246,11 @@ export class DeadlinesQuery {
 	};
 
 	refresh = async (): Promise<void> => {
-		await Promise.all(this.#queries().map((item) => item.refresh()));
+		await Promise.all([...this.#queries().map((item) => item.refresh()), this.#plans.refresh()]);
 	};
 }
 
-/** The deadlines of the active career; call it while a component initializes. */
+/** The deadlines of the open careers; call it while a component initializes. */
 export function deadlinesQuery(): DeadlinesQuery {
 	return new DeadlinesQuery();
 }
