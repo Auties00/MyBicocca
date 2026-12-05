@@ -27,8 +27,8 @@
 		manager: CalendarsManager;
 		/** Opens a pasted folder link's preview; elsewhere than the calendar it opens there. */
 		onimport?: (fragment: string) => void;
-		/** Opens the course selection, from the lessons of the career it works on. */
-		onmanagecourses?: () => void;
+		/** Opens the course selection of a career, from its lessons. */
+		onmanagecourses?: (careerId: number) => void;
 	}
 
 	let { manager, onmanagecourses, onimport }: Props = $props();

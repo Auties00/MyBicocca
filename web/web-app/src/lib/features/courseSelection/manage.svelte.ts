@@ -1,4 +1,4 @@
-import { session, type SessionScope } from '#lib/data/session.svelte.ts';
+import { careerScope, session, type CareerScope } from '#lib/data/session.svelte.ts';
 import { reloadLessons } from '#lib/features/calendar/queries.ts';
 import { CourseSelectionController } from './controller.svelte.ts';
 import { sameSelection } from './manage.ts';
@@ -6,8 +6,8 @@ import type { SavedCourse } from './model.ts';
 import { selectionStore } from './store.svelte.ts';
 
 /**
- * The calendar's "Manage courses": the Courses step again for the active career, which knows
- * whether anything changed since it opened and saves on the spot.
+ * The calendar's "Manage courses": the Courses step again for one career, which knows whether
+ * anything changed since it opened and saves on the spot.
  */
 export class ManageCoursesController {
 	readonly courses = new CourseSelectionController();
@@ -17,7 +17,16 @@ export class ManageCoursesController {
 	#opened = $state(false);
 	/** The career whose courses are loaded. */
 	#career: string | undefined;
+	/** The career it edits, as `open` was given it. */
+	#careerId = $state<number>();
 	#run = 0;
+
+	/** The scope of the career it edits. */
+	readonly scope: CareerScope | undefined = $derived.by(() => {
+		const scope = session.current;
+		const career = scope?.account.careers.find((item) => item.id === this.#careerId);
+		return scope && career && careerScope(scope, career);
+	});
 
 	/** Whether the selection differs from the one it opened on. */
 	readonly dirty: boolean = $derived(
@@ -30,8 +39,9 @@ export class ManageCoursesController {
 	);
 
 	/** Starts over from what is saved for the career, or from the defaults when nothing ever was. */
-	async open(): Promise<void> {
-		const scope = session.current;
+	async open(careerId: number): Promise<void> {
+		this.#careerId = careerId;
+		const scope = this.scope;
 		if (!scope) return;
 		const run = ++this.#run;
 		this.#opened = false;
@@ -45,7 +55,7 @@ export class ManageCoursesController {
 
 	/** Loads the courses again after a failure, keeping what the student changed. */
 	async retry(): Promise<void> {
-		const scope = session.current;
+		const scope = this.scope;
 		if (!scope) return;
 		const run = ++this.#run;
 		const saved = await selectionStore(scope).load();
@@ -58,7 +68,7 @@ export class ManageCoursesController {
 	 * @returns Whether it saved: false with nothing changed, or while a save runs.
 	 */
 	async save(): Promise<boolean> {
-		const scope = session.current;
+		const scope = this.scope;
 		if (!scope || !this.dirty || this.saving) return false;
 		this.saving = true;
 		try {
@@ -70,7 +80,7 @@ export class ManageCoursesController {
 		}
 	}
 
-	async #load(scope: SessionScope, saved: SavedCourse[] | undefined, run: number): Promise<void> {
+	async #load(scope: CareerScope, saved: SavedCourse[] | undefined, run: number): Promise<void> {
 		await this.courses.load(scope, saved);
 		if (run !== this.#run) return;
 		if (this.courses.ready) this.#career = careerOf(scope);
@@ -82,6 +92,6 @@ export class ManageCoursesController {
 	}
 }
 
-function careerOf(scope: SessionScope): string {
+function careerOf(scope: CareerScope): string {
 	return `${scope.account.id}/${scope.career.id}`;
 }

@@ -156,8 +156,9 @@ describe('CalendarController', () => {
 	it('swaps the Calendari sheet for the course selection', () => {
 		const ctl = controller();
 		ctl.calendars.open = true;
-		ctl.manageCourses();
+		ctl.manageCourses(7);
 		expect(ctl.calendars.open).toBe(false);
 		expect(ctl.managing).toBe(true);
+		expect(ctl.managedCareer).toBe(7);
 	});
 });

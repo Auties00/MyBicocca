@@ -12,6 +12,7 @@
 	import IconShareNetwork from '~icons/ph/share-network';
 	import IconTrash from '~icons/ph/trash';
 	import IconTrayArrowUp from '~icons/ph/tray-arrow-up';
+	import { isOpenCareer } from '#lib/data/careers.ts';
 	import { session } from '#lib/data/session.svelte.ts';
 	import CareerName from '#lib/features/careers/CareerName.svelte';
 	import {
@@ -48,8 +49,8 @@
 		counts?: ReadonlyMap<string, number>;
 		/** Whether a library account is linked; false adds how to show seats (side). */
 		libraryLinked?: boolean | undefined;
-		/** Opens the course selection, from the lessons of the career it manages. */
-		onmanagecourses?: () => void;
+		/** Opens the course selection of a career, from its lessons. */
+		onmanagecourses?: (careerId: number) => void;
 	}
 
 	let { manager, variant, counts, libraryLinked, onmanagecourses }: Props = $props();
@@ -58,8 +59,6 @@
 	const dense = $derived(variant === 'side');
 	const tree = $derived(manager.tree);
 	const accountName = $derived(session.current?.account.displayName ?? '');
-	/** The career whose courses "Gestisci corsi" edits: the one the course selection works on. */
-	const managedCareer = $derived(session.current?.career.id);
 
 	function entryDescription(node: FolderNode, entry: CalendarEntry): string | undefined {
 		if (dense) return undefined;
@@ -88,10 +87,15 @@
 		if (
 			entry.source === 'lesson' &&
 			node.kind === 'career' &&
-			node.career.id === managedCareer &&
+			isOpenCareer(node.career) &&
 			onmanagecourses
 		) {
-			items.push({ label: m.courses_manage(), icon: IconListChecks, onselect: onmanagecourses });
+			const { id } = node.career;
+			items.push({
+				label: m.courses_manage(),
+				icon: IconListChecks,
+				onselect: () => onmanagecourses(id)
+			});
 		}
 		if (entry.source === 'lesson' || entry.source === 'exam') {
 			items.push({

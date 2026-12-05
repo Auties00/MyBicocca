@@ -86,7 +86,7 @@
 	shown={ctl.data.events}
 	onclose={() => (importing = null)}
 />
-<ManageCourses bind:open={ctl.managing} />
+<ManageCourses bind:open={ctl.managing} careerId={ctl.managedCareer} />
 
 <style>
 	/* The page fills the window under the top bar; on phones it runs under the floating tab bar. */
