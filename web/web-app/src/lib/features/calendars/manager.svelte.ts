@@ -38,6 +38,11 @@ export class CalendarsManager {
 	/** What is saved ends with the tab: the list warns about it. */
 	readonly volatile = $derived(this.store?.volatile ?? false);
 
+	/** The colours the feeds have, for a folder added next to take another. */
+	get usedColors(): (ColorKey | null)[] {
+		return (this.store?.views ?? []).map((view) => view.colorKey ?? null);
+	}
+
 	/** The tree without "Altre scadenze", which only the deadlines can tell. */
 	readonly #base: FolderTree = $derived(
 		folderTree({

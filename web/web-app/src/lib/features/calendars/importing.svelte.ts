@@ -35,14 +35,14 @@ export class FolderImport {
 	week = $state.raw<LessonEvent[] | null>(null);
 	adding = $state(false);
 
+	/** @param used The colours other feeds have: the folder takes one they don't. */
 	constructor(
 		fragment: string,
 		scope: SessionScope,
-		store: FoldersStore | undefined,
+		used: readonly (ColorKey | null)[],
 		today: IsoDate
 	) {
 		this.fragment = fragment;
-		const used = (store?.views ?? []).map((view) => view.colorKey ?? null);
 		this.colorKey = nextFreeColorKey(used);
 		void decodeFolderFragment(fragment).then((decoded) => {
 			if (!decoded.ok) {

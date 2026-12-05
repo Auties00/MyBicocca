@@ -1,10 +1,9 @@
 <script lang="ts">
 	import IconWarning from '~icons/ph/warning';
 	import { academicYearLabel } from '#lib/data/academicYear.ts';
-	import { FolderImport } from '#lib/features/calendars/importing.svelte.ts';
+	import type { FolderImport } from '#lib/features/calendars/importing.svelte.ts';
 	import { programmeTitle } from '#lib/features/calendars/labels.ts';
 	import type { FolderCourse } from '#lib/features/calendars/link.ts';
-	import type { CalendarsManager } from '#lib/features/calendars/manager.svelte.ts';
 	import { courseYearLabel } from '#lib/features/courseSelection/labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Badge from '#lib/ui/Badge.svelte';
@@ -16,22 +15,22 @@
 	import Overlay from '#lib/ui/Overlay.svelte';
 	import Spinner from '#lib/ui/Spinner.svelte';
 	import TextField from '#lib/ui/TextField.svelte';
-	import { toast } from '#lib/ui/toast.svelte.ts';
 	import { colorKeySwatch } from '#lib/features/calendars/colors.ts';
 	import type { CalendarEvent } from '../model.ts';
 	import { weekdayShort } from '../format.ts';
 	import ColorPicker from './ColorPicker.svelte';
 
 	interface Props {
-		manager: CalendarsManager;
-		/** The folder link's fragment; null closes the pane. */
+		/** The folder a link opened; null closes the pane. */
 		importing: FolderImport | null;
 		/** What the calendar shows, for the courses already there and the lessons that clash. */
 		shown: readonly CalendarEvent[];
+		/** Adds the folder, and closes the pane once it is. */
+		onadd: (importing: FolderImport) => unknown;
 		onclose: () => void;
 	}
 
-	let { manager, importing, shown, onclose }: Props = $props();
+	let { importing, shown, onadd, onclose }: Props = $props();
 
 	let open = $derived(importing !== null);
 
@@ -74,17 +73,6 @@
 				? m.calendars_import_empty()
 				: m.calendars_import_malformed()
 	);
-
-	async function add() {
-		const store = manager.store;
-		if (!importing || !store) return;
-		if (await importing.add(store)) {
-			toast.success(m.calendars_import_added({ name: importing.name }));
-			onclose();
-		} else {
-			toast.error(m.calendars_failed());
-		}
-	}
 </script>
 
 <Overlay
@@ -163,7 +151,11 @@
 	{#snippet footer()}
 		<Button variant="ghost" disabled={importing?.adding} onclick={onclose}>{m.ui_cancel()}</Button>
 		{#if folder}
-			<Button variant="solid" loading={importing?.adding} onclick={() => void add()}>
+			<Button
+				variant="solid"
+				loading={importing?.adding}
+				onclick={() => importing && void onadd(importing)}
+			>
 				{m.calendars_import_add()}
 			</Button>
 		{/if}

@@ -8,6 +8,7 @@
 	import ManageCourses from '#lib/features/courseSelection/components/ManageCourses.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { registerShortcuts } from '#lib/ui/shortcuts.svelte.ts';
+	import { toast } from '#lib/ui/toast.svelte.ts';
 	import { CalendarController } from '../controller.svelte.ts';
 	import { provideEventVisibility } from '../visibility.ts';
 	import CalendarsSheet from './CalendarsSheet.svelte';
@@ -31,7 +32,7 @@
 		const fragment = takePendingFolder();
 		const scope = session.current;
 		if (fragment && scope) {
-			importing = new FolderImport(fragment, scope, ctl.calendars.store, ctl.today);
+			importing = new FolderImport(fragment, scope, ctl.calendars.usedColors, ctl.today);
 		}
 	});
 
@@ -76,14 +77,22 @@
 	onmanagecourses={ctl.manageCourses}
 	onimport={(fragment) => {
 		if (session.current) {
-			importing = new FolderImport(fragment, session.current, ctl.calendars.store, ctl.today);
+			importing = new FolderImport(fragment, session.current, ctl.calendars.usedColors, ctl.today);
 		}
 	}}
 />
 <ImportPane
-	manager={ctl.calendars}
 	{importing}
 	shown={ctl.data.events}
+	onadd={async (folder) => {
+		const store = ctl.calendars.store;
+		if (store && (await folder.add(store))) {
+			toast.success(m.calendars_import_added({ name: folder.name }));
+			importing = null;
+		} else {
+			toast.error(m.calendars_failed());
+		}
+	}}
 	onclose={() => (importing = null)}
 />
 <ManageCourses bind:open={ctl.managing} careerId={ctl.managedCareer} />
