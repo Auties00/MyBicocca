@@ -32,7 +32,7 @@ const course = (code: string, spaces: SpaceEntry[]): CourseSpaces => ({
 async function loaded(courses: CourseSpaces[]): Promise<ElearningCoursesController> {
 	vi.mocked(loadCourseSpaces).mockResolvedValue(courses);
 	const controller = new ElearningCoursesController();
-	await controller.load(scope, []);
+	await controller.load([{ scope, selection: [] }]);
 	return controller;
 }
 

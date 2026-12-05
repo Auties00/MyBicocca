@@ -556,13 +556,29 @@ export class ElearningCoursesController {
 
 	readonly busy: boolean = $derived(this.#subscribing.size > 0);
 
-	async load(scope: CareerScope, selection: readonly SavedCourse[]): Promise<void> {
-		this.#scope = scope;
+	/**
+	 * Loads the spaces of the courses selected in each career, as one list: a course two careers
+	 * share is listed once, under the first.
+	 */
+	async load(
+		careers: readonly { scope: CareerScope; selection: readonly SavedCourse[] }[]
+	): Promise<void> {
+		/* Moodle knows the account, not its careers: any of them subscribes. */
+		this.#scope = careers[0]?.scope;
 		const run = ++this.#run;
 		this.loading = true;
 		this.error = undefined;
 		try {
-			const courses = await loadCourseSpaces(scope, selection);
+			const lists = await Promise.all(
+				careers.map(({ scope, selection }) => loadCourseSpaces(scope, selection))
+			);
+			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local to one load: nothing renders it
+			const seen = new Set<string>();
+			const courses = lists.flat().filter(({ course }) => {
+				if (seen.has(course.code)) return false;
+				seen.add(course.code);
+				return true;
+			});
 			if (run === this.#run) this.courses = courses;
 		} catch (error) {
 			if (run === this.#run) this.error = toDataError(error);

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import '#lib/features/calendar/swatch.css';
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import IconArrowRight from '~icons/ph/arrow-right';
@@ -10,9 +11,16 @@
 	import IconLockKey from '~icons/ph/lock-key';
 	import IconSignIn from '~icons/ph/sign-in';
 	import IconStudent from '~icons/ph/student';
+	import IconUsersThree from '~icons/ph/users-three';
+	import IconX from '~icons/ph/x';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { prewarmRemoteMoodleBrowser } from '#lib/api/auth/moodleAuth.ts';
+	import { academicYearLabel } from '#lib/data/academicYear.ts';
+	import { careerShortLabels, isOpenCareer } from '#lib/data/careers.ts';
+	import FolderLinkForm from '#lib/features/calendar/components/FolderLinkForm.svelte';
+	import ImportPane from '#lib/features/calendar/components/ImportPane.svelte';
+	import { colorKeySwatch } from '#lib/features/calendars/colors.ts';
 	import CourseSelection from '#lib/features/courseSelection/components/CourseSelection.svelte';
 	import ElearningCourses from '#lib/features/courseSelection/components/ElearningCourses.svelte';
 	import { modeLabels, paletteNames } from '#lib/features/settings/labels.ts';
@@ -20,8 +28,12 @@
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import { haptics } from '#lib/ui/haptics.svelte.ts';
+	import IconButton from '#lib/ui/IconButton.svelte';
+	import ListGroup from '#lib/ui/ListGroup.svelte';
+	import ListRow from '#lib/ui/ListRow.svelte';
 	import PasswordField from '#lib/ui/PasswordField.svelte';
 	import SegmentedControl from '#lib/ui/SegmentedControl.svelte';
+	import Tabs from '#lib/ui/Tabs.svelte';
 	import TextField from '#lib/ui/TextField.svelte';
 	import {
 		palettes,
@@ -50,6 +62,7 @@
 	let { mode, onclose }: Props = $props();
 
 	const flow = new OnboardingController(untrack(() => mode));
+	const formId = $props.id();
 	onDestroy(() => flow.dispose());
 
 	let online = $state(typeof navigator === 'undefined' ? true : navigator.onLine);
@@ -103,21 +116,38 @@
 
 	/* The steps that are a list to go through: it scrolls, and takes the preview's room on phones. */
 	const isListStep = $derived(
-		flow.step === 'career' || flow.step === 'courses' || flow.step === 'elearning_courses'
+		flow.step === 'career' ||
+			flow.step === 'courses' ||
+			flow.step === 'elearning_courses' ||
+			flow.step === 'friends'
 	);
 
 	const SCENES: Partial<Record<OnboardingStep, PreviewSceneKind>> = {
 		optional_services: 'mensa',
 		career: 'esse3',
 		courses: 'welcome',
-		elearning_courses: 'elearning'
+		elearning_courses: 'elearning',
+		friends: 'welcome'
 	};
 	const activeScene = $derived<PreviewSceneKind>(
 		SCENES[flow.step] ?? (flow.step as PreviewSceneKind)
 	);
 
-	/* Continue waits for the courses only while they load: a failure never blocks the setup. */
+	/*
+	 * Continue waits for the courses on screen only while they load: a failure never blocks the
+	 * setup, and the other careers' courses go on loading behind.
+	 */
 	const coursesPending = $derived(!flow.courses.ready && flow.courses.error === undefined);
+
+	/* Each career's tab: its short name, then whether it is open. */
+	const careerLabels = $derived(careerShortLabels(flow.careers));
+	const careerTabs = $derived(
+		flow.pickedCareers.map((career) => ({
+			value: String(career.id),
+			label: careerLabels.get(career.id) ?? career.description,
+			detail: isOpenCareer(career) ? m.common_career_open() : m.common_career_closed()
+		}))
+	);
 
 	const themeModeOptions = $derived(
 		themeModes.map((value) => ({ value, label: modeLabels[value]() }))
@@ -190,24 +220,94 @@
 
 {#snippet careerStep()}
 	<h1 class="step-title" tabindex="-1">{m.courses_career_title()}</h1>
-	<p class="step-body">
-		{flow.careers.length > 1 ? m.courses_career_body() : m.courses_career_single_body()}
-	</p>
+	<p class="step-body">{m.courses_career_body()}</p>
 	<div class="step-list">
 		<CareerList
 			careers={flow.careers}
-			selected={flow.careerId}
+			picked={(careerId) => flow.isPicked(careerId)}
 			label={m.courses_career_title()}
-			onselect={(careerId) => flow.selectCareer(careerId)}
+			onpick={(careerId, picked) => flow.pickCareer(careerId, picked)}
 		/>
+		{#if flow.pickedCareers.length === 0}
+			<p class="step-hint" role="status">{m.courses_career_none()}</p>
+		{/if}
 	</div>
+{/snippet}
+
+{#snippet careerCourses(value: string)}
+	<CourseSelection
+		controller={flow.coursesOf(Number(value))}
+		onretry={() => void flow.loadCourses(true)}
+	/>
 {/snippet}
 
 {#snippet coursesStep()}
 	<h1 class="step-title" tabindex="-1">{m.courses_step_title()}</h1>
 	<p class="step-body">{m.courses_step_body()}</p>
 	<div class="step-list">
-		<CourseSelection controller={flow.courses} onretry={() => void flow.loadCourses()} />
+		{#if careerTabs.length > 1 && flow.coursesCareerId !== null}
+			<!-- One list per career: the tab on screen loads first, the others follow. -->
+			<div class="career-tabs">
+				<Tabs
+					items={careerTabs}
+					value={String(flow.coursesCareerId)}
+					label={m.common_careers_label()}
+					onchange={(value) => flow.showCourses(Number(value))}
+					panel={careerCourses}
+				/>
+			</div>
+		{:else}
+			<CourseSelection controller={flow.courses} onretry={() => void flow.loadCourses(true)} />
+		{/if}
+	</div>
+{/snippet}
+
+{#snippet friendsStep()}
+	<h1 class="step-title" tabindex="-1">{m.onboarding_friends_title()}</h1>
+	<p class="step-body">{m.onboarding_friends_body()}</p>
+	<div class="step-list friends">
+		{#if flow.friendFolders.length > 0}
+			<ListGroup title={m.onboarding_friends_added()} size="sm" level={2}>
+				{#each flow.friendFolders as staged (staged.fragment)}
+					{@const swatch = staged.colorKey ? colorKeySwatch(staged.colorKey) : null}
+					{#snippet chip()}
+						<span
+							class="calendar-swatch friend-swatch"
+							aria-hidden="true"
+							style:--sw-h={swatch?.hue}
+							style:--sw-c={swatch?.chroma}
+						></span>
+					{/snippet}
+					{#snippet remove()}
+						<IconButton
+							icon={IconX}
+							label={m.onboarding_friends_remove({ name: staged.folder.name })}
+							size="sm"
+							onclick={() => flow.dropFriendFolder(staged.fragment)}
+						/>
+					{/snippet}
+					<ListRow
+						title={staged.folder.name}
+						description={[
+							staged.folder.programCode,
+							academicYearLabel(staged.folder.academicYear),
+							m.onboarding_friends_courses({ count: staged.folder.courses.length })
+						].join(' · ')}
+						leading={chip}
+						trailing={remove}
+						lines={1}
+					/>
+				{/each}
+			</ListGroup>
+		{/if}
+		<FolderLinkForm
+			id="{formId}-friends"
+			onopen={(fragment) => void flow.openFriendFolder(fragment)}
+		>
+			<Button variant="tonal" type="submit" icon={IconUsersThree}>
+				{m.calendars_import_open()}
+			</Button>
+		</FolderLinkForm>
 	</div>
 {/snippet}
 
@@ -226,8 +326,8 @@
 			dock={{
 				primaryLabel: m.onboarding_continue(),
 				primaryTrailingIcon: IconArrowRight,
-				primaryDisabled: flow.careerId === null,
-				onprimary: () => flow.confirmCareer()
+				primaryDisabled: flow.pickedCareers.length === 0,
+				onprimary: () => flow.confirmCareers()
 			}}
 		/>
 	{:else if flow.step === 'courses'}
@@ -237,6 +337,15 @@
 				primaryLabel: m.onboarding_continue(),
 				primaryTrailingIcon: IconArrowRight,
 				primaryLoading: coursesPending,
+				onprimary: () => flow.next()
+			}}
+		/>
+	{:else if flow.step === 'friends'}
+		<OnboardingChrome
+			variant="dock"
+			dock={{
+				primaryLabel: m.onboarding_continue(),
+				primaryTrailingIcon: IconArrowRight,
 				onprimary: () => flow.next()
 			}}
 		/>
@@ -450,6 +559,8 @@
 				{:else if isListStep}
 					{#if flow.step === 'career'}
 						<div class="card-emblem" aria-hidden="true"><IconStudent /></div>
+					{:else if flow.step === 'friends'}
+						<div class="card-emblem" aria-hidden="true"><IconUsersThree /></div>
 					{:else}
 						<OnboardingPreviewScenes
 							scene={flow.step === 'courses' ? 'esse3' : 'elearning'}
@@ -461,6 +572,8 @@
 							{@render careerStep()}
 						{:else if flow.step === 'courses'}
 							{@render coursesStep()}
+						{:else if flow.step === 'friends'}
+							{@render friendsStep()}
 						{:else}
 							{@render elearningCoursesStep()}
 						{/if}
@@ -493,6 +606,8 @@
 								{@render coursesStep()}
 							{:else if flow.step === 'elearning_courses'}
 								{@render elearningCoursesStep()}
+							{:else if flow.step === 'friends'}
+								{@render friendsStep()}
 							{:else if flow.step === 'welcome'}
 								<h1 class="display-title" tabindex="-1">{m.onboarding_welcome_headline()}</h1>
 								<p class="step-body">{m.onboarding_welcome_body()}</p>
@@ -725,6 +840,14 @@
 
 <OnboardingModals {flow} />
 
+<!-- The folder is added with the account: until then the calendar has nothing to show it in. -->
+<ImportPane
+	importing={flow.friendImport}
+	shown={[]}
+	onadd={() => flow.keepFriendFolder()}
+	onclose={() => flow.closeFriendFolder()}
+/>
+
 {#if handoffActive}
 	<div class="handoff-overlay" aria-hidden="true">
 		<div class="handoff-mark">
@@ -855,7 +978,7 @@
 		inline-size: 100%;
 	}
 
-	/* --- List steps (career, courses, e-learning courses): the list scrolls, the dock stays --- */
+	/* --- List steps (careers, courses, e-learning courses, friends): the list scrolls --- */
 	.step-list {
 		display: grid;
 		gap: 10px;
@@ -865,6 +988,38 @@
 		margin-block-start: 8px;
 		padding: 0;
 		border: 0;
+	}
+
+	.step-hint {
+		margin: 0;
+		color: var(--text-muted);
+		font: var(--type-meta);
+	}
+
+	/* The courses of one career under its tab, with the room the list has under the page's title. */
+	.career-tabs {
+		display: grid;
+		gap: var(--sp-4);
+		min-inline-size: 0;
+	}
+
+	.career-tabs :global([role='tabpanel']) {
+		display: grid;
+		gap: 10px;
+		min-inline-size: 0;
+		padding-block-start: var(--sp-4);
+		outline-offset: 4px;
+	}
+
+	.friends {
+		gap: var(--sp-5);
+	}
+
+	.friend-swatch {
+		inline-size: 22px;
+		block-size: 22px;
+		border-radius: 7px;
+		background: var(--sw-accent, var(--accent));
 	}
 
 	.editorial-step.is-list {
