@@ -451,7 +451,7 @@
     <string name="appointments_join">Join</string>
     <string name="appointments_no_appointments">No appointments</string>
     <string name="appointments_no_appointments_body">You haven\'t booked any appointments yet. Tap Book to schedule one.</string>
-    <string name="appointments_book_button">Book</string>
+    <string name="appointments_book_button">Book an appointment</string>
     <string name="appointments_load_failed">Load failed.</string>
     <string name="appointments_no_availability">No availability this month.</string>
     <string name="appointments_previous_month">Previous month</string>
