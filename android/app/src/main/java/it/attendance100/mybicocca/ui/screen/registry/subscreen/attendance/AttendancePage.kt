@@ -365,7 +365,6 @@ private fun SheetBody(
                 view = view,
                 icon = Icons.Outlined.CoPresent,
                 body = stringResource(R.string.attendance_closed),
-                onSwitch = onShowCareer,
                 modifier = Modifier.testTag(AttendanceTestTags.ROOT_EMPTY),
             )
 

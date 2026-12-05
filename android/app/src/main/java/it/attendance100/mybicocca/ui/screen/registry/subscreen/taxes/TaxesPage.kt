@@ -1,7 +1,12 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,9 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerDefaults
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.CloudOff
@@ -55,7 +57,6 @@ import it.attendance100.mybicocca.ui.component.button.SheetFilterDropdown
 import it.attendance100.mybicocca.ui.component.button.SheetHeaderActions
 import it.attendance100.mybicocca.ui.component.career.CareerSwitch
 import it.attendance100.mybicocca.ui.component.career.ClosedCareerMessage
-import it.attendance100.mybicocca.ui.component.career.closedCareerAction
 import it.attendance100.mybicocca.ui.component.career.closedCareerSubtitle
 import it.attendance100.mybicocca.ui.component.career.closedCareerTitle
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
@@ -211,7 +212,6 @@ private fun TaxesBody(
                 view = view,
                 icon = Icons.AutoMirrored.Outlined.ReceiptLong,
                 body = stringResource(R.string.taxes_closed),
-                onSwitch = onShowCareer,
                 modifier = Modifier.testTag(TaxesTestTags.STATE_EMPTY),
             )
 
@@ -252,12 +252,10 @@ private fun TaxesBody(
 }
 
 /**
- * Swipeable Da pagare / Pagate pager, landing on the first page that has anything. Each page lists
- * the career's own invoices, then the account's under their label. The visible page is reported
- * upward for the header drop-down, and a page picked there ([requestedSection]) is scrolled to.
- * The pager is height-fixed so the modal keeps one size across pages, overscroll is off (leftover
- * fling velocity at the bound would stretch the content), and the snap is a decelerating tween:
- * the stock spring reads as a hard snap and the expressive spatial spec overshoots at the edge.
+ * The Da pagare / Pagate list, landing on the first section that has anything. Each lists the
+ * career's own invoices, then the account's under their label. The section shown is reported
+ * upward for the header drop-down, and one picked there ([requestedSection]) fades in. The height
+ * is fixed so the modal keeps one size across sections.
  */
 @Composable
 private fun TaxesPager(
@@ -275,31 +273,31 @@ private fun TaxesPager(
         filters.indexOfFirst { own[it].orEmpty().isNotEmpty() || accountWide[it].orEmpty().isNotEmpty() }
             .coerceAtLeast(0)
     }
-    val pagerState = rememberPagerState(initialPage = initialPage) { filters.size }
+    var current by rememberSaveable(closedView?.id) { mutableStateOf(filters[initialPage]) }
 
-    val flingBehavior = PagerDefaults.flingBehavior(
-        state = pagerState,
-        snapAnimationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
-    )
-
-    LaunchedEffect(pagerState.targetPage) { onSectionChange(filters[pagerState.targetPage]) }
+    LaunchedEffect(current) { onSectionChange(current) }
     LaunchedEffect(requestedSection) {
         val target = requestedSection ?: return@LaunchedEffect
-        pagerState.animateScrollToPage(filters.indexOf(target))
+        current = target
         onSectionRequestHandled()
     }
 
-    HorizontalPager(
-        state = pagerState,
-        flingBehavior = flingBehavior,
-        overscrollEffect = null,
+    // The filter is a menu, not tabs: the body fades through instead of sliding sideways.
+    val motion = MaterialTheme.motionScheme
+
+    AnimatedContent(
+        targetState = current,
+        transitionSpec = {
+            (fadeIn(motion.defaultEffectsSpec()) + scaleIn(motion.defaultSpatialSpec(), initialScale = 0.96f)) togetherWith
+                fadeOut(motion.fastEffectsSpec())
+        },
+        contentAlignment = Alignment.TopStart,
+        label = "tasse_filter",
         modifier = Modifier
             .testTag(TaxesTestTags.STATE_CONTENT)
             .fillMaxWidth()
             .height(460.dp),
-        verticalAlignment = Alignment.Top,
-    ) { page ->
-        val filter = filters[page]
+    ) { filter ->
         val mine = own[filter].orEmpty()
         val account = accountWide[filter].orEmpty()
         if (mine.isEmpty() && account.isEmpty()) {
@@ -309,7 +307,6 @@ private fun TaxesPager(
                         icon = filter.emptyIcon(),
                         title = closedCareerTitle(closedView),
                         body = stringResource(R.string.taxes_closed),
-                        action = closedCareerAction(closedView, onShowCareer),
                     )
                 } else {
                     EmptyState(
@@ -327,14 +324,14 @@ private fun TaxesPager(
                 contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(items = mine, key = { "${page}_${it.id.value}" }) { invoice ->
+                items(items = mine, key = { "${filter.name}_${it.id.value}" }) { invoice ->
                     HeroInvoiceCard(invoice = invoice, onOpenDetail = onOpenDetail)
                 }
                 if (account.isNotEmpty()) {
-                    item(key = "${page}_account") {
+                    item(key = "${filter.name}_account") {
                         AccountWideLabel(modifier = Modifier.testTag(TaxesTestTags.ACCOUNT_WIDE))
                     }
-                    items(items = account, key = { "${page}_${it.id.value}" }) { invoice ->
+                    items(items = account, key = { "${filter.name}_${it.id.value}" }) { invoice ->
                         HeroInvoiceCard(invoice = invoice, onOpenDetail = onOpenDetail)
                     }
                 }

@@ -1,7 +1,12 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.examResults
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,9 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerDefaults
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -49,7 +51,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,7 +85,6 @@ import it.attendance100.mybicocca.ui.component.button.SheetFilterDropdown
 import it.attendance100.mybicocca.ui.component.button.SheetHeaderActions
 import it.attendance100.mybicocca.ui.component.career.CareerSwitch
 import it.attendance100.mybicocca.ui.component.career.ClosedCareerMessage
-import it.attendance100.mybicocca.ui.component.career.closedCareerAction
 import it.attendance100.mybicocca.ui.component.career.closedCareerSubtitle
 import it.attendance100.mybicocca.ui.component.career.closedCareerTitle
 import it.attendance100.mybicocca.ui.component.card.DetailFactCard
@@ -460,7 +460,6 @@ private fun SheetBody(
                 view = view,
                 icon = Icons.AutoMirrored.Outlined.Grading,
                 body = stringResource(R.string.exam_results_closed),
-                onSwitch = onShowCareer,
                 modifier = Modifier.testTag(ExamResultsTestTags.STATE_EMPTY),
             )
 
@@ -494,15 +493,10 @@ private fun SheetBody(
 }
 
 /**
- * Two-tab feed pager, landing on In sospeso when it has anything and on Archiviati otherwise.
- * The visible tab is reported upward so the header subtitle and drop-down follow swipes, and a
- * tab picked in the drop-down ([requestedSection]) is scrolled to. Deliberate motion choices: the snap uses a decelerating
- * tween — the stock pager snap is a stiff critically-damped spring that reads as a hard
- * snap, while the expressive spatial spec is underdamped and overshoots at the edge;
- * overscroll is disabled because leftover fling velocity at the page bound triggers the
- * stretch effect, which reads as content deforming at the end of every swipe; and the pager
- * height is fixed so the modal keeps one size across both tabs and the swipe doesn't snap
- * at the end when the two pages' content heights differ.
+ * The In sospeso / Archiviati feed, landing on In sospeso when it has anything and on Archiviati
+ * otherwise. The section shown is reported upward for the header subtitle and drop-down, and a
+ * section picked in the drop-down ([requestedSection]) fades in. The height is fixed so the modal
+ * keeps one size across both sections.
  */
 @Composable
 private fun EsitiPager(
@@ -520,36 +514,35 @@ private fun EsitiPager(
         if (closedView != null) filters.indexOf(ExamResultFilter.Archived)
         else filters.indexOfFirst { grouped[it].orEmpty().isNotEmpty() }.coerceAtLeast(0)
     }
-    val pagerState = rememberPagerState(initialPage = initialPage) { filters.size }
-    val scope = rememberCoroutineScope()
+    var current by rememberSaveable(closedView?.id) { mutableStateOf(filters[initialPage]) }
 
-    val flingBehavior = PagerDefaults.flingBehavior(
-        state = pagerState,
-        snapAnimationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
-    )
-
-    LaunchedEffect(pagerState.targetPage) { onSectionChange(filters[pagerState.targetPage]) }
+    LaunchedEffect(current) { onSectionChange(current) }
     LaunchedEffect(requestedSection) {
         val target = requestedSection ?: return@LaunchedEffect
-        pagerState.animateScrollToPage(filters.indexOf(target))
+        current = target
         onSectionRequestHandled()
     }
+
+    // The filter is a menu, not tabs: the body fades through instead of sliding sideways.
+    val motion = MaterialTheme.motionScheme
 
     Column(
         modifier = Modifier
             .testTag(ExamResultsTestTags.STATE_CONTENT)
             .fillMaxWidth(),
     ) {
-        HorizontalPager(
-            state = pagerState,
-            flingBehavior = flingBehavior,
-            overscrollEffect = null,
+        AnimatedContent(
+            targetState = current,
+            transitionSpec = {
+                (fadeIn(motion.defaultEffectsSpec()) + scaleIn(motion.defaultSpatialSpec(), initialScale = 0.96f)) togetherWith
+                    fadeOut(motion.fastEffectsSpec())
+            },
+            contentAlignment = Alignment.TopStart,
+            label = "esiti_filter",
             modifier = Modifier
                 .fillMaxWidth()
                 .height(460.dp),
-            verticalAlignment = Alignment.Top,
-        ) { page ->
-            val filter = filters[page]
+        ) { filter ->
             val items = grouped[filter].orEmpty()
             if (filter == ExamResultFilter.Pending && closedView != null) {
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -557,7 +550,6 @@ private fun EsitiPager(
                         icon = filter.emptyIcon(),
                         title = closedCareerTitle(closedView),
                         body = stringResource(R.string.exam_results_closed),
-                        action = closedCareerAction(closedView, onShowCareer),
                     )
                 }
             } else if (items.isEmpty()) {

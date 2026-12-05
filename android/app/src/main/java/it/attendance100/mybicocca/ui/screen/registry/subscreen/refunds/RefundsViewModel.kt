@@ -91,7 +91,11 @@ data class CareerRefunds(
     val own: List<Refund>,
     val accountWide: List<Refund>,
 ) {
-    val all: List<Refund> get() = own + accountWide
+    /** Both, newest academic year first. */
+    val all: List<Refund>
+        get() = (own + accountWide).sortedWith(
+            compareByDescending<Refund> { it.academicYear ?: 0 }.thenByDescending { it.issueDate },
+        )
 }
 
 /**

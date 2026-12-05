@@ -499,7 +499,6 @@ private fun SheetBody(
                 view = view,
                 icon = Icons.AutoMirrored.Outlined.MenuBook,
                 body = stringResource(R.string.studyplan_closed),
-                onSwitch = onShowCareer,
                 modifier = Modifier.testTag(StudyPlanTestTags.ROOT_EMPTY),
             )
 

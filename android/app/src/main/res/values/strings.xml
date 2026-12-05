@@ -157,7 +157,7 @@
     <string name="elearning_add_course">Aggiungi corso</string>
     <string name="elearning_filter_all">Tutti</string>
     <string name="elearning_filter_favourites">Preferiti</string>
-    <string name="elearning_filter_year">%1$d° anno · %2$s</string>
+    <string name="elearning_filter_year">%1$d° anno</string>
     <string name="elearning_filter_others">Altri corsi</string>
     <string name="elearning_filter_no_courses">Nessun corso per questo filtro</string>
     <string name="elearning_filter_change_hint">Cambia filtro per vedere altri corsi.</string>
@@ -879,7 +879,6 @@
     <string name="refunds_empty_title">Nessun rimborso</string>
     <string name="refunds_empty_body">Non risultano rimborsi sulla tua carriera.</string>
     <string name="refunds_closed">Non ci sono rimborsi per questa carriera.</string>
-    <string name="refunds_total_label">TOTALE RIMBORSATO</string>
     <string name="refunds_academic_year">Anno accademico %s</string>
     <string name="refunds_status_refunded">Rimborsato</string>
     <string name="refunds_status_processing">In lavorazione</string>
@@ -1044,8 +1043,6 @@
 
     <!-- Map -->
     <string name="map_view_buildings">Visualizza edifici</string>
-    <string name="map_filter_title">Filtra per categoria</string>
-    <string name="map_filter_clear">Azzera filtri</string>
     <string name="map_category_teaching">Didattica</string>
     <string name="map_category_library">Biblioteca</string>
     <string name="map_category_canteen">Mensa</string>
@@ -1108,7 +1105,6 @@
     <string name="search_history_insert">Inserisci nel campo di ricerca</string>
 
     <!-- Top bar -->
-    <string name="topbar_filters">Filtri</string>
     <string name="topbar_clear_text">Cancella testo</string>
 
     <!-- Calendar (added) -->
@@ -2508,7 +2504,6 @@
     <string name="mensa_map_bar_action">Menù bar</string>
 
     <!-- Career in view (Servizi and Profilo) -->
-    <string name="career_closed_switch">Passa a %1$s</string>
     <string name="career_closed_title">%1$s è inattiva</string>
     <string name="career_closed_read_only">Inattiva · solo consultazione</string>
     <string name="account_switcher_open_profile">Apri il profilo</string>
@@ -2525,8 +2520,6 @@
     </plurals>
 
     <!-- Enrolment renewal card -->
-    <string name="enrollments_renew_card_body">Il rinnovo è aperto. Si completa sul sito di Esse3, con il pagamento della prima rata.</string>
-    <string name="enrollments_renew_action">Rinnova su Esse3</string>
 
     <!-- Folder share -->
     <string name="folder_share_always_included">Sempre incluse</string>

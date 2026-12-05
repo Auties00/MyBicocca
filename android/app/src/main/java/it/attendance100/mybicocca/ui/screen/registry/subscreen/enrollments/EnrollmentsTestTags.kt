@@ -7,7 +7,7 @@ package it.attendance100.mybicocca.ui.screen.registry.subscreen.enrollments
  * `Modifier.testTag` at the call site; tests anchor on the constants instead of on Italian text.
  *
  * [ROW_PREFIX] is concatenated with an enrollment id to address a specific academic-year row.
- * [RENEW_BUTTON] tags the renewal card, the page's primary action.
+ * [RENEW_BUTTON] tags the header's renew action.
  */
 object EnrollmentsTestTags {
     const val ROOT = "enrollments:root"

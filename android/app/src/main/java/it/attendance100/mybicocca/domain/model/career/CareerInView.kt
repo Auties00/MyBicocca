@@ -18,8 +18,11 @@ data class CareerInView(
 ) {
     val id: CareerId get() = career.id
 
-    /** Whether the switch is shown at all: never for an account with one career. */
-    val switchable: Boolean get() = careers.size > 1
+    /** Whether the career switch is shown: always, a single career included, so it says which one. */
+    val switchable: Boolean get() = careers.isNotEmpty()
+
+    /** Whether the account has more than one career, so labels name the career they belong to. */
+    val several: Boolean get() = careers.size > 1
 
     val isClosed: Boolean get() = !career.status.isOpen
 

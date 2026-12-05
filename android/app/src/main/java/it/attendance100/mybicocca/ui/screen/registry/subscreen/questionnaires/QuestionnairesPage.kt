@@ -513,7 +513,6 @@ private fun ActivitiesPage(
                 view = view,
                 icon = Icons.AutoMirrored.Outlined.FactCheck,
                 body = stringResource(R.string.questionnaires_closed),
-                onSwitch = onShowCareer,
                 modifier = Modifier.testTag(QuestionnairesTestTags.ROOT_EMPTY),
             )
 

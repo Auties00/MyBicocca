@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.enrollments
 
+import androidx.compose.material.icons.outlined.EventRepeat
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.animateContentSize
@@ -46,13 +47,14 @@ import it.attendance100.mybicocca.ui.component.feedback.rememberMinDurationLoadi
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.enrollments.component.EnrollmentRenewalCard
+import it.attendance100.mybicocca.ui.component.button.SheetHeaderActions
+import it.attendance100.mybicocca.ui.component.button.SheetIconAction
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.enrollments.component.EnrollmentRow
 
 /**
  * Root page of the "Iscrizioni" sheet: the enrollment years of the career in view as a tappable
- * annual-enrollment timeline, a renewal card at its top while renewal is open and the career
- * switch at its foot. The
+ * annual-enrollment timeline with the career switch at its foot; while renewal is open the header
+ * carries the renew action ([enrollmentsHeader]). The
  * sheet container, pinned morphing header ([enrollmentsHeader]) and the timeline-to-detail page
  * transition are owned by ModalSceneStrategy; this is just the root entry's body, and the year
  * detail is a separate back-stack entry (SheetRoute.EnrollmentDetail rendering
@@ -94,7 +96,6 @@ fun EnrollmentsTimelinePage(
         history = historyLoadable.valueOrNull(),
         syncStatus = syncStatus,
         onRetry = viewModel::refresh,
-        onRenew = viewModel::renew,
         onOpenDetail = { onOpenDetail(it.id) },
         view = view,
         onShowCareer = viewModel::showCareer,
@@ -108,7 +109,7 @@ fun EnrollmentsTimelinePage(
  * only while [history] is still loading.
  */
 @Composable
-fun enrollmentsHeader(history: EnrollmentHistory?, closed: Boolean): SheetHeaderSpec = SheetHeaderSpec(
+fun enrollmentsHeader(history: EnrollmentHistory?, closed: Boolean, onRenew: () -> Unit): SheetHeaderSpec = SheetHeaderSpec(
     title = stringResource(R.string.registry_enrollments),
     subtitle = history?.let { loaded ->
         val renewal = loaded.renewal
@@ -124,15 +125,32 @@ fun enrollmentsHeader(history: EnrollmentHistory?, closed: Boolean): SheetHeader
             }
         }
     },
+    trailing = (history?.renewal as? RenewalState.Renewable)?.takeIf { !closed }?.let { renewal ->
+        {
+            SheetHeaderActions {
+                SheetIconAction(
+                    icon = Icons.Outlined.EventRepeat,
+                    label = stringResource(
+                        R.string.enrollments_renew_button,
+                        renewal.academicYear,
+                        (renewal.academicYear + 1) % 100,
+                    ),
+                    onClick = onRenew,
+                    brand = true,
+                    modifier = Modifier.testTag(EnrollmentsTestTags.RENEW_BUTTON),
+                )
+            }
+        }
+    },
 )
 
 /**
  * Stateless timeline body. Shows an error message with retry when the first load failed,
  * a loading indicator (held for a minimum beat so quick fetches don't flash it) until
  * data lands, an empty message when no enrollments are registered, and otherwise one row
- * per academic year under the renewal card, if any, and the career switch below. A closed career
- * is never offered the renewal and shows its closed state instead of the empty message. Height changes are animated so the modal never snaps to a new size as content
- * lands.
+ * per academic year with the career switch below. A closed career shows its closed state instead
+ * of the empty message. Height changes are animated so the modal never snaps to a new size as
+ * content lands.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -140,7 +158,6 @@ private fun TimelinePage(
     history: EnrollmentHistory?,
     syncStatus: SyncStatus,
     onRetry: () -> Unit,
-    onRenew: () -> Unit,
     onOpenDetail: (AnnualEnrollment) -> Unit,
     view: CareerInView?,
     onShowCareer: (CareerId) -> Unit,
@@ -176,12 +193,10 @@ private fun TimelinePage(
                 view = view,
                 icon = Icons.Outlined.School,
                 body = stringResource(R.string.enrollments_closed),
-                onSwitch = onShowCareer,
                 modifier = Modifier.testTag(EnrollmentsTestTags.STATE_EMPTY),
             )
 
             else -> {
-                val renewal = (history.renewal as? RenewalState.Renewable)?.takeIf { view?.isClosed != true }
                 val hasFooter = view?.switchable == true
                 LazyColumn(
                     modifier = Modifier
@@ -192,18 +207,6 @@ private fun TimelinePage(
                     contentPadding = PaddingValues(top = 4.dp, bottom = if (hasFooter) 8.dp else 24.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    if (renewal != null) {
-                        item(key = "renewal") {
-                            EnrollmentRenewalCard(
-                                state = renewal,
-                                onRenew = onRenew,
-                                enabled = view?.isClosed != true,
-                                modifier = Modifier
-                                    .testTag(EnrollmentsTestTags.RENEW_BUTTON)
-                                    .padding(bottom = 12.dp),
-                            )
-                        }
-                    }
                     if (history.years.isEmpty()) {
                         item(key = "empty") {
                             SheetMessage(

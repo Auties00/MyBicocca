@@ -61,7 +61,6 @@ import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.TaxesViewModel
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.component.AccountWideLabel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.formatEuro
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.formatTaxDate
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.taxFriendlyMessage
@@ -204,7 +203,6 @@ private fun RefundsListBody(
                 view = view,
                 icon = Icons.Outlined.CurrencyExchange,
                 body = stringResource(R.string.refunds_closed),
-                onSwitch = onShowCareer,
                 modifier = Modifier.testTag(RefundsTestTags.STATE_EMPTY),
             )
 
@@ -231,22 +229,8 @@ private fun RefundsListBody(
                 contentPadding = PaddingValues(bottom = if (hasFooter) 8.dp else 24.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                val refundedTotal = refunds.all.filter { it.refunded }.sumOf { it.amount ?: 0.0 }
-                if (refundedTotal > 0.0) {
-                    item(key = "summary") {
-                        RefundsSummaryCard(
-                            refundedTotal = refundedTotal,
-                            modifier = Modifier.padding(bottom = 10.dp),
-                        )
-                    }
-                }
-                refundRows(refunds.own, onOpenDetail)
-                if (refunds.accountWide.isNotEmpty()) {
-                    item(key = "account") {
-                        AccountWideLabel(modifier = Modifier.testTag(RefundsTestTags.ACCOUNT_WIDE))
-                    }
-                    refundRows(refunds.accountWide, onOpenDetail)
-                }
+                // The account's refunds sit among the career's own: they concern every career alike.
+                refundRows(refunds.all, onOpenDetail)
             }
         }
         if (hasFooter && view != null) {
@@ -271,37 +255,6 @@ private fun LazyListScope.refundRows(refunds: List<Refund>, onOpenDetail: (Refun
             isFirst = index == 0,
             isLast = index == refunds.lastIndex,
             onClick = { haptic.tap(); onOpenDetail(refund) },
-        )
-    }
-}
-
-/** Hero strip atop the list: the total already credited back, in the brand-tinted container. */
-@Composable
-private fun RefundsSummaryCard(
-    refundedTotal: Double,
-    modifier: Modifier = Modifier,
-) {
-    val scheme = MaterialTheme.colorScheme
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(scheme.primaryContainer)
-            .padding(horizontal = 20.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.refunds_total_label),
-            fontSize = 11.sp,
-            fontWeight = FontWeight.ExtraBold,
-            letterSpacing = 0.8.sp,
-            color = scheme.onPrimaryContainer,
-        )
-        Text(
-            text = formatEuro(refundedTotal),
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            color = scheme.onPrimaryContainer,
         )
     }
 }

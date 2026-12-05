@@ -318,7 +318,7 @@ fun AppelliPage(
                         AppelliPage.ConfirmCancel -> shownDetail?.displayTitle()
                         AppelliPage.BookingCalendar -> callGroups?.let { groups ->
                             val counts = rootSubtitle(groups)
-                            view?.takeIf { it.switchable }?.let { "${it.name} · $counts" } ?: counts
+                            view?.takeIf { it.several }?.let { "${it.name} · $counts" } ?: counts
                         }
                         AppelliPage.BookingCall -> shownTarget?.call?.headerSubtitle()
                         AppelliPage.BookingConfirm -> shownTarget?.call?.title()
@@ -484,7 +484,6 @@ private fun ActiveBody(
                 view = view,
                 icon = Icons.Outlined.EventAvailable,
                 body = stringResource(R.string.appelli_closed),
-                onSwitch = onShowCareer,
                 modifier = Modifier.testTag(AppelliTestTags.STATE_EMPTY),
             )
 

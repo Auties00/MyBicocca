@@ -321,7 +321,8 @@ internal fun rememberRegistryDeadlines(
 
     val deadlines = remember(view, bookingsByCareer, callsByCareer, resultsByCareer, plans, split) {
         val open = view?.openCareers.orEmpty()
-        val tagged = open.size > 1
+        // Name the career on each row whenever the account has more than one, closed ones included.
+        val tagged = view?.several == true
         val perCareer = open.flatMap { career ->
             val planCodes = plans[career.id]?.courses
                 ?.mapNotNull { it.code?.trim()?.uppercase() }
