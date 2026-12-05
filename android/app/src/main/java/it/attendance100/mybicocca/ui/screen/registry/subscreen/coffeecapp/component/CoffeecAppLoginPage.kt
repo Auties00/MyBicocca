@@ -55,6 +55,7 @@ import it.attendance100.mybicocca.domain.model.phone.DialRegions
 import it.attendance100.mybicocca.ui.component.input.DialRegionButton
 import it.attendance100.mybicocca.ui.component.input.DialRegionPickerSheet
 import it.attendance100.mybicocca.ui.component.input.rememberDeviceDialRegion
+import androidx.compose.foundation.layout.PaddingValues
 
 /**
  * CoffeecApp sign-in, used by the registry page and by onboarding. MyBicocca cannot create
@@ -206,6 +207,36 @@ internal fun CoffeecAppLoginPage(
                 pickingRegion = false
             },
             onDismiss = { pickingRegion = false },
+        )
+    }
+}
+
+/**
+ * "Forgot password?" in the sign-in sheet's header. CoffeecApp only resets passwords behind a
+ * reCAPTCHA, so this opens the official app, or its store page, where the reset lives.
+ */
+@Composable
+internal fun CoffeecAppForgotPasswordHeaderAction(
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val haptic = rememberHapticManager()
+    val context = LocalContext.current
+    TextButton(
+        onClick = {
+            haptic.tap()
+            openOfficialCoffeeApp(context)
+        },
+        enabled = enabled,
+        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        modifier = modifier.testTag(CoffeecAppTestTags.LOGIN_FORGOT_PASSWORD),
+    ) {
+        Text(
+            text = stringResource(R.string.coffeecapp_login_forgot_password),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
         )
     }
 }

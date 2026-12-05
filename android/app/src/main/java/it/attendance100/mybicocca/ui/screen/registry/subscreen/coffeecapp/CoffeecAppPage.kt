@@ -34,6 +34,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.compon
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppHomePage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppLinkTagPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppLoginPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppForgotPasswordHeaderAction
 
 /**
  * The CoffeecApp sheet: account, linked NFC tag, tag emulation and vending machines, as a single
@@ -90,6 +91,7 @@ fun CoffeecAppPage(
                 CoffeecAppPage.Login -> SheetHeaderSpec(
                     title = stringResource(R.string.coffeecapp_title),
                     subtitle = stringResource(R.string.coffeecapp_login_subtitle),
+                    trailing = { CoffeecAppForgotPasswordHeaderAction(enabled = !state.loginSubmitting) },
                 )
 
                 CoffeecAppPage.Home -> SheetHeaderSpec(

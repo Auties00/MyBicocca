@@ -39,6 +39,7 @@ import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
 import it.attendance100.mybicocca.ui.screen.onboarding.ServiceConnectionState
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppLoginError
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppLoginPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppForgotPasswordHeaderAction
 
 /**
  * Connects the CoffeecApp account; the sign-in form is the registry's, in [CoffeecAppLoginModalSheet].
@@ -155,6 +156,7 @@ private fun CoffeecAppLoginSheetBody(
         header = SheetHeaderSpec(
             title = stringResource(R.string.coffeecapp_title),
             subtitle = stringResource(R.string.coffeecapp_login_subtitle),
+            trailing = { CoffeecAppForgotPasswordHeaderAction(enabled = !submitting) },
         ),
     ) {
         CoffeecAppLoginPage(

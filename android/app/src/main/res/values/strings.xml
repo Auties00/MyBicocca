@@ -2635,6 +2635,7 @@
     <string name="dial_region_search">Cerca un paese</string>
     <string name="dial_region_button">Prefisso: %1$s, +%2$s</string>
     <string name="coffeecapp_login_password">Password</string>
+    <string name="coffeecapp_login_forgot_password">Password dimenticata?</string>
     <string name="coffeecapp_login_action">Accedi</string>
     <string name="coffeecapp_open_official">Apri CoffeecApp</string>
     <string name="coffeecapp_login_invalid">Numero o password non validi.</string>
