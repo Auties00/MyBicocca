@@ -1,7 +1,0 @@
-[
-  { "id": "system:lesson", "source": "lesson", "sortOrder": 0, "defaultColor": "courseHash", "recolorable": true },
-  { "id": "system:exam", "source": "exam", "sortOrder": 1, "defaultColor": "exam", "recolorable": false },
-  { "id": "system:deadline", "source": "deadline", "sortOrder": 2, "defaultColor": "deadline", "recolorable": true },
-  { "id": "system:appointment", "source": "appointment", "sortOrder": 3, "defaultColor": "appointment", "recolorable": true },
-  { "id": "system:library", "source": "library", "sortOrder": 4, "defaultColor": "library", "recolorable": true }
-]
