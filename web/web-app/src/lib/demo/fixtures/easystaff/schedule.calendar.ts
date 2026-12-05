@@ -106,6 +106,39 @@ const slot = (
 
 const S = demoSubjects;
 
+/**
+ * Data Science's first-year courses, for the demo's folder of another programme: their codes are
+ * the `uGovArId`s the logistics fixture gives their units (`600_000 + adId * 10`).
+ */
+const dataScienceCourse = (code: string, name: string, teacher: string, id: number) => ({
+	code,
+	name,
+	shortLabel: name.slice(0, 3),
+	cfu: 6,
+	teacher,
+	tutor: '',
+	moodleCourseId: id,
+	year: 1,
+	academicYear: ''
+});
+
+export const dataScienceSubjects = {
+	machineLearning: variant(
+		'EC900130',
+		dataScienceCourse('F9101Q004', 'MACHINE LEARNING', 'Giorgio Rinaldi', 6013),
+		'Nessun partizionamento',
+		'N0'
+	),
+	dataManagement: variant(
+		'EC900140',
+		dataScienceCourse('F9101Q010', 'DATA MANAGEMENT', 'Silvia Moretti', 6014),
+		'Nessun partizionamento',
+		'N0'
+	)
+} as const;
+
+export const DATA_SCIENCE = 'F9101Q';
+
 /** Monday is 0. Android's `DemoCalendarRepository` timetable. */
 const WEEK: readonly Slot[] = [
 	slot(0, S.algorithms, [8, 30], [10, 30], ROOMS.u6),
@@ -118,7 +151,9 @@ const WEEK: readonly Slot[] = [
 	slot(3, S.databases, [9, 30], [11, 30], ROOMS.u24),
 	slot(3, S.operatingSystemsLab, [13, 30], [15, 30], ROOMS.u7),
 	slot(4, S.statistics, [8, 30], [10, 30], ROOMS.u4),
-	slot(4, S.algorithmsExercises, [10, 30], [12, 30], ROOMS.u6)
+	slot(4, S.algorithmsExercises, [10, 30], [12, 30], ROOMS.u6),
+	slot(1, dataScienceSubjects.machineLearning, [10, 30], [12, 30], ROOMS.u4),
+	slot(3, dataScienceSubjects.dataManagement, [14, 30], [16, 30], ROOMS.u1)
 ];
 
 const pad = (value: number) => String(value).padStart(2, '0');
@@ -217,9 +252,9 @@ function lessons(codes: ReadonlySet<string>, first = FIRST_WEEK, last = LAST_WEE
 	return cells;
 }
 
-const programmeCodes = (year: string) =>
+const programmeCodes = (year: string, programme: string | null) =>
 	new Set(
-		Object.values(demoSubjects)
+		Object.values(programme === DATA_SCIENCE ? dataScienceSubjects : demoSubjects)
 			.filter((subject) => String(subject.course.year) === year)
 			.map((subject) => subject.code)
 	);
@@ -234,7 +269,7 @@ export const routes = [
 					? new Set(
 							form
 								.getAll('anno2[]')
-								.flatMap((year) => [...programmeCodes(year.split('|')[1] ?? '')])
+								.flatMap((year) => [...programmeCodes(year.split('|')[1] ?? '', form.get('corso'))])
 						)
 					: new Set(form.getAll('attivita[]'));
 			if (form.get('all_events') !== '0') {

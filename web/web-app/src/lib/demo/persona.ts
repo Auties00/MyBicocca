@@ -51,8 +51,106 @@ export const DemoStudent = {
 			);
 			return Math.min(academicYear() - 1, ...starts);
 		}
+	},
+	/**
+	 * A first career the student left for Informatica: Fisica, ended by a renunciation (`X`),
+	 * with nothing of its own left to show. It makes every career control show a closed career.
+	 */
+	pastCareer: {
+		id: 700002,
+		enrollmentTraitId: 710002,
+		programId: 10034,
+		easyStaffProgramCode: 'E3005Q',
+		academicYearEnrollmentId: 720002,
+		description: 'FISICA',
+		statusCode: 'X',
+		statusDescription: 'Cessato',
+		statusReason: 'Rinuncia',
+		courseTypeCode: 'L2',
+		get academicYear(): number {
+			return DemoStudent.career.academicYear - 1;
+		}
 	}
 } as const;
+
+/** A folder of the demo student's calendar: what its definition holds, made for a year. */
+export interface DemoFolder {
+	kind: 'programme' | 'imported';
+	programName: string;
+	colorKey: 'teal' | 'violet';
+	definition(year: number): {
+		name: string;
+		academicYear: number;
+		programCode: string;
+		include: { lessons: boolean; exams: boolean };
+		courses: {
+			adCod: string;
+			name: string;
+			offerYear: number;
+			courseYear: number;
+			programCode: string | null;
+			stream: string | null;
+			exerciseGroup: string | null;
+			labGroup: string | null;
+			unitIds: number[];
+		}[];
+	};
+}
+
+const folderCourse = (
+	adCod: string,
+	name: string,
+	year: number,
+	courseYear: number,
+	split: { stream?: string; labGroup?: string } = {}
+) => ({
+	adCod,
+	name,
+	offerYear: year,
+	courseYear,
+	programCode: null,
+	stream: split.stream ?? null,
+	exerciseGroup: null,
+	labGroup: split.labGroup ?? null,
+	unitIds: []
+});
+
+/**
+ * The demo student's folders: a classmate's, shared by link, with the other turno of a course
+ * the student follows too; and one of another programme, Data Science, with its exam dates.
+ */
+export const DemoFolders: readonly DemoFolder[] = [
+	{
+		kind: 'imported',
+		programName: 'INFORMATICA',
+		colorKey: 'teal',
+		definition: (year) => ({
+			name: 'Lezioni di Giulia',
+			academicYear: year,
+			programCode: 'E3101Q',
+			include: { lessons: true, exams: false },
+			courses: [
+				folderCourse('E3101Q110', 'Linguaggi di Programmazione', year, 2, { stream: 'T2' }),
+				folderCourse('E3101Q108', 'Sistemi Operativi', year, 2, { labGroup: 'TUGLA' })
+			]
+		})
+	},
+	{
+		kind: 'programme',
+		programName: 'DATA SCIENCE',
+		colorKey: 'violet',
+		definition: (year) => ({
+			name: 'Data Science · 1° anno',
+			academicYear: year,
+			programCode: 'F9101Q',
+			include: { lessons: true, exams: true },
+			courses: [
+				folderCourse('F9101Q004', 'Machine Learning', year, 1),
+				folderCourse('F9101Q010', 'Data Management', year, 1)
+			]
+		})
+	}
+];
 
 /** One taught course of the demo student's degree, shared by every feature's fixtures. */
 export interface DemoCourse {

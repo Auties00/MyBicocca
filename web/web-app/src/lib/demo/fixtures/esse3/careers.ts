@@ -8,7 +8,16 @@ export const routes = [
 	route(
 		`GET ${API}/carriere-service-v1/carriere`,
 		() => {
-			const { career } = DemoStudent;
+			const { career, pastCareer } = DemoStudent;
+			const person = {
+				persId: DemoStudent.personId,
+				cognome: DemoStudent.lastName.toUpperCase(),
+				nome: DemoStudent.firstName.toUpperCase(),
+				sesso: 'M',
+				userId: DemoStudent.recordUserId,
+				codFis: DemoStudent.fiscalCode,
+				emailAte: DemoStudent.email
+			};
 			return json([
 				{
 					persId: DemoStudent.personId,
@@ -41,6 +50,33 @@ export const routes = [
 					stuId: career.id,
 					aaImm1: career.academicYear,
 					aaRegId: career.academicYear
+				},
+				{
+					...person,
+					staStuCod: pastCareer.statusCode,
+					statiStuDes: pastCareer.statusDescription,
+					motStastuDes: pastCareer.statusReason,
+					aaId: pastCareer.academicYear,
+					aaDes: `${pastCareer.academicYear}/${pastCareer.academicYear + 1}`,
+					dataImm: esse3Date(new Date(pastCareer.academicYear, 8, 15)),
+					aaIscrId: pastCareer.academicYearEnrollmentId,
+					matricola: '880412',
+					annoCorso: 1,
+					sedeId: 1,
+					sediDes: 'MILANO',
+					staMatCod: 'X',
+					tipoIscrCod: 'IC',
+					ptFlg: 0,
+					sospFlg: 0,
+					p06CdsCod: pastCareer.easyStaffProgramCode,
+					p06CdsDes: pastCareer.description,
+					matId: pastCareer.enrollmentTraitId,
+					aaOrdId: pastCareer.academicYear,
+					pdsId: 9999,
+					cdsId: pastCareer.programId,
+					stuId: pastCareer.id,
+					aaImm1: pastCareer.academicYear,
+					aaRegId: pastCareer.academicYear
 				}
 			]);
 		},

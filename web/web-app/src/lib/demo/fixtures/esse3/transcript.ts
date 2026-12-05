@@ -7,7 +7,7 @@ export const routes = [
 	route(
 		`GET ${API}/libretto-service-v2/libretti`,
 		() => {
-			const { career } = DemoStudent;
+			const { career, pastCareer } = DemoStudent;
 			return json([
 				{
 					stuId: career.id,
@@ -25,6 +25,24 @@ export const routes = [
 					ultimoAnnoFlg: 0,
 					tipoCorsoCod: career.courseTypeCode,
 					aaRegId: career.academicYear,
+					ptFlg: 0
+				},
+				{
+					stuId: pastCareer.id,
+					matId: pastCareer.enrollmentTraitId,
+					cdsCod: pastCareer.easyStaffProgramCode,
+					cdsId: pastCareer.programId,
+					aaOrdId: pastCareer.academicYear,
+					pdsCod: 'GGG',
+					pdsId: 9999,
+					staStuCod: pastCareer.statusCode,
+					staMatCod: 'X',
+					annoCorso: 1,
+					aaIscrId: pastCareer.academicYearEnrollmentId,
+					durataAnni: 3,
+					ultimoAnnoFlg: 0,
+					tipoCorsoCod: pastCareer.courseTypeCode,
+					aaRegId: pastCareer.academicYear,
 					ptFlg: 0
 				}
 			]);

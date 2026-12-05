@@ -85,6 +85,13 @@ export const routes = [
 				const found = search(pattern, year).slice(start, start + limit);
 				return found.length === 0 ? nothing() : json(found);
 			}
+			const programme = url.searchParams.get('cdsCod');
+			if (programme !== null && url.searchParams.get('adCod') === null) {
+				const rows = demoOtherCourses
+					.filter((course) => course.programCode === programme)
+					.flatMap((course) => demoOtherRows(course, year));
+				return rows.length === 0 ? nothing() : json(rows);
+			}
 			const adCod = url.searchParams.get('adCod');
 			const added = demoOtherCourses.find((item) => item.code === adCod);
 			if (added) return json(demoOtherRows(added, year));
