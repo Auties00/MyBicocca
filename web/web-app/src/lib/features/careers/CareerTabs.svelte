@@ -2,7 +2,7 @@
 	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import type { ResolvedPathname } from '$app/types';
-	import { page } from '$app/state';
+	import { navigating, page } from '$app/state';
 	import { CAREER_PARAM, careerInView } from '#lib/data/careerInView.svelte.ts';
 	import {
 		careerFromParam,
@@ -51,27 +51,25 @@
 	);
 
 	/*
-	 * The career in view changed elsewhere (in the Profile, over this page): a page whose address
-	 * names a career follows, and leaves what it had open inside the section.
+	 * The career in view changed elsewhere (in the Profile, over this page): an address that names
+	 * another career is brought in line once the Profile is closed, since moving the page under
+	 * it would close it.
 	 */
-	let seen: number | undefined;
 	$effect(() => {
 		const account = session.active;
 		const inView = account && careerInView.of(account);
-		if (base === undefined || inView === undefined) return;
-		const first = seen === undefined;
-		const changed = seen !== inView.id;
-		seen = inView.id;
-		if (first || !changed) return;
+		const overlaid = (page.state as { profile?: unknown }).profile !== undefined;
+		const named = careerFromParam(page.url.searchParams.get(CAREER_PARAM), careers);
+		if (base === undefined || inView === undefined || overlaid || named === undefined) return;
+		/* Only on its own page, and not while a link is being followed: its address decides. */
+		if (navigating.to !== null || page.url.pathname !== base) return;
+		if (named.id === inView.id) return;
 		untrack(() => {
-			const named = careerFromParam(page.url.searchParams.get(CAREER_PARAM), careers);
-			const away = page.url.pathname !== base;
-			if ((named !== undefined || away) && (named ?? career).id !== inView.id) {
-				void goto(`${base}?${CAREER_PARAM}=${careerParam(inView, careers)}`, {
-					replace: true,
-					reset: false
-				});
-			}
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- `base` is a resolved path
+			void goto(`${base}?${CAREER_PARAM}=${careerParam(inView, careers)}`, {
+				replace: true,
+				reset: false
+			});
 		});
 	});
 </script>

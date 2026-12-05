@@ -1,15 +1,14 @@
 import { getContext, hasContext, setContext, untrack } from 'svelte';
-import { page } from '$app/state';
 import { leadScope, viewScope } from '#lib/data/careerInView.svelte.ts';
 import { isOpenCareer } from '#lib/data/careers.ts';
 import { careerScope, session, type CareerScope } from '#lib/data/session.svelte.ts';
 
 /**
- * The career a career-dependent page shows: the one its URL names, else the career in view.
- * Reactive when read in `$derived`.
+ * The career a career-dependent page shows: the career in view, which a link naming a career
+ * sets before its page shows. Reactive when read in `$derived`.
  */
 export function pageScope(): CareerScope | undefined {
-	return viewScope(page.url);
+	return viewScope();
 }
 
 const SCOPE = Symbol('career scope');

@@ -2,6 +2,7 @@ import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { page } from '$app/state';
 import { careerInView } from '#lib/data/careerInView.svelte.ts';
+import { session } from '#lib/data/session.svelte.ts';
 
 /*
  * The Profile is a pane over the page the student is on, not a page: opening it, and each page
@@ -56,6 +57,7 @@ class ProfilePane {
 		const state = profileState();
 		const same = state !== undefined && new URL(this.url).pathname === url.pathname;
 		const depth = state === undefined ? 1 : same ? state.depth : state.depth + 1;
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- an address of the Profile, resolved by the caller
 		void goto(`${url.pathname}${url.search}`, {
 			shallow: true,
 			replace: same,
@@ -68,9 +70,26 @@ class ProfilePane {
 		if (this.inner) history.back();
 	}
 
+	/**
+	 * Steps back out of the pane. The page under it shows the career the pane ended on, even where
+	 * its address, which the pane left alone, names the one it was opened on.
+	 */
 	close(): void {
 		const depth = profileState()?.depth ?? 0;
-		if (depth > 0) history.go(-depth);
+		if (depth === 0) return;
+		const account = session.active;
+		const career = account && careerInView.of(account);
+		this.#kept = account && career && { accountId: account.id, careerId: career.id };
+		history.go(-depth);
+	}
+
+	#kept: { accountId: string; careerId: number } | undefined;
+
+	/** The career to keep in view after the pane closed, once; undefined otherwise. */
+	takeKept(): { accountId: string; careerId: number } | undefined {
+		const kept = this.#kept;
+		this.#kept = undefined;
+		return kept;
 	}
 }
 

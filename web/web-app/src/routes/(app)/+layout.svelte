@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto, onNavigate } from '$app/navigation';
+	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { careerInView } from '#lib/data/careerInView.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
@@ -37,15 +38,25 @@
 			void goto(resolve('login'), { replace: true });
 	});
 
-	// A link naming a career (`?carriera=`) puts it in view for Servizi and the Profile.
+	/*
+	 * A link naming a career (`?carriera=`) puts it in view for Servizi and the Profile, before
+	 * its page shows; closing the Profile keeps the career it ended on.
+	 */
+	careerInView.follow(page.url);
+	onNavigate(({ to }) => {
+		const kept = profilePane.takeKept();
+		if (kept) careerInView.set(kept.accountId, kept.careerId);
+		else if (to) careerInView.follow(to.url);
+	});
+
 	afterNavigate(({ to }) => {
 		if (!to) return;
-		careerInView.follow(to.url);
 		// An address of the Profile loaded directly lands here, to open the pane over the calendar.
 		const profile = to.url.searchParams.get(PROFILE_PARAM);
 		if (profile !== null) {
 			const clean = new URL(to.url);
 			clean.searchParams.delete(PROFILE_PARAM);
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- the address just landed on
 			void goto(`${clean.pathname}${clean.search}`, { replace: true }).then(() =>
 				profilePane.show(profile)
 			);
