@@ -4,7 +4,7 @@ import { describe } from "vitest";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { Esse3Live, careersGetCareers, logisticsGetAllClassrooms, logisticsGetClassrooms, logisticsGetDeletedLogistics, logisticsGetLogistics, logisticsGetTeachingActivityLogWithSyllabus, logisticsGetTeachingUnitLogWithDetails, offerGetGenericTeachingActivities, offerGetOffers, personalDataGetCareers, transcriptGetCareerSegments, transcriptGetRecordBookSegments, writeEsse3ActivityLog, writeEsse3ActivityLogWithSyllabus, writeEsse3Building, writeEsse3Classroom, writeEsse3CoverageDeletable, writeEsse3DeletedLogistics, writeEsse3TeachingUnitLogWithDetails } from "./Esse3Live.js";
 
-// The live tests of the Esse3 Logistics module, planned from common/specs/esse3/tests.yaml.
+// The live tests of the Esse3 Logistics module, planned from common/api/esse3/tests.yaml.
 describe("Esse3 Logistics", () => {
   liveCase(Esse3Live, "Logistics.getLogistics#1", {}, async (live) => {
     const courseOfStudyCode = live.choose("courseOfStudyCode", [await careersGetCareers(live)].flat().map((it) => it.p06CourseOfStudyCode).filter(isPresent));

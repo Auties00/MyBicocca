@@ -6,7 +6,7 @@ import it.attendance100.mybicocca.data.remote.runtime.live.LiveTest
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
-/** The live tests of the Esse3 Users module, planned from `common/specs/esse3/tests.yaml`. */
+/** The live tests of the Esse3 Users module, planned from `common/api/esse3/tests.yaml`. */
 class Esse3UsersLiveTest : LiveTest<Esse3Api>(Esse3Live) {
     @Test
     @DisplayName("Users.getExtendedCareer#1")

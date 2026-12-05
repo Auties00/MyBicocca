@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle Scorm module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle Scorm module, planned from `common/api/moodle/tests.yaml`.
 final class MoodleScormLiveTests: XCTestCase {
     func test_getScormAccessInformation1() async throws {
         try await liveCase(MoodleLive.api, "Scorm.getScormAccessInformation#1") { live in

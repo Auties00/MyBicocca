@@ -5,7 +5,7 @@ import EasyStaff
 import Foundation
 import XCTest
 
-/// The live tests of the EasyStaffPlanning Catalog module, planned from `common/specs/easystaff-planning/tests.yaml`.
+/// The live tests of the EasyStaffPlanning Catalog module, planned from `common/api/easystaff-planning/tests.yaml`.
 final class EasyStaffPlanningCatalogLiveTests: XCTestCase {
     func test_getServiceGroups1() async throws {
         try await liveCase(EasyStaffPlanningLive.api, "Catalog.getServiceGroups#1") { live in

@@ -5,7 +5,7 @@ import EasyStaff
 import Foundation
 import XCTest
 
-/// The live tests of the EasyStaff Exams module, planned from `common/specs/easystaff-agenda/tests.yaml`.
+/// The live tests of the EasyStaff Exams module, planned from `common/api/easystaff-agenda/tests.yaml`.
 final class EasyStaffExamsLiveTests: XCTestCase {
     func test_getExamsByProgram1() async throws {
         try await liveCase(EasyStaffLive.api, "Exams.getExamsByProgram#1") { live in

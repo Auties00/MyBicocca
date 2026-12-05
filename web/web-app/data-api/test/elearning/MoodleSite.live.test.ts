@@ -5,7 +5,7 @@ import { MoodleTokenAuth } from "../../src/elearning/models/index.js";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { MoodleLive, draftAreaGetUnusedDraftItemid, tokenCredentials, writeMoodleComponentString, writeMoodleSiteInfo } from "./MoodleLive.js";
 
-// The live tests of the Moodle Site module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle Site module, planned from common/api/moodle/tests.yaml.
 describe("Moodle Site", () => {
   liveCase(MoodleLive, "Site.componentStrings#1", {}, async (live) => {
     const component = live.choose("component", [await draftAreaGetUnusedDraftItemid(live)].map((it) => it.component).filter(isPresent));

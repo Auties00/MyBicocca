@@ -6,7 +6,7 @@ import it.attendance100.mybicocca.data.remote.runtime.live.LiveTest
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
-/** The live tests of the Kaltura Playback module, planned from `common/specs/kaltura/tests.yaml`. */
+/** The live tests of the Kaltura Playback module, planned from `common/api/kaltura/tests.yaml`. */
 class KalturaPlaybackLiveTest : LiveTest<KalturaApi>(KalturaLive) {
     @Test
     @DisplayName("Playback.getHlsPlaylist#1")

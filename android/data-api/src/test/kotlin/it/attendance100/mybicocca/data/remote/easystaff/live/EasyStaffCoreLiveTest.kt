@@ -6,7 +6,7 @@ import it.attendance100.mybicocca.data.remote.runtime.live.LiveTest
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
-/** The live tests of the EasyStaff Core module, planned from `common/specs/easystaff-agenda/tests.yaml`. */
+/** The live tests of the EasyStaff Core module, planned from `common/api/easystaff-agenda/tests.yaml`. */
 class EasyStaffCoreLiveTest : LiveTest<EasyStaffApi>(EasyStaffLive) {
     @Test
     @DisplayName("Core.getAcademicYears#1")

@@ -6,7 +6,7 @@ import it.attendance100.mybicocca.data.remote.runtime.live.LiveTest
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
-/** The live tests of the Esse3 Auth module, planned from `common/specs/esse3/tests.yaml`. */
+/** The live tests of the Esse3 Auth module, planned from `common/api/esse3/tests.yaml`. */
 class Esse3AuthLiveTest : LiveTest<Esse3Api>(Esse3Live) {
     @Test
     @DisplayName("Auth.checkLogon#1")

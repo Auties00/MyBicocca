@@ -5,7 +5,7 @@ import { decodeAffluencesSiteSearchRequest } from "../../src/affluences/models/i
 import { isPresent, liveCase } from "../runtime/live.js";
 import { AffluencesLive, searchSearchSites, writeAffluencesPlaylist, writeAffluencesSearchResults, writeAffluencesSiteFilters, writeAffluencesSiteSearchPage, writeAffluencesSuggestedCategory, writeAffluencesSuggestedSite } from "./AffluencesLive.js";
 
-// The live tests of the Affluences Search module, planned from common/specs/affluences/tests.yaml.
+// The live tests of the Affluences Search module, planned from common/api/affluences/tests.yaml.
 describe("Affluences Search", () => {
   liveCase(AffluencesLive, "Search.searchSites#1", {}, async (live) => {
     const result = await live.call("{\"k\":\"record\",\"n\":\"AffluencesSearchResults\"}", { envelope: ["data"] }, async () => live.api.search.searchSites("bicocca"));

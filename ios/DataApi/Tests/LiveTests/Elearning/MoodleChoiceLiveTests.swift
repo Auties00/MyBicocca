@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle Choice module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle Choice module, planned from `common/api/moodle/tests.yaml`.
 final class MoodleChoiceLiveTests: XCTestCase {
     func test_getChoiceOptions1() async throws {
         try await liveCase(MoodleLive.api, "Choice.getChoiceOptions#1") { live in

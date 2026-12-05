@@ -12,7 +12,7 @@ import kotlinx.serialization.decodeFromString
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
-/** The live tests of the EasyStaff Events module, planned from `common/specs/easystaff-agenda/tests.yaml`. */
+/** The live tests of the EasyStaff Events module, planned from `common/api/easystaff-agenda/tests.yaml`. */
 class EasyStaffEventsLiveTest : LiveTest<EasyStaffApi>(EasyStaffLive) {
     @Test
     @DisplayName("Events.getEventTypes#1")

@@ -7,7 +7,7 @@ import it.attendance100.mybicocca.data.remote.runtime.live.LiveApi
 import it.attendance100.mybicocca.data.remote.runtime.live.LiveCase
 import it.attendance100.mybicocca.data.remote.runtime.live.LiveTemplates
 
-/** The live tests of Kaltura: see `common/specs/kaltura/tests.yaml`. */
+/** The live tests of Kaltura: see `common/api/kaltura/tests.yaml`. */
 internal object KalturaLive : LiveApi<KalturaApi>(
     id = "kaltura",
     env = listOf(),

@@ -5,7 +5,7 @@ import { MoodleTokenAuth } from "../../src/elearning/models/index.js";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { MoodleLive, courseGetUsersCourses, siteGetSiteInfo, tokenCredentials, writeMoodleActivitiesCompletionResponse, writeMoodleCompletionGetCourseCompletionStatusResponse } from "./MoodleLive.js";
 
-// The live tests of the Moodle Completion module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle Completion module, planned from common/api/moodle/tests.yaml.
 describe("Moodle Completion", () => {
   liveCase(MoodleLive, "Completion.getActivitiesCompletionStatus#1", {}, async (live) => {
     const courseId = live.choose("courseId", [await courseGetUsersCourses(live)].flat().map((it) => it.id).filter(isPresent));

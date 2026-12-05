@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle Workshop module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle Workshop module, planned from `common/api/moodle/tests.yaml`.
 final class MoodleWorkshopLiveTests: XCTestCase {
     func test_getGrades1() async throws {
         try await liveCase(MoodleLive.api, "Workshop.getGrades#1") { live in

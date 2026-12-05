@@ -8,7 +8,7 @@ import it.attendance100.mybicocca.data.remote.runtime.live.LiveTest
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
-/** The live tests of the Esse3 Badge module, planned from `common/specs/esse3/tests.yaml`. */
+/** The live tests of the Esse3 Badge module, planned from `common/api/esse3/tests.yaml`. */
 class Esse3BadgeLiveTest : LiveTest<Esse3Api>(Esse3Live) {
     @Test
     @DisplayName("Badge.getNewBadges#1")

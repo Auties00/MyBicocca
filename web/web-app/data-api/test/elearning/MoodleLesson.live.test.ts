@@ -5,7 +5,7 @@ import { MoodleTokenAuth } from "../../src/elearning/models/index.js";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { MoodleLive, blogGetEntries, lessonGetLessonsByCourses, pageGetPagesByCourses, quizGetAttemptReview, siteGetSiteInfo, tokenCredentials, writeMoodleLessonGetAttemptsOverviewResponse, writeMoodleLessonGetLessonAccessInformationResponse, writeMoodleLessonGetLessonResponse, writeMoodleLessonGetLessonsByCoursesResponse, writeMoodleLessonGetPageDataResponse, writeMoodleLessonGetPagesPossibleJumpsResponse, writeMoodleLessonGetPagesResponse, writeMoodleLessonGetQuestionsAttemptsResponse, writeMoodleLessonGetUserGradeResponse, writeMoodleLessonGetUserTimersResponse } from "./MoodleLive.js";
 
-// The live tests of the Moodle Lesson module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle Lesson module, planned from common/api/moodle/tests.yaml.
 describe("Moodle Lesson", () => {
   liveCase(MoodleLive, "Lesson.getAttemptsOverview#1", {}, async (live) => {
     const lessonid = live.choose("lessonid", [await lessonGetLessonsByCourses(live)].map((it) => it.lessons).filter(isPresent).flat().map((it) => it.id).filter(isPresent));

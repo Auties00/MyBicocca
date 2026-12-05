@@ -4,7 +4,7 @@ import { describe } from "vitest";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { EasyStaffPlanningLive, portalsGetPrimaryField, writeEasyStaffPlanningFormField, writeEasyStaffPlanningPortalConfig, writeEasyStaffPlanningPortalSummary } from "./EasyStaffPlanningLive.js";
 
-// The live tests of the EasyStaffPlanning Portals module, planned from common/specs/easystaff-planning/tests.yaml.
+// The live tests of the EasyStaffPlanning Portals module, planned from common/api/easystaff-planning/tests.yaml.
 describe("EasyStaffPlanning Portals", () => {
   liveCase(EasyStaffPlanningLive, "Portals.getPortals#1", {}, async (live) => {
     const result = await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffPlanningPortalSummary\"}}", {}, async () => live.api.portals.getPortals());

@@ -6,7 +6,7 @@ import { LocalDate } from "../../src/runtime/index.js";
 import { LiveTemplates, isPresent, liveCase } from "../runtime/live.js";
 import { DemoLive, searchSearchItems, sessionCredentials, writeDemoSlot } from "./DemoLive.js";
 
-// The live tests of the Demo Calendar module, planned from common/specs/demo/tests.yaml.
+// The live tests of the Demo Calendar module, planned from common/api/demo/tests.yaml.
 describe("Demo Calendar", () => {
   liveCase(DemoLive, "Calendar.getCalendar#1", {}, async (live) => {
     const day = LocalDate.parse(LiveTemplates.resolve("{today+1}"))!;

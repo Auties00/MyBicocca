@@ -11,7 +11,7 @@ import kotlinx.serialization.decodeFromString
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
-/** The live tests of the EasyStaff Buildings module, planned from `common/specs/easystaff-agenda/tests.yaml`. */
+/** The live tests of the EasyStaff Buildings module, planned from `common/api/easystaff-agenda/tests.yaml`. */
 class EasyStaffBuildingsLiveTest : LiveTest<EasyStaffApi>(EasyStaffLive) {
     @Test
     @DisplayName("Buildings.getBuildings#1")

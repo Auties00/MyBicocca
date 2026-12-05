@@ -4,7 +4,7 @@ import { describe } from "vitest";
 import { liveCase } from "../runtime/live.js";
 import { EasyStaffPlanningLive, writeEasyStaffPlanningAreaGroup, writeEasyStaffPlanningNamedGroup } from "./EasyStaffPlanningLive.js";
 
-// The live tests of the EasyStaffPlanning Catalog module, planned from common/specs/easystaff-planning/tests.yaml.
+// The live tests of the EasyStaffPlanning Catalog module, planned from common/api/easystaff-planning/tests.yaml.
 describe("EasyStaffPlanning Catalog", () => {
   liveCase(EasyStaffPlanningLive, "Catalog.getServiceGroups#1", {}, async (live) => {
     const result = await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffPlanningNamedGroup\"}}", { envelope: ["raggruppamenti_servizi"] }, async () => live.api.catalog.getServiceGroups());

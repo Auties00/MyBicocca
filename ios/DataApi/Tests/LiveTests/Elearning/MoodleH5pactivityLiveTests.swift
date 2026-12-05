@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle H5pactivity module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle H5pactivity module, planned from `common/api/moodle/tests.yaml`.
 final class MoodleH5pactivityLiveTests: XCTestCase {
     func test_getAttempts1() async throws {
         try await liveCase(MoodleLive.api, "H5pactivity.getAttempts#1") { live in

@@ -4,7 +4,7 @@ import { describe } from "vitest";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { Esse3Live, careersGetCareers, choiceRulesGetChoiceRegulationWindows, choiceRulesGetChoiceRegulations, choiceRulesGetChoiceRules, choiceRulesGetStudyPlanSchemas, personalDataGetCareers, personalDataGetPhdCareersData, rulePropertiesGetPropaedeuticityRegulations, structureGetDidacticStructures, writeEsse3ChoiceRegulation, writeEsse3ChoiceRegulationWindow, writeEsse3ChoiceRegulationWithSchemas, writeEsse3ChoiceRuleWithDetails, writeEsse3ChoiceRuleWithSchemas, writeEsse3PlanSchema, writeEsse3PlanSchemaWithDetails } from "./Esse3Live.js";
 
-// The live tests of the Esse3 ChoiceRules module, planned from common/specs/esse3/tests.yaml.
+// The live tests of the Esse3 ChoiceRules module, planned from common/api/esse3/tests.yaml.
 describe("Esse3 ChoiceRules", () => {
   liveCase(Esse3Live, "ChoiceRules.getChoiceRegulations#1", {}, async (live) => {
     const result = await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"Esse3ChoiceRegulation\"}}", {}, async () => live.api.choiceRules.getChoiceRegulations());

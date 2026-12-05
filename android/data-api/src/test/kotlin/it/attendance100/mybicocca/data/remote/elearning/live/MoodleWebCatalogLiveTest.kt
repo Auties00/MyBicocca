@@ -6,7 +6,7 @@ import it.attendance100.mybicocca.data.remote.runtime.live.LiveTest
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
-/** The live tests of the MoodleWeb Catalog module, planned from `common/specs/moodle-web/tests.yaml`. */
+/** The live tests of the MoodleWeb Catalog module, planned from `common/api/moodle-web/tests.yaml`. */
 class MoodleWebCatalogLiveTest : LiveTest<MoodleWebApi>(MoodleWebLive) {
     @Test
     @DisplayName("Catalog.getCourseInfo#1")

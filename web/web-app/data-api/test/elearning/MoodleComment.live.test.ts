@@ -5,7 +5,7 @@ import { MoodleTokenAuth } from "../../src/elearning/models/index.js";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { MoodleLive, blockGetDashboardBlocks, draftAreaGetUnusedDraftItemid, filtersGetAllStates, tokenCredentials, writeMoodleCommentGetCommentsResponse } from "./MoodleLive.js";
 
-// The live tests of the Moodle Comment module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle Comment module, planned from common/api/moodle/tests.yaml.
 describe("Moodle Comment", () => {
   liveCase(MoodleLive, "Comment.getComments#1", {}, async (live) => {
     const contextlevel = live.choose("contextlevel", [await filtersGetAllStates(live)].map((it) => it.filters).filter(isPresent).flat().map((it) => it.contextlevel).filter(isPresent));

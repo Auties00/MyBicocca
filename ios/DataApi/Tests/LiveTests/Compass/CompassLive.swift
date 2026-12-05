@@ -4,7 +4,7 @@ import Compass
 import DataApiRuntime
 import Foundation
 
-/// The live tests of Compass: see `common/specs/compass/tests.yaml`.
+/// The live tests of Compass: see `common/api/compass/tests.yaml`.
 enum CompassLive {
     static let api = LiveApi<CompassApi>(
         id: "compass",

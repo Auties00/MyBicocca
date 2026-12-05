@@ -5,7 +5,7 @@ import { decodeDemoItem } from "../../src/demo/models/index.js";
 import { LiveTemplates, isPresent, liveCase } from "../runtime/live.js";
 import { DemoLive, pagesGetOwners, searchSearchItems, tokenCredentials, writeDemoItem } from "./DemoLive.js";
 
-// The live tests of the Demo Items module, planned from common/specs/demo/tests.yaml.
+// The live tests of the Demo Items module, planned from common/api/demo/tests.yaml.
 describe("Demo Items", () => {
   liveCase(DemoLive, "Items.getItemLog#1", {}, async (live) => {
     const itemId = live.choose("itemId", [await searchSearchItems(live)].flat().map((it) => it.count).filter(isPresent));

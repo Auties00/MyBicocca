@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle Lti module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle Lti module, planned from `common/api/moodle/tests.yaml`.
 final class MoodleLtiLiveTests: XCTestCase {
     func test_getLtisByCourses1() async throws {
         try await liveCase(MoodleLive.api, "Lti.getLtisByCourses#1") { live in

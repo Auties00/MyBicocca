@@ -4,7 +4,7 @@ import { describe } from "vitest";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { Esse3Live, certificatesGetCertificates, writeEsse3CertificatesPage } from "./Esse3Live.js";
 
-// The live tests of the Esse3 Certificates module, planned from common/specs/esse3/tests.yaml.
+// The live tests of the Esse3 Certificates module, planned from common/api/esse3/tests.yaml.
 describe("Esse3 Certificates", () => {
   liveCase(Esse3Live, "Certificates.getCertificates#1", {}, async (live) => {
     const result = await live.call(undefined, {}, async () => live.api.certificates.getCertificates());

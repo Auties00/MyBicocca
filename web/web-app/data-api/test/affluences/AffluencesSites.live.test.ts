@@ -4,7 +4,7 @@ import { describe } from "vitest";
 import { liveCase } from "../runtime/live.js";
 import { AffluencesLive, writeAffluencesEvent, writeAffluencesPopInMessage, writeAffluencesSite, writeAffluencesSiteCard, writeAffluencesSiteDetails, writeAffluencesWeekTimetable } from "./AffluencesLive.js";
 
-// The live tests of the Affluences Sites module, planned from common/specs/affluences/tests.yaml.
+// The live tests of the Affluences Sites module, planned from common/api/affluences/tests.yaml.
 describe("Affluences Sites", () => {
   liveCase(AffluencesLive, "Sites.getSite#1", {}, async (live) => {
     const result = await live.call("{\"k\":\"record\",\"n\":\"AffluencesSite\"}", { envelope: ["data"] }, async () => live.api.sites.getSite("universita-bicocca-biblioteca-di-ateneo"));

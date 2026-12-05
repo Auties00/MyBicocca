@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle Url module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle Url module, planned from `common/api/moodle/tests.yaml`.
 final class MoodleUrlLiveTests: XCTestCase {
     func test_getUrlsByCourses1() async throws {
         try await liveCase(MoodleLive.api, "Url.getUrlsByCourses#1") { live in

@@ -4,7 +4,7 @@ import { describe } from "vitest";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { CompassLive, menuGetMenuDishes, writeCompassCaloricLabelsData, writeCompassCustomLettersData, writeCompassDishColorsData, writeCompassDishDetail, writeCompassDishTypesData, writeCompassMenusFrontendData } from "./CompassLive.js";
 
-// The live tests of the Compass Menu module, planned from common/specs/compass/tests.yaml.
+// The live tests of the Compass Menu module, planned from common/api/compass/tests.yaml.
 describe("Compass Menu", () => {
   liveCase(CompassLive, "Menu.getMenusFrontend#1", {}, async (live) => {
     const result = await live.call("{\"k\":\"record\",\"n\":\"CompassMenusFrontendData\"}", { envelope: ["data"] }, async () => live.api.menu.getMenusFrontend());

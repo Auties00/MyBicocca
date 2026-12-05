@@ -5,7 +5,7 @@ import Esse3
 import Foundation
 import XCTest
 
-/// The live tests of the Esse3 Badge module, planned from `common/specs/esse3/tests.yaml`.
+/// The live tests of the Esse3 Badge module, planned from `common/api/esse3/tests.yaml`.
 final class Esse3BadgeLiveTests: XCTestCase {
     func test_getNewBadges1() async throws {
         try await liveCase(Esse3Live.api, "Badge.getNewBadges#1") { live in

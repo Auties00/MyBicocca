@@ -5,7 +5,7 @@ import { MoodleTokenAuth } from "../../src/elearning/models/index.js";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { MoodleLive, blogGetEntries, pageGetPagesByCourses, siteGetSiteInfo, tokenCredentials, wikiGetWikisByCourses, writeMoodleH5pGetTrustedH5pFileResponse, writeMoodleWikiGetPageContentsResponse, writeMoodleWikiGetSubwikiPagesResponse, writeMoodleWikiGetSubwikisResponse, writeMoodleWikiGetWikisByCoursesResponse } from "./MoodleLive.js";
 
-// The live tests of the Moodle Wiki module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle Wiki module, planned from common/api/moodle/tests.yaml.
 describe("Moodle Wiki", () => {
   liveCase(MoodleLive, "Wiki.getPageContents#1", {}, async (live) => {
     const pageid = live.choose("pageid", [await pageGetPagesByCourses(live)].map((it) => it.pages).filter(isPresent).flat().map((it) => it.id).filter(isPresent));

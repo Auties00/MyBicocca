@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle Feedback module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle Feedback module, planned from `common/api/moodle/tests.yaml`.
 final class MoodleFeedbackLiveTests: XCTestCase {
     func test_getAnalysis1() async throws {
         try await liveCase(MoodleLive.api, "Feedback.getAnalysis#1") { live in

@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle Page module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle Page module, planned from `common/api/moodle/tests.yaml`.
 final class MoodlePageLiveTests: XCTestCase {
     func test_getPagesByCourses1() async throws {
         try await liveCase(MoodleLive.api, "Page.getPagesByCourses#1") { live in

@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle Calendar module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle Calendar module, planned from `common/api/moodle/tests.yaml`.
 final class MoodleCalendarLiveTests: XCTestCase {
     func test_getActionEventsByCourse1() async throws {
         try await liveCase(MoodleLive.api, "Calendar.getActionEventsByCourse#1") { live in

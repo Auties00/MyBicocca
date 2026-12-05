@@ -1,7 +1,7 @@
 # The pages of the university's Moodle (elearning.unimib.it) that no web service exposes, read
 # out of their HTML: the public course pages, the Kaltura player of a video resource, and the
 # pages and mobile app templates of the attendance plugin; and the catalog of every course,
-# which the SDKs ship as a resource. The web service functions are in specs/moodle. See
+# which the SDKs ship as a resource. The web service functions are in api/moodle. See
 # common/codegen/readers/openapi for the x-mb-* extensions.
 openapi: 3.0.3
 info:

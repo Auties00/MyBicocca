@@ -6,7 +6,7 @@ import { type LiveApi } from "../runtime/live.js";
 /** What the responses of Kaltura look like, for the runtime to check real ones against. */
 const SHAPES = "{\"records\":{},\"enums\":{}}";
 
-/** The live tests of Kaltura: see `common/specs/kaltura/tests.yaml`. */
+/** The live tests of Kaltura: see `common/api/kaltura/tests.yaml`. */
 export const KalturaLive: LiveApi<KalturaApi> = {
   id: "kaltura",
   env: [],

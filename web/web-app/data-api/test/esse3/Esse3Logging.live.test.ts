@@ -4,7 +4,7 @@ import { describe } from "vitest";
 import { liveCase } from "../runtime/live.js";
 import { Esse3Live, writeEsse3TransactionLogSession } from "./Esse3Live.js";
 
-// The live tests of the Esse3 Logging module, planned from common/specs/esse3/tests.yaml.
+// The live tests of the Esse3 Logging module, planned from common/api/esse3/tests.yaml.
 describe("Esse3 Logging", () => {
   liveCase(Esse3Live, "Logging.getTlogSessions#1", {}, async (live) => {
     const result = await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"Esse3TransactionLogSession\"}}", {}, async () => live.api.logging.getTlogSessions());

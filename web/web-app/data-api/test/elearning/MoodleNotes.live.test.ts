@@ -5,7 +5,7 @@ import { MoodleTokenAuth } from "../../src/elearning/models/index.js";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { MoodleLive, courseGetUsersCourses, siteGetSiteInfo, tokenCredentials, writeMoodleNotesGetCourseNotesResponse } from "./MoodleLive.js";
 
-// The live tests of the Moodle Notes module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle Notes module, planned from common/api/moodle/tests.yaml.
 describe("Moodle Notes", () => {
   liveCase(MoodleLive, "Notes.getCourseNotes#1", {}, async (live) => {
     const courseId = live.choose("courseId", [await courseGetUsersCourses(live)].flat().map((it) => it.id).filter(isPresent));

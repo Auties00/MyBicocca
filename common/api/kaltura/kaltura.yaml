@@ -1,5 +1,5 @@
 # Kaltura's public CDN, which serves the lecture recordings embedded in the university's Moodle
-# (mod/kalvidres; its pages are in specs/moodle-web). Bicocca's entries play without a Kaltura
+# (mod/kalvidres; its pages are in api/moodle-web). Bicocca's entries play without a Kaltura
 # session. See common/codegen/readers/openapi for the x-mb-* extensions.
 #
 # The thumbnail and manifest URLs a player loads itself are built by the app.

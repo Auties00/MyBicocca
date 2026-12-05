@@ -63,4 +63,4 @@ jobs:
           title: 'chore(resources): refresh the data the SDKs ship'
           body: >-
             The Resources workflow fetched the data of the APIs' resources again and regenerated
-            what the SDKs ship. Review the changes to `common/specs/*/resources` before merging.
+            what the SDKs ship. Review the changes to `common/api/*/resources` before merging.

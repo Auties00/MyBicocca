@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle Message module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle Message module, planned from `common/api/moodle/tests.yaml`.
 final class MoodleMessageLiveTests: XCTestCase {
     func test_getBlockedUsers1() async throws {
         try await liveCase(MoodleLive.api, "Message.getBlockedUsers#1") { live in

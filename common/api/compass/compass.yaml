@@ -1,5 +1,5 @@
 # Draft OpenAPI 3.0.3 specification for Fresh & Natural / RistoCloud (unibicocca.compasscloud.it)
-# Ready for drop-in integration into common/specs/compass in MyBicocca.
+# Ready for drop-in integration into common/api/compass in MyBicocca.
 openapi: 3.0.3
 info:
   title: Compass Fresh & Natural (UniBicocca)

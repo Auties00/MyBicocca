@@ -5,7 +5,7 @@ import { MoodleTokenAuth } from "../../src/elearning/models/index.js";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { MoodleLive, blockGetDashboardBlocks, draftAreaGetUnusedDraftItemid, forumGetForumsByCourses, tokenCredentials, writeMoodleFilesGetFilesResponse, writeMoodleFilesGetUnusedDraftItemidResponse } from "./MoodleLive.js";
 
-// The live tests of the Moodle DraftArea module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle DraftArea module, planned from common/api/moodle/tests.yaml.
 describe("Moodle DraftArea", () => {
   liveCase(MoodleLive, "DraftArea.getFiles#1", {}, async (live) => {
     const row = live.chooseRow("filePath, fileName", [await forumGetForumsByCourses(live)].flat().map((it) => it.introFiles).filter(isPresent).flat(), (element) => [[element].map((it) => it.filePath).filter(isPresent)[0], [element].map((it) => it.fileName).filter(isPresent)[0]]);

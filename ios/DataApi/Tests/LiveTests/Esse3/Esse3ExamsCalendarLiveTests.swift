@@ -5,7 +5,7 @@ import Esse3
 import Foundation
 import XCTest
 
-/// The live tests of the Esse3 ExamsCalendar module, planned from `common/specs/esse3/tests.yaml`.
+/// The live tests of the Esse3 ExamsCalendar module, planned from `common/api/esse3/tests.yaml`.
 final class Esse3ExamsCalendarLiveTests: XCTestCase {
     func test_getActivitiesForExamCalls1() async throws {
         try await liveCase(Esse3Live.api, "ExamsCalendar.getActivitiesForExamCalls#1") { live in

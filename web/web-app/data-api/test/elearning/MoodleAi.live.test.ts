@@ -5,7 +5,7 @@ import { MoodleTokenAuth } from "../../src/elearning/models/index.js";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { MoodleLive, siteGetSiteInfo, tokenCredentials, writeMoodleAiGetPolicyStatusResponse } from "./MoodleLive.js";
 
-// The live tests of the Moodle Ai module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle Ai module, planned from common/api/moodle/tests.yaml.
 describe("Moodle Ai", () => {
   liveCase(MoodleLive, "Ai.getPolicyStatus#1", {}, async (live) => {
     const userId = live.choose("userId", [await siteGetSiteInfo(live)].map((it) => it.userId).filter(isPresent));

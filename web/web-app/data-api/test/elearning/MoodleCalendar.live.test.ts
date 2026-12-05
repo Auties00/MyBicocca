@@ -5,7 +5,7 @@ import { MoodleTokenAuth } from "../../src/elearning/models/index.js";
 import { LiveTemplates, isPresent, liveCase } from "../runtime/live.js";
 import { MoodleLive, calendarGetActionEventsByTimesort, calendarGetCalendarUpcomingView, courseGetUsersCourses, tokenCredentials, writeMoodleCalendarEventsResponse, writeMoodleCalendarGetAllowedEventTypesResponse, writeMoodleCalendarGetCalendarAccessInformationResponse, writeMoodleCalendarGetCalendarEventByIdResponse, writeMoodleCalendarGetCalendarEventsResponse, writeMoodleCalendarGetCalendarExportTokenResponse } from "./MoodleLive.js";
 
-// The live tests of the Moodle Calendar module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle Calendar module, planned from common/api/moodle/tests.yaml.
 describe("Moodle Calendar", () => {
   liveCase(MoodleLive, "Calendar.getActionEventsByCourse#1", {}, async (live) => {
     const courseId = live.choose("courseId", [await courseGetUsersCourses(live)].flat().map((it) => it.id).filter(isPresent));

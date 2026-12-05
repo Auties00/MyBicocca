@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle Moodlenet module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle Moodlenet module, planned from `common/api/moodle/tests.yaml`.
 final class MoodleMoodlenetLiveTests: XCTestCase {
     func test_verifyWebfinger1() async throws {
         try await liveCase(MoodleLive.api, "Moodlenet.verifyWebfinger#1") { live in

@@ -5,7 +5,7 @@ import Demo
 import Foundation
 import XCTest
 
-/// The live tests of the Demo Items module, planned from `common/specs/demo/tests.yaml`.
+/// The live tests of the Demo Items module, planned from `common/api/demo/tests.yaml`.
 final class DemoItemsLiveTests: XCTestCase {
     func test_getItemLog1() async throws {
         try await liveCase(DemoLive.api, "Items.getItemLog#1") { live in

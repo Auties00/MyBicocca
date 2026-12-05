@@ -6,9 +6,9 @@ by `common/codegen` and must not be edited:
 
 | Facade        | Spec                       | What it covers                                                                    |
 |---------------|----------------------------|-----------------------------------------------------------------------------------|
-| `MoodleApi`   | `common/specs/moodle`      | The web service functions, plus the file download and draft area upload endpoints |
-| `MoodleWebApi`| `common/specs/moodle-web`  | The pages no web service exposes, read with the generated `MoodleWebScrapers`      |
-| `KalturaApi`  | `common/specs/kaltura`     | The HLS playlists of Kaltura entries                                              |
+| `MoodleApi`   | `common/api/moodle`      | The web service functions, plus the file download and draft area upload endpoints |
+| `MoodleWebApi`| `common/api/moodle-web`  | The pages no web service exposes, read with the generated `MoodleWebScrapers`      |
+| `KalturaApi`  | `common/api/kaltura`     | The HLS playlists of Kaltura entries                                              |
 
 The SDK neither logs in nor chains requests: the university SSO login, and flows such as
 marking a presence or resolving a video's stream, live in the app (`data/elearning`). The app
@@ -31,7 +31,7 @@ Moodle reports failures with HTTP 200, which become a `MoodleException` with Moo
 
 ## Pages
 
-What no web service exposes is read out of Moodle's pages (see `common/specs/moodle-web`):
+What no web service exposes is read out of Moodle's pages (see `common/api/moodle-web`):
 
 - `catalog`: a course's public page (syllabus, staff, enrolment methods), for any course, as
   Moodle renders it to anonymous visitors. The course sheet ("Scheda del corso") comes from the
@@ -44,7 +44,7 @@ What no web service exposes is read out of Moodle's pages (see `common/specs/moo
 
 ## Tests
 
-The live tests are generated from the `tests.yaml` of `common/specs/moodle`, `moodle-web` and
+The live tests are generated from the `tests.yaml` of `common/api/moodle`, `moodle-web` and
 `kaltura`. The pages and Kaltura need nothing; the web services need a token in `MOODLE_TOKEN`:
 
 ```sh

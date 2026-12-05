@@ -5,7 +5,7 @@ import { MoodleTokenAuth } from "../../src/elearning/models/index.js";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { MoodleLive, blogGetEntries, forumGetDiscussionPosts, forumGetForumDiscussions, forumGetForumsByCourses, tokenCredentials, writeMoodleCanAddDiscussionResponse, writeMoodleDiscussionPostResponse, writeMoodleDiscussionPostsResponse, writeMoodleForum, writeMoodleForumDiscussionsResponse, writeMoodleForumGetForumAccessInformationResponse } from "./MoodleLive.js";
 
-// The live tests of the Moodle Forum module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle Forum module, planned from common/api/moodle/tests.yaml.
 describe("Moodle Forum", () => {
   liveCase(MoodleLive, "Forum.canAddDiscussion#1", {}, async (live) => {
     const forumId = live.choose("forumId", [await forumGetForumsByCourses(live)].flat().map((it) => it.id).filter(isPresent));

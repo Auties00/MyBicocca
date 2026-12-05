@@ -5,7 +5,7 @@ import { MoodleTokenAuth } from "../../src/elearning/models/index.js";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { MoodleLive, surveyGetSurveysByCourses, tokenCredentials, writeMoodleSurveyGetQuestionsResponse, writeMoodleSurveyGetSurveysByCoursesResponse } from "./MoodleLive.js";
 
-// The live tests of the Moodle Survey module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle Survey module, planned from common/api/moodle/tests.yaml.
 describe("Moodle Survey", () => {
   liveCase(MoodleLive, "Survey.getQuestions#1", {}, async (live) => {
     const surveyid = live.choose("surveyid", [await surveyGetSurveysByCourses(live)].map((it) => it.surveys).filter(isPresent).flat().map((it) => it.id).filter(isPresent));

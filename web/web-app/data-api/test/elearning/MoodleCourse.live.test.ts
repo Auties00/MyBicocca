@@ -5,7 +5,7 @@ import { MoodleTokenAuth } from "../../src/elearning/models/index.js";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { MoodleLive, bigbluebuttonbnGetBigbluebuttonbnsByCourses, blockGetDashboardBlocks, blockRecentlyaccesseditemsGetRecentItems, blogGetEntries, calendarGetActionEventsByTimesort, courseGetUsersCourses, siteGetSiteInfo, tokenCredentials, writeMoodleCourseGetCategoriesItem, writeMoodleCourseGetCourseModuleResponse, writeMoodleCourseGetCoursesItem, writeMoodleCourseSection, writeMoodleCourseUserGroupsResponse, writeMoodleCoursesByFieldResponse, writeMoodleEnrolGetCourseEnrolmentMethodsItem, writeMoodleEnrolGetEnrolledUsersItem, writeMoodleEnrolSelfGetInstanceInfoResponse, writeMoodleEnrolledCourse, writeMoodleEventCourse, writeMoodleGradesGetGroupsForSearchWidgetResponse, writeMoodleGroupGetActivityAllowedGroupsResponse, writeMoodleGroupGetActivityGroupmodeResponse, writeMoodleGroupGetCourseGroupingsItem, writeMoodleGroupGetCourseGroupsItem } from "./MoodleLive.js";
 
-// The live tests of the Moodle Course module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle Course module, planned from common/api/moodle/tests.yaml.
 describe("Moodle Course", () => {
   liveCase(MoodleLive, "Course.getCategories#1", {}, async (live) => {
     const auth = await tokenCredentials(live);

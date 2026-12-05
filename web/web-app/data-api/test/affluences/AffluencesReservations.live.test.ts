@@ -5,7 +5,7 @@ import { LocalDate } from "../../src/runtime/index.js";
 import { LiveTemplates, isPresent, liveCase } from "../runtime/live.js";
 import { AffluencesLive, reservationsGetAvailableResources, reservationsGetReservationInfo, reservationsGetResourceStatus, writeAffluencesAgreement, writeAffluencesAvailableResource, writeAffluencesIdentityProvider, writeAffluencesResourceEmailPolicy, writeAffluencesResourceForms, writeAffluencesResourceStatus, writeAffluencesResourceTypeFilters } from "./AffluencesLive.js";
 
-// The live tests of the Affluences Reservations module, planned from common/specs/affluences/tests.yaml.
+// The live tests of the Affluences Reservations module, planned from common/api/affluences/tests.yaml.
 describe("Affluences Reservations", () => {
   liveCase(AffluencesLive, "Reservations.getReservationInfo#1", {}, async (live) => {
     await live.call("{\"k\":\"record\",\"n\":\"AffluencesReservationSiteInfo\"}", {}, async () => live.api.reservations.getReservationInfo("4912615d-501b-4c4e-a2a7-ccaec81c5429"));

@@ -6,7 +6,7 @@ import it.attendance100.mybicocca.data.remote.runtime.live.LiveTest
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
-/** The live tests of the Compass Menu module, planned from `common/specs/compass/tests.yaml`. */
+/** The live tests of the Compass Menu module, planned from `common/api/compass/tests.yaml`. */
 class CompassMenuLiveTest : LiveTest<CompassApi>(CompassLive) {
     @Test
     @DisplayName("Menu.getMenusFrontend#1")

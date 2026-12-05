@@ -9,7 +9,7 @@ import kotlin.io.path.name
 
 /**
  * Reads Moodle web service functions from a dump of a Moodle source tree (made by
- * `common/specs/moodle/tools/dump-functions.php`), plus the overlay files naming modules,
+ * `common/api/moodle/tools/dump-functions.php`), plus the overlay files naming modules,
  * types and members (see [Overlay]). Runs that may update spec files sync the overlays with
  * the dump.
  */

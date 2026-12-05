@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle User module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle User module, planned from `common/api/moodle/tests.yaml`.
 final class MoodleUserLiveTests: XCTestCase {
     func test_getPrivateFilesInfo1() async throws {
         try await liveCase(MoodleLive.api, "User.getPrivateFilesInfo#1") { live in

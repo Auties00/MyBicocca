@@ -4,7 +4,7 @@ import { describe } from "vitest";
 import { liveCase } from "../runtime/live.js";
 import { MoodleWebLive } from "./MoodleWebLive.js";
 
-// The live tests of the MoodleWeb Catalog module, planned from common/specs/moodle-web/tests.yaml.
+// The live tests of the MoodleWeb Catalog module, planned from common/api/moodle-web/tests.yaml.
 describe("MoodleWeb Catalog", () => {
   liveCase(MoodleWebLive, "Catalog.getCourseInfo#1", { effect: "benign" }, async (live) => {
     await live.call(undefined, {}, async () => live.api.catalog.getCourseInfo(60702));

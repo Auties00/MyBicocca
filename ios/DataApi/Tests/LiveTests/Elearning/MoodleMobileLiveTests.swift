@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle Mobile module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle Mobile module, planned from `common/api/moodle/tests.yaml`.
 final class MoodleMobileLiveTests: XCTestCase {
     func test_getConfig1() async throws {
         try await liveCase(MoodleLive.api, "Mobile.getConfig#1") { live in

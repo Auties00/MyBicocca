@@ -4,7 +4,7 @@ import { describe } from "vitest";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { Esse3Live, careersGetCareers, recordsFindMinutes, writeEsse3Record, writeEsse3RecordWithDetails } from "./Esse3Live.js";
 
-// The live tests of the Esse3 Records module, planned from common/specs/esse3/tests.yaml.
+// The live tests of the Esse3 Records module, planned from common/api/esse3/tests.yaml.
 describe("Esse3 Records", () => {
   liveCase(Esse3Live, "Records.getMinutes#1", {}, async (live) => {
     const row = live.chooseRow("lotBatchId, minutesId", [await recordsFindMinutes(live)].flat(), (element) => [[element].map((it) => it.lotBatchId).filter(isPresent)[0], [element].map((it) => it.minutesId).filter(isPresent)[0]]);

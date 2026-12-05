@@ -5,7 +5,7 @@ import { LocalDate } from "../../src/runtime/index.js";
 import { LiveTemplates, isPresent, liveCase } from "../runtime/live.js";
 import { EasyStaffLive, coreGetStudyPrograms, coreGetTeachers, writeEasyStaffExamCalendar } from "./EasyStaffLive.js";
 
-// The live tests of the EasyStaff Exams module, planned from common/specs/easystaff-agenda/tests.yaml.
+// The live tests of the EasyStaff Exams module, planned from common/api/easystaff-agenda/tests.yaml.
 describe("EasyStaff Exams", () => {
   liveCase(EasyStaffLive, "Exams.getExamsByProgram#1", {}, async (live) => {
     const row = live.chooseRow("teachingArea, program", [await coreGetStudyPrograms(live)].flat(), (element) => [[element].map((it) => it.teachingAreaCode).filter(isPresent)[0], [element].map((it) => it.code).filter(isPresent)[0]]);
