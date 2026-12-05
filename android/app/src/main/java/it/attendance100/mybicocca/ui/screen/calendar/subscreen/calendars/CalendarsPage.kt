@@ -1,9 +1,13 @@
 package it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,19 +18,25 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.EditCalendar
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.IosShare
-import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,10 +46,14 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -51,58 +65,60 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
-import it.attendance100.mybicocca.domain.model.account.AccountId
-import it.attendance100.mybicocca.domain.model.calendar.CalendarCatalog
-import it.attendance100.mybicocca.domain.model.calendar.CalendarColorKey
-import it.attendance100.mybicocca.domain.model.calendar.CalendarFolder
+import it.attendance100.mybicocca.domain.model.calendar.AccountFolder
+import it.attendance100.mybicocca.domain.model.calendar.CalendarFolderNode
 import it.attendance100.mybicocca.domain.model.calendar.CalendarId
-import it.attendance100.mybicocca.domain.model.calendar.CalendarKind
-import it.attendance100.mybicocca.domain.model.calendar.CalendarSettings
-import it.attendance100.mybicocca.domain.model.calendar.CatalogCalendar
+import it.attendance100.mybicocca.domain.model.calendar.CalendarLayer
+import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
+import it.attendance100.mybicocca.domain.model.calendar.CalendarTree
+import it.attendance100.mybicocca.domain.model.calendar.CareerFolder
+import it.attendance100.mybicocca.domain.model.calendar.EventSource
+import it.attendance100.mybicocca.domain.model.calendar.FolderKind
 import it.attendance100.mybicocca.domain.model.calendar.FolderVisibility
-import it.attendance100.mybicocca.domain.model.calendar.SystemCalendar
-import it.attendance100.mybicocca.domain.model.calendar.UserCalendar
+import it.attendance100.mybicocca.domain.model.calendar.UserFolder
+import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.ui.component.button.ConnectedButtonPair
 import it.attendance100.mybicocca.ui.component.button.PairButtonLabel
-import it.attendance100.mybicocca.ui.component.directory.SegmentedIconChip
-import it.attendance100.mybicocca.ui.component.directory.SegmentedTile
-import it.attendance100.mybicocca.ui.component.directory.segmentedShape
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
-import it.attendance100.mybicocca.ui.screen.calendar.theme.ProvideEventPalette
-import it.attendance100.mybicocca.ui.theme.BicoccaTheme
-import java.time.Instant
+
+/** What the rows of Calendari do. */
+class CalendarsActions(
+    val onToggleAccount: () -> Unit,
+    val onToggleFolder: (CalendarFolderNode) -> Unit,
+    val onSetVisible: (CalendarLayer, Boolean) -> Unit,
+    val onSetCollapsed: (CalendarScope, Boolean) -> Unit,
+    val onOpenLayer: (CalendarLayer) -> Unit,
+    val onManageCourses: (CareerId) -> Unit,
+    val onShare: (CalendarScope) -> Unit,
+    val onExport: (List<CalendarId>) -> Unit,
+    val onRename: (String) -> Unit,
+    val onDelete: (String) -> Unit,
+    val onNewFolder: () -> Unit,
+    val onImport: () -> Unit,
+)
 
 /**
- * The Calendari sheet ([SheetRoute.Calendars]): every calendar of the account in its section, the
- * university's first, then the student's folders, then their calendars in no folder. A calendar's
- * switch shows or hides its events at once; a folder's switch does so for all of its calendars,
- * showing them unless all already show. Tapping a calendar or a folder opens its editor. The
- * lessons' row also opens "Gestisci corsi". The list ends with the import of calendar files and
- * the export of calendars, a backup included.
+ * The Calendari sheet ([SheetRoute.Calendars]): the account's folder, with a folder per career
+ * holding its lessons, bookings and deadlines, and the account's own appointments, library seats
+ * and the deadlines no career claims; then the folders the student added, another programme's or
+ * a friend's. Every source has its switch, every folder one for all its sources, which shows them
+ * unless all show already and marks with a dash a folder only partly shown. A closed career's
+ * folder starts folded away and hidden. Tapping a source picks its colour. A folder's menu shares
+ * it, exports it, and for the student's own renames or removes it. "Nuova cartella" adds another
+ * programme's courses, "Importa" reads a folder's QR code or link.
  */
 @Composable
 fun CalendarsPage(
-    sections: List<CalendarSection>?,
-    onSetVisible: (CalendarId, Boolean) -> Unit,
-    onToggleFolder: (String) -> Unit,
-    onSetCollapsed: (String, Boolean) -> Unit,
-    onOpenCalendar: (CalendarId) -> Unit,
-    onOpenFolder: (String) -> Unit,
-    onManageCourses: () -> Unit,
-    onNewCalendar: () -> Unit,
-    onNewFolder: () -> Unit,
-    onImport: () -> Unit = {},
-    onExport: () -> Unit = {},
-    onBackup: () -> Unit = {},
+    tree: CalendarTree?,
+    lessonCounts: Map<CareerId, Int>,
+    actions: CalendarsActions,
 ) {
-    val containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     Column(modifier = Modifier.fillMaxWidth()) {
-        if (sections == null) {
+        if (tree == null) {
             SheetLoadingIndicator(
                 label = stringResource(R.string.common_loading),
                 modifier = Modifier
@@ -114,33 +130,29 @@ fun CalendarsPage(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false)
-                    .heightIn(min = 220.dp, max = 560.dp)
+                    .heightIn(min = 220.dp, max = 600.dp)
                     .testTag(CalendarsTestTags.LIST),
-                contentPadding = PaddingValues(bottom = 8.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                sections.forEach { section ->
-                    calendarSection(
-                        section = section,
-                        containerColor = containerColor,
-                        onSetVisible = onSetVisible,
-                        onToggleFolder = onToggleFolder,
-                        onSetCollapsed = onSetCollapsed,
-                        onOpenCalendar = onOpenCalendar,
-                        onOpenFolder = onOpenFolder,
-                        onManageCourses = onManageCourses,
-                        onNewCalendar = onNewCalendar,
-                    )
+                item(key = "account", contentType = "account") {
+                    AccountCard(account = tree.account, lessonCounts = lessonCounts, actions = actions)
                 }
-                transferSection(containerColor = containerColor, onImport = onImport, onExport = onExport, onBackup = onBackup)
+                items(tree.folders, key = { "folder-${it.folder.id}" }, contentType = { "folder" }) { folder ->
+                    UserFolderCard(folder = folder, actions = actions)
+                }
+                item(key = "export", contentType = "export") {
+                    ExportTile(onClick = { actions.onExport(emptyList()) })
+                }
             }
         }
         ConnectedButtonPair(
-            secondary = { PairButtonLabel(stringResource(R.string.calendars_new_folder), Icons.Outlined.CreateNewFolder) },
-            onSecondary = onNewFolder,
-            primary = { PairButtonLabel(stringResource(R.string.calendars_new_calendar), Icons.Rounded.Add) },
-            onPrimary = onNewCalendar,
-            secondaryEnabled = sections != null,
-            primaryEnabled = sections != null,
+            secondary = { PairButtonLabel(stringResource(R.string.calendars_import), Icons.Outlined.QrCodeScanner) },
+            onSecondary = actions.onImport,
+            primary = { PairButtonLabel(stringResource(R.string.calendars_new_folder), Icons.Outlined.CreateNewFolder) },
+            onPrimary = actions.onNewFolder,
+            secondaryEnabled = tree != null,
+            primaryEnabled = tree != null,
             modifier = Modifier
                 .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp)
                 .testTag(CalendarsTestTags.ACTIONS),
@@ -149,20 +161,20 @@ fun CalendarsPage(
 }
 
 /**
- * Header of the list: the title over how many calendars there are, picked out in the brand colour,
- * and how many of them are hidden. Until they are read it says what the sheet is for.
+ * Header of Calendari: the title over how many folders there are, picked out in the brand colour,
+ * and how many sources are hidden.
  */
 @Composable
-fun calendarsHeader(catalog: CalendarCatalog?): SheetHeaderSpec {
+fun calendarsHeader(tree: CalendarTree?): SheetHeaderSpec {
     val scheme = MaterialTheme.colorScheme
     return SheetHeaderSpec(
         title = stringResource(R.string.calendars_title),
-        subtitle = if (catalog == null) {
+        subtitle = if (tree == null) {
             stringResource(R.string.calendars_subtitle_loading)
         } else {
-            val total = catalog.calendars.size
-            val hidden = catalog.hiddenIds.size
-            val count = pluralStringResource(R.plurals.calendars_count, total, total)
+            val total = tree.account.careers.size + tree.folders.size + 1
+            val hidden = tree.hiddenCount
+            val count = pluralStringResource(R.plurals.calendars_folders_count, total, total)
             val hiddenLabel = if (hidden > 0) pluralStringResource(R.plurals.calendars_hidden_count, hidden, hidden) else null
             buildAnnotatedString {
                 withStyle(SpanStyle(color = scheme.primary, fontWeight = FontWeight.Bold)) { append(count) }
@@ -172,364 +184,409 @@ fun calendarsHeader(catalog: CalendarCatalog?): SheetHeaderSpec {
     )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
-private fun LazyListScope.calendarSection(
-    section: CalendarSection,
-    containerColor: Color,
-    onSetVisible: (CalendarId, Boolean) -> Unit,
-    onToggleFolder: (String) -> Unit,
-    onSetCollapsed: (String, Boolean) -> Unit,
-    onOpenCalendar: (CalendarId) -> Unit,
-    onOpenFolder: (String) -> Unit,
-    onManageCourses: () -> Unit,
-    onNewCalendar: () -> Unit,
-) {
-    stickyHeader(key = "header-${section.key}", contentType = "header") {
-        when (section) {
-            is CalendarSection.University -> SectionHeader(stringResource(R.string.calendars_university), containerColor)
-            is CalendarSection.Other -> SectionHeader(stringResource(R.string.calendars_other), containerColor)
-            is CalendarSection.Folder -> FolderHeader(
-                section = section,
-                containerColor = containerColor,
-                onToggle = { onToggleFolder(section.folder.id) },
-                onSetCollapsed = { onSetCollapsed(section.folder.id, it) },
-                onEdit = { onOpenFolder(section.folder.id) },
-            )
-        }
-    }
-    if ((section as? CalendarSection.Folder)?.folder?.collapsed == true) return
-    if (section.calendars.isEmpty()) {
-        item(key = "empty-${section.key}", contentType = "empty") {
-            EmptyTile(
-                text = stringResource(if (section is CalendarSection.Folder) R.string.calendars_folder_empty else R.string.calendars_own_empty),
-                onClick = if (section is CalendarSection.Folder) ({ onOpenFolder(section.folder.id) }) else onNewCalendar,
-                modifier = Modifier
-                    .animateItem()
-                    .padding(horizontal = 16.dp)
-                    .testTag(if (section is CalendarSection.Folder) CalendarsTestTags.folder(section.folder.id) + "_empty" else CalendarsTestTags.OWN_EMPTY),
-            )
-        }
-        return
-    }
-    itemsIndexed(
-        items = section.calendars,
-        key = { _, entry -> "calendar-${entry.id.value}" },
-        contentType = { _, _ -> "calendar" },
-    ) { index, entry ->
-        CalendarTile(
-            entry = entry,
-            isFirst = index == 0,
-            isLast = index == section.calendars.lastIndex,
-            onSetVisible = { onSetVisible(entry.id, it) },
-            onOpen = { onOpenCalendar(entry.id) },
-            onManageCourses = onManageCourses.takeIf { (entry as? CatalogCalendar.System)?.calendar == SystemCalendar.LESSONS },
-            modifier = Modifier
-                .animateItem()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = if (index == section.calendars.lastIndex) 0.dp else 2.dp),
-        )
-    }
-}
-
-/** Import and export, at the end of the list: files in, files out, and a backup of everything. */
-@OptIn(ExperimentalFoundationApi::class)
-private fun LazyListScope.transferSection(
-    containerColor: Color,
-    onImport: () -> Unit,
-    onExport: () -> Unit,
-    onBackup: () -> Unit,
-) {
-    stickyHeader(key = "header-transfer", contentType = "header") {
-        SectionHeader(stringResource(R.string.calendars_transfer_title), containerColor)
-    }
-    val rows = listOf(
-        Triple(Icons.Outlined.FileDownload, R.string.calendars_import to R.string.calendars_import_description, onImport),
-        Triple(Icons.Outlined.IosShare, R.string.calendars_export to R.string.calendars_export_description, onExport),
-        Triple(Icons.Outlined.Backup, R.string.calendars_export_backup to R.string.calendars_export_backup_description, onBackup),
-    )
-    itemsIndexed(items = rows, key = { index, _ -> "transfer-$index" }, contentType = { _, _ -> "transfer" }) { index, (icon, texts, onClick) ->
-        SegmentedTile(
-            isFirst = index == 0,
-            isLast = index == rows.lastIndex,
-            title = stringResource(texts.first),
-            subtitle = stringResource(texts.second),
-            onClick = onClick,
-            leading = {
-                SegmentedIconChip(
-                    icon = icon,
-                    container = MaterialTheme.colorScheme.primaryContainer,
-                    onContainer = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-            },
-            trailing = {
-                Spacer(Modifier.width(6.dp))
-                Icon(
-                    imageVector = Icons.Rounded.ChevronRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                    modifier = Modifier.size(22.dp),
-                )
-            },
-            modifier = Modifier
-                .animateItem()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = if (index == rows.lastIndex) 0.dp else 2.dp)
-                .testTag(CalendarsTestTags.transfer(index)),
-        )
-    }
-}
-
-/** A fixed section's heading, in the style of the course years of "Gestisci corsi". */
+/** The account's folder: who it is, its careers' folders, then its own sources. */
 @Composable
-private fun SectionHeader(title: String, containerColor: Color, modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(containerColor)
-            .heightIn(min = 52.dp)
-            .padding(start = 24.dp, end = 12.dp, top = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.semantics { heading() },
-        )
-    }
-}
-
-/**
- * A folder's heading: its name and how many calendars it holds, tapped to fold it away; the edit
- * button; and the switch of the whole folder, which marks with a dash a folder only partly shown.
- */
-@Composable
-private fun FolderHeader(
-    section: CalendarSection.Folder,
-    containerColor: Color,
-    onToggle: () -> Unit,
-    onSetCollapsed: (Boolean) -> Unit,
-    onEdit: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun AccountCard(account: AccountFolder, lessonCounts: Map<CareerId, Int>, actions: CalendarsActions) {
     val scheme = MaterialTheme.colorScheme
-    val haptic = rememberHapticManager()
-    val folder = section.folder
-    val collapsed = folder.collapsed
-    val chevron by animateFloatAsState(if (collapsed) -90f else 0f, label = "folder_chevron")
-    val foldLabel = stringResource(if (collapsed) R.string.calendars_folder_expand else R.string.calendars_folder_collapse, folder.name)
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(containerColor)
-            .heightIn(min = 52.dp)
-            .padding(start = 12.dp, end = 30.dp, top = 4.dp)
-            .testTag(CalendarsTestTags.folder(folder.id)),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    FolderSurface(modifier = Modifier.testTag(CalendarsTestTags.ACCOUNT)) {
         Row(
             modifier = Modifier
-                .weight(1f)
-                .clickable(onClickLabel = foldLabel) { haptic.tap(); onSetCollapsed(!collapsed) }
-                .padding(start = 12.dp, top = 8.dp, bottom = 8.dp),
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = folder.name,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = scheme.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            Box(
                 modifier = Modifier
-                    .weight(1f, fill = false)
-                    .semantics { heading() },
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = pluralStringResource(R.plurals.calendars_count, section.calendars.size, section.calendars.size),
-                style = MaterialTheme.typography.labelMedium,
-                color = scheme.onSurfaceVariant,
-            )
-            Icon(
-                imageVector = Icons.Rounded.ExpandMore,
-                contentDescription = null,
-                tint = scheme.onSurfaceVariant,
-                modifier = Modifier
-                    .padding(start = 4.dp)
-                    .size(20.dp)
-                    .rotate(chevron),
-            )
-        }
-        IconButton(
-            onClick = { haptic.tap(); onEdit() },
-            modifier = Modifier.testTag(CalendarsTestTags.folderEdit(folder.id)),
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Edit,
-                contentDescription = stringResource(R.string.calendars_folder_edit, folder.name),
-                tint = scheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        if (section.calendars.isNotEmpty()) {
-            val description = stringResource(R.string.calendars_folder_visibility, folder.name)
-            Switch(
-                checked = section.visibility != FolderVisibility.NONE,
-                onCheckedChange = { haptic.feather(); onToggle() },
-                thumbContent = if (section.visibility == FolderVisibility.SOME) {
-                    { Icon(Icons.Rounded.Remove, contentDescription = null, modifier = Modifier.size(SwitchDefaults.IconSize)) }
-                } else {
-                    null
-                },
-                modifier = Modifier
-                    .padding(start = 4.dp)
-                    .semantics { contentDescription = description }
-                    .testTag(CalendarsTestTags.folderSwitch(folder.id)),
-            )
-        }
-    }
-}
-
-/**
- * One calendar: its chip in its colour, its name over how it is coloured or where it came from,
- * and its switch. The lessons' row also carries the "Gestisci corsi" button.
- */
-@Composable
-private fun CalendarTile(
-    entry: CatalogCalendar,
-    isFirst: Boolean,
-    isLast: Boolean,
-    onSetVisible: (Boolean) -> Unit,
-    onOpen: () -> Unit,
-    onManageCourses: (() -> Unit)?,
-    modifier: Modifier = Modifier,
-) {
-    val scheme = MaterialTheme.colorScheme
-    val haptic = rememberHapticManager()
-    val name = entry.displayName()
-    Surface(
-        onClick = { haptic.tap(); onOpen() },
-        color = scheme.surfaceContainer,
-        contentColor = scheme.onSurface,
-        shape = segmentedShape(isFirst = isFirst, isLast = isLast),
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag(CalendarsTestTags.calendar(entry.id)),
-    ) {
-        Row(
-            modifier = Modifier
-                .heightIn(min = 68.dp)
-                .padding(start = 12.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CalendarChip(entry)
+                    .size(40.dp)
+                    .background(scheme.primaryContainer, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = initialsOf(account.name),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = scheme.onPrimaryContainer,
+                )
+            }
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = name,
+                    text = account.name,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { heading() },
                 )
-                entry.subtitle()?.let { subtitle ->
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Text(
+                    text = stringResource(R.string.calendars_account_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                )
             }
-            if (onManageCourses != null) {
-                IconButton(
-                    onClick = { haptic.tap(); onManageCourses() },
-                    modifier = Modifier.testTag(CalendarsTestTags.MANAGE_COURSES),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.EditCalendar,
-                        contentDescription = stringResource(R.string.manage_courses_title),
-                        tint = scheme.onSurfaceVariant,
-                    )
-                }
-            }
-            Spacer(Modifier.width(6.dp))
-            Switch(
-                checked = entry.visible,
-                onCheckedChange = { haptic.feather(); onSetVisible(it) },
-                modifier = Modifier
-                    .semantics { contentDescription = name }
-                    .testTag(CalendarsTestTags.calendarSwitch(entry.id)),
+            VisibilitySwitch(
+                visibility = account.totalVisibility,
+                description = stringResource(R.string.calendars_folder_visibility, account.name),
+                onToggle = actions.onToggleAccount,
+                modifier = Modifier.testTag(CalendarsTestTags.ACCOUNT_SWITCH),
             )
+        }
+        account.careers.forEach { career ->
+            CareerSection(career = career, lessonCount = lessonCounts[career.career.id], actions = actions)
+        }
+        val otherDeadlines = account.layers.filter { it.source != EventSource.DEADLINE || account.showsOtherDeadlines }
+        if (otherDeadlines.isNotEmpty()) {
+            Spacer(Modifier.size(4.dp))
+            otherDeadlines.forEach { layer ->
+                LayerRow(
+                    layer = layer,
+                    title = if (layer.source == EventSource.DEADLINE) stringResource(R.string.calendars_other_deadlines) else layer.displayName(),
+                    subtitle = accountLayerSubtitle(layer.source),
+                    actions = actions,
+                    indent = 0,
+                )
+            }
+        }
+        Spacer(Modifier.size(8.dp))
+    }
+}
+
+/** A career's folder inside the account's: name and state, its sources when unfolded. */
+@Composable
+private fun CareerSection(career: CareerFolder, lessonCount: Int?, actions: CalendarsActions) {
+    val stateLabel = stringResource(if (career.open) R.string.career_state_active else R.string.career_state_inactive)
+    val shown = career.layers.count { it.visible }
+    val summary = if (career.collapsed) {
+        "$stateLabel · " + stringResource(R.string.calendars_visible_count, shown, career.layers.size)
+    } else {
+        stateLabel
+    }
+    FolderHeader(
+        node = career,
+        title = career.name,
+        subtitle = summary,
+        leading = null,
+        menu = listOf(
+            MenuItem(Icons.Outlined.Share, stringResource(R.string.calendars_share)) { actions.onShare(career.scope) },
+            MenuItem(Icons.Outlined.EditCalendar, stringResource(R.string.manage_courses_title)) { actions.onManageCourses(career.career.id) },
+            MenuItem(Icons.Outlined.IosShare, stringResource(R.string.calendars_export)) { actions.onExport(career.layers.map { it.id }) },
+        ),
+        actions = actions,
+        dimmed = !career.open,
+    )
+    AnimatedVisibility(visible = !career.collapsed, enter = expandVertically(), exit = shrinkVertically()) {
+        Column {
+            career.layers.forEach { layer ->
+                LayerRow(
+                    layer = layer,
+                    title = layer.displayName(),
+                    subtitle = when (layer.source) {
+                        EventSource.LESSON -> lessonsSubtitle(lessonCount, layer)
+                        EventSource.EXAM -> stringResource(R.string.calendars_exams_booked)
+                        else -> stringResource(R.string.calendars_deadlines_career)
+                    },
+                    actions = actions,
+                    indent = 1,
+                    trailingAction = if (layer.source == EventSource.LESSON) {
+                        { actions.onManageCourses(career.career.id) }
+                    } else {
+                        null
+                    },
+                )
+            }
         }
     }
 }
 
-/** The line under a calendar's name: lessons coloured per course, a file it was imported from, a read-only calendar. */
+/** A folder the student added: its name, where it came from, its sources when unfolded. */
 @Composable
-private fun CatalogCalendar.subtitle(): String? = when {
-    this is CatalogCalendar.System && calendar == SystemCalendar.LESSONS && colorKey == null ->
-        stringResource(R.string.calendars_course_colors)
-    this is CatalogCalendar.User && calendar.origin?.fileName != null ->
-        stringResource(R.string.calendars_imported_from, calendar.origin?.fileName.orEmpty())
-    this is CatalogCalendar.User && !isEditable -> stringResource(R.string.calendars_read_only)
-    else -> null
+private fun UserFolderCard(folder: UserFolder, actions: CalendarsActions) {
+    val definition = folder.folder.definition
+    val imported = folder.folder.kind == FolderKind.IMPORTED
+    val programme = folder.folder.programmeName ?: definition.programmeCode
+    FolderSurface(modifier = Modifier.testTag(CalendarsTestTags.folder(folder.folder.id))) {
+        Spacer(Modifier.size(6.dp))
+        FolderHeader(
+            node = folder,
+            title = folder.folder.name,
+            subtitle = stringResource(if (imported) R.string.calendars_folder_imported else R.string.calendars_folder_programme),
+            leading = if (imported) Icons.Outlined.Link else Icons.Outlined.Folder,
+            menu = listOf(
+                MenuItem(Icons.Outlined.Share, stringResource(R.string.calendars_share)) { actions.onShare(folder.scope) },
+                MenuItem(Icons.Outlined.DriveFileRenameOutline, stringResource(R.string.calendars_rename)) { actions.onRename(folder.folder.id) },
+                MenuItem(Icons.Outlined.IosShare, stringResource(R.string.calendars_export)) { actions.onExport(folder.layers.map { it.id }) },
+                MenuItem(Icons.Outlined.Delete, stringResource(R.string.calendars_delete_folder), destructive = true) { actions.onDelete(folder.folder.id) },
+            ),
+            actions = actions,
+            dimmed = false,
+        )
+        AnimatedVisibility(visible = !folder.collapsed, enter = expandVertically(), exit = shrinkVertically()) {
+            Column {
+                folder.layers.forEach { layer ->
+                    val count = definition.courses.size
+                    LayerRow(
+                        layer = layer,
+                        title = if (layer.source == EventSource.EXAM) stringResource(R.string.calendars_exam_dates) else layer.displayName(),
+                        subtitle = if (layer.source == EventSource.EXAM) {
+                            stringResource(R.string.calendars_exam_dates_subtitle)
+                        } else {
+                            pluralStringResource(R.plurals.calendars_courses_count, count, count) + " · " + programme
+                        },
+                        actions = actions,
+                        indent = 1,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.size(8.dp))
+    }
 }
 
-/** A tile standing in for a section with nothing in it yet, leading to where to add something. */
 @Composable
-private fun EmptyTile(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun FolderSurface(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = RoundedCornerShape(24.dp),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column { content() }
+    }
+}
+
+private class MenuItem(val icon: ImageVector, val label: String, val destructive: Boolean = false, val onClick: () -> Unit)
+
+/**
+ * A folder's heading: the chevron folding it, its name over a second line, its menu and the
+ * switch of all its sources, which marks with a dash a folder only partly shown.
+ */
+@Composable
+private fun FolderHeader(
+    node: CalendarFolderNode,
+    title: String,
+    subtitle: String,
+    leading: ImageVector?,
+    menu: List<MenuItem>,
+    actions: CalendarsActions,
+    dimmed: Boolean,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val haptic = rememberHapticManager()
+    val chevron by animateFloatAsState(if (node.collapsed) -90f else 0f, label = "folder_chevron")
+    val foldLabel = stringResource(if (node.collapsed) R.string.calendars_folder_expand else R.string.calendars_folder_collapse, title)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClickLabel = foldLabel) { haptic.tap(); actions.onSetCollapsed(node.scope, !node.collapsed) }
+            .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)
+            .testTag(CalendarsTestTags.folderHeader(node.scope)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.ExpandMore,
+            contentDescription = null,
+            tint = scheme.onSurfaceVariant,
+            modifier = Modifier
+                .size(22.dp)
+                .rotate(chevron),
+        )
+        Spacer(Modifier.width(8.dp))
+        if (leading != null) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .background(scheme.secondaryContainer, RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(leading, contentDescription = null, tint = scheme.onSecondaryContainer, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .alpha(if (dimmed) 0.72f else 1f),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        FolderMenu(title = title, items = menu, scope = node.scope)
+        VisibilitySwitch(
+            visibility = node.visibility,
+            description = stringResource(R.string.calendars_folder_visibility, title),
+            onToggle = { actions.onToggleFolder(node) },
+            modifier = Modifier.testTag(CalendarsTestTags.folderSwitch(node.scope)),
+        )
+    }
+}
+
+@Composable
+private fun FolderMenu(title: String, items: List<MenuItem>, scope: CalendarScope) {
+    val haptic = rememberHapticManager()
+    val scheme = MaterialTheme.colorScheme
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(
+            onClick = { haptic.tap(); expanded = true },
+            modifier = Modifier.testTag(CalendarsTestTags.folderMenu(scope)),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.MoreVert,
+                contentDescription = stringResource(R.string.calendars_folder_menu, title),
+                tint = scheme.onSurfaceVariant,
+            )
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            items.forEach { item ->
+                val tint = if (item.destructive) scheme.error else scheme.onSurface
+                DropdownMenuItem(
+                    text = { Text(item.label, color = tint) },
+                    onClick = { haptic.tap(); expanded = false; item.onClick() },
+                    leadingIcon = { Icon(item.icon, contentDescription = null, tint = if (item.destructive) scheme.error else scheme.onSurfaceVariant) },
+                )
+            }
+        }
+    }
+}
+
+/** One source: its chip in its colour, its name over what it holds, and its switch. */
+@Composable
+private fun LayerRow(
+    layer: CalendarLayer,
+    title: String,
+    subtitle: String,
+    actions: CalendarsActions,
+    indent: Int,
+    trailingAction: (() -> Unit)? = null,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val haptic = rememberHapticManager()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { haptic.tap(); actions.onOpenLayer(layer) }
+            .padding(start = 16.dp + 26.dp * indent, end = 12.dp, top = 8.dp, bottom = 8.dp)
+            .testTag(CalendarsTestTags.calendar(layer.id)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CalendarChip(layer = layer, size = 36.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (trailingAction != null) {
+            IconButton(onClick = { haptic.tap(); trailingAction() }, modifier = Modifier.testTag(CalendarsTestTags.MANAGE_COURSES)) {
+                Icon(Icons.Outlined.EditCalendar, contentDescription = stringResource(R.string.manage_courses_title), tint = scheme.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.width(4.dp))
+        val description = title
+        Switch(
+            checked = layer.visible,
+            onCheckedChange = { haptic.feather(); actions.onSetVisible(layer, it) },
+            modifier = Modifier
+                .semantics { contentDescription = description }
+                .testTag(CalendarsTestTags.calendarSwitch(layer.id)),
+        )
+    }
+}
+
+/** The switch of a whole folder: on unless all of it is hidden, with a dash when only part shows. */
+@Composable
+private fun VisibilitySwitch(
+    visibility: FolderVisibility,
+    description: String,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptic = rememberHapticManager()
+    Switch(
+        checked = visibility != FolderVisibility.NONE,
+        onCheckedChange = { haptic.feather(); onToggle() },
+        thumbContent = if (visibility == FolderVisibility.SOME) {
+            { Icon(Icons.Rounded.Remove, contentDescription = null, modifier = Modifier.size(SwitchDefaults.IconSize)) }
+        } else {
+            null
+        },
+        modifier = modifier.semantics { contentDescription = description },
+    )
+}
+
+@Composable
+private fun ExportTile(onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val haptic = rememberHapticManager()
     Surface(
         onClick = { haptic.tap(); onClick() },
         color = scheme.surfaceContainer,
-        contentColor = scheme.onSurfaceVariant,
-        shape = segmentedShape(isFirst = true, isLast = true),
-        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(CalendarsTestTags.EXPORT),
     ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = scheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
-        )
-    }
-}
-
-@Preview(showBackground = true, widthDp = 390, heightDp = 760)
-@Composable
-private fun CalendarsPagePreview() {
-    val account = AccountId("preview")
-    val now = Instant.EPOCH
-    val folder = CalendarFolder(account, "f1", "Personale", 0, false, now, now, null)
-    val gym = UserCalendar(account, CalendarId("u2"), CalendarKind.LOCAL, "Palestra", null, null, null, now, now, null)
-    val study = UserCalendar(account, CalendarId("u1"), CalendarKind.LOCAL, "Studio", null, null, null, now, now, null)
-    val catalog = CalendarCatalog.resolve(
-        accountId = account,
-        calendars = listOf(study, gym),
-        settings = listOf(
-            CalendarSettings(account, gym.id, CalendarColorKey.GREEN, folderId = folder.id),
-            CalendarSettings(account, SystemCalendar.LIBRARY.id, visible = false, sortOrder = 4),
-        ),
-        folders = listOf(folder),
-    )
-    BicoccaTheme(dark = false) {
-        ProvideEventPalette(dark = false) {
-            CalendarsPage(
-                sections = calendarSections(catalog),
-                onSetVisible = { _, _ -> },
-                onToggleFolder = {},
-                onSetCollapsed = { _, _ -> },
-                onOpenCalendar = {},
-                onOpenFolder = {},
-                onManageCourses = {},
-                onNewCalendar = {},
-                onNewFolder = {},
-            )
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .background(scheme.primaryContainer, RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Outlined.IosShare, contentDescription = null, tint = scheme.onPrimaryContainer, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(stringResource(R.string.calendars_export), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                Text(stringResource(R.string.calendars_export_description), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+            }
+            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = scheme.onSurfaceVariant)
         }
     }
 }
+
+@Composable
+private fun lessonsSubtitle(count: Int?, layer: CalendarLayer): String {
+    val colours = if (layer.colorKey == null) stringResource(R.string.calendars_course_colors) else null
+    val courses = count?.let { pluralStringResource(R.plurals.calendars_courses_count, it, it) }
+    return listOfNotNull(courses, colours).joinToString(" · ").ifEmpty { stringResource(R.string.calendars_course_colors) }
+}
+
+@Composable
+private fun accountLayerSubtitle(source: EventSource): String = stringResource(
+    when (source) {
+        EventSource.APPOINTMENT -> R.string.calendars_appointments_account
+        EventSource.LIBRARY -> R.string.calendars_library_account
+        else -> R.string.calendars_other_deadlines_subtitle
+    },
+)
+
+private fun initialsOf(name: String): String =
+    name.split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }.ifEmpty { "?" }

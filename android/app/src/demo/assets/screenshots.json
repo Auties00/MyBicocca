@@ -2,7 +2,6 @@
   "shots": [
     { "name": "Screenshot_Calendar1", "tab": "Calendar" },
     { "name": "Screenshot_CalendarEvent", "tab": "Calendar", "routes": [{ "type": "SheetRoute.CalendarEvent", "eventId": "lesson_E3101Q107-2026-06-18-09:30" }] },
-    { "name": "Screenshot_CalendarUserEvent", "tab": "Calendar", "routes": [{ "type": "SheetRoute.CalendarEvent", "eventId": "user_0b9e8d7c-6a5f-4e3d-9c2b-1a0f9e8d7c6b_20260618" }] },
 
     { "name": "Screenshot_Elearning", "tab": "Elearning" },
     { "name": "Screenshot_ElearningAddCourse", "tab": "Elearning", "routes": [{ "type": "SheetRoute.AddCourse" }] },
@@ -73,20 +72,15 @@
     { "name": "Screenshot_Calendar3", "tab": "Calendar", "tap": ["calendar_view_month"] },
     { "name": "Screenshot_ManageCourses", "tab": "Calendar", "routes": [{ "type": "SheetRoute.ManageCourses" }] },
     { "name": "Screenshot_Calendars", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }] },
-    { "name": "Screenshot_CalendarEditor", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.CalendarEditor", "calendarId": "4f1c2a9e-5d1b-4c8e-9a51-2b7d0c3e6f10" }] },
-    { "name": "Screenshot_CalendarEditorLessons", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.CalendarEditor", "calendarId": "system:lesson" }] },
-    { "name": "Screenshot_CalendarNew", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.CalendarEditor" }] },
-    { "name": "Screenshot_CalendarDelete", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.CalendarEditor", "calendarId": "4f1c2a9e-5d1b-4c8e-9a51-2b7d0c3e6f10" }, { "type": "SheetRoute.CalendarDelete", "calendarId": "4f1c2a9e-5d1b-4c8e-9a51-2b7d0c3e6f10" }] },
-    { "name": "Screenshot_FolderEditor", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.FolderEditor", "folderId": "c3e5a7b9-2d4f-4e6a-8b0c-1d2e3f4a5b6c" }] },
-    { "name": "Screenshot_FolderDelete", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.FolderEditor", "folderId": "c3e5a7b9-2d4f-4e6a-8b0c-1d2e3f4a5b6c" }, { "type": "SheetRoute.FolderDelete", "folderId": "c3e5a7b9-2d4f-4e6a-8b0c-1d2e3f4a5b6c" }] },
-    { "name": "Screenshot_EventEditorNew", "tab": "Calendar", "routes": [{ "type": "SheetRoute.EventEditor" }] },
-    { "name": "Screenshot_EventEditor", "tab": "Calendar", "routes": [{ "type": "SheetRoute.CalendarEvent", "eventId": "user_0b9e8d7c-6a5f-4e3d-9c2b-1a0f9e8d7c6b_20260618" }, { "type": "SheetRoute.EventEditor", "rowId": "0b9e8d7c-6a5f-4e3d-9c2b-1a0f9e8d7c6b", "occurrenceDate": "2026-06-18" }] },
-    { "name": "Screenshot_EventEditorOnly", "tab": "Calendar", "routes": [{ "type": "SheetRoute.CalendarEvent", "eventId": "user_0b9e8d7c-6a5f-4e3d-9c2b-1a0f9e8d7c6b_20260618" }, { "type": "SheetRoute.EventEditor", "rowId": "0b9e8d7c-6a5f-4e3d-9c2b-1a0f9e8d7c6b", "occurrenceDate": "2026-06-18", "only": true }] },
-    { "name": "Screenshot_EventScope", "tab": "Calendar", "routes": [{ "type": "SheetRoute.CalendarEvent", "eventId": "user_0b9e8d7c-6a5f-4e3d-9c2b-1a0f9e8d7c6b_20260618" }, { "type": "SheetRoute.EventScope", "eventId": "user_0b9e8d7c-6a5f-4e3d-9c2b-1a0f9e8d7c6b_20260618" }] },
-    { "name": "Screenshot_EventDelete", "tab": "Calendar", "routes": [{ "type": "SheetRoute.CalendarEvent", "eventId": "user_0b9e8d7c-6a5f-4e3d-9c2b-1a0f9e8d7c6b_20260618" }, { "type": "SheetRoute.EventScope", "eventId": "user_0b9e8d7c-6a5f-4e3d-9c2b-1a0f9e8d7c6b_20260618", "delete": true }] },
-    { "name": "Screenshot_CalendarImport", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.CalendarImport", "uris": ["file:///android_asset/calendar/sample.ics"] }] },
-    { "name": "Screenshot_CalendarExport", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.CalendarExport" }] },
-    { "name": "Screenshot_CalendarBackup", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.CalendarExport", "backup": true }] }
+    { "name": "Screenshot_CalendarLayer", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.CalendarLayer", "calendarId": "career:700001/lesson" }] },
+    { "name": "Screenshot_FolderShare", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.FolderShare", "scope": "career:700001" }] },
+    { "name": "Screenshot_FolderShareCode", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.FolderShare", "scope": "folder:demo-friend" }], "tap": ["folder_share_next"] },
+    { "name": "Screenshot_FolderImport", "tab": "Calendar", "routes": [{ "type": "SheetRoute.FolderImport", "link": "https://web.mybicocca.it/cartella#PYzBCoMwDIZfpeRchnYi4nEgY7CbR_WQtRUCsQWtwhx794VNdkn-5PuSF4xQw_R8kI3W4mmM7PwMGjaocw1B4N3vFAMpR-pKKxMKRYTaZKbUYN0iTlPkmbkIoGBlZEnSu-4AWVnIpk2YaElkUbXRErIH_X1iBv03q0rMWxj97MOOqgfcUELCHpRXU3SemY67sw4r869AY2AY3h8" }] },
+    { "name": "Screenshot_NewFolder", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.NewFolder" }] },
+    { "name": "Screenshot_NewFolderCourses", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.NewFolder" }], "tap": ["text:Fisica"] },
+    { "name": "Screenshot_FolderRename", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.FolderRename", "folderId": "demo-friend" }] },
+    { "name": "Screenshot_FolderDelete", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.FolderDelete", "folderId": "demo-friend" }] },
+    { "name": "Screenshot_CalendarExport", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.CalendarExport" }] }
   ],
   "exempt": [
     { "type": "AppRoute.TabRoot", "reason": "The root under every tab; the four tab shots cover it." },
@@ -96,8 +90,6 @@
     { "type": "SheetRoute.OfficeOpen", "reason": "Transient prompt shown while opening an Office file." },
     { "type": "SheetRoute.CourseSpacePicker", "reason": "Only appears for courses with several e-learning spaces; the demo has none." },
     { "type": "SheetRoute.FileAssociationChooser", "reason": "Second page of the file associations sheet, reached by tapping a row." },
-    { "type": "SheetRoute.CalendarsDiscard", "reason": "Only shown over an editor holding unsaved edits, which a shot cannot type." },
-    { "type": "SheetRoute.EventDiscard", "reason": "Only shown over an event editor holding unsaved edits, which a shot cannot type." },
     { "type": "SheetRoute.NotificationDebug", "reason": "Developer tool, not shown in screenshots." }
   ]
 }

@@ -1,26 +1,24 @@
 package it.attendance100.mybicocca.domain.model.calendar
 
 /**
- * Identity of a calendar the student can show, hide, colour and file into a folder.
- *
- * The five built-in feeds are the system calendars `system:<EventSource.code>`; every calendar
- * the student creates or imports has a lowercase client UUID.
+ * One source of one folder, `<scope key>/<source code>`: what the student shows, hides and
+ * colours in Calendari. A career's lessons are `career:123/lesson`, the account's library seats
+ * `account/library`, a folder's exam dates `folder:<uuid>/exam`.
  */
 @JvmInline
 value class CalendarId(val value: String) {
 
-    val isSystem: Boolean get() = value.startsWith(SYSTEM_PREFIX)
+    val scope: CalendarScope? get() = CalendarScope.parse(value.substringBeforeLast('/'))
+
+    val source: EventSource? get() = EventSource.entries.firstOrNull { it.code == value.substringAfterLast('/') }
 
     companion object {
-        private const val SYSTEM_PREFIX = "system:"
-
-        fun system(source: EventSource) = CalendarId(SYSTEM_PREFIX + source.code)
+        fun of(scope: CalendarScope, source: EventSource) = CalendarId("${scope.key}/${source.code}")
     }
 }
 
 /**
- * The read-only calendars the university feeds fill. They have no content row: only the student's
- * [CalendarSettings] for them are stored.
+ * What each source allows.
  *
  * @property recolorable Whether the student may pick a colour; exams stay red so they are never
  *   mistaken for anything else.
@@ -39,14 +37,7 @@ enum class SystemCalendar(
     LIBRARY(EventSource.LIBRARY, recolorable = true),
     ;
 
-    val id: CalendarId get() = CalendarId.system(source)
-
-    /** Position in the list until the student reorders it. */
-    val defaultSortOrder: Int get() = ordinal
-
     companion object {
-        fun of(id: CalendarId): SystemCalendar? = entries.firstOrNull { it.id == id }
-
-        fun of(source: EventSource): SystemCalendar? = entries.firstOrNull { it.source == source }
+        fun of(source: EventSource): SystemCalendar = entries.first { it.source == source }
     }
 }

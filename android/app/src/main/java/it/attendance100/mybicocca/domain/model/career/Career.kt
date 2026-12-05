@@ -29,6 +29,8 @@ import it.attendance100.mybicocca.domain.model.elearning.course.CourseLevel
  * @property courseYear Year of course the student is enrolled in (`annoCorso`), as the Esse3
  *   sign-in reports it. Known only on the careers of a sign-in just made, where the student
  *   picks one; it is not cached, so careers read back from the device have none.
+ * @property courseTypeCode Esse3 course type (`tipoCorsoCod`: L2, LM, LM5...) as read, which tells
+ *   a single-cycle master's from a two-year one. Null when unknown.
  */
 data class Career(
     val id: CareerId,
@@ -42,4 +44,5 @@ data class Career(
     val status: CareerStatus,
     val level: CourseLevel? = null,
     val courseYear: Int? = null,
+    val courseTypeCode: String? = null,
 )

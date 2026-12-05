@@ -143,80 +143,47 @@ sealed interface SheetRoute : Route {
     @Serializable
     data class CourseSpacePicker(val activityCode: String, val date: String) : InSheetPage
 
-    /** Gestisci corsi: which courses, and which split of each, put their lessons in the calendar. */
+    /**
+     * Gestisci corsi: which courses, and which split of each, put their lessons in the calendar, for
+     * career [careerId] (a `stuId`), the newest open career when null.
+     */
     @Serializable
-    data object ManageCourses : SheetRoute
+    data class ManageCourses(val careerId: Long? = null) : SheetRoute
 
-    /** Calendari: the university's calendars and the student's own, shown or hidden, in their folders. */
+    /** Calendari: the account's folder with a folder per career, then the folders the student added. */
     @Serializable
     data object Calendars : SheetRoute
 
-    /**
-     * One calendar's name, colour and folder, a page inside [Calendars]. A null [calendarId] creates
-     * a calendar, filed in [folderId] when it is created from a folder.
-     */
+    /** The colour of one source of a folder ([calendarId] is its `CalendarId` value), a page inside [Calendars]. */
     @Serializable
-    data class CalendarEditor(val calendarId: String? = null, val folderId: String? = null) : InSheetPage
+    data class CalendarLayer(val calendarId: String) : InSheetPage
 
-    /** A folder's name and calendars, a page inside [Calendars]; a null [folderId] creates one. */
+    /** A folder's new name, a page inside [Calendars]. */
     @Serializable
-    data class FolderEditor(val folderId: String? = null) : InSheetPage
+    data class FolderRename(val folderId: String) : InSheetPage
 
-    /** Asks before a calendar is deleted with its events, over its [CalendarEditor]. */
-    @Serializable
-    data class CalendarDelete(val calendarId: String) : InSheetPage
-
-    /** Asks before a folder is deleted, over its [FolderEditor]. */
+    /** Asks before a folder the student added is removed. */
     @Serializable
     data class FolderDelete(val folderId: String) : InSheetPage
 
-    /** Asks before the edits of the calendar editor, or of the folder one with [folder], are lost. */
+    /** The share of a folder, by its scope key (`career:<stuId>`, `folder:<uuid>`): what goes in, then the link and its QR code. */
     @Serializable
-    data class CalendarsDiscard(val folder: Boolean = false) : InSheetPage
+    data class FolderShare(val scope: String) : InSheetPage
+
+    /** The preview of a folder share [link]: a page inside [Calendars], its own sheet for a link opened from outside. */
+    @Serializable
+    data class FolderImport(val link: String) : InSheetPage
+
+    /** "Nuova cartella": a folder of another programme's courses. */
+    @Serializable
+    data object NewFolder : InSheetPage
 
     /**
-     * The import of the calendar files at [uris]: a page inside [Calendars] when picked there, its
-     * own sheet for files opened or shared with the app.
+     * The export of the calendar as `.ics` files, a page inside [Calendars]: of [calendarIds] when
+     * given, else of every folder's lessons and exams.
      */
     @Serializable
-    data class CalendarImport(val uris: List<String>) : InSheetPage
-
-    /**
-     * The export of calendars as files, a page inside [Calendars]: of [calendarIds] when given,
-     * else of every calendar of the student's; straight to a backup with [backup].
-     */
-    @Serializable
-    data class CalendarExport(val calendarIds: List<String> = emptyList(), val backup: Boolean = false) : InSheetPage
-
-    /**
-     * The editor of a personal event: a page inside the event's sheet when opened from it, its own
-     * sheet from the calendar's "+" or a long press on an empty hour.
-     *
-     * With no [rowId] it creates an event on [date] (the selected day when null), from [startMinute]
-     * when an hour was picked. Otherwise it edits the stored row [rowId], opened from its occurrence
-     * on [occurrenceDate] (an ISO date), only that occurrence with [only]; with [duplicate] it
-     * creates a copy of that occurrence instead.
-     */
-    @Serializable
-    data class EventEditor(
-        val rowId: String? = null,
-        val occurrenceDate: String? = null,
-        val only: Boolean = false,
-        val duplicate: Boolean = false,
-        val date: String? = null,
-        val startMinute: Int? = null,
-    ) : InSheetPage
-
-    /**
-     * Over a personal event's detail: asks whether an edit, or with [delete] a deletion, is for that
-     * occurrence or the whole series, or confirms deleting an event that does not repeat.
-     */
-    @Serializable
-    data class EventScope(val eventId: String, val delete: Boolean = false) : InSheetPage
-
-    /** Asks before the edits of the event editor are lost. */
-    @Serializable
-    data object EventDiscard : InSheetPage
+    data class CalendarExport(val calendarIds: List<String> = emptyList()) : InSheetPage
 
     /** Account switcher (avatar in the top bar): accounts list plus the add-account sign-in. */
     @Serializable

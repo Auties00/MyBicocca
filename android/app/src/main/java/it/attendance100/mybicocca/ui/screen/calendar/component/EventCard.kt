@@ -34,14 +34,12 @@ import androidx.compose.ui.unit.sp
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
-import it.attendance100.mybicocca.domain.model.calendar.CatalogCalendar
 import it.attendance100.mybicocca.domain.model.calendar.EventStatus
 import it.attendance100.mybicocca.ui.screen.calendar.ext.colorsFor
 import it.attendance100.mybicocca.ui.screen.calendar.ext.compactLabel
 import it.attendance100.mybicocca.ui.screen.calendar.ext.formatTimeRange
 import it.attendance100.mybicocca.ui.screen.calendar.ext.locationLine
 import it.attendance100.mybicocca.ui.screen.calendar.ext.rememberCurrentTime
-import it.attendance100.mybicocca.ui.screen.calendar.theme.LocalCalendarCatalog
 
 /** Content tiers an event card steps through as its frame shrinks, from full detail down to a bare dot. */
 enum class EventCardDensity { Full, Compact, Icon, Mini, Dot }
@@ -279,19 +277,5 @@ private fun CalendarEvent.activityLabelShort(): String = when (this) {
     is CalendarEvent.AssignmentDeadline -> stringResource(R.string.event_type_assignment_deadline)
     is CalendarEvent.Appointment -> stringResource(R.string.event_type_appointment)
     is CalendarEvent.LibraryReservation -> stringResource(R.string.event_type_library_reservation)
-    is CalendarEvent.UserEvent -> userEventKind(this)
-}
-
-/**
- * The calendar a personal event is in, unless the title already says it ("Palestra" in
- * "Palestra"): then just "Evento".
- */
-@Composable
-internal fun userEventKind(event: CalendarEvent.UserEvent): String {
-    val name = (LocalCalendarCatalog.current?.get(event.calendarId) as? CatalogCalendar.User)?.calendar?.name?.trim()
-    return if (name.isNullOrEmpty() || name.equals(event.title.trim(), ignoreCase = true)) {
-        stringResource(R.string.event_type_user)
-    } else {
-        name
-    }
+    is CalendarEvent.PublicExam -> stringResource(R.string.event_type_exam_date)
 }

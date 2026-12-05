@@ -2,33 +2,29 @@ package it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars
 
 import it.attendance100.mybicocca.domain.model.calendar.CalendarColorKey
 import it.attendance100.mybicocca.domain.model.calendar.CalendarId
+import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
 
-/** Stable test tags for the Calendari sheet and its editors. */
+/** Stable test tags for the Calendari sheet and its pages. */
 object CalendarsTestTags {
     const val LIST = "calendars_list"
     const val ACTIONS = "calendars_actions"
+    const val ACCOUNT = "calendars_account"
+    const val ACCOUNT_SWITCH = "calendars_account_switch"
     const val MANAGE_COURSES = "calendars_manage_courses"
-    const val OWN_EMPTY = "calendars_own_empty"
+    const val EXPORT = "calendars_export"
 
-    const val EDITOR = "calendars_editor"
-    const val NAME_FIELD = "calendars_name_field"
+    const val LAYER_EDITOR = "calendars_layer_editor"
     const val COLOR_DEFAULT = "calendars_color_default"
+    const val NAME_FIELD = "calendars_name_field"
     const val SAVE = "calendars_save"
-    const val DELETE = "calendars_delete"
-    const val SAVE_ERROR = "calendars_save_error"
-
-    const val FOLDER_EDITOR = "calendars_folder_editor"
 
     const val CONFIRM_DELETE = "calendars_confirm_delete"
-    const val CONFIRM_DISCARD = "calendars_confirm_discard"
 
     fun calendar(id: CalendarId) = "calendars_calendar_${id.value}"
     fun calendarSwitch(id: CalendarId) = "calendars_calendar_switch_${id.value}"
     fun folder(id: String) = "calendars_folder_$id"
-    fun folderSwitch(id: String) = "calendars_folder_switch_$id"
-    fun folderEdit(id: String) = "calendars_folder_edit_$id"
+    fun folderHeader(scope: CalendarScope) = "calendars_folder_header_${scope.key}"
+    fun folderSwitch(scope: CalendarScope) = "calendars_folder_switch_${scope.key}"
+    fun folderMenu(scope: CalendarScope) = "calendars_folder_menu_${scope.key}"
     fun color(key: CalendarColorKey) = "calendars_color_${key.key}"
-    fun folderOption(id: String?) = "calendars_folder_option_${id ?: "none"}"
-    fun member(id: CalendarId) = "calendars_member_${id.value}"
-    fun transfer(index: Int) = "calendars_transfer_$index"
 }

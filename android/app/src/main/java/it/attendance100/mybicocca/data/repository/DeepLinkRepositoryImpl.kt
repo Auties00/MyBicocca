@@ -20,7 +20,7 @@ class DeepLinkRepositoryImpl @Inject constructor() : DeepLinkRepository {
     private val pendingPresenceScan = MutableStateFlow<String?>(null)
     private val pendingLibraryAction = MutableStateFlow<LibraryDeepLinkAction?>(null)
     private val pendingNotificationRoute = MutableStateFlow<NotificationRoute?>(null)
-    private val pendingCalendarImport = MutableStateFlow<List<String>?>(null)
+    private val pendingFolderLink = MutableStateFlow<String?>(null)
 
     override fun observePendingPresenceScan(): Flow<String?> = pendingPresenceScan.asStateFlow()
 
@@ -52,13 +52,13 @@ class DeepLinkRepositoryImpl @Inject constructor() : DeepLinkRepository {
         pendingNotificationRoute.value = null
     }
 
-    override fun observePendingCalendarImport(): Flow<List<String>?> = pendingCalendarImport.asStateFlow()
+    override fun observePendingFolderLink(): Flow<String?> = pendingFolderLink.asStateFlow()
 
-    override fun submitCalendarImport(uris: List<String>) {
-        pendingCalendarImport.value = uris
+    override fun submitFolderLink(link: String) {
+        pendingFolderLink.value = link
     }
 
-    override fun consumeCalendarImport() {
-        pendingCalendarImport.value = null
+    override fun consumeFolderLink() {
+        pendingFolderLink.value = null
     }
 }

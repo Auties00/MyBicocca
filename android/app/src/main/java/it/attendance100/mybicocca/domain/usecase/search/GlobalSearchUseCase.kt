@@ -74,7 +74,7 @@ class GlobalSearchUseCase @Inject constructor(
     ): Flow<List<SearchResult>> {
         val cachedContent = combine(
             courseRepository.observeEnrolledCourses(accountId),
-            calendarRepository.observeUpcoming(careerId, LocalDate.now(AppClock.clock), UPCOMING_WINDOW),
+            calendarRepository.observeUpcoming(accountId, LocalDate.now(AppClock.clock), UPCOMING_WINDOW),
             mapRepository.observeBuildings(),
             transcriptRepository.observeRows(careerId),
             historyRepository.observeHistory(accountId),
@@ -106,8 +106,7 @@ class GlobalSearchUseCase @Inject constructor(
 
     /**
      * Recurring lessons of the same course collapse to their soonest occurrence before
-     * scoring, keyed on normalized title plus the exam flag. The student's own events stay
-     * apart, one per series, so one named like a course never hides its lessons.
+     * scoring, keyed on normalized title plus the exam flag.
      */
     private fun rank(query: String, sources: Sources): List<SearchResult> {
         if (query.isEmpty()) return emptyList()
@@ -125,13 +124,7 @@ class GlobalSearchUseCase @Inject constructor(
             dateResults(query),
             primary.courses.mapNotNull { it.toResult(query) },
             primary.events
-                .distinctBy { event ->
-                    Triple(
-                        normalizeForSearch(event.title),
-                        event is CalendarEvent.Exam,
-                        (event as? CalendarEvent.UserEvent)?.seriesId,
-                    )
-                }
+                .distinctBy { event -> normalizeForSearch(event.title) to event.isExam() }
                 .mapNotNull { it.toResult(query, eventDateFormat) },
             deep.assignments.mapNotNull { it.toResult(query, courseNames) },
             deep.quizzes.mapNotNull { it.toResult(query, courseNames) },
@@ -185,12 +178,10 @@ class GlobalSearchUseCase @Inject constructor(
             else -> emptyList()
         }
         val codes = listOfNotNull(shortLabel, (this as? CalendarEvent.Lesson)?.subjectCode)
-        // A study session is found by the course it is linked to as well.
-        val course = listOfNotNull((this as? CalendarEvent.UserEvent)?.courseName)
-        val score = SearchMatcher.score(query, MatchInput(title, codes + people + course)) ?: return null
+        val score = SearchMatcher.score(query, MatchInput(title, codes + people)) ?: return null
         val place = location?.room ?: location?.building
         val subtitle = listOfNotNull(date.format(eventDateFormat), place).joinToString(" · ")
-        return SearchResult.CalendarEntry(id, this is CalendarEvent.Exam, date, title, subtitle, score)
+        return SearchResult.CalendarEntry(id, isExam(), date, title, subtitle, score)
     }
 
     /**
@@ -327,3 +318,4 @@ class GlobalSearchUseCase @Inject constructor(
         const val DATE_SCORE = 0.95
     }
 }
+private fun CalendarEvent.isExam(): Boolean = this is CalendarEvent.Exam || this is CalendarEvent.PublicExam

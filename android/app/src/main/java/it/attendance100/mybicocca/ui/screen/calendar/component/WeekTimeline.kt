@@ -29,8 +29,7 @@ import java.time.LocalDate
  * column width. The vertical window is [window], shared with the hour gutter and pre-fitted
  * to every loaded event, so all seven columns sit on one scale and nothing lands outside the
  * drawn area; hourly grid lines draw behind with odd hours fading at low zoom, and the now
- * indicator appears when the visible week contains today. A long press on an empty stretch calls
- * [onLongPressSlot] with its day and the half hour it falls in.
+ * indicator appears when the visible week contains today.
  */
 @Composable
 fun WeekEventsLayer(
@@ -40,9 +39,7 @@ fun WeekEventsLayer(
     modifier: Modifier = Modifier,
     minuteHeight: Dp = TimelineMinuteHeightDefault,
     window: IntRange = TimelineWindowStart..TimelineWindowEnd,
-    onLongPressSlot: ((LocalDate, Int) -> Unit)? = null,
 ) {
-    val latestLongPress by rememberUpdatedState(onLongPressSlot)
     val scheme = MaterialTheme.colorScheme
     val days = remember(weekStart) { visibleWeekDays(weekStart) }
     val now by rememberCurrentTime()
@@ -59,27 +56,6 @@ fun WeekEventsLayer(
         modifier = modifier
             .fillMaxWidth()
             .height(timelineHeightFor(minuteHeight, window))
-            .then(
-                if (onLongPressSlot == null) {
-                    Modifier
-                } else {
-                    Modifier.pointerInput(perDay, days, pxPerMinute) {
-                        detectTapGestures(onLongPress = { at ->
-                            val columnWidth = size.width / days.size
-                            val index = (at.x / columnWidth).toInt().coerceIn(0, days.lastIndex)
-                            val day = days[index]
-                            val layout = perDay[day] ?: return@detectTapGestures
-                            val minute = window.first + at.y / pxPerMinute
-                            val fraction = (at.x - index * columnWidth) / columnWidth
-                            val onCard = layout.items.any { item ->
-                                minute >= item.startMinute && minute < item.endMinute &&
-                                    fraction >= item.laneStart && fraction < item.laneStart + item.laneWidth
-                            }
-                            if (!onCard) latestLongPress?.invoke(day, slotStartMinute(at.y, window.first, pxPerMinute))
-                        })
-                    }
-                },
-            )
             .drawBehind {
                 val width = size.width
                 val firstLineMinute = ((window.first + 59) / 60) * 60

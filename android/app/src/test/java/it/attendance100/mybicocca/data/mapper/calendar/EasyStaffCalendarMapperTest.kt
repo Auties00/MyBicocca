@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.data.mapper.calendar
 
+import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
 import com.google.common.truth.Truth.assertThat
 import it.attendance100.mybicocca.data.remote.easystaff.dto.EasyStaffBookingStatus
 import it.attendance100.mybicocca.data.remote.easystaff.dto.EasyStaffScheduleCell
@@ -20,7 +21,7 @@ import java.time.LocalTime
  */
 class EasyStaffCalendarMapperTest {
 
-    private val career = CareerId(7L)
+    private val career = CalendarScope.Career(CareerId(7L))
 
     private fun cell(
         id: String = "12345",
@@ -59,7 +60,7 @@ class EasyStaffCalendarMapperTest {
     @Test
     fun `core fields carry straight through`() {
         val event = cell().toLesson(career, activityCode = "E3101Q123")!!
-        assertThat(event.careerId).isEqualTo(career)
+        assertThat(event.scope).isEqualTo(career)
         assertThat(event.date).isEqualTo(LocalDate.of(2026, 3, 10))
         assertThat(event.start).isEqualTo(LocalTime.of(9, 30))
         assertThat(event.end).isEqualTo(LocalTime.of(11, 30))

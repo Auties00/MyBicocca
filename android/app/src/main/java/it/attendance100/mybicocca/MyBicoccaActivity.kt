@@ -37,16 +37,18 @@ import it.attendance100.mybicocca.core.os.PipController
 import it.attendance100.mybicocca.core.os.PipState
 import it.attendance100.mybicocca.core.os.ProvideHapticManager
 import it.attendance100.mybicocca.core.os.getDeviceType
+import it.attendance100.mybicocca.data.auth.CareerRefresher
 import it.attendance100.mybicocca.data.auth.ElearningAuthenticator
 import it.attendance100.mybicocca.data.auth.MoodleAuthCallback
 import it.attendance100.mybicocca.data.notification.NotificationRouter
 import it.attendance100.mybicocca.data.update.UpdateChecker
 import it.attendance100.mybicocca.domain.model.library.LibraryActionKind
+import it.attendance100.mybicocca.domain.model.calendar.FolderLinkCodec
 import it.attendance100.mybicocca.domain.model.library.LibraryDeepLinkAction
+import it.attendance100.mybicocca.domain.repository.DeepLinkRepository
 import it.attendance100.mybicocca.domain.model.settings.AppTheme
 import it.attendance100.mybicocca.domain.model.settings.ThemeMode
 import it.attendance100.mybicocca.domain.usecase.attendance.SubmitPresenceScanUseCase
-import it.attendance100.mybicocca.domain.usecase.calendar.SubmitCalendarImportUseCase
 import it.attendance100.mybicocca.domain.usecase.library.StartLibraryCrowdingSyncUseCase
 import it.attendance100.mybicocca.domain.usecase.library.SubmitLibraryActionUseCase
 import it.attendance100.mybicocca.domain.usecase.notification.SubmitNotificationRouteUseCase
@@ -72,7 +74,7 @@ import javax.inject.Inject
  * into the active theme, flagging the window secure while the app lock is enabled and the user
  * opted in, animating the OS splash screen away, picture-in-picture for media playback, and
  * translating externally-opened deep links (mod_attendance QR scans, Affluences reservation
- * email links, calendar files opened or shared with the app) into their domain hand-offs.
+ * email links, calendar folder links) into their domain hand-offs.
  *
  * It extends [AppCompatActivity] for two reasons: androidx.biometric's BiometricPrompt requires
  * a FragmentActivity, and AppCompatDelegate.setApplicationLocales only applies in-app locales to
@@ -107,11 +109,14 @@ class MyBicoccaActivity : AppCompatActivity() {
     lateinit var submitNotificationRoute: SubmitNotificationRouteUseCase
 
     @Inject
-    lateinit var submitCalendarImport: SubmitCalendarImportUseCase
+    lateinit var deepLinks: DeepLinkRepository
 
     // Drives the once-a-day update check; started in onCreate.
     @Inject
     lateinit var updateChecker: UpdateChecker
+
+    @Inject
+    lateinit var careerRefresher: CareerRefresher
 
     @Inject
     lateinit var startLibraryCrowdingSync: StartLibraryCrowdingSyncUseCase
@@ -155,10 +160,11 @@ class MyBicoccaActivity : AppCompatActivity() {
             captureLibraryDeepLink(intent)
             captureMoodleAuthCallback(intent)
             captureNotificationRoute(intent)
-            captureCalendarImport(intent)
+            captureFolderLink(intent)
         }
 
         updateChecker.start()
+        careerRefresher.start()
         lifecycleScope.launch { runCatching { startLibraryCrowdingSync() } }
 
         splashScreen.setOnExitAnimationListener { provider -> provider.animateExitAndRemove() }
@@ -222,30 +228,17 @@ class MyBicoccaActivity : AppCompatActivity() {
         captureLibraryDeepLink(intent)
         captureMoodleAuthCallback(intent)
         captureNotificationRoute(intent)
-        captureCalendarImport(intent)
+        captureFolderLink(intent)
     }
 
     /**
-     * A calendar file opened with the app, or shared to it from another app, is handed to the
-     * calendar import, which previews it before anything is written. Only content uris are read:
-     * a file uri from another app could point into this app's own storage.
+     * A calendar folder's share link opened from outside, or from a QR code read with the phone's
+     * camera, is handed to the calendar, which previews the folder before adding it.
      */
-    private fun captureCalendarImport(intent: Intent) {
-        val uris = when (intent.action) {
-            Intent.ACTION_VIEW -> listOfNotNull(intent.data)
-            Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
-            Intent.ACTION_SEND_MULTIPLE ->
-                IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
-            else -> return
-        }.filter { it.scheme == ContentResolver.SCHEME_CONTENT }
-        if (intent.action == Intent.ACTION_VIEW && !isCalendarFile(intent, uris)) return
-        submitCalendarImport(uris.map(Uri::toString))
-    }
-
-    /** A VIEW intent also brings web links; only a calendar's type or extension is taken as a file to import. */
-    private fun isCalendarFile(intent: Intent, uris: List<Uri>): Boolean {
-        val type = intent.type ?: uris.firstOrNull()?.let(contentResolver::getType)
-        return type in CALENDAR_TYPES || uris.any { it.lastPathSegment?.endsWith(".ics", ignoreCase = true) == true }
+    private fun captureFolderLink(intent: Intent) {
+        if (intent.action != Intent.ACTION_VIEW) return
+        val link = intent.dataString ?: return
+        if (FolderLinkCodec.isFolderLink(link)) deepLinks.submitFolderLink(link)
     }
 
     /**
@@ -323,8 +316,6 @@ class MyBicoccaActivity : AppCompatActivity() {
         }.getOrDefault(false)
     }
 }
-
-private val CALENDAR_TYPES = setOf("text/calendar", "text/x-vcalendar", "application/ics")
 
 /**
  * Animates the OS splash screen away: the icon zooms out and fades while the background and

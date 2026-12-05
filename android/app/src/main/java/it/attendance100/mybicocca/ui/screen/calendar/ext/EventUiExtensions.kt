@@ -4,13 +4,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.res.stringResource
 import it.attendance100.mybicocca.R
-import it.attendance100.mybicocca.domain.model.calendar.CalendarCatalog
+import it.attendance100.mybicocca.domain.model.calendar.CalendarTree
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
 import it.attendance100.mybicocca.domain.model.calendar.calendarId
 import it.attendance100.mybicocca.domain.model.calendar.isAllDay
 import it.attendance100.mybicocca.ui.screen.calendar.theme.EventColorVariant
 import it.attendance100.mybicocca.ui.screen.calendar.theme.EventPalette
-import it.attendance100.mybicocca.ui.screen.calendar.theme.LocalCalendarCatalog
+import it.attendance100.mybicocca.ui.screen.calendar.theme.LocalCalendarTree
 import it.attendance100.mybicocca.ui.screen.calendar.theme.LocalEventPalette
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -61,15 +61,9 @@ fun CalendarEvent.compactLabel(): String =
 
 /**
  * Hash key into the lesson color pool: the normalized title, so recurring lessons of one course
- * share a swatch; the id when blank. A personal event hashes the course it is linked to, so a
- * study session wears its course's colour, and its own title otherwise, falling back to its series
- * so every day of it keeps one colour.
+ * share a swatch; the id when blank.
  */
-private fun CalendarEvent.colorVariantKey(): String {
-    if (this !is CalendarEvent.UserEvent) return title.trim().lowercase().ifBlank { id.value }
-    val name = courseName?.takeIf { it.isNotEmpty() } ?: title
-    return name.trim().lowercase().ifBlank { seriesId }
-}
+private fun CalendarEvent.colorVariantKey(): String = title.trim().lowercase().ifBlank { id.value }
 
 /** Deterministic pool pick: hashes [key] onto [EventPalette.variants], so equal keys always land on the same swatch. */
 fun EventPalette.colorVariantFor(key: String): EventColorVariant {
@@ -79,27 +73,27 @@ fun EventPalette.colorVariantFor(key: String): EventColorVariant {
 
 /**
  * The event's swatch at [now]. In-progress events take the dedicated in-progress variant; then
- * the colour the student picked for the event's calendar in [catalog]; otherwise lessons and
- * personal events rotate through the hash pool for variety while every other kind keeps its fixed
- * identity color, recognizable across the whole calendar.
+ * the colour the student picked for the event's folder and source in [tree]; otherwise lessons
+ * rotate through the hash pool for variety while every other kind keeps its fixed identity color,
+ * recognizable across the whole calendar.
  */
-fun EventPalette.colorsOf(event: CalendarEvent, now: LocalDateTime, catalog: CalendarCatalog?): EventColorVariant {
+fun EventPalette.colorsOf(event: CalendarEvent, now: LocalDateTime, tree: CalendarTree?): EventColorVariant {
     if (event.isInProgress(now)) return inProgress
-    catalog?.get(event.calendarId)?.colorKey?.let { key -> variants.getOrNull(key.poolIndex)?.let { return it } }
+    tree?.get(event.calendarId)?.colorKey?.let { key -> variants.getOrNull(key.poolIndex)?.let { return it } }
     return when (event) {
-        is CalendarEvent.Lesson, is CalendarEvent.UserEvent -> colorVariantFor(event.colorVariantKey())
-        is CalendarEvent.Exam -> exam
+        is CalendarEvent.Lesson -> colorVariantFor(event.colorVariantKey())
+        is CalendarEvent.Exam, is CalendarEvent.PublicExam -> exam
         is CalendarEvent.AssignmentDeadline -> deadline
         is CalendarEvent.Appointment -> appointment
         is CalendarEvent.LibraryReservation -> library
     }
 }
 
-/** [colorsOf] with the screen's palette and calendars. */
+/** [colorsOf] with the screen's palette and folders. */
 @Composable
 @ReadOnlyComposable
 fun CalendarEvent.colorsFor(now: LocalDateTime): EventColorVariant =
-    LocalEventPalette.current.colorsOf(this, now, LocalCalendarCatalog.current)
+    LocalEventPalette.current.colorsOf(this, now, LocalCalendarTree.current)
 
 /** "HH:MM–HH:MM", collapsed to a single "HH:MM" for point-in-time events such as deadlines. */
 fun CalendarEvent.formatTimeRange(): String =

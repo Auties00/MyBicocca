@@ -36,14 +36,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.currentLocale
-import it.attendance100.mybicocca.domain.model.calendar.CalendarCatalog
+import it.attendance100.mybicocca.domain.model.calendar.CalendarTree
 import it.attendance100.mybicocca.domain.model.calendar.CalendarId
-import it.attendance100.mybicocca.domain.model.calendar.CatalogCalendar
 import it.attendance100.mybicocca.domain.model.calendar.SnapshotRange
 import it.attendance100.mybicocca.ui.component.button.ConnectedButtonPair
 import it.attendance100.mybicocca.ui.component.button.PairButtonLabel
@@ -51,7 +51,6 @@ import it.attendance100.mybicocca.ui.component.directory.SegmentedTile
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.CalendarChip
-import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.EditorSectionLabel
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.displayName
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import java.time.LocalDate
@@ -59,7 +58,6 @@ import java.time.format.DateTimeFormatter
 
 /** What the export page's controls do. */
 class CalendarExportActions(
-    val onFormatChange: (ExportFormat) -> Unit = {},
     val onToggle: (CalendarId) -> Unit = {},
     val onSingleChange: (Boolean) -> Unit = {},
     val onRangeChange: (SnapshotRange) -> Unit = {},
@@ -68,27 +66,26 @@ class CalendarExportActions(
 )
 
 /**
- * The export of calendars ([SheetRoute.CalendarExport]): the format, the calendars it covers with
- * the stretch of days of a lessons and exams snapshot, and whether several calendars go in one
- * file. Laid out as the calendar editor, the choices in connected groups under section headings.
- * The file is saved where the student picks or handed to another app.
+ * The export of the calendar as `.ics` files ([SheetRoute.CalendarExport]): the lessons and exams
+ * of each folder to take, the stretch of days of the snapshot, and whether several sources go in
+ * one file, the choices in connected groups under section headings. The file is saved where the
+ * student picks or handed to another app.
  */
 @Composable
 fun CalendarExportPage(
     state: CalendarExportState?,
-    catalog: CalendarCatalog?,
+    tree: CalendarTree?,
     today: LocalDate,
     actions: CalendarExportActions,
 ) {
-    if (state == null || catalog == null) {
+    if (state == null || tree == null) {
         SheetLoadingIndicator(label = stringResource(R.string.common_loading), modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp))
         return
     }
     val enabled = !state.preparing
-    val choices = CalendarExportViewModel.choices(catalog, state.format)
-    val chosen = CalendarExportViewModel.chosen(state, catalog)
-    val snapshot = state.format == ExportFormat.ICS && chosen.any { it is CatalogCalendar.System }
-    val personal = state.format == ExportFormat.BACKUP || chosen.any { it is CatalogCalendar.User }
+    val choices = CalendarExportViewModel.choices(tree)
+    val chosen = CalendarExportViewModel.chosen(state, tree)
+    val snapshot = chosen.isNotEmpty()
     Column(modifier = Modifier.fillMaxWidth().testTag(CalendarExportTestTags.PAGE)) {
         Column(
             modifier = Modifier
@@ -96,31 +93,9 @@ fun CalendarExportPage(
                 .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState()),
         ) {
-            EditorSectionLabel(stringResource(R.string.calendars_export_format))
-            Options(
-                options = ExportFormat.entries.map { format ->
-                    Option(format.titleRes(), format.descriptionRes(), state.format == format, CalendarExportTestTags.format(format)) {
-                        actions.onFormatChange(format)
-                    }
-                },
-                enabled = enabled,
-            )
-
-            if (state.format != ExportFormat.BACKUP) {
-                val university = choices.filterIsInstance<CatalogCalendar.System>()
-                val own = choices.filterIsInstance<CatalogCalendar.User>()
-                if (university.isNotEmpty()) {
-                    EditorSectionLabel(stringResource(R.string.calendars_university))
-                    CalendarChecks(university, state, enabled, actions.onToggle)
-                }
-                EditorSectionLabel(
-                    stringResource(if (state.format == ExportFormat.ICS) R.string.calendars_other else R.string.calendars_import_calendars),
-                )
-                if (own.isEmpty()) {
-                    Note(stringResource(if (state.format == ExportFormat.SHARE) R.string.calendars_export_no_own else R.string.calendars_own_empty))
-                } else {
-                    CalendarChecks(own, state, enabled, actions.onToggle)
-                }
+            choices.groupBy { it.folderName }.forEach { (folder, entries) ->
+                EditorSectionLabel(folder)
+                CalendarChecks(entries, state, enabled, actions.onToggle)
             }
 
             if (snapshot) {
@@ -139,7 +114,7 @@ fun CalendarExportPage(
                 NoteLine(Icons.Outlined.Info, stringResource(R.string.calendars_export_google_hint))
             }
 
-            if (state.format == ExportFormat.ICS && chosen.size > 1) {
+            if (chosen.size > 1) {
                 EditorSectionLabel(stringResource(R.string.calendars_export_layout))
                 Options(
                     options = listOf(
@@ -160,10 +135,6 @@ fun CalendarExportPage(
                 )
             }
 
-            if (personal) {
-                Spacer(Modifier.height(16.dp))
-                NoteLine(Icons.Outlined.Lock, stringResource(R.string.calendars_export_privacy))
-            }
             val partial = state.partial?.takeIf { it.key == state.key }
             if (partial != null && state.failedMonths.isNotEmpty()) {
                 val locale = currentLocale()
@@ -178,7 +149,7 @@ fun CalendarExportPage(
         }
         ExportActions(
             state = state,
-            canExport = state.format == ExportFormat.BACKUP || chosen.isNotEmpty(),
+            canExport = chosen.isNotEmpty(),
             actions = actions,
         )
     }
@@ -186,12 +157,11 @@ fun CalendarExportPage(
 
 /** Header of the export: its title over what it covers. */
 @Composable
-fun calendarExportHeader(state: CalendarExportState?, catalog: CalendarCatalog?): SheetHeaderSpec {
-    val chosen = if (state != null && catalog != null) CalendarExportViewModel.chosen(state, catalog).size else null
+fun calendarExportHeader(state: CalendarExportState?, tree: CalendarTree?): SheetHeaderSpec {
+    val chosen = if (state != null && tree != null) CalendarExportViewModel.chosen(state, tree).size else null
     return SheetHeaderSpec(
         title = stringResource(R.string.calendars_export_title),
         subtitle = when {
-            state?.format == ExportFormat.BACKUP -> stringResource(R.string.calendars_export_all)
             chosen == null -> stringResource(R.string.calendars_export_description)
             else -> pluralStringResource(R.plurals.calendars_export_selected, chosen, chosen)
         },
@@ -230,30 +200,26 @@ private fun Options(options: List<Option>, enabled: Boolean) {
     }
 }
 
-/** The calendars to export, each with its chip and a check; lessons and exams say they are a copy of today. */
+/** The sources to export, each with its chip and a check, saying it is a copy of today. */
 @Composable
-private fun CalendarChecks(entries: List<CatalogCalendar>, state: CalendarExportState, enabled: Boolean, onToggle: (CalendarId) -> Unit) {
+private fun CalendarChecks(entries: List<ExportChoice>, state: CalendarExportState, enabled: Boolean, onToggle: (CalendarId) -> Unit) {
     Column(
         modifier = Modifier.padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        entries.forEachIndexed { index, entry ->
-            val count = state.eventCounts[entry.id]
+        entries.forEachIndexed { index, choice ->
+            val layer = choice.layer
             SegmentedTile(
                 isFirst = index == 0,
                 isLast = index == entries.lastIndex,
-                title = entry.displayName(),
-                subtitle = when {
-                    entry is CatalogCalendar.System -> stringResource(R.string.calendars_export_snapshot_row)
-                    count != null -> pluralStringResource(R.plurals.calendars_export_event_count, count, count)
-                    else -> null
-                },
-                onClick = { onToggle(entry.id) },
+                title = layer.displayName(),
+                subtitle = stringResource(R.string.calendars_export_snapshot_row),
+                onClick = { onToggle(layer.id) },
                 role = Role.Checkbox,
                 enabled = enabled,
-                leading = { CalendarChip(entry, size = 40.dp) },
-                trailing = { Checkbox(checked = entry.id in state.selected, onCheckedChange = null, enabled = enabled) },
-                modifier = Modifier.testTag(CalendarExportTestTags.calendar(entry.id)),
+                leading = { CalendarChip(layer, size = 40.dp) },
+                trailing = { Checkbox(checked = layer.id in state.selected, onCheckedChange = null, enabled = enabled) },
+                modifier = Modifier.testTag(CalendarExportTestTags.calendar(layer.id)),
             )
         }
     }
@@ -342,28 +308,6 @@ private fun Warning(title: String, body: String) {
     }
 }
 
-@Composable
-private fun Note(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 24.dp),
-    )
-}
-
-private fun ExportFormat.titleRes(): Int = when (this) {
-    ExportFormat.ICS -> R.string.calendars_export_format_ics
-    ExportFormat.SHARE -> R.string.calendars_export_format_share
-    ExportFormat.BACKUP -> R.string.calendars_export_format_backup
-}
-
-private fun ExportFormat.descriptionRes(): Int = when (this) {
-    ExportFormat.ICS -> R.string.calendars_export_format_ics_description
-    ExportFormat.SHARE -> R.string.calendars_export_format_share_description
-    ExportFormat.BACKUP -> R.string.calendars_export_format_backup_description
-}
-
 private fun SnapshotRange.labelRes(): Int = when (this) {
     SnapshotRange.SEMESTER -> R.string.calendars_export_range_semester
     SnapshotRange.THREE_MONTHS -> R.string.calendars_export_range_three
@@ -372,3 +316,17 @@ private fun SnapshotRange.labelRes(): Int = when (this) {
 
 @Composable
 private fun shortDate(date: LocalDate): String = date.format(DateTimeFormatter.ofPattern("d MMMM", currentLocale()))
+
+/** A part's heading inside the export, in the style of the sheet's section headings. */
+@Composable
+private fun EditorSectionLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier
+            .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 10.dp)
+            .semantics { heading() },
+    )
+}

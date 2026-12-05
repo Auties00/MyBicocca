@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.data.mapper.calendar
 
+import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
 import com.google.common.truth.Truth.assertThat
 import it.attendance100.mybicocca.data.local.elearning.deadline.DeadlineEntity
 import it.attendance100.mybicocca.domain.model.appointment.AppointmentReservation
@@ -31,7 +32,7 @@ import java.time.ZoneOffset
  */
 class CalendarSourceMappersTest {
 
-    private val career = CareerId(7L)
+    private val career = CalendarScope.Career(CareerId(7L))
 
     private fun bookedExam(
         examDateTime: LocalDateTime? = LocalDateTime.of(2026, 6, 12, 14, 0),

@@ -1499,6 +1499,9 @@
     <string name="account_career_status_graduated">Conclusa</string>
     <string name="account_career_status_interrupted">Interrotta</string>
     <string name="account_career_status_provisional">Ipotesi</string>
+    <!-- The second line of every career control: whether the career is open. -->
+    <string name="career_state_active">Attiva</string>
+    <string name="career_state_inactive">Inattiva</string>
 
     <!-- Top bar / search (added) -->
     <string name="topbar_search">Cerca</string>

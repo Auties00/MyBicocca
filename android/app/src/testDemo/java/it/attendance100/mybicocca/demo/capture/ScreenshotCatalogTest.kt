@@ -8,14 +8,16 @@ import it.attendance100.mybicocca.demo.DemoClock
 import it.attendance100.mybicocca.demo.DemoCourses
 import it.attendance100.mybicocca.demo.DemoElearning
 import it.attendance100.mybicocca.demo.DemoStudent
-import it.attendance100.mybicocca.demo.repository.DemoCalendarFileRepository
+import it.attendance100.mybicocca.demo.repository.DemoCalendarFolderRepository
 import it.attendance100.mybicocca.demo.repository.DemoCalendarRepository
 import it.attendance100.mybicocca.demo.repository.DemoCourseSelectionRepository
 import it.attendance100.mybicocca.demo.repository.DemoDocumentRepository
 import it.attendance100.mybicocca.demo.repository.DemoEnrollmentRepository
 import it.attendance100.mybicocca.demo.repository.DemoTaxRepository
-import it.attendance100.mybicocca.demo.repository.DemoUserCalendarRepository
-import it.attendance100.mybicocca.domain.model.calendar.CatalogCalendar
+import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
+import it.attendance100.mybicocca.domain.model.calendar.CalendarTree
+import it.attendance100.mybicocca.domain.model.calendar.FolderLinkCodec
+import it.attendance100.mybicocca.domain.model.calendar.FolderLinkResult
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
 import it.attendance100.mybicocca.ui.navigation.route.AppRoute
 import it.attendance100.mybicocca.ui.navigation.route.Route
@@ -88,16 +90,17 @@ class ScreenshotCatalogTest {
         val buildings = buildingJson.decodeFromString<BuildingCatalogFile>(
             File("src/main/assets/buildings.json").readText(),
         ).buildings.map { it.code }.toSet()
+        val folders = DemoCalendarFolderRepository()
         val calendarEvents = (
-            DemoCalendarRepository(DemoCourseSelectionRepository(), DemoUserCalendarRepository())
-                .observeMonth(DemoStudent.careerId, YearMonth.from(DemoClock.now))
+            DemoCalendarRepository(DemoCourseSelectionRepository(), folders)
+                .observeMonth(DemoStudent.accountId, YearMonth.from(DemoClock.now))
                 .first() as Loadable.Loaded
             ).value.map { it.id.value }.toSet()
-        val userCalendars = DemoUserCalendarRepository()
-        val calendars = userCalendars.observeCatalog(DemoStudent.accountId).first()
-        val calendarIds = calendars.calendars.map { it.id.value }.toSet()
-        val ownCalendarIds = calendars.calendars.filterIsInstance<CatalogCalendar.User>().map { it.id.value }.toSet()
-        val folderIds = calendars.folders.map { it.id }.toSet()
+        val added = folders.observeFolders(DemoStudent.accountId).first()
+        val tree = CalendarTree.build(DemoStudent.FULL_NAME, DemoStudent.account.academic.careers, added, emptyList(), true)
+        val calendarIds = tree.layers.map { it.id.value }.toSet()
+        val scopes = (tree.account.careers.map { it.scope } + tree.folders.map { it.scope }).map { it.key }.toSet()
+        val folderIds = added.map { it.id }.toSet()
         val enrollmentIds = DemoEnrollmentRepository().getHistory(DemoStudent.careerId).years.map { it.id.value }.toSet()
         val titleIds = DemoDocumentRepository().getTitles(DemoStudent.careerId).map { it.id }.toSet()
         val taxRepository = DemoTaxRepository()
@@ -134,16 +137,12 @@ class ScreenshotCatalogTest {
                         is SheetRoute.FileOpenChooser -> demoFiles.any { it.fileName == route.file.fileName && it.fileUrl == route.file.fileUrl }
                         is SheetRoute.OfficeOpen -> demoFiles.any { it.fileName == route.file.fileName && it.fileUrl == route.file.fileUrl }
                         is SheetRoute.FileAssociationChooser -> route.preferenceKey.isNotBlank()
-                        is SheetRoute.CalendarEditor -> route.calendarId == null || route.calendarId in calendarIds
-                        is SheetRoute.CalendarDelete -> route.calendarId in ownCalendarIds
-                        is SheetRoute.FolderEditor -> route.folderId == null || route.folderId in folderIds
+                        is SheetRoute.ManageCourses -> route.careerId == null || DemoStudent.account.academic.careers.any { it.id.value == route.careerId }
+                        is SheetRoute.CalendarLayer -> route.calendarId in calendarIds
+                        is SheetRoute.FolderShare -> route.scope in scopes
+                        is SheetRoute.FolderRename -> route.folderId in folderIds
                         is SheetRoute.FolderDelete -> route.folderId in folderIds
-                        is SheetRoute.EventEditor -> route.rowId == null || userCalendars.series(DemoStudent.accountId, route.rowId) != null
-                        is SheetRoute.EventScope -> route.eventId in calendarEvents
-                        is SheetRoute.CalendarImport -> route.uris.isNotEmpty() && route.uris.all { uri ->
-                            uri.startsWith(DemoCalendarFileRepository.ASSET_PREFIX) &&
-                                File("src/demo/assets/" + uri.removePrefix(DemoCalendarFileRepository.ASSET_PREFIX)).isFile
-                        }
+                        is SheetRoute.FolderImport -> FolderLinkCodec.decode(route.link) is FolderLinkResult.Decoded
                         is SheetRoute.CalendarExport -> route.calendarIds.all { it in calendarIds }
                         is SheetRoute.HypotheticalGrade, is SheetRoute.ExamsByYear -> true
                         else -> route.javaClass.declaredFields.any { it.name == "INSTANCE" }

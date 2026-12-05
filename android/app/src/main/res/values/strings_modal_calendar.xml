@@ -6,36 +6,19 @@
 
     <!-- Personal events -->
     <string name="calendar_all_day">Tutto il giorno</string>
-    <string name="event_type_user">Evento</string>
-    <string name="event_detail_type_user">Evento</string>
-    <string name="event_detail_type_user_recurring">Evento ricorrente</string>
-    <string name="event_detail_course_label">CORSO</string>
-    <string name="event_detail_calendar_label">CALENDARIO</string>
-    <string name="event_detail_notes_label">NOTE</string>
-    <string name="event_detail_open_link">Apri link</string>
     <string name="event_detail_hidden_calendar">Calendario nascosto</string>
     <string name="event_detail_show_calendar">Mostra</string>
     <!-- Calendari sheet -->
     <string name="calendars_title">Calendari</string>
     <string name="calendars_some_hidden">Alcuni calendari sono nascosti</string>
     <string name="calendars_subtitle_loading">Scegli cosa vedere nel calendario</string>
-    <plurals name="calendars_count">
-        <item quantity="one">%1$d calendario</item>
-        <item quantity="other">%1$d calendari</item>
-    </plurals>
     <plurals name="calendars_hidden_count">
         <item quantity="one">%1$d nascosto</item>
         <item quantity="other">%1$d nascosti</item>
     </plurals>
-    <string name="calendars_university">Università</string>
-    <string name="calendars_other">Altri calendari</string>
-    <string name="calendars_own_empty">I tuoi calendari compaiono qui. Creane uno per lo studio, lo sport o altri impegni.</string>
-    <string name="calendars_folder_empty">Nessun calendario in questa cartella</string>
     <string name="calendars_folder_visibility">Mostra i calendari di %1$s</string>
-    <string name="calendars_folder_edit">Modifica %1$s</string>
     <string name="calendars_folder_expand">Espandi %1$s</string>
     <string name="calendars_folder_collapse">Comprimi %1$s</string>
-    <string name="calendars_new_calendar">Nuovo calendario</string>
     <string name="calendars_new_folder">Nuova cartella</string>
     <string name="calendars_lessons">Lezioni</string>
     <string name="calendars_exams">Esami</string>
@@ -43,20 +26,11 @@
     <string name="calendars_appointments">Appuntamenti</string>
     <string name="calendars_library">Biblioteca</string>
     <string name="calendars_course_colors">Un colore per corso</string>
-    <string name="calendars_imported_from">Importato da %1$s</string>
-    <string name="calendars_read_only">Sola lettura</string>
-    <string name="calendars_kind_university">Calendario dell\'università</string>
-    <string name="calendars_kind_personal">Calendario personale</string>
-    <string name="calendars_new_calendar_subtitle">Per lo studio, lo sport o altri impegni</string>
 
     <!-- Calendar and folder editors -->
     <string name="calendars_editor_name">Nome</string>
-    <string name="calendars_editor_name_required">Scrivi un nome</string>
     <string name="calendars_editor_name_too_long">Al massimo %1$d caratteri</string>
     <string name="calendars_editor_color">Colore</string>
-    <string name="calendars_editor_folder">Cartella</string>
-    <string name="calendars_editor_no_folder">Nessuna cartella</string>
-    <string name="calendars_editor_system">È un calendario dell\'università: si aggiorna da solo. Puoi sceglierne il colore e la cartella.</string>
     <string name="calendars_editor_exam_color">Gli esami restano sempre rossi, così non li perdi di vista.</string>
     <string name="calendars_color_default">Predefinito</string>
     <string name="calendars_color_orange">Arancione</string>
@@ -76,166 +50,24 @@
     <string name="calendars_color_stone">Pietra</string>
     <string name="calendars_color_zinc">Zinco</string>
     <string name="calendars_save">Salva</string>
-    <string name="calendars_create_calendar">Crea calendario</string>
-    <string name="calendars_create_folder">Crea cartella</string>
-    <string name="calendars_save_failed">Modifica non salvata. Riprova.</string>
-    <string name="calendars_delete_calendar">Elimina calendario</string>
-    <string name="calendars_delete_folder">Elimina cartella</string>
-    <string name="calendars_folder_members">Calendari nella cartella</string>
-    <string name="calendars_folder_members_hint">Ogni calendario sta in una sola cartella.</string>
-    <string name="calendars_folder_now_in">Ora in %1$s</string>
-    <string name="calendars_manage_courses_subtitle">Scegli quali lezioni vedere</string>
-    <string name="calendars_new_folder_subtitle">Raggruppa i calendari che usi insieme</string>
+    <string name="calendars_delete_folder">Rimuovi cartella</string>
 
     <!-- Calendari confirmations -->
-    <string name="calendars_delete_title">Eliminare il calendario?</string>
-    <string name="calendars_delete_body_empty">Il calendario verrà eliminato. Non si può annullare.</string>
-    <plurals name="calendars_delete_body">
-        <item quantity="one">Il calendario verrà eliminato insieme al suo evento. Non si può annullare.</item>
-        <item quantity="other">Il calendario verrà eliminato insieme ai suoi %1$d eventi. Non si può annullare.</item>
-    </plurals>
-    <string name="calendars_folder_delete_title">Eliminare la cartella?</string>
-    <string name="calendars_folder_delete_body">I suoi calendari restano, fuori da ogni cartella.</string>
-    <string name="calendars_discard_title">Uscire senza salvare?</string>
-    <string name="calendars_discard_body">Le modifiche non salvate andranno perse.</string>
-    <string name="calendars_discard">Non salvare</string>
-    <string name="calendars_keep_editing">Continua a modificare</string>
+    <string name="calendars_folder_delete_title">Rimuovere la cartella?</string>
+    <string name="calendars_folder_delete_body">La cartella non sarà più nel calendario. Se viene da un link, puoi aggiungerla di nuovo aprendolo.</string>
 
     <!-- Personal event actions -->
-    <string name="event_detail_edit">Modifica</string>
     <string name="event_detail_more">Altre azioni</string>
-    <string name="event_detail_duplicate">Duplica</string>
-    <string name="event_detail_export">Esporta .ics</string>
-    <string name="event_detail_delete">Elimina</string>
-    <string name="event_created">Evento creato</string>
-    <string name="event_updated">Evento aggiornato</string>
-    <string name="event_deleted">Evento eliminato</string>
-    <string name="event_delete_failed">Evento non eliminato. Riprova.</string>
-    <string name="event_export_failed">Non è stato possibile esportare l\'evento</string>
 
     <!-- Event editor -->
-    <string name="event_editor_new">Nuovo evento</string>
-    <string name="event_editor_edit">Modifica evento</string>
-    <string name="event_editor_duplicate">Copia dell\'evento</string>
-    <string name="event_editor_whole_series">Tutta la serie</string>
-    <string name="event_editor_only_on">Solo %1$s</string>
-    <string name="event_editor_title">Titolo</string>
-    <string name="event_editor_title_required">Scrivi un titolo</string>
-    <string name="event_editor_calendar">Calendario</string>
-    <string name="event_editor_personal">Personale</string>
-    <string name="event_editor_personal_new">Personale (verrà creato)</string>
-    <string name="event_editor_only_calendar">Una sola ripetizione resta nel calendario della serie.</string>
-    <string name="event_editor_when">Quando</string>
-    <string name="event_editor_start">Inizio</string>
-    <string name="event_editor_end">Fine</string>
-    <string name="event_editor_end_before_start">La fine viene prima dell\'inizio</string>
-    <string name="event_editor_pick_time">Scegli un orario</string>
-    <string name="event_editor_repeat">Ripeti</string>
-    <string name="event_repeat_none">Mai</string>
-    <string name="event_repeat_daily">Ogni giorno</string>
-    <string name="event_repeat_weekly">Ogni settimana</string>
-    <string name="event_repeat_biweekly">Ogni 2 settimane</string>
-    <string name="event_repeat_monthly">Ogni mese</string>
-    <string name="event_repeat_yearly">Ogni anno</string>
-    <string name="event_repeat_custom">Come nel file importato</string>
-    <string name="event_editor_weekdays">Nei giorni</string>
-    <string name="event_editor_repeat_end">Termina</string>
-    <string name="event_repeat_end_never">Mai</string>
-    <string name="event_repeat_end_until">In una data</string>
-    <string name="event_repeat_end_count">Dopo n volte</string>
-    <string name="event_editor_until">Ultimo giorno</string>
-    <string name="event_editor_until_before_start">Viene prima dell\'inizio</string>
-    <string name="event_editor_count">Volte</string>
-    <string name="event_editor_count_invalid">Da 1 a %1$d</string>
-    <string name="event_editor_course">Corso</string>
-    <string name="event_editor_no_course">Nessun corso</string>
-    <string name="event_editor_course_hint">Un evento collegato a un corso ne prende il colore e apre il corso su e-learning.</string>
-    <string name="event_editor_location">Luogo</string>
-    <string name="event_editor_notes">Note</string>
-    <string name="event_editor_create">Crea evento</string>
 
     <!-- Personal event confirmations -->
-    <string name="event_scope_edit_title">Modifica evento ricorrente</string>
-    <string name="event_scope_edit_body">Cambi solo questo evento o tutta la serie?</string>
-    <string name="event_scope_delete_title">Eliminare l\'evento?</string>
-    <string name="event_scope_delete_body">L\'evento verrà eliminato. Non si può annullare.</string>
-    <string name="event_scope_delete_body_recurring">È un evento ricorrente. Non si può annullare.</string>
-    <string name="event_scope_only">Solo questo</string>
-    <string name="event_scope_all">Tutta la serie</string>
-    <string name="event_scope_all_description">Ogni ripetizione, anche quelle passate</string>
-    <string name="event_scope_continue">Continua</string>
-    <string name="event_delete_confirm">Elimina evento</string>
 
     <!-- Calendar import and export -->
-    <string name="calendars_transfer_title">Importa ed esporta</string>
     <string name="calendars_import">Importa</string>
-    <string name="calendars_import_description">Da Google, Apple, Outlook o MyBicocca</string>
     <string name="calendars_export">Esporta</string>
-    <string name="calendars_export_description">File .ics per altri calendari, o da condividere</string>
-    <string name="calendars_export_backup">Esporta backup</string>
-    <string name="calendars_export_backup_description">Da ripristinare qui o sul web</string>
-    <string name="calendars_import_title">Importa calendari</string>
-    <string name="calendars_import_reading">Leggo i file…</string>
-    <string name="calendars_import_hint">File .ics da Google Calendar, Apple Calendar o Outlook, oppure un file di MyBicocca (.mybicocca.json).</string>
-    <string name="calendars_import_choose">Scegli file</string>
-    <string name="calendars_import_add_more">Aggiungi file</string>
-    <string name="calendars_import_remove">Togli %1$s</string>
-    <string name="calendars_import_kind_ics">Calendario .ics</string>
-    <string name="calendars_import_kind_backup">Backup di MyBicocca</string>
-    <string name="calendars_import_kind_backup_of">Backup di MyBicocca del %1$s</string>
-    <string name="calendars_import_kind_share">Calendari condivisi</string>
-    <string name="calendars_import_problem_too_large">Il file è troppo grande per essere importato.</string>
-    <string name="calendars_import_problem_not_calendar">Questo file non è un calendario .ics né un file di MyBicocca.</string>
-    <string name="calendars_import_problem_version">Il file viene da una versione più recente di MyBicocca. Aggiorna l\'app per importarlo.</string>
-    <string name="calendars_import_problem_unreadable">Il file non si apre. Prova a sceglierlo di nuovo.</string>
-    <string name="calendars_import_target">Importa in</string>
-    <string name="calendars_import_target_new">Nuovo calendario</string>
-    <string name="calendars_import_name">Nome del nuovo calendario</string>
-    <string name="calendars_import_untitled">Calendario importato</string>
-    <string name="calendars_import_new">Da aggiungere</string>
-    <string name="calendars_import_updated">Da aggiornare</string>
-    <string name="calendars_import_unchanged">Già presenti</string>
-    <string name="calendars_import_period_range">Dal %1$s al %2$s</string>
-    <string name="calendars_import_period_open">Dal %1$s, senza fine</string>
-    <string name="calendars_import_skipped">Non importati</string>
-    <string name="calendars_import_skip_duplicates">Doppioni di lezioni o esami</string>
-    <string name="calendars_import_skip_university">Già nel calendario dell\'università</string>
-    <string name="calendars_import_skip_cancelled">Annullati</string>
-    <string name="calendars_import_skip_older">Più vecchi di quelli che hai</string>
-    <string name="calendars_import_skip_malformed">Non leggibili</string>
-    <string name="calendars_import_skip_alarms">Promemoria</string>
-    <string name="calendars_import_skip_unsupported">Attività e note</string>
-    <string name="calendars_import_skip_invalid">Elementi non validi</string>
-    <string name="calendars_import_keep_duplicates">Importa anche i doppioni</string>
-    <string name="calendars_import_keep_duplicates_description">Stesso giorno, ora e titolo di una lezione o esame</string>
-    <string name="calendars_import_warn_expanded">Alcune ripetizioni troppo complesse sono diventate eventi singoli.</string>
-    <string name="calendars_import_warn_invalid_rule">Alcune ripetizioni non si leggono: di quegli eventi resta solo il primo.</string>
-    <string name="calendars_import_warn_time_zone">Alcuni eventi non hanno un fuso orario noto: sono stati letti con l\'ora italiana.</string>
-    <string name="calendars_import_warn_truncated">Il file ha più di 5000 eventi: si importano solo i primi 5000.</string>
-    <string name="calendars_import_no_events">Il file non contiene eventi da importare.</string>
-    <string name="calendars_import_nothing">Niente da importare: hai già tutto quello che c\'è nel file.</string>
-    <string name="calendars_import_events">Eventi</string>
-    <string name="calendars_import_changes">Eventi nuovi o aggiornati</string>
-    <string name="calendars_import_calendars">Calendari</string>
-    <string name="calendars_import_apply_system_description">Quelli del backup, per i calendari dell\'università</string>
-    <string name="calendars_import_mode">Come importarlo</string>
-    <string name="calendars_import_mode_restore">Ripristina</string>
-    <string name="calendars_import_mode_restore_description">Di ogni elemento resta la versione più recente</string>
-    <string name="calendars_import_mode_copy">Importa come copia</string>
-    <string name="calendars_import_mode_copy_description">Calendari nuovi, senza toccare i tuoi</string>
-    <string name="calendars_import_apply_system">Colori e visibilità dell\'università</string>
-    <string name="calendars_import_share_note">Sono calendari di un\'altra persona: arrivano come copia, senza toccare i tuoi.</string>
-    <string name="calendars_import_failed">Importazione non riuscita. Riprova.</string>
+    <string name="calendars_export_description">Lezioni ed esami in .ics, per altri calendari</string>
     <string name="calendars_export_title">Esporta calendari</string>
-    <string name="calendars_export_format">Formato</string>
-    <string name="calendars_export_format_ics">File .ics</string>
-    <string name="calendars_export_format_ics_description">Per Google Calendar, Apple Calendar o Outlook</string>
-    <string name="calendars_export_format_share">File da condividere</string>
-    <string name="calendars_export_format_share_description">Per chi usa MyBicocca, che li importa come copia</string>
-    <string name="calendars_export_format_backup">Backup</string>
-    <string name="calendars_export_format_backup_description">Tutto, da ripristinare qui o sul web</string>
-    <string name="calendars_export_all">Tutti i tuoi calendari</string>
-    <string name="calendars_export_no_own">Non hai ancora calendari tuoi da condividere.</string>
     <string name="calendars_export_snapshot_row">Copia di oggi</string>
     <string name="calendars_export_range">Periodo</string>
     <string name="calendars_export_range_semester">Questo semestre, fino al %1$s</string>
@@ -250,25 +82,12 @@
     <string name="calendars_export_layout_single_description">Le app lo importano come uno solo, di un colore</string>
     <string name="calendars_export_single_name">MyBicocca</string>
     <string name="calendars_export_exam_start">Inizio alle {time}</string>
-    <string name="calendars_export_privacy">Il file contiene in chiaro titoli, luoghi e note dei tuoi eventi: mandalo solo a chi vuoi.</string>
     <string name="calendars_export_partial_title">Non tutto è stato caricato</string>
     <string name="calendars_export_partial_months">Mancano le lezioni di %1$s. Riprova più tardi, oppure esporta senza.</string>
     <string name="calendars_export_anyway">Esporta comunque</string>
     <string name="calendars_export_save">Salva</string>
     <string name="calendars_export_share">Condividi</string>
     <string name="calendars_export_failed">Esportazione non riuscita. Riprova.</string>
-    <plurals name="calendars_import_files">
-        <item quantity="one">%1$d file</item>
-        <item quantity="other">%1$d file</item>
-    </plurals>
-    <plurals name="calendars_import_done">
-        <item quantity="one">Importato %1$d evento</item>
-        <item quantity="other">Importati %1$d eventi</item>
-    </plurals>
-    <plurals name="calendars_export_event_count">
-        <item quantity="one">%1$d evento</item>
-        <item quantity="other">%1$d eventi</item>
-    </plurals>
     <plurals name="calendars_export_selected">
         <item quantity="one">%1$d calendario scelto</item>
         <item quantity="other">%1$d calendari scelti</item>
@@ -277,4 +96,86 @@
         <item quantity="one">File salvato</item>
         <item quantity="other">%1$d file salvati</item>
     </plurals>
+    <!-- Calendar folders: sources, share, import, new folder -->
+    <string name="event_type_exam_date">Data d\'esame</string>
+    <string name="event_detail_type_exam_date">Data d\'esame</string>
+    <string name="event_detail_exam_kind_label">PROVA</string>
+    <string name="event_detail_enrolment_label">ISCRIZIONI</string>
+    <string name="event_detail_enrolment_window">dal %1$s al %2$s</string>
+    <string name="event_detail_exam_starts">Inizio alle %1$s</string>
+    <plurals name="calendars_folders_count">
+        <item quantity="one">%1$d cartella</item>
+        <item quantity="other">%1$d cartelle</item>
+    </plurals>
+    <plurals name="calendars_courses_count">
+        <item quantity="one">%1$d corso</item>
+        <item quantity="other">%1$d corsi</item>
+    </plurals>
+    <string name="calendars_account_subtitle">Account Bicocca</string>
+    <string name="calendars_exams_booked">I tuoi appelli prenotati</string>
+    <string name="calendars_deadlines_career">Consegne Moodle dei suoi corsi</string>
+    <string name="calendars_appointments_account">Sportelli prenotati · dell\'account</string>
+    <string name="calendars_library_account">Posti Affluences · dell\'account</string>
+    <string name="calendars_other_deadlines">Altre scadenze</string>
+    <string name="calendars_other_deadlines_subtitle">Consegne di corsi fuori dalle tue carriere</string>
+    <string name="calendars_folder_imported">Da link</string>
+    <string name="calendars_folder_programme">Altro corso di studi</string>
+    <string name="calendars_exam_dates">Date d\'esame</string>
+    <string name="calendars_exam_dates_subtitle">Date d\'appello pubbliche</string>
+    <string name="calendars_visible_count">%1$d di %2$d visibili</string>
+    <string name="calendars_share">Condividi</string>
+    <string name="calendars_rename">Rinomina</string>
+    <string name="calendars_folder_menu">Altre azioni per %1$s</string>
+    <string name="folder_share_title">Condividi %1$s</string>
+    <string name="folder_share_step_choose">Passo 1 di 2 · cosa condividere</string>
+    <string name="folder_share_step_code">Passo 2 di 2 · link e QR</string>
+    <string name="folder_share_what">Cosa</string>
+    <string name="folder_share_lessons_description">Orari e aule dei corsi scelti</string>
+    <string name="folder_share_exams_description">Gli appelli pubblici, senza le tue prenotazioni</string>
+    <string name="folder_share_courses">Quali corsi · %1$d di %2$d</string>
+    <string name="folder_share_all">Tutti</string>
+    <string name="folder_share_none">Nessuno</string>
+    <string name="folder_share_note">Chi apre il link riceve una copia di ciò che scegli qui: solo corsi e turni, nessuna matricola, prenotazione o voto.</string>
+    <string name="folder_share_next">Avanti</string>
+    <plurals name="folder_share_summary_lessons">
+        <item quantity="one">Lezioni · %1$d corso</item>
+        <item quantity="other">Lezioni · %1$d corsi</item>
+    </plurals>
+    <plurals name="folder_share_summary_exams">
+        <item quantity="one">Lezioni e date d\'esame · %1$d corso</item>
+        <item quantity="other">Lezioni e date d\'esame · %1$d corsi</item>
+    </plurals>
+    <string name="folder_share_link">Link</string>
+    <string name="folder_share_copy">Copia link</string>
+    <string name="folder_share_copied">Link copiato</string>
+    <string name="folder_share_qr_description">Codice QR della cartella</string>
+    <string name="folder_share_footer">Il link contiene la cartella, nessun server la conserva. Se cambi i corsi, condividila di nuovo.</string>
+    <string name="folder_share_no_courses">Questa cartella non ha corsi da condividere.</string>
+    <string name="folder_course_year">%1$d° anno</string>
+    <string name="folder_course_stream">Turno %1$s</string>
+    <string name="folder_course_exercise_group">Esercitazioni %1$s</string>
+    <string name="folder_course_lab_group">Laboratorio %1$s</string>
+    <string name="folder_import_title">Importa una cartella</string>
+    <string name="folder_import_subtitle">%1$s · a.a. %2$s</string>
+    <string name="folder_import_courses">Corsi · %1$d</string>
+    <string name="folder_import_already">Già nei tuoi calendari</string>
+    <string name="folder_import_overlaps">Si sovrappone a %1$s</string>
+    <string name="folder_import_from_programme">Da %1$s</string>
+    <string name="folder_import_shared_units">Mutuato · unità incluse nel link</string>
+    <string name="folder_import_privacy">Il link contiene solo corsi e turni: nessuna matricola, esame o voto. I turni sono quelli di chi l\'ha condiviso.</string>
+    <string name="folder_import_add">Aggiungi cartella</string>
+    <string name="folder_import_added">Cartella aggiunta</string>
+    <string name="folder_import_error_malformed">Questo link non apre una cartella: forse è incompleto.</string>
+    <string name="folder_import_error_newer">Aggiorna l\'app per aprire questa cartella</string>
+    <string name="folder_import_error_empty">La cartella di questo link non ha corsi.</string>
+    <string name="new_folder_subtitle">Lezioni e date d\'esame di un altro corso di studi</string>
+    <string name="new_folder_year">Anno accademico</string>
+    <string name="new_folder_search">Cerca un corso di studi</string>
+    <string name="new_folder_no_programmes">Nessun corso di studi trovato</string>
+    <plurals name="new_folder_selected">
+        <item quantity="one">%1$d corso scelto</item>
+        <item quantity="other">%1$d corsi scelti</item>
+    </plurals>
+    <string name="new_folder_create">Crea cartella</string>
+    <string name="new_folder_created">Cartella creata</string>
 </resources>

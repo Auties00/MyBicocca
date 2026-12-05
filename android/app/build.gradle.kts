@@ -504,6 +504,9 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$cameraX")
     implementation("androidx.camera:camera-view:$cameraX")
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
+
+    // QR codes of calendar folder share links
+    implementation("com.google.zxing:core:3.5.3")
 }
 
 // The shared suite already runs against debug; under demo only the demo-specific tests are useful,

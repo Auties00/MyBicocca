@@ -2,22 +2,23 @@ package it.attendance100.mybicocca.demo.repository
 
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.data.mapper.calendar.upcomingEvents
-import it.attendance100.mybicocca.data.mapper.calendar.userCalendarEvents
 import it.attendance100.mybicocca.demo.DemoClock
 import it.attendance100.mybicocca.demo.DemoCourse
 import it.attendance100.mybicocca.demo.DemoCourses
 import it.attendance100.mybicocca.demo.DemoElearning
 import it.attendance100.mybicocca.demo.DemoStudent
+import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEventId
+import it.attendance100.mybicocca.domain.model.calendar.CalendarFolder
+import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
 import it.attendance100.mybicocca.domain.model.calendar.EventLocation
 import it.attendance100.mybicocca.domain.model.calendar.EventSource
 import it.attendance100.mybicocca.domain.model.calendar.EventStatus
+import it.attendance100.mybicocca.domain.model.calendar.FolderCourse
 import it.attendance100.mybicocca.domain.model.calendar.isAllDay
-import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSelection
 import it.attendance100.mybicocca.domain.repository.CalendarRepository
-import it.attendance100.mybicocca.domain.repository.UserCalendarRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
@@ -31,61 +32,203 @@ import javax.inject.Singleton
 
 /**
  * A weekly timetable repeated across the semester, plus a handful of one-off exams, deadlines,
- * an appointment and a library seat placed around [DemoClock.now]. The lessons are those of the
- * courses picked in "Gestisci corsi", and the lab slot follows the lab group chosen there. The
- * demo student's own events come from [userCalendars], as on a real build.
+ * an appointment and a library seat placed around [DemoClock.now]. The open career's lessons are
+ * those of the courses picked in "Gestisci corsi", and the lab slot follows the lab group chosen
+ * there. The folders the student added get their own weekly lessons, the same lesson twice where a
+ * course is in two folders, and public exam dates where they ask for them; a deadline of a course
+ * outside the careers lands in "Altre scadenze".
  */
 @Singleton
 class DemoCalendarRepository @Inject constructor(
     private val courseSelection: DemoCourseSelectionRepository,
-    private val userCalendars: UserCalendarRepository,
+    private val folders: DemoCalendarFolderRepository,
 ) : CalendarRepository {
 
-    override fun observeMonth(careerId: CareerId, yearMonth: YearMonth): Flow<Loadable<List<CalendarEvent>>> =
-        eventsBetween(careerId, yearMonth.atDay(1), yearMonth.atEndOfMonth()).map { Loadable.Loaded(it) }
+    private val career = CalendarScope.Career(DemoStudent.careerId)
 
-    override fun observeDay(careerId: CareerId, date: LocalDate): Flow<Loadable<List<CalendarEvent>>> =
-        eventsBetween(careerId, date, date).map { Loadable.Loaded(it) }
+    override fun observeMonth(accountId: AccountId, yearMonth: YearMonth): Flow<Loadable<List<CalendarEvent>>> =
+        eventsBetween(accountId, yearMonth.atDay(1), yearMonth.atEndOfMonth()).map { Loadable.Loaded(it) }
 
-    override fun observeUpcoming(careerId: CareerId, from: LocalDate, limit: Int): Flow<Loadable<List<CalendarEvent>>> =
-        eventsBetween(careerId, from, from.plusMonths(3)).map { Loadable.Loaded(upcomingEvents(it, limit)) }
+    override fun observeDay(accountId: AccountId, date: LocalDate): Flow<Loadable<List<CalendarEvent>>> =
+        eventsBetween(accountId, date, date).map { Loadable.Loaded(it) }
 
-    override fun observeMonthHydrated(careerId: CareerId, yearMonth: YearMonth): Flow<Boolean> = flowOf(true)
+    override fun observeUpcoming(accountId: AccountId, from: LocalDate, limit: Int): Flow<Loadable<List<CalendarEvent>>> =
+        eventsBetween(accountId, from, from.plusMonths(3)).map { Loadable.Loaded(upcomingEvents(it, limit)) }
 
-    override suspend fun isMonthFresh(careerId: CareerId, yearMonth: YearMonth): Boolean = true
+    override fun observeHasOtherDeadlines(accountId: AccountId): Flow<Boolean> = flowOf(true)
 
-    override suspend fun refreshMonth(careerId: CareerId, yearMonth: YearMonth, force: Boolean) = Unit
+    override fun observeMonthHydrated(accountId: AccountId, yearMonth: YearMonth): Flow<Boolean> = flowOf(true)
 
-    override suspend fun prefetchAdjacent(careerId: CareerId, yearMonth: YearMonth) = Unit
+    override suspend fun isMonthFresh(accountId: AccountId, yearMonth: YearMonth, scopes: Collection<CalendarScope>): Boolean = true
 
-    private fun eventsBetween(careerId: CareerId, from: LocalDate, to: LocalDate): Flow<List<CalendarEvent>> =
-        combine(
-            courseSelection.selection,
-            userCalendars.observeSeriesInRange(DemoStudent.accountId, from, to),
-        ) { selection, rows ->
-            (universityEvents(careerId, from, to, selection) + userCalendarEvents(rows, careerId, from, to))
-                .sortedWith(compareBy({ it.date }, { !it.isAllDay }, { it.start }, { it.end }))
+    override suspend fun refreshMonth(accountId: AccountId, yearMonth: YearMonth, scopes: Collection<CalendarScope>, force: Boolean) = Unit
+
+    override suspend fun prefetchAdjacent(accountId: AccountId, yearMonth: YearMonth, scopes: Collection<CalendarScope>) = Unit
+
+    override suspend fun previewLessons(folder: CalendarFolder, from: LocalDate, to: LocalDate): List<CalendarEvent.Lesson> =
+        folderLessons(folder, from, to)
+
+    private fun eventsBetween(accountId: AccountId, from: LocalDate, to: LocalDate): Flow<List<CalendarEvent>> =
+        combine(courseSelection.selection, folders.observeFolders(accountId)) { selection, added ->
+            val all = careerEvents(from, to, selection) +
+                accountEvents(from, to) +
+                added.flatMap { folderLessons(it, from, to) + folderExams(it, from, to) }
+            all.sortedWith(compareBy({ it.date }, { !it.isAllDay }, { it.start }, { it.end }))
         }
 
-    private fun universityEvents(
-        careerId: CareerId,
-        from: LocalDate,
-        to: LocalDate,
-        selection: CourseSelection,
-    ): List<CalendarEvent> {
+    private fun careerEvents(from: LocalDate, to: LocalDate, selection: CourseSelection): List<CalendarEvent> {
         val slots = timetable.filter { slot ->
             val selected = selection.find(slot.course.code) ?: return@filter false
             val labGroup = selected.split.labGroup
             !slot.lab || labGroup == null || labGroup == DemoCourseSelectionRepository.LAB_GROUP_A
         }
-        val lessons = generateSequence(from) { it.plusDays(1) }
+        val lessons = semesterDays(from, to).flatMap { date -> slots.filter { it.day == date.dayOfWeek }.map { it.toEvent(career, date) } }
+        val today = DemoClock.now.toLocalDate()
+        val exams = listOf(
+            exam(DemoCourses.statistics, today.plusDays(8), time(9, 30), "U4-08", "U4", position = 37),
+            exam(DemoCourses.algorithms, today.plusDays(13), time(14, 0), "U6-06", "U6", position = 12),
+        )
+        val deadlines = DemoElearning.allAssignments.map { assignment ->
+            CalendarEvent.AssignmentDeadline(
+                id = CalendarEventId.of(EventSource.DEADLINE, assignment.id.toString()),
+                scope = career,
+                date = assignment.due.toLocalDate(),
+                start = assignment.due.toLocalTime(),
+                end = assignment.due.toLocalTime(),
+                title = assignment.title,
+                shortLabel = assignment.course.shortLabel,
+                status = EventStatus.CONFIRMED,
+                activityCode = null,
+                courseId = assignment.course.moodleCourseId,
+                assignmentId = assignment.id,
+            )
+        }
+        return (lessons + exams + deadlines).filter { it.date in from..to }
+    }
+
+    /** The account's own sources: a library seat, an appointment and a deadline no career claims. */
+    private fun accountEvents(from: LocalDate, to: LocalDate): List<CalendarEvent> {
+        val today = DemoClock.now.toLocalDate()
+        return listOf(
+            CalendarEvent.LibraryReservation(
+                id = CalendarEventId.of(EventSource.LIBRARY, "9001"),
+                scope = CalendarScope.Account,
+                date = today,
+                start = time(16, 0),
+                end = time(18, 30),
+                title = "Biblioteca Centrale",
+                shortLabel = "BIB",
+                location = EventLocation(room = "R 42", building = "Ed. U6 Agorà"),
+                status = EventStatus.CONFIRMED,
+                notes = null,
+                seatName = "R 42",
+            ),
+            CalendarEvent.Appointment(
+                id = CalendarEventId.of(EventSource.APPOINTMENT, "7001"),
+                scope = CalendarScope.Account,
+                date = today.plusDays(1),
+                start = time(14, 0),
+                end = time(14, 20),
+                title = "Segreteria studenti",
+                shortLabel = "SEG",
+                location = EventLocation(room = "Sportello 3", building = "U17"),
+                status = EventStatus.CONFIRMED,
+                notes = null,
+                serviceGroup = "Segreterie studenti",
+                webConferenceUrl = null,
+            ),
+            CalendarEvent.AssignmentDeadline(
+                id = CalendarEventId.of(EventSource.DEADLINE, "8801"),
+                scope = CalendarScope.Account,
+                date = today.plusDays(2),
+                start = time(23, 59),
+                end = time(23, 59),
+                title = "Questionario Sicurezza in laboratorio",
+                shortLabel = "SIC",
+                status = EventStatus.CONFIRMED,
+                activityCode = null,
+                courseId = 9901,
+                assignmentId = 8801,
+            ),
+        ).filter { it.date in from..to }
+    }
+
+    /**
+     * A folder's lessons: the career's own lessons again for a course it shares with the career,
+     * so they show once, and a weekly slot of its own for any other course.
+     */
+    private fun folderLessons(folder: CalendarFolder, from: LocalDate, to: LocalDate): List<CalendarEvent.Lesson> {
+        if (!folder.definition.include.lessons) return emptyList()
+        return folder.definition.courses.flatMap { course ->
+            val shared = timetable.filter { it.course.code == course.activityCode && !it.lab }
+            if (shared.isNotEmpty()) {
+                semesterDays(from, to).flatMap { date -> shared.filter { it.day == date.dayOfWeek }.map { it.toEvent(folder.scope, date) } }
+            } else {
+                val slot = slotOf(course)
+                semesterDays(from, to).filter { it.dayOfWeek == slot.first }.map { date ->
+                    CalendarEvent.Lesson(
+                        id = CalendarEventId.of(EventSource.LESSON, "${course.activityCode}-$date"),
+                        scope = folder.scope,
+                        date = date,
+                        start = slot.second,
+                        end = slot.second.plusHours(2),
+                        title = course.name,
+                        shortLabel = course.name.take(3).uppercase(),
+                        location = EventLocation(room = "${slot.third}-T0${course.activityCode.last()}", building = slot.third),
+                        status = EventStatus.CONFIRMED,
+                        notes = null,
+                        activityCode = course.activityCode,
+                        subjectCode = course.activityCode,
+                        teachers = emptyList(),
+                        cfu = null,
+                    )
+                }
+            }
+        }
+    }
+
+    /** Public exam dates of a folder that asks for them: two calls a course, ahead of [DemoClock.now]. */
+    private fun folderExams(folder: CalendarFolder, from: LocalDate, to: LocalDate): List<CalendarEvent> {
+        if (!folder.definition.include.exams) return emptyList()
+        val today = DemoClock.now.toLocalDate()
+        return folder.definition.courses.flatMapIndexed { index, course ->
+            listOf(6L + index * 3, 27L + index * 2).mapIndexed { call, days ->
+                val date = today.plusDays(days)
+                CalendarEvent.PublicExam(
+                    id = CalendarEventId("pubexam_${folder.programId}_${40000 + index}_${call + 1}_1"),
+                    scope = folder.scope,
+                    date = date,
+                    title = course.name,
+                    shortLabel = course.name.take(3).uppercase(),
+                    notes = if (call == 0) "Scritto · ore 09:00" else "Orale · ore 14:30",
+                    activityCode = course.activityCode,
+                    programId = folder.programId ?: 0L,
+                    activityId = 40000L + index,
+                    callId = call + 1L,
+                    time = if (call == 0) time(9, 0) else time(14, 30),
+                    examType = if (call == 0) "Scritto" else "Orale",
+                    enrolFrom = date.minusDays(25),
+                    enrolTo = date.minusDays(4),
+                    teachers = listOf("Rossi Anna"),
+                )
+            }
+        }.filter { it.date in from..to }
+    }
+
+    /** A stable weekly slot for a course: its day, its start and its building. */
+    private fun slotOf(course: FolderCourse): Triple<DayOfWeek, LocalTime, String> {
+        val hash = course.activityCode.hashCode() and 0x7fffffff
+        val day = DayOfWeek.of(1 + hash % 5)
+        val start = listOf(time(8, 30), time(11, 30), time(13, 30), time(16, 30))[hash / 5 % 4]
+        val building = listOf("U7", "U9", "U2", "U14")[hash / 20 % 4]
+        return Triple(day, start, building)
+    }
+
+    private fun semesterDays(from: LocalDate, to: LocalDate): List<LocalDate> =
+        generateSequence(from) { it.plusDays(1) }
             .takeWhile { !it.isAfter(to) }
             .filter { !it.isBefore(SEMESTER_START) && !it.isAfter(SEMESTER_END) }
-            .flatMap { date -> slots.filter { it.day == date.dayOfWeek }.map { it.toEvent(careerId, date) } }
             .toList()
-        val oneOffs = oneOffs(careerId).filter { !it.date.isBefore(from) && !it.date.isAfter(to) }
-        return lessons + oneOffs
-    }
 
     private data class Slot(
         val day: DayOfWeek,
@@ -98,9 +241,9 @@ class DemoCalendarRepository @Inject constructor(
         /** The slot of lab group A: students who chose group B do not see it. */
         val lab: Boolean = false,
     ) {
-        fun toEvent(careerId: CareerId, date: LocalDate) = CalendarEvent.Lesson(
+        fun toEvent(scope: CalendarScope, date: LocalDate) = CalendarEvent.Lesson(
             id = CalendarEventId.of(EventSource.LESSON, "${course.code}-$date-$start"),
-            careerId = careerId,
+            scope = scope,
             date = date,
             start = start,
             end = end,
@@ -130,57 +273,7 @@ class DemoCalendarRepository @Inject constructor(
         Slot(DayOfWeek.FRIDAY, DemoCourses.algorithms, time(10, 30), time(12, 30), "U6-06", "U6", "Esercitazione"),
     )
 
-    private fun oneOffs(careerId: CareerId): List<CalendarEvent> {
-        val today = DemoClock.now.toLocalDate()
-        return listOf(
-            CalendarEvent.LibraryReservation(
-                id = CalendarEventId.of(EventSource.LIBRARY, "9001"),
-                careerId = careerId,
-                date = today,
-                start = time(16, 0),
-                end = time(18, 30),
-                title = "Biblioteca Centrale",
-                shortLabel = "BIB",
-                location = EventLocation(room = "R 42", building = "Ed. U6 Agorà"),
-                status = EventStatus.CONFIRMED,
-                notes = null,
-                seatName = "R 42",
-            ),
-            CalendarEvent.Appointment(
-                id = CalendarEventId.of(EventSource.APPOINTMENT, "7001"),
-                careerId = careerId,
-                date = today.plusDays(1),
-                start = time(14, 0),
-                end = time(14, 20),
-                title = "Segreteria studenti",
-                shortLabel = "SEG",
-                location = EventLocation(room = "Sportello 3", building = "U17"),
-                status = EventStatus.CONFIRMED,
-                notes = null,
-                serviceGroup = "Segreterie studenti",
-                webConferenceUrl = null,
-            ),
-            exam(careerId, DemoCourses.statistics, today.plusDays(8), time(9, 30), "U4-08", "U4", position = 37),
-            exam(careerId, DemoCourses.algorithms, today.plusDays(13), time(14, 0), "U6-06", "U6", position = 12),
-        ) + DemoElearning.allAssignments.map { assignment ->
-            CalendarEvent.AssignmentDeadline(
-                id = CalendarEventId.of(EventSource.DEADLINE, assignment.id.toString()),
-                careerId = careerId,
-                date = assignment.due.toLocalDate(),
-                start = assignment.due.toLocalTime(),
-                end = assignment.due.toLocalTime(),
-                title = assignment.title,
-                shortLabel = assignment.course.shortLabel,
-                status = EventStatus.CONFIRMED,
-                activityCode = null,
-                courseId = assignment.course.moodleCourseId,
-                assignmentId = assignment.id,
-            )
-        }
-    }
-
     private fun exam(
-        careerId: CareerId,
         course: DemoCourse,
         date: LocalDate,
         start: LocalTime,
@@ -189,7 +282,7 @@ class DemoCalendarRepository @Inject constructor(
         position: Int,
     ) = CalendarEvent.Exam(
         id = CalendarEventId.of(EventSource.EXAM, "${course.code}-$date"),
-        careerId = careerId,
+        scope = career,
         date = date,
         start = start,
         end = start.plusHours(2),

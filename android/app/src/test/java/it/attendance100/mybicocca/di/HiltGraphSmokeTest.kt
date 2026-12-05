@@ -7,9 +7,9 @@ import dagger.hilt.android.testing.HiltTestApplication
 import it.attendance100.mybicocca.data.local.account.AccountDao
 import it.attendance100.mybicocca.data.local.account.MyBicoccaDatabase
 import it.attendance100.mybicocca.data.local.calendar.CalendarDao
-import it.attendance100.mybicocca.data.local.calendar.user.UserCalendarDao
+import it.attendance100.mybicocca.data.local.calendar.folder.CalendarFolderDao
 import it.attendance100.mybicocca.data.local.exam.ExamCacheDao
-import it.attendance100.mybicocca.domain.repository.UserCalendarRepository
+import it.attendance100.mybicocca.domain.repository.CalendarFolderRepository
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -28,7 +28,7 @@ import javax.inject.Inject
  * bindings (Keystore-backed EncryptedSharedPreferences, ConnectivityManager, MapLibre, Firebase
  * Performance) that a Robolectric unit test is the wrong place to instantiate. This guards the
  * wiring that breaks most often on a refactor — a missing or miss-scoped `@Provides`/`@Binds` —
- * without depending on device hardware. The one repository it resolves, [UserCalendarRepository],
+ * without depending on device hardware. The one repository it resolves, [CalendarFolderRepository],
  * is the live binding; `DemoHiltGraphSmokeTest` checks the demo one.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -52,10 +52,10 @@ class HiltGraphSmokeTest {
     lateinit var examCacheDao: ExamCacheDao
 
     @Inject
-    lateinit var userCalendarDao: UserCalendarDao
+    lateinit var calendarFolderDao: CalendarFolderDao
 
     @Inject
-    lateinit var userCalendarRepository: UserCalendarRepository
+    lateinit var calendarFolderRepository: CalendarFolderRepository
 
     @Before
     fun inject() {
@@ -68,12 +68,12 @@ class HiltGraphSmokeTest {
         assertThat(accountDao).isNotNull()
         assertThat(calendarDao).isNotNull()
         assertThat(examCacheDao).isNotNull()
-        assertThat(userCalendarDao).isNotNull()
+        assertThat(calendarFolderDao).isNotNull()
     }
 
     @Test
     fun `Hilt resolves the user calendar repository of the build`() {
-        assertThat(userCalendarRepository).isNotNull()
+        assertThat(calendarFolderRepository).isNotNull()
     }
 
     @Test
