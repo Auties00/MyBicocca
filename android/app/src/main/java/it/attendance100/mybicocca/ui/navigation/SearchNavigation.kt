@@ -90,7 +90,7 @@ fun SearchResult.toNavPlan(hooks: SearchNavHooks): List<SearchNavStep> = when (t
 
     is SearchResult.TranscriptEntry -> listOf(
         SearchNavStep.Run { hooks.showCareer(careerId) },
-        SearchNavStep.PushSheet(SheetRoute.AccountSwitcher(profile = true)),
+        SearchNavStep.PushPage(AppRoute.Profile),
     )
 }
 
@@ -104,7 +104,7 @@ fun SearchDestination.toNavPlan(): List<SearchNavStep> = when (this) {
     SearchDestination.TabMap -> listOf(SearchNavStep.SwitchTab(ShellTab.Map))
     SearchDestination.TabRegistry -> listOf(SearchNavStep.SwitchTab(ShellTab.Registry))
 
-    SearchDestination.Profile -> listOf(SearchNavStep.PushSheet(SheetRoute.AccountSwitcher(profile = true)))
+    SearchDestination.Profile -> listOf(SearchNavStep.PushPage(AppRoute.Profile))
 
     SearchDestination.Taxes -> registrySheet(SheetRoute.Taxes)
     SearchDestination.ExamResults -> registrySheet(SheetRoute.ExamResults)
@@ -144,7 +144,7 @@ private fun SearchAction.toNavPlan(hooks: SearchNavHooks): List<SearchNavStep> =
     )
 
     SearchAction.HypotheticalAverage -> listOf(
-        SearchNavStep.PushSheet(SheetRoute.AccountSwitcher(profile = true)),
+        SearchNavStep.PushPage(AppRoute.Profile),
         SearchNavStep.Run(hooks.requestHypotheticalCalculator),
     )
 

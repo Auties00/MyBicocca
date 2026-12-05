@@ -106,7 +106,6 @@ private val CardShape = RoundedCornerShape(28.dp)
 private val PageShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
 private const val ADD_ACCOUNT_KEY = "__add_account__"
 private const val ADD_ACCOUNT_MORPH_KEY = "add_account_morph"
-private const val PROFILE_MORPH_KEY = "profile_morph"
 
 /**
  * Container look of the account switcher sheet ([SheetRoute.AccountSwitcher]): larger corners,
@@ -121,26 +120,24 @@ val AccountSwitcherSheetStyle = SheetContainerStyle(
 
 private val AccountSwitcherHandleHeight = 16.dp
 
-/** What the account sheet shows: the roster, or one of the full-height pages rising over it. */
-enum class AccountSheetLayer { Roster, AddAccount, Profile }
-
 /**
- * The account switcher sheet page: the roster of stored accounts, with the add-account sign-in or
- * the Profile ([profile]) rising over it and growing the sheet to the full screen height. Tapping
- * the active account's card opens the Profile, the card turning into its exit button; tapping the
- * add-account tile opens the sign-in the same way. The roster draws its own title row and the
- * pages above it their own headers, so the route declares `sheetHeaderInPage()`.
+ * The account switcher sheet page: the roster of stored accounts, with the add-account sign-in
+ * rising over it and growing the sheet to the full screen height. Tapping the active account's
+ * card opens the Profile page ([onOpenProfile]); tapping the add-account tile morphs it into the
+ * sign-in's exit button. The roster draws its own title row and the sign-in its own header, so the
+ * route declares `sheetHeaderInPage()`.
  *
- * Back is predictive on both levels: on a page above the roster it seeks that page back down (and
- * rewinds when cancelled); on the roster it falls through to the sheet, which slides down with the
- * gesture. While a page is up the sheet cannot be swiped away: a swipe, scrim tap or back press
- * returns to the roster instead, so a half-typed sign-in is never dropped silently; while the
- * sign-in request is in flight none of them has any effect.
+ * Back is predictive on both levels: on the sign-in it seeks the sign-in back down to the roster
+ * (and rewinds when cancelled); on the roster it falls through to the sheet, which slides down
+ * with the gesture. While signing in the sheet cannot be swiped away: a swipe, scrim tap or back
+ * press returns to the roster instead, so a half-typed sign-in is never dropped silently; while
+ * the sign-in request is in flight none of them has any effect.
  */
 @SuppressLint("ConfigurationScreenWidthHeight")
 @OptIn(ExperimentalAnimationApi::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun AccountSwitcherPage(
+    onOpenProfile: () -> Unit,
     onOpenSettings: () -> Unit,
     viewModel: AccountViewModel = hiltViewModel(),
     onboardingViewModel: OnboardingViewModel = hiltViewModel(
@@ -150,9 +147,6 @@ fun AccountSwitcherPage(
             "No ViewModelStoreOwner was provided via LocalViewModelStoreOwner"
         }, null
     ),
-    startOn: AccountSheetLayer = AccountSheetLayer.Roster,
-    profile: @Composable (onExit: () -> Unit, exitMorph: Modifier, exitArrow: Modifier, modifier: Modifier) -> Unit =
-        { _, _, _, _ -> },
 ) {
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val active by viewModel.activeAccount.collectAsStateWithLifecycle()
@@ -166,24 +160,20 @@ fun AccountSwitcherPage(
 
     LaunchedEffect(viewModel) { viewModel.loadMissingPhotos() }
 
-    var layer by rememberSaveable { mutableStateOf(startOn) }
+    var isAddingAccount by rememberSaveable { mutableStateOf(false) }
     var confirmingDiscard by rememberSaveable { mutableStateOf(false) }
     val signedIn by rememberUpdatedState(onboardingState.hasSignedIn)
     // Leaving after a sign-in would throw it away, so that asks first.
     val requestExit: () -> Unit = {
-        when (layer) {
-            AccountSheetLayer.AddAccount -> if (!inflight) {
-                if (signedIn) confirmingDiscard = true else layer = AccountSheetLayer.Roster
-            }
-            AccountSheetLayer.Profile -> layer = AccountSheetLayer.Roster
-            AccountSheetLayer.Roster -> Unit
+        if (!inflight) {
+            if (signedIn) confirmingDiscard = true else isAddingAccount = false
         }
     }
 
     SideEffect {
-        control?.gesturesEnabled = layer == AccountSheetLayer.Roster
+        control?.gesturesEnabled = !isAddingAccount
         control?.confirmDismiss = {
-            if (layer != AccountSheetLayer.Roster) {
+            if (isAddingAccount) {
                 requestExit()
                 false
             } else {
@@ -192,35 +182,29 @@ fun AccountSwitcherPage(
         }
     }
 
-    val seekableState = remember { SeekableTransitionState(layer) }
-    val transition = rememberTransition(seekableState, label = "accountSheetLayer")
+    val seekableState = remember { SeekableTransitionState(isAddingAccount) }
+    val transition = rememberTransition(seekableState, label = "addAccountTransition")
     // Also finishes a committed back gesture, from wherever the finger left the seek.
-    LaunchedEffect(layer) {
-        if (seekableState.currentState != layer || seekableState.targetState != layer) {
-            seekableState.animateTo(layer, tween(durationMillis = 800, easing = FastOutLinearInEasing))
+    LaunchedEffect(isAddingAccount) {
+        if (seekableState.currentState != isAddingAccount || seekableState.targetState != isAddingAccount) {
+            seekableState.animateTo(isAddingAccount, tween(durationMillis = 800, easing = FastOutLinearInEasing))
         }
     }
     // A cancelled gesture cancels the handler's own job, so the rewind must run elsewhere.
     val rewindScope = rememberCoroutineScope()
-    // Later sign-in steps go back a step instead, inside the sign-in itself.
-    val backSeeks = when (layer) {
-        AccountSheetLayer.AddAccount -> !inflight && !onboardingState.canGoBack
-        AccountSheetLayer.Profile -> true
-        AccountSheetLayer.Roster -> false
-    }
-    PredictiveBackHandler(enabled = backSeeks) { progress ->
-        val from = layer
+    // Later steps go back a step instead, inside the sign-in itself.
+    PredictiveBackHandler(enabled = isAddingAccount && !inflight && !onboardingState.canGoBack) { progress ->
         try {
-            progress.collect { backEvent -> seekableState.seekTo(backEvent.progress, targetState = AccountSheetLayer.Roster) }
+            progress.collect { backEvent -> seekableState.seekTo(backEvent.progress, targetState = false) }
         } catch (cancelled: CancellationException) {
-            rewindScope.launch { seekableState.animateTo(from) }
+            rewindScope.launch { seekableState.animateTo(true) }
             throw cancelled
         }
-        if (from == AccountSheetLayer.AddAccount && signedIn) {
-            rewindScope.launch { seekableState.animateTo(from) }
+        if (signedIn) {
+            rewindScope.launch { seekableState.animateTo(true) }
             confirmingDiscard = true
         } else {
-            layer = AccountSheetLayer.Roster
+            isAddingAccount = false
         }
     }
 
@@ -234,9 +218,6 @@ fun AccountSwitcherPage(
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
     val maxListHeight = screenHeight * 0.68f
     val topWindowInset = WindowInsets.safeDrawing.asPaddingValues(LocalDensity.current).calculateTopPadding()
-    val fullHeight = Modifier
-        .fillMaxWidth()
-        .height(screenHeight - topWindowInset - AccountSwitcherHandleHeight)
 
     // The overlay the morph flies in sits outside the clipped page, so it is never cut off mid-flight.
     SharedTransitionLayout {
@@ -247,14 +228,12 @@ fun AccountSwitcherPage(
     ) {
         transition.AnimatedContent(
             modifier = Modifier.fillMaxWidth(),
-            transitionSpec = { addAccountTransform(forward = targetState != AccountSheetLayer.Roster) },
+            transitionSpec = { addAccountTransform(forward = targetState) },
             contentKey = { it },
-        ) { shown ->
-            // The add-account tile and the sign-in's exit button are one element in two shapes,
-            // and so are the active account's card and the Profile's exit button.
-            @Composable
-            fun morph(key: String) = Modifier.sharedBounds(
-                sharedContentState = rememberSharedContentState(key),
+        ) { adding ->
+            // The add-account tile and the sign-in's exit button are one element in two shapes.
+            val morph = Modifier.sharedBounds(
+                sharedContentState = rememberSharedContentState(ADD_ACCOUNT_MORPH_KEY),
                 animatedVisibilityScope = this,
                 resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
                 boundsTransform = { _, _ -> addAccountMotion() },
@@ -263,25 +242,25 @@ fun AccountSwitcherPage(
                 enter = fadeIn(tween(durationMillis = 250, delayMillis = 150)),
                 exit = fadeOut(tween(durationMillis = 120)),
             )
-            when (shown) {
-                AccountSheetLayer.AddAccount -> AddAccountOnboardingSheet(
-                    modifier = fullHeight,
-                    onFinished = { layer = AccountSheetLayer.Roster },
+            if (adding) {
+                AddAccountOnboardingSheet(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(screenHeight - topWindowInset - AccountSwitcherHandleHeight),
+                    onFinished = { isAddingAccount = false },
                     header = {
                         AddAccountExitButton(
                             onClick = requestExit,
                             enabled = !inflight,
-                            morphModifier = morph(ADD_ACCOUNT_MORPH_KEY),
+                            morphModifier = morph,
                             arrowModifier = fadingIn,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
                         )
                     },
                     viewModel = onboardingViewModel,
                 )
-
-                AccountSheetLayer.Profile -> profile(requestExit, morph(PROFILE_MORPH_KEY), fadingIn, fullHeight)
-
-                AccountSheetLayer.Roster -> AccountsScene(
+            } else {
+                AccountsScene(
                     modifier = Modifier
                         .fillMaxWidth()
                         .wrapContentHeight(),
@@ -292,14 +271,13 @@ fun AccountSwitcherPage(
                     lastRemovedName = lastRemovedName,
                     maxListHeight = maxListHeight,
                     motion = motion,
-                    onOpenDetails = { layer = AccountSheetLayer.Profile },
+                    onOpenDetails = { control?.dismiss(); onOpenProfile() },
                     onOpenSettings = { control?.dismiss(); onOpenSettings() },
                     onSwitchAccount = { viewModel.switchAccount(it) },
                     onRequestRemove = { viewModel.requestRemove(it) },
                     onUndoRemove = { viewModel.undoRemove() },
-                    onAddAccount = { layer = AccountSheetLayer.AddAccount },
-                    addAccountMorph = morph(ADD_ACCOUNT_MORPH_KEY),
-                    profileMorph = morph(PROFILE_MORPH_KEY),
+                    onAddAccount = { isAddingAccount = true },
+                    addAccountMorph = morph,
                     addAccountGlyph = Modifier.animateEnterExit(
                         enter = fadeIn(tween(durationMillis = 250, delayMillis = 150)) + scaleIn(),
                         exit = fadeOut(tween(durationMillis = 150)) + scaleOut(tween(durationMillis = 200)),
@@ -315,7 +293,7 @@ fun AccountSwitcherPage(
         DiscardAccountDialog(
             onDiscard = {
                 confirmingDiscard = false
-                layer = AccountSheetLayer.Roster
+                isAddingAccount = false
             },
             onKeep = { confirmingDiscard = false },
         )
@@ -395,7 +373,6 @@ internal fun AccountsScene(
     onUndoRemove: () -> Unit,
     onAddAccount: () -> Unit,
     addAccountMorph: Modifier = Modifier,
-    profileMorph: Modifier = Modifier,
     addAccountGlyph: Modifier = Modifier,
     addAccountLabel: Modifier = Modifier,
 ) {
@@ -455,7 +432,6 @@ internal fun AccountsScene(
                             photo = photos[account.id],
                             onOpenDetails = onOpenDetails,
                             onSwitchAccount = { onSwitchAccount(account.id) },
-                            morphModifier = if (account.id == activeId) profileMorph else Modifier,
                             modifier = Modifier.testTag(AccountSwitcherTestTags.account(account.id)),
                         )
                     }

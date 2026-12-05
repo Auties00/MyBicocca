@@ -65,11 +65,11 @@
     { "name": "Screenshot_RefundDetail", "tab": "Registry", "routes": [{ "type": "SheetRoute.Refunds" }, { "type": "SheetRoute.RefundDetail", "refundKey": 5003 }] },
 
     { "name": "Screenshot_AccountSwitcher", "tab": "Calendar", "routes": [{ "type": "SheetRoute.AccountSwitcher" }] },
-    { "name": "Screenshot_Profile", "tab": "Calendar", "routes": [{ "type": "SheetRoute.AccountSwitcher", "profile": true }] },
-    { "name": "Screenshot_ProfileClosedCareer", "tab": "Calendar", "routes": [{ "type": "SheetRoute.AccountSwitcher", "profile": true }], "career": 700000 },
-    { "name": "Screenshot_Average", "tab": "Calendar", "routes": [{ "type": "SheetRoute.AccountSwitcher", "profile": true }, { "type": "SheetRoute.HypotheticalGrade", "weighted": true }] },
-    { "name": "Screenshot_ExamsTaken", "tab": "Calendar", "routes": [{ "type": "SheetRoute.AccountSwitcher", "profile": true }, { "type": "SheetRoute.ExamsByYear", "mode": "Grade" }] },
-    { "name": "Screenshot_Credits", "tab": "Calendar", "routes": [{ "type": "SheetRoute.AccountSwitcher", "profile": true }, { "type": "SheetRoute.ExamsByYear", "mode": "Credits" }] },
+    { "name": "Screenshot_Profile", "tab": "Calendar", "routes": [{ "type": "AppRoute.Profile" }] },
+    { "name": "Screenshot_ProfileClosedCareer", "tab": "Calendar", "routes": [{ "type": "AppRoute.Profile" }], "career": 700000 },
+    { "name": "Screenshot_Average", "tab": "Calendar", "routes": [{ "type": "AppRoute.Profile" }, { "type": "SheetRoute.HypotheticalGrade", "weighted": true }] },
+    { "name": "Screenshot_ExamsTaken", "tab": "Calendar", "routes": [{ "type": "AppRoute.Profile" }, { "type": "SheetRoute.ExamsByYear", "mode": "Grade" }] },
+    { "name": "Screenshot_Credits", "tab": "Calendar", "routes": [{ "type": "AppRoute.Profile" }, { "type": "SheetRoute.ExamsByYear", "mode": "Credits" }] },
 
     { "name": "Screenshot_Settings", "tab": "Calendar", "routes": [{ "type": "AppRoute.Settings" }] },
     { "name": "Screenshot_SettingsAppearance", "tab": "Calendar", "routes": [{ "type": "AppRoute.Settings" }, { "type": "SheetRoute.SettingsAppearance" }] },

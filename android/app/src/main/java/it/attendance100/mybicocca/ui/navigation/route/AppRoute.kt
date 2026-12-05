@@ -40,6 +40,11 @@ sealed interface AppRoute : Route {
         override val appTitle = AppTitle.TopLevel
     }
 
+    /** Profile page (with the libretto), reached from the account card in the account switcher. */
+    @Serializable data object Profile : AppRoute {
+        override val appTitle = AppTitle.SubPage("Profilo") // TODO localize
+    }
+
     /** Settings page, reached from the account switcher; every section lives inline on it. */
     @Serializable data object Settings : AppRoute {
         override val appTitle = AppTitle.SubPage("Impostazioni") // TODO localize

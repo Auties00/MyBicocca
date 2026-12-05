@@ -2507,7 +2507,6 @@
     <string name="career_closed_title">%1$s is inactive</string>
     <string name="career_closed_read_only">Inactive · read only</string>
     <string name="account_switcher_open_profile">Open profile</string>
-    <string name="profile_close">Back to accounts</string>
     <string name="studyplan_closed">This career has no study plan to read.</string>
     <string name="attendance_closed">You can no longer check in for this career.</string>
     <string name="exam_results_closed">Results of an inactive career no longer need a decision.</string>
