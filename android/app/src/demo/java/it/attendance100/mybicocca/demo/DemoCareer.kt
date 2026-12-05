@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.demo
 
+import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.exam.ExamCallKey
 import java.time.LocalDate
 
@@ -60,6 +61,10 @@ object DemoCareer {
     )
 
     fun activity(course: DemoCourse): DemoActivity = activities.first { it.id == activityId(course) }
+
+    /** The activities of [careerId]: those of the closed Matematica career, or of this one. */
+    fun activitiesOf(careerId: CareerId): List<DemoActivity> =
+        if (careerId == DemoStudent.closedCareerId) DemoClosedCareer.activities else activities
 
     fun callKey(activity: DemoActivity, call: Int) =
         ExamCallKey(courseOfStudyId = COURSE_OF_STUDY_ID, activityId = activity.id, callId = call)
