@@ -98,12 +98,14 @@ internal fun CoffeecAppStepPage(
 @Composable
 internal fun CoffeecAppLoginModalSheet(
     phone: String,
+    region: String?,
     password: String,
     connectionState: ServiceConnectionState,
     error: CoffeecAppLoginError?,
     awaitingSave: Boolean,
     controller: ModalSheetController,
     onPhoneChange: (String) -> Unit,
+    onRegionChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onLogin: () -> Unit,
     onSaveHandled: () -> Unit,
@@ -124,10 +126,12 @@ internal fun CoffeecAppLoginModalSheet(
         )
         CoffeecAppLoginSheetBody(
             phone = phone,
+            region = region,
             password = password,
             submitting = locked,
             error = error,
             onPhoneChange = onPhoneChange,
+            onRegionChange = onRegionChange,
             onPasswordChange = onPasswordChange,
             onLogin = onLogin,
         )
@@ -138,10 +142,12 @@ internal fun CoffeecAppLoginModalSheet(
 @Composable
 private fun CoffeecAppLoginSheetBody(
     phone: String,
+    region: String?,
     password: String,
     submitting: Boolean,
     error: CoffeecAppLoginError?,
     onPhoneChange: (String) -> Unit,
+    onRegionChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onLogin: () -> Unit,
 ) {
@@ -153,10 +159,12 @@ private fun CoffeecAppLoginSheetBody(
     ) {
         CoffeecAppLoginPage(
             phone = phone,
+            region = region,
             password = password,
             submitting = submitting,
             error = error,
             onPhoneChange = onPhoneChange,
+            onRegionChange = onRegionChange,
             onPasswordChange = onPasswordChange,
             onLogin = onLogin,
         )
@@ -285,10 +293,12 @@ private fun CoffeecAppPreviewScene(
 private fun CoffeecAppSheetPreview() = OnboardingSheetPreview {
     CoffeecAppLoginSheetBody(
         phone = "333 123 4567",
+        region = "IT",
         password = "",
         submitting = false,
         error = null,
         onPhoneChange = {},
+        onRegionChange = {},
         onPasswordChange = {},
         onLogin = {},
     )

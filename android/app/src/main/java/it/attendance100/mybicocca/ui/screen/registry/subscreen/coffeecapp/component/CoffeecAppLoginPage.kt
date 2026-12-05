@@ -19,7 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Coffee
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -47,6 +46,15 @@ import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.ui.component.input.PasswordTextField
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppLoginError
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppTestTags
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import it.attendance100.mybicocca.domain.model.phone.DialRegions
+import it.attendance100.mybicocca.ui.component.input.DialRegionButton
+import it.attendance100.mybicocca.ui.component.input.DialRegionPickerSheet
+import it.attendance100.mybicocca.ui.component.input.rememberDeviceDialRegion
 
 /**
  * CoffeecApp sign-in, used by the registry page and by onboarding. MyBicocca cannot create
@@ -55,10 +63,12 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.Coffee
 @Composable
 internal fun CoffeecAppLoginPage(
     phone: String,
+    region: String?,
     password: String,
     submitting: Boolean,
     error: CoffeecAppLoginError?,
     onPhoneChange: (String) -> Unit,
+    onRegionChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onLogin: () -> Unit,
     modifier: Modifier = Modifier,
@@ -67,6 +77,11 @@ internal fun CoffeecAppLoginPage(
     val haptic = rememberHapticManager()
     val context = LocalContext.current
     val canSubmit = !submitting && phone.isNotBlank() && password.isNotBlank()
+    val deviceRegion = rememberDeviceDialRegion()
+    val dialRegion = DialRegions.byIso(region) ?: deviceRegion
+    var pickingRegion by rememberSaveable { mutableStateOf(false) }
+    // Until the user picks one, the phone's own country is the choice the sign-in uses.
+    LaunchedEffect(dialRegion) { if (region == null) onRegionChange(dialRegion.iso) }
 
     Column(
         modifier = modifier
@@ -106,8 +121,15 @@ internal fun CoffeecAppLoginPage(
             enabled = !submitting,
             singleLine = true,
             label = { Text(stringResource(R.string.coffeecapp_login_phone)) },
-            placeholder = { Text(stringResource(R.string.coffeecapp_login_phone_hint)) },
-            leadingIcon = { Icon(Icons.Outlined.Phone, contentDescription = null) },
+            // The example is an Italian mobile number, so it only helps with Italy chosen.
+            placeholder = if (dialRegion == DialRegions.Italy) {
+                { Text(stringResource(R.string.coffeecapp_login_phone_hint)) }
+            } else {
+                null
+            },
+            leadingIcon = {
+                DialRegionButton(region = dialRegion, enabled = !submitting, onClick = { pickingRegion = true })
+            },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Next),
             shape = RoundedCornerShape(20.dp),
             modifier = Modifier
@@ -175,6 +197,17 @@ internal fun CoffeecAppLoginPage(
         }
         Box(Modifier.height(4.dp))
     }
+
+    if (pickingRegion) {
+        DialRegionPickerSheet(
+            selected = dialRegion,
+            onSelect = {
+                onRegionChange(it.iso)
+                pickingRegion = false
+            },
+            onDismiss = { pickingRegion = false },
+        )
+    }
 }
 
 @Preview(name = "Coffee cApp sign-in", widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 640)
@@ -183,10 +216,12 @@ private fun CoffeecAppLoginPreview() {
     CoffeecAppPreviewHost {
         CoffeecAppLoginPage(
             phone = "333 123 4567",
+            region = "IT",
             password = "",
             submitting = false,
             error = null,
             onPhoneChange = {},
+            onRegionChange = {},
             onPasswordChange = {},
             onLogin = {},
         )
@@ -199,10 +234,12 @@ private fun CoffeecAppLoginDarkPreview() {
     CoffeecAppPreviewHost(dark = true) {
         CoffeecAppLoginPage(
             phone = "",
+            region = "GB",
             password = "",
             submitting = false,
             error = CoffeecAppLoginError.InvalidCredentials,
             onPhoneChange = {},
+            onRegionChange = {},
             onPasswordChange = {},
             onLogin = {},
         )

@@ -2626,6 +2626,9 @@
     <string name="coffeecapp_login_subtitle">Sign in to your Coffee cApp account</string>
     <string name="coffeecapp_login_phone">Phone number</string>
     <string name="coffeecapp_login_phone_hint">e.g. 333 123 4567</string>
+    <string name="dial_region_title">Country code</string>
+    <string name="dial_region_search">Search for a country</string>
+    <string name="dial_region_button">Country code: %1$s, +%2$s</string>
     <string name="coffeecapp_login_password">Password</string>
     <string name="coffeecapp_login_action">Sign in</string>
     <string name="coffeecapp_open_official">Open Coffee cApp</string>

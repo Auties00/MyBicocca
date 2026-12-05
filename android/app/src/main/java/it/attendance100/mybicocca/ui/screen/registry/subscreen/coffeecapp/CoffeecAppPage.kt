@@ -139,10 +139,12 @@ fun CoffeecAppPage(
         when (current) {
             CoffeecAppPage.Login -> CoffeecAppLoginPage(
                 phone = state.phone,
+                region = state.phoneRegion,
                 password = state.password,
                 submitting = state.loginSubmitting,
                 error = state.loginError,
                 onPhoneChange = viewModel::setPhone,
+                onRegionChange = viewModel::setPhoneRegion,
                 onPasswordChange = viewModel::setPassword,
                 onLogin = viewModel::login,
             )

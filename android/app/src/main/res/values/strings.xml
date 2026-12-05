@@ -2631,6 +2631,9 @@
     <string name="coffeecapp_login_subtitle">Accedi all\'account Coffee cApp</string>
     <string name="coffeecapp_login_phone">Numero di telefono</string>
     <string name="coffeecapp_login_phone_hint">Es. 333 123 4567</string>
+    <string name="dial_region_title">Prefisso internazionale</string>
+    <string name="dial_region_search">Cerca un paese</string>
+    <string name="dial_region_button">Prefisso: %1$s, +%2$s</string>
     <string name="coffeecapp_login_password">Password</string>
     <string name="coffeecapp_login_action">Accedi</string>
     <string name="coffeecapp_open_official">Apri Coffee cApp</string>
