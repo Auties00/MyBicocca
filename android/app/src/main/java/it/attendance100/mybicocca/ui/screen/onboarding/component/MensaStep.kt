@@ -18,15 +18,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,6 +53,7 @@ import it.attendance100.mybicocca.ui.component.credentials.SavePasswordPromptEff
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingError
+import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
 import it.attendance100.mybicocca.ui.screen.onboarding.ServiceConnectionState
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaFoodCatalogPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaForgotPasswordHeaderAction
@@ -60,16 +63,6 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.M
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaPreviewData
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaSignUpRoute
 import kotlinx.coroutines.delay
-import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.toShape
-import androidx.compose.material.icons.outlined.Restaurant
-import androidx.compose.material.icons.outlined.Restaurant
-import androidx.compose.ui.autofill.ContentType
-import androidx.compose.ui.semantics.contentType
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
-import it.attendance100.mybicocca.ui.component.input.PasswordTextField
 
 /**
  * Connects the Fresh & Natural canteen account; sign-in and sign-up happen in [MensaLoginModalSheet]. The first launch shows the tour mockup; adding an account shows just the service icon.
