@@ -5,6 +5,9 @@ import android.nfc.NfcAdapter
 import android.os.Bundle
 import java.util.Locale
 
+/** Why a read could not start; the caller words it. */
+enum class NfcReadError { NoHardware, Disabled, StartFailed }
+
 /**
  * Reads a physical NFC-A tag's hardware UID while the caller owns the foreground Activity.
  * Reader mode is scoped to one Activity and must be disabled/closed when the page leaves; the
@@ -13,18 +16,18 @@ import java.util.Locale
 class NfcTagReader(
     private val activity: Activity,
     private val onUid: (String) -> Unit,
-    private val onError: (String) -> Unit,
+    private val onError: (NfcReadError) -> Unit,
 ) {
     private val adapter: NfcAdapter? = NfcAdapter.getDefaultAdapter(activity)
     private var enabled = false
 
     fun start(): Boolean {
         val nfc = adapter ?: run {
-            onError("This device has no NFC hardware.")
+            onError(NfcReadError.NoHardware)
             return false
         }
         if (!nfc.isEnabled) {
-            onError("NFC is turned off. Turn it on to read the tag.")
+            onError(NfcReadError.Disabled)
             return false
         }
         val options = Bundle().apply {
@@ -42,7 +45,7 @@ class NfcTagReader(
                 options,
             )
             enabled = true
-        }.onFailure { onError("Could not start NFC reading: ${it.message}") }.isSuccess
+        }.onFailure { onError(NfcReadError.StartFailed) }.isSuccess
     }
 
     fun stop() {
