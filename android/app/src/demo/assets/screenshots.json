@@ -83,6 +83,7 @@
     { "type": "SheetRoute.CourseEditionPicker", "reason": "Only appears for courses with several editions; the demo has none." },
     { "type": "SheetRoute.FileAssociationChooser", "reason": "Second page of the file associations sheet, reached by tapping a row." },
     { "type": "SheetRoute.NotificationDebug", "reason": "Developer tool, not shown in screenshots." },
+    { "type": "SheetRoute.BadgeWaveDebug", "reason": "Developer tool, not shown in screenshots." },
     { "type": "SheetRoute.NotificationSettings", "reason": "Notification preferences; covered by their own tests, not a demo shot." },
     { "type": "SheetRoute.NotificationHistory", "reason": "Empty in the demo build until the app posts a notification." }
   ]
