@@ -48,6 +48,33 @@ import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.domain.model.mensa.asMensaLoginEmail
 import it.attendance100.mybicocca.ui.component.credentials.SavePasswordPromptEffect
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.zIndex
+import kotlin.math.abs
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingError
@@ -119,54 +146,262 @@ internal fun MensaStepCopy(
     )
 }
 
+private const val MENSA_MENU_CARD_ASPECT = 195f / 312.7f
+
+// One menu card per distinct colour: navy, green, crimson (center), purple, orange.
+private val AllMensaMenuDrawables = listOf(
+    R.drawable.mensa_menu_card_u12bar,
+    R.drawable.mensa_menu_card_u6gf,
+    R.drawable.mensa_menu_card_u6,
+    R.drawable.mensa_menu_card_u6bar,
+    R.drawable.mensa_menu_card_u3bar,
+)
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun MensaPreviewScene(
     modifier: Modifier = Modifier,
     deviceType: DeviceType = LocalDeviceType.current,
 ) {
-    val scrollState = rememberScrollState()
-    var favouriteIds by remember { mutableStateOf(setOf(MensaPreviewData.containsDish.id)) }
+    val scheme = MaterialTheme.colorScheme
+    val motion = rememberOnboardingFloatMotion()
 
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(1600L)
-            if (scrollState.maxValue > 0) {
-                scrollState.animateScrollTo(
-                    value = (scrollState.maxValue * 0.55f).toInt(),
-                    animationSpec = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
-                )
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        val wide = deviceType != DeviceType.Phone || maxWidth >= 420.dp
+        val contentMaxW = if (wide) 390.dp else 348.dp
+        val cardHeight = if (wide) 132.dp else 116.dp
+
+        // Warm expressive backdrop shape drifting opposite foreground.
+        Box(
+            modifier = Modifier
+                .size(if (wide) 264.dp else 224.dp)
+                .onboardingFloatLayer(motion, depth = -0.45f, spinDirection = -1f, driftDp = 3f, perspectiveTiltDegrees = 3f)
+                .clip(MaterialShapes.Sunny.toShape())
+                .background(scheme.primaryContainer.copy(alpha = 0.24f)),
+        )
+
+        Column(
+            modifier = Modifier
+                .widthIn(max = contentMaxW)
+                .fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            // Top fan: 5 distinct-colour portrait menu cards (195 × 312.7) with clean separation above the tray.
+            val centerIdx = (AllMensaMenuDrawables.size - 1) / 2f
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(cardHeight + 22.dp),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                AllMensaMenuDrawables.forEachIndexed { index, drawableRes ->
+                    val rel = index - centerIdx // -2..+2
+                    val absRel = abs(rel)
+                    val xStep = if (wide) 46.dp else 40.dp
+                    val arcDip = (absRel * absRel * (if (wide) 4.5f else 4f)).dp
+                    val zOrder = 3f - absRel
+
+                    MensaMenuArtCard(
+                        drawableRes = drawableRes,
+                        modifier = Modifier
+                            .height(cardHeight)
+                            .offset(x = xStep * rel, y = arcDip)
+                            .zIndex(zOrder)
+                            .onboardingFloatLayer(
+                                motion = motion,
+                                depth = 0.65f + (2f - absRel) * 0.12f,
+                                baseRotationZ = rel * 9f,
+                                phaseOffset = index * 1.1f,
+                                driftDp = 3.5f,
+                            ),
+                    )
+                }
             }
-            delay(800L)
-            favouriteIds = setOf(MensaPreviewData.containsDish.id, MensaPreviewData.plainDish.id)
-            delay(1400L)
-            scrollState.animateScrollTo(
-                value = 0,
-                animationSpec = tween(durationMillis = 1300, easing = FastOutSlowInEasing),
+
+            Spacer(Modifier.height(12.dp))
+
+            // Middle: Terracotta canteen tray with dishes, bread, apple, coke, and cutlery.
+            OnboardingMensaTray(
+                modifier = Modifier
+                    .zIndex(10f)
+                    .width(if (wide) 292.dp else 264.dp)
+                    .height(if (wide) 148.dp else 134.dp)
+                    .onboardingFloatLayer(
+                        motion = motion,
+                        depth = 1.1f,
+                        baseRotationZ = -2.5f,
+                        phaseOffset = 1.6f,
+                        driftDp = 4f,
+                        perspectiveTiltDegrees = 8f,
+                    ),
             )
-            favouriteIds = setOf(MensaPreviewData.containsDish.id)
+
+            Spacer(Modifier.height(10.dp))
+
+            // Bottom: Takeaway bag cleanly spaced below the tray without clipping.
+            Image(
+                painter = painterResource(R.drawable.mensa_art_takeaway_bag),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .size(if (wide) 118.dp else 104.dp)
+                    .zIndex(12f)
+                    .onboardingFloatLayer(
+                        motion = motion,
+                        depth = 1.25f,
+                        baseRotationZ = 5f,
+                        phaseOffset = 3.6f,
+                        driftDp = 4.5f,
+                        perspectiveTiltDegrees = 9f,
+                    ),
+            )
         }
     }
+}
 
-    OnboardingDeviceFrame(deviceType = deviceType, modifier = modifier) {
-        VirtualDeviceViewport(deviceType = deviceType) {
-            PreviewSubPageShell(
-                title = stringResource(R.string.mensa_catalog_title),
-            ) {
-                Spacer(Modifier.height(8.dp))
-                MensaFoodCatalogPage(
-                    catalog = Loadable.Loaded(MensaPreviewData.dishes),
-                    status = SyncStatus.Idle,
-                    eligibility = MensaPreviewData.eligibility,
-                    allergenPreferences = MensaPreviewData.glutenSelected,
-                    onOpenDishes = { _, _ -> },
-                    onRetry = {},
-                    scrollState = scrollState,
-                    favouriteIds = favouriteIds,
-                    onToggleFavourite = {},
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
+@Composable
+private fun MensaMenuArtCard(
+    @androidx.annotation.DrawableRes drawableRes: Int,
+    modifier: Modifier = Modifier,
+) {
+    Image(
+        painter = painterResource(drawableRes),
+        contentDescription = null,
+        contentScale = ContentScale.Fit,
+        modifier = modifier
+            .aspectRatio(MENSA_MENU_CARD_ASPECT)
+            .shadow(6.dp, RoundedCornerShape(12.dp), clip = false)
+            .clip(RoundedCornerShape(12.dp)),
+    )
+}
+
+@Composable
+private fun OnboardingMensaTray(modifier: Modifier = Modifier) {
+    val trayRim = Color(0xFFA35143)
+    val trayWell = Color(0xFF7A3634)
+    val trayEdge = Color(0xFFB8634F)
+    val trayBevel = Color(0xFF8E4640)
+
+    Box(
+        modifier = modifier.shadow(10.dp, RoundedCornerShape(22.dp), clip = false),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val handleW = 10.dp.toPx()
+            val bodyLeft = handleW
+            val bodyW = size.width - handleW * 2f
+            val corner = 18.dp.toPx()
+            val inset = 9.dp.toPx()
+
+            // Side handles.
+            drawRoundRect(
+                color = trayRim,
+                topLeft = Offset(0f, size.height * 0.28f),
+                size = Size(handleW + 6.dp.toPx(), size.height * 0.44f),
+                cornerRadius = CornerRadius(6.dp.toPx()),
+            )
+            drawRoundRect(
+                color = trayRim,
+                topLeft = Offset(size.width - handleW - 6.dp.toPx(), size.height * 0.28f),
+                size = Size(handleW + 6.dp.toPx(), size.height * 0.44f),
+                cornerRadius = CornerRadius(6.dp.toPx()),
+            )
+
+            // Outer rim.
+            drawRoundRect(
+                color = trayRim,
+                topLeft = Offset(bodyLeft, 0f),
+                size = Size(bodyW, size.height),
+                cornerRadius = CornerRadius(corner),
+            )
+            // Inner bevel highlight.
+            drawRoundRect(
+                color = trayEdge,
+                topLeft = Offset(bodyLeft + 1.5.dp.toPx(), 1.5.dp.toPx()),
+                size = Size(bodyW - 3.dp.toPx(), size.height - 3.dp.toPx()),
+                cornerRadius = CornerRadius(corner - 1.dp.toPx()),
+                style = Stroke(width = 2.dp.toPx()),
+            )
+            // Inner well.
+            drawRoundRect(
+                color = trayWell,
+                topLeft = Offset(bodyLeft + inset, inset),
+                size = Size(bodyW - inset * 2f, size.height - inset * 2f),
+                cornerRadius = CornerRadius(corner - 6.dp.toPx()),
+            )
+            drawRoundRect(
+                color = trayBevel,
+                topLeft = Offset(bodyLeft + inset, inset),
+                size = Size(bodyW - inset * 2f, size.height - inset * 2f),
+                cornerRadius = CornerRadius(corner - 6.dp.toPx()),
+                style = Stroke(width = 1.5.dp.toPx()),
+            )
         }
+
+        // Cutlery on the left side of the tray.
+        Image(
+            painter = painterResource(R.drawable.mensa_art_tray_cutlery),
+            contentDescription = null,
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .offset(x = 20.dp, y = 2.dp)
+                .size(width = 30.dp, height = 74.dp),
+        )
+
+        // Bread roll neatly above the pasta plate without clipping it.
+        Image(
+            painter = painterResource(R.drawable.mensa_art_tray_bread),
+            contentDescription = null,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .offset(x = 64.dp, y = 13.dp)
+                .size(32.dp),
+        )
+
+        // Primo plate (bottom-left of center).
+        Image(
+            painter = painterResource(R.drawable.mensa_art_pasta_tomato),
+            contentDescription = null,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .offset(x = 54.dp, y = (-14).dp)
+                .size(76.dp),
+        )
+
+        // Secondo / salad plate (top-right of center).
+        Image(
+            painter = painterResource(R.drawable.mensa_art_salad),
+            contentDescription = null,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .offset(x = 24.dp, y = 14.dp)
+                .size(64.dp),
+        )
+
+        // Apple (bottom-right of center, below salad).
+        Image(
+            painter = painterResource(R.drawable.mensa_art_tray_apple),
+            contentDescription = null,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .offset(x = 24.dp, y = (-15).dp)
+                .size(38.dp),
+        )
+
+        // Coke on the right side of the tray.
+        Image(
+            painter = painterResource(R.drawable.mensa_art_drink_cola_still),
+            contentDescription = null,
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .offset(x = (-22).dp, y = 0.dp)
+                .size(44.dp),
+        )
     }
 }
 

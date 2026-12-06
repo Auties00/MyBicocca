@@ -1,13 +1,36 @@
 package it.attendance100.mybicocca.ui.screen.onboarding.component
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.zIndex
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppDispenserArt
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppFobArt
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -173,119 +196,97 @@ private fun CoffeecAppLoginSheetBody(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun CoffeecAppPreviewScene(
     modifier: Modifier = Modifier,
     deviceType: DeviceType = LocalDeviceType.current,
 ) {
-    OnboardingDeviceFrame(deviceType = deviceType, modifier = modifier) {
-        VirtualDeviceViewport(deviceType = deviceType) {
-            PreviewSubPageShell(title = stringResource(R.string.coffeecapp_title)) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(26.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(modifier = Modifier.padding(18.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Outlined.Coffee, contentDescription = null, modifier = Modifier.size(20.dp))
-                                Text(
-                                    text = stringResource(R.string.coffeecapp_wallet_title),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    modifier = Modifier.padding(start = 8.dp),
-                                )
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = "€ 2,85",
-                                fontSize = 32.sp,
-                                lineHeight = 36.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                Icons.Outlined.Nfc,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(24.dp),
-                            )
-                            Column(modifier = Modifier.padding(start = 10.dp)) {
-                                Text(
-                                    text = stringResource(R.string.coffeecapp_tag_title),
-                                    style = MaterialTheme.typography.titleSmall,
-                                )
-                                Text(
-                                    text = "04 12 34 56 78 9A BC",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Outlined.Nfc, contentDescription = null, modifier = Modifier.size(20.dp))
-                            Text(
-                                text = stringResource(R.string.coffeecapp_emulate_active),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(start = 8.dp),
-                            )
-                        }
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                Icons.Outlined.Coffee,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(24.dp),
-                            )
-                            Column(modifier = Modifier.padding(start = 10.dp)) {
-                                Text(
-                                    text = stringResource(R.string.coffeecapp_action_dispenser_title),
-                                    style = MaterialTheme.typography.titleSmall,
-                                )
-                                Text(
-                                    text = stringResource(R.string.coffeecapp_action_dispenser_body),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
+    val scheme = MaterialTheme.colorScheme
+    val inspection = LocalInspectionMode.current
+    val motion = rememberOnboardingFloatMotion()
+    val wavePhase = if (inspection) {
+        0.45f
+    } else {
+        rememberInfiniteTransition(label = "coffeecapp_nfc_waves").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1_800, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "coffeecapp_wave_phase",
+        ).value
+    }
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        val wide = deviceType != DeviceType.Phone || maxWidth >= 420.dp
+        val dispenserHeight = if (wide) 270.dp else 238.dp
+        val fobHeight = if (wide) 136.dp else 118.dp
+
+        // Warm expressive backdrop behind the dispenser + fob.
+        Box(
+            modifier = Modifier
+                .size(if (wide) 256.dp else 220.dp)
+                .onboardingFloatLayer(motion, depth = -0.45f, spinDirection = -1f, driftDp = 3f, perspectiveTiltDegrees = 3f)
+                .clip(MaterialShapes.Sunny.toShape())
+                .background(scheme.primaryContainer.copy(alpha = 0.24f)),
+        )
+
+        Box(
+            modifier = Modifier.size(if (wide) 320.dp else 284.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            // Vending/water dispenser on the left.
+            CoffeecAppDispenserArt(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .offset(x = 12.dp, y = 4.dp)
+                    .height(dispenserHeight)
+                    .zIndex(1f)
+                    .onboardingFloatLayer(motion, depth = 0.7f, baseRotationZ = -2f, phaseOffset = 0.4f, driftDp = 3.5f),
+            )
+
+            // Pulsing NFC arcs radiating between the fob and the dispenser reader.
+            Canvas(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .offset(x = 18.dp, y = (-8).dp)
+                    .size(84.dp)
+                    .zIndex(2f)
+                    .onboardingFloatLayer(motion, depth = 1.0f, phaseOffset = 1.6f, driftDp = 3f, perspectiveTiltDegrees = 4f),
+            ) {
+                val stroke = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+                repeat(3) { index ->
+                    val phase = (wavePhase + index / 3f) % 1f
+                    val radius = size.minDimension * (0.18f + 0.42f * phase)
+                    val alpha = (1f - phase).coerceIn(0f, 1f) * 0.7f
+                    drawArc(
+                        color = scheme.primary.copy(alpha = alpha),
+                        startAngle = 140f,
+                        sweepAngle = 80f,
+                        useCenter = false,
+                        topLeft = Offset(size.width * 0.72f - radius, size.height * 0.5f - radius),
+                        size = Size(radius * 2f, radius * 2f),
+                        style = stroke,
+                    )
                 }
             }
+
+            // NFC key fob floating in front on the right, gently nudging toward the reader.
+            CoffeecAppFobArt(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .offset(x = (-10).dp, y = 26.dp)
+                    .height(fobHeight)
+                    .zIndex(3f)
+                    .onboardingFloatLayer(motion, depth = 1.3f, baseRotationZ = 8f, phaseOffset = 2.8f, driftDp = 5.5f, perspectiveTiltDegrees = 9f),
+            )
         }
     }
 }

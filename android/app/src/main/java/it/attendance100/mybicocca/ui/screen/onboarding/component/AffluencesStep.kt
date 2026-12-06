@@ -66,6 +66,22 @@ import it.attendance100.mybicocca.ui.screen.onboarding.AffluencesBookings
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingError
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryPreviewDefaults
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.zIndex
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.LibraryLoopingArt
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.LibraryDetailPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.LibraryLoginFeedback
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.LibraryLoginPhase
@@ -198,53 +214,113 @@ private fun AffluencesNothingToLinkNote(
     }
 }
 
+private val AffluencesOrbitDrawables = listOf(
+    R.drawable.library_art_bookshelf,
+    R.drawable.library_art_zone_chair_blue,
+    R.drawable.library_art_carrel,
+    R.drawable.library_art_zone_chair_green,
+    R.drawable.library_art_book_stack,
+    R.drawable.library_art_zone_chair_orange,
+    R.drawable.library_art_armchair,
+)
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun AffluencesPreviewScene(
     modifier: Modifier = Modifier,
     deviceType: DeviceType = LocalDeviceType.current,
 ) {
-    val library = remember { LibraryPreviewDefaults.Libraries.first() }
-    val scrollState = rememberScrollState()
+    val scheme = MaterialTheme.colorScheme
+    val inspection = LocalInspectionMode.current
+    val motion = rememberOnboardingFloatMotion()
 
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(1800L.milliseconds)
-            if (scrollState.maxValue > 0) {
-                scrollState.animateScrollTo(
-                    value = scrollState.maxValue,
-                    animationSpec = tween(durationMillis = 1400, easing = FastOutSlowInEasing),
-                )
-            }
-            delay(1800L.milliseconds)
-            scrollState.animateScrollTo(
-                value = 0,
-                animationSpec = tween(durationMillis = 1300, easing = FastOutSlowInEasing),
-            )
-        }
+    // Slow continuous orbital angle so the surrounding library illustrations revolve around the desk.
+    val orbitRad = if (inspection) {
+        0f
+    } else {
+        rememberInfiniteTransition(label = "affluences_orbit").animateFloat(
+            initialValue = 0f,
+            targetValue = (2.0 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 28_000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "affluences_orbit_rad",
+        ).value
     }
 
-    OnboardingDeviceFrame(deviceType = deviceType, modifier = modifier) {
-        VirtualDeviceViewport(deviceType = deviceType) {
-            PreviewSubPageShell(
-                title = library.name,
-                subtitle = library.secondaryName,
-            ) {
-                Spacer(Modifier.height(10.dp))
-                LibraryDetailPage(
-                    library = library,
-                    liveStatus = Loadable.Loaded(LibraryPreviewDefaults.LiveStatusOpen),
-                    weekHours = Loadable.Loaded(LibraryPreviewDefaults.WeekHours),
-                    siteServices = LibraryPreviewDefaults.Services,
-                    crowdingWeek = LibraryPreviewDefaults.CrowdingWeekOpen,
-                    detailStatus = SyncStatus.Idle,
-                    onOpenAddress = {},
-                    onPrenota = {},
-                    onRetry = {},
-                    today = LibraryPreviewDefaults.Today,
-                    nowTime = LibraryPreviewDefaults.NowTime,
-                    scrollState = scrollState,
-                    maxHeight = Dp.Unspecified,
-                    modifier = Modifier.fillMaxSize(),
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        val wide = deviceType != DeviceType.Phone || maxWidth >= 420.dp
+        val stageSize = if (wide) 348.dp else 316.dp
+        val orbitRadius = if (wide) 132.dp else 118.dp
+        val itemSize = if (wide) 68.dp else 60.dp
+        val deskSize = if (wide) 168.dp else 148.dp
+
+        // Expressive SoftBurst backdrop slowly counter-rotating opposite the clockwise-orbiting items.
+        Box(
+            modifier = Modifier
+                .size(if (wide) 244.dp else 212.dp)
+                .onboardingFloatLayer(motion, depth = -0.45f, spinDirection = -1f, driftDp = 3f, perspectiveTiltDegrees = 3f)
+                .clip(MaterialShapes.SoftBurst.toShape())
+                .background(scheme.tertiaryContainer.copy(alpha = 0.28f)),
+        )
+
+        Box(
+            modifier = Modifier.size(stageSize),
+            contentAlignment = Alignment.Center,
+        ) {
+            // Center hero: Animated page-turning study desk.
+            LibraryLoopingArt(
+                drawable = R.drawable.library_art_desk_page_turn,
+                loopMillis = 3_600L,
+                modifier = Modifier
+                    .size(deskSize)
+                    .zIndex(2f)
+                    .onboardingFloatLayer(
+                        motion = motion,
+                        depth = 0.9f,
+                        phaseOffset = 1.2f,
+                        driftDp = 3.5f,
+                        perspectiveTiltDegrees = 7f,
+                    ),
+            )
+
+            // Evenly spaced ring of library illustrations slowly orbiting and independently breathing.
+            val stepRad = (2.0 * PI / AffluencesOrbitDrawables.size).toFloat()
+            AffluencesOrbitDrawables.forEachIndexed { index, drawableRes ->
+                val angle = (-PI / 2.0).toFloat() + orbitRad + index * stepRad
+                val offsetX = orbitRadius * cos(angle)
+                val offsetY = orbitRadius * sin(angle)
+                val breatheScale = if (inspection) {
+                    1f
+                } else {
+                    1f + 0.11f * sin(motion.phaseRad + index * 1.45f)
+                }
+
+                Image(
+                    painter = painterResource(drawableRes),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .offset(x = offsetX, y = offsetY)
+                        .size(itemSize)
+                        .zIndex(if (sin(angle) >= 0f) 3f else 1f)
+                        .onboardingFloatLayer(
+                            motion = motion,
+                            depth = 0.85f + 0.35f * ((sin(angle) + 1f) / 2f),
+                            phaseOffset = index * 0.9f,
+                            driftDp = 3f,
+                            perspectiveTiltDegrees = 6f,
+                        )
+                        .graphicsLayer {
+                            scaleX = breatheScale
+                            scaleY = breatheScale
+                        },
                 )
             }
         }

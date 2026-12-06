@@ -1,8 +1,29 @@
 package it.attendance100.mybicocca.ui.screen.onboarding.component
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalInspectionMode
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppFobArt
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Nfc
@@ -65,10 +86,7 @@ internal fun CoffeecAppNfcStepPage(
         applySystemBarPadding = applySystemBarPadding,
         modifier = modifier,
         hero = {
-            ServiceIconHero(
-                icon = if (granted) Icons.Outlined.CheckCircle else Icons.Outlined.Nfc,
-                shape = MaterialShapes.Sunny.toShape(),
-            )
+            CoffeecAppNfcFobHero(granted = granted)
         },
         copy = {
             Column(
@@ -112,6 +130,88 @@ internal fun CoffeecAppNfcStepPage(
     }
 }
 
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun CoffeecAppNfcFobHero(
+    granted: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val inspection = LocalInspectionMode.current
+    val motion = rememberOnboardingFloatMotion()
+    val pulse = if (inspection) {
+        0.45f
+    } else {
+        rememberInfiniteTransition(label = "coffeecapp_nfc_hero").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2_000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "coffeecapp_nfc_pulse",
+        ).value
+    }
+
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(210.dp)
+                .onboardingFloatLayer(motion, depth = -0.45f, spinDirection = -1f, driftDp = 3f, perspectiveTiltDegrees = 3f)
+                .clip(MaterialShapes.Sunny.toShape())
+                .background(scheme.primaryContainer.copy(alpha = 0.24f)),
+        )
+
+        if (!granted) {
+            Canvas(
+                modifier = Modifier
+                    .size(220.dp)
+                    .onboardingFloatLayer(motion, depth = 0.6f, phaseOffset = 1.1f, driftDp = 3f, perspectiveTiltDegrees = 4f),
+            ) {
+                val stroke = Stroke(width = 2.5.dp.toPx())
+                repeat(3) { index ->
+                    val phase = (pulse + index / 3f) % 1f
+                    val radius = size.minDimension * (0.24f + 0.26f * phase)
+                    val alpha = (1f - phase).coerceIn(0f, 1f) * 0.5f
+                    drawCircle(
+                        color = scheme.primary.copy(alpha = alpha),
+                        radius = radius,
+                        style = stroke,
+                    )
+                }
+            }
+        }
+
+        CoffeecAppFobArt(
+            modifier = Modifier
+                .height(176.dp)
+                .onboardingFloatLayer(motion, depth = 1.15f, baseRotationZ = -4f, phaseOffset = 2.4f, driftDp = 5f, perspectiveTiltDegrees = 9f),
+        )
+
+        if (granted) {
+            Box(
+                modifier = Modifier
+                    .offset(x = 56.dp, y = (-56).dp)
+                    .size(44.dp)
+                    .onboardingFloatLayer(motion, depth = 1.35f, phaseOffset = 3.8f, driftDp = 5f)
+                    .clip(CircleShape)
+                    .background(scheme.primary),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.CheckCircle,
+                    contentDescription = null,
+                    tint = scheme.onPrimary,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+        }
+    }
+}
 
 @OnboardingScreenPreviews
 @Composable

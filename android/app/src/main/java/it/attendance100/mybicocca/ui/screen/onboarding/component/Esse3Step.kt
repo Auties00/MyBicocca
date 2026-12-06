@@ -42,6 +42,9 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,9 +75,23 @@ import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingError
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingUiState
 import it.attendance100.mybicocca.ui.screen.onboarding.ServiceConnectionState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.zIndex
+import it.attendance100.mybicocca.domain.model.exam.ExamGrade
+import it.attendance100.mybicocca.ui.component.exam.ExamGradeBadge
 import it.attendance100.mybicocca.ui.screen.profile.component.GradeTrendChart
 import it.attendance100.mybicocca.ui.screen.profile.component.ProgressStatCard
 import it.attendance100.mybicocca.ui.screen.profile.component.StatCard
+import it.attendance100.mybicocca.ui.screen.profile.component.StaticStudentCard
 import it.attendance100.mybicocca.ui.screen.profile.component.StudentCard
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
 import kotlinx.coroutines.delay
@@ -123,104 +140,186 @@ internal fun Esse3StepCopy(
     )
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun Esse3PreviewScene(
     modifier: Modifier = Modifier,
     deviceType: DeviceType = LocalDeviceType.current,
     badgeTheme: BadgeCardTheme = BadgeCardTheme.Default,
+    badgeModifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val wide = deviceType != DeviceType.Phone
-    val scrollState = rememberScrollState()
+    val inspection = LocalInspectionMode.current
+    val motion = rememberOnboardingFloatMotion()
+    var activeBadgeTheme by remember(badgeTheme) { mutableStateOf(badgeTheme) }
+    var waveReplayToken by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(wide) {
-        if (wide) return@LaunchedEffect
+    LaunchedEffect(inspection, badgeTheme) {
+        if (inspection) return@LaunchedEffect
+        activeBadgeTheme = badgeTheme
         while (true) {
-            delay(1600L)
-            if (scrollState.maxValue > 0) {
-                scrollState.animateScrollTo(
-                    value = scrollState.maxValue,
-                    animationSpec = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
-                )
+            delay(3_200L)
+            activeBadgeTheme = if (activeBadgeTheme == BadgeCardTheme.Default) {
+                BadgeCardTheme.White
+            } else {
+                BadgeCardTheme.Default
             }
-            delay(1800L)
-            scrollState.animateScrollTo(
-                value = 0,
-                animationSpec = tween(durationMillis = 1400, easing = FastOutSlowInEasing),
-            )
+            waveReplayToken++
         }
     }
 
-    OnboardingDeviceFrame(deviceType = deviceType, modifier = modifier) {
-        VirtualDeviceViewport(deviceType = deviceType) {
-            PreviewSubPageShell(title = stringResource(R.string.screen_title_profile)) {
-                if (wide) {
-                    Column(
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        val wide = deviceType != DeviceType.Phone || maxWidth >= 420.dp
+        val contentMaxW = if (wide) 380.dp else 336.dp
+
+        // Subtle expressive backdrop shape drifting opposite to foreground for stereo depth.
+        Box(
+            modifier = Modifier
+                .size(if (wide) 270.dp else 230.dp)
+                .onboardingFloatLayer(motion, depth = -0.45f, spinDirection = -1f, driftDp = 3f, perspectiveTiltDegrees = 3f)
+                .clip(MaterialShapes.Cookie12Sided.toShape())
+                .background(scheme.primaryContainer.copy(alpha = 0.22f)),
+        )
+
+        Column(
+            modifier = Modifier
+                .widthIn(max = contentMaxW)
+                .fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            // Top: Student badge flanked by floating expressive grade shapes.
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                // Main student badge with the live colour-wave transition (ready for shared-element carry-over from Welcome).
+                if (inspection) {
+                    StaticStudentCard(
+                        account = OnboardingDemoFixtures.demoAccount,
+                        career = OnboardingDemoFixtures.demoCareer,
+                        theme = activeBadgeTheme,
                         modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 24.dp, vertical = 18.dp),
-                        verticalArrangement = Arrangement.spacedBy(18.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        StudentCard(
-                            account = OnboardingDemoFixtures.demoAccount,
-                            career = OnboardingDemoFixtures.demoCareer,
-                            photoFile = null,
-                            enabled = false,
-                            theme = badgeTheme,
-                            modifier = Modifier.fillMaxWidth(0.68f),
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
-                            horizontalArrangement = Arrangement.spacedBy(20.dp),
-                        ) {
-                            Box(modifier = Modifier.weight(1f)) {
-                                RealProfileStatsSection()
-                            }
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight(),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.profile_trend),
-                                    color = scheme.onSurface,
-                                    fontSize = 22.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                GradeTrendChart(rows = OnboardingDemoFixtures.transcriptRows)
-                            }
-                        }
-                    }
+                            .fillMaxWidth(0.86f)
+                            .then(badgeModifier)
+                            .zIndex(1f)
+                            .onboardingFloatLayer(motion, depth = 0.75f, phaseOffset = 0.2f, perspectiveTiltDegrees = 8f),
+                    )
                 } else {
-                    Column(
+                    StudentCard(
+                        account = OnboardingDemoFixtures.demoAccount,
+                        career = OnboardingDemoFixtures.demoCareer,
+                        photoFile = null,
+                        enabled = false,
+                        theme = activeBadgeTheme,
+                        waveReplayToken = waveReplayToken,
+                        modifier = Modifier
+                            .fillMaxWidth(0.86f)
+                            .then(badgeModifier)
+                            .zIndex(1f)
+                            .onboardingFloatLayer(motion, depth = 0.75f, phaseOffset = 0.2f, perspectiveTiltDegrees = 8f),
+                    )
+                }
+
+                // Floating 30L grade (Cookie12Sided) overlapping top-right.
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = (-2).dp, y = (-12).dp)
+                        .zIndex(2f)
+                        .onboardingFloatLayer(motion, depth = 1.25f, baseRotationZ = 9f, phaseOffset = 1.4f, driftDp = 5.5f)
+                        .shadow(6.dp, MaterialShapes.Cookie12Sided.toShape(), clip = false),
+                ) {
+                    ExamGradeBadge(
+                        grade = ExamGrade.Numeric(31),
+                        size = 54.dp,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                    )
+                }
+
+                // Floating 30 grade (SoftBurst) tucked at top-left.
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .offset(x = 2.dp, y = (-10).dp)
+                        .zIndex(2f)
+                        .onboardingFloatLayer(motion, depth = 1.15f, baseRotationZ = -8f, phaseOffset = 2.8f, driftDp = 5f)
+                        .shadow(5.dp, MaterialShapes.SoftBurst.toShape(), clip = false),
+                ) {
+                    ExamGradeBadge(
+                        grade = ExamGrade.Numeric(30),
+                        size = 46.dp,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    )
+                }
+
+                // Floating 28 grade (Sunny) tucked at bottom-left of the badge.
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .offset(x = 6.dp, y = 12.dp)
+                        .zIndex(2f)
+                        .onboardingFloatLayer(motion, depth = 1.2f, baseRotationZ = -6f, phaseOffset = 4.1f, driftDp = 5f)
+                        .shadow(5.dp, MaterialShapes.Sunny.toShape(), clip = false),
+                ) {
+                    ExamGradeBadge(
+                        grade = ExamGrade.Numeric(28),
+                        size = 44.dp,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    )
+                }
+            }
+
+            // Bottom: Average grade card + Grade trend chart side by side.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(if (wide) 124.dp else 112.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                StatCard(
+                    modifier = Modifier
+                        .weight(0.42f)
+                        .fillMaxHeight()
+                        .onboardingFloatLayer(motion, depth = 0.85f, baseRotationZ = -1.5f, phaseOffset = 1.9f, driftDp = 3.5f),
+                    title = stringResource(R.string.profile_arithmetic_average),
+                    value = "27,13",
+                    textColor = scheme.onSurface,
+                    icon = { m ->
+                        Icon(
+                            imageVector = Icons.Filled.Calculate,
+                            contentDescription = null,
+                            tint = scheme.primary,
+                            modifier = m,
+                        )
+                    },
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = scheme.surfaceContainerHigh,
+                    tonalElevation = 2.dp,
+                    modifier = Modifier
+                        .weight(0.58f)
+                        .fillMaxHeight()
+                        .onboardingFloatLayer(motion, depth = 0.95f, baseRotationZ = 1.2f, phaseOffset = 3.4f, driftDp = 3.5f),
+                ) {
+                    Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .verticalScroll(scrollState)
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        StudentCard(
-                            account = OnboardingDemoFixtures.demoAccount,
-                            career = OnboardingDemoFixtures.demoCareer,
-                            photoFile = null,
-                            enabled = false,
-                            theme = badgeTheme,
-                            modifier = Modifier.fillMaxWidth(),
+                        GradeTrendChart(
+                            rows = OnboardingDemoFixtures.transcriptRows,
+                            modifier = Modifier.fillMaxSize(),
                         )
-                        RealProfileStatsSection()
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                text = stringResource(R.string.profile_trend),
-                                color = scheme.onSurface,
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            GradeTrendChart(rows = OnboardingDemoFixtures.transcriptRows)
-                        }
                     }
                 }
             }

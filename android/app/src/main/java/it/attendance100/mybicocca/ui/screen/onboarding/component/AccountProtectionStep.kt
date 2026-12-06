@@ -85,7 +85,17 @@ import it.attendance100.mybicocca.ui.screen.lock.rememberBiometricCapability
 import it.attendance100.mybicocca.ui.screen.onboarding.AccountProtectionDraft
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
 import it.attendance100.mybicocca.ui.screen.onboarding.ProtectionStage
-import it.attendance100.mybicocca.ui.screen.settings.component.LandingPageOn
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.School
+import androidx.compose.ui.BiasAlignment
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.unit.sp
+import it.attendance100.mybicocca.ui.screen.settings.component.LandingPageOff
 import it.attendance100.mybicocca.ui.screen.settings.component.SysNavBarPreview
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.settingsSecurity.component.CloseMillis
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.settingsSecurity.component.HomeHoldMillis
@@ -151,11 +161,11 @@ internal fun AccountProtectionStepPage(
         // Top-aligned so stages of different heights slide without the copy drifting vertically.
         centerCopyVertically = false,
         hero = {
-            if (biometric) {
-                LockProtectionDevicePreview(deviceType = deviceType)
-            } else {
-                PasswordLockDevicePreview(deviceType = deviceType)
-            }
+            AccountProtectionDevicePreview(
+                deviceType = deviceType,
+                stage = stage,
+                biometric = biometric,
+            )
         },
         copy = {
             AnimatedContent(
@@ -457,39 +467,55 @@ private fun ActionLabelContent(label: ActionLabel?, compact: Boolean) {
 }
 
 @Composable
-private fun LockProtectionDevicePreview(
+private fun AccountProtectionDevicePreview(
     deviceType: DeviceType,
+    stage: ProtectionStage,
+    biometric: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    LauncherOpenLoopPreview(deviceType = deviceType, modifier = modifier)
+    val showRecents = stage == ProtectionStage.AskPrivateScreen
+    OnboardingDeviceFrame(deviceType = deviceType, modifier = modifier) {
+        Crossfade(
+            targetState = showRecents,
+            animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+            label = "protection_hero_mode",
+        ) { recents ->
+            if (recents) {
+                PrivateScreenRecentsViewport(deviceType = deviceType)
+            } else {
+                OnboardingLauncherLockViewport(
+                    deviceType = deviceType,
+                    biometric = biometric,
+                )
+            }
+        }
+    }
 }
 
-/** Hero for phones without biometrics; for now it plays the same launch loop. */
+/**
+ * Onboarding-only launcher-to-lock-screen loop, sized for the larger onboarding device frame
+ * (leaving the compact settingsSecurity [LandingPageOn] untouched).
+ */
 @Composable
-private fun PasswordLockDevicePreview(
+private fun OnboardingLauncherLockViewport(
     deviceType: DeviceType,
-    modifier: Modifier = Modifier,
-) {
-    LauncherOpenLoopPreview(deviceType = deviceType, modifier = modifier)
-}
-
-@Composable
-private fun LauncherOpenLoopPreview(
-    deviceType: DeviceType,
+    biometric: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val spec = rememberOnboardingDeviceSpec(deviceType)
     val baseHeight = frameHeight(deviceType)
     val baseWidth = baseHeight * spec.aspectRatio
+    val inspection = LocalInspectionMode.current
 
     var frameCoords by remember(deviceType) { mutableStateOf<LayoutCoordinates?>(null) }
     var logoCoords by remember(deviceType) { mutableStateOf<LayoutCoordinates?>(null) }
     val anchor = remember(frameCoords, logoCoords) { resolveLauncherAnchor(frameCoords, logoCoords) }
 
-    val progress = remember { Animatable(0f) }
+    val progress = remember { Animatable(if (inspection) 1f else 0f) }
     var closing by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(inspection) {
+        if (inspection) return@LaunchedEffect
         val open = tween<Float>(durationMillis = OpenMillis, easing = FastOutSlowInEasing)
         val close = tween<Float>(durationMillis = CloseMillis, easing = FastOutSlowInEasing)
         while (true) {
@@ -505,48 +531,452 @@ private fun LauncherOpenLoopPreview(
 
     val navBarOffset = if (closing) lockNavBarLift(progress.value) else 0.dp
 
-    OnboardingDeviceFrame(deviceType = deviceType, modifier = modifier) {
-        BoxWithConstraints(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
+    BoxWithConstraints(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        val scale = (maxWidth / baseWidth).coerceAtLeast(0.1f)
+        Box(
+            modifier = Modifier
+                .requiredSize(baseWidth, baseHeight)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .onGloballyPositioned { frameCoords = it },
         ) {
-            val scale = (maxWidth / baseWidth).coerceAtLeast(0.1f)
+            OsHomeScreen(
+                deviceType = deviceType,
+                modifier = Modifier.fillMaxSize(),
+                onLogoPositioned = { logoCoords = it },
+            )
+
+            if (progress.value > 0.001f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            transformOrigin = anchor
+                            scaleX = progress.value
+                            scaleY = progress.value
+                        },
+                ) {
+                    OnboardingLockLandingPage(
+                        deviceType = deviceType,
+                        biometric = biometric,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+
+            SysNavBarPreview(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .offset(y = navBarOffset),
+            )
+        }
+    }
+}
+
+/**
+ * Full-size onboarding lock screen: padlock dead-center (same size as the settings preview), and a
+ * much smaller fingerprint glyph centered 3/4 of the way down to mirror an under-display sensor.
+ */
+@Composable
+private fun OnboardingLockLandingPage(
+    deviceType: DeviceType,
+    biometric: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val lockSize = when (deviceType) {
+        DeviceType.Phone -> 34.dp
+        DeviceType.Foldable -> 40.dp
+        DeviceType.Tablet -> 34.dp
+    }
+    val fingerprintSize = when (deviceType) {
+        DeviceType.Phone -> 20.dp
+        DeviceType.Foldable -> 24.dp
+        DeviceType.Tablet -> 22.dp
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(scheme.background),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Lock,
+            contentDescription = null,
+            tint = scheme.primary,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .size(lockSize),
+        )
+
+        if (biometric) {
             Box(
                 modifier = Modifier
-                    .requiredSize(baseWidth, baseHeight)
-                    .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
-                    }
-                    .onGloballyPositioned { frameCoords = it },
+                    .align(BiasAlignment(horizontalBias = 0f, verticalBias = 0.5f))
+                    .size(fingerprintSize + 10.dp)
+                    .clip(CircleShape)
+                    .background(scheme.primaryContainer.copy(alpha = 0.45f)),
+                contentAlignment = Alignment.Center,
             ) {
-                OsHomeScreen(
-                    deviceType = deviceType,
-                    modifier = Modifier.fillMaxSize(),
-                    onLogoPositioned = { logoCoords = it },
+                Icon(
+                    imageVector = Icons.Filled.Fingerprint,
+                    contentDescription = null,
+                    tint = scheme.primary,
+                    modifier = Modifier.size(fingerprintSize),
                 )
-
-                if (progress.value > 0.001f) {
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .align(BiasAlignment(horizontalBias = 0f, verticalBias = 0.5f))
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(scheme.surfaceContainerHigh)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                repeat(4) {
                     Box(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                transformOrigin = anchor
-                                scaleX = progress.value
-                                scaleY = progress.value
-                            },
-                    ) {
-                        LandingPageOn(deviceType, Modifier.fillMaxSize())
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(scheme.primary),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Loops a swipe-up into Android Recents: a fake Messages app on the left keeps all its chat
+ * content visible, while MyBicocca's card blanks out to a flat empty color.
+ */
+@Composable
+private fun PrivateScreenRecentsViewport(
+    deviceType: DeviceType,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val spec = rememberOnboardingDeviceSpec(deviceType)
+    val baseHeight = frameHeight(deviceType)
+    val baseWidth = baseHeight * spec.aspectRatio
+    val inspection = LocalInspectionMode.current
+
+    val recentsProgress = remember { Animatable(if (inspection) 1f else 0f) }
+
+    LaunchedEffect(inspection) {
+        if (inspection) return@LaunchedEffect
+        val enterSpec = tween<Float>(durationMillis = 680, easing = FastOutSlowInEasing)
+        val exitSpec = tween<Float>(durationMillis = 560, easing = FastOutSlowInEasing)
+        while (true) {
+            recentsProgress.snapTo(0f)
+            delay(1_150L)
+            recentsProgress.animateTo(1f, enterSpec)
+            delay(2_600L)
+            recentsProgress.animateTo(0f, exitSpec)
+        }
+    }
+
+    val t = recentsProgress.value
+    val cardScale = 1f - 0.38f * t
+    val cardRadius = lerp(0.dp, 14.dp, t)
+    val blankAlpha = ((t - 0.18f) / 0.42f).coerceIn(0f, 1f)
+    val headerAlpha = ((t - 0.55f) / 0.45f).coerceIn(0f, 1f)
+    val navLift = -(6.dp * (1f - kotlin.math.abs(t * 2f - 1f)).coerceIn(0f, 1f))
+
+    BoxWithConstraints(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        val scale = (maxWidth / baseWidth).coerceAtLeast(0.1f)
+        Box(
+            modifier = Modifier
+                .requiredSize(baseWidth, baseHeight)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                },
+        ) {
+            // Dimmed home wallpaper behind the Recents carousel.
+            OsHomeScreen(
+                deviceType = deviceType,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(scheme.scrim.copy(alpha = 0.56f * t)),
+            )
+
+            // Neighbor app card on the left: fake Messages app with fully visible chat content.
+            if (t > 0.05f) {
+                val neighborShiftX = baseWidth * (-1.10f + 0.60f * t)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .offset(x = neighborShiftX, y = 4.dp * t)
+                        .graphicsLayer {
+                            scaleX = cardScale
+                            scaleY = cardScale
+                            alpha = ((t - 0.08f) / 0.5f).coerceIn(0f, 1f)
+                        },
+                ) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        RecentsAppHeader(
+                            icon = Icons.Filled.ChatBubble,
+                            iconBg = scheme.tertiaryContainer,
+                            iconTint = scheme.onTertiaryContainer,
+                            label = "Messages",
+                            modifier = Modifier
+                                .padding(bottom = 6.dp)
+                                .alpha(headerAlpha),
+                        )
+                        FakeMessagesAppPreview(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(cardRadius))
+                                .border(
+                                    width = 1.dp,
+                                    color = scheme.outlineVariant.copy(alpha = 0.5f),
+                                    shape = RoundedCornerShape(cardRadius),
+                                ),
+                        )
                     }
                 }
+            }
 
-                SysNavBarPreview(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .offset(y = navBarOffset),
+            // MyBicocca card: shrinks into Recents and blanks out to a flat empty color.
+            val myBicoccaShiftX = baseWidth * (0.20f * t)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .offset(x = myBicoccaShiftX, y = 4.dp * t)
+                    .graphicsLayer {
+                        scaleX = cardScale
+                        scaleY = cardScale
+                    },
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (t > 0.05f) {
+                        RecentsAppHeader(
+                            icon = Icons.Filled.School,
+                            iconBg = scheme.primaryContainer,
+                            iconTint = scheme.onPrimaryContainer,
+                            label = "MyBicocca",
+                            modifier = Modifier
+                                .padding(bottom = 6.dp)
+                                .alpha(headerAlpha),
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(cardRadius))
+                            .then(
+                                if (t > 0.05f) {
+                                    Modifier.border(
+                                        width = 1.dp,
+                                        color = scheme.outlineVariant.copy(alpha = 0.55f * t),
+                                        shape = RoundedCornerShape(cardRadius),
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                    ) {
+                        LandingPageOff(
+                            deviceType = deviceType,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        // Flat empty color hiding MyBicocca's content in Recents.
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .alpha(blankAlpha)
+                                .background(scheme.surfaceContainerHighest),
+                        )
+                    }
+                }
+            }
+
+            SysNavBarPreview(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .offset(y = navLift),
+            )
+        }
+    }
+}
+
+@Composable
+private fun RecentsAppHeader(
+    icon: ImageVector,
+    iconBg: androidx.compose.ui.graphics.Color,
+    iconTint: androidx.compose.ui.graphics.Color,
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(16.dp)
+                .clip(CircleShape)
+                .background(iconBg),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(10.dp),
+            )
+        }
+        Spacer(Modifier.width(5.dp))
+        Text(
+            text = label,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+        )
+    }
+}
+
+/** Stylized Google Messages-like chat screen so the neighbor card visibly exposes content. */
+@Composable
+private fun FakeMessagesAppPreview(modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        modifier = modifier
+            .background(scheme.surface)
+            .padding(8.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        // Fake top app bar with avatar + contact bar.
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(scheme.tertiaryContainer),
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Box(
+                    modifier = Modifier
+                        .width(46.dp)
+                        .height(5.dp)
+                        .clip(CircleShape)
+                        .background(scheme.onSurface.copy(alpha = 0.7f)),
+                )
+                Box(
+                    modifier = Modifier
+                        .width(28.dp)
+                        .height(3.5.dp)
+                        .clip(CircleShape)
+                        .background(scheme.onSurfaceVariant.copy(alpha = 0.4f)),
                 )
             }
         }
+
+        // Chat bubbles.
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .padding(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+        ) {
+            ChatBubbleMock(
+                widthFraction = 0.72f,
+                height = 16.dp,
+                outgoing = false,
+            )
+            ChatBubbleMock(
+                widthFraction = 0.64f,
+                height = 22.dp,
+                outgoing = true,
+            )
+            ChatBubbleMock(
+                widthFraction = 0.80f,
+                height = 20.dp,
+                outgoing = false,
+            )
+            ChatBubbleMock(
+                widthFraction = 0.56f,
+                height = 16.dp,
+                outgoing = true,
+            )
+        }
+
+        // Bottom compose pill.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(16.dp)
+                .clip(CircleShape)
+                .background(scheme.surfaceContainerHigh)
+                .padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(34.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(scheme.onSurfaceVariant.copy(alpha = 0.35f)),
+            )
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(scheme.primary),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChatBubbleMock(
+    widthFraction: Float,
+    height: Dp,
+    outgoing: Boolean,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = if (outgoing) Arrangement.End else Arrangement.Start,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(widthFraction)
+                .height(height)
+                .clip(
+                    RoundedCornerShape(
+                        topStart = 9.dp,
+                        topEnd = 9.dp,
+                        bottomStart = if (outgoing) 9.dp else 3.dp,
+                        bottomEnd = if (outgoing) 3.dp else 9.dp,
+                    ),
+                )
+                .background(if (outgoing) scheme.primary else scheme.surfaceContainerHighest),
+        )
     }
 }
 
