@@ -140,7 +140,7 @@ enum class WaveEasing(val label: String) {
     fun transform(fraction: Float): Float {
         val t = fraction.coerceIn(0f, 1f)
         return when (this) {
-            Decelerate -> 1f - (1f - t).pow(3)
+            Decelerate -> 1f - (1f - t).pow(2.1f)
             FastOutSlowIn -> FastOutSlowInEasing.transform(t)
             SmoothSCurve -> t * t * (3f - 2f * t)
             Accelerate -> t * t * t
@@ -301,24 +301,29 @@ internal fun evaluateNormalizedFrontDistance(
     height: Float,
     progress: Float,
 ): Float {
+    val inset = min(width, height) * 0.035f
+    val x0 = inset
+    val y0 = inset
+    val x1 = (width - inset).coerceAtLeast(x0)
+    val y1 = (height - inset).coerceAtLeast(y0)
     return when (shape) {
         WaveFrontShape.Circle -> {
-            val maxR = maxCornerDist(ox, oy, width, height, aspectX = 1f)
+            val maxR = maxRectCornerDist(ox, oy, x0, y0, x1, y1, aspectX = 1f)
             hypot(px - ox, py - oy) / maxR
         }
         is WaveFrontShape.Ellipse -> {
             val invAx = 1f / shape.aspectRatio.coerceAtLeast(0.2f)
-            val maxR = maxCornerDist(ox, oy, width, height, aspectX = invAx)
+            val maxR = maxRectCornerDist(ox, oy, x0, y0, x1, y1, aspectX = invAx)
             hypot((px - ox) * invAx, py - oy) / maxR
         }
         is WaveFrontShape.AngledLine -> {
             val rad = (shape.angleDegrees * PI / 180.0).toFloat()
             val dirX = cos(rad)
             val dirY = sin(rad)
-            val p0 = (0f - ox) * dirX + (0f - oy) * dirY
-            val p1 = (width - ox) * dirX + (0f - oy) * dirY
-            val p2 = (0f - ox) * dirX + (height - oy) * dirY
-            val p3 = (width - ox) * dirX + (height - oy) * dirY
+            val p0 = (x0 - ox) * dirX + (y0 - oy) * dirY
+            val p1 = (x1 - ox) * dirX + (y0 - oy) * dirY
+            val p2 = (x0 - ox) * dirX + (y1 - oy) * dirY
+            val p3 = (x1 - ox) * dirX + (y1 - oy) * dirY
             val minProj = min(min(p0, p1), min(p2, p3))
             val maxProj = max(max(p0, p1), max(p2, p3))
             val span = (maxProj - minProj).coerceAtLeast(1f)
@@ -326,25 +331,43 @@ internal fun evaluateNormalizedFrontDistance(
         }
         is WaveFrontShape.Wobbly -> {
             val invAx = 1f / shape.aspectRatio.coerceAtLeast(0.2f)
-            val maxR = maxCornerDist(ox, oy, width, height, aspectX = invAx) * (1f + shape.amplitude)
-            val sx = (px - ox) * invAx
-            val sy = py - oy
-            val r = hypot(sx, sy)
-            val baseNorm = r / maxR.coerceAtLeast(1f)
-            if (r < 0.001f) return 0f
-            val ux = sx / r
-            val uy = sy / r
-            val freq = shape.lobes * 1.5707964f
-            val phase = progress * shape.drift
-            // Branch-cut-free directional harmonics on the unit circle S^1.
-            val n1 = sin(freq * ux + 1.1f + phase)
-            val n2 = sin(freq * (-0.5f * ux + 0.8660254f * uy) - 2.7f - phase * 1.3f)
-            val n3 = cos(freq * (-0.5f * ux - 0.8660254f * uy) + 4.3f + phase * 0.8f)
-            val wobble = (n1 + 0.6f * n2 + 0.35f * n3) / 1.95f
-            val envelope = min(1f, baseNorm * 4f)
-            (baseNorm + shape.amplitude * wobble * envelope).coerceAtLeast(0f)
+            val baseMaxR = maxRectCornerDist(ox, oy, x0, y0, x1, y1, aspectX = invAx)
+            val c0 = rawWobblyDist(shape, x0, y0, ox, oy, invAx, baseMaxR, progress)
+            val c1 = rawWobblyDist(shape, x1, y0, ox, oy, invAx, baseMaxR, progress)
+            val c2 = rawWobblyDist(shape, x0, y1, ox, oy, invAx, baseMaxR, progress)
+            val c3 = rawWobblyDist(shape, x1, y1, ox, oy, invAx, baseMaxR, progress)
+            val maxCorner = max(max(c0, c1), max(c2, c3)).coerceAtLeast(0.01f)
+            rawWobblyDist(shape, px, py, ox, oy, invAx, baseMaxR, progress) / maxCorner
         }
     }
+}
+
+private fun rawWobblyDist(
+    shape: WaveFrontShape.Wobbly,
+    px: Float,
+    py: Float,
+    ox: Float,
+    oy: Float,
+    invAx: Float,
+    baseMaxR: Float,
+    progress: Float,
+): Float {
+    val sx = (px - ox) * invAx
+    val sy = py - oy
+    val r = hypot(sx, sy)
+    if (r < 0.001f) return 0f
+    val baseNorm = r / baseMaxR
+    val ux = sx / r
+    val uy = sy / r
+    val freq = shape.lobes * 1.5707964f
+    val phase = progress * shape.drift
+    // Branch-cut-free directional harmonics on the unit circle S^1.
+    val n1 = sin(freq * ux + 1.1f + phase)
+    val n2 = sin(freq * (-0.5f * ux + 0.8660254f * uy) - 2.7f - phase * 1.3f)
+    val n3 = cos(freq * (-0.5f * ux - 0.8660254f * uy) + 4.3f + phase * 0.8f)
+    val wobble = (n1 + 0.6f * n2 + 0.35f * n3) / 1.95f
+    val envelope = min(1f, baseNorm * 4f)
+    return (baseNorm + shape.amplitude * wobble * envelope).coerceAtLeast(0f)
 }
 
 /** Computes a single tile's `0..1` reveal progress at eased wave [progress]. */
@@ -369,18 +392,28 @@ internal fun computeTileProgress(
         dA + (dB - dA) * activeFront.morph
     }
     val crestW = crestWidthFraction.coerceAtLeast(0.02f)
-    val frontPos = -crestW * 0.5f + progress * (1f + crestW * 1.15f)
+    val frontStart = -crestW * 0.42f
+    val frontEnd = 1f + crestW * 0.32f
+    val frontPos = frontStart + progress * (frontEnd - frontStart)
     val raw = ((frontPos - d + crestW * 0.5f) / crestW).coerceIn(0f, 1f)
     // Snappy ease-out per tile so tiles close seams briskly behind the crest band.
     val inv = 1f - raw
     return 1f - inv * inv * inv
 }
 
-private fun maxCornerDist(ox: Float, oy: Float, width: Float, height: Float, aspectX: Float): Float {
-    val d0 = hypot((0f - ox) * aspectX, 0f - oy)
-    val d1 = hypot((width - ox) * aspectX, 0f - oy)
-    val d2 = hypot((0f - ox) * aspectX, height - oy)
-    val d3 = hypot((width - ox) * aspectX, height - oy)
+private fun maxRectCornerDist(
+    ox: Float,
+    oy: Float,
+    x0: Float,
+    y0: Float,
+    x1: Float,
+    y1: Float,
+    aspectX: Float,
+): Float {
+    val d0 = hypot((x0 - ox) * aspectX, y0 - oy)
+    val d1 = hypot((x1 - ox) * aspectX, y0 - oy)
+    val d2 = hypot((x0 - ox) * aspectX, y1 - oy)
+    val d3 = hypot((x1 - ox) * aspectX, y1 - oy)
     return max(max(d0, d1), max(d2, d3)).coerceAtLeast(1f)
 }
 

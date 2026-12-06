@@ -93,40 +93,26 @@ uniform float4 uFrontParamsB;
 uniform float uFrontMorph;
 
 float maxCornerRadius(float invAx) {
-    float d0 = length((float2(0.0, 0.0) - uOrigin) * float2(invAx, 1.0));
-    float d1 = length((float2(uSize.x, 0.0) - uOrigin) * float2(invAx, 1.0));
-    float d2 = length((float2(0.0, uSize.y) - uOrigin) * float2(invAx, 1.0));
-    float d3 = length((uSize - uOrigin) * float2(invAx, 1.0));
+    float inset = min(uSize.x, uSize.y) * 0.035;
+    float2 c0 = float2(inset, inset);
+    float2 c1 = float2(max(uSize.x - inset, inset), inset);
+    float2 c2 = float2(inset, max(uSize.y - inset, inset));
+    float2 c3 = float2(max(uSize.x - inset, inset), max(uSize.y - inset, inset));
+    float d0 = length((c0 - uOrigin) * float2(invAx, 1.0));
+    float d1 = length((c1 - uOrigin) * float2(invAx, 1.0));
+    float d2 = length((c2 - uOrigin) * float2(invAx, 1.0));
+    float d3 = length((c3 - uOrigin) * float2(invAx, 1.0));
     return max(max(max(d0, d1), max(d2, d3)), 1.0);
 }
 
-float evalFront(int fType, float4 params, float2 p) {
-    if (fType == 0) {
-        return length(p - uOrigin) / maxCornerRadius(1.0);
-    }
-    if (fType == 1) {
-        float invAx = 1.0 / max(params.x, 0.2);
-        return length((p - uOrigin) * float2(invAx, 1.0)) / maxCornerRadius(invAx);
-    }
-    if (fType == 2) {
-        float2 dir = params.xy;
-        float p0 = dot(float2(0.0, 0.0) - uOrigin, dir);
-        float p1 = dot(float2(uSize.x, 0.0) - uOrigin, dir);
-        float p2 = dot(float2(0.0, uSize.y) - uOrigin, dir);
-        float p3 = dot(uSize - uOrigin, dir);
-        float minP = min(min(p0, p1), min(p2, p3));
-        float maxP = max(max(p0, p1), max(p2, p3));
-        return (dot(p - uOrigin, dir) - minP) / max(maxP - minP, 1.0);
-    }
-    float invAx = 1.0 / max(params.x, 0.2);
+float rawWobbly(float4 params, float2 p, float invAx, float baseMaxR) {
     float amp = params.y;
     float lobes = params.z;
     float drift = params.w;
-    float maxR = maxCornerRadius(invAx) * (1.0 + amp);
     float2 s = (p - uOrigin) * float2(invAx, 1.0);
     float r = length(s);
     if (r < 0.001) return 0.0;
-    float baseNorm = r / max(maxR, 1.0);
+    float baseNorm = r / baseMaxR;
     float2 u = s / r;
     float freq = lobes * 1.5707964;
     float phase = uProgress * drift;
@@ -138,6 +124,39 @@ float evalFront(int fType, float4 params, float2 p) {
     return max(0.0, baseNorm + amp * wobble * env);
 }
 
+float evalFront(int fType, float4 params, float2 p) {
+    if (fType == 0) {
+        return length(p - uOrigin) / maxCornerRadius(1.0);
+    }
+    if (fType == 1) {
+        float invAx = 1.0 / max(params.x, 0.2);
+        return length((p - uOrigin) * float2(invAx, 1.0)) / maxCornerRadius(invAx);
+    }
+    float inset = min(uSize.x, uSize.y) * 0.035;
+    float2 c0 = float2(inset, inset);
+    float2 c1 = float2(max(uSize.x - inset, inset), inset);
+    float2 c2 = float2(inset, max(uSize.y - inset, inset));
+    float2 c3 = float2(max(uSize.x - inset, inset), max(uSize.y - inset, inset));
+    if (fType == 2) {
+        float2 dir = params.xy;
+        float p0 = dot(c0 - uOrigin, dir);
+        float p1 = dot(c1 - uOrigin, dir);
+        float p2 = dot(c2 - uOrigin, dir);
+        float p3 = dot(c3 - uOrigin, dir);
+        float minP = min(min(p0, p1), min(p2, p3));
+        float maxP = max(max(p0, p1), max(p2, p3));
+        return (dot(p - uOrigin, dir) - minP) / max(maxP - minP, 1.0);
+    }
+    float invAx = 1.0 / max(params.x, 0.2);
+    float baseMaxR = maxCornerRadius(invAx);
+    float w0 = rawWobbly(params, c0, invAx, baseMaxR);
+    float w1 = rawWobbly(params, c1, invAx, baseMaxR);
+    float w2 = rawWobbly(params, c2, invAx, baseMaxR);
+    float w3 = rawWobbly(params, c3, invAx, baseMaxR);
+    float maxC = max(max(max(w0, w1), max(w2, w3)), 0.01);
+    return rawWobbly(params, p, invAx, baseMaxR) / maxC;
+}
+
 float tileProgressAt(float2 center) {
     float dA = evalFront(uFrontTypeA, uFrontParamsA, center);
     float d = dA;
@@ -145,7 +164,9 @@ float tileProgressAt(float2 center) {
         float dB = evalFront(uFrontTypeB, uFrontParamsB, center);
         d = mix(dA, dB, uFrontMorph);
     }
-    float frontPos = -uCrestWidth * 0.5 + uProgress * (1.0 + uCrestWidth * 1.15);
+    float frontStart = -uCrestWidth * 0.42;
+    float frontEnd = 1.0 + uCrestWidth * 0.32;
+    float frontPos = frontStart + uProgress * (frontEnd - frontStart);
     float raw = clamp((frontPos - d + uCrestWidth * 0.5) / uCrestWidth, 0.0, 1.0);
     float inv = 1.0 - raw;
     return 1.0 - inv * inv * inv;

@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeState
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -101,12 +102,18 @@ fun <K : Any> BadgeWaveTransition(
             return@LaunchedEffect
         }
         var waveJob: Job? = null
+        var gateReleasedForActiveWave = true
         snapshotFlow { currentDesignKey to currentReplayToken }.collect { (latestKey, latestReplay) ->
             val isReplay = latestReplay != lastHandledReplayToken
             if (isReplay) lastHandledReplayToken = latestReplay
 
-            // Gate switches while a wave is already running so an active sweep never cancels or jumps.
-            if (waveJob?.isActive == true) return@collect
+            // Gate switches while the visible wave is still sweeping across the card; once the
+            // crest clears the far corner (`gateReleasedForActiveWave`), settle the last frames
+            // immediately if the user taps again so there is zero post-visual lock delay.
+            if (waveJob?.isActive == true) {
+                if (!gateReleasedForActiveWave) return@collect
+                waveJob?.cancelAndJoin()
+            }
 
             val startKey = settledKey
             if (latestKey == startKey) return@collect
@@ -128,6 +135,7 @@ fun <K : Any> BadgeWaveTransition(
             activeFromKey = startKey
             activeToKey = latestKey
             waveSeed += 31
+            gateReleasedForActiveWave = false
             BadgeWaveDebugState.setWaveRunning(true)
 
             waveJob = scope.launch {
@@ -142,14 +150,23 @@ fun <K : Any> BadgeWaveTransition(
                             durationMillis = runSpec.durationMillis.coerceAtLeast(80),
                             easing = LinearEasing,
                         ),
-                    )
-                    if (runSpec.hapticsEnabled) {
+                    ) {
+                        if (!gateReleasedForActiveWave && value >= 0.75f) {
+                            gateReleasedForActiveWave = true
+                            BadgeWaveDebugState.setWaveRunning(false)
+                            if (runSpec.hapticsEnabled) {
+                                haptics.land()
+                            }
+                        }
+                    }
+                    if (!gateReleasedForActiveWave && runSpec.hapticsEnabled) {
                         haptics.land()
                     }
                 } finally {
                     settledKey = latestKey
                     activeFromKey = null
                     activeToKey = null
+                    gateReleasedForActiveWave = true
                     BadgeWaveDebugState.setWaveRunning(false)
                 }
             }
