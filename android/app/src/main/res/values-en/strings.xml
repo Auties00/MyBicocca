@@ -6,6 +6,8 @@
     <string name="common_error_title">Error</string>
     <string name="common_retry">Retry</string>
     <string name="common_cancel">Cancel</string>
+    <string name="permission_open_settings">Open settings</string>
+    <string name="permission_microphone_blocked">Allow the microphone in Settings to dictate</string>
     <string name="common_confirm">Confirm</string>
     <string name="common_close">Close</string>
     <string name="common_done">Done</string>
@@ -507,8 +509,8 @@
     <string name="attendance_activity_code">Activity code</string>
     <string name="attendance_record">Record</string>
     <string name="attendance_manual_code_entry">Enter code manually</string>
-    <string name="attendance_camera_permission_needed">Camera access is needed to scan the lecture QR code.</string>
-    <string name="attendance_allow_camera">Allow camera</string>
+    <string name="qr_scanner_camera_needed">Camera access is needed to scan QR codes.</string>
+    <string name="qr_scanner_allow_camera">Allow camera</string>
     <string name="attendance_status_attending">Attending</string>
     <string name="attendance_status_in_progress">In progress</string>
     <string name="attendance_status_not_attending">Not attending</string>

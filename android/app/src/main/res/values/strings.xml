@@ -7,6 +7,8 @@
     <string name="common_error_title">Errore</string>
     <string name="common_retry">Riprova</string>
     <string name="common_cancel">Annulla</string>
+    <string name="permission_open_settings">Apri impostazioni</string>
+    <string name="permission_microphone_blocked">Consenti il microfono nelle impostazioni per dettare</string>
     <string name="common_confirm">Conferma</string>
     <string name="common_close">Chiudi</string>
     <string name="common_done">Fatto</string>
@@ -508,8 +510,8 @@
     <string name="attendance_activity_code">Codice dell\'attività</string>
     <string name="attendance_record">Registra</string>
     <string name="attendance_manual_code_entry">Inserisci codice manualmente</string>
-    <string name="attendance_camera_permission_needed">Serve l\'accesso alla fotocamera per scansionare il QR della lezione.</string>
-    <string name="attendance_allow_camera">Consenti fotocamera</string>
+    <string name="qr_scanner_camera_needed">Serve l\'accesso alla fotocamera per scansionare i codici QR.</string>
+    <string name="qr_scanner_allow_camera">Consenti fotocamera</string>
     <string name="attendance_status_attending">Frequentante</string>
     <string name="attendance_status_in_progress">In frequenza</string>
     <string name="attendance_status_not_attending">Non frequentante</string>
