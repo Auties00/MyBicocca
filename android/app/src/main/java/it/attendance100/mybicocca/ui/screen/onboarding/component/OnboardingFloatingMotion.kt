@@ -169,7 +169,8 @@ internal fun Modifier.onboardingFloatLayer(
 ): Modifier = graphicsLayer {
     val angle = motion.phaseRad + phaseOffset
     val floatY = sin(angle) * driftDp.dp.toPx() * kotlin.math.abs(depth).coerceIn(0.35f, 1.4f)
-    val floatX = cos(angle * 0.5f + phaseOffset) * (driftDp * 0.45f).dp.toPx() * depth
+    // Use integer harmonic of phaseRad (0..2π) so the floating loop wraps with zero seam.
+    val floatX = cos(angle + phaseOffset) * (driftDp * 0.45f).dp.toPx() * depth
     val tiltShiftX = motion.tiltX * parallaxDp.dp.toPx() * depth
     val tiltShiftY = motion.tiltY * parallaxDp.dp.toPx() * depth
 

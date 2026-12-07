@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -75,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
+import it.attendance100.mybicocca.ui.component.brand.MyBicoccaWordmark
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 
@@ -102,44 +104,59 @@ internal fun OnboardingTopBar(
         label = "onboarding_top_bar_alpha",
     )
 
-    Row(
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(52.dp)
-            .padding(start = 4.dp, end = 20.dp)
-            .alpha(barAlpha),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+            .height(52.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        // The slot stays when there is no back, so the bar does not jump as the first step is left.
-        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-            if (visible && canGoBack) {
-                IconButton(
-                    onClick = {
-                        haptic.tap()
-                        onBack()
-                    },
-                    enabled = enabled,
-                    modifier = Modifier.testTag(OnboardingTestTags.BACK_BUTTON),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = stringResource(R.string.onboarding_back),
-                        tint = scheme.onSurface,
-                    )
+        if (barAlpha < 0.99f) {
+            MyBicoccaWordmark(
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .offset(y = 28.dp)
+                    .alpha(1f - barAlpha),
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 4.dp, end = 20.dp)
+                .alpha(barAlpha),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            // The slot stays when there is no back, so the bar does not jump as the first step is left.
+            Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                if (visible && canGoBack) {
+                    IconButton(
+                        onClick = {
+                            haptic.tap()
+                            onBack()
+                        },
+                        enabled = enabled,
+                        modifier = Modifier.testTag(OnboardingTestTags.BACK_BUTTON),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.onboarding_back),
+                            tint = scheme.onSurface,
+                        )
+                    }
                 }
             }
-        }
 
-        if (totalSteps > 0) {
-            SegmentedStepProgressBar(
-                currentStep = currentStepNumber,
-                totalSteps = totalSteps,
-                currentSegmentFill = currentSegmentFill,
-                modifier = Modifier.weight(1f),
-            )
-        } else {
-            Spacer(Modifier.weight(1f))
+            if (totalSteps > 0) {
+                SegmentedStepProgressBar(
+                    currentStep = currentStepNumber,
+                    totalSteps = totalSteps,
+                    currentSegmentFill = currentSegmentFill,
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
         }
     }
 }

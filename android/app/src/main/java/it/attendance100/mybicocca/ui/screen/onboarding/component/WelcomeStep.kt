@@ -2,12 +2,14 @@ package it.attendance100.mybicocca.ui.screen.onboarding.component
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +23,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,6 +38,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -52,15 +69,13 @@ import it.attendance100.mybicocca.ui.screen.calendar.component.WeekEventsLayer
 import it.attendance100.mybicocca.ui.screen.calendar.component.timelineHeightFor
 import it.attendance100.mybicocca.ui.screen.calendar.state.CalendarViewMode
 import it.attendance100.mybicocca.ui.screen.calendar.theme.ProvideEventPalette
+import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
+import it.attendance100.mybicocca.ui.screen.onboarding.component.phone3d.WelcomePhone3DHero
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import kotlinx.coroutines.delay
-import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
-import androidx.compose.material.icons.Icons
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.toShape
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import kotlin.time.Duration.Companion.milliseconds
 
-/** The first screen: what MyBicocca is, over a live mockup of the calendar. */
+/** The first screen: what MyBicocca is, over a live 3D phone & orbiting badges. */
 @Composable
 internal fun WelcomeStepPage(
     applySystemBarPadding: Boolean,
@@ -83,6 +98,88 @@ internal fun WelcomeStepPage(
             )
         },
     )
+}
+
+/**
+ * Low-saturation tiled Bicocca doodles pattern behind all onboarding screens, fading softly into
+ * the surface at the bottom so the headline and primary CTA remain crisp and uncluttered.
+ *
+ * Glides subtly horizontally as [stepIndex] changes, giving the impression of a distant backdrop
+ * behind the foreground onboarding pages.
+ */
+@Composable
+internal fun OnboardingDoodlesBackdrop(
+    modifier: Modifier = Modifier,
+    stepIndex: Int = 0,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val dark = LocalDarkTheme.current
+    val tile = ImageBitmap.imageResource(R.drawable.onboarding_doodles_tile)
+
+    val animatedStep by animateFloatAsState(
+        targetValue = stepIndex.toFloat(),
+        animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing),
+        label = "doodles_backdrop_parallax",
+    )
+
+    // Clean app surface with higher-contrast, moderately tinted doodles so the pattern reads
+    // clearly without oversaturating the background.
+    val patternTint = remember(scheme.onSurface, scheme.primary, dark) {
+        lerp(scheme.onSurface, scheme.primary, if (dark) 0.65f else 0.750f)
+            .copy(alpha = if (dark) 0.35f else 0.25f)
+    }
+    val tileBrush = remember(tile) {
+        ShaderBrush(ImageShader(tile, TileMode.Repeated, TileMode.Repeated))
+    }
+
+    Box(
+        modifier = modifier
+            .background(scheme.surface)
+            .clipToBounds(),
+    ) {
+        // 2.5D angled wall receding toward the top-left (matching the 3D phone's resting tilt),
+        // oversized so perspective foreshortening never exposes blank corners.
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    rotationX = 22f
+                    rotationY = -16f
+                    scaleX = 1.65f
+                    scaleY = 1.65f
+                    cameraDistance = 10f * density
+                },
+        ) {
+            val tileWidth = tile.width.toFloat().coerceAtLeast(1f)
+            // Small parallax stride (~64dp per step) gliding along the angled wall.
+            val rawOffsetX = -animatedStep * 64.dp.toPx()
+            val wrappedOffsetX = ((rawOffsetX % tileWidth) + tileWidth) % tileWidth - tileWidth
+
+            clipRect {
+                withTransform({ translate(left = wrappedOffsetX) }) {
+                    drawRect(
+                        brush = tileBrush,
+                        topLeft = Offset.Zero,
+                        size = Size(width = size.width - wrappedOffsetX, height = size.height),
+                        colorFilter = ColorFilter.tint(patternTint),
+                    )
+                }
+            }
+        }
+        // Flat surface fade so copy + CTA at the bottom stay clean and uncluttered.
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.0f to scheme.surface.copy(alpha = 0.22f),
+                        0.55f to scheme.surface.copy(alpha = 0.0f),
+                        0.78f to scheme.surface.copy(alpha = 0.72f),
+                        1.0f to scheme.surface,
+                    ),
+                ),
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -121,11 +218,18 @@ internal fun WelcomePreviewScene(
     modifier: Modifier = Modifier,
     deviceType: DeviceType = LocalDeviceType.current,
 ) {
+    // Phones use the live parametric 3D Filament phone rig + globe orbit; Foldable/Tablet keep
+    // the 2D device frame fallback until foldable/tablet 3D rigs are added.
+    if (deviceType == DeviceType.Phone) {
+        WelcomePhone3DHero(modifier = modifier)
+        return
+    }
+
     var slideIndex by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(Unit) {
         while (true) {
-            delay(2600L)
+            delay(2600L.milliseconds)
             slideIndex = (slideIndex + 1) % 3
         }
     }
@@ -142,9 +246,14 @@ internal fun WelcomePreviewScene(
                     targetState = slideIndex,
                     transitionSpec = {
                         (slideInHorizontally(tween(420, easing = FastOutSlowInEasing)) { it / 4 } +
-                            fadeIn(tween(340))) togetherWith
-                            (slideOutHorizontally(tween(360, easing = FastOutSlowInEasing)) { -it / 4 } +
-                                fadeOut(tween(260)))
+                                fadeIn(tween(340))) togetherWith
+                                (slideOutHorizontally(
+                                    tween(
+                                        360,
+                                        easing = FastOutSlowInEasing
+                                    )
+                                ) { -it / 4 } +
+                                        fadeOut(tween(260)))
                     },
                     label = "welcome_real_app_tour",
                     modifier = Modifier.fillMaxSize(),

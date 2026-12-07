@@ -28,11 +28,14 @@ import androidx.core.splashscreen.SplashScreenViewProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
+import it.attendance100.mybicocca.core.os.HardwareFinish
 import it.attendance100.mybicocca.core.os.LocalDeviceType
+import it.attendance100.mybicocca.core.os.LocalHardwareFinish
 import it.attendance100.mybicocca.core.os.LocalPipController
 import it.attendance100.mybicocca.core.os.PipController
 import it.attendance100.mybicocca.core.os.PipState
 import it.attendance100.mybicocca.core.os.ProvideHapticManager
+import it.attendance100.mybicocca.core.os.SamsungHardwareColorResolver
 import it.attendance100.mybicocca.core.os.getDeviceType
 import it.attendance100.mybicocca.data.auth.ElearningAuthenticator
 import it.attendance100.mybicocca.data.auth.MoodleAuthCallback
@@ -59,6 +62,7 @@ import it.attendance100.mybicocca.ui.theme.ThemeRevealHost
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
 /**
@@ -112,6 +116,9 @@ class MyBicoccaActivity : AppCompatActivity() {
     @Inject
     lateinit var moodleAuthCallback: MoodleAuthCallback
 
+    private val hardwareReady = AtomicBoolean(false)
+    private val hardwareFinish = mutableStateOf<HardwareFinish?>(null)
+
     private val pipController = object : PipController {
         private var state: PipState? = null
         val inPip = mutableStateOf(false)
@@ -137,8 +144,14 @@ class MyBicoccaActivity : AppCompatActivity() {
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
+        splashScreen.setKeepOnScreenCondition { !hardwareReady.get() }
 
         super.onCreate(savedInstanceState)
+
+        lifecycleScope.launch {
+            hardwareFinish.value = SamsungHardwareColorResolver.resolve(applicationContext)
+            hardwareReady.set(true)
+        }
 
         // Only on a fresh start. A recreated activity is handed the intent that first launched
         // it, so without this a language change or a restore after process death would replay
@@ -188,6 +201,7 @@ class MyBicoccaActivity : AppCompatActivity() {
             BicoccaTheme(dark = dark, appTheme = appTheme) {
                 CompositionLocalProvider(
                     LocalDeviceType provides deviceType,
+                    LocalHardwareFinish provides hardwareFinish.value,
                     LocalAppTheme provides appTheme,
                     LocalDarkTheme provides dark,
                 ) {

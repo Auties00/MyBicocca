@@ -65,6 +65,9 @@ internal fun OnboardingPreviewTheme(
         ) {
             ProvideHapticManager(enabled = false) {
                 Box((if (fillScreen) Modifier.fillMaxSize() else Modifier).background(MaterialTheme.colorScheme.surface)) {
+                    if (fillScreen) {
+                        OnboardingDoodlesBackdrop(modifier = Modifier.fillMaxSize())
+                    }
                     content()
                 }
             }

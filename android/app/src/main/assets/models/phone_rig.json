@@ -1,0 +1,403 @@
+{
+  "unit_mm": 140.0,
+  "axes": "Blender x=width, y=depth (screen faces -y), z=height. glTF = (x, z, -y)",
+  "basis": {
+    "w": 0.5,
+    "h": 1.0,
+    "d": 0.042,
+    "r_out": 0.014285714285714285,
+    "r_in": 0.0035714285714285713,
+    "bt": 0.011428571428571429,
+    "bb": 0.011428571428571429,
+    "bl": 0.011428571428571429,
+    "br": 0.011428571428571429,
+    "fef": 0.0014285714285714286,
+    "feb": 0.0014285714285714286,
+    "bulge": 0.0,
+    "wf": 0.0
+  },
+  "bezel_range_mm": [
+    1.6,
+    9.0
+  ],
+  "n_arc": 10,
+  "keys": [
+    {
+      "index": 0,
+      "name": "Aspect_Taller",
+      "on_screen_plane": true,
+      "changes": {
+        "h": {
+          "from": 1.0,
+          "to": 1.22,
+          "from_mm": 140.0,
+          "to_mm": 170.8
+        }
+      }
+    },
+    {
+      "index": 1,
+      "name": "Aspect_Wider",
+      "on_screen_plane": true,
+      "changes": {
+        "w": {
+          "from": 0.5,
+          "to": 0.58,
+          "from_mm": 70.0,
+          "to_mm": 81.2
+        }
+      }
+    },
+    {
+      "index": 2,
+      "name": "Corner_Rounder",
+      "on_screen_plane": false,
+      "changes": {
+        "r_out": {
+          "from": 0.014285714285714285,
+          "to": 0.1,
+          "from_mm": 2.0,
+          "to_mm": 14.0
+        }
+      }
+    },
+    {
+      "index": 3,
+      "name": "Rail_Curved",
+      "on_screen_plane": false,
+      "changes": {
+        "bulge": {
+          "from": 0.0,
+          "to": 0.01,
+          "from_mm": 0.0,
+          "to_mm": 1.4
+        }
+      }
+    },
+    {
+      "index": 4,
+      "name": "Screen_Waterfall",
+      "on_screen_plane": true,
+      "changes": {
+        "wf": {
+          "from": 0.0,
+          "to": 1.0,
+          "from_mm": 0.0,
+          "to_mm": 140.0
+        }
+      }
+    },
+    {
+      "index": 5,
+      "name": "Depth_Thicker",
+      "on_screen_plane": true,
+      "changes": {
+        "d": {
+          "from": 0.042,
+          "to": 0.075,
+          "from_mm": 5.88,
+          "to_mm": 10.5
+        }
+      }
+    },
+    {
+      "index": 6,
+      "name": "Bezel_Top",
+      "on_screen_plane": true,
+      "changes": {
+        "bt": {
+          "from": 0.011428571428571429,
+          "to": 0.06428571428571428,
+          "from_mm": 1.6,
+          "to_mm": 9.0
+        }
+      }
+    },
+    {
+      "index": 7,
+      "name": "Bezel_Bottom",
+      "on_screen_plane": true,
+      "changes": {
+        "bb": {
+          "from": 0.011428571428571429,
+          "to": 0.06428571428571428,
+          "from_mm": 1.6,
+          "to_mm": 9.0
+        }
+      }
+    },
+    {
+      "index": 8,
+      "name": "Bezel_Left",
+      "on_screen_plane": true,
+      "changes": {
+        "bl": {
+          "from": 0.011428571428571429,
+          "to": 0.06428571428571428,
+          "from_mm": 1.6,
+          "to_mm": 9.0
+        }
+      }
+    },
+    {
+      "index": 9,
+      "name": "Bezel_Right",
+      "on_screen_plane": true,
+      "changes": {
+        "br": {
+          "from": 0.011428571428571429,
+          "to": 0.06428571428571428,
+          "from_mm": 1.6,
+          "to_mm": 9.0
+        }
+      }
+    },
+    {
+      "index": 10,
+      "name": "Edge_Front_Rounder",
+      "on_screen_plane": false,
+      "changes": {
+        "fef": {
+          "from": 0.0014285714285714286,
+          "to": 0.017857142857142856,
+          "from_mm": 0.2,
+          "to_mm": 2.5
+        }
+      }
+    },
+    {
+      "index": 11,
+      "name": "Edge_Back_Rounder",
+      "on_screen_plane": false,
+      "changes": {
+        "feb": {
+          "from": 0.0014285714285714286,
+          "to": 0.02857142857142857,
+          "from_mm": 0.2,
+          "to_mm": 4.0
+        }
+      }
+    },
+    {
+      "index": 12,
+      "name": "Display_Corner_Rounder",
+      "on_screen_plane": true,
+      "changes": {
+        "r_in": {
+          "from": 0.0035714285714285713,
+          "to": 0.08571428571428572,
+          "from_mm": 0.5,
+          "to_mm": 12.0
+        }
+      }
+    }
+  ],
+  "constraints": [
+    "Edge_Front fillet radius <= min(bezel sides) - 0.4 mm",
+    "Edge_Front + Edge_Back fillet radius <= depth - 0.8 mm",
+    "outer corner radius <= min(width, height) / 2",
+    "display corner radius <= min(opening width, opening height) / 2",
+    "display corner radius >= outer corner radius - min(bezel sides) - 0.5 mm (the opening corner must stay inside the body)",
+    "housing corner radius <= min(housing width, housing height) / 2",
+    "housing bevel <= housing height and <= half the smaller housing side"
+  ],
+  "screen": {
+    "kind": "flat plane recessed 0.40 mm behind the front glass, clipped by the chassis opening",
+    "keys": [
+      "Aspect_Taller",
+      "Aspect_Wider",
+      "Screen_Waterfall",
+      "Depth_Thicker",
+      "Bezel_Top",
+      "Bezel_Bottom",
+      "Bezel_Left",
+      "Bezel_Right",
+      "Display_Corner_Rounder"
+    ],
+    "waterfall": {
+      "depth": 0.014285714285714285,
+      "band": 0.032
+    }
+  },
+  "button_note": "Buttons are part of Chassis (right rail, top half). Not independently movable.",
+  "buttons": [
+    {
+      "name": "Volume",
+      "z": 0.34,
+      "length": 0.19
+    },
+    {
+      "name": "Power",
+      "z": 0.12,
+      "length": 0.1
+    }
+  ],
+  "lens": {
+    "reference_radius": 0.039285714285714285,
+    "reference_radius_mm": 5.5,
+    "slots": 6
+  },
+  "flash": {
+    "reference_radius": 0.015714285714285715
+  },
+  "aux": {
+    "reference_radius": 0.02142857142857143
+  },
+  "placement": {
+    "note": "Module/slot positions come from the preset in absolute mm measured from the BACK-LEFT edge (left) and the TOP edge (top) as seen from the back. model_x = W/2 - left, model_z = H/2 - top, model_y(back plane) = depth/2. Child slots: local_x = (origin_left - left), local_z = (origin_top - top), all / unit_mm. y of a slot = housing height (or 0 when it sits on the back plate).",
+    "back_plane_offset_per_unit_weight_blender": {
+      "Depth_Thicker": [
+        0,
+        0.016499999999999997,
+        0
+      ]
+    },
+    "back_plane_offset_per_unit_weight_gltf": {
+      "Depth_Thicker": [
+        0,
+        0,
+        -0.016499999999999997
+      ]
+    },
+    "top_anchor_offset_per_unit_weight_gltf": {
+      "Aspect_Taller": [
+        0,
+        0.10999999999999999,
+        0
+      ]
+    }
+  },
+  "camera_modules": {
+    "Camera_Rings": {
+      "housing": null,
+      "default_origin_blender": [
+        0.09,
+        0.021,
+        0.27
+      ],
+      "slots": {
+        "lenses": [
+          "Camera_Rings_Lens0",
+          "Camera_Rings_Lens1",
+          "Camera_Rings_Lens2",
+          "Camera_Rings_Lens3",
+          "Camera_Rings_Lens4",
+          "Camera_Rings_Lens5"
+        ],
+        "flash": "Camera_Rings_Flash",
+        "aux": [
+          "Camera_Rings_Aux0",
+          "Camera_Rings_Aux1"
+        ]
+      },
+      "housing_nodes": [],
+      "housing_keys": [],
+      "housing_basis_mm": null
+    },
+    "Camera_Island": {
+      "housing": "island",
+      "default_origin_blender": [
+        0.12,
+        0.021,
+        0.28
+      ],
+      "slots": {
+        "lenses": [
+          "Camera_Island_Lens0",
+          "Camera_Island_Lens1",
+          "Camera_Island_Lens2",
+          "Camera_Island_Lens3",
+          "Camera_Island_Lens4",
+          "Camera_Island_Lens5"
+        ],
+        "flash": "Camera_Island_Flash",
+        "aux": [
+          "Camera_Island_Aux0",
+          "Camera_Island_Aux1"
+        ]
+      },
+      "housing_nodes": [
+        "Camera_Island_Housing",
+        "Camera_Island_Inner"
+      ],
+      "housing_keys": [
+        {
+          "name": "Housing_Wider",
+          "w": {
+            "from_mm": 11.2,
+            "to_mm": 84.0
+          }
+        },
+        {
+          "name": "Housing_Taller",
+          "h": {
+            "from_mm": 11.2,
+            "to_mm": 70.0
+          }
+        },
+        {
+          "name": "Housing_Rounder",
+          "r": {
+            "from_mm": 1.0,
+            "to_mm": 20.0
+          }
+        },
+        {
+          "name": "Housing_Higher",
+          "hh": {
+            "from_mm": 0.6,
+            "to_mm": 3.0
+          }
+        },
+        {
+          "name": "Housing_Bevel",
+          "f": {
+            "from_mm": 0.3,
+            "to_mm": 1.5
+          }
+        }
+      ],
+      "housing_basis_mm": {
+        "w": 11.2,
+        "h": 11.2,
+        "r": 1.0,
+        "hh": 0.6,
+        "f": 0.3
+      }
+    },
+    "Camera_Circle": {
+      "housing": "circle",
+      "default_origin_blender": [
+        0.0,
+        0.021,
+        0.3
+      ],
+      "slots": {
+        "lenses": [
+          "Camera_Circle_Lens0",
+          "Camera_Circle_Lens1",
+          "Camera_Circle_Lens2",
+          "Camera_Circle_Lens3",
+          "Camera_Circle_Lens4",
+          "Camera_Circle_Lens5"
+        ],
+        "flash": "Camera_Circle_Flash",
+        "aux": [
+          "Camera_Circle_Aux0",
+          "Camera_Circle_Aux1"
+        ]
+      },
+      "housing_nodes": [
+        "Camera_Circle_Housing",
+        "Camera_Circle_Inner"
+      ],
+      "housing_keys": [],
+      "housing_basis_mm": {
+        "radius_mm": 19.6,
+        "height_mm": 1.4,
+        "note": "uniform node scale = diameter / (2 * radius)"
+      }
+    }
+  },
+  "gltf_note": "Look morph targets up by name (mesh.extras.targetNames), never by index across meshes."
+}

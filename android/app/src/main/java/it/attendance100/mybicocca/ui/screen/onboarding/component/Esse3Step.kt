@@ -232,8 +232,7 @@ internal fun Esse3PreviewScene(
                         .align(Alignment.TopEnd)
                         .offset(x = (-2).dp, y = (-12).dp)
                         .zIndex(2f)
-                        .onboardingFloatLayer(motion, depth = 1.25f, baseRotationZ = 9f, phaseOffset = 1.4f, driftDp = 5.5f)
-                        .shadow(6.dp, MaterialShapes.Cookie12Sided.toShape(), clip = false),
+                        .onboardingFloatLayer(motion, depth = 1.25f, baseRotationZ = 9f, phaseOffset = 1.4f, driftDp = 5.5f),
                 ) {
                     ExamGradeBadge(
                         grade = ExamGrade.Numeric(31),
@@ -248,8 +247,7 @@ internal fun Esse3PreviewScene(
                         .align(Alignment.TopStart)
                         .offset(x = 2.dp, y = (-10).dp)
                         .zIndex(2f)
-                        .onboardingFloatLayer(motion, depth = 1.15f, baseRotationZ = -8f, phaseOffset = 2.8f, driftDp = 5f)
-                        .shadow(5.dp, MaterialShapes.SoftBurst.toShape(), clip = false),
+                        .onboardingFloatLayer(motion, depth = 1.15f, baseRotationZ = -8f, phaseOffset = 2.8f, driftDp = 5f),
                 ) {
                     ExamGradeBadge(
                         grade = ExamGrade.Numeric(30),
@@ -264,8 +262,7 @@ internal fun Esse3PreviewScene(
                         .align(Alignment.BottomStart)
                         .offset(x = 6.dp, y = 12.dp)
                         .zIndex(2f)
-                        .onboardingFloatLayer(motion, depth = 1.2f, baseRotationZ = -6f, phaseOffset = 4.1f, driftDp = 5f)
-                        .shadow(5.dp, MaterialShapes.Sunny.toShape(), clip = false),
+                        .onboardingFloatLayer(motion, depth = 1.2f, baseRotationZ = -6f, phaseOffset = 4.1f, driftDp = 5f),
                 ) {
                     ExamGradeBadge(
                         grade = ExamGrade.Numeric(28),

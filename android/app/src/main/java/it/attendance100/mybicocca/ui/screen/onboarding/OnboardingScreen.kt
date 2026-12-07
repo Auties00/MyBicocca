@@ -54,9 +54,9 @@ import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.screen.onboarding.component.AccountProtectionStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.AffluencesLoginModalSheet
 import it.attendance100.mybicocca.ui.screen.onboarding.component.AffluencesStepPage
-import it.attendance100.mybicocca.ui.screen.onboarding.component.CoffeecAppStepPage
-import it.attendance100.mybicocca.ui.screen.onboarding.component.CoffeecAppNfcStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.CoffeecAppLoginModalSheet
+import it.attendance100.mybicocca.ui.screen.onboarding.component.CoffeecAppNfcStepPage
+import it.attendance100.mybicocca.ui.screen.onboarding.component.CoffeecAppStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.CompleteStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.ElearningStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.Esse3LoginModalSheet
@@ -64,6 +64,7 @@ import it.attendance100.mybicocca.ui.screen.onboarding.component.Esse3StepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.MensaLoginModalSheet
 import it.attendance100.mybicocca.ui.screen.onboarding.component.MensaStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.NotificationsStepPage
+import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingDoodlesBackdrop
 import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingErrorHome
 import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingErrorModalSheet
 import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingPreviewTheme
@@ -433,6 +434,14 @@ internal fun OnboardingContent(
             .onGloballyPositioned { rootCoords = it }
             .testTag(OnboardingTestTags.ROOT),
     ) {
+        if (showTourMedia) {
+            OnboardingDoodlesBackdrop(
+                stepIndex = state.stepIndex,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .alpha((chromeAlpha + 0.3f).coerceIn(0f, 1f)),
+            )
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -702,7 +711,7 @@ private fun paperSlideTransition(forward: Boolean): ContentTransform {
     )
 }
 
-// Each step's own look is previewed in its file under component/; these show the flow around it.
+// Each step's own look is previewed in its file under component/; these show the surrounding flow.
 
 @Composable
 private fun StepPreview(state: OnboardingUiState, deviceType: DeviceType = DeviceType.Phone) {
@@ -715,11 +724,10 @@ private fun StepPreview(state: OnboardingUiState, deviceType: DeviceType = Devic
     }
 }
 
+
 @OnboardingScreenPreviews
 @Composable
-private fun ElearningErrorPreview() = StepPreview(
-    previewStateAt(OnboardingStep.Elearning).copy(error = OnboardingError.ElearningFailed(SignInFailure.NoConnection)),
-)
+private fun WelcomePreviewDoodle() = StepPreview(previewStateAt(OnboardingStep.Welcome), DeviceType.Phone)
 
 @Preview(
     name = "Complete · Dark · Foldable",
@@ -731,3 +739,10 @@ private fun ElearningErrorPreview() = StepPreview(
 )
 @Composable
 private fun CompleteFoldablePreview() = StepPreview(previewStateAt(OnboardingStep.Complete), DeviceType.Foldable)
+
+@OnboardingScreenPreviews
+@Composable
+private fun ElearningErrorPreview() = StepPreview(
+    previewStateAt(OnboardingStep.Elearning).copy(error = OnboardingError.ElearningFailed(
+        SignInFailure.NoConnection)),
+)

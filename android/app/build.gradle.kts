@@ -501,6 +501,11 @@ dependencies {
     implementation("androidx.camera:camera-view:$cameraX")
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
 
+    // Filament 3D engine + glTF loader (onboarding parametric 3D phone rig)
+    val filament = "1.72.1"
+    implementation("com.google.android.filament:filament-android:$filament")
+    implementation("com.google.android.filament:gltfio-android:$filament")
+
     // Same-device Wireless Debugging -> WRITE_SECURE_SETTINGS (NFC-A UID emulation onboarding).
     // SPAKE2 pairing, TLS connection and mDNS discovery.
     implementation("com.github.MuntashirAkon:libadb-android:3.1.1") {
