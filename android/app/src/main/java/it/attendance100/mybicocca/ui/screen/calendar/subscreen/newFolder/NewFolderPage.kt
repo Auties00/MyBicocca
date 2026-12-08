@@ -6,9 +6,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -85,7 +85,7 @@ fun NewFolderPage(
     actions: NewFolderActions,
 ) {
     if (state == null) return
-    Column(modifier = Modifier.testTag(NewFolderTestTags.ROOT)) {
+    Column(modifier = Modifier.fillMaxSize().testTag(NewFolderTestTags.ROOT)) {
         if (state.programme == null) ProgrammeStep(state, actions) else CoursesStep(state, actions)
     }
 }
@@ -108,7 +108,7 @@ class NewFolderActions(
 @Composable
 private fun ProgrammeStep(state: NewFolderState, actions: NewFolderActions) {
     val haptic = rememberHapticManager()
-    Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Text(
             text = stringResource(R.string.new_folder_year),
             style = MaterialTheme.typography.titleSmall,
@@ -141,9 +141,11 @@ private fun ProgrammeStep(state: NewFolderState, actions: NewFolderActions) {
         when {
             state.programmesError != null && programmes == null -> Column(
                 modifier = Modifier
+                    .weight(1f)
                     .fillMaxWidth()
                     .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
             ) {
                 Text(stringResource(state.programmesError.friendlyMessage()), style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(12.dp))
@@ -152,8 +154,8 @@ private fun ProgrammeStep(state: NewFolderState, actions: NewFolderActions) {
             programmes == null -> SheetLoadingIndicator(
                 label = stringResource(R.string.common_loading),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 200.dp),
+                    .weight(1f)
+                    .fillMaxWidth(),
             )
             else -> {
                 val matching = state.matching
@@ -167,8 +169,8 @@ private fun ProgrammeStep(state: NewFolderState, actions: NewFolderActions) {
                 }
                 LazyColumn(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 480.dp),
+                        .weight(1f)
+                        .fillMaxWidth(),
                     contentPadding = PaddingValues(bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
@@ -215,7 +217,7 @@ private fun CoursesStep(state: NewFolderState, actions: NewFolderActions) {
     val haptic = rememberHapticManager()
     var pickingSplitOf by rememberSaveable { mutableStateOf<String?>(null) }
     val catalog = state.catalog
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = Modifier.fillMaxSize()) {
         CourseSelectionContent(
             loading = state.catalogLoading,
             error = state.catalogError,
@@ -230,8 +232,7 @@ private fun CoursesStep(state: NewFolderState, actions: NewFolderActions) {
             onRetry = actions.onRetryCatalog,
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false)
-                .heightIn(min = 200.dp, max = 400.dp),
+                .weight(1f),
             contentPadding = PaddingValues(bottom = 8.dp),
         )
         Column(modifier = Modifier.padding(horizontal = 16.dp)) {

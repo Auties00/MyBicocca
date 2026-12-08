@@ -7,12 +7,14 @@ import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
+import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import it.attendance100.mybicocca.ui.navigation.FileOpenPreferenceViewModel
 import it.attendance100.mybicocca.ui.navigation.PopWhenMissing
 import it.attendance100.mybicocca.ui.navigation.rememberPopSelf
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.navigation.sheetHeader
 import it.attendance100.mybicocca.ui.navigation.sheetHeaderInPage
+import it.attendance100.mybicocca.ui.navigation.sheetHeight
 import it.attendance100.mybicocca.ui.navigation.staticSheetHeader
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.appInfo.AppInfoPage
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.fileAssociations.FileAssociationChooserPage
@@ -38,31 +40,31 @@ fun EntryProviderScope<NavKey>.settingsSheetEntries(
         metadata = staticSheetHeader(
             R.string.settings_appearance_sheet_title,
             R.string.settings_appearance_sheet_subtitle,
-        ),
+        ) + sheetHeight(SheetHeight.STANDARD),
     ) { SettingsAppearancePage() }
     entry<SheetRoute.SettingsLanguage>(
         metadata = staticSheetHeader(
             R.string.settings_language_sheet_title,
             R.string.settings_language_sheet_subtitle,
-        ),
+        ) + sheetHeight(SheetHeight.COMPACT),
     ) { LanguagePage() }
     entry<SheetRoute.SettingsHaptic>(
         metadata = staticSheetHeader(
             R.string.settings_haptic_sheet_title,
             R.string.settings_haptic_sheet_subtitle,
-        ),
+        ) + sheetHeight(SheetHeight.TINY),
     ) { SettingsHapticPage() }
     entry<SheetRoute.SettingsSecurity>(
         metadata = staticSheetHeader(
             R.string.settings_security_sheet_title,
             R.string.settings_security_sheet_subtitle,
-        ),
+        ) + sheetHeight(SheetHeight.STANDARD),
     ) { SettingsSecurityPage() }
     entry<SheetRoute.FileAssociations>(
         metadata = staticSheetHeader(
             R.string.settings_file_opening_title,
             R.string.settings_file_opening_subtitle,
-        ),
+        ) + sheetHeight(SheetHeight.STANDARD),
     ) { FileAssociationsPage(viewModel = fileOpenViewModel) }
     entry<SheetRoute.FileAssociationChooser>(
         metadata = sheetHeader<SheetRoute.FileAssociationChooser> { route ->
@@ -71,7 +73,7 @@ fun EntryProviderScope<NavKey>.settingsSheetEntries(
                 kind = remember(route.preferenceKey) { fileAssociationKind(route.preferenceKey) },
                 current = choices[route.preferenceKey],
             )
-        },
+        } + sheetHeight(SheetHeight.COMPACT),
     ) { route ->
         val close = rememberPopSelf()
         val choices by fileOpenViewModel.choices.collectAsStateWithLifecycle()
@@ -93,7 +95,7 @@ fun EntryProviderScope<NavKey>.settingsSheetEntries(
             )
         }
     }
-    entry<SheetRoute.AppInfo>(metadata = sheetHeaderInPage()) { AppInfoPage() }
+    entry<SheetRoute.AppInfo>(metadata = sheetHeaderInPage() + sheetHeight(SheetHeight.FULL)) { AppInfoPage() }
     // Debug-only, so its copy is hardcoded rather than translated.
     entry<SheetRoute.NotificationDebug>(
         metadata = sheetHeader<SheetRoute.NotificationDebug> {
@@ -101,6 +103,6 @@ fun EntryProviderScope<NavKey>.settingsSheetEntries(
                 title = "Notifications debug",
                 subtitle = "Fire one of every notification spec",
             )
-        },
+        } + sheetHeight(SheetHeight.MEDIUM),
     ) { NotificationDebugPage() }
 }

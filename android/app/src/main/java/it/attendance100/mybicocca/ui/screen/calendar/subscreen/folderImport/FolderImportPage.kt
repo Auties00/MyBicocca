@@ -4,9 +4,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -42,6 +42,7 @@ import it.attendance100.mybicocca.ui.screen.calendar.subscreen.folderShare.folde
 object FolderImportTestTags {
     const val ROOT = "folder_import_root"
     const val NAME = "folder_import_name"
+    const val LABEL = "folder_import_label"
     const val ADD = "folder_import_add"
     const val ERROR = "folder_import_error"
     fun course(code: String) = "folder_import_course_$code"
@@ -75,6 +76,7 @@ fun FolderImportPage(
     onNameChange: (String) -> Unit,
     onAdd: () -> Unit,
     onCancel: () -> Unit,
+    onLabelChange: ((String) -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val error = state?.error
@@ -82,10 +84,11 @@ fun FolderImportPage(
     if (error != null) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .padding(24.dp)
                 .testTag(FolderImportTestTags.ERROR),
             horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
         ) {
             Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = scheme.error, modifier = Modifier.size(32.dp))
             Spacer(Modifier.height(12.dp))
@@ -98,11 +101,11 @@ fun FolderImportPage(
         return
     }
     val folder = state.folder ?: return
-    Column(modifier = Modifier.testTag(FolderImportTestTags.ROOT)) {
+    Column(modifier = Modifier.fillMaxSize().testTag(FolderImportTestTags.ROOT)) {
         Column(
             modifier = Modifier
-                .weight(1f, fill = false)
-                .heightIn(max = 600.dp)
+                .weight(1f)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -116,6 +119,19 @@ fun FolderImportPage(
                     .fillMaxWidth()
                     .testTag(FolderImportTestTags.NAME),
             )
+            if (onLabelChange != null) {
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = state.label,
+                    onValueChange = onLabelChange,
+                    label = { Text(stringResource(R.string.calendars_editor_label)) },
+                    placeholder = { Text(stringResource(R.string.calendars_editor_label_placeholder)) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(FolderImportTestTags.LABEL),
+                )
+            }
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 IncludeChip(stringResource(R.string.calendars_lessons))

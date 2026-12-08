@@ -38,6 +38,7 @@ data class CalendarFolderEntity(
     @ColumnInfo(name = "sort_order") val sortOrder: Int,
     @ColumnInfo(name = "created_at") val createdAt: Long,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    @ColumnInfo(name = "label", defaultValue = "NULL") val label: String? = null,
 )
 
 /**

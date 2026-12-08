@@ -154,6 +154,10 @@ sealed interface SheetRoute : Route {
     @Serializable
     data object Calendars : SheetRoute
 
+    /** Chooser opened from [Calendars]'s header "+" action: create a new folder or import one. */
+    @Serializable
+    data object CalendarsAdd : InSheetPage
+
     /** The colour of one source of a folder ([calendarId] is its `CalendarId` value), a page inside [Calendars]. */
     @Serializable
     data class CalendarLayer(val calendarId: String) : InSheetPage
@@ -166,7 +170,7 @@ sealed interface SheetRoute : Route {
     @Serializable
     data class FolderDelete(val folderId: String) : InSheetPage
 
-    /** The share of a folder, by its scope key (`career:<stuId>`, `folder:<uuid>`): what goes in, then the link and its QR code. */
+    /** The share of an account or folder, by its scope key (`account`, `career:<stuId>`, `folder:<uuid>`): what goes in, then the link and its QR code. */
     @Serializable
     data class FolderShare(val scope: String) : InSheetPage
 

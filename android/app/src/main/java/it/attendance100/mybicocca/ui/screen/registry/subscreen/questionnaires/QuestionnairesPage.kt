@@ -1,7 +1,6 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.questionnaires
 
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,15 +8,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.FactCheck
 import androidx.compose.material.icons.outlined.CloudOff
@@ -56,7 +57,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -302,7 +302,11 @@ fun QuestionnairesPage(
                     onShowCareer = viewModel::showCareer,
                 )
 
-                QPage.Units -> Box(modifier = Modifier.testTag(QuestionnairesTestTags.UNITS_PAGE)) {
+                QPage.Units -> Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag(QuestionnairesTestTags.UNITS_PAGE),
+                ) {
                     val activityName = activity?.displayName.orEmpty()
                     QuestionnaireUnitsPage(
                         detail = activityDetail,
@@ -411,13 +415,20 @@ private fun ConfirmPage(
     val brandFg = if (dark) scheme.onPrimaryContainer else scheme.onPrimary
     val haptic = rememberHapticManager()
 
-    Column(Modifier.fillMaxWidth()) {
-        Text(
-            text = body,
-            style = MaterialTheme.typography.bodyMedium,
-            color = scheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 24.dp),
-        )
+    Column(Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+        ) {
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 24.dp),
+            )
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -458,8 +469,7 @@ private fun ConfirmPage(
 }
 
 /**
- * Root body: one page per career, swiped through or picked in the career switch below. Height
- * changes are animated so the modal never snaps to a new size as content lands.
+ * Root body: one page per career, swiped through or picked in the career switch below.
  */
 @Composable
 private fun ActivitiesPage(
@@ -471,19 +481,14 @@ private fun ActivitiesPage(
     todo: Map<CareerId, Int>,
     onShowCareer: (CareerId) -> Unit,
 ) {
-    val motion = MaterialTheme.motionScheme
-    val sizeSpec = remember(motion) { motion.defaultSpatialSpec<IntSize>() }
-
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .animateContentSize(animationSpec = sizeSpec),
+        modifier = Modifier.fillMaxSize(),
     ) {
         if (view == null) {
             CareerActivities(loaded = false, activities = null, syncStatus = SyncStatus.Idle, onRetry = onRetry, onOpenActivity = onOpenActivity, view = null)
         } else {
             val pager = rememberCareerPagerState(view, onShowCareer)
-            CareerPager(pager) { page ->
+            CareerPager(pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
                 val loadable = activities[page.id] ?: Loadable.NotYetLoaded
                 CareerActivities(
                     loaded = loadable is Loadable.Loaded,
@@ -523,7 +528,7 @@ private fun CareerActivities(
     val showLoading = rememberMinDurationLoading(loading = !loaded)
     val settled = loaded && !showLoading
 
-    Column(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxSize()) {
         // A closed career keeps the questionnaires it sent; those left to fill in can't be sent.
         val shown = if (view?.isClosed == true) {
             activities?.filter { it.status == QuestionnaireActivityStatus.Completed }
@@ -538,27 +543,35 @@ private fun CareerActivities(
                     title = stringResource(R.string.common_error_title),
                     body = stringResource(failure.cause.friendlyMessage()),
                     action = { RetryButton(onClick = { haptic.tap(); onRetry() }) },
-                    modifier = Modifier.testTag(QuestionnairesTestTags.ROOT_ERROR),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag(QuestionnairesTestTags.ROOT_ERROR),
                 )
             }
 
             !settled -> SheetLoadingIndicator(
                 label = stringResource(R.string.questionnaire_loading),
-                modifier = Modifier.testTag(QuestionnairesTestTags.ROOT_LOADING),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(QuestionnairesTestTags.ROOT_LOADING),
             )
 
             shown.isNullOrEmpty() && view?.isClosed == true -> ClosedCareerMessage(
                 view = view,
                 icon = Icons.AutoMirrored.Outlined.FactCheck,
                 body = stringResource(R.string.questionnaires_closed),
-                modifier = Modifier.testTag(QuestionnairesTestTags.ROOT_EMPTY),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(QuestionnairesTestTags.ROOT_EMPTY),
             )
 
             shown.isNullOrEmpty() -> SheetMessage(
                 icon = Icons.AutoMirrored.Outlined.FactCheck,
                 title = stringResource(R.string.questionnaire_no_activities),
                 body = stringResource(R.string.questionnaire_no_activities_body),
-                modifier = Modifier.testTag(QuestionnairesTestTags.ROOT_EMPTY),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(QuestionnairesTestTags.ROOT_EMPTY),
             )
 
             else -> ActivityList(activities = shown, onOpenActivity = onOpenActivity)
@@ -580,8 +593,7 @@ private fun ActivityList(
     }
     LazyColumn(
         modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(max = 560.dp)
+            .fillMaxSize()
             .padding(horizontal = 16.dp)
             .testTag(QuestionnairesTestTags.ACTIVITY_LIST),
         contentPadding = PaddingValues(bottom = 24.dp),

@@ -20,6 +20,8 @@ enum class FolderKind {
  *   is known.
  * @property departmentCode The programme's department (`dipCod`), which picks the page's `FAC_ID`.
  * @property programmeName The programme's name as Esse3 spells it, shown under the folder's.
+ * @property label Optional personal relationship/tag for an imported account (e.g. "Amica"),
+ *   shown as the subtitle in the bottom account switcher.
  */
 data class CalendarFolder(
     val accountId: AccountId,
@@ -32,10 +34,16 @@ data class CalendarFolder(
     val sortOrder: Int,
     val createdAt: Instant,
     val updatedAt: Instant,
+    val label: String? = null,
 ) {
     val name: String get() = definition.name
 
     val scope: CalendarScope.Folder get() = CalendarScope.Folder(id)
+
+    companion object {
+        /** Longest custom label kept on an imported account. */
+        const val LABEL_MAX = 40
+    }
 }
 
 /** Whether all, some or none of a folder's sources are shown. */

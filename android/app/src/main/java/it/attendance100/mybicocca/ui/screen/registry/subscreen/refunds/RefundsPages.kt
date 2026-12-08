@@ -1,6 +1,5 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.refunds
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -8,9 +7,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -39,7 +37,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -165,8 +162,7 @@ private fun refundsHeaderSubtitle(refunds: List<Refund>): String {
 }
 
 /**
- * One page per career, swiped through or picked in the career switch below, animating its height
- * change as content lands so the modal grows to the new size rather than snapping to it.
+ * One page per career, swiped through or picked in the career switch below.
  */
 @Composable
 private fun RefundsListBody(
@@ -176,20 +172,16 @@ private fun RefundsListBody(
     view: CareerInView?,
     onShowCareer: (CareerId) -> Unit,
 ) {
-    val motion = MaterialTheme.motionScheme
-    val sizeSpec = remember(motion) { motion.defaultSpatialSpec<IntSize>() }
-
     Column(
         modifier = Modifier
             .testTag(RefundsTestTags.ROOT)
-            .fillMaxWidth()
-            .animateContentSize(animationSpec = sizeSpec)
+            .fillMaxSize(),
     ) {
         if (view == null) {
             CareerRefundsList(refunds = null, failure = state.failure, onRetry = onRetry, onOpenDetail = onOpenDetail, view = null)
         } else {
             val pager = rememberCareerPagerState(view, onShowCareer)
-            CareerPager(pager) { page ->
+            CareerPager(pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
                 CareerRefundsList(
                     refunds = remember(state, page.id) { state.of(page.id) },
                     failure = state.failure,
@@ -223,9 +215,14 @@ private fun CareerRefundsList(
     val settled = refunds != null && !showLoading
     val hasFooter = view != null
 
-    Column(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxSize()) {
         when {
-            failure != null && refunds == null -> Box(modifier = Modifier.testTag(RefundsTestTags.STATE_ERROR)) {
+            failure != null && refunds == null -> Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(RefundsTestTags.STATE_ERROR),
+                contentAlignment = Alignment.Center,
+            ) {
                 val haptic = rememberHapticManager()
                 SheetMessage(
                     icon = Icons.Outlined.CloudOff,
@@ -235,7 +232,12 @@ private fun CareerRefundsList(
                 )
             }
 
-            refunds == null || !settled -> Box(modifier = Modifier.testTag(RefundsTestTags.STATE_LOADING)) {
+            refunds == null || !settled -> Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(RefundsTestTags.STATE_LOADING),
+                contentAlignment = Alignment.Center,
+            ) {
                 SheetLoadingIndicator(label = stringResource(R.string.refunds_loading))
             }
 
@@ -243,14 +245,15 @@ private fun CareerRefundsList(
                 view = view,
                 icon = Icons.Outlined.CurrencyExchange,
                 body = stringResource(R.string.refunds_closed),
-                modifier = Modifier.testTag(RefundsTestTags.STATE_EMPTY),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(RefundsTestTags.STATE_EMPTY),
             )
 
             refunds.all.isEmpty() -> Box(
                 modifier = Modifier
                     .testTag(RefundsTestTags.STATE_EMPTY)
-                    .fillMaxWidth()
-                    .height(400.dp)
+                    .fillMaxSize()
                     .padding(bottom = 16.dp),
             ) {
                 EmptyState(
@@ -263,8 +266,7 @@ private fun CareerRefundsList(
             else -> LazyColumn(
                 modifier = Modifier
                     .testTag(RefundsTestTags.STATE_CONTENT)
-                    .fillMaxWidth()
-                    .heightIn(max = 560.dp)
+                    .fillMaxSize()
                     .padding(horizontal = 16.dp),
                 contentPadding = PaddingValues(bottom = if (hasFooter) 8.dp else 24.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -400,8 +402,7 @@ fun RefundDetailPage(
     val scheme = MaterialTheme.colorScheme
     LazyColumn(
         modifier = modifier
-            .fillMaxWidth()
-            .heightIn(max = 560.dp)
+            .fillMaxSize()
             .padding(horizontal = 20.dp),
         contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),

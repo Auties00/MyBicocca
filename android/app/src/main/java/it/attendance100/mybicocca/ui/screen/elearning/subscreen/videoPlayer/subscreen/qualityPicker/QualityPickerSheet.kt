@@ -4,8 +4,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.Icon
@@ -23,6 +26,7 @@ import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.elearning.video.VideoVariant
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
+import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import it.attendance100.mybicocca.ui.component.modal.SheetPage
 
 /**
@@ -41,7 +45,7 @@ fun QualityPickerSheet(
 ) {
     val haptic = rememberHapticManager()
     val autoLabel = stringResource(R.string.elearning_video_quality_auto)
-    PredictiveModalBottomSheet(onDismiss = onDismiss) {
+    PredictiveModalBottomSheet(onDismiss = onDismiss, heightFraction = SheetHeight.COMPACT) {
         SheetPage(
             header = SheetHeaderSpec(
                 title = stringResource(R.string.elearning_video_quality),
@@ -53,7 +57,8 @@ fun QualityPickerSheet(
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
                     .padding(bottom = 16.dp),
             ) {
                 QualityRow(

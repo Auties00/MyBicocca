@@ -74,11 +74,12 @@ private val CardShape = RoundedCornerShape(28.dp)
 private const val ADD_ACCOUNT_KEY = "__add_account__"
 
 /**
- * Container look of the account switcher sheet ([SheetRoute.AccountSwitcher]): larger corners and
- * an invisible handle spacer.
+ * Container look of the account switcher sheet ([SheetRoute.AccountSwitcher]): larger corners,
+ * an invisible handle spacer, and wrap-content height so it sizes tightly to the account roster.
  */
 val AccountSwitcherSheetStyle = SheetContainerStyle(
     shape = RoundedCornerShape(topStart = 40.dp, topEnd = 40.dp),
+    heightFraction = null,
     dragHandle = { Box(Modifier.padding(top = 16.dp)) },
 )
 

@@ -1,12 +1,14 @@
 package it.attendance100.mybicocca.ui.screen.calendar.subscreen.monthAgenda
 
 import android.annotation.SuppressLint
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColor
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.updateTransition
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -24,7 +26,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,7 +41,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,15 +52,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -87,21 +100,27 @@ import kotlin.math.roundToInt
 private val DisplayLocale = Locale.getDefault()
 private const val SheetTopMargin = 64
 private const val ExpansionThreshold = 0.5f
+private const val ModalProgressThreshold = 0.001f
+private const val FabFadeEnd = 0.22f
+private val FabEdgePadding = 16.dp
+private val CollapsedBottomListPadding = 88.dp
+private val ExpandedBottomListPadding = 24.dp
 
 /**
- * Bottom agenda companion of the month view: a popup-window sheet pinned to the bottom
- * edge listing the selected day's events, all-day ones first, under an "OGGI"/"SELEZIONATO" date header with
- * the event count, or a "Nessun impegno" placeholder when the day is free. Collapsed it
- * fills the space measured under the month grid; dragging raises it to roughly four
- * fifths of the screen while a second, full-window popup fades in a tap-to-dismiss scrim
- * behind it. Releases snap fully open or closed on a fast fling or at half progress.
+ * Bottom agenda companion of the month view: a sheet pinned to the bottom edge listing
+ * the selected day's events, all-day ones first, under an "OGGI"/"SELEZIONATO" date header with
+ * the event count, or a "Nessun impegno" placeholder when the day is free.
+ *
+ * While collapsed (`progress == 0f`) the sheet renders inline inside the calendar tab below
+ * [CalendarScreen]'s FAB, so the FAB keeps its natural Material shadow and never flickers across
+ * view-mode switches or escapes dialogs and tab transitions. Dragging the sheet upward promotes
+ * it into a single full-screen modal popup over the top and bottom bars with a tap-to-dismiss
+ * scrim, fading the FAB out cleanly over the first part of the lift and unmounting it so the
+ * expanded modal never has a floating or phantom-clickable FAB above it.
  *
  * While expanded, tapping a row toggles it open inline into the full
  * [EventDetailContent]; while collapsed, the same tap opens the event detail sheet. The
  * inline expansion resets whenever the sheet collapses or the day changes.
- *
- * Living in popup windows, the sheet escapes every in-content cover — the caller decides
- * when it may show at all.
  *
  * @param progress caller-owned expansion fraction, 0 collapsed to 1 expanded; the sheet
  *   drives it through drags and snap animations.
@@ -109,6 +128,13 @@ private const val ExpansionThreshold = 0.5f
  *   slides off the bottom edge as it approaches 0.
  * @param sheetHeight measured pixel height of the free region under the month grid that
  *   the collapsed sheet should occupy.
+ * @param calendarBoundsOnScreen on-screen bounds of [CalendarScreen]'s root box, used to
+ *   align the modal popup pixel-for-pixel with the inline collapsed sheet and FAB.
+ * @param modalAllowed whether the expanded modal popup may show above shell chrome.
+ * @param onModalVisibleChanged notified when the modal popup has placed over the inline sheet
+ *   (true) or been dismissed (false), so the caller can hide its inline FAB behind the scrim.
+ * @param modalFab visual handoff of the calendar FAB shown only during the brief initial lift
+ *   and final settle (`0 < progress < FabFadeEnd`), unmounted everywhere else.
  */
 @SuppressLint("ConfigurationScreenWidthHeight")
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -130,6 +156,11 @@ fun MonthAgendaSheet(
     presence: Float,
     bottomNavBarPadding: PaddingValues,
     sheetHeight: Int,
+    calendarBoundsOnScreen: Rect?,
+    modalAllowed: Boolean,
+    onModalVisibleChanged: (Boolean) -> Unit,
+    modalFab: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val haptic = rememberHapticManager()
     val density = LocalDensity.current
@@ -139,13 +170,22 @@ fun MonthAgendaSheet(
     val today by rememberCurrentTime()
     val isToday = selectedDay == today.toLocalDate()
 
-    val collapsedPx = sheetHeight.toFloat() - SheetTopMargin
+    val collapsedPx = (sheetHeight.toFloat() - SheetTopMargin).coerceAtLeast(0f)
     val expandedMaxPx = with(density) { (configuration.screenHeightDp.dp * 0.79f).toPx() }
     val bottomNavPx = with(density) { bottomNavBarPadding.calculateBottomPadding().toPx() }
     val slideOffPx = with(density) { 60.dp.toPx() }
     val rangePx = (expandedMaxPx - collapsedPx).coerceAtLeast(1f)
 
-    val isSheetExpanded = progress.value >= ExpansionThreshold
+    val isSheetExpanded by remember(progress) {
+        derivedStateOf { progress.value >= ExpansionThreshold }
+    }
+    var modalDragging by remember { mutableStateOf(false) }
+    val showModal by remember(progress) {
+        derivedStateOf { progress.value > ModalProgressThreshold || modalDragging }
+    }
+    var modalPlaced by remember { mutableStateOf(false) }
+
+    val listScrollState = rememberScrollState()
     var expandedEventId by remember { mutableStateOf<CalendarEventId?>(null) }
     LaunchedEffect(isSheetExpanded, selectedDay) {
         if (!isSheetExpanded) expandedEventId = null
@@ -162,37 +202,42 @@ fun MonthAgendaSheet(
         }
     }
 
-    val scrimColor = scheme.scrim
-    Popup(
-        popupPositionProvider = FullScreenPositionProvider,
-        properties = PopupProperties(focusable = false, clippingEnabled = false),
-    ) {
-        if (progress.value > 0.005f && presence > 0.005f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { alpha = progress.value * 0.32f * presence }
-                    .background(scrimColor)
-                    .clickable(
-                        indication = null,
-                        interactionSource = remember { MutableInteractionSource() },
-                    ) {
-                        coroutineScope.launch { progress.animateTo(0f) }
-                    },
-            )
+    BackHandler(enabled = isSheetExpanded && modalAllowed) {
+        coroutineScope.launch { progress.animateTo(0f) }
+    }
+
+    val onToggleExpand: (CalendarEventId) -> Unit = { id ->
+        val expanding = expandedEventId != id
+        expandedEventId = if (expanding) id else null
+        if (expanding) {
+            (events.firstOrNull { it.id == id } as? CalendarEvent.Exam)
+                ?.let(onExamEventShown)
+        }
+    }
+    val onDragDelta: (Float) -> Unit = { delta ->
+        coroutineScope.launch {
+            val next = (progress.value - delta / rangePx).coerceIn(0f, 1f)
+            progress.snapTo(next)
+        }
+    }
+    val finishDrag: (Float) -> Unit = { velocity ->
+        coroutineScope.launch {
+            val target = when {
+                velocity < -800f -> 1f
+                velocity > 800f -> 0f
+                progress.value > 0.5f -> 1f
+                else -> 0f
+            }
+            progress.animateTo(target)
         }
     }
 
-    val baseBottomMarginPx = lerp(bottomNavPx, 0f, progress.value)
-    val totalBottomMarginPx =
-        (baseBottomMarginPx - slideOffPx * (1f - presence)).coerceAtLeast(0f).roundToInt()
-    val positionProvider = remember(totalBottomMarginPx) {
-        AgendaPositionProvider(bottomMarginPx = totalBottomMarginPx)
-    }
-
-    Popup(
-        popupPositionProvider = positionProvider,
-        properties = PopupProperties(focusable = false, clippingEnabled = false),
+    // Inline collapsed sheet: stays mounted while the modal popup is open so an upward drag
+    // started here is never interrupted mid-gesture.
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clipToBounds(),
     ) {
         AgendaSheetSurface(
             selectedDay = selectedDay,
@@ -205,46 +250,176 @@ fun MonthAgendaSheet(
             onOpenAssignment = onOpenAssignment,
             onOpenReservation = onOpenReservation,
             examBookingTotals = examBookingTotals,
-            isSheetExpanded = isSheetExpanded,
-            expandedEventId = expandedEventId,
-            onToggleExpand = { id ->
-                val expanding = expandedEventId != id
-                expandedEventId = if (expanding) id else null
-                if (expanding) {
-                    (events.firstOrNull { it.id == id } as? CalendarEvent.Exam)
-                        ?.let(onExamEventShown)
+            isSheetExpanded = false,
+            expandedEventId = null,
+            onToggleExpand = onToggleExpand,
+            listScrollState = listScrollState,
+            bottomListPadding = CollapsedBottomListPadding,
+            onDragStarted = {},
+            onDragDelta = onDragDelta,
+            onDragStopped = finishDrag,
+            modifier = Modifier
+                .fillMaxWidth()
+                .layout { measurable, constraints ->
+                    val heightPx = collapsedPx.roundToInt()
+                    val placeable = measurable.measure(
+                        constraints.copy(minHeight = heightPx, maxHeight = heightPx),
+                    )
+                    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
                 }
-            },
-            collapsedPx = collapsedPx,
-            expandedMaxPx = expandedMaxPx,
-            progressProvider = { progress.value },
-            presence = presence,
-            onDragDelta = { delta ->
-                coroutineScope.launch {
-                    val next = (progress.value - delta / rangePx).coerceIn(0f, 1f)
-                    progress.snapTo(next)
-                }
-            },
-            onDragStopped = { velocity ->
-                coroutineScope.launch {
-                    val target = when {
-                        velocity < -800f -> 1f
-                        velocity > 800f -> 0f
-                        progress.value > 0.5f -> 1f
-                        else -> 0f
-                    }
-                    progress.animateTo(target)
-                }
-            },
+                .graphicsLayer {
+                    translationY = slideOffPx * (1f - presence)
+                    alpha = if (modalPlaced) 0f else presence
+                },
         )
+    }
+
+    if (modalAllowed && showModal) {
+        val scrimColor = scheme.scrim
+        val showHandoffFab by remember(progress) {
+            derivedStateOf { progress.value < FabFadeEnd }
+        }
+        Popup(
+            popupPositionProvider = FullScreenPositionProvider,
+            properties = PopupProperties(focusable = false, clippingEnabled = false),
+        ) {
+            DisposableEffect(Unit) {
+                onDispose {
+                    modalPlaced = false
+                    modalDragging = false
+                    onModalVisibleChanged(false)
+                }
+            }
+            var popupOriginOnScreen by remember { mutableStateOf<Offset?>(null) }
+            var popupSize by remember { mutableStateOf(IntSize.Zero) }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onGloballyPositioned { coords ->
+                        popupOriginOnScreen = coords.positionOnScreen()
+                        popupSize = coords.size
+                        if (!modalPlaced) {
+                            modalPlaced = true
+                            onModalVisibleChanged(true)
+                        }
+                    }
+                    .graphicsLayer { alpha = if (modalPlaced) 1f else 0f },
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = progress.value * 0.32f * presence }
+                        .background(scrimColor)
+                        .clickable(
+                            indication = null,
+                            interactionSource = remember { MutableInteractionSource() },
+                        ) {
+                            coroutineScope.launch { progress.animateTo(0f) }
+                        },
+                )
+
+                val origin = popupOriginOnScreen
+                val bounds = calendarBoundsOnScreen
+                val collapsedLeftPx = if (origin != null && bounds != null) bounds.left - origin.x else 0f
+                val collapsedTopPx = if (origin != null && bounds != null) bounds.top - origin.y else 0f
+                val collapsedWidthPx = bounds?.width ?: popupSize.width.toFloat()
+                val collapsedHeightPx = bounds?.height ?: (popupSize.height.toFloat() - bottomNavPx).coerceAtLeast(0f)
+                val collapsedBottomPx = if (origin != null && bounds != null) {
+                    bounds.bottom - origin.y
+                } else {
+                    (popupSize.height.toFloat() - bottomNavPx).coerceAtLeast(0f)
+                }
+                val expandedBottomPx = popupSize.height.toFloat()
+
+                AgendaSheetSurface(
+                    selectedDay = selectedDay,
+                    events = events,
+                    isToday = isToday,
+                    onEventClick = onEventClick,
+                    elearningCoursesFor = elearningCoursesFor,
+                    onOpenCourse = onOpenCourse,
+                    onPickCourseSpace = onPickCourseSpace,
+                    onOpenAssignment = onOpenAssignment,
+                    onOpenReservation = onOpenReservation,
+                    examBookingTotals = examBookingTotals,
+                    isSheetExpanded = isSheetExpanded,
+                    expandedEventId = expandedEventId,
+                    onToggleExpand = onToggleExpand,
+                    listScrollState = listScrollState,
+                    bottomListPadding = ExpandedBottomListPadding,
+                    onDragStarted = { modalDragging = true },
+                    onDragDelta = onDragDelta,
+                    onDragStopped = { velocity ->
+                        modalDragging = false
+                        finishDrag(velocity)
+                    },
+                    modifier = Modifier
+                        .offset {
+                            val heightPx = lerp(collapsedPx, expandedMaxPx, progress.value)
+                                .coerceAtLeast(0f)
+                                .roundToInt()
+                            val bottomPx = lerp(collapsedBottomPx, expandedBottomPx, progress.value)
+                            IntOffset(
+                                x = collapsedLeftPx.roundToInt(),
+                                y = (bottomPx - heightPx).roundToInt(),
+                            )
+                        }
+                        .layout { measurable, constraints ->
+                            val widthPx = collapsedWidthPx.roundToInt().coerceIn(0, constraints.maxWidth)
+                            val heightPx = lerp(collapsedPx, expandedMaxPx, progress.value)
+                                .coerceAtLeast(0f)
+                                .roundToInt()
+                            val placeable = measurable.measure(
+                                constraints.copy(
+                                    minWidth = widthPx,
+                                    maxWidth = widthPx,
+                                    minHeight = heightPx,
+                                    maxHeight = heightPx,
+                                ),
+                            )
+                            layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                        }
+                        .graphicsLayer { alpha = presence },
+                )
+
+                if (showHandoffFab) {
+                    Box(
+                        modifier = Modifier
+                            .offset {
+                                IntOffset(collapsedLeftPx.roundToInt(), collapsedTopPx.roundToInt())
+                            }
+                            .size(
+                                width = with(density) { collapsedWidthPx.toDp() },
+                                height = with(density) { collapsedHeightPx.toDp() },
+                            )
+                            .padding(FabEdgePadding),
+                        contentAlignment = Alignment.BottomEnd,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .graphicsLayer {
+                                    val fabFraction = (1f - progress.value / FabFadeEnd).coerceIn(0f, 1f)
+                                    alpha = fabFraction
+                                    val scale = lerp(0.82f, 1f, fabFraction)
+                                    scaleX = scale
+                                    scaleY = scale
+                                }
+                                .clearAndSetSemantics {},
+                        ) {
+                            modalFab()
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
 /**
- * The agenda surface itself. Its height is imposed at measure time, interpolated between
- * the collapsed and expanded bounds from [progressProvider] — read in the layout phase so
- * drag frames re-measure without recomposing — while vertical drags feed the owner's
- * progress through [onDragDelta]/[onDragStopped].
+ * The agenda surface itself. The caller supplies its size and placement via [modifier] so the
+ * inline collapsed state and the full-screen modal expansion share one presentation, while
+ * vertical drags feed the owner's progress through [onDragStarted]/[onDragDelta]/[onDragStopped].
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -262,32 +437,22 @@ private fun AgendaSheetSurface(
     isSheetExpanded: Boolean,
     expandedEventId: CalendarEventId?,
     onToggleExpand: (CalendarEventId) -> Unit,
-    collapsedPx: Float,
-    expandedMaxPx: Float,
-    progressProvider: () -> Float,
-    presence: Float,
+    listScrollState: ScrollState,
+    bottomListPadding: Dp,
+    onDragStarted: () -> Unit,
     onDragDelta: (Float) -> Unit,
     onDragStopped: (Float) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
     val draggableState = rememberDraggableState(onDelta = onDragDelta)
 
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .layout { measurable, constraints ->
-                val heightPx =
-                    lerp(collapsedPx, expandedMaxPx, progressProvider()).coerceAtLeast(0f)
-                        .roundToInt()
-                val placeable = measurable.measure(
-                    constraints.copy(minHeight = heightPx, maxHeight = heightPx),
-                )
-                layout(placeable.width, placeable.height) { placeable.place(0, 0) }
-            }
-            .graphicsLayer { alpha = presence }
+        modifier = modifier
             .draggable(
                 state = draggableState,
                 orientation = Orientation.Vertical,
+                onDragStarted = { onDragStarted() },
                 onDragStopped = { velocity -> onDragStopped(velocity) },
             ),
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
@@ -314,7 +479,7 @@ private fun AgendaSheetSurface(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
+                        .verticalScroll(listScrollState),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     val listed = remember(events) { events.sortedBy { !it.isAllDay } }
@@ -337,25 +502,11 @@ private fun AgendaSheetSurface(
                             },
                         )
                     }
-                    Spacer(Modifier.height(24.dp))
+                    Spacer(Modifier.height(bottomListPadding))
                 }
             }
         }
     }
-}
-
-private class AgendaPositionProvider(
-    private val bottomMarginPx: Int,
-) : PopupPositionProvider {
-    override fun calculatePosition(
-        anchorBounds: IntRect,
-        windowSize: IntSize,
-        layoutDirection: LayoutDirection,
-        popupContentSize: IntSize,
-    ): IntOffset = IntOffset(
-        x = (windowSize.width - popupContentSize.width) / 2,
-        y = windowSize.height - popupContentSize.height - bottomMarginPx,
-    )
 }
 
 private val FullScreenPositionProvider = object : PopupPositionProvider {

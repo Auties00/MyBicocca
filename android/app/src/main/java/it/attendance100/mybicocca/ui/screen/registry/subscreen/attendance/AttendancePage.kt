@@ -1,14 +1,12 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
@@ -16,7 +14,6 @@ import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.CoPresent
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,7 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.attendance100.mybicocca.R
@@ -242,8 +238,10 @@ fun AttendancePage(
                     onShowCareer = viewModel::showCareer,
                 )
 
-                is AttendancePage.Course -> androidx.compose.foundation.layout.Box(
-                    modifier = Modifier.testTag(AttendanceTestTags.COURSE_PAGE),
+                is AttendancePage.Course -> Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag(AttendanceTestTags.COURSE_PAGE),
                 ) {
                     CourseOverviewPage(course = target.course)
                 }
@@ -256,14 +254,18 @@ fun AttendancePage(
                 AttendancePage.RilevaCode -> RilevaCodePage(onSubmit = viewModel::submitScan)
 
                 AttendancePage.RilevaProgress -> PresenceMarkingProgress(
-                    modifier = Modifier.padding(horizontal = 24.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 24.dp),
                 )
 
                 AttendancePage.RilevaResult -> lastOutcome?.let { outcome ->
                     PresenceResultContent(
                         outcome = outcome,
                         onDone = { closeRileva() },
-                        modifier = Modifier.padding(horizontal = 24.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 24.dp),
                     )
                 }
             }
@@ -323,7 +325,6 @@ private val TimeFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
 /**
  * Root page body: one page per career, swiped through or picked in the career switch below.
- * Height changes are animated so the modal grows and shrinks smoothly as content lands.
  */
 @Composable
 private fun SheetBody(
@@ -334,19 +335,14 @@ private fun SheetBody(
     view: CareerInView?,
     onShowCareer: (CareerId) -> Unit,
 ) {
-    val motion = MaterialTheme.motionScheme
-    val sizeSpec = remember(motion) { motion.defaultSpatialSpec<IntSize>() }
-
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .animateContentSize(animationSpec = sizeSpec),
+        modifier = Modifier.fillMaxSize(),
     ) {
         if (view == null) {
             CareerCourses(loaded = false, courses = emptyList(), syncStatus = SyncStatus.Idle, onRetry = onRetry, onOpenCourse = onOpenCourse, view = null)
         } else {
             val pager = rememberCareerPagerState(view, onShowCareer)
-            CareerPager(pager) { page ->
+            CareerPager(pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
                 val loadable = courses[page.id] ?: Loadable.NotYetLoaded
                 CareerCourses(
                     loaded = loadable is Loadable.Loaded,
@@ -384,31 +380,39 @@ private fun CareerCourses(
     val showLoading = rememberMinDurationLoading(loading = !loaded)
     val settled = loaded && !showLoading
 
-    Column(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxSize()) {
         when {
             failure != null && courses.isEmpty() -> SheetError(
                 cause = failure.cause,
                 onRetry = onRetry,
-                modifier = Modifier.testTag(AttendanceTestTags.ROOT_ERROR),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(AttendanceTestTags.ROOT_ERROR),
             )
 
             !settled -> SheetLoadingIndicator(
                 label = stringResource(R.string.attendance_loading_presence),
-                modifier = Modifier.testTag(AttendanceTestTags.ROOT_LOADING),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(AttendanceTestTags.ROOT_LOADING),
             )
 
             courses.isEmpty() && view?.isClosed == true -> ClosedCareerMessage(
                 view = view,
                 icon = Icons.Outlined.CoPresent,
                 body = stringResource(R.string.attendance_closed),
-                modifier = Modifier.testTag(AttendanceTestTags.ROOT_EMPTY),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(AttendanceTestTags.ROOT_EMPTY),
             )
 
             courses.isEmpty() -> SheetMessage(
                 icon = Icons.Outlined.CoPresent,
                 title = stringResource(R.string.attendance_no_courses),
                 body = stringResource(R.string.attendance_no_courses_body),
-                modifier = Modifier.testTag(AttendanceTestTags.ROOT_EMPTY),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(AttendanceTestTags.ROOT_EMPTY),
             )
 
             else -> CourseList(
@@ -421,8 +425,7 @@ private fun CareerCourses(
 }
 
 /**
- * Flat connected segment group of pending courses — the header carries the count, and the
- * height cap keeps the footer reachable.
+ * Flat connected segment group of pending courses — the header carries the count.
  */
 @Composable
 private fun CourseList(
@@ -432,8 +435,7 @@ private fun CourseList(
 ) {
     LazyColumn(
         modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(max = 560.dp)
+            .fillMaxSize()
             .padding(horizontal = 16.dp)
             .testTag(AttendanceTestTags.COURSE_LIST),
         contentPadding = PaddingValues(bottom = bottomPadding),

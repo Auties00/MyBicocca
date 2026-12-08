@@ -1,6 +1,5 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.booking
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -8,9 +7,9 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -51,7 +50,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.attendance100.mybicocca.R
@@ -100,32 +98,34 @@ internal fun ExamCalendarPage(
     val showLoading = rememberMinDurationLoading(loading = !loaded)
     val settled = loaded && !showLoading
 
-    val motion = MaterialTheme.motionScheme
-    val sizeSpec = remember(motion) { motion.defaultSpatialSpec<IntSize>() }
-
     Column(
         modifier = Modifier
             .testTag(BookingTestTags.CALENDAR_ROOT)
-            .fillMaxWidth()
-            .animateContentSize(animationSpec = sizeSpec),
+            .fillMaxSize(),
     ) {
         when {
             failure != null && groups == null -> SheetError(
                 cause = failure.cause,
                 onRetry = onRetry,
-                modifier = Modifier.testTag(BookingTestTags.CALENDAR_ERROR),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(BookingTestTags.CALENDAR_ERROR),
             )
 
             !settled -> SheetLoadingIndicator(
                 label = stringResource(R.string.booking_loading_calls),
-                modifier = Modifier.testTag(BookingTestTags.CALENDAR_LOADING),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(BookingTestTags.CALENDAR_LOADING),
             )
 
             groups.isNullOrEmpty() -> SheetMessage(
                 icon = Icons.Outlined.EventAvailable,
                 title = stringResource(R.string.booking_no_calls_available),
                 body = stringResource(R.string.booking_no_calls_available_body),
-                modifier = Modifier.testTag(BookingTestTags.CALENDAR_EMPTY),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(BookingTestTags.CALENDAR_EMPTY),
             )
 
             else -> ExamCalendarList(
@@ -165,8 +165,7 @@ private fun ExamCalendarList(
         state = listState,
         modifier = Modifier
             .testTag(BookingTestTags.CALENDAR_CONTENT)
-            .fillMaxWidth()
-            .heightIn(max = 560.dp)
+            .fillMaxSize()
             .padding(horizontal = 16.dp),
         contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -324,13 +323,12 @@ internal fun CallPage(
     val call = target.call
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(max = 560.dp),
+        modifier = Modifier.fillMaxSize(),
     ) {
         Column(
             modifier = Modifier
-                .weight(1f, fill = false)
+                .weight(1f)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -515,13 +513,12 @@ internal fun ConfirmPage(
     var note by rememberSaveable { mutableStateOf("") }
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(max = 560.dp),
+        modifier = Modifier.fillMaxSize(),
     ) {
         Column(
             modifier = Modifier
-                .weight(1f, fill = false)
+                .weight(1f)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),

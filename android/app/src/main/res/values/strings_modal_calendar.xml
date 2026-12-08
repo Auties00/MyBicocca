@@ -10,8 +10,11 @@
     <string name="event_detail_show_calendar">Mostra</string>
     <!-- Calendari sheet -->
     <string name="calendars_title">Calendari</string>
+    <string name="calendars_edit">Modifica eventi</string>
+    <string name="calendars_edit_title">Modifica eventi</string>
     <string name="calendars_some_hidden">Alcuni calendari sono nascosti</string>
-    <string name="calendars_subtitle_loading">Scegli cosa vedere nel calendario</string>
+    <string name="calendars_subtitle_loading">Scegli cosa mostrare</string>
+    <string name="calendars_long_press_hint">Tieni premuto per le azioni</string>
     <plurals name="calendars_hidden_count">
         <item quantity="one">%1$d nascosto</item>
         <item quantity="other">%1$d nascosti</item>
@@ -19,7 +22,13 @@
     <string name="calendars_folder_visibility">Mostra i calendari di %1$s</string>
     <string name="calendars_folder_expand">Espandi %1$s</string>
     <string name="calendars_folder_collapse">Comprimi %1$s</string>
-    <string name="calendars_new_folder">Nuova cartella</string>
+    <string name="calendars_add_action">Aggiungi calendario</string>
+    <string name="calendars_add_title">Aggiungi calendario</string>
+    <string name="calendars_add_subtitle">Scegli cosa aggiungere</string>
+    <string name="calendars_import_subtitle">Scansiona il codice QR di un calendario condiviso</string>
+    <string name="calendars_show_all">Mostra tutto</string>
+    <string name="calendars_hide_all">Nascondi tutto</string>
+    <string name="calendars_new_folder">Segui un corso di studi</string>
     <string name="calendars_lessons">Lezioni</string>
     <string name="calendars_exams">Esami</string>
     <string name="calendars_deadlines">Scadenze</string>
@@ -29,6 +38,8 @@
 
     <!-- Calendar and folder editors -->
     <string name="calendars_editor_name">Nome</string>
+    <string name="calendars_editor_label">Etichetta (opzionale)</string>
+    <string name="calendars_editor_label_placeholder">Es. Amica, compagno di corso…</string>
     <string name="calendars_editor_name_too_long">Al massimo %1$d caratteri</string>
     <string name="calendars_editor_color">Colore</string>
     <string name="calendars_editor_exam_color">Gli esami restano sempre rossi, così non li perdi di vista.</string>
@@ -50,11 +61,11 @@
     <string name="calendars_color_stone">Pietra</string>
     <string name="calendars_color_zinc">Zinco</string>
     <string name="calendars_save">Salva</string>
-    <string name="calendars_delete_folder">Rimuovi cartella</string>
+    <string name="calendars_delete_folder">Rimuovi</string>
 
     <!-- Calendari confirmations -->
-    <string name="calendars_folder_delete_title">Rimuovere la cartella?</string>
-    <string name="calendars_folder_delete_body">La cartella non sarà più nel calendario. Se viene da un link, puoi aggiungerla di nuovo aprendolo.</string>
+    <string name="calendars_folder_delete_title">Rimuovere dal calendario?</string>
+    <string name="calendars_folder_delete_body">Non sarà più nel calendario. Se viene da un link, puoi aggiungerlo di nuovo aprendolo.</string>
 
     <!-- Personal event actions -->
     <string name="event_detail_more">Altre azioni</string>
@@ -64,7 +75,7 @@
     <!-- Personal event confirmations -->
 
     <!-- Calendar import and export -->
-    <string name="calendars_import">Importa</string>
+    <string name="calendars_import">Importa un account</string>
     <string name="calendars_export">Esporta</string>
     <string name="calendars_export_description">Lezioni ed esami in .ics, per altri calendari</string>
     <string name="calendars_export_title">Esporta calendari</string>
@@ -125,10 +136,13 @@
     <string name="calendars_visible_count">%1$d di %2$d visibili</string>
     <string name="calendars_share">Condividi</string>
     <string name="calendars_rename">Rinomina</string>
+    <string name="calendars_edit_details">Modifica</string>
     <string name="calendars_folder_menu">Altre azioni per %1$s</string>
     <string name="folder_share_title">Condividi %1$s</string>
-    <string name="folder_share_step_choose">Passo 1 di 2 · cosa condividere</string>
+    <string name="folder_share_step_choose">Passo 1 di 2 · cosa rendere visibile</string>
     <string name="folder_share_step_code">Passo 2 di 2 · link e QR</string>
+    <string name="folder_share_career_summary">%1$s · %2$d di %3$d</string>
+    <string name="folder_share_group_visibility">Rendi visibili i corsi di %1$s</string>
     <string name="folder_share_what">Cosa</string>
     <string name="folder_share_lessons_description">Orari e aule dei corsi scelti</string>
     <string name="folder_share_exams_description">Gli appelli pubblici, senza le tue prenotazioni</string>
@@ -155,7 +169,7 @@
     <string name="folder_course_stream">Turno %1$s</string>
     <string name="folder_course_exercise_group">Esercitazioni %1$s</string>
     <string name="folder_course_lab_group">Laboratorio %1$s</string>
-    <string name="folder_import_title">Importa una cartella</string>
+    <string name="folder_import_title">Importa account</string>
     <string name="folder_import_subtitle">%1$s · a.a. %2$s</string>
     <string name="folder_import_courses">Corsi · %1$d</string>
     <string name="folder_import_already">Già nei tuoi calendari</string>
@@ -163,12 +177,12 @@
     <string name="folder_import_from_programme">Da %1$s</string>
     <string name="folder_import_shared_units">Mutuato · unità incluse nel link</string>
     <string name="folder_import_privacy">Il link contiene solo corsi e turni: nessuna matricola, esame o voto. I turni sono quelli di chi l\'ha condiviso.</string>
-    <string name="folder_import_add">Aggiungi cartella</string>
-    <string name="folder_import_added">Cartella aggiunta</string>
+    <string name="folder_import_add">Aggiungi account</string>
+    <string name="folder_import_added">Account aggiunto</string>
     <string name="folder_import_error_malformed">Questo link non apre una cartella: forse è incompleto.</string>
     <string name="folder_import_error_newer">Aggiorna l\'app per aprire questa cartella</string>
     <string name="folder_import_error_empty">La cartella di questo link non ha corsi.</string>
-    <string name="new_folder_subtitle">Lezioni e date d\'esame di un altro corso di studi</string>
+    <string name="new_folder_subtitle">Aggiungi al tuo account lezioni e date d\'esame di un altro corso</string>
     <string name="new_folder_year">Anno accademico</string>
     <string name="new_folder_search">Cerca un corso di studi</string>
     <string name="new_folder_no_programmes">Nessun corso di studi trovato</string>
@@ -176,6 +190,6 @@
         <item quantity="one">%1$d corso scelto</item>
         <item quantity="other">%1$d corsi scelti</item>
     </plurals>
-    <string name="new_folder_create">Crea cartella</string>
-    <string name="new_folder_created">Cartella creata</string>
+    <string name="new_folder_create">Aggiungi corso di studi</string>
+    <string name="new_folder_created">Corso di studi aggiunto</string>
 </resources>

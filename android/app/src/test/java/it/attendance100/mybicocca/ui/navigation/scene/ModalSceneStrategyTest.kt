@@ -1,5 +1,9 @@
 package it.attendance100.mybicocca.ui.navigation.scene
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -9,9 +13,15 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
@@ -19,7 +29,10 @@ import androidx.navigation3.scene.SinglePaneSceneStrategy
 import androidx.navigation3.ui.NavDisplay
 import com.google.common.truth.Truth.assertThat
 import it.attendance100.mybicocca.core.os.ProvideHapticManager
+import it.attendance100.mybicocca.ui.component.modal.LocalFixedHeightSheet
+import it.attendance100.mybicocca.ui.component.modal.SheetContainerStyle
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
+import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import it.attendance100.mybicocca.ui.navigation.AppNavigator
 import it.attendance100.mybicocca.ui.navigation.DisposableEffectOnPop
 import it.attendance100.mybicocca.ui.navigation.LocalAppNavigator
@@ -29,6 +42,9 @@ import it.attendance100.mybicocca.ui.navigation.rememberAppNavigator
 import it.attendance100.mybicocca.ui.navigation.route.AppRoute
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.navigation.sheetHeader
+import it.attendance100.mybicocca.ui.navigation.sheetHeaderInPage
+import it.attendance100.mybicocca.ui.navigation.sheetHeight
+import it.attendance100.mybicocca.ui.navigation.sheetStyle
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -57,6 +73,9 @@ class ModalSceneStrategyTest {
     /** How many times each page's "left the back stack" action ran. */
     private val popped = mutableMapOf<String, Int>()
 
+    /** Last observed [LocalFixedHeightSheet] value per page label. */
+    private val fixedHeightObserved = mutableMapOf<String, Boolean>()
+
     private lateinit var navigator: AppNavigator
 
     private fun setShell() {
@@ -67,7 +86,7 @@ class ModalSceneStrategyTest {
     }
 
     @Composable
-    private fun Page(label: String) {
+    private fun Page(label: String, contentHeight: Dp = 80.dp) {
         remember { compositions[label] = (compositions[label] ?: 0) + 1 }
         DisposableEffect(Unit) {
             live[label] = (live[label] ?: 0) + 1
@@ -76,7 +95,10 @@ class ModalSceneStrategyTest {
         DisposableEffectOnPop { popped[label] = (popped[label] ?: 0) + 1 }
         // Saveable state is what crashes when one entry is composed twice at the same time.
         val restored = rememberSaveable { label }
-        Text(restored)
+        Column(Modifier.fillMaxSize().testTag("page_$label")) {
+            Text(restored)
+            Box(Modifier.height(contentHeight))
+        }
     }
 
     @Composable
@@ -93,16 +115,27 @@ class ModalSceneStrategyTest {
                 entry<AppRoute.Settings> { Text("settings page") }
                 entry<AppRoute.FileViewer> { key -> Text("viewer ${key.fileName}") }
                 entry<SheetRoute.Isee>(
-                    metadata = sheetHeader<SheetRoute.Isee> { SheetHeaderSpec(title = "ISEE", subtitle = "dichiarazioni") },
-                ) { Page("isee list") }
+                    metadata = sheetHeader<SheetRoute.Isee> { SheetHeaderSpec(title = "ISEE", subtitle = "dichiarazioni") } +
+                        sheetHeight(SheetHeight.STANDARD),
+                ) { Page("isee list", contentHeight = 420.dp) }
                 entry<SheetRoute.IseeDetail>(
                     metadata = sheetHeader<SheetRoute.IseeDetail> { key ->
                         SheetHeaderSpec(title = "ISEE ${key.year}", subtitle = "dettaglio")
-                    },
-                ) { key -> Page("isee ${key.year}") }
+                    } + sheetHeight(SheetHeight.COMPACT),
+                ) { key -> Page("isee ${key.year}", contentHeight = 80.dp) }
+                entry<SheetRoute.SettingsHaptic>(
+                    metadata = sheetHeader<SheetRoute.SettingsHaptic> { SheetHeaderSpec(title = "Vibrazione", subtitle = "tattile") } +
+                        sheetHeight(SheetHeight.TINY),
+                ) { Page("haptic", contentHeight = 60.dp) }
                 entry<SheetRoute.Appelli>(
                     metadata = sheetHeader<SheetRoute.Appelli> { SheetHeaderSpec(title = "Appelli", subtitle = "prenotazioni") },
                 ) { Page("appelli") }
+                entry<SheetRoute.AccountSwitcher>(
+                    metadata = sheetHeaderInPage() + sheetStyle(SheetContainerStyle(heightFraction = null)),
+                ) {
+                    fixedHeightObserved["account"] = LocalFixedHeightSheet.current
+                    Box(Modifier.height(120.dp).testTag("page_account")) { Text("account") }
+                }
             }),
         )
         val strategies = remember(navigator) {
@@ -238,5 +271,63 @@ class ModalSceneStrategyTest {
         rule.onNodeWithText("appelli").assertExists()
         assertThat(live["appelli"]).isEqualTo(1)
         assertThat(popped["appelli"] ?: 0).isEqualTo(0)
+    }
+
+    @Test
+    fun `nested in-sheet pages keep the same fixed modal height`() {
+        setShell()
+        rule.runOnIdle { navigator.navigate(SheetRoute.Isee) }
+        rule.waitForIdle()
+        val listBounds = rule.onNodeWithTag("page_isee list").getUnclippedBoundsInRoot()
+        val listHeight = listBounds.bottom - listBounds.top
+
+        rule.runOnIdle { navigator.navigate(SheetRoute.IseeDetail(2024)) }
+        rule.waitForIdle()
+        val detailBounds = rule.onNodeWithTag("page_isee 2024").getUnclippedBoundsInRoot()
+        val detailHeight = detailBounds.bottom - detailBounds.top
+
+        assertThat(listHeight.value).isGreaterThan(0f)
+        assertThat(detailHeight.value).isWithin(1f).of(listHeight.value)
+    }
+
+    @Test
+    fun `each modal group uses its own fixed height tier`() {
+        setShell()
+        rule.runOnIdle { navigator.navigate(SheetRoute.SettingsHaptic) }
+        rule.waitForIdle()
+        val tinyBounds = rule.onNodeWithTag("page_haptic").getUnclippedBoundsInRoot()
+        val tinyHeight = (tinyBounds.bottom - tinyBounds.top).value
+
+        rule.runOnIdle {
+            navigator.popToRoot()
+            navigator.navigate(SheetRoute.Isee)
+        }
+        rule.waitForIdle()
+        val standardBounds = rule.onNodeWithTag("page_isee list").getUnclippedBoundsInRoot()
+        val standardHeight = (standardBounds.bottom - standardBounds.top).value
+
+        rule.runOnIdle {
+            navigator.popToRoot()
+            navigator.navigate(SheetRoute.Appelli)
+        }
+        rule.waitForIdle()
+        val tallBounds = rule.onNodeWithTag("page_appelli").getUnclippedBoundsInRoot()
+        val tallHeight = (tallBounds.bottom - tallBounds.top).value
+
+        assertThat(tinyHeight).isGreaterThan(0f)
+        assertThat(standardHeight).isGreaterThan(tinyHeight + 20f)
+        assertThat(tallHeight).isGreaterThan(standardHeight + 20f)
+    }
+
+    @Test
+    fun `a sheet with null heightFraction wraps its content instead of pinning height`() {
+        setShell()
+        rule.runOnIdle { navigator.navigate(SheetRoute.AccountSwitcher) }
+        rule.waitForIdle()
+        val accountBounds = rule.onNodeWithTag("page_account").getUnclippedBoundsInRoot()
+        val accountHeight = (accountBounds.bottom - accountBounds.top).value
+
+        assertThat(fixedHeightObserved["account"]).isFalse()
+        assertThat(accountHeight).isWithin(1f).of(120f)
     }
 }

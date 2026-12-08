@@ -6,8 +6,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,7 +17,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -64,7 +61,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.attendance100.mybicocca.R
@@ -419,14 +415,10 @@ private fun SheetBody(
     todo: Map<CareerId, Int>,
     onShowCareer: (CareerId) -> Unit,
 ) {
-    val motion = MaterialTheme.motionScheme
-    val sizeSpec = remember(motion) { motion.defaultSpatialSpec<IntSize>() }
-
     Column(
         modifier = Modifier
             .testTag(ExamResultsTestTags.ROOT)
-            .fillMaxWidth()
-            .animateContentSize(animationSpec = sizeSpec),
+            .fillMaxSize(),
     ) {
         if (view == null) {
             CareerResults(
@@ -441,11 +433,11 @@ private fun SheetBody(
                 onOpenDetail = onOpenDetail,
                 view = null,
                 inView = true,
+                modifier = Modifier.fillMaxSize(),
             )
         } else {
             val pager = rememberCareerPagerState(view, onShowCareer)
-            // One height for every career, so the sheet keeps its size through a swipe.
-            CareerPager(pager, Modifier.height(FeedHeight)) { page ->
+            CareerPager(pager, Modifier.weight(1f).fillMaxWidth()) { page ->
                 val loadable = results[page.id] ?: Loadable.NotYetLoaded
                 val grouped = remember(loadable, today) { loadable.valueOrNull().orEmpty().groupByFilter(today) }
                 CareerResults(
@@ -496,7 +488,7 @@ private fun CareerResults(
     val showLoading = rememberMinDurationLoading(loading = !loaded)
     val settled = loaded && !showLoading
 
-    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         when {
             failure != null && !loaded -> SheetMessage(
                 icon = Icons.Outlined.CloudOff,
@@ -584,7 +576,7 @@ private fun EsitiPager(
     Column(
         modifier = Modifier
             .testTag(ExamResultsTestTags.STATE_CONTENT)
-            .fillMaxWidth(),
+            .fillMaxSize(),
     ) {
         AnimatedContent(
             targetState = current,
@@ -594,9 +586,7 @@ private fun EsitiPager(
             },
             contentAlignment = Alignment.TopStart,
             label = "esiti_filter",
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(FeedHeight),
+            modifier = Modifier.fillMaxSize(),
         ) { filter ->
             val items = grouped[filter].orEmpty()
             if (filter == ExamResultFilter.Pending && closedView != null) {
@@ -618,7 +608,7 @@ private fun EsitiPager(
             } else {
                 LazyColumn(
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .fillMaxSize()
                         .padding(horizontal = 16.dp),
                     contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -839,13 +829,13 @@ private fun EsitoDetailPage(
 ) {
     Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(max = 640.dp)
+            .fillMaxSize()
             .padding(bottom = 24.dp),
     ) {
         Column(
             modifier = Modifier
-                .weight(1f, fill = false)
+                .weight(1f)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp),
         ) {
@@ -1019,17 +1009,24 @@ private fun RejectConfirmPage(
     val brandBg = if (dark) scheme.primaryContainer else scheme.primary
     val brandFg = if (dark) scheme.onPrimaryContainer else scheme.onPrimary
 
-    Column(Modifier.fillMaxWidth()) {
-        Text(
-            text = stringResource(
-                R.string.exam_results_reject_confirm_body,
-                result.grade.spelledOut(),
-                result.displayTitle(),
-            ),
-            style = MaterialTheme.typography.bodyMedium,
-            color = scheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 24.dp),
-        )
+    Column(Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+        ) {
+            Text(
+                text = stringResource(
+                    R.string.exam_results_reject_confirm_body,
+                    result.grade.spelledOut(),
+                    result.displayTitle(),
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 24.dp),
+            )
+        }
         val haptic = rememberHapticManager()
         Row(
             modifier = Modifier
@@ -1105,5 +1102,3 @@ private val MediumDateFormat
 @get:Composable
 private val FullDateFormat
     get() = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", currentLocale())
-
-private val FeedHeight = 460.dp

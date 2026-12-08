@@ -10,6 +10,7 @@ import it.attendance100.mybicocca.domain.model.calendar.CalendarFolderNode
 import it.attendance100.mybicocca.domain.model.calendar.CalendarId
 import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
 import it.attendance100.mybicocca.domain.model.calendar.CalendarTree
+import it.attendance100.mybicocca.domain.model.calendar.FolderKind
 import it.attendance100.mybicocca.domain.model.calendar.FolderVisibility
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
@@ -73,10 +74,15 @@ class CalendarsViewModel @Inject constructor(
         setVisible(node.layers.map { it.id }, node.visibility != FolderVisibility.ALL)
     }
 
-    /** The account's switch: the same for every source of the account, its careers' included. */
+    /** The account's switch: covers its careers, followed programmes, and own sources. */
     fun toggleAccount() {
-        val account = tree.value?.account ?: return
-        setVisible(account.allLayers.map { it.id }, account.totalVisibility != FolderVisibility.ALL)
+        val current = tree.value ?: return
+        val programmeLayers = current.folders
+            .filter { it.folder.kind == FolderKind.PROGRAMME }
+            .flatMap { it.layers }
+        val all = current.account.allLayers + programmeLayers
+        val allVisible = all.isEmpty() || all.all { it.visible }
+        setVisible(all.map { it.id }, !allVisible)
     }
 
     fun setCollapsed(scope: CalendarScope, collapsed: Boolean) = launch("Folding a folder") { account ->
@@ -87,9 +93,10 @@ class CalendarsViewModel @Inject constructor(
         updateSettings.setColor(account, id, colorKey)
     }
 
-    fun renameFolder(folderId: String, name: String) {
+    fun renameFolder(folderId: String, name: String, label: String? = null) {
         val folder = tree.value?.folders?.firstOrNull { it.folder.id == folderId }?.folder ?: return
-        launch("Renaming a folder") { manageFolders.rename(folder, name) }
+        val updatedLabel = if (folder.kind == FolderKind.IMPORTED) label else folder.label
+        launch("Renaming a folder") { manageFolders.rename(folder, name, updatedLabel) }
     }
 
     fun deleteFolder(folderId: String, onDeleted: () -> Unit) = launch("Deleting a folder") { account ->

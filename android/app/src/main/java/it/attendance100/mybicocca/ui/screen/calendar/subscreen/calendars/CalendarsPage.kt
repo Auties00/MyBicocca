@@ -1,70 +1,101 @@
 package it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.EditCalendar
-import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.IosShare
-import androidx.compose.material.icons.outlined.Link
-import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
@@ -80,12 +111,14 @@ import it.attendance100.mybicocca.domain.model.calendar.FolderKind
 import it.attendance100.mybicocca.domain.model.calendar.FolderVisibility
 import it.attendance100.mybicocca.domain.model.calendar.UserFolder
 import it.attendance100.mybicocca.domain.model.career.CareerId
-import it.attendance100.mybicocca.ui.component.button.ConnectedButtonPair
-import it.attendance100.mybicocca.ui.component.button.PairButtonLabel
+import it.attendance100.mybicocca.ui.component.button.SheetHeaderActions
+import it.attendance100.mybicocca.ui.component.button.SheetIconAction
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
-/** What the rows of Calendari do. */
+/** What the rows and account tabs of the calendar editor do. */
 class CalendarsActions(
     val onToggleAccount: () -> Unit,
     val onToggleFolder: (CalendarFolderNode) -> Unit,
@@ -97,19 +130,48 @@ class CalendarsActions(
     val onExport: (List<CalendarId>) -> Unit,
     val onRename: (String) -> Unit,
     val onDelete: (String) -> Unit,
-    val onNewFolder: () -> Unit,
-    val onImport: () -> Unit,
 )
 
+/** One account tab in the footer: the student's own account or an imported shared account. */
+private sealed interface AccountTab {
+    val scope: CalendarScope
+    val title: String
+    val visibility: FolderVisibility
+    val active: Boolean get() = visibility != FolderVisibility.NONE
+
+    data class Account(
+        val folder: AccountFolder,
+        val programmes: List<UserFolder>,
+    ) : AccountTab {
+        override val scope: CalendarScope get() = folder.scope
+        override val title: String get() = folder.name
+        override val visibility: FolderVisibility
+            get() {
+                val all = folder.allLayers + programmes.flatMap { it.layers }
+                val shown = all.count { it.visible }
+                return when {
+                    all.isEmpty() || shown == all.size -> FolderVisibility.ALL
+                    shown == 0 -> FolderVisibility.NONE
+                    else -> FolderVisibility.SOME
+                }
+            }
+    }
+
+    data class Imported(val folder: UserFolder) : AccountTab {
+        override val scope: CalendarScope get() = folder.scope
+        override val title: String get() = folder.folder.name
+        override val visibility: FolderVisibility get() = folder.visibility
+    }
+}
+
 /**
- * The Calendari sheet ([SheetRoute.Calendars]): the account's folder, with a folder per career
- * holding its lessons, bookings and deadlines, and the account's own appointments, library seats
- * and the deadlines no career claims; then the folders the student added, another programme's or
- * a friend's. Every source has its switch, every folder one for all its sources, which shows them
- * unless all show already and marks with a dash a folder only partly shown. A closed career's
- * folder starts folded away and hidden. Tapping a source picks its colour. A folder's menu shares
- * it, exports it, and for the student's own renames or removes it. "Nuova cartella" adds another
- * programme's courses, "Importa" reads a folder's QR code or link.
+ * The calendar editor sheet ([SheetRoute.Calendars]): split strictly by account across a swipeable
+ * pager with a pill switch at the foot (the student's own account first, followed by imported
+ * friends' accounts). Followed external programmes ([FolderKind.PROGRAMME]) live inside the
+ * student's own account right alongside their careers. Tapping a source picks its colour; long
+ * pressing a section, row, or footer account tab opens its actions (sharing lives at the account
+ * level only). Following another programme or importing an account opens from the circular "+"
+ * action in the sheet header ([CalendarsAddPage]).
  */
 @Composable
 fun CalendarsPage(
@@ -117,122 +179,422 @@ fun CalendarsPage(
     lessonCounts: Map<CareerId, Int>,
     actions: CalendarsActions,
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = Modifier.fillMaxSize()) {
         if (tree == null) {
             SheetLoadingIndicator(
                 label = stringResource(R.string.common_loading),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 220.dp),
+                modifier = Modifier.fillMaxSize(),
             )
         } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .heightIn(min = 220.dp, max = 600.dp)
-                    .testTag(CalendarsTestTags.LIST),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                item(key = "account", contentType = "account") {
-                    AccountCard(account = tree.account, lessonCounts = lessonCounts, actions = actions)
-                }
-                items(tree.folders, key = { "folder-${it.folder.id}" }, contentType = { "folder" }) { folder ->
-                    UserFolderCard(folder = folder, actions = actions)
-                }
-                item(key = "export", contentType = "export") {
-                    ExportTile(onClick = { actions.onExport(emptyList()) })
+            CalendarsPagerBody(tree = tree, lessonCounts = lessonCounts, actions = actions)
+        }
+    }
+}
+
+@Composable
+private fun CalendarsPagerBody(
+    tree: CalendarTree,
+    lessonCounts: Map<CareerId, Int>,
+    actions: CalendarsActions,
+) {
+    val programmeFolders = remember(tree) { tree.folders.filter { it.folder.kind == FolderKind.PROGRAMME } }
+    val importedFolders = remember(tree) { tree.folders.filter { it.folder.kind == FolderKind.IMPORTED } }
+    val tabs = remember(tree, programmeFolders, importedFolders) {
+        buildList {
+            add(AccountTab.Account(tree.account, programmeFolders))
+            importedFolders.forEach { add(AccountTab.Imported(it)) }
+        }
+    }
+    val pagerState = rememberPagerState(initialPage = 0) { tabs.size }
+    val coroutineScope = rememberCoroutineScope()
+
+    LaunchedEffect(tabs.size) {
+        if (pagerState.currentPage >= tabs.size && tabs.isNotEmpty()) {
+            pagerState.scrollToPage(tabs.lastIndex)
+        }
+    }
+
+    var knownFolderIds by remember { mutableStateOf(tree.folders.mapTo(HashSet()) { it.folder.id }) }
+    LaunchedEffect(tree.folders) {
+        val currentIds = tree.folders.mapTo(HashSet()) { it.folder.id }
+        val added = tree.folders.lastOrNull { it.folder.id !in knownFolderIds }
+        knownFolderIds = currentIds
+        if (added != null) {
+            val targetIndex = when (added.folder.kind) {
+                FolderKind.PROGRAMME -> 0
+                FolderKind.IMPORTED -> tabs.indexOfFirst { (it as? AccountTab.Imported)?.folder?.folder?.id == added.folder.id }
+            }
+            if (targetIndex >= 0) {
+                pagerState.animateScrollToPage(targetIndex, animationSpec = AccountSnap)
+            }
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .testTag(CalendarsTestTags.LIST),
+            verticalAlignment = Alignment.Top,
+            userScrollEnabled = tabs.size > 1,
+            flingBehavior = PagerDefaults.flingBehavior(state = pagerState, snapAnimationSpec = AccountSnap),
+            overscrollEffect = null,
+            key = { index -> tabs.getOrNull(index)?.scope?.key ?: index },
+        ) { index ->
+            val tab = tabs.getOrNull(index) ?: return@HorizontalPager
+            Box(Modifier.fillMaxSize().nestedScroll(KeepHorizontalScroll)) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    when (tab) {
+                        is AccountTab.Account -> item(key = "account", contentType = "account") {
+                            AccountCard(
+                                account = tab.folder,
+                                programmes = tab.programmes,
+                                lessonCounts = lessonCounts,
+                                actions = actions,
+                            )
+                        }
+                        is AccountTab.Imported -> item(key = "folder-${tab.folder.folder.id}", contentType = "imported") {
+                            ImportedAccountCard(folder = tab.folder, actions = actions)
+                        }
+                    }
                 }
             }
         }
-        ConnectedButtonPair(
-            secondary = { PairButtonLabel(stringResource(R.string.calendars_import), Icons.Outlined.QrCodeScanner) },
-            onSecondary = actions.onImport,
-            primary = { PairButtonLabel(stringResource(R.string.calendars_new_folder), Icons.Outlined.CreateNewFolder) },
-            onPrimary = actions.onNewFolder,
-            secondaryEnabled = tree != null,
-            primaryEnabled = tree != null,
-            modifier = Modifier
-                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp)
-                .testTag(CalendarsTestTags.ACTIONS),
+
+        CalendarAccountSwitch(
+            tabs = tabs,
+            pagerState = pagerState,
+            actions = actions,
+            onSelect = { index ->
+                coroutineScope.launch {
+                    pagerState.animateScrollToPage(index, animationSpec = AccountSnap)
+                }
+            },
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
         )
     }
 }
 
 /**
- * Header of Calendari: the title over how many folders there are, picked out in the brand colour,
- * and how many sources are hidden.
+ * Header of the calendar editor sheet: "Modifica eventi" over the long-press actions hint, with a
+ * circular "+" action to follow another programme or import a shared account.
  */
 @Composable
-fun calendarsHeader(tree: CalendarTree?): SheetHeaderSpec {
+fun calendarsHeader(tree: CalendarTree?, onAdd: () -> Unit): SheetHeaderSpec = SheetHeaderSpec(
+    title = stringResource(R.string.calendars_edit_title),
+    subtitle = stringResource(R.string.calendars_long_press_hint),
+    trailing = {
+        SheetHeaderActions {
+            SheetIconAction(
+                icon = Icons.Outlined.Add,
+                label = stringResource(R.string.calendars_add_action),
+                onClick = onAdd,
+                enabled = tree != null,
+                brand = true,
+                modifier = Modifier.testTag(CalendarsTestTags.ADD),
+            )
+        }
+    },
+)
+
+/** Header of the in-sheet chooser opened by the "+" button on [CalendarsPage]. */
+@Composable
+fun calendarsAddHeader(): SheetHeaderSpec = SheetHeaderSpec(
+    title = stringResource(R.string.calendars_add_title),
+    subtitle = stringResource(R.string.calendars_add_subtitle),
+)
+
+/**
+ * In-sheet chooser opened from [CalendarsPage]'s "+" button ([SheetRoute.CalendarsAdd]): two tonal
+ * option cards matching the app's in-sheet chooser language — following another degree programme
+ * (added inside your own account) and importing someone else's shared account via QR code.
+ */
+@Composable
+fun CalendarsAddPage(
+    onNewFolder: () -> Unit,
+    onImport: () -> Unit,
+) {
     val scheme = MaterialTheme.colorScheme
-    return SheetHeaderSpec(
-        title = stringResource(R.string.calendars_title),
-        subtitle = if (tree == null) {
-            stringResource(R.string.calendars_subtitle_loading)
-        } else {
-            val total = tree.account.careers.size + tree.folders.size + 1
-            val hidden = tree.hiddenCount
-            val count = pluralStringResource(R.plurals.calendars_folders_count, total, total)
-            val hiddenLabel = if (hidden > 0) pluralStringResource(R.plurals.calendars_hidden_count, hidden, hidden) else null
-            buildAnnotatedString {
-                withStyle(SpanStyle(color = scheme.primary, fontWeight = FontWeight.Bold)) { append(count) }
-                if (hiddenLabel != null) append(" · $hiddenLabel")
-            }
-        },
-    )
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 24.dp, end = 24.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        AddChooserOption(
+            icon = Icons.Outlined.School,
+            title = stringResource(R.string.calendars_new_folder),
+            subtitle = stringResource(R.string.new_folder_subtitle),
+            container = scheme.primaryContainer,
+            onContainer = scheme.onPrimaryContainer,
+            onClick = onNewFolder,
+            modifier = Modifier.testTag(CalendarsTestTags.ADD_NEW_FOLDER),
+        )
+        AddChooserOption(
+            icon = Icons.Outlined.QrCodeScanner,
+            title = stringResource(R.string.calendars_import),
+            subtitle = stringResource(R.string.calendars_import_subtitle),
+            container = scheme.secondaryContainer,
+            onContainer = scheme.onSecondaryContainer,
+            onClick = onImport,
+            modifier = Modifier.testTag(CalendarsTestTags.ADD_IMPORT),
+        )
+    }
 }
 
-/** The account's folder: who it is, its careers' folders, then its own sources. */
 @Composable
-private fun AccountCard(account: AccountFolder, lessonCounts: Map<CareerId, Int>, actions: CalendarsActions) {
-    val scheme = MaterialTheme.colorScheme
-    FolderSurface(modifier = Modifier.testTag(CalendarsTestTags.ACCOUNT)) {
+private fun AddChooserOption(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    container: Color,
+    onContainer: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptic = rememberHapticManager()
+    Surface(
+        onClick = { haptic.tap(); onClick() },
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = container,
+        contentColor = onContainer,
+    ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 10.dp),
+            modifier = Modifier.padding(18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
-                    .background(scheme.primaryContainer, CircleShape),
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(onContainer.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = initialsOf(account.name),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = scheme.onPrimaryContainer,
-                )
+                Icon(icon, contentDescription = null, modifier = Modifier.size(26.dp))
             }
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.size(16.dp))
             Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(
-                    text = account.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.semantics { heading() },
-                )
-                Text(
-                    text = stringResource(R.string.calendars_account_subtitle),
+                    subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            VisibilitySwitch(
-                visibility = account.totalVisibility,
-                description = stringResource(R.string.calendars_folder_visibility, account.name),
-                onToggle = actions.onToggleAccount,
-                modifier = Modifier.testTag(CalendarsTestTags.ACCOUNT_SWITCH),
+            Icon(
+                Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                modifier = Modifier.size(24.dp),
             )
         }
+    }
+}
+
+/**
+ * Pill-shaped segmented switch at the foot of [CalendarsPage]: one segment per account, matching
+ * the look and sliding thumb physics of `CareerSwitch`. Up to three accounts share the width
+ * equally; from four the strip scrolls horizontally with a trailing fade. Long pressing any
+ * account segment opens its actions menu (visibility toggle, share, edit/rename, export, remove).
+ */
+@Composable
+private fun CalendarAccountSwitch(
+    tabs: List<AccountTab>,
+    pagerState: PagerState,
+    actions: CalendarsActions,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (tabs.isEmpty()) return
+    val haptic = rememberHapticManager()
+    val scheme = MaterialTheme.colorScheme
+    val selectedIndex = pagerState.targetPage.coerceIn(0, tabs.lastIndex)
+    val shape = RoundedCornerShape(100.dp)
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag(CalendarsTestTags.ACCOUNT_SWITCH_BAR),
+    ) {
+        val scrolls = tabs.size > MAX_SHARED_SEGMENTS
+        val innerWidth = maxWidth - 10.dp
+        val segmentWidth = if (scrolls) ScrollingSegmentWidth else innerWidth / tabs.size
+        val density = LocalDensity.current
+        val segmentPx = with(density) { segmentWidth.toPx() }
+        val scroll = rememberScrollState()
+        if (scrolls) {
+            LaunchedEffect(selectedIndex, segmentPx) {
+                scroll.keepInView(selectedIndex, segmentPx, with(density) { innerWidth.toPx() })
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(SwitchHeight)
+                .clip(shape)
+                .background(scheme.surfaceContainerHigh)
+                .border(1.dp, scheme.outline.copy(alpha = 0.5f), shape)
+                .padding(5.dp)
+                .then(if (scrolls) Modifier.fadingEnd(scroll) else Modifier),
+        ) {
+            Box(
+                modifier = Modifier
+                    .then(if (scrolls) Modifier.horizontalScroll(scroll) else Modifier)
+                    .fillMaxHeight(),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .offset {
+                            val maxPos = tabs.lastIndex.coerceAtLeast(0).toFloat()
+                            val pos = (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, maxPos)
+                            IntOffset((pos * segmentPx).roundToInt(), 0)
+                        }
+                        .width(segmentWidth)
+                        .fillMaxHeight()
+                        .clip(shape)
+                        .background(scheme.primaryContainer),
+                )
+                Row(Modifier.fillMaxHeight().selectableGroup()) {
+                    tabs.forEachIndexed { index, tab ->
+                        val current = index == selectedIndex
+                        AccountSegment(
+                            tab = tab,
+                            selected = current,
+                            actions = actions,
+                            onClick = {
+                                if (!current) {
+                                    haptic.tap()
+                                    onSelect(index)
+                                }
+                            },
+                            modifier = Modifier.width(segmentWidth),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun AccountSegment(
+    tab: AccountTab,
+    selected: Boolean,
+    actions: CalendarsActions,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptic = rememberHapticManager()
+    val scheme = MaterialTheme.colorScheme
+    var menuExpanded by remember { mutableStateOf(false) }
+    val menu = when (tab) {
+        is AccountTab.Account -> listOf(
+            MenuItem(
+                icon = if (tab.visibility == FolderVisibility.ALL) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                label = stringResource(if (tab.visibility == FolderVisibility.ALL) R.string.calendars_hide_all else R.string.calendars_show_all),
+                testTag = CalendarsTestTags.ACCOUNT_SWITCH,
+            ) { actions.onToggleAccount() },
+            MenuItem(
+                icon = Icons.Outlined.Share,
+                label = stringResource(R.string.calendars_share),
+            ) { actions.onShare(tab.scope) },
+            MenuItem(
+                icon = Icons.Outlined.IosShare,
+                label = stringResource(R.string.calendars_export),
+                testTag = CalendarsTestTags.EXPORT,
+            ) { actions.onExport(emptyList()) },
+        )
+        is AccountTab.Imported -> listOf(
+            MenuItem(
+                icon = if (tab.visibility == FolderVisibility.ALL) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                label = stringResource(if (tab.visibility == FolderVisibility.ALL) R.string.calendars_hide_all else R.string.calendars_show_all),
+                testTag = CalendarsTestTags.folderSwitch(tab.scope),
+            ) { actions.onToggleFolder(tab.folder) },
+            MenuItem(
+                icon = Icons.Outlined.Share,
+                label = stringResource(R.string.calendars_share),
+            ) { actions.onShare(tab.scope) },
+            MenuItem(
+                icon = Icons.Outlined.DriveFileRenameOutline,
+                label = stringResource(R.string.calendars_edit_details),
+            ) { actions.onRename(tab.folder.folder.id) },
+            MenuItem(
+                icon = Icons.Outlined.IosShare,
+                label = stringResource(R.string.calendars_export),
+                testTag = CalendarsTestTags.EXPORT,
+            ) { actions.onExport(tab.folder.layers.map { it.id }) },
+            MenuItem(
+                icon = Icons.Outlined.Delete,
+                label = stringResource(R.string.calendars_delete_folder),
+                destructive = true,
+            ) { actions.onDelete(tab.folder.folder.id) },
+        )
+    }
+    val color = when {
+        selected -> scheme.onPrimaryContainer
+        tab.active -> scheme.onSurface
+        else -> scheme.onSurfaceVariant
+    }
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(100.dp))
+            .combinedClickable(
+                role = Role.Tab,
+                onLongClickLabel = stringResource(R.string.calendars_folder_menu, tab.title),
+                onClick = onClick,
+                onLongClick = { haptic.longPress(); menuExpanded = true },
+            )
+            .semantics {
+                this.selected = selected
+                contentDescription = tab.title
+            }
+            .testTag(CalendarsTestTags.accountTab(tab.scope)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = tab.title,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (tab.active || selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 12.dp),
+        )
+        ActionsDropdown(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false },
+            items = menu,
+            modifier = Modifier.testTag(CalendarsTestTags.folderMenu(tab.scope)),
+        )
+    }
+}
+
+/** The student's own account page: careers, followed external programmes, and account-wide sources. */
+@Composable
+private fun AccountCard(
+    account: AccountFolder,
+    programmes: List<UserFolder>,
+    lessonCounts: Map<CareerId, Int>,
+    actions: CalendarsActions,
+) {
+    FolderSurface(modifier = Modifier.testTag(CalendarsTestTags.ACCOUNT)) {
+        Spacer(Modifier.size(8.dp))
         account.careers.forEach { career ->
             CareerSection(career = career, lessonCount = lessonCounts[career.career.id], actions = actions)
+        }
+        programmes.forEach { programme ->
+            ProgrammeSection(folder = programme, actions = actions)
         }
         val otherDeadlines = account.layers.filter { it.source != EventSource.DEADLINE || account.showsOtherDeadlines }
         if (otherDeadlines.isNotEmpty()) {
@@ -251,7 +613,7 @@ private fun AccountCard(account: AccountFolder, lessonCounts: Map<CareerId, Int>
     }
 }
 
-/** A career's folder inside the account's: name and state, its sources when unfolded. */
+/** A career's collapsible section inside the account page: name and state, its sources when unfolded. */
 @Composable
 private fun CareerSection(career: CareerFolder, lessonCount: Int?, actions: CalendarsActions) {
     val stateLabel = stringResource(if (career.open) R.string.career_state_active else R.string.career_state_inactive)
@@ -265,11 +627,17 @@ private fun CareerSection(career: CareerFolder, lessonCount: Int?, actions: Cale
         node = career,
         title = career.name,
         subtitle = summary,
-        leading = null,
         menu = listOf(
-            MenuItem(Icons.Outlined.Share, stringResource(R.string.calendars_share)) { actions.onShare(career.scope) },
-            MenuItem(Icons.Outlined.EditCalendar, stringResource(R.string.manage_courses_title)) { actions.onManageCourses(career.career.id) },
-            MenuItem(Icons.Outlined.IosShare, stringResource(R.string.calendars_export)) { actions.onExport(career.layers.map { it.id }) },
+            MenuItem(
+                icon = Icons.Outlined.EditCalendar,
+                label = stringResource(R.string.manage_courses_title),
+                testTag = CalendarsTestTags.MANAGE_COURSES,
+            ) { actions.onManageCourses(career.career.id) },
+            MenuItem(
+                icon = Icons.Outlined.IosShare,
+                label = stringResource(R.string.calendars_export),
+                testTag = CalendarsTestTags.EXPORT,
+            ) { actions.onExport(career.layers.map { it.id }) },
         ),
         actions = actions,
         dimmed = !career.open,
@@ -277,6 +645,26 @@ private fun CareerSection(career: CareerFolder, lessonCount: Int?, actions: Cale
     AnimatedVisibility(visible = !career.collapsed, enter = expandVertically(), exit = shrinkVertically()) {
         Column {
             career.layers.forEach { layer ->
+                val layerMenu = buildList {
+                    if (layer.source == EventSource.LESSON) {
+                        add(
+                            MenuItem(
+                                icon = Icons.Outlined.EditCalendar,
+                                label = stringResource(R.string.manage_courses_title),
+                                testTag = CalendarsTestTags.MANAGE_COURSES,
+                            ) { actions.onManageCourses(career.career.id) },
+                        )
+                    }
+                    if (layer.source == EventSource.LESSON || layer.source == EventSource.EXAM) {
+                        add(
+                            MenuItem(
+                                icon = Icons.Outlined.IosShare,
+                                label = stringResource(R.string.calendars_export),
+                                testTag = CalendarsTestTags.EXPORT,
+                            ) { actions.onExport(listOf(layer.id)) },
+                        )
+                    }
+                }
                 LayerRow(
                     layer = layer,
                     title = layer.displayName(),
@@ -287,34 +675,37 @@ private fun CareerSection(career: CareerFolder, lessonCount: Int?, actions: Cale
                     },
                     actions = actions,
                     indent = 1,
-                    trailingAction = if (layer.source == EventSource.LESSON) {
-                        { actions.onManageCourses(career.career.id) }
-                    } else {
-                        null
-                    },
+                    menu = layerMenu,
                 )
             }
         }
     }
 }
 
-/** A folder the student added: its name, where it came from, its sources when unfolded. */
+/** A followed external degree programme inside the student's own account page. */
 @Composable
-private fun UserFolderCard(folder: UserFolder, actions: CalendarsActions) {
+private fun ProgrammeSection(folder: UserFolder, actions: CalendarsActions) {
     val definition = folder.folder.definition
-    val imported = folder.folder.kind == FolderKind.IMPORTED
     val programme = folder.folder.programmeName ?: definition.programmeCode
-    FolderSurface(modifier = Modifier.testTag(CalendarsTestTags.folder(folder.folder.id))) {
-        Spacer(Modifier.size(6.dp))
+    val stateLabel = stringResource(R.string.calendars_folder_programme)
+    val shown = folder.layers.count { it.visible }
+    val summary = if (folder.collapsed) {
+        "$stateLabel · " + stringResource(R.string.calendars_visible_count, shown, folder.layers.size)
+    } else {
+        stateLabel
+    }
+    Column(modifier = Modifier.testTag(CalendarsTestTags.folder(folder.folder.id))) {
         FolderHeader(
             node = folder,
             title = folder.folder.name,
-            subtitle = stringResource(if (imported) R.string.calendars_folder_imported else R.string.calendars_folder_programme),
-            leading = if (imported) Icons.Outlined.Link else Icons.Outlined.Folder,
+            subtitle = summary,
             menu = listOf(
-                MenuItem(Icons.Outlined.Share, stringResource(R.string.calendars_share)) { actions.onShare(folder.scope) },
                 MenuItem(Icons.Outlined.DriveFileRenameOutline, stringResource(R.string.calendars_rename)) { actions.onRename(folder.folder.id) },
-                MenuItem(Icons.Outlined.IosShare, stringResource(R.string.calendars_export)) { actions.onExport(folder.layers.map { it.id }) },
+                MenuItem(
+                    icon = Icons.Outlined.IosShare,
+                    label = stringResource(R.string.calendars_export),
+                    testTag = CalendarsTestTags.EXPORT,
+                ) { actions.onExport(folder.layers.map { it.id }) },
                 MenuItem(Icons.Outlined.Delete, stringResource(R.string.calendars_delete_folder), destructive = true) { actions.onDelete(folder.folder.id) },
             ),
             actions = actions,
@@ -324,6 +715,17 @@ private fun UserFolderCard(folder: UserFolder, actions: CalendarsActions) {
             Column {
                 folder.layers.forEach { layer ->
                     val count = definition.courses.size
+                    val layerMenu = if (layer.source == EventSource.LESSON || layer.source == EventSource.EXAM) {
+                        listOf(
+                            MenuItem(
+                                icon = Icons.Outlined.IosShare,
+                                label = stringResource(R.string.calendars_export),
+                                testTag = CalendarsTestTags.EXPORT,
+                            ) { actions.onExport(listOf(layer.id)) },
+                        )
+                    } else {
+                        emptyList()
+                    }
                     LayerRow(
                         layer = layer,
                         title = if (layer.source == EventSource.EXAM) stringResource(R.string.calendars_exam_dates) else layer.displayName(),
@@ -334,9 +736,46 @@ private fun UserFolderCard(folder: UserFolder, actions: CalendarsActions) {
                         },
                         actions = actions,
                         indent = 1,
+                        menu = layerMenu,
                     )
                 }
             }
+        }
+    }
+}
+
+/** An imported friend's account page: opens straight onto its sources (account identity lives in the footer). */
+@Composable
+private fun ImportedAccountCard(folder: UserFolder, actions: CalendarsActions) {
+    val definition = folder.folder.definition
+    val programme = folder.folder.programmeName ?: definition.programmeCode
+    FolderSurface(modifier = Modifier.testTag(CalendarsTestTags.folder(folder.folder.id))) {
+        Spacer(Modifier.size(8.dp))
+        folder.layers.forEach { layer ->
+            val count = definition.courses.size
+            val layerMenu = if (layer.source == EventSource.LESSON || layer.source == EventSource.EXAM) {
+                listOf(
+                    MenuItem(
+                        icon = Icons.Outlined.IosShare,
+                        label = stringResource(R.string.calendars_export),
+                        testTag = CalendarsTestTags.EXPORT,
+                    ) { actions.onExport(listOf(layer.id)) },
+                )
+            } else {
+                emptyList()
+            }
+            LayerRow(
+                layer = layer,
+                title = if (layer.source == EventSource.EXAM) stringResource(R.string.calendars_exam_dates) else layer.displayName(),
+                subtitle = if (layer.source == EventSource.EXAM) {
+                    stringResource(R.string.calendars_exam_dates_subtitle)
+                } else {
+                    pluralStringResource(R.plurals.calendars_courses_count, count, count) + " · " + programme
+                },
+                actions = actions,
+                indent = 0,
+                menu = layerMenu,
+            )
         }
         Spacer(Modifier.size(8.dp))
     }
@@ -354,18 +793,25 @@ private fun FolderSurface(modifier: Modifier = Modifier, content: @Composable ()
     }
 }
 
-private class MenuItem(val icon: ImageVector, val label: String, val destructive: Boolean = false, val onClick: () -> Unit)
+private class MenuItem(
+    val icon: ImageVector,
+    val label: String,
+    val destructive: Boolean = false,
+    val testTag: String? = null,
+    val onClick: () -> Unit,
+)
 
 /**
- * A folder's heading: the chevron folding it, its name over a second line, its menu and the
- * switch of all its sources, which marks with a dash a folder only partly shown.
+ * A collapsible section heading inside [AccountCard]: the chevron folding it, its name over a
+ * second line, and the switch of all its sources, which marks with a dash a section only partly
+ * shown. Long pressing the row opens the section's actions menu.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FolderHeader(
     node: CalendarFolderNode,
     title: String,
     subtitle: String,
-    leading: ImageVector?,
     menu: List<MenuItem>,
     actions: CalendarsActions,
     dimmed: Boolean,
@@ -374,95 +820,107 @@ private fun FolderHeader(
     val haptic = rememberHapticManager()
     val chevron by animateFloatAsState(if (node.collapsed) -90f else 0f, label = "folder_chevron")
     val foldLabel = stringResource(if (node.collapsed) R.string.calendars_folder_expand else R.string.calendars_folder_collapse, title)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClickLabel = foldLabel) { haptic.tap(); actions.onSetCollapsed(node.scope, !node.collapsed) }
-            .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)
-            .testTag(CalendarsTestTags.folderHeader(node.scope)),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.ExpandMore,
-            contentDescription = null,
-            tint = scheme.onSurfaceVariant,
+    var menuExpanded by remember { mutableStateOf(false) }
+    Box {
+        Row(
             modifier = Modifier
-                .size(22.dp)
-                .rotate(chevron),
-        )
-        Spacer(Modifier.width(8.dp))
-        if (leading != null) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .background(scheme.secondaryContainer, RoundedCornerShape(12.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(leading, contentDescription = null, tint = scheme.onSecondaryContainer, modifier = Modifier.size(20.dp))
-            }
-            Spacer(Modifier.width(12.dp))
-        }
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .alpha(if (dimmed) 0.72f else 1f),
+                .fillMaxWidth()
+                .combinedClickable(
+                    onClickLabel = foldLabel,
+                    onLongClickLabel = stringResource(R.string.calendars_folder_menu, title),
+                    onClick = { haptic.tap(); actions.onSetCollapsed(node.scope, !node.collapsed) },
+                    onLongClick = { haptic.longPress(); menuExpanded = true },
+                )
+                .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)
+                .testTag(CalendarsTestTags.folderHeader(node.scope)),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.semantics { heading() },
+            Icon(
+                imageVector = Icons.Rounded.ExpandMore,
+                contentDescription = null,
+                tint = scheme.onSurfaceVariant,
+                modifier = Modifier
+                    .size(22.dp)
+                    .rotate(chevron),
             )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = scheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            Spacer(Modifier.width(8.dp))
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .alpha(if (dimmed) 0.72f else 1f),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            VisibilitySwitch(
+                visibility = node.visibility,
+                description = stringResource(R.string.calendars_folder_visibility, title),
+                onToggle = { actions.onToggleFolder(node) },
+                modifier = Modifier.testTag(CalendarsTestTags.folderSwitch(node.scope)),
             )
         }
-        FolderMenu(title = title, items = menu, scope = node.scope)
-        VisibilitySwitch(
-            visibility = node.visibility,
-            description = stringResource(R.string.calendars_folder_visibility, title),
-            onToggle = { actions.onToggleFolder(node) },
-            modifier = Modifier.testTag(CalendarsTestTags.folderSwitch(node.scope)),
+        ActionsDropdown(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false },
+            items = menu,
+            modifier = Modifier.testTag(CalendarsTestTags.folderMenu(node.scope)),
         )
     }
 }
 
 @Composable
-private fun FolderMenu(title: String, items: List<MenuItem>, scope: CalendarScope) {
+private fun ActionsDropdown(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    items: List<MenuItem>,
+    modifier: Modifier = Modifier,
+) {
     val haptic = rememberHapticManager()
     val scheme = MaterialTheme.colorScheme
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        IconButton(
-            onClick = { haptic.tap(); expanded = true },
-            modifier = Modifier.testTag(CalendarsTestTags.folderMenu(scope)),
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.MoreVert,
-                contentDescription = stringResource(R.string.calendars_folder_menu, title),
-                tint = scheme.onSurfaceVariant,
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        offset = DpOffset(x = 16.dp, y = 0.dp),
+        modifier = modifier,
+    ) {
+        items.forEach { item ->
+            val tint = if (item.destructive) scheme.error else scheme.onSurface
+            DropdownMenuItem(
+                text = { Text(item.label, color = tint) },
+                onClick = { haptic.tap(); onDismissRequest(); item.onClick() },
+                leadingIcon = {
+                    Icon(
+                        imageVector = item.icon,
+                        contentDescription = null,
+                        tint = if (item.destructive) scheme.error else scheme.onSurfaceVariant,
+                    )
+                },
+                modifier = item.testTag?.let { Modifier.testTag(it) } ?: Modifier,
             )
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            items.forEach { item ->
-                val tint = if (item.destructive) scheme.error else scheme.onSurface
-                DropdownMenuItem(
-                    text = { Text(item.label, color = tint) },
-                    onClick = { haptic.tap(); expanded = false; item.onClick() },
-                    leadingIcon = { Icon(item.icon, contentDescription = null, tint = if (item.destructive) scheme.error else scheme.onSurfaceVariant) },
-                )
-            }
         }
     }
 }
 
-/** One source: its chip in its colour, its name over what it holds, and its switch. */
+/**
+ * One source: its chip in its colour, its name over what it holds, and its switch. Tapping picks
+ * its colour; when [menu] is non-empty, long pressing opens its actions (e.g. managing courses or
+ * exporting).
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun LayerRow(
     layer: CalendarLayer,
@@ -470,50 +928,64 @@ private fun LayerRow(
     subtitle: String,
     actions: CalendarsActions,
     indent: Int,
-    trailingAction: (() -> Unit)? = null,
+    menu: List<MenuItem> = emptyList(),
 ) {
     val scheme = MaterialTheme.colorScheme
     val haptic = rememberHapticManager()
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { haptic.tap(); actions.onOpenLayer(layer) }
-            .padding(start = 16.dp + 26.dp * indent, end = 12.dp, top = 8.dp, bottom = 8.dp)
-            .testTag(CalendarsTestTags.calendar(layer.id)),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        CalendarChip(layer = layer, size = 36.dp)
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = scheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (trailingAction != null) {
-            IconButton(onClick = { haptic.tap(); trailingAction() }, modifier = Modifier.testTag(CalendarsTestTags.MANAGE_COURSES)) {
-                Icon(Icons.Outlined.EditCalendar, contentDescription = stringResource(R.string.manage_courses_title), tint = scheme.onSurfaceVariant)
-            }
-        }
-        Spacer(Modifier.width(4.dp))
-        val description = title
-        Switch(
-            checked = layer.visible,
-            onCheckedChange = { haptic.feather(); actions.onSetVisible(layer, it) },
-            modifier = Modifier
-                .semantics { contentDescription = description }
-                .testTag(CalendarsTestTags.calendarSwitch(layer.id)),
+    var menuExpanded by remember { mutableStateOf(false) }
+    val interactionModifier = if (menu.isEmpty()) {
+        Modifier.clickable { haptic.tap(); actions.onOpenLayer(layer) }
+    } else {
+        Modifier.combinedClickable(
+            onLongClickLabel = stringResource(R.string.calendars_folder_menu, title),
+            onClick = { haptic.tap(); actions.onOpenLayer(layer) },
+            onLongClick = { haptic.longPress(); menuExpanded = true },
         )
+    }
+    Box {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(interactionModifier)
+                .padding(start = 16.dp + 26.dp * indent, end = 12.dp, top = 8.dp, bottom = 8.dp)
+                .testTag(CalendarsTestTags.calendar(layer.id)),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CalendarChip(layer = layer, size = 36.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            val description = title
+            Switch(
+                checked = layer.visible,
+                onCheckedChange = { haptic.feather(); actions.onSetVisible(layer, it) },
+                modifier = Modifier
+                    .semantics { contentDescription = description }
+                    .testTag(CalendarsTestTags.calendarSwitch(layer.id)),
+            )
+        }
+        if (menu.isNotEmpty()) {
+            ActionsDropdown(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false },
+                items = menu,
+            )
+        }
     }
 }
 
@@ -539,40 +1011,6 @@ private fun VisibilitySwitch(
 }
 
 @Composable
-private fun ExportTile(onClick: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    val haptic = rememberHapticManager()
-    Surface(
-        onClick = { haptic.tap(); onClick() },
-        color = scheme.surfaceContainer,
-        shape = RoundedCornerShape(24.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag(CalendarsTestTags.EXPORT),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .background(scheme.primaryContainer, RoundedCornerShape(12.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Outlined.IosShare, contentDescription = null, tint = scheme.onPrimaryContainer, modifier = Modifier.size(20.dp))
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(stringResource(R.string.calendars_export), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                Text(stringResource(R.string.calendars_export_description), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
-            }
-            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = scheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
 private fun lessonsSubtitle(count: Int?, layer: CalendarLayer): String {
     val colours = if (layer.colorKey == null) stringResource(R.string.calendars_course_colors) else null
     val courses = count?.let { pluralStringResource(R.plurals.calendars_courses_count, it, it) }
@@ -588,5 +1026,46 @@ private fun accountLayerSubtitle(source: EventSource): String = stringResource(
     },
 )
 
-private fun initialsOf(name: String): String =
-    name.split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }.ifEmpty { "?" }
+/** Scrolls the least needed to show the segment at [index] whole, with a segment's margin. */
+private suspend fun ScrollState.keepInView(index: Int, segmentPx: Float, viewportPx: Float) {
+    val start = index * segmentPx
+    val end = start + segmentPx
+    val target = when {
+        start < value -> (start - segmentPx / 2).coerceAtLeast(0f)
+        end > value + viewportPx -> end - viewportPx + segmentPx / 2
+        else -> return
+    }
+    animateScrollTo(target.roundToInt().coerceIn(0, maxValue))
+}
+
+/** Fades the row out at the end edge while there is more to scroll to. */
+private fun Modifier.fadingEnd(scroll: ScrollState): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        if (scroll.value < scroll.maxValue) {
+            val fade = 28.dp.toPx()
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(Color.Black, Color.Transparent),
+                    startX = size.width - fade,
+                    endX = size.width,
+                ),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+    }
+
+/** Keeps a horizontal scroll inside a page from turning into a swipe to the next account tab. */
+private object KeepHorizontalScroll : NestedScrollConnection {
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+        Offset(available.x, 0f)
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+        Velocity(available.x, 0f)
+}
+
+private const val MAX_SHARED_SEGMENTS = 3
+private val ScrollingSegmentWidth = 132.dp
+private val SwitchHeight = 56.dp
+private val AccountSnap = tween<Float>(durationMillis = 350, easing = FastOutSlowInEasing)

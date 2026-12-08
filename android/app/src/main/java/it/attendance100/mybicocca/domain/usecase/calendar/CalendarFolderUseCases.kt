@@ -25,6 +25,7 @@ class ManageCalendarFoldersUseCase @Inject constructor(
         kind: FolderKind,
         definition: FolderDefinition,
         programme: OfferedProgramme?,
+        label: String? = null,
     ): CalendarFolder {
         val now = Instant.now(AppClock.clock)
         val existing = repository.observeFolders(accountId).first()
@@ -39,20 +40,29 @@ class ManageCalendarFoldersUseCase @Inject constructor(
             sortOrder = (existing.maxOfOrNull { it.sortOrder } ?: -1) + 1,
             createdAt = now,
             updatedAt = now,
+            label = normalizeLabel(label),
         )
         repository.saveFolder(folder)
         return folder
     }
 
-    /** Gives [folder] the name [name], trimmed; nothing else of it changes. */
-    suspend fun rename(folder: CalendarFolder, name: String) {
+    /** Gives [folder] the name [name] and optional [label], trimmed; nothing else of it changes. */
+    suspend fun rename(folder: CalendarFolder, name: String, label: String? = folder.label) {
         val trimmed = name.trim().take(FolderDefinition.NAME_MAX)
-        if (trimmed.isEmpty() || trimmed == folder.name) return
+        val cleanLabel = normalizeLabel(label)
+        if (trimmed.isEmpty() || (trimmed == folder.name && cleanLabel == folder.label)) return
         repository.saveFolder(
-            folder.copy(definition = folder.definition.copy(name = trimmed), updatedAt = Instant.now(AppClock.clock)),
+            folder.copy(
+                definition = folder.definition.copy(name = trimmed),
+                label = cleanLabel,
+                updatedAt = Instant.now(AppClock.clock),
+            ),
             resync = false,
         )
     }
 
     suspend fun delete(accountId: AccountId, folderId: String) = repository.deleteFolder(accountId, folderId)
+
+    private fun normalizeLabel(label: String?): String? =
+        label?.trim()?.take(CalendarFolder.LABEL_MAX)?.takeIf { it.isNotEmpty() }
 }

@@ -6,15 +6,12 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -40,7 +37,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.attendance100.mybicocca.R
@@ -161,8 +157,7 @@ fun TaxesPage(
 }
 
 /**
- * One page per career, swiped through or picked in the career switch below, animating its height
- * change as content lands so the modal grows to the new size rather than snapping to it.
+ * One page per career, swiped through or picked in the career switch below.
  */
 @Composable
 private fun TaxesBody(
@@ -177,14 +172,10 @@ private fun TaxesBody(
     todo: Map<CareerId, Int>,
     onShowCareer: (CareerId) -> Unit,
 ) {
-    val motion = MaterialTheme.motionScheme
-    val sizeSpec = remember(motion) { motion.defaultSpatialSpec<IntSize>() }
-
     Column(
         modifier = Modifier
             .testTag(TaxesTestTags.ROOT)
-            .fillMaxWidth()
-            .animateContentSize(animationSpec = sizeSpec),
+            .fillMaxSize(),
     ) {
         if (view == null) {
             CareerTaxes(
@@ -197,11 +188,11 @@ private fun TaxesBody(
                 onSectionRequestHandled = onSectionRequestHandled,
                 view = null,
                 inView = true,
+                modifier = Modifier.fillMaxSize(),
             )
         } else {
             val pager = rememberCareerPagerState(view, onShowCareer)
-            // One height for every career, so the sheet keeps its size through a swipe.
-            CareerPager(pager, Modifier.height(ListHeight)) { page ->
+            CareerPager(pager, Modifier.weight(1f).fillMaxWidth()) { page ->
                 CareerTaxes(
                     invoices = remember(split, page.id) { split.valueOrNull()?.of(page.id) },
                     syncStatus = syncStatus,
@@ -249,7 +240,7 @@ private fun CareerTaxes(
     val own = remember(invoices) { invoices?.own?.groupByFilter() }
     val accountWide = remember(invoices) { invoices?.accountWide?.groupByFilter() }
 
-    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         when {
             failure != null && invoices == null -> Box(modifier = Modifier.testTag(TaxesTestTags.STATE_ERROR)) {
                 val haptic = rememberHapticManager()
@@ -276,8 +267,7 @@ private fun CareerTaxes(
             invoices.all.isEmpty() -> Box(
                 modifier = Modifier
                     .testTag(TaxesTestTags.STATE_EMPTY)
-                    .fillMaxWidth()
-                    .height(400.dp)
+                    .fillMaxSize()
                     .padding(bottom = 16.dp),
             ) {
                 EmptyState(
@@ -345,8 +335,7 @@ private fun TaxesPager(
         label = "tasse_filter",
         modifier = Modifier
             .testTag(TaxesTestTags.STATE_CONTENT)
-            .fillMaxWidth()
-            .height(ListHeight),
+            .fillMaxSize(),
     ) { filter ->
         val mine = own[filter].orEmpty()
         val account = accountWide[filter].orEmpty()
@@ -460,5 +449,3 @@ private fun TaxFilter.emptyBody(): String = when (this) {
     TaxFilter.ToPay -> stringResource(R.string.taxes_empty_body_to_pay)
     TaxFilter.Paid -> stringResource(R.string.taxes_empty_body_paid)
 }
-
-private val ListHeight = 460.dp

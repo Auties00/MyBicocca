@@ -3,6 +3,7 @@ package it.attendance100.mybicocca.ui.screen.registry.subscreen.library
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -308,7 +309,7 @@ fun LibraryPage(
             openPageKeys.addAll(keys)
         }
 
-        SharedTransitionLayout {
+        SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
             val sharedScope = this
             SheetPager(
                 page = display,

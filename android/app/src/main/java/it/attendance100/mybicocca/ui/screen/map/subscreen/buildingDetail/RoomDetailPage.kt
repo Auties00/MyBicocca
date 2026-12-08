@@ -1,13 +1,13 @@
 package it.attendance100.mybicocca.ui.screen.map.subscreen.buildingDetail
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,7 +22,6 @@ import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.MeetingRoom
 import androidx.compose.material.icons.outlined.Verified
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -37,7 +36,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.state.Loadable
@@ -62,7 +60,6 @@ private val TimeFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
  * until the data lands. The page may only grow/shrink vertically as the detail lands: the
  * height change is animated here instead of letting the hosting modal snap to the new size.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun RoomDetailPage(
     room: MapRoom,
@@ -74,31 +71,32 @@ internal fun RoomDetailPage(
 
     val showLoading = rememberMinDurationLoading(loading = detail is Loadable.NotYetLoaded)
 
-    val motion = MaterialTheme.motionScheme
-    val sizeSpec = remember(motion) { motion.defaultSpatialSpec<IntSize>() }
+    if (showLoading) {
+        Box(
+            modifier = modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            SheetLoadingIndicator(label = stringResource(R.string.map_room_loading))
+        }
+        return
+    }
 
     Column(
         modifier = modifier
-            .fillMaxWidth()
-            .animateContentSize(animationSpec = sizeSpec)
-            .heightIn(max = 560.dp)
+            .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        if (showLoading) {
-            SheetLoadingIndicator(label = stringResource(R.string.map_room_loading))
-        } else {
-            RoomFeatures(room = room, detail = detailValue)
+        RoomFeatures(room = room, detail = detailValue)
 
-            detailValue?.description?.let { DescriptionSection(it) }
+        detailValue?.description?.let { DescriptionSection(it) }
 
-            detailValue?.let { AccessibilitySection(it) }
+        detailValue?.let { AccessibilitySection(it) }
 
-            detailValue?.equipment?.takeIf { it.isNotEmpty() }?.let { EquipmentSection(it) }
+        detailValue?.equipment?.takeIf { it.isNotEmpty() }?.let { EquipmentSection(it) }
 
-            TodaySchedule(entries = todayEntries)
-        }
+        TodaySchedule(entries = todayEntries)
     }
 }
 

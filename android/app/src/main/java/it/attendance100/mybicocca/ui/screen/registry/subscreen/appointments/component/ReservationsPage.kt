@@ -3,9 +3,7 @@ package it.attendance100.mybicocca.ui.screen.registry.subscreen.appointments.com
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -40,15 +38,13 @@ internal fun ReservationsPage(
 
     Column(
         modifier = modifier
-            .fillMaxWidth()
-            .heightIn(max = 720.dp)
+            .fillMaxSize()
             .testTag(AppointmentsTestTags.RESERVATIONS_PAGE),
     ) {
         if (list.isEmpty()) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(400.dp)
+                    .fillMaxSize()
                     .padding(bottom = 16.dp)
                     .testTag(AppointmentsTestTags.RESERVATIONS_EMPTY),
             ) {
@@ -61,7 +57,7 @@ internal fun ReservationsPage(
         } else {
             Column(
                 modifier = Modifier
-                    .weight(1f, fill = false)
+                    .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(start = 24.dp, end = 24.dp, bottom = 24.dp)
                     .testTag(AppointmentsTestTags.RESERVATIONS_LIST),

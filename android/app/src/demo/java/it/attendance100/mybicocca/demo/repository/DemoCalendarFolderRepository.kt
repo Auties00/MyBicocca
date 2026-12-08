@@ -65,6 +65,7 @@ class DemoCalendarFolderRepository @Inject constructor() : CalendarFolderReposit
 
     companion object {
         const val FRIEND_ID = "demo-friend"
+        const val SECOND_FRIEND_ID = "demo-best-friend"
         const val PROGRAMME_ID = "demo-physics"
 
         private val year: Int = academicYearOf(DemoClock.now.toLocalDate())
@@ -78,8 +79,9 @@ class DemoCalendarFolderRepository @Inject constructor() : CalendarFolderReposit
                     created = created,
                     order = 0,
                     programmeName = "Statistica e Gestione delle Informazioni",
+                    label = "Amica",
                     definition = FolderDefinition(
-                        name = "Lezioni di Giulia",
+                        name = "Giulia Bianchi",
                         academicYear = year,
                         programmeCode = "E4102B",
                         include = FolderInclude(lessons = true, exams = false),
@@ -91,10 +93,28 @@ class DemoCalendarFolderRepository @Inject constructor() : CalendarFolderReposit
                     ),
                 ),
                 folder(
+                    id = SECOND_FRIEND_ID,
+                    kind = FolderKind.IMPORTED,
+                    created = created.plusSeconds(1_800),
+                    order = 1,
+                    programmeName = "Economia e Commercio",
+                    label = "Migliore amico",
+                    definition = FolderDefinition(
+                        name = "Alessandro Conti",
+                        academicYear = year,
+                        programmeCode = "E1801M",
+                        include = FolderInclude(lessons = true, exams = true),
+                        courses = listOf(
+                            FolderCourse("E1801M047", "Economia Aziendale", year, 1),
+                            FolderCourse("E1801M052", "Diritto Privato", year, 1, stream = "T1"),
+                        ),
+                    ),
+                ),
+                folder(
                     id = PROGRAMME_ID,
                     kind = FolderKind.PROGRAMME,
                     created = created.plusSeconds(3_600),
-                    order = 1,
+                    order = 2,
                     programmeName = "Fisica",
                     definition = FolderDefinition(
                         name = "Fisica · 1° anno",
@@ -117,6 +137,7 @@ class DemoCalendarFolderRepository @Inject constructor() : CalendarFolderReposit
             order: Int,
             programmeName: String,
             definition: FolderDefinition,
+            label: String? = null,
         ) = CalendarFolder(
             accountId = DemoStudent.accountId,
             id = id,
@@ -128,6 +149,7 @@ class DemoCalendarFolderRepository @Inject constructor() : CalendarFolderReposit
             sortOrder = order,
             createdAt = created,
             updatedAt = created,
+            label = label,
         )
     }
 }

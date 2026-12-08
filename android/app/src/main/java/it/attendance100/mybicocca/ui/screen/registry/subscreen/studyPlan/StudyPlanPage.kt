@@ -1,7 +1,6 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.studyPlan
 
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,16 +8,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
@@ -48,7 +49,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -408,13 +408,20 @@ private fun DiscardChangesPage(
     val brandFg = if (dark) scheme.onPrimaryContainer else scheme.onPrimary
     val haptic = rememberHapticManager()
 
-    Column(Modifier.fillMaxWidth()) {
-        Text(
-            text = stringResource(R.string.studyplan_exit_warning),
-            style = MaterialTheme.typography.bodyMedium,
-            color = scheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 24.dp),
-        )
+    Column(Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+        ) {
+            Text(
+                text = stringResource(R.string.studyplan_exit_warning),
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 24.dp),
+            )
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -452,8 +459,7 @@ private fun DiscardChangesPage(
 }
 
 /**
- * Root body: one page per career, swiped through or picked in the career switch below. Height
- * changes are animated so the modal never snaps to a new size as content lands.
+ * Root body: one page per career, swiped through or picked in the career switch below.
  */
 @Composable
 private fun SheetBody(
@@ -465,19 +471,14 @@ private fun SheetBody(
     view: CareerInView?,
     onShowCareer: (CareerId) -> Unit,
 ) {
-    val motion = MaterialTheme.motionScheme
-    val sizeSpec = remember(motion) { motion.defaultSpatialSpec<IntSize>() }
-
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .animateContentSize(animationSpec = sizeSpec),
+        modifier = Modifier.fillMaxSize(),
     ) {
         if (view == null) {
             CareerPlan(loaded = false, plan = null, syncStatus = SyncStatus.Idle, onRetry = onRetry, onYearClick = onYearClick, view = null)
         } else {
             val pager = rememberCareerPagerState(view, onShowCareer)
-            CareerPager(pager) { page ->
+            CareerPager(pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
                 val loadable = plans[page.id] ?: Loadable.NotYetLoaded
                 CareerPlan(
                     loaded = loadable is Loadable.Loaded && page.id in paths,
@@ -516,31 +517,39 @@ private fun CareerPlan(
     val settled = loaded && !showLoading
     val coursesByYear = remember(plan) { plan.coursesByYear() }
 
-    Column(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxSize()) {
         when {
             failure != null && plan == null -> SheetError(
                 cause = failure.cause,
                 onRetry = onRetry,
-                modifier = Modifier.testTag(StudyPlanTestTags.ROOT_ERROR),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(StudyPlanTestTags.ROOT_ERROR),
             )
 
             !settled -> SheetLoadingIndicator(
                 label = stringResource(R.string.studyplan_loading),
-                modifier = Modifier.testTag(StudyPlanTestTags.ROOT_LOADING),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(StudyPlanTestTags.ROOT_LOADING),
             )
 
             plan == null && view?.isClosed == true -> ClosedCareerMessage(
                 view = view,
                 icon = Icons.AutoMirrored.Outlined.MenuBook,
                 body = stringResource(R.string.studyplan_closed),
-                modifier = Modifier.testTag(StudyPlanTestTags.ROOT_EMPTY),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(StudyPlanTestTags.ROOT_EMPTY),
             )
 
             plan == null -> SheetMessage(
                 icon = Icons.AutoMirrored.Outlined.MenuBook,
                 title = stringResource(R.string.studyplan_empty_title),
                 body = stringResource(R.string.studyplan_empty_body),
-                modifier = Modifier.testTag(StudyPlanTestTags.ROOT_EMPTY),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(StudyPlanTestTags.ROOT_EMPTY),
             )
 
             else -> YearList(
@@ -608,8 +617,7 @@ private fun YearList(
 
     LazyColumn(
         modifier = modifier
-            .fillMaxWidth()
-            .heightIn(max = 560.dp)
+            .fillMaxSize()
             .padding(horizontal = 16.dp),
         contentPadding = PaddingValues(bottom = bottomPadding),
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -716,8 +724,7 @@ private fun YearCoursesPage(
 ) {
     LazyColumn(
         modifier = modifier
-            .fillMaxWidth()
-            .heightIn(max = 560.dp)
+            .fillMaxSize()
             .padding(horizontal = 16.dp),
         contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),

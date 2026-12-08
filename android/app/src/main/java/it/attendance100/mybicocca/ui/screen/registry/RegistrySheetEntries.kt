@@ -6,6 +6,7 @@ import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.ui.component.modal.SheetContainerStyle
+import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import it.attendance100.mybicocca.ui.component.modal.SheetPage
 import it.attendance100.mybicocca.ui.navigation.PopWhenMissing
 import it.attendance100.mybicocca.ui.navigation.requireAppNavigator
@@ -13,6 +14,7 @@ import it.attendance100.mybicocca.ui.navigation.route.AppRoute
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.navigation.sheetHeader
 import it.attendance100.mybicocca.ui.navigation.sheetHeaderInPage
+import it.attendance100.mybicocca.ui.navigation.sheetHeight
 import it.attendance100.mybicocca.ui.navigation.sheetStyle
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.AppelliPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.BookedExamsViewModel
@@ -90,7 +92,7 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
                 closed = view?.isClosed == true,
                 onRenew = enrollmentsViewModel::renew,
             )
-        },
+        } + sheetHeight(SheetHeight.STANDARD),
     ) {
         val navigator = requireAppNavigator()
         EnrollmentsTimelinePage(
@@ -114,7 +116,7 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
         metadata = sheetHeader<SheetRoute.Titles> {
             val titles by titlesViewModel.titles.collectAsStateWithLifecycle()
             titlesHeader(titles.valueOrNull())
-        },
+        } + sheetHeight(SheetHeight.STANDARD),
     ) {
         val navigator = requireAppNavigator()
         TitlesListPage(
@@ -138,7 +140,7 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
         metadata = sheetHeader<SheetRoute.Refunds> {
             val state = rememberRefundsState(refundsViewModel, taxesViewModel)
             refundsHeader(state.refunds, closed = state.view?.isClosed == true)
-        },
+        } + sheetHeight(SheetHeight.STANDARD),
     ) {
         val navigator = requireAppNavigator()
         RefundsListPage(
@@ -165,7 +167,7 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
             iseeHeader(
                 declarations.valueOrNull()?.filter { it.isee != null && it.academicYearEnrollmentId != null },
             )
-        },
+        } + sheetHeight(SheetHeight.STANDARD),
     ) {
         val navigator = requireAppNavigator()
         IseeDeclarationsPage(
@@ -223,7 +225,7 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
 
     // The scadenzario reads the same deadline spine as the landing's Scadenze banner. Its header
     // is drawn in the page so the spine is derived once for header and list.
-    entry<SheetRoute.Deadlines>(metadata = sheetHeaderInPage()) {
+    entry<SheetRoute.Deadlines>(metadata = sheetHeaderInPage() + sheetHeight(SheetHeight.STANDARD)) {
         val navigator = requireAppNavigator()
         val state = rememberRegistryDeadlines(
             bookedExamsViewModel = bookedExamsViewModel,

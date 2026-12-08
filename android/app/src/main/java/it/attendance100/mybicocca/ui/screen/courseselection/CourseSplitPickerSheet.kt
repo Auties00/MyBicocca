@@ -3,8 +3,8 @@ package it.attendance100.mybicocca.ui.screen.courseselection
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -33,6 +33,7 @@ import it.attendance100.mybicocca.ui.component.button.PrimaryActionButton
 import it.attendance100.mybicocca.ui.component.directory.SegmentedTile
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
+import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import it.attendance100.mybicocca.ui.component.modal.SheetPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.ext.italianTitleCase
 
@@ -51,7 +52,7 @@ fun CourseSplitPickerSheet(
     onDismiss: () -> Unit,
 ) {
     val options = remember(course, currentAcademicYear) { SplitOptions.of(course.shownEdition(currentAcademicYear)) }
-    PredictiveModalBottomSheet(onDismiss = onDismiss) {
+    PredictiveModalBottomSheet(onDismiss = onDismiss, heightFraction = SheetHeight.MEDIUM) {
         SheetPage(
             header = SheetHeaderSpec(
                 title = italianTitleCase(course.course.name),
@@ -81,13 +82,13 @@ internal fun CourseSplitPickerContent(
     val labGroups = options.labGroups(choice.stream)
     Column(
         modifier = modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .testTag(CourseSelectionTestTags.SPLIT_PICKER),
     ) {
         Column(
             modifier = Modifier
-                .weight(1f, fill = false)
-                .heightIn(max = 460.dp)
+                .weight(1f)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
         ) {

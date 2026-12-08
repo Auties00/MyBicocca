@@ -1,6 +1,5 @@
 package it.attendance100.mybicocca.ui.screen.map.subscreen.buildingDetail
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -8,9 +7,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -18,8 +18,10 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Groups
@@ -46,7 +48,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.valentinilk.shimmer.Shimmer
 import com.valentinilk.shimmer.ShimmerBounds
@@ -213,42 +214,60 @@ internal fun BuildingPageBody(
             .sortedWith(compareBy(nullsLast()) { it.first })
     }
 
-    val motion = MaterialTheme.motionScheme
-    val sizeSpec = remember(motion) { motion.defaultSpatialSpec<IntSize>() }
-
     val targets = if (onOpenMensa != null) canteens else emptyList()
     val hasFooter = onDirections != null || targets.isNotEmpty()
 
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .animateContentSize(animationSpec = sizeSpec)
+        modifier = modifier.fillMaxSize(),
     ) {
         when {
             // A canteen-only building: just its menus and the way there.
-            !hasRooms -> Unit
+            !hasRooms -> Spacer(Modifier.weight(1f))
 
-            roomList.isNullOrEmpty() && failure != null -> SheetMessage(
-                icon = Icons.Outlined.CloudOff,
-                title = stringResource(R.string.map_rooms_load_failed),
-                body = stringResource(failure.cause.friendlyMessage()),
-                action = onRetry?.let { { RetryButton(onClick = it) } },
-            )
+            roomList.isNullOrEmpty() && failure != null -> Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                contentAlignment = Alignment.Center,
+            ) {
+                SheetMessage(
+                    icon = Icons.Outlined.CloudOff,
+                    title = stringResource(R.string.map_rooms_load_failed),
+                    body = stringResource(failure.cause.friendlyMessage()),
+                    action = onRetry?.let { { RetryButton(onClick = it) } },
+                )
+            }
 
-            showLoading -> SheetLoadingIndicator(label = stringResource(R.string.map_rooms_loading))
+            showLoading -> Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                SheetLoadingIndicator(label = stringResource(R.string.map_rooms_loading))
+            }
 
-            roomList.isNullOrEmpty() -> Text(
-                text = stringResource(R.string.map_rooms_empty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
-            )
+            roomList.isNullOrEmpty() -> Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(R.string.map_rooms_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+                )
+            }
 
             else -> LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
                 modifier = Modifier
+                    .weight(1f)
                     .fillMaxWidth()
-                    .heightIn(max = 560.dp)
                     .padding(horizontal = 16.dp),
                 contentPadding = PaddingValues(bottom = if (hasFooter) 0.dp else 24.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),

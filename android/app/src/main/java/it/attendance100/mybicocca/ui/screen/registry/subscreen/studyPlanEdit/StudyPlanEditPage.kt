@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -153,26 +152,42 @@ fun StudyPlanEditPage(
 
     when {
         pathData !is Loadable.Loaded ->
-            SheetLoadingIndicator(label = stringResource(R.string.studyplanedit_loading_paths))
+            SheetLoadingIndicator(
+                label = stringResource(R.string.studyplanedit_loading_paths),
+                modifier = Modifier.fillMaxSize(),
+            )
 
         !hasPathStep && selectedSchemaId == null -> when (val status = syncStatus) {
-            is SyncStatus.Failed -> SheetError(cause = status.cause, onRetry = viewModel::refresh)
+            is SyncStatus.Failed -> SheetError(
+                cause = status.cause,
+                onRetry = viewModel::refresh,
+                modifier = Modifier.fillMaxSize(),
+            )
             else -> SheetMessage(
                 icon = Icons.Outlined.Lock,
                 title = stringResource(R.string.studyplanedit_unavailable_title),
                 body = stringResource(R.string.studyplanedit_unavailable_body),
+                modifier = Modifier.fillMaxSize(),
             )
         }
 
         !hasPathStep && rules == null -> when (val status = syncStatus) {
-            is SyncStatus.Failed -> SheetError(cause = status.cause, onRetry = viewModel::refresh)
-            else -> SheetLoadingIndicator(label = stringResource(R.string.studyplanedit_loading_rules))
+            is SyncStatus.Failed -> SheetError(
+                cause = status.cause,
+                onRetry = viewModel::refresh,
+                modifier = Modifier.fillMaxSize(),
+            )
+            else -> SheetLoadingIndicator(
+                label = stringResource(R.string.studyplanedit_loading_rules),
+                modifier = Modifier.fillMaxSize(),
+            )
         }
 
         !hasPathStep && rules.orEmpty().isEmpty() -> SheetMessage(
             icon = Icons.Outlined.Lock,
             title = stringResource(R.string.studyplanedit_no_rules_title),
             body = stringResource(R.string.studyplanedit_no_rules_body),
+            modifier = Modifier.fillMaxSize(),
         )
 
         else -> PlanCompilerPager(
@@ -443,12 +458,12 @@ private fun PlanCompilerPager(
         }
     }
 
-    Column(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxSize()) {
         HorizontalPager(
             state = pagerState,
             modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 500.dp),
+                .weight(1f)
+                .fillMaxWidth(),
             key = { segments[it] },
             userScrollEnabled = false,
         ) { page ->
@@ -1070,11 +1085,16 @@ private fun PageDots(pageCount: Int, currentPage: Int) {
 }
 
 @Composable
-private fun SheetError(cause: Throwable, onRetry: () -> Unit) {
+private fun SheetError(
+    cause: Throwable,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     SheetMessage(
         icon = Icons.Default.Warning,
         title = stringResource(R.string.common_load_failed),
         body = stringResource(cause.friendlyMessage()),
+        modifier = modifier,
         action = {
             val haptic = rememberHapticManager(); RetryButton(onClick = { haptic.tap(); onRetry() })
         },

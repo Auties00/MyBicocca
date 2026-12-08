@@ -98,7 +98,7 @@ class ScreenshotCatalogTest {
         val added = folders.observeFolders(DemoStudent.accountId).first()
         val tree = CalendarTree.build(DemoStudent.FULL_NAME, DemoStudent.account.academic.careers, added, emptyList(), true)
         val calendarIds = tree.layers.map { it.id.value }.toSet()
-        val scopes = (tree.account.careers.map { it.scope } + tree.folders.map { it.scope }).map { it.key }.toSet()
+        val scopes = (listOf(tree.account.scope) + tree.account.careers.map { it.scope } + tree.folders.map { it.scope }).map { it.key }.toSet()
         val folderIds = added.map { it.id }.toSet()
         val enrollmentIds = DemoEnrollmentRepository().getHistory(DemoStudent.careerId).years.map { it.id.value }.toSet()
         val titleIds = DemoDocumentRepository().getTitles(DemoStudent.careerId).map { it.id }.toSet()

@@ -56,6 +56,7 @@ data class FolderImportState(
     val folder: FolderDefinition? = null,
     val error: FolderLinkError? = null,
     val name: String = "",
+    val label: String = "",
     val programme: OfferedProgramme? = null,
     val lessonSummary: Map<String, String> = emptyMap(),
     val fits: Map<String, CourseFit> = emptyMap(),
@@ -124,6 +125,8 @@ class FolderImportViewModel @Inject constructor(
 
     fun setName(name: String) = _state.update { it?.copy(name = name.take(FolderDefinition.NAME_MAX), addError = null) }
 
+    fun setLabel(label: String) = _state.update { it?.copy(label = label.take(CalendarFolder.LABEL_MAX), addError = null) }
+
     /** Adds the folder and reports it through [onAdded]. */
     fun add(onAdded: () -> Unit) {
         val state = _state.value?.takeIf { it.canAdd } ?: return
@@ -132,7 +135,13 @@ class FolderImportViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val accountId = observeActiveAccount().first()?.id ?: error("No active account")
-                manageFolders.create(accountId, FolderKind.IMPORTED, folder.copy(name = state.name.trim()), state.programme)
+                manageFolders.create(
+                    accountId = accountId,
+                    kind = FolderKind.IMPORTED,
+                    definition = folder.copy(name = state.name.trim()),
+                    programme = state.programme,
+                    label = state.label,
+                )
                 _state.update { it?.copy(adding = false) }
                 onAdded()
             } catch (e: CancellationException) {

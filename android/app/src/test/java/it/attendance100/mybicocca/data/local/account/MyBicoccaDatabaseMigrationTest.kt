@@ -102,6 +102,27 @@ class MyBicoccaDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun `version 8 gains an optional label on calendar folders`() = runBlocking {
+        create(8) { db ->
+            db.execSQL(ACCOUNT)
+            db.execSQL(
+                "INSERT INTO calendar_folders (account_id, id, kind, name, academic_year, programme_code, " +
+                    "include_lessons, include_exams, courses, program_id, department_code, programme_name, " +
+                    "sort_order, created_at, updated_at) " +
+                    "VALUES ('acc', 'f1', 'IMPORTED', 'Giulia Bianchi', 2026, 'E4102B', 1, 0, '[]', NULL, NULL, NULL, 0, 0, 0)",
+            )
+        }
+        open { db ->
+            val dao = db.calendarFolderDao()
+            val migrated = dao.folder("acc", "f1")
+            assertThat(migrated?.name).isEqualTo("Giulia Bianchi")
+            assertThat(migrated?.label).isNull()
+            dao.upsertFolder(migrated!!.copy(label = "Amica"))
+            assertThat(dao.folder("acc", "f1")?.label).isEqualTo("Amica")
+        }
+    }
+
     /** The new tables work and hang off the account row like the rest. */
     private suspend fun checkFolders(db: MyBicoccaDatabase) {
         val dao = db.calendarFolderDao()

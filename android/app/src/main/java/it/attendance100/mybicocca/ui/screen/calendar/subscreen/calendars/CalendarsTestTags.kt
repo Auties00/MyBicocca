@@ -7,7 +7,10 @@ import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
 /** Stable test tags for the Calendari sheet and its pages. */
 object CalendarsTestTags {
     const val LIST = "calendars_list"
-    const val ACTIONS = "calendars_actions"
+    const val ADD = "calendars_add"
+    const val ADD_NEW_FOLDER = "calendars_add_new_folder"
+    const val ADD_IMPORT = "calendars_add_import"
+    const val ACCOUNT_SWITCH_BAR = "calendars_account_switch_bar"
     const val ACCOUNT = "calendars_account"
     const val ACCOUNT_SWITCH = "calendars_account_switch"
     const val MANAGE_COURSES = "calendars_manage_courses"
@@ -16,10 +19,12 @@ object CalendarsTestTags {
     const val LAYER_EDITOR = "calendars_layer_editor"
     const val COLOR_DEFAULT = "calendars_color_default"
     const val NAME_FIELD = "calendars_name_field"
+    const val LABEL_FIELD = "calendars_label_field"
     const val SAVE = "calendars_save"
 
     const val CONFIRM_DELETE = "calendars_confirm_delete"
 
+    fun accountTab(scope: CalendarScope) = "calendars_tab_${scope.key}"
     fun calendar(id: CalendarId) = "calendars_calendar_${id.value}"
     fun calendarSwitch(id: CalendarId) = "calendars_calendar_switch_${id.value}"
     fun folder(id: String) = "calendars_folder_$id"

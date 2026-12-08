@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -74,25 +75,20 @@ fun CourseOverviewPage(course: CourseAttendance) {
         snapAnimationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
     )
 
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Column(
+    Column(modifier = Modifier.fillMaxSize()) {
+        HorizontalPager(
+            state = pagerState,
+            flingBehavior = flingBehavior,
+            overscrollEffect = null,
             modifier = Modifier
+                .weight(1f)
                 .fillMaxWidth()
-                .height(420.dp)
-                .verticalScroll(rememberScrollState())
                 .padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
-        ) {
-            HorizontalPager(
-                state = pagerState,
-                flingBehavior = flingBehavior,
-                overscrollEffect = null,
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-            ) { pageIndex ->
-                when (val tab = tabs[pageIndex]) {
-                    is AttendanceTab.Lezioni -> LezioniTabBody(classroom = tab.classroom)
-                    is AttendanceTab.Register -> RegisterTabBody(session = tab.session)
-                }
+            verticalAlignment = Alignment.Top,
+        ) { pageIndex ->
+            when (val tab = tabs[pageIndex]) {
+                is AttendanceTab.Lezioni -> LezioniTabBody(classroom = tab.classroom)
+                is AttendanceTab.Register -> RegisterTabBody(session = tab.session)
             }
         }
 
@@ -111,8 +107,6 @@ fun CourseOverviewPage(course: CourseAttendance) {
         )
     }
 }
-
-private val TAB_BODY_HEIGHT = 400.dp
 
 private sealed interface AttendanceTab {
     val title: @Composable () -> String
@@ -160,8 +154,8 @@ private fun LezioniTabBody(classroom: ClassroomAttendance?) {
 
     Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .height(TAB_BODY_HEIGHT),
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -201,8 +195,8 @@ private fun RegisterTabBody(session: SessionAttendance) {
 
     Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .height(TAB_BODY_HEIGHT),
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -291,13 +285,11 @@ private fun AttendanceRing(
     }
 }
 
-/** App-wide empty-state style, filling the tab's fixed height so the pager stays stable. */
+/** App-wide empty-state style, filling the tab's area so the pager stays stable. */
 @Composable
 private fun TabEmptyState(title: String, body: String) {
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(TAB_BODY_HEIGHT),
+        modifier = Modifier.fillMaxSize(),
     ) {
         EmptyState(
             icon = Icons.Outlined.EventBusy,

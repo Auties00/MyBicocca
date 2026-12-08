@@ -3,13 +3,12 @@ package it.attendance100.mybicocca.ui.screen.registry.subscreen.enrollments
 import androidx.compose.material.icons.outlined.EventRepeat
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -17,16 +16,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.attendance100.mybicocca.R
@@ -148,7 +145,7 @@ fun enrollmentsHeader(history: EnrollmentHistory?, closed: Boolean, onRenew: () 
 
 /**
  * Stateless timeline body: one page per career, swiped through or picked in the career switch
- * below. Height changes are animated so the modal never snaps to a new size as content lands.
+ * below.
  */
 @Composable
 private fun TimelinePage(
@@ -159,20 +156,16 @@ private fun TimelinePage(
     view: CareerInView?,
     onShowCareer: (CareerId) -> Unit,
 ) {
-    val motion = MaterialTheme.motionScheme
-    val sizeSpec = remember(motion) { motion.defaultSpatialSpec<IntSize>() }
-
     Column(
         modifier = Modifier
             .testTag(EnrollmentsTestTags.ROOT)
-            .fillMaxWidth()
-            .animateContentSize(animationSpec = sizeSpec),
+            .fillMaxSize(),
     ) {
         if (view == null) {
             CareerTimeline(history = null, syncStatus = SyncStatus.Idle, onRetry = onRetry, onOpenDetail = onOpenDetail, view = null)
         } else {
             val pager = rememberCareerPagerState(view, onShowCareer)
-            CareerPager(pager) { page ->
+            CareerPager(pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
                 CareerTimeline(
                     history = histories[page.id]?.valueOrNull(),
                     syncStatus = statuses[page.id] ?: SyncStatus.Idle,
@@ -208,9 +201,14 @@ private fun CareerTimeline(
     val showLoading = rememberMinDurationLoading(loading = history == null)
     val settled = history != null && !showLoading
 
-    Column(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxSize()) {
         when {
-            failure != null && history == null -> Box(modifier = Modifier.testTag(EnrollmentsTestTags.STATE_ERROR)) {
+            failure != null && history == null -> Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(EnrollmentsTestTags.STATE_ERROR),
+                contentAlignment = Alignment.Center,
+            ) {
                 SheetMessage(
                     icon = Icons.Outlined.CloudOff,
                     title = stringResource(R.string.enrollments_load_failed),
@@ -219,7 +217,12 @@ private fun CareerTimeline(
                 )
             }
 
-            !settled -> Box(modifier = Modifier.testTag(EnrollmentsTestTags.STATE_LOADING)) {
+            !settled -> Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(EnrollmentsTestTags.STATE_LOADING),
+                contentAlignment = Alignment.Center,
+            ) {
                 SheetLoadingIndicator(label = stringResource(R.string.enrollments_loading))
             }
 
@@ -227,38 +230,42 @@ private fun CareerTimeline(
                 view = view,
                 icon = Icons.Outlined.School,
                 body = stringResource(R.string.enrollments_closed),
-                modifier = Modifier.testTag(EnrollmentsTestTags.STATE_EMPTY),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(EnrollmentsTestTags.STATE_EMPTY),
             )
+
+            history.years.isEmpty() -> Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(EnrollmentsTestTags.STATE_EMPTY),
+                contentAlignment = Alignment.Center,
+            ) {
+                SheetMessage(
+                    icon = Icons.Outlined.School,
+                    title = stringResource(R.string.enrollments_none),
+                    body = stringResource(R.string.enrollments_none_body),
+                )
+            }
 
             else -> {
                 val hasFooter = view != null
                 LazyColumn(
                     modifier = Modifier
-                        .testTag(if (history.years.isEmpty()) EnrollmentsTestTags.STATE_EMPTY else EnrollmentsTestTags.STATE_CONTENT)
-                        .fillMaxWidth()
-                        .heightIn(max = 560.dp)
+                        .testTag(EnrollmentsTestTags.STATE_CONTENT)
+                        .fillMaxSize()
                         .padding(horizontal = 16.dp),
                     contentPadding = PaddingValues(top = 4.dp, bottom = if (hasFooter) 8.dp else 24.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    if (history.years.isEmpty()) {
-                        item(key = "empty") {
-                            SheetMessage(
-                                icon = Icons.Outlined.School,
-                                title = stringResource(R.string.enrollments_none),
-                                body = stringResource(R.string.enrollments_none_body),
-                            )
-                        }
-                    } else {
-                        itemsIndexed(history.years, key = { _, it -> it.id.value }) { index, enrollment ->
-                            EnrollmentRow(
-                                enrollment = enrollment,
-                                isFirst = index == 0,
-                                isLast = index == history.years.lastIndex,
-                                onClick = { onOpenDetail(enrollment) },
-                                modifier = Modifier.testTag(EnrollmentsTestTags.row(enrollment.id.value)),
-                            )
-                        }
+                    itemsIndexed(history.years, key = { _, it -> it.id.value }) { index, enrollment ->
+                        EnrollmentRow(
+                            enrollment = enrollment,
+                            isFirst = index == 0,
+                            isLast = index == history.years.lastIndex,
+                            onClick = { onOpenDetail(enrollment) },
+                            modifier = Modifier.testTag(EnrollmentsTestTags.row(enrollment.id.value)),
+                        )
                     }
                 }
             }

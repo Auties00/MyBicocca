@@ -43,7 +43,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -194,10 +193,9 @@ internal fun CourseAddContent(
     onDismissError: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val bodyHeight = LocalConfiguration.current.screenHeightDp.dp * BODY_HEIGHT_FRACTION
     Column(
         modifier = modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .testTag(CourseSelectionTestTags.ADD_SHEET),
     ) {
         AddCourseSearchField(
@@ -216,7 +214,7 @@ internal fun CourseAddContent(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(bodyHeight),
+                .weight(1f),
         ) {
             // Keyed by the kind of state, so typing through results does not fade them in and out.
             AnimatedContent(
@@ -391,5 +389,4 @@ private fun SearchResultTile(
 /** Long enough for a pause in typing, short enough to feel live. */
 private const val SEARCH_DEBOUNCE_MS = 350L
 private const val STATE_FADE_MS = 220
-private const val BODY_HEIGHT_FRACTION = 0.56f
 private const val WAITING_ALPHA = 0.45f

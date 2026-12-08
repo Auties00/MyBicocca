@@ -5,9 +5,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -79,18 +79,18 @@ fun CalendarExportPage(
     actions: CalendarExportActions,
 ) {
     if (state == null || tree == null) {
-        SheetLoadingIndicator(label = stringResource(R.string.common_loading), modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp))
+        SheetLoadingIndicator(label = stringResource(R.string.common_loading), modifier = Modifier.fillMaxSize())
         return
     }
     val enabled = !state.preparing
     val choices = CalendarExportViewModel.choices(tree)
     val chosen = CalendarExportViewModel.chosen(state, tree)
     val snapshot = chosen.isNotEmpty()
-    Column(modifier = Modifier.fillMaxWidth().testTag(CalendarExportTestTags.PAGE)) {
+    Column(modifier = Modifier.fillMaxSize().testTag(CalendarExportTestTags.PAGE)) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false)
+                .weight(1f)
                 .verticalScroll(rememberScrollState()),
         ) {
             choices.groupBy { it.folderName }.forEach { (folder, entries) ->

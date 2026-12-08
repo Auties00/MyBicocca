@@ -39,7 +39,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
@@ -82,8 +87,7 @@ import it.attendance100.mybicocca.ui.component.feedback.LocalAppSnackbarControll
  * draggable agenda sheet for the selected day. Mode changes slide the content horizontally toward
  * the picked mode, and the whole tab is pull-to-refresh. Tapping any event opens its detail sheet
  * ([SheetRoute.CalendarEvent]). The FAB opens Calendari ([SheetRoute.Calendars]), where the student
- * shows, hides, colours, shares and adds folders and reaches "Gestisci corsi"; a badge on it says a
- * source is hidden.
+ * shows, hides, colours, shares and adds folders and reaches "Gestisci corsi".
  *
  * A month's first-ever load renders the empty calendar with the refresh indicator pinned
  * for the entire initial fetch (the same language as the e-learning tab), driven by
@@ -92,10 +96,11 @@ import it.attendance100.mybicocca.ui.component.feedback.LocalAppSnackbarControll
  * button; a month that synced before keeps its cached events and reports the failure in a
  * snackbar instead.
  *
- * The agenda sheet and the FAB draw in their own popup windows, which no in-content cover
- * can clip — they would bleed over anything composed above the tab — so the screen hides
- * them itself: they show only while this is the visible tab, no shell chrome covers it,
- * the keyboard is closed and the error state is not replacing the calendar.
+ * The FAB and the collapsed month agenda sheet both live inline inside the calendar tab's root
+ * box, so they clip, fade and slide naturally with tab switches, sub-pages and dialogs without
+ * popping or clipping the FAB's shadow. Only while the month agenda sheet is dragged open does it
+ * promote to a full-screen modal popup over the top and bottom bars, gated on [isActive],
+ * [coverProgress] and the keyboard so the popup never bleeds over shell chrome.
  *
  * @param isActive true only while this is the visible tab. The shell keeps every tab
  *   composed in its pager cache, so per-tab chrome must be claimed on each activation
@@ -146,7 +151,6 @@ fun CalendarScreen(
     viewModel.allEvents.collectAsStateWithLifecycle()
     viewModel.allDayEvents.collectAsStateWithLifecycle()
     val tree by viewModel.tree.collectAsStateWithLifecycle()
-    val anyHidden by viewModel.anyHidden.collectAsStateWithLifecycle()
     val selectedEventId by viewModel.selectedEventId.collectAsStateWithLifecycle()
     val courseSpaces by viewModel.courseSpaces.collectAsStateWithLifecycle()
 
@@ -173,11 +177,13 @@ fun CalendarScreen(
         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
         label = "agenda_presence",
     )
-    LaunchedEffect(viewMode) {
-        if (viewMode != CalendarViewMode.MONTH) agendaProgress.snapTo(0f)
+    LaunchedEffect(viewMode, isActive) {
+        if (viewMode != CalendarViewMode.MONTH || !isActive) agendaProgress.snapTo(0f)
     }
 
     var monthSheetSize by remember { mutableStateOf(IntSize.Zero) }
+    var calendarBoundsOnScreen by remember { mutableStateOf<Rect?>(null) }
+    var modalOverlayVisible by remember { mutableStateOf(false) }
     var timelineZoom by rememberSaveable { mutableFloatStateOf(TIMELINE_ZOOM_DEFAULT) }
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
 
@@ -222,6 +228,16 @@ fun CalendarScreen(
             modifier = modifier
                 .testTag(CalendarTestTags.ROOT)
                 .fillMaxSize()
+                .onGloballyPositioned { coords ->
+                    val origin = coords.positionOnScreen()
+                    val size = coords.size
+                    calendarBoundsOnScreen = Rect(
+                        left = origin.x,
+                        top = origin.y,
+                        right = origin.x + size.width,
+                        bottom = origin.y + size.height,
+                    )
+                }
         ) {
             PullToRefreshBox(
                 isRefreshing = syncStatus is SyncStatus.Refreshing || initialLoading,
@@ -318,10 +334,16 @@ fun CalendarScreen(
                 .asPaddingValues()
                 .calculateBottomPadding() > 0.dp
 
-            val chromeVisible = isActive && (coverProgress?.value ?: 0f) < 0.01f &&
-                    (syncStatus !is SyncStatus.Failed || monthHydrated)
+            val contentVisible = syncStatus !is SyncStatus.Failed || monthHydrated
+            val modalAllowed = isActive && (coverProgress?.value ?: 0f) < 0.01f &&
+                    contentVisible && !keyboardOpen
+            val showAgendaSheet = contentVisible && agendaPresence > 0.01f
 
-            if (chromeVisible && agendaPresence > 0.01f && !keyboardOpen) {
+            LaunchedEffect(showAgendaSheet) {
+                if (!showAgendaSheet) modalOverlayVisible = false
+            }
+
+            if (showAgendaSheet) {
                 MonthAgendaSheet(
                     selectedDay = selectedDay,
                     events = (eventsByDay[selectedDay] ?: emptyList()),
@@ -340,20 +362,23 @@ fun CalendarScreen(
                     progress = agendaProgress,
                     presence = agendaPresence,
                     bottomNavBarPadding = bottomNavBarPadding,
-                    sheetHeight = monthSheetSize.height
+                    sheetHeight = monthSheetSize.height,
+                    calendarBoundsOnScreen = calendarBoundsOnScreen,
+                    modalAllowed = modalAllowed,
+                    onModalVisibleChanged = { modalOverlayVisible = it },
+                    modalFab = { CalendarsFab(onClick = {}) },
+                    modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
 
-            if (chromeVisible && !keyboardOpen) {
-                androidx.compose.runtime.key(agendaPresence > 0.01f) {
-                    CalendarsFab(
-                        viewMode = viewMode,
-                        anyHidden = anyHidden,
-                        agendaProgress = agendaProgress.value,
-                        bottomNavBarPadding = bottomNavBarPadding,
-                        onClick = { navigator?.navigate(SheetRoute.Calendars) },
-                    )
-                }
+            if (contentVisible) {
+                CalendarsFab(
+                    onClick = { navigator?.navigate(SheetRoute.Calendars) },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(16.dp)
+                        .graphicsLayer { alpha = if (modalOverlayVisible) 0f else 1f },
+                )
             }
 
             // An event tap (or a search hit) selects an event; the detail itself is a sheet route

@@ -5,9 +5,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -195,7 +195,7 @@ private fun ManageCoursesList(
     var addingToYear by rememberSaveable { mutableStateOf<Int?>(null) }
     val catalog = state.catalog
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = Modifier.fillMaxSize()) {
         CourseSelectionContent(
             loading = state.loading,
             error = state.error,
@@ -212,8 +212,7 @@ private fun ManageCoursesList(
             onRetry = onRetry,
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false)
-                .heightIn(min = 220.dp, max = 560.dp),
+                .weight(1f),
             contentPadding = PaddingValues(bottom = 8.dp),
             onAddCourse = { if (!state.saving) addingToYear = it.courseYear },
         )

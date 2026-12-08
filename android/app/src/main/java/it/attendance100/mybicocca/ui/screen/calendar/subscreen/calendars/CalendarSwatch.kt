@@ -117,28 +117,26 @@ private fun EventPalette.courseColors(pick: (EventColorVariant) -> Color): Brush
 private val COURSE_MIX = listOf(0, 4, 8, 12)
 
 /**
- * The rounded-square chip leading a source's row: its glyph on the source's colour, or on the
- * course colours mixed where it has none of its own.
+ * The rounded-square chip leading a source's row: its glyph on the source's colour, or a neutral
+ * tonal container when lessons use one colour per course.
  */
 @Composable
 fun CalendarChip(layer: CalendarLayer, modifier: Modifier = Modifier, size: Dp = 44.dp) {
     val palette = LocalEventPalette.current
     val swatch = palette.swatchOf(layer)
+    val scheme = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(14.dp)
     Box(
         modifier = modifier
             .size(size)
             .clip(shape)
-            .then(
-                if (swatch != null) Modifier.background(swatch.container)
-                else Modifier.background(palette.courseColors { it.container }),
-            ),
+            .background(swatch?.container ?: scheme.surfaceContainerHighest),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = layer.source.icon(),
             contentDescription = null,
-            tint = swatch?.onContainer ?: MaterialTheme.colorScheme.onSurface,
+            tint = swatch?.onContainer ?: scheme.onSurfaceVariant,
             modifier = Modifier.size(22.dp),
         )
     }

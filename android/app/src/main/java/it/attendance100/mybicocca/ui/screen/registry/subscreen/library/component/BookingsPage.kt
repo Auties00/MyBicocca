@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -72,31 +73,33 @@ internal fun BookingsPage(
 
     Column(
         modifier = modifier
-            .fillMaxWidth()
-            .heightIn(max = 760.dp)
+            .fillMaxSize()
             .testTag(LibraryTestTags.BOOKINGS_PAGE),
     ) {
         Box(
             modifier = Modifier
-                .weight(1f, fill = false)
+                .weight(1f)
                 .fillMaxWidth(),
         ) {
             when (selectedTab) {
                 LibraryBookingsTab.Upcoming -> when (reservations) {
                     Loadable.NotYetLoaded -> LibraryLoading(
                         label = stringResource(R.string.library_syncing),
-                        modifier = Modifier.testTag(LibraryTestTags.BOOKINGS_SYNCING),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag(LibraryTestTags.BOOKINGS_SYNCING),
                     )
 
                     is Loadable.Loaded -> {
                         if (reservations.value.isEmpty()) {
                             Column(
                                 modifier = Modifier
-                                    .fillMaxWidth()
+                                    .fillMaxSize()
                                     .verticalScroll(rememberScrollState())
                                     .padding(horizontal = 32.dp, vertical = 20.dp)
                                     .testTag(LibraryTestTags.BOOKINGS_EMPTY),
                                 horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
                             ) {
                                 Image(
                                     painter = painterResource(R.drawable.library_art_book_stack),
@@ -152,7 +155,7 @@ internal fun BookingsPage(
                             }
                             Column(
                                 modifier = Modifier
-                                    .fillMaxWidth()
+                                    .fillMaxSize()
                                     .verticalScroll(rememberScrollState())
                                     .padding(horizontal = 24.dp)
                                     .testTag(LibraryTestTags.BOOKINGS_LIST),
@@ -188,18 +191,21 @@ internal fun BookingsPage(
                 LibraryBookingsTab.History -> when (pastReservations) {
                     Loadable.NotYetLoaded -> LibraryLoading(
                         label = stringResource(R.string.library_syncing),
-                        modifier = Modifier.testTag(LibraryTestTags.BOOKINGS_SYNCING),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag(LibraryTestTags.BOOKINGS_SYNCING),
                     )
 
                     is Loadable.Loaded -> {
                         if (pastReservations.value.isEmpty()) {
                             Column(
                                 modifier = Modifier
-                                    .fillMaxWidth()
+                                    .fillMaxSize()
                                     .verticalScroll(rememberScrollState())
                                     .padding(horizontal = 32.dp, vertical = 28.dp)
                                     .testTag(LibraryTestTags.BOOKINGS_HISTORY_EMPTY),
                                 horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
                             ) {
                                 Image(
                                     painter = painterResource(R.drawable.library_art_book_stack),
@@ -219,7 +225,7 @@ internal fun BookingsPage(
                         } else {
                             Column(
                                 modifier = Modifier
-                                    .fillMaxWidth()
+                                    .fillMaxSize()
                                     .verticalScroll(rememberScrollState())
                                     .padding(horizontal = 24.dp)
                                     .testTag(LibraryTestTags.BOOKINGS_LIST),

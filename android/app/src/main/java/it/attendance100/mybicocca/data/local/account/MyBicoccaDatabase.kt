@@ -168,7 +168,7 @@ import it.attendance100.mybicocca.data.local.careercourse.CareerCourseSyncStateE
         TitleAttributeEntity::class,
         BadgeImageEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
@@ -176,6 +176,7 @@ import it.attendance100.mybicocca.data.local.careercourse.CareerCourseSyncStateE
         AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5, spec = DeleteCertificateCacheTable::class),
         AutoMigration(from = 5, to = 6),
+        AutoMigration(from = 8, to = 9),
     ],
 )
 abstract class MyBicoccaDatabase : RoomDatabase() {

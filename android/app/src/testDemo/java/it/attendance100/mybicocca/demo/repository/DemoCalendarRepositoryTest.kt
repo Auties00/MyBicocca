@@ -39,7 +39,7 @@ class DemoCalendarRepositoryTest {
         val folders = DemoCalendarFolderRepository()
         val tree = CalendarTree.build("M", careers, folders.observeFolders(DemoStudent.accountId).first(), emptyList(), true)
         assertThat(tree.account.careers.last().collapsed).isTrue()
-        assertThat(tree.folders.map { it.folder.name }).containsExactly("Lezioni di Giulia", "Fisica · 1° anno").inOrder()
+        assertThat(tree.folders.map { it.folder.name }).containsExactly("Giulia Bianchi", "Alessandro Conti", "Fisica · 1° anno").inOrder()
     }
 
     @Test

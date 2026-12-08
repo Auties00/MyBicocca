@@ -2,10 +2,13 @@ package it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -24,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.calendar.CalendarColorKey
+import it.attendance100.mybicocca.domain.model.calendar.CalendarFolder
 import it.attendance100.mybicocca.domain.model.calendar.CalendarLayer
 import it.attendance100.mybicocca.domain.model.calendar.FolderDefinition
 import it.attendance100.mybicocca.domain.model.calendar.SystemCalendar
@@ -50,7 +54,8 @@ fun LayerEditorPage(
     val recolorable = SystemCalendar.of(layer.source).recolorable
     Column(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp)
             .padding(bottom = 32.dp)
             .testTag(CalendarsTestTags.LAYER_EDITOR),
@@ -80,40 +85,69 @@ fun LayerEditorPage(
     }
 }
 
-/** A folder's new name, saved with the button below the field. */
+/** A folder's name (and optional relationship label for imported accounts), saved below. */
 @Composable
 fun FolderRenamePage(
     name: String,
-    onSave: (String) -> Unit,
+    label: String? = null,
+    showLabel: Boolean = false,
+    onSave: (String, String?) -> Unit,
 ) {
     val haptic = rememberHapticManager()
     var draft by rememberSaveable(name) { mutableStateOf(name) }
+    var draftLabel by rememberSaveable(label) { mutableStateOf(label.orEmpty()) }
     val problem = nameProblem(draft)
+    val normalizedLabel = draftLabel.trim().takeIf { it.isNotEmpty() }
+    val changed = draft.trim() != name || (showLabel && normalizedLabel != label)
     Column(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .padding(horizontal = 24.dp)
             .padding(bottom = 24.dp),
     ) {
-        OutlinedTextField(
-            value = draft,
-            onValueChange = { draft = it.take(FolderDefinition.NAME_MAX + 20) },
-            label = { Text(stringResource(R.string.calendars_editor_name)) },
-            singleLine = true,
-            isError = problem == NameProblem.TooLong,
-            supportingText = when (problem) {
-                NameProblem.TooLong -> ({ Text(stringResource(R.string.calendars_editor_name_too_long, FolderDefinition.NAME_MAX)) })
-                else -> null
-            },
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+        Column(
             modifier = Modifier
+                .weight(1f)
                 .fillMaxWidth()
-                .testTag(CalendarsTestTags.NAME_FIELD),
-        )
+                .verticalScroll(rememberScrollState()),
+        ) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it.take(FolderDefinition.NAME_MAX + 20) },
+                label = { Text(stringResource(R.string.calendars_editor_name)) },
+                singleLine = true,
+                isError = problem == NameProblem.TooLong,
+                supportingText = when (problem) {
+                    NameProblem.TooLong -> ({ Text(stringResource(R.string.calendars_editor_name_too_long, FolderDefinition.NAME_MAX)) })
+                    else -> null
+                },
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Words,
+                    imeAction = if (showLabel) ImeAction.Next else ImeAction.Done,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(CalendarsTestTags.NAME_FIELD),
+            )
+            if (showLabel) {
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = draftLabel,
+                    onValueChange = { draftLabel = it.take(CalendarFolder.LABEL_MAX) },
+                    label = { Text(stringResource(R.string.calendars_editor_label)) },
+                    placeholder = { Text(stringResource(R.string.calendars_editor_label_placeholder)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(CalendarsTestTags.LABEL_FIELD),
+                )
+            }
+        }
         Spacer(Modifier.height(16.dp))
         Button(
-            onClick = { haptic.tap(); onSave(draft.trim()) },
-            enabled = problem == null && draft.trim() != name,
+            onClick = { haptic.tap(); onSave(draft.trim(), normalizedLabel) },
+            enabled = problem == null && changed,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp)

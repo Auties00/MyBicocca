@@ -527,6 +527,7 @@ fun MapScreen(
         it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet(
             onDismiss = { viewModel.clearSelection() },
             scrimColor = Color.Transparent,
+            heightFraction = it.attendance100.mybicocca.ui.component.modal.SheetHeight.MEDIUM,
             dragHandle = null,
             contentWindowInsets = { WindowInsets(0) },
         ) {
@@ -534,7 +535,7 @@ fun MapScreen(
             key(detailModalBuilding.code) {
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .fillMaxSize()
                         .onSizeChanged { sheetSurfaceHeightPx = it.height },
                 ) {
                     BottomSheetDefaults.DragHandle(modifier = Modifier.align(Alignment.CenterHorizontally))
@@ -547,6 +548,9 @@ fun MapScreen(
                         roomDetail = roomDetail,
                         onRoomClick = viewModel::selectRoom,
                         onCloseRoom = viewModel::clearRoomSelection,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
                         onRetryRooms = viewModel::retryRooms,
                         onOpenMensa = onOpenMensa?.let { open ->
                             { place ->

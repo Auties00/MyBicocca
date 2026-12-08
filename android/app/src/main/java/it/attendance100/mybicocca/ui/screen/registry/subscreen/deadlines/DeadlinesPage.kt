@@ -7,9 +7,9 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -119,19 +119,23 @@ fun DeadlinesPage(
     val settled = !loading && !showLoading
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(max = 720.dp),
+        modifier = Modifier.fillMaxSize(),
     ) {
         when {
-            failure != null && loading -> SheetError(cause = failure, onRetry = onRetry)
+            failure != null && loading -> SheetError(
+                cause = failure,
+                onRetry = onRetry,
+                modifier = Modifier.fillMaxSize(),
+            )
 
-            !settled -> SheetLoadingIndicator(label = stringResource(R.string.deadlines_loading))
+            !settled -> SheetLoadingIndicator(
+                label = stringResource(R.string.deadlines_loading),
+                modifier = Modifier.fillMaxSize(),
+            )
 
             deadlines.isEmpty() -> Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(180.dp)
+                    .fillMaxSize()
                     .padding(bottom = 24.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -144,7 +148,7 @@ fun DeadlinesPage(
 
             else -> Column(
                 modifier = Modifier
-                    .weight(1f, fill = false)
+                    .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(start = 20.dp, top = 6.dp, end = 20.dp, bottom = 24.dp),
             ) {
@@ -165,11 +169,16 @@ fun DeadlinesPage(
 }
 
 @Composable
-private fun SheetError(cause: Throwable, onRetry: () -> Unit) {
+private fun SheetError(
+    cause: Throwable,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     SheetMessage(
         icon = Icons.Outlined.CloudOff,
         title = stringResource(R.string.deadlines_load_failed),
         body = stringResource(cause.friendlyMessage()),
+        modifier = modifier,
         action = { RetryButton(onClick = onRetry) },
     )
 }

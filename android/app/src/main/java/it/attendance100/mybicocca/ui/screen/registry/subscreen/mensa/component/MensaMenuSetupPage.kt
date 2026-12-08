@@ -4,10 +4,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -115,8 +115,7 @@ internal fun MensaMenuSetupPage(
 
     Column(
         modifier = modifier
-            .fillMaxWidth()
-            .heightIn(max = 760.dp)
+            .fillMaxSize()
             .testTag(MensaTestTags.MENU_SETUP_PAGE),
     ) {
         when {
@@ -125,30 +124,26 @@ internal fun MensaMenuSetupPage(
                 title = stringResource(R.string.mensa_menus_load_failed),
                 body = stringResource(menusStatus.cause.friendlyMessage()),
                 action = { RetryButton(onClick = onRetryMenus) },
+                modifier = Modifier.fillMaxSize(),
             )
 
-            menus is Loadable.NotYetLoaded && menuList.isEmpty() -> Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(260.dp),
-            ) {
-                SheetLoadingIndicator(
-                    label = stringResource(R.string.mensa_loading_menus),
-                    modifier = Modifier.align(Alignment.Center),
-                )
-            }
+            menus is Loadable.NotYetLoaded && menuList.isEmpty() -> SheetLoadingIndicator(
+                label = stringResource(R.string.mensa_loading_menus),
+                modifier = Modifier.fillMaxSize(),
+            )
 
             menuList.isEmpty() -> EmptyState(
                 icon = Icons.Outlined.Restaurant,
                 title = stringResource(R.string.mensa_no_menus),
                 body = "",
-                modifier = Modifier.padding(24.dp),
+                modifier = Modifier.fillMaxSize().padding(24.dp),
             )
 
             else -> {
                 Column(
                     modifier = Modifier
-                        .weight(1f, fill = false)
+                        .weight(1f)
+                        .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
                         .padding(bottom = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),

@@ -96,6 +96,7 @@ internal fun CalendarFolderEntity.toDomain(): CalendarFolder? {
         sortOrder = sortOrder,
         createdAt = Instant.ofEpochMilli(createdAt),
         updatedAt = Instant.ofEpochMilli(updatedAt),
+        label = label,
     )
 }
 
@@ -115,6 +116,7 @@ internal fun CalendarFolder.toEntity() = CalendarFolderEntity(
     sortOrder = sortOrder,
     createdAt = createdAt.toEpochMilli(),
     updatedAt = updatedAt.toEpochMilli(),
+    label = label,
 )
 
 internal fun CalendarSettingsEntity.toDomain() = CalendarSettings(

@@ -6,9 +6,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -96,13 +96,13 @@ fun CourseDetailPage(
 
     Column(
         modifier = modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .padding(horizontal = 20.dp),
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 120.dp, max = 480.dp),
+                .weight(1f)
+                .fillMaxWidth(),
         ) {
             when (val data = detail) {
                 Loadable.NotYetLoaded -> when (syncStatus) {
@@ -111,9 +111,7 @@ fun CourseDetailPage(
                     )
 
                     else -> Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 160.dp),
+                        modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center,
                     ) {
                         LoadingIndicator(modifier = Modifier.size(52.dp))
@@ -143,9 +141,34 @@ private fun CourseBody(
     row: TranscriptRow,
     detail: CourseDetail,
 ) {
+    if (!row.passed && detail.attempts.isEmpty()) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (detail.prerequisites == PrerequisiteStatus.NotSatisfied) {
+                PrerequisiteWarning()
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                contentAlignment = Alignment.Center,
+            ) {
+                EmptyState(
+                    icon = Icons.Outlined.HistoryEdu,
+                    title = stringResource(R.string.profile_course_no_exams_title),
+                    body = stringResource(R.string.profile_course_no_exams_body),
+                )
+            }
+        }
+        return
+    }
+
     Column(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -165,18 +188,6 @@ private fun CourseBody(
                         isLast = index == detail.attempts.lastIndex,
                     )
                 }
-            }
-        } else if (!row.passed) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(360.dp),
-            ) {
-                EmptyState(
-                    icon = Icons.Outlined.HistoryEdu,
-                    title = stringResource(R.string.profile_course_no_exams_title),
-                    body = stringResource(R.string.profile_course_no_exams_body),
-                )
             }
         }
     }
@@ -408,8 +419,8 @@ private fun SectionLabel(text: String) {
 private fun DetailError(onRetry: () -> Unit) {
     Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 160.dp)
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,

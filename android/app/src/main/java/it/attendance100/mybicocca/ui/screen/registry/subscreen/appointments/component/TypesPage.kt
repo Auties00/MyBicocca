@@ -2,8 +2,7 @@ package it.attendance100.mybicocca.ui.screen.registry.subscreen.appointments.com
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -34,8 +33,7 @@ internal fun TypesPage(
     val haptic = rememberHapticManager()
     Column(
         modifier = modifier
-            .fillMaxWidth()
-            .heightIn(max = 720.dp)
+            .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp)
             .padding(bottom = 24.dp),

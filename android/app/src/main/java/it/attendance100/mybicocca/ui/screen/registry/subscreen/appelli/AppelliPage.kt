@@ -1,17 +1,17 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.EditCalendar
@@ -36,7 +36,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -452,20 +451,16 @@ private fun ActiveBody(
     todo: Map<CareerId, Int>,
     onShowCareer: (CareerId) -> Unit,
 ) {
-    val motion = MaterialTheme.motionScheme
-    val sizeSpec = remember(motion) { motion.defaultSpatialSpec<IntSize>() }
-
     Column(
         modifier = Modifier
             .testTag(AppelliTestTags.ROOT)
-            .fillMaxWidth()
-            .animateContentSize(animationSpec = sizeSpec),
+            .fillMaxSize(),
     ) {
         if (view == null) {
             ActiveList(loaded = false, active = emptyList(), syncStatus = SyncStatus.Idle, onRetry = onRetry, onOpenDetail = onOpenDetail, view = null)
         } else {
             val pager = rememberCareerPagerState(view, onShowCareer)
-            CareerPager(pager) { page ->
+            CareerPager(pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
                 val loadable = bookings[page.id] ?: Loadable.NotYetLoaded
                 val active = remember(loadable, today) {
                     loadable.valueOrNull().orEmpty().groupByFilter(today)[BookedFilter.Active].orEmpty()
@@ -508,40 +503,47 @@ private fun ActiveList(
     val settled = loaded && !showLoading
     val haptic = rememberHapticManager()
 
-    Column(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxSize()) {
         when {
             failure != null && !loaded -> SheetMessage(
                 icon = Icons.Outlined.CloudOff,
                 title = stringResource(R.string.appelli_load_failed),
                 body = stringResource(failure.cause.friendlyMessage()),
                 action = { RetryButton(onClick = { haptic.tap(); onRetry() }) },
-                modifier = Modifier.testTag(AppelliTestTags.STATE_ERROR),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(AppelliTestTags.STATE_ERROR),
             )
 
             !settled -> SheetLoadingIndicator(
                 label = stringResource(R.string.appelli_loading_bookings),
-                modifier = Modifier.testTag(AppelliTestTags.STATE_LOADING),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(AppelliTestTags.STATE_LOADING),
             )
 
             active.isEmpty() && view?.isClosed == true -> ClosedCareerMessage(
                 view = view,
                 icon = Icons.Outlined.EventAvailable,
                 body = stringResource(R.string.appelli_closed),
-                modifier = Modifier.testTag(AppelliTestTags.STATE_EMPTY),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(AppelliTestTags.STATE_EMPTY),
             )
 
             active.isEmpty() -> SheetMessage(
                 icon = Icons.Outlined.EventAvailable,
                 title = stringResource(R.string.appelli_no_exams),
                 body = stringResource(R.string.appelli_no_exams_body),
-                modifier = Modifier.testTag(AppelliTestTags.STATE_EMPTY),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(AppelliTestTags.STATE_EMPTY),
             )
 
             else -> LazyColumn(
                 modifier = Modifier
                     .testTag(AppelliTestTags.STATE_CONTENT)
-                    .fillMaxWidth()
-                    .heightIn(max = 520.dp)
+                    .fillMaxSize()
                     .padding(horizontal = 16.dp),
                 contentPadding = PaddingValues(top = 4.dp, bottom = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -580,13 +582,20 @@ private fun CancelConfirmPage(
     val brandFg = if (dark) scheme.onPrimaryContainer else scheme.onPrimary
     val haptic = rememberHapticManager()
 
-    Column(Modifier.fillMaxWidth()) {
-        Text(
-            text = stringResource(R.string.appelli_cancel_body, bookingTitle),
-            style = MaterialTheme.typography.bodyMedium,
-            color = scheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 24.dp),
-        )
+    Column(Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+        ) {
+            Text(
+                text = stringResource(R.string.appelli_cancel_body, bookingTitle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 24.dp),
+            )
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
