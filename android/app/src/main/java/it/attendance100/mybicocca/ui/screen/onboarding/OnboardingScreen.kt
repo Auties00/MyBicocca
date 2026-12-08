@@ -370,7 +370,6 @@ internal fun OnboardingContent(
             affluencesSheetController.hide()
             showAffluencesModal = false
         }
-        if (step == OnboardingStep.Affluences) callbacks.onCheckAffluencesBookings()
         if (step != OnboardingStep.Mensa && showMensaModal) {
             mensaSheetController.hide()
             showMensaModal = false
@@ -502,11 +501,13 @@ internal fun OnboardingContent(
                         finishing = state.committing,
                         onSignIn = {
                             callbacks.onPrepareAffluences()
+                            callbacks.onCheckAffluencesBookings()
                             showAffluencesModal = true
                         },
                         onSkip = callbacks.onSkipAffluences,
                         onUseAnotherEmail = {
                             callbacks.onUseAnotherAffluencesEmail()
+                            callbacks.onCheckAffluencesBookings()
                             showAffluencesModal = true
                         },
                     )
