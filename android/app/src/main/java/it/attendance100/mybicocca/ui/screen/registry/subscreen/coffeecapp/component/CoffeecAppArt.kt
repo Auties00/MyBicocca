@@ -17,6 +17,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
@@ -210,10 +212,34 @@ internal fun CoffeecAppFobArt(modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * The fob drawn flat and upright in the palette's accent, with [symbol] on its body, for a code
+ * that does not lead to a tag the user can link: unknown to CoffeecApp, or someone else's.
+ */
+@Composable
+internal fun CoffeecAppFlatFobArt(symbol: ImageVector, modifier: Modifier = Modifier) {
+    val (accent, onAccent) = coffeecAppBrandColors()
+    val fob = painterResource(R.drawable.coffeecapp_fob_flat)
+    val mark = rememberVectorPainter(symbol)
+    Canvas(modifier = modifier.aspectRatio(FOB_ASPECT)) {
+        with(fob) { draw(size, colorFilter = ColorFilter.tint(accent)) }
+        val unit = size.width / FOB_VIEWPORT_WIDTH
+        val markSize = FLAT_FOB_MARK_SIZE * unit
+        translate(FLAT_FOB_BODY_X * unit - markSize / 2, FLAT_FOB_BODY_Y * unit - markSize / 2) {
+            with(mark) { draw(Size(markSize, markSize), colorFilter = ColorFilter.tint(onAccent)) }
+        }
+    }
+}
+
 private const val DISPENSER_ASPECT = 240f / 360f
 private const val FOB_VIEWPORT_WIDTH = 200f
 private const val FOB_ASPECT = 200f / 240f
 private const val LOGO_VIEWPORT = 108f
+
+/** The flat fob's round body, where its symbol sits, and the symbol's size, in its 200 x 240 viewport. */
+private const val FLAT_FOB_BODY_X = 100f
+private const val FLAT_FOB_BODY_Y = 158f
+private const val FLAT_FOB_MARK_SIZE = 64f
 
 /** The logo mark's box (left, top, right, bottom) in logo_text's 108-unit canvas. */
 private val LOGO_MARK = floatArrayOf(31f, 29f, 76.5f, 84.1f)

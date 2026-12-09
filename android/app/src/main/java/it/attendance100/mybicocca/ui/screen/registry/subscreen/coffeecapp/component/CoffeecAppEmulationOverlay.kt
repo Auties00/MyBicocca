@@ -1,6 +1,5 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component
 
-import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.PredictiveBackHandler
@@ -88,6 +87,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import it.attendance100.mybicocca.R
+import it.attendance100.mybicocca.core.nfc.openNfcSettingsPanel
 import it.attendance100.mybicocca.core.os.HapticManager
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.ui.screen.onboarding.component.ActionBarHeight
@@ -496,7 +496,7 @@ private fun EmulationSheet(
                         Button(
                             onClick = {
                                 when (shownAction) {
-                                    EmulationAction.EnableNfc -> openNfcPanel(context)
+                                    EmulationAction.EnableNfc -> openNfcSettingsPanel(context)
                                     EmulationAction.Retry -> onRetry()
                                 }
                             },
@@ -552,15 +552,6 @@ private fun bodyFor(error: CoffeecAppEmulationError?): Int = when (error) {
     CoffeecAppEmulationError.NoTag -> R.string.coffeecapp_emulate_no_tag
 }
 
-/** The system's NFC toggle as a panel over the app, or the NFC settings before Android 10. */
-private fun openNfcPanel(context: android.content.Context) {
-    val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        Intent(Settings.Panel.ACTION_NFC)
-    } else {
-        Intent(Settings.ACTION_NFC_SETTINGS)
-    }
-    runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-}
 
 /**
  * The ring-and-phone status drawn by `coffeecapp_nfc_*`: the waiting cycle loops, the error plays
