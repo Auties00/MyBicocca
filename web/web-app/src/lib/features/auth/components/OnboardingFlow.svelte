@@ -49,6 +49,7 @@
 		type OnboardingMode,
 		type OnboardingStep
 	} from '../onboarding.svelte.ts';
+	import { syncStepUrl } from '../stepUrl.svelte.ts';
 	import CareerList from './CareerList.svelte';
 	import OnboardingChrome from './OnboardingChrome.svelte';
 	import OnboardingModals from './OnboardingModals.svelte';
@@ -62,6 +63,7 @@
 	let { mode, onclose }: Props = $props();
 
 	const flow = new OnboardingController(untrack(() => mode));
+	const stepNav = syncStepUrl(flow);
 	const formId = $props.id();
 	onDestroy(() => flow.dispose());
 
@@ -212,7 +214,7 @@
 			disabled: flow.hasInFlightWork || handoffActive,
 			embedded,
 			narrow: !isTourMode,
-			onback: () => flow.back(),
+			onback: () => stepNav.back(),
 			onclose
 		}}
 	/>
