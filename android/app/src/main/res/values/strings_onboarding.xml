@@ -87,19 +87,22 @@
     <!-- Setup complete -->
     <!-- Notifications -->
     <string name="onboarding_notifications_title">Resta aggiornato</string>
-    <string name="onboarding_notifications_body">Piatti preferiti nel menù, aggiornamenti pronti da installare e controlli delle videolezioni. Puoi scegliere quali ricevere dalle impostazioni del telefono.</string>
+    <string name="onboarding_notifications_body">Esami in arrivo, voti pubblicati, consegne e-learning, piatti preferiti in mensa e aggiornamenti dell\'app. Puoi scegliere quali ricevere dalle impostazioni del telefono.</string>
     <string name="onboarding_notifications_enable">Attiva notifiche</string>
     <string name="onboarding_notifications_skip">Non ora</string>
     <string name="onboarding_notifications_header">MyBicocca · %1$s · ora</string>
+    <string name="onboarding_notifications_exam_source">Esami</string>
+    <string name="onboarding_notifications_exam_title">Esame domani · 09:30</string>
+    <string name="onboarding_notifications_exam_body">Algoritmi e Strutture Dati · Edificio U6, Aula 4</string>
+    <string name="onboarding_notifications_grade_source">Libretto</string>
+    <string name="onboarding_notifications_grade_title">Nuovo voto pubblicato · 29</string>
+    <string name="onboarding_notifications_grade_body">Sistemi Operativi · Tocca per accettare o rifiutare.</string>
+    <string name="onboarding_notifications_assignment_source">E-learning</string>
+    <string name="onboarding_notifications_assignment_title">Consegna in scadenza</string>
+    <string name="onboarding_notifications_assignment_body">Basi di Dati · Progetto ER entro oggi alle 23:59.</string>
     <string name="onboarding_notifications_mensa_source">Mensa</string>
     <string name="onboarding_notifications_mensa_title">Pasta al pomodoro è nel menù di oggi</string>
     <string name="onboarding_notifications_mensa_body">Uno dei tuoi piatti preferiti, a pranzo.</string>
-    <string name="onboarding_notifications_update_source">Aggiornamenti</string>
-    <string name="onboarding_notifications_update_title">Aggiornamento pronto</string>
-    <string name="onboarding_notifications_update_body">Tocca per installare la nuova versione di MyBicocca.</string>
-    <string name="onboarding_notifications_video_source">E-learning</string>
-    <string name="onboarding_notifications_video_title">Basi di Dati · Lezione 4</string>
-    <string name="onboarding_notifications_video_body">In riproduzione · 24:10</string>
 
     <string name="onboarding_complete_title">Configurazione completata</string>
     <string name="onboarding_complete_feedback_note">Se trovi qualche bug o qualcosa che possiamo migliorare, segnalacelo: la qualità dell\'esperienza è la nostra priorità.</string>
