@@ -3,6 +3,8 @@ package it.attendance100.mybicocca.ui.screen.onboarding
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import it.attendance100.mybicocca.core.nfc.NfcTagEmulator
+import it.attendance100.mybicocca.core.nfc.canEverEmulate
 import it.attendance100.mybicocca.data.auth.ElearningAuthenticator
 import it.attendance100.mybicocca.data.auth.ElearningLogin
 import it.attendance100.mybicocca.data.auth.MoodleAuthCallback
@@ -100,6 +102,7 @@ class OnboardingViewModel @Inject constructor(
     private val notificationPermissions: NotificationPermissions,
     private val notificationSettings: NotificationSettingsStore,
     private val onboardingProgress: OnboardingProgressStore,
+    private val nfcTagEmulator: NfcTagEmulator,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(freshState(OnboardingMode.FirstLaunch))
@@ -196,6 +199,7 @@ class OnboardingViewModel @Inject constructor(
     private fun freshState(mode: OnboardingMode) = OnboardingUiState(
         mode = mode,
         askNotifications = notificationPermissions.needsPermissionRequest(),
+        offerTagEmulation = nfcTagEmulator.canEverEmulate(),
     )
 
     /**

@@ -5,6 +5,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import it.attendance100.mybicocca.core.nfc.NfcTagEmulator
 import it.attendance100.mybicocca.data.auth.ElearningAuthenticator
 import it.attendance100.mybicocca.data.auth.MoodleAuthCallback
 import it.attendance100.mybicocca.data.local.settings.NotificationSettingsStore
@@ -127,6 +128,7 @@ class OnboardingViewModelTest {
     private lateinit var notificationPermissions: NotificationPermissions
     private lateinit var notificationSettings: NotificationSettingsStore
     private lateinit var onboardingProgress: OnboardingProgressStore
+    private lateinit var nfcTagEmulator: NfcTagEmulator
     private val libraryRepository: LibraryRepository = mockk(relaxed = true)
 
     @Before
@@ -153,6 +155,11 @@ class OnboardingViewModelTest {
         unlockApp = mockk(relaxed = true)
         notificationPermissions = mockk { every { needsPermissionRequest() } returns true }
         notificationSettings = mockk(relaxed = true)
+        nfcTagEmulator = mockk {
+            every { isNfcAvailable() } returns true
+            every { isNfcEnabled() } returns true
+            every { isSupported() } returns true
+        }
         onboardingProgress = mockk(relaxed = true) {
             every { progress } returns flowOf(null)
         }
@@ -193,6 +200,7 @@ class OnboardingViewModelTest {
             notificationPermissions = notificationPermissions,
             notificationSettings = notificationSettings,
             onboardingProgress = onboardingProgress,
+            nfcTagEmulator = nfcTagEmulator,
         )
         return vm to callback
     }
@@ -1094,6 +1102,24 @@ class OnboardingViewModelTest {
         assertThat(vm.uiState.value.coffeecAppPassword).isEmpty()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.CoffeecAppNfc)
         vm.nextStep()
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.AccountProtection)
+    }
+
+    @Test
+    fun `a device that cannot emulate a tag never gets the tag setup`() = runTest(dispatcher) {
+        every { nfcTagEmulator.isNfcAvailable() } returns false
+        coEvery { coffeecAppRepository.login("+393331234567", "goodpass", ServiceSlot.Staged) } returns
+            CoffeecAppSession(phone = "+393331234567", uid = "u-1", wallet = CoffeecAppWallet(), tag = null)
+        val (vm, callback) = createViewModel()
+        reachCoffeecAppStep(vm, callback)
+
+        vm.setCoffeecAppPhone("333 123 4567")
+        vm.setCoffeecAppPassword("goodpass")
+        vm.connectCoffeecApp()
+        advanceUntilIdle()
+        vm.finishCoffeecAppSignIn()
+
+        assertThat(vm.uiState.value.steps).doesNotContain(OnboardingStep.CoffeecAppNfc)
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.AccountProtection)
     }
 

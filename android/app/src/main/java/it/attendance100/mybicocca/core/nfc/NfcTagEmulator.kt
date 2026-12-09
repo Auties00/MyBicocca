@@ -17,3 +17,6 @@ interface NfcTagEmulator {
     suspend fun start(tag: EmulatedNfcTag)
     suspend fun stop()
 }
+
+/** Whether this device could emulate the tag at all. With NFC off the extension can't be asked yet, so it counts as able. */
+fun NfcTagEmulator.canEverEmulate(): Boolean = isNfcAvailable() && (!isNfcEnabled() || isSupported())

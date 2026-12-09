@@ -25,6 +25,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
 import java.net.Inet4Address
 
 /**
@@ -217,28 +220,13 @@ class AdbGrantService : Service() {
                     val outputStream = stream.openOutputStream()
                     outputStream.write(command.toByteArray(Charsets.UTF_8))
                     outputStream.flush()
-                    stream.openInputStream().bufferedReader().readText().trim()
+                    stream.openInputStream().readUntilClosed().trim()
                 }
                 Log.d(TAG, "pm grant output: $shellOutput")
 
                 // Verify the package manager, not just the shell output.
-                val granted = checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) ==
-                    PackageManager.PERMISSION_GRANTED
-
-                if (granted) {
-                    AdbGrantState.update {
-                        it.copy(
-                            isPermissionGranted = true,
-                            phase = AdbGrantPhase.GRANTED,
-                            discoveredPort = null,
-                            message = getString(R.string.coffeecapp_adb_granted_message),
-                        )
-                    }
-                    postFinalResultNotification(
-                        title = getString(R.string.coffeecapp_adb_granted_title),
-                        text = getString(R.string.coffeecapp_adb_granted_text),
-                    )
-                    finishService(removeOngoing = true)
+                if (hasSecureSettings()) {
+                    succeedAndStop()
                 } else {
                     val hint = if (shellOutput.contains("SecurityException", ignoreCase = true)) {
                         getString(R.string.coffeecapp_adb_blocked_by_oem)
@@ -252,17 +240,41 @@ class AdbGrantService : Service() {
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "ADB pairing/grant failed", e)
-                failAndStop(
-                    getString(
-                        R.string.coffeecapp_adb_error_with_reason,
-                        e.javaClass.simpleName,
-                        e.message ?: getString(R.string.coffeecapp_adb_unknown_error),
-                    ),
-                )
+                // The grant can land even when the connection then breaks.
+                if (hasSecureSettings()) {
+                    succeedAndStop()
+                } else {
+                    failAndStop(
+                        getString(
+                            R.string.coffeecapp_adb_error_with_reason,
+                            e.javaClass.simpleName,
+                            e.message ?: getString(R.string.coffeecapp_adb_unknown_error),
+                        ),
+                    )
+                }
             } finally {
                 runCatching { manager.disconnect() }
             }
         }
+    }
+
+    private fun hasSecureSettings(): Boolean =
+        checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
+
+    private fun succeedAndStop() {
+        AdbGrantState.update {
+            it.copy(
+                isPermissionGranted = true,
+                phase = AdbGrantPhase.GRANTED,
+                discoveredPort = null,
+                message = getString(R.string.coffeecapp_adb_granted_message),
+            )
+        }
+        postFinalResultNotification(
+            title = getString(R.string.coffeecapp_adb_granted_title),
+            text = getString(R.string.coffeecapp_adb_granted_text),
+        )
+        finishService(removeOngoing = true)
     }
 
     private fun failAndStop(reason: String) {
@@ -406,4 +418,22 @@ class AdbGrantService : Service() {
             }.isSuccess
         }
     }
+}
+
+/**
+ * Everything the stream sends until it ends. libadb throws instead of reporting the end once the
+ * shell has exited, which is how a finished command looks.
+ */
+internal fun InputStream.readUntilClosed(): String {
+    val output = ByteArrayOutputStream()
+    val chunk = ByteArray(1024)
+    try {
+        while (true) {
+            val read = read(chunk)
+            if (read < 0) break
+            output.write(chunk, 0, read)
+        }
+    } catch (_: IOException) {
+    }
+    return output.toString(Charsets.UTF_8.name())
 }

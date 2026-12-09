@@ -15,6 +15,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import it.attendance100.mybicocca.core.adb.AdbGrantState
 import it.attendance100.mybicocca.core.nfc.EmulatedNfcTag
 import it.attendance100.mybicocca.core.nfc.NfcTagEmulator
+import it.attendance100.mybicocca.core.nfc.canEverEmulate
 import it.attendance100.mybicocca.data.coffeecapp.CoffeecAppBleDispenser
 import it.attendance100.mybicocca.di.ApplicationScope
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppSession
@@ -300,7 +301,7 @@ class CoffeecAppViewModel @Inject constructor(
      * extension counts: a start that fails is an error, not proof the phone cannot emulate.
      */
     private fun recordSupport(): Boolean {
-        if (emulator.isNfcAvailable() && (!emulator.isNfcEnabled() || emulator.isSupported())) {
+        if (emulator.canEverEmulate()) {
             if (_state.value.emulationUnsupported) {
                 prefs.edit { remove(UNSUPPORTED_BUILD) }
                 _state.update { it.copy(emulationUnsupported = false) }

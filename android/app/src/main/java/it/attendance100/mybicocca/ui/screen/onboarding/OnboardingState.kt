@@ -116,6 +116,8 @@ data class OnboardingUiState(
     val error: OnboardingError? = null,
     /** Set once when the flow starts: the step is pointless where the permission is held or absent. */
     val askNotifications: Boolean = true,
+    /** Set once when the flow starts: false on a device that can never emulate the CoffeecApp tag. */
+    val offerTagEmulation: Boolean = true,
 ) {
     val steps: List<OnboardingStep>
         get() {
@@ -125,7 +127,8 @@ data class OnboardingUiState(
                 OnboardingMode.AddAccount -> ADD_ACCOUNT_STEPS
             }
             // Emulating the tag needs a CoffeecApp account, so its setup only follows a sign-in.
-            return if (coffeecAppState == ServiceConnectionState.Connected) all else all - OnboardingStep.CoffeecAppNfc
+            val tagSetup = offerTagEmulation && coffeecAppState == ServiceConnectionState.Connected
+            return if (tagSetup) all else all - OnboardingStep.CoffeecAppNfc
         }
 
     val currentStep: OnboardingStep

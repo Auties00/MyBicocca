@@ -58,6 +58,14 @@
 -dontwarn org.maplibre.android.**
 
 # -------------------------------------------------------------------------------------
+# BouncyCastle — used by AdbKeyStore to generate the self-signed X.509 certificate for
+# Wireless ADB pairing. BouncyCastleProvider registers JCA algorithm mappings and SPI
+# classes dynamically via Class.forName(), so R8 must not strip or rename them.
+-keep class org.bouncycastle.jce.provider.** { *; }
+-keep class org.bouncycastle.jcajce.provider.** { *; }
+-dontwarn org.bouncycastle.**
+
+# -------------------------------------------------------------------------------------
 # Standard Android keeps.
 -keepclassmembers class * implements android.os.Parcelable {
     public static final ** CREATOR;
