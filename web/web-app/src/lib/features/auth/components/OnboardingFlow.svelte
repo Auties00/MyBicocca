@@ -63,16 +63,38 @@
 	let { mode, onclose }: Props = $props();
 
 	const flow = new OnboardingController(untrack(() => mode));
-	const stepNav = syncStepUrl(flow);
 
 	/* The year on screen of each career's courses, by career id (0 for the one list). */
 	let courseYears = $state<Record<number, string>>({});
 	const yearKey = (careerId: number | null) => careerId ?? 0;
 
+	/* The courses on screen: the chosen career's while several careers are picked, otherwise the only list. */
+	function activeCourses() {
+		return careerTabs.length > 1 && flow.coursesCareerId !== null
+			? flow.coursesOf(flow.coursesCareerId)
+			: flow.courses;
+	}
+
+	function yearOnScreen(): string | undefined {
+		const first = activeCourses().groups[0];
+		return courseYears[yearKey(flow.coursesCareerId)] ?? (first && String(first.courseYear));
+	}
+
+	function chooseYear(year: string) {
+		if (activeCourses().groups.some((group) => String(group.courseYear) === year))
+			courseYears[yearKey(flow.coursesCareerId)] = year;
+	}
+
+	/* Each year of the courses has its own address, so the browser's back and forward move between them. */
+	const stepNav = syncStepUrl(flow, {
+		shown: () => (flow.step === 'courses' ? yearOnScreen() : undefined),
+		choose: chooseYear
+	});
+
 	/* Continue moves through the years of the courses, and on to the next step after the last. */
 	function continueCourses() {
 		const key = yearKey(flow.coursesCareerId);
-		const years = flow.courses.groups.map((group) => String(group.courseYear));
+		const years = activeCourses().groups.map((group) => String(group.courseYear));
 		const index = years.indexOf(courseYears[key] ?? years[0]);
 		if (index !== -1 && index < years.length - 1) courseYears[key] = years[index + 1];
 		else flow.next();

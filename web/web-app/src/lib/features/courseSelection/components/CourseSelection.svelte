@@ -2,8 +2,8 @@
 	import IconArrowClockwise from '~icons/ph/arrow-clockwise';
 	import IconBooks from '~icons/ph/books-duotone';
 	import IconCaretDown from '~icons/ph/caret-down';
-	import IconCheckSquare from '~icons/ph/check-square';
-	import IconMinusSquare from '~icons/ph/minus-square';
+	import IconDeselect from '~icons/material-symbols/deselect';
+	import IconSelectAll from '~icons/material-symbols/select-all';
 	import IconPlus from '~icons/ph/plus';
 	import { academicYearLabel } from '#lib/data/academicYear.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -102,7 +102,7 @@
 			{#snippet actions()}
 				{@const checkedAll = allChecked(group)}
 				<IconButton
-					icon={checkedAll ? IconMinusSquare : IconCheckSquare}
+					icon={checkedAll ? IconDeselect : IconSelectAll}
 					label={checkedAll
 						? m.courses_deselect_all({ group: title })
 						: m.courses_select_all({ group: title })}

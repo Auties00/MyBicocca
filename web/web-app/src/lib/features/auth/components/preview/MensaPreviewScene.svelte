@@ -260,6 +260,8 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
 		gap: var(--sp-2);
+		/* Level between the tab row above and the menu below. */
+		translate: 0 -0.475rem;
 	}
 
 	.place-btn {
