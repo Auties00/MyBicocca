@@ -14,7 +14,9 @@
     "fef": 0.0014285714285714286,
     "feb": 0.0014285714285714286,
     "bulge": 0.0,
-    "wf": 0.0
+    "wf": 0.0,
+    "port": 0.0,
+    "cut": 0.0
   },
   "bezel_range_mm": [
     1.6,
@@ -181,7 +183,7 @@
     {
       "index": 12,
       "name": "Display_Corner_Rounder",
-      "on_screen_plane": true,
+      "on_screen_plane": false,
       "changes": {
         "r_in": {
           "from": 0.0035714285714285713,
@@ -190,11 +192,65 @@
           "to_mm": 12.0
         }
       }
+    },
+    {
+      "index": 13,
+      "name": "Port_Lightning",
+      "on_screen_plane": false,
+      "changes": {
+        "port": {
+          "from": 0.0,
+          "to": 1.0,
+          "from_mm": 0.0,
+          "to_mm": 140.0
+        }
+      }
+    },
+    {
+      "index": 14,
+      "name": "Tablet_Taller",
+      "on_screen_plane": true,
+      "changes": {
+        "h": {
+          "from": 1.0,
+          "to": 2.5,
+          "from_mm": 140.0,
+          "to_mm": 350.0
+        }
+      }
+    },
+    {
+      "index": 15,
+      "name": "Tablet_Wider",
+      "on_screen_plane": true,
+      "changes": {
+        "w": {
+          "from": 0.5,
+          "to": 1.7857142857142858,
+          "from_mm": 70.0,
+          "to_mm": 250.0
+        }
+      }
+    },
+    {
+      "index": 16,
+      "name": "Screen_Corner_Cut",
+      "on_screen_plane": true,
+      "changes": {
+        "cut": {
+          "from": 0.0,
+          "to": 0.02857142857142857,
+          "from_mm": 0.0,
+          "to_mm": 4.0
+        }
+      }
     }
   ],
   "constraints": [
     "Edge_Front fillet radius <= min(bezel sides) - 0.4 mm",
     "Edge_Front + Edge_Back fillet radius <= depth - 0.8 mm",
+    "depth - edge front - edge back >= port face height + 0.2 mm (3.7 USB-C, 2.9 Lightning)",
+    "Screen_Corner_Cut = 2 * (0.293 * outer corner - min bezel + 0.15) mm when that is positive, else 0",
     "outer corner radius <= min(width, height) / 2",
     "display corner radius <= min(opening width, opening height) / 2",
     "display corner radius >= outer corner radius - min(bezel sides) - 0.5 mm (the opening corner must stay inside the body)",
@@ -212,26 +268,93 @@
       "Bezel_Bottom",
       "Bezel_Left",
       "Bezel_Right",
-      "Display_Corner_Rounder"
+      "Tablet_Taller",
+      "Tablet_Wider",
+      "Screen_Corner_Cut"
     ],
     "waterfall": {
       "depth": 0.014285714285714285,
       "band": 0.032
     }
   },
-  "button_note": "Buttons are part of Chassis (right rail, top half). Not independently movable.",
-  "buttons": [
-    {
-      "name": "Volume",
-      "z": 0.34,
-      "length": 0.19
+  "port": {
+    "note": "Charging port is part of Chassis (bottom rail, centred). Port_Lightning weight 0 = USB-C, 1 = Lightning.",
+    "usbc": {
+      "face": [
+        9.8,
+        3.5
+      ],
+      "lip": [
+        9.2,
+        3.2
+      ],
+      "hole": [
+        8.34,
+        2.56
+      ],
+      "tongue": [
+        6.7,
+        0.7
+      ]
     },
-    {
-      "name": "Power",
-      "z": 0.12,
-      "length": 0.1
-    }
-  ],
+    "lightning": {
+      "face": [
+        8.4,
+        2.7
+      ],
+      "lip": [
+        7.8,
+        2.3
+      ],
+      "hole": [
+        7.0,
+        1.7
+      ],
+      "tongue": [
+        5.0,
+        0.5
+      ]
+    },
+    "units": "mm, [width, height]"
+  },
+  "buttons": {
+    "side": [
+      "Button0",
+      "Button1",
+      "Button2",
+      "Button3",
+      "Button4",
+      "Button5"
+    ],
+    "top": [
+      "TopButton0",
+      "TopButton1",
+      "TopButton2"
+    ],
+    "key": "Button_Longer",
+    "length_mm": [
+      4.0,
+      40.0
+    ],
+    "half_mm": 1.2,
+    "proud_mm": 0.7000000000000001,
+    "note": "side: x = +-(width/2 + rail bulge - half + proud), y = (edge_front - edge_back)/2, z = height/2 - at"
+  },
+  "strip": {
+    "node": "Back_Strip",
+    "width_mm": [
+      4.0,
+      14.0
+    ],
+    "length_mm": [
+      20.0,
+      250.0
+    ],
+    "keys": [
+      "Strip_Wider",
+      "Strip_Longer"
+    ]
+  },
   "lens": {
     "reference_radius": 0.039285714285714285,
     "reference_radius_mm": 5.5,

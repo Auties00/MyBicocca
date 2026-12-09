@@ -1,18 +1,13 @@
 package it.attendance100.mybicocca.ui.screen.onboarding.component
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -29,9 +24,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,7 +39,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -56,10 +48,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.R
-import it.attendance100.mybicocca.core.os.DeviceType
-import it.attendance100.mybicocca.core.os.LocalDeviceType
-import it.attendance100.mybicocca.domain.model.elearning.course.CourseFilter
-import it.attendance100.mybicocca.ui.navigation.route.ShellTab
 import it.attendance100.mybicocca.ui.screen.calendar.component.CalendarSegmentedControl
 import it.attendance100.mybicocca.ui.screen.calendar.component.DayEventsLayer
 import it.attendance100.mybicocca.ui.screen.calendar.component.DayStrip
@@ -72,8 +60,6 @@ import it.attendance100.mybicocca.ui.screen.calendar.theme.ProvideEventPalette
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
 import it.attendance100.mybicocca.ui.screen.onboarding.component.phone3d.WelcomePhone3DHero
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
-import kotlinx.coroutines.delay
-import kotlin.time.Duration.Companion.milliseconds
 
 /** The first screen: what MyBicocca is, over a live 3D phone & orbiting badges. */
 @Composable
@@ -82,13 +68,51 @@ internal fun WelcomeStepPage(
     onStart: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val deviceType = LocalDeviceType.current
+    // The same width at which the step layout splits into two columns.
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        WelcomeStepBody(wide = maxWidth >= 600.dp, applySystemBarPadding = applySystemBarPadding, onStart = onStart)
+    }
+}
+
+@Composable
+private fun WelcomeStepBody(
+    wide: Boolean,
+    applySystemBarPadding: Boolean,
+    onStart: () -> Unit,
+) {
+    if (!wide) {
+        // Render the 3D phone edge-to-edge behind the step layout so the entering phone and
+        // orbiting items are never clipped by the hero slot's horizontal or bottom bounds.
+        Box(modifier = Modifier.fillMaxSize()) {
+            WelcomePhone3DHero(
+                idleScaleFactor = 0.54f,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { translationY = (-76).dp.toPx() },
+            )
+            OnboardingUnifiedStepLayout(
+                applySystemBarPadding = applySystemBarPadding,
+                wideCopyAlignment = Alignment.Start,
+                hero = { Spacer(Modifier.fillMaxSize()) },
+                copy = { WelcomeStepCopy(centered = true) },
+                bottomActions = {
+                    OnboardingSegmentedActionRow(
+                        primaryText = stringResource(R.string.onboarding_welcome_cta),
+                        primaryLeadingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
+                        primaryTestTag = OnboardingTestTags.WELCOME_START,
+                        onPrimaryClick = onStart,
+                    )
+                },
+            )
+        }
+        return
+    }
     OnboardingUnifiedStepLayout(
         applySystemBarPadding = applySystemBarPadding,
         wideCopyAlignment = Alignment.Start,
-        modifier = modifier,
-        hero = { WelcomePreviewScene(deviceType = deviceType) },
-        copy = { WelcomeStepCopy(centered = deviceType == DeviceType.Phone) },
+        wideHeroWidthFraction = 5f / 9f,
+        hero = { WelcomePhone3DHero(idleScaleFactor = 1.05f, riseFromBottomEdge = true) },
+        copy = { WelcomeStepCopy(centered = false) },
         bottomActions = {
             OnboardingSegmentedActionRow(
                 primaryText = stringResource(R.string.onboarding_welcome_cta),
@@ -115,6 +139,7 @@ internal fun OnboardingDoodlesBackdrop(
     val scheme = MaterialTheme.colorScheme
     val dark = LocalDarkTheme.current
     val tile = ImageBitmap.imageResource(R.drawable.onboarding_doodles_tile)
+    val motion = rememberOnboardingFloatMotion()
 
     val animatedStep by animateFloatAsState(
         targetValue = stepIndex.toFloat(),
@@ -138,15 +163,17 @@ internal fun OnboardingDoodlesBackdrop(
             .clipToBounds(),
     ) {
         // 2.5D angled wall receding toward the top-left (matching the 3D phone's resting tilt),
-        // oversized so perspective foreshortening never exposes blank corners.
+        // with subtle inverse sensor tilt/parallax so the distant backdrop moves cohesively with the phone.
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    rotationX = 22f
-                    rotationY = -16f
-                    scaleX = 1.65f
-                    scaleY = 1.65f
+                    rotationX = 22f - motion.tiltY * 2.7f
+                    rotationY = -16f - motion.tiltX * 3.3f
+                    translationX = -motion.tiltX * 5.5.dp.toPx()
+                    translationY = -motion.tiltY * 4.dp.toPx()
+                    scaleX = 1.72f
+                    scaleY = 1.72f
                     cameraDistance = 10f * density
                 },
         ) {
@@ -155,15 +182,14 @@ internal fun OnboardingDoodlesBackdrop(
             val rawOffsetX = -animatedStep * 64.dp.toPx()
             val wrappedOffsetX = ((rawOffsetX % tileWidth) + tileWidth) % tileWidth - tileWidth
 
-            clipRect {
-                withTransform({ translate(left = wrappedOffsetX) }) {
-                    drawRect(
-                        brush = tileBrush,
-                        topLeft = Offset.Zero,
-                        size = Size(width = size.width - wrappedOffsetX, height = size.height),
-                        colorFilter = ColorFilter.tint(patternTint),
-                    )
-                }
+            // Drawn well past the layer, whose tilt would otherwise uncover a corner of a wide screen.
+            withTransform({ translate(left = wrappedOffsetX) }) {
+                drawRect(
+                    brush = tileBrush,
+                    topLeft = Offset(-size.width, -size.height),
+                    size = Size(width = size.width * 3f, height = size.height * 3f),
+                    colorFilter = ColorFilter.tint(patternTint),
+                )
             }
         }
         // Flat surface fade so copy + CTA at the bottom stay clean and uncluttered.
@@ -210,74 +236,6 @@ internal fun WelcomeStepCopy(
             color = scheme.onSurfaceVariant,
             textAlign = textAlign,
         )
-    }
-}
-
-@Composable
-internal fun WelcomePreviewScene(
-    modifier: Modifier = Modifier,
-    deviceType: DeviceType = LocalDeviceType.current,
-) {
-    // Phones use the live parametric 3D Filament phone rig + globe orbit; Foldable/Tablet keep
-    // the 2D device frame fallback until foldable/tablet 3D rigs are added.
-    if (deviceType == DeviceType.Phone) {
-        WelcomePhone3DHero(modifier = modifier)
-        return
-    }
-
-    var slideIndex by remember { mutableIntStateOf(0) }
-
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(2600L.milliseconds)
-            slideIndex = (slideIndex + 1) % 3
-        }
-    }
-
-    val activeTab = if (slideIndex == 2) ShellTab.Elearning else ShellTab.Calendar
-
-    OnboardingDeviceFrame(deviceType = deviceType, modifier = modifier) {
-        VirtualDeviceViewport(deviceType = deviceType) {
-            PreviewAppShell(
-                deviceType = deviceType,
-                selectedTab = activeTab,
-            ) {
-                AnimatedContent(
-                    targetState = slideIndex,
-                    transitionSpec = {
-                        (slideInHorizontally(tween(420, easing = FastOutSlowInEasing)) { it / 4 } +
-                                fadeIn(tween(340))) togetherWith
-                                (slideOutHorizontally(
-                                    tween(
-                                        360,
-                                        easing = FastOutSlowInEasing
-                                    )
-                                ) { -it / 4 } +
-                                        fadeOut(tween(260)))
-                    },
-                    label = "welcome_real_app_tour",
-                    modifier = Modifier.fillMaxSize(),
-                ) { slide ->
-                    when (slide) {
-                        0 -> RealCalendarPreviewContent(
-                            viewMode = CalendarViewMode.DAY,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-
-                        1 -> RealCalendarPreviewContent(
-                            viewMode = CalendarViewMode.WEEK,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-
-                        else -> RealElearningPreviewContent(
-                            selectedFilter = CourseFilter.All,
-                            autoScroll = false,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 

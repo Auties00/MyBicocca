@@ -65,6 +65,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -222,6 +223,8 @@ internal fun OnboardingHeroCard(
     )
 }
 
+private val WideSidePadding = 28.dp
+
 @Composable
 internal fun OnboardingUnifiedStepLayout(
     applySystemBarPadding: Boolean,
@@ -233,19 +236,35 @@ internal fun OnboardingUnifiedStepLayout(
     centerCopyVertically: Boolean = true,
     heroHeightFraction: Float = 0.72f,
     bottomActionsSpacing: Dp = 4.dp,
+    // Share of the screen's width the hero spans in two columns; past a half it runs under the copy.
+    wideHeroWidthFraction: Float? = null,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val screenWidth = maxWidth
         if (maxWidth >= 600.dp) {
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 28.dp, vertical = 10.dp),
+                    .padding(horizontal = WideSidePadding, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(28.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     modifier = Modifier
                         .weight(0.50f)
+                        .then(
+                            if (wideHeroWidthFraction == null) {
+                                Modifier
+                            } else {
+                                Modifier.layout { measurable, constraints ->
+                                    val width = (screenWidth * wideHeroWidthFraction).roundToPx()
+                                    val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+                                    layout(constraints.maxWidth, placeable.height) {
+                                        placeable.place(-WideSidePadding.roundToPx(), 0)
+                                    }
+                                }
+                            },
+                        )
                         .fillMaxHeight()
                         .then(if (applySystemBarPadding) Modifier.navigationBarsPadding() else Modifier)
                         .padding(bottom = 12.dp),

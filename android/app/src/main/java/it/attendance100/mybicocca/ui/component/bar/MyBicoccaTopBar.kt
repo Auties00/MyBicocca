@@ -306,7 +306,7 @@ fun MyBicoccaTopBar(
                     ) {
                         WordmarkContent(
                             alpha = fadeThroughCollapsed(p),
-                            Modifier.padding(top = 17.dp)
+                            Modifier.padding(top = 20.dp)
                         )
                         when (mode) {
                             BarMode.PAGE -> Unit

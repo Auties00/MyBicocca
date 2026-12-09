@@ -6,6 +6,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -13,7 +14,22 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
+import it.attendance100.mybicocca.core.os.DeviceType
+import it.attendance100.mybicocca.core.os.LocalDeviceType
+import it.attendance100.mybicocca.core.os.ProvideHapticManager
+import it.attendance100.mybicocca.ui.theme.BicoccaTheme
+import it.attendance100.mybicocca.ui.theme.PreviewBgDark
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -31,13 +47,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -45,6 +65,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -56,11 +78,26 @@ import it.attendance100.mybicocca.domain.model.exam.ExamGrade
 import it.attendance100.mybicocca.ui.component.exam.ExamGradeBadge
 import it.attendance100.mybicocca.ui.screen.onboarding.component.rememberOnboardingFloatMotion
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppFobArt
+import kotlin.coroutines.coroutineContext
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+
+/** The orbit's radius against the model's longer half, and its least width against the model's half width. */
+private const val ORBIT_REACH = 1.18f
+private const val ORBIT_SIDE = 1.45f
+private const val ORBIT_MIN_DP = 112f
+
+/** How far to the right a sideways entrance starts, against how far below. */
+private const val ENTRANCE_SLANT = 1f
+
+/** A pause between animations that stretches and shrinks with them under the system's animator scale. */
+internal suspend fun scaledDelay(millis: Long) {
+    delay((millis * (coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f)).toLong())
+}
 
 private data class GlobeOrbitSpec(
     val id: String,
@@ -103,10 +140,36 @@ private data class ProjectedOrbitItem(
 internal fun WelcomePhone3DHero(
     modifier: Modifier = Modifier,
     reverseForComplete: Boolean = false,
+    completeGatherProgressProvider: () -> Float = { 0f },
+    completeZoomProgressProvider: () -> Float = { 0f },
+    idleScaleFactor: Float = 1f,
+    idleOffsetY: Float = 0f,
+    /**
+     * Brings the model in by sliding its whole view up from below the screen, from the lower right when the screen
+     * is sideways. For a hero that is one column of the page, where a model moving inside the view would be cut off
+     * at the column's edge.
+     */
+    riseFromBottomEdge: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
     val inspection = LocalInspectionMode.current
     val motion = rememberOnboardingFloatMotion()
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    // The model the view will draw, to size the orbit and the sway from.
+    val drawnRig = remember(context, inspection, configuration) {
+        if (inspection) {
+            null
+        } else {
+            PhoneRigPresetCatalog.resolveForCurrentDevice(context, realScreenAspect(context))
+        }
+    }
+    val landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val drawnFold = drawnRig?.fold?.let {
+        restingFold(it.geometry.flip, configuration.smallestScreenWidthDp >= 600)
+    } ?: 1f
+    val sway = drawnRig?.swayAmount(landscape, drawnFold) ?: 1f
+    val sidewaysFold = drawnRig?.fold?.geometry?.flip == false
 
     // Gate the entire entrance choreography until Filament has actually rendered its first frames,
     // so cold-start shader compilation never causes the phone to pop in mid-animation.
@@ -123,66 +186,74 @@ internal fun WelcomePhone3DHero(
     val burstAnim = remember(reverseForComplete) {
         Animatable(if (inspection || reverseForComplete) 1f else 0f)
     }
-    // After the last element emerges, the phone shrinks ~15% in place (1.0 -> 0.85).
+    // While the elements emerge, the phone shrinks ~15% in place (1.0 -> 0.85).
     val settleScaleAnim = remember(reverseForComplete) {
         Animatable(if (inspection || reverseForComplete) 0.85f else 1f)
     }
 
+    // Idle sway and tilt, held back until a sideways fold has finished opening.
+    val swayInAnim = remember(reverseForComplete, sidewaysFold) {
+        Animatable(if (inspection || reverseForComplete || !sidewaysFold) 1f else 0f)
+    }
+
     LaunchedEffect(inspection, reverseForComplete, phoneReady) {
-        if (inspection || !phoneReady) return@LaunchedEffect
-        if (!reverseForComplete) {
-            liftAnim.snapTo(0f)
-            turnAnim.snapTo(0f)
-            burstAnim.snapTo(0f)
-            settleScaleAnim.snapTo(1f)
-            // Stage 1: lift from bottom-right with back face upwards -> upright back-facing.
-            val liftDurationMs = 900
+        if (inspection || !phoneReady || reverseForComplete) return@LaunchedEffect
+        liftAnim.snapTo(0f)
+        turnAnim.snapTo(0f)
+        burstAnim.snapTo(0f)
+        settleScaleAnim.snapTo(1f)
+        if (sidewaysFold) swayInAnim.snapTo(0f)
+        // Anchor the choreography clock on the next clean VSync after phoneReady flips true,
+        // so the very first visible frame starts at lift = 0f with zero skipped flip.
+        withFrameNanos {}
+        // Lift from bottom-right with back face upwards -> upright back-facing.
+        val liftDurationMs = 900
+        launch {
+            liftAnim.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = liftDurationMs, easing = FastOutSlowInEasing),
+            )
+        }
+        // Start Stage 2 (yaw turn to front) once Stage 1 reaches 60%.
+        scaledDelay((liftDurationMs * 0.60f).toLong())
+        launch {
+            turnAnim.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 850, easing = FastOutSlowInEasing),
+            )
+        }
+        val turnStartMs = (liftDurationMs * 0.60f).toLong()
+        if (sidewaysFold) {
+            // The half that stays put has to hold still while it opens, so the settle comes early.
             launch {
-                liftAnim.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(durationMillis = liftDurationMs, easing = FastOutSlowInEasing),
-                )
+                scaledDelay(FOLD_GLIDE_START_MS - turnStartMs)
+                settleScaleAnim.animateTo(0.85f, tween(FOLD_GLIDE_MS, easing = FastOutSlowInEasing))
             }
-            // Start Stage 2 (yaw turn to front) once Stage 1 reaches 60%.
-            delay((liftDurationMs * 0.60f).toLong())
             launch {
-                turnAnim.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(durationMillis = 850, easing = FastOutSlowInEasing),
-                )
+                scaledDelay(FOLD_OPENED_MS - turnStartMs)
+                swayInAnim.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
             }
-            // Launch orbiting items sequentially once the screen has swung around to face the viewer.
-            delay(520L)
+        }
+        // Launch orbiting items sequentially once the screen has swung around to face the viewer.
+        scaledDelay(520L)
+        launch {
             burstAnim.animateTo(
                 targetValue = 1f,
                 animationSpec = tween(durationMillis = 2_100, easing = LinearEasing),
             )
-            // Once the last element is out, gently shrink the phone 15% in place.
+        }
+        // Gently shrink the phone 15% in place while the elements are still coming out.
+        if (!sidewaysFold) {
+            scaledDelay(500L)
             settleScaleAnim.animateTo(
                 targetValue = 0.85f,
-                animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
-            )
-        } else {
-            liftAnim.snapTo(1f)
-            turnAnim.snapTo(1f)
-            burstAnim.snapTo(1f)
-            settleScaleAnim.snapTo(0.85f)
-            delay(400L)
-            launch {
-                settleScaleAnim.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
-                )
-            }
-            burstAnim.animateTo(
-                targetValue = 0f,
-                animationSpec = tween(durationMillis = 1_600, easing = LinearEasing),
+                animationSpec = tween(durationMillis = 2_200, easing = FastOutSlowInEasing),
             )
         }
     }
 
     val orbitAngleRad by if (inspection) {
-        remember { androidx.compose.runtime.mutableFloatStateOf(0.4f) }
+        remember { mutableFloatStateOf(0.4f) }
     } else {
         rememberInfiniteTransition(label = "welcome_globe_orbit").animateFloat(
             initialValue = 0f,
@@ -285,70 +356,129 @@ internal fun WelcomePhone3DHero(
         )
     }
 
+    // In Complete mode, fade the whole hero (3D phone + orbiting items) in together once Filament
+    // has actually presented its first frames. Keep a tiny non-zero alpha floor (0.001f) while
+    // warming so HWUI still runs TextureView.updateTexImage() and fires onSurfaceTextureUpdated.
+    val completeReadyAlpha by animateFloatAsState(
+        targetValue = if (phoneReady) 1f else 0.001f,
+        animationSpec = tween(
+            durationMillis = if (reverseForComplete) 240 else 1,
+            easing = FastOutSlowInEasing,
+        ),
+        label = "complete_phone_ready_alpha",
+    )
+
+    val showOrbitingItems by remember(reverseForComplete) {
+        derivedStateOf { !reverseForComplete || completeGatherProgressProvider() < 0.999f }
+    }
+
+    val density = LocalDensity.current
+    // From the hero's middle to the bottom of the screen.
+    var centreToBottomPx by remember { mutableFloatStateOf(0f) }
+
     BoxWithConstraints(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .onGloballyPositioned {
+                centreToBottomPx = it.findRootCoordinates().size.height - it.positionInRoot().y - it.size.height / 2f
+            }
+            .alpha(completeReadyAlpha),
         contentAlignment = Alignment.Center,
     ) {
-        val sphereRadiusDp = (minOf(maxWidth.value, maxHeight.value) * 0.44f).coerceIn(124f, 168f)
-        val lift = liftAnim.value
-        val turn = turnAnim.value
-        val burst = burstAnim.value
-        val settleScale = settleScaleAnim.value
-
-        // Project all 10 orbiting items onto a true 3D sphere of steady radius, gently influenced by gyro tilt.
-        val tiltYawRad = motion.tiltX * 0.26f
-        val tiltPitchRad = motion.tiltY * 0.22f
-        val cosTy = cos(tiltYawRad)
-        val sinTy = sin(tiltYawRad)
-        val cosTp = cos(tiltPitchRad)
-        val sinTp = sin(tiltPitchRad)
-
-        val itemCount = orbitItems.size
-        val windowWidth = 0.24f
-        val windowStride = (1f - windowWidth) / (itemCount - 1).coerceAtLeast(1)
-
-        val projected = orbitItems.map { spec ->
-            val startT = spec.orderIndex * windowStride
-            val rawLocal = ((burst - startT) / windowWidth).coerceIn(0f, 1f)
-            val easedBurst = 1f - (1f - rawLocal) * (1f - rawLocal) * (1f - rawLocal)
-
-            val lon = Math.toRadians(spec.startLongitudeDeg.toDouble()).toFloat() + orbitAngleRad * spec.direction
-            val lat = Math.toRadians(spec.latitudeDeg.toDouble()).toFloat()
-            val tilt = Math.toRadians(spec.ringTiltDeg.toDouble()).toFloat()
-
-            // True spherical coordinates: higher |lat| pulls closer to the vertical axis via cos(lat).
-            val horizR = cos(lat)
-            val x0 = horizR * cos(lon)
-            val z0 = horizR * sin(lon)
-            val y0 = -sin(lat)
-
-            // Apply slight per-ring tilt around the X axis.
-            val y1 = y0 * cos(tilt) - z0 * sin(tilt)
-            val z1 = y0 * sin(tilt) + z0 * cos(tilt)
-
-            // Apply gentle gyroscope influence to the whole orbital globe.
-            val gx = x0 * cosTy + z1 * sinTy
-            val gz1 = -x0 * sinTy + z1 * cosTy
-            val gy = y1 * cosTp - gz1 * sinTp
-            val gz = y1 * sinTp + gz1 * cosTp
-
-            val r = sphereRadiusDp * easedBurst
-            ProjectedOrbitItem(
-                spec = spec,
-                xDp = gx * r,
-                yDp = gy * r,
-                zNorm = gz,
-                localBurst = easedBurst,
-            )
+        val stageWidthDp = maxWidth.value
+        val stageHeightDp = maxHeight.value
+        val heroShortDp = minOf(stageWidthDp, stageHeightDp)
+        var radiusXDp = (heroShortDp * 0.44f).coerceIn(124f, if (heroShortDp >= 560f) 340f else 168f)
+        var radiusYDp = radiusXDp
+        var modelScale = idleScaleFactor
+        // Half the settled model's height.
+        var halfModelDp = stageHeightDp * 0.3f
+        drawnRig?.let { rig ->
+            val (across, up) = rig.heroFootprint(landscape, stageWidthDp / stageHeightDp, drawnFold)
+            val halfWidthDp = across * stageHeightDp * idleScaleFactor / 2f
+            val halfHeightDp = up * stageHeightDp * idleScaleFactor / 2f
+            // The orbit follows the model's size, so a small device gets a small one.
+            val reach = maxOf(halfWidthDp, halfHeightDp) * ORBIT_REACH
+            radiusXDp = maxOf(reach, halfWidthDp * ORBIT_SIDE)
+                .coerceIn(ORBIT_MIN_DP, maxOf(ORBIT_MIN_DP, stageWidthDp / 2f - 24f))
+            // A broad model also needs room above and below, or the items never clear it.
+            radiusYDp = maxOf(reach, minOf(halfWidthDp * 2.1f, halfHeightDp * ORBIT_SIDE))
+                .coerceIn(ORBIT_MIN_DP, maxOf(ORBIT_MIN_DP, stageHeightDp / 2f - 24f))
+            // A model too big for the room its orbit has is drawn smaller.
+            val fit = minOf(1f, radiusXDp / (halfWidthDp * ORBIT_SIDE), radiusYDp / (halfHeightDp * ORBIT_REACH))
+            modelScale *= fit
+            halfModelDp = halfHeightDp * fit
         }
 
-        val backItems = projected.filter { it.zNorm < 0f }.sortedBy { it.zNorm }
-        val frontItems = projected.filter { it.zNorm >= 0f }.sortedBy { it.zNorm }
+        val entranceX = if (riseFromBottomEdge) 0.1f else 0.44f
+        val entranceY = if (riseFromBottomEdge) 0f else -0.46f
+        // How far down the view starts. Part of it stays on screen, or it would never draw its first frame.
+        val risePx = with(density) {
+            val viewHalfPx = stageHeightDp.dp.toPx() / 2f
+            (centreToBottomPx + (halfModelDp + 16f).dp.toPx()).coerceAtMost(centreToBottomPx + viewHalfPx - 1f)
+        }
+        val slidePx = if (landscape) risePx * ENTRANCE_SLANT else 0f
 
-        // Counter-rotation so orbiting items try to stay level when the real phone tilts left/right.
-        val levelCompensationDeg = -motion.tiltX * 22f
+        val (backItems, frontItems, levelCompensationDeg) = if (showOrbitingItems) {
+            val gather = completeGatherProgressProvider().coerceIn(0f, 1f)
+            val burst = if (reverseForComplete) (1f - gather) else burstAnim.value
 
-        // 1. Back hemisphere of orbiting items (behind the 3D phone).
+            // Project all 15 orbiting items onto a true 3D sphere of steady radius, gently influenced by gyro tilt.
+            val tiltYawRad = motion.tiltX * 0.26f
+            val tiltPitchRad = motion.tiltY * 0.22f
+            val cosTy = cos(tiltYawRad)
+            val sinTy = sin(tiltYawRad)
+            val cosTp = cos(tiltPitchRad)
+            val sinTp = sin(tiltPitchRad)
+
+            val itemCount = orbitItems.size
+            val windowWidth = 0.24f
+            val windowStride = (1f - windowWidth) / (itemCount - 1).coerceAtLeast(1)
+
+            val projected = orbitItems.map { spec ->
+                val startT = spec.orderIndex * windowStride
+                val rawLocal = ((burst - startT) / windowWidth).coerceIn(0f, 1f)
+                val easedBurst = 1f - (1f - rawLocal) * (1f - rawLocal) * (1f - rawLocal)
+
+                val lon = Math.toRadians(spec.startLongitudeDeg.toDouble()).toFloat() + orbitAngleRad * spec.direction
+                val lat = Math.toRadians(spec.latitudeDeg.toDouble()).toFloat()
+                val tilt = Math.toRadians(spec.ringTiltDeg.toDouble()).toFloat()
+
+                // True spherical coordinates: higher |lat| pulls closer to the vertical axis via cos(lat).
+                val horizR = cos(lat)
+                val x0 = horizR * cos(lon)
+                val z0 = horizR * sin(lon)
+                val y0 = -sin(lat)
+
+                // Apply slight per-ring tilt around the X axis.
+                val y1 = y0 * cos(tilt) - z0 * sin(tilt)
+                val z1 = y0 * sin(tilt) + z0 * cos(tilt)
+
+                // Apply gentle gyroscope influence to the whole orbital globe.
+                val gx = x0 * cosTy + z1 * sinTy
+                val gz1 = -x0 * sinTy + z1 * cosTy
+                val gy = y1 * cosTp - gz1 * sinTp
+                val gz = y1 * sinTp + gz1 * cosTp
+
+                ProjectedOrbitItem(
+                    spec = spec,
+                    xDp = gx * radiusXDp * easedBurst,
+                    yDp = gy * radiusYDp * easedBurst,
+                    zNorm = gz,
+                    localBurst = easedBurst,
+                )
+            }
+
+            Triple(
+                projected.filter { it.zNorm < 0f }.sortedBy { it.zNorm },
+                projected.filter { it.zNorm >= 0f }.sortedBy { it.zNorm },
+                -motion.tiltX * 22f,
+            )
+        } else {
+            Triple(emptyList(), emptyList(), 0f)
+        }
+
+        // Back hemisphere of orbiting items (behind the 3D phone).
         // Keyed by item ID so crossing zNorm = 0 never swaps Compose RenderNode slots.
         backItems.forEach { item ->
             key(item.spec.id) {
@@ -360,34 +490,62 @@ internal fun WelcomePhone3DHero(
             }
         }
 
-        // 2. Middle layer: transparent Filament 3D phone.
-        //    Stage 1 (lift): enters from bottom-right lying flat with back face up (+76° pitch) ->
-        //                    lifts upright (0° pitch) with back face facing the camera.
-        //    Stage 2 (turn): starts at 70% of Stage 1, independently spinning 180° around Y (+168° -> -12°)
-        //                    and settling into the final -20° pitch before shrinking 15% in place.
+        // Middle layer: transparent Filament 3D phone.
+        //    Read gather/zoom/lift/turn inside poseProvider (Choreographer thread) so Phase 2 zoom
+        //    never triggers Compose recompositions on the main thread.
         FilamentPhone3DView(
+            screenMode = Phone3DScreenMode.HomeWithShapes,
             onFirstFrameRendered = { phoneReady = true },
+            unfoldAfterFirstFrame = !reverseForComplete,
             poseProvider = {
                 val swayYaw = sin(motion.phaseRad) * 6.5f
+                val tiltYaw = motion.tiltX * 16f
+                val tiltRoll = motion.tiltX * 6f
                 val swayPitch = cos(motion.phaseRad) * 2.2f
-                val pitch = 76f * (1f - lift) - 20f * turn + (swayPitch + motion.tiltY * 12f) * turn
-                val yaw = 168f - 180f * turn + (swayYaw + motion.tiltX * 16f) * turn
-                val roll = -14f * (1f - lift) + motion.tiltX * 6f * turn
-                Phone3DPose(
-                    pitchDeg = pitch,
-                    yawDeg = yaw,
-                    rollDeg = roll,
-                    scale = (0.78f + 0.28f * lift) * settleScale,
-                    offsetX = 0.58f * (1f - lift),
-                    offsetY = -0.62f * (1f - lift),
-                )
+                if (reverseForComplete) {
+                    val gather = completeGatherProgressProvider().coerceIn(0f, 1f)
+                    val zoom = completeZoomProgressProvider().coerceIn(0f, 1f)
+                    val settleScale = 0.85f + 0.15f * gather
+                    val invZ = 1f - zoom
+                    val baseScale = 1.06f * settleScale * modelScale
+                    Phone3DPose(
+                        pitchDeg = (-20f + swayPitch + motion.tiltY * 12f) * invZ,
+                        yawDeg = (-12f + (swayYaw + tiltYaw) * sway) * invZ,
+                        rollDeg = tiltRoll * sway * invZ,
+                        scale = baseScale,
+                        offsetX = 0f,
+                        offsetY = idleOffsetY * invZ,
+                        fullScreenZoomFraction = zoom,
+                        screenTransitionProgress = zoom,
+                    )
+                } else {
+                    val lift = liftAnim.value
+                    val turn = turnAnim.value
+                    val settleScale = settleScaleAnim.value
+                    val idle = turn * swayInAnim.value
+                    val pitch = 76f * (1f - lift) - 20f * turn + (swayPitch + motion.tiltY * 12f) * idle
+                    val yaw = 168f - 180f * turn + (swayYaw + tiltYaw) * sway * idle
+                    val roll = -14f * (1f - lift) + tiltRoll * sway * idle
+                    Phone3DPose(
+                        pitchDeg = pitch,
+                        yawDeg = yaw,
+                        rollDeg = roll,
+                        scale = (0.78f + 0.28f * lift) * settleScale * modelScale,
+                        offsetX = entranceX * (1f - lift),
+                        offsetY = entranceY * (1f - lift),
+                    )
+                }
             },
             modifier = Modifier
                 .fillMaxSize()
-                .zIndex(5f),
+                .zIndex(5f)
+                .offset {
+                    val away = if (riseFromBottomEdge) 1f - liftAnim.value else 0f
+                    IntOffset((away * slidePx).roundToInt(), (away * risePx).roundToInt())
+                },
         )
 
-        // 3. Front hemisphere of orbiting items (in front of the 3D phone).
+        // Front hemisphere of orbiting items (in front of the 3D phone).
         frontItems.forEach { item ->
             key(item.spec.id) {
                 OrbitingGlobeItem(
@@ -467,5 +625,51 @@ private fun OrbitShapeBadge(
             tint = contentColor,
             modifier = Modifier.size(22.dp),
         )
+    }
+}
+
+@Preview(name = "WelcomePhone3DHero · Light", showBackground = true, widthDp = 390, heightDp = 640)
+@Composable
+private fun WelcomePhone3DHeroLightPreview() {
+    BicoccaTheme(dark = false) {
+        CompositionLocalProvider(LocalDeviceType provides DeviceType.Phone) {
+            ProvideHapticManager(enabled = false) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.surface),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    WelcomePhone3DHero(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(520.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Preview(name = "WelcomePhone3DHero · Dark", showBackground = true, widthDp = 390, heightDp = 640, uiMode = Configuration.UI_MODE_NIGHT_YES, backgroundColor = PreviewBgDark)
+@Composable
+private fun WelcomePhone3DHeroDarkPreview() {
+    BicoccaTheme(dark = true) {
+        CompositionLocalProvider(LocalDeviceType provides DeviceType.Phone) {
+            ProvideHapticManager(enabled = false) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.surface),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    WelcomePhone3DHero(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(520.dp),
+                    )
+                }
+            }
+        }
     }
 }

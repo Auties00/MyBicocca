@@ -1,0 +1,1116 @@
+[
+ {
+  "id": "ipad_pro_13",
+  "class": "tablet",
+  "label": "iPad Pro 13 (M4)",
+  "h": 281.6,
+  "w": 215.5,
+  "d": 5.1,
+  "corner": 14.0,
+  "display_corner": 5.8,
+  "bezel": {
+   "top": 8.41,
+   "bottom": 8.41,
+   "left": 8.46,
+   "right": 8.46
+  },
+  "edge_front": 0.5,
+  "edge_back": 0.6,
+  "rail": 0.0,
+  "waterfall": 0.0,
+  "port": "usbc",
+  "colors": {
+   "back": "#E3E4E6",
+   "frame": "#D5D6D9",
+   "lens_ring": "#C9CACD"
+  },
+  "camera": {
+   "module": "Camera_Island",
+   "frame": "housing_tl",
+   "ring_style": "metal",
+   "housing": {
+    "rect": [
+     6.4,
+     6.4,
+     27.4,
+     27.4
+    ],
+    "radius": 8.0,
+    "height": 1.4,
+    "bevel": 0.7,
+    "top": "glass"
+   },
+   "elements": [
+    {
+     "kind": "lens",
+     "at": [
+      7.6,
+      7.6
+     ],
+     "r": 5.6
+    },
+    {
+     "kind": "aux",
+     "at": [
+      7.6,
+      19.4
+     ],
+     "r": 4.4
+    },
+    {
+     "kind": "flash",
+     "at": [
+      20.3,
+      13.6
+     ],
+     "r": 3.2
+    },
+    {
+     "kind": "aux",
+     "at": [
+      20.5,
+      5.4
+     ],
+     "r": 1.8
+    }
+   ]
+  },
+  "screenshot": "en/light/Screenshot_Elearning.png",
+  "confidence": 0.8,
+  "notes": "",
+  "buttons": [
+   {
+    "side": "right",
+    "at": 28,
+    "len": 10
+   },
+   {
+    "side": "right",
+    "at": 40,
+    "len": 10
+   },
+   {
+    "side": "top",
+    "at": 20,
+    "len": 12
+   }
+  ]
+ },
+ {
+  "id": "ipad_pro_11",
+  "class": "tablet",
+  "label": "iPad Pro 11 (M4)",
+  "h": 249.7,
+  "w": 177.5,
+  "d": 5.3,
+  "corner": 14.0,
+  "display_corner": 5.8,
+  "bezel": {
+   "top": 8.43,
+   "bottom": 8.43,
+   "left": 8.51,
+   "right": 8.51
+  },
+  "edge_front": 0.5,
+  "edge_back": 0.6,
+  "rail": 0.0,
+  "waterfall": 0.0,
+  "port": "usbc",
+  "colors": {
+   "back": "#5C5D61",
+   "frame": "#4C4D51",
+   "lens_ring": "#56575B"
+  },
+  "camera": {
+   "module": "Camera_Island",
+   "frame": "housing_tl",
+   "ring_style": "metal",
+   "housing": {
+    "rect": [
+     6.4,
+     6.4,
+     27.4,
+     27.4
+    ],
+    "radius": 8.0,
+    "height": 1.4,
+    "bevel": 0.7,
+    "top": "glass"
+   },
+   "elements": [
+    {
+     "kind": "lens",
+     "at": [
+      7.6,
+      7.6
+     ],
+     "r": 5.6
+    },
+    {
+     "kind": "aux",
+     "at": [
+      7.6,
+      19.4
+     ],
+     "r": 4.4
+    },
+    {
+     "kind": "flash",
+     "at": [
+      20.3,
+      13.6
+     ],
+     "r": 3.2
+    },
+    {
+     "kind": "aux",
+     "at": [
+      20.5,
+      5.4
+     ],
+     "r": 1.8
+    }
+   ]
+  },
+  "screenshot": "en/light/Screenshot_Calendar1.png",
+  "confidence": 0.8,
+  "notes": "",
+  "buttons": [
+   {
+    "side": "right",
+    "at": 28,
+    "len": 10
+   },
+   {
+    "side": "right",
+    "at": 40,
+    "len": 10
+   },
+   {
+    "side": "top",
+    "at": 20,
+    "len": 12
+   }
+  ]
+ },
+ {
+  "id": "ipad_air_13",
+  "class": "tablet",
+  "label": "iPad Air 13",
+  "h": 280.6,
+  "w": 214.9,
+  "d": 6.1,
+  "corner": 12.5,
+  "display_corner": 3.5,
+  "bezel": {
+   "top": 8.87,
+   "bottom": 8.87,
+   "left": 8.93,
+   "right": 8.93
+  },
+  "edge_front": 0.6,
+  "edge_back": 0.7,
+  "rail": 0.0,
+  "waterfall": 0.0,
+  "port": "usbc",
+  "colors": {
+   "back": "#D9D6E4",
+   "frame": "#CBC8D8",
+   "lens_ring": "#BDBAC9"
+  },
+  "camera": {
+   "module": "Camera_Rings",
+   "frame": "phone",
+   "origin": [
+    11.9,
+    19.0
+   ],
+   "ring_style": "metal",
+   "elements": [
+    {
+     "kind": "lens",
+     "at": [
+      11.9,
+      12.2
+     ],
+     "r": 6.3
+    },
+    {
+     "kind": "aux",
+     "at": [
+      11.9,
+      27.5
+     ],
+     "r": 1.2
+    }
+   ]
+  },
+  "screenshot": "en/light/Screenshot_Map.png",
+  "confidence": 0.8,
+  "notes": "",
+  "buttons": [
+   {
+    "side": "right",
+    "at": 28,
+    "len": 10
+   },
+   {
+    "side": "right",
+    "at": 40,
+    "len": 10
+   },
+   {
+    "side": "top",
+    "at": 20,
+    "len": 12
+   }
+  ]
+ },
+ {
+  "id": "ipad_air_11",
+  "class": "tablet",
+  "label": "iPad Air 11",
+  "h": 247.6,
+  "w": 178.5,
+  "d": 6.1,
+  "corner": 13.0,
+  "display_corner": 3.5,
+  "bezel": {
+   "top": 10.27,
+   "bottom": 10.27,
+   "left": 10.36,
+   "right": 10.36
+  },
+  "edge_front": 0.6,
+  "edge_back": 0.7,
+  "rail": 0.0,
+  "waterfall": 0.0,
+  "port": "usbc",
+  "colors": {
+   "back": "#CBD9E2",
+   "frame": "#BCCBD5",
+   "lens_ring": "#AEBEC9"
+  },
+  "camera": {
+   "module": "Camera_Rings",
+   "frame": "phone",
+   "origin": [
+    11.9,
+    19.0
+   ],
+   "ring_style": "metal",
+   "elements": [
+    {
+     "kind": "lens",
+     "at": [
+      11.9,
+      12.2
+     ],
+     "r": 6.3
+    },
+    {
+     "kind": "aux",
+     "at": [
+      11.9,
+      27.5
+     ],
+     "r": 1.2
+    }
+   ]
+  },
+  "screenshot": "en/light/Screenshot_Elearning.png",
+  "confidence": 0.8,
+  "notes": "",
+  "buttons": [
+   {
+    "side": "right",
+    "at": 28,
+    "len": 10
+   },
+   {
+    "side": "right",
+    "at": 40,
+    "len": 10
+   },
+   {
+    "side": "top",
+    "at": 20,
+    "len": 12
+   }
+  ]
+ },
+ {
+  "id": "ipad_a16",
+  "class": "tablet",
+  "label": "iPad (A16)",
+  "h": 248.6,
+  "w": 179.5,
+  "d": 7.0,
+  "corner": 14.0,
+  "display_corner": 4.8,
+  "bezel": {
+   "top": 10.77,
+   "bottom": 10.77,
+   "left": 10.86,
+   "right": 10.86
+  },
+  "edge_front": 0.8,
+  "edge_back": 1.0,
+  "rail": 0.0,
+  "waterfall": 0.0,
+  "port": "usbc",
+  "colors": {
+   "back": "#F0C84B",
+   "frame": "#DDB53E",
+   "lens_ring": "#B89A45"
+  },
+  "camera": {
+   "module": "Camera_Rings",
+   "frame": "phone",
+   "origin": [
+    14.0,
+    21.0
+   ],
+   "ring_style": "metal",
+   "elements": [
+    {
+     "kind": "lens",
+     "at": [
+      14.0,
+      14.8
+     ],
+     "r": 6.8
+    },
+    {
+     "kind": "aux",
+     "at": [
+      14.0,
+      29.3
+     ],
+     "r": 1.2
+    }
+   ]
+  },
+  "screenshot": "en/light/Screenshot_Career.png",
+  "confidence": 0.8,
+  "notes": "",
+  "buttons": [
+   {
+    "side": "right",
+    "at": 28,
+    "len": 10
+   },
+   {
+    "side": "right",
+    "at": 40,
+    "len": 10
+   },
+   {
+    "side": "top",
+    "at": 20,
+    "len": 12
+   }
+  ]
+ },
+ {
+  "id": "ipad_mini",
+  "class": "tablet",
+  "label": "iPad mini (A17 Pro)",
+  "h": 195.4,
+  "w": 134.8,
+  "d": 6.3,
+  "corner": 12.5,
+  "display_corner": 3.6,
+  "bezel": {
+   "top": 9.42,
+   "bottom": 9.42,
+   "left": 9.43,
+   "right": 9.43
+  },
+  "edge_front": 0.7,
+  "edge_back": 0.9,
+  "rail": 0.0,
+  "waterfall": 0.0,
+  "port": "usbc",
+  "colors": {
+   "back": "#DCD7E8",
+   "frame": "#CCC7DA",
+   "lens_ring": "#BEB9CC"
+  },
+  "camera": {
+   "module": "Camera_Rings",
+   "frame": "phone",
+   "origin": [
+    12.1,
+    19.0
+   ],
+   "ring_style": "metal",
+   "elements": [
+    {
+     "kind": "lens",
+     "at": [
+      12.1,
+      12.1
+     ],
+     "r": 6.2
+    },
+    {
+     "kind": "flash",
+     "at": [
+      12.1,
+      27.0
+     ],
+     "r": 2.1
+    }
+   ]
+  },
+  "screenshot": "en/light/Screenshot_Elearning.png",
+  "confidence": 0.8,
+  "notes": "",
+  "buttons": [
+   {
+    "side": "top",
+    "at": 21,
+    "len": 15
+   },
+   {
+    "side": "top",
+    "at": 107,
+    "len": 10
+   },
+   {
+    "side": "top",
+    "at": 120,
+    "len": 10
+   }
+  ]
+ },
+ {
+  "id": "galaxy_tab_s9",
+  "class": "tablet",
+  "label": "Galaxy Tab S9",
+  "h": 254.3,
+  "w": 165.8,
+  "d": 5.9,
+  "corner": 11.0,
+  "display_corner": 3.5,
+  "bezel": {
+   "top": 8.49,
+   "bottom": 8.49,
+   "left": 8.74,
+   "right": 8.74
+  },
+  "edge_front": 0.5,
+  "edge_back": 0.6,
+  "rail": 0.0,
+  "waterfall": 0.0,
+  "port": "usbc",
+  "colors": {
+   "back": "#3F4144",
+   "frame": "#505357",
+   "lens_ring": "#2E3033"
+  },
+  "camera": {
+   "module": "Camera_Rings",
+   "frame": "phone",
+   "origin": [
+    16.0,
+    22.0
+   ],
+   "ring_style": "metal",
+   "elements": [
+    {
+     "kind": "lens",
+     "at": [
+      16.0,
+      16.0
+     ],
+     "r": 5.8
+    },
+    {
+     "kind": "flash",
+     "at": [
+      16.0,
+      28.7
+     ],
+     "r": 2.8
+    }
+   ]
+  },
+  "screenshot": "en/light/Screenshot_Calendar1.png",
+  "confidence": 0.75,
+  "notes": "camera, buttons and pen strip measured on Samsung's Tab S9 page",
+  "buttons": [
+   {
+    "side": "right",
+    "at": 58,
+    "len": 9
+   },
+   {
+    "side": "right",
+    "at": 77,
+    "len": 17
+   }
+  ],
+  "strip": {
+   "center": 16.5,
+   "top": 40.0,
+   "length": 144.0,
+   "width": 5.2
+  }
+ },
+ {
+  "id": "galaxy_tab_s9_plus",
+  "class": "tablet",
+  "label": "Galaxy Tab S9+",
+  "h": 285.4,
+  "w": 185.4,
+  "d": 5.7,
+  "corner": 11.0,
+  "display_corner": 3.5,
+  "bezel": {
+   "top": 9.02,
+   "bottom": 9.02,
+   "left": 9.05,
+   "right": 9.05
+  },
+  "edge_front": 0.5,
+  "edge_back": 0.6,
+  "rail": 0.0,
+  "waterfall": 0.0,
+  "port": "usbc",
+  "colors": {
+   "back": "#D8D2C6",
+   "frame": "#CAC4B8",
+   "lens_ring": "#BCB6AA"
+  },
+  "camera": {
+   "module": "Camera_Rings",
+   "frame": "phone",
+   "origin": [
+    16.0,
+    30.0
+   ],
+   "ring_style": "metal",
+   "elements": [
+    {
+     "kind": "lens",
+     "at": [
+      16.0,
+      17.0
+     ],
+     "r": 5.8
+    },
+    {
+     "kind": "lens",
+     "at": [
+      16.0,
+      33.8
+     ],
+     "r": 5.8
+    },
+    {
+     "kind": "flash",
+     "at": [
+      16.0,
+      46.6
+     ],
+     "r": 2.8
+    }
+   ]
+  },
+  "screenshot": "en/light/Screenshot_Elearning.png",
+  "confidence": 0.75,
+  "notes": "camera, buttons and pen strip measured on Samsung's Tab S9 page",
+  "buttons": [
+   {
+    "side": "right",
+    "at": 58,
+    "len": 9
+   },
+   {
+    "side": "right",
+    "at": 77,
+    "len": 17
+   }
+  ],
+  "strip": {
+   "center": 17.0,
+   "top": 66.0,
+   "length": 135.0,
+   "width": 5.2
+  }
+ },
+ {
+  "id": "galaxy_tab_s9_ultra",
+  "class": "tablet",
+  "label": "Galaxy Tab S9 Ultra",
+  "h": 326.4,
+  "w": 208.6,
+  "d": 5.5,
+  "corner": 9.5,
+  "display_corner": 3.5,
+  "bezel": {
+   "top": 5.91,
+   "bottom": 5.91,
+   "left": 6.1,
+   "right": 6.1
+  },
+  "edge_front": 0.5,
+  "edge_back": 0.6,
+  "rail": 0.0,
+  "waterfall": 0.0,
+  "port": "usbc",
+  "colors": {
+   "back": "#3F4144",
+   "frame": "#505357",
+   "lens_ring": "#2E3033"
+  },
+  "camera": {
+   "module": "Camera_Rings",
+   "frame": "phone",
+   "origin": [
+    18.0,
+    32.0
+   ],
+   "ring_style": "metal",
+   "elements": [
+    {
+     "kind": "lens",
+     "at": [
+      18.0,
+      18.6
+     ],
+     "r": 5.8
+    },
+    {
+     "kind": "lens",
+     "at": [
+      18.0,
+      35.0
+     ],
+     "r": 5.8
+    },
+    {
+     "kind": "flash",
+     "at": [
+      18.0,
+      47.8
+     ],
+     "r": 2.8
+    }
+   ]
+  },
+  "screenshot": "en/light/Screenshot_Map.png",
+  "confidence": 0.75,
+  "notes": "camera, buttons and pen strip measured on Samsung's Tab S9 page",
+  "buttons": [
+   {
+    "side": "right",
+    "at": 58,
+    "len": 9
+   },
+   {
+    "side": "right",
+    "at": 77,
+    "len": 17
+   }
+  ],
+  "strip": {
+   "center": 19.0,
+   "top": 70.0,
+   "length": 134.0,
+   "width": 5.2
+  }
+ },
+ {
+  "id": "galaxy_tab_s9_fe",
+  "class": "tablet",
+  "label": "Galaxy Tab S9 FE",
+  "h": 254.3,
+  "w": 165.8,
+  "d": 6.5,
+  "corner": 12.0,
+  "display_corner": 3.5,
+  "bezel": {
+   "top": 9.64,
+   "bottom": 9.64,
+   "left": 9.45,
+   "right": 9.45
+  },
+  "edge_front": 0.6,
+  "edge_back": 0.8,
+  "rail": 0.0,
+  "waterfall": 0.0,
+  "port": "usbc",
+  "colors": {
+   "back": "#8F9A92",
+   "frame": "#848F87",
+   "lens_ring": "#6F7972"
+  },
+  "camera": {
+   "module": "Camera_Rings",
+   "frame": "phone",
+   "origin": [
+    14.0,
+    20.0
+   ],
+   "ring_style": "metal",
+   "elements": [
+    {
+     "kind": "lens",
+     "at": [
+      13.5,
+      13.5
+     ],
+     "r": 6.0
+    }
+   ]
+  },
+  "screenshot": "en/light/Screenshot_Career.png",
+  "confidence": 0.45,
+  "notes": "camera layout from memory, not checked against a photo",
+  "buttons": [
+   {
+    "side": "right",
+    "at": 45,
+    "len": 10
+   },
+   {
+    "side": "right",
+    "at": 66,
+    "len": 20
+   }
+  ]
+ },
+ {
+  "id": "galaxy_tab_a9_plus",
+  "class": "tablet",
+  "label": "Galaxy Tab A9+",
+  "h": 257.1,
+  "w": 168.7,
+  "d": 6.9,
+  "corner": 12.5,
+  "display_corner": 3.0,
+  "bezel": {
+   "top": 10.18,
+   "bottom": 10.18,
+   "left": 10.37,
+   "right": 10.37
+  },
+  "edge_front": 0.6,
+  "edge_back": 0.8,
+  "rail": 0.0,
+  "waterfall": 0.0,
+  "port": "usbc",
+  "colors": {
+   "back": "#4A4D52",
+   "frame": "#5A5D62",
+   "lens_ring": "#37393D"
+  },
+  "camera": {
+   "module": "Camera_Rings",
+   "frame": "phone",
+   "origin": [
+    14.0,
+    20.0
+   ],
+   "ring_style": "metal",
+   "elements": [
+    {
+     "kind": "lens",
+     "at": [
+      14.0,
+      14.0
+     ],
+     "r": 5.5
+    }
+   ]
+  },
+  "screenshot": "en/light/Screenshot_Elearning.png",
+  "confidence": 0.4,
+  "notes": "camera layout from memory, not checked against a photo",
+  "buttons": [
+   {
+    "side": "right",
+    "at": 45,
+    "len": 10
+   },
+   {
+    "side": "right",
+    "at": 66,
+    "len": 20
+   }
+  ]
+ },
+ {
+  "id": "pixel_tablet",
+  "class": "tablet",
+  "label": "Pixel Tablet",
+  "h": 258.0,
+  "w": 169.0,
+  "d": 8.1,
+  "corner": 14.0,
+  "display_corner": 4.0,
+  "bezel": {
+   "top": 11.2,
+   "bottom": 11.2,
+   "left": 10.88,
+   "right": 10.88
+  },
+  "edge_front": 1.2,
+  "edge_back": 1.8,
+  "rail": 0.0,
+  "waterfall": 0.0,
+  "port": "usbc",
+  "colors": {
+   "back": "#E7E3D8",
+   "frame": "#D8D4C9",
+   "lens_ring": "#C7C3B8"
+  },
+  "camera": {
+   "module": "Camera_Rings",
+   "frame": "phone",
+   "origin": [
+    14.0,
+    20.0
+   ],
+   "ring_style": "metal",
+   "elements": [
+    {
+     "kind": "lens",
+     "at": [
+      17.0,
+      17.0
+     ],
+     "r": 6.0
+    }
+   ]
+  },
+  "screenshot": "en/light/Screenshot_Calendar1.png",
+  "confidence": 0.4,
+  "notes": "camera layout from memory, not checked against a photo",
+  "buttons": [
+   {
+    "side": "right",
+    "at": 45,
+    "len": 10
+   },
+   {
+    "side": "right",
+    "at": 66,
+    "len": 20
+   }
+  ],
+  "finish": "#E7E3D8"
+ },
+ {
+  "id": "xiaomi_pad_6",
+  "class": "tablet",
+  "label": "Xiaomi Pad 6",
+  "h": 254.0,
+  "w": 165.2,
+  "d": 6.5,
+  "corner": 11.0,
+  "display_corner": 3.5,
+  "bezel": {
+   "top": 8.63,
+   "bottom": 8.63,
+   "left": 8.62,
+   "right": 8.62
+  },
+  "edge_front": 0.5,
+  "edge_back": 0.7,
+  "rail": 0.0,
+  "waterfall": 0.0,
+  "port": "usbc",
+  "colors": {
+   "back": "#7E93AE",
+   "frame": "#7288A3",
+   "lens_ring": "#5D728D"
+  },
+  "camera": {
+   "module": "Camera_Island",
+   "frame": "housing_tl",
+   "ring_style": "metal",
+   "housing": {
+    "rect": [
+     7.0,
+     7.0,
+     30.0,
+     30.0
+    ],
+    "radius": 7.0,
+    "height": 1.2,
+    "bevel": 0.6,
+    "top": "glass"
+   },
+   "elements": [
+    {
+     "kind": "lens",
+     "at": [
+      13.0,
+      13.0
+     ],
+     "r": 8.5
+    },
+    {
+     "kind": "flash",
+     "at": [
+      23.0,
+      23.0
+     ],
+     "r": 2.2
+    }
+   ]
+  },
+  "screenshot": "en/light/Screenshot_Map.png",
+  "confidence": 0.35,
+  "notes": "camera layout from memory, not checked against a photo",
+  "buttons": [
+   {
+    "side": "right",
+    "at": 45,
+    "len": 10
+   },
+   {
+    "side": "right",
+    "at": 66,
+    "len": 20
+   }
+  ]
+ },
+ {
+  "id": "oneplus_pad",
+  "class": "tablet",
+  "label": "OnePlus Pad",
+  "h": 258.0,
+  "w": 189.4,
+  "d": 6.5,
+  "corner": 12.5,
+  "display_corner": 4.0,
+  "bezel": {
+   "top": 8.86,
+   "bottom": 8.86,
+   "left": 8.89,
+   "right": 8.89
+  },
+  "edge_front": 0.8,
+  "edge_back": 1.6,
+  "rail": 0.0,
+  "waterfall": 0.0,
+  "port": "usbc",
+  "colors": {
+   "back": "#4F6B5C",
+   "frame": "#456151",
+   "lens_ring": "#3A5446"
+  },
+  "camera": {
+   "module": "Camera_Circle",
+   "frame": "housing_center",
+   "ring_style": "metal",
+   "housing": {
+    "center": [
+     94.7,
+     19.0
+    ],
+    "d": 24.0,
+    "height": 1.2,
+    "top": "metal"
+   },
+   "elements": [
+    {
+     "kind": "lens",
+     "at": [
+      0.0,
+      0.0
+     ],
+     "r": 8.0
+    }
+   ]
+  },
+  "screenshot": "en/light/Screenshot_Elearning.png",
+  "confidence": 0.4,
+  "notes": "camera layout from memory, not checked against a photo",
+  "buttons": [
+   {
+    "side": "right",
+    "at": 45,
+    "len": 10
+   },
+   {
+    "side": "right",
+    "at": 66,
+    "len": 20
+   }
+  ]
+ },
+ {
+  "id": "lenovo_tab_p12",
+  "class": "tablet",
+  "label": "Lenovo Tab P12",
+  "h": 293.4,
+  "w": 190.9,
+  "d": 6.9,
+  "corner": 11.0,
+  "display_corner": 3.5,
+  "bezel": {
+   "top": 9.74,
+   "bottom": 9.74,
+   "left": 9.85,
+   "right": 9.85
+  },
+  "edge_front": 0.6,
+  "edge_back": 0.8,
+  "rail": 0.0,
+  "waterfall": 0.0,
+  "port": "usbc",
+  "colors": {
+   "back": "#6C7076",
+   "frame": "#7A7E84",
+   "lens_ring": "#55585D"
+  },
+  "camera": {
+   "module": "Camera_Rings",
+   "frame": "phone",
+   "origin": [
+    18.0,
+    14.0
+   ],
+   "ring_style": "metal",
+   "elements": [
+    {
+     "kind": "lens",
+     "at": [
+      14.0,
+      14.0
+     ],
+     "r": 6.0
+    },
+    {
+     "kind": "flash",
+     "at": [
+      26.0,
+      14.0
+     ],
+     "r": 2.2
+    }
+   ]
+  },
+  "screenshot": "en/light/Screenshot_Calendar1.png",
+  "confidence": 0.35,
+  "notes": "camera layout from memory, not checked against a photo",
+  "buttons": [
+   {
+    "side": "right",
+    "at": 45,
+    "len": 10
+   },
+   {
+    "side": "right",
+    "at": 66,
+    "len": 20
+   }
+  ]
+ }
+]
