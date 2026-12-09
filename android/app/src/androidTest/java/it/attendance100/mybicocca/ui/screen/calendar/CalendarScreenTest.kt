@@ -15,18 +15,25 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.domain.model.account.AcademicIdentity
 import it.attendance100.mybicocca.domain.model.account.Account
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.account.LearningIdentity
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
+import it.attendance100.mybicocca.domain.model.calendar.EventSource
+import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
+import it.attendance100.mybicocca.domain.model.calendar.CalendarTree
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEventId
+import it.attendance100.mybicocca.domain.model.calendar.CalendarId
+import it.attendance100.mybicocca.domain.model.calendar.CalendarSettings
 import it.attendance100.mybicocca.domain.model.calendar.EventLocation
 import it.attendance100.mybicocca.domain.model.calendar.EventStatus
 import it.attendance100.mybicocca.domain.model.career.Career
@@ -36,12 +43,15 @@ import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
 import it.attendance100.mybicocca.domain.model.elearning.course.EnrolledCourse
 import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
 import it.attendance100.mybicocca.domain.usecase.calendar.IsCalendarMonthFreshUseCase
+import it.attendance100.mybicocca.domain.usecase.calendar.ObserveCalendarTreeUseCase
 import it.attendance100.mybicocca.domain.usecase.calendar.ObserveDayEventsUseCase
 import it.attendance100.mybicocca.domain.usecase.calendar.ObserveMonthEventsUseCase
 import it.attendance100.mybicocca.domain.usecase.calendar.ObserveMonthHydratedUseCase
 import it.attendance100.mybicocca.domain.usecase.calendar.PrefetchAdjacentMonthsUseCase
 import it.attendance100.mybicocca.domain.usecase.calendar.RefreshCalendarMonthUseCase
-import it.attendance100.mybicocca.domain.usecase.elearning.course.ObserveCoursesByActivityCodeUseCase
+import it.attendance100.mybicocca.domain.usecase.calendar.UpdateCalendarSettingsUseCase
+import it.attendance100.mybicocca.domain.model.courseselection.CalendarCourseSpaces
+import it.attendance100.mybicocca.domain.usecase.courseselection.ObserveCalendarCourseSpacesUseCase
 import it.attendance100.mybicocca.testing.setBicoccaContent
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetPage
@@ -49,6 +59,7 @@ import it.attendance100.mybicocca.ui.screen.calendar.state.CalendarViewMode
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventDetail.EventDetailContent
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventDetail.EventDetailPage
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventDetail.eventDetailHeader
+import it.attendance100.mybicocca.ui.screen.calendar.theme.ProvideEventPalette
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Rule
 import org.junit.Test
@@ -57,6 +68,7 @@ import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.YearMonth
 
 /**
  * Compose-level coverage for the calendar tab. The screen is driven by a real
@@ -101,7 +113,6 @@ class CalendarScreenTest {
                     status = CareerStatus.ACTIVE,
                 ),
             ),
-            selectedCareerId = careerId,
         ),
         learning = LearningIdentity(
             lmsUserId = 11,
@@ -123,15 +134,21 @@ class CalendarScreenTest {
     private val isMonthFresh: IsCalendarMonthFreshUseCase = mockk()
     private val refreshMonth: RefreshCalendarMonthUseCase = mockk(relaxed = true)
     private val prefetchAdjacent: PrefetchAdjacentMonthsUseCase = mockk(relaxed = true)
-    private val observeCoursesByActivityCode: ObserveCoursesByActivityCodeUseCase = mockk()
+    private val observeCalendarCourseSpaces: ObserveCalendarCourseSpacesUseCase = mockk()
+    private val observeCalendarTree: ObserveCalendarTreeUseCase = mockk()
+    private val updateCalendarSettings: UpdateCalendarSettingsUseCase = mockk(relaxed = true)
+
+    init {
+        every { observeCalendarTree() } returns flowOf(CalendarTree.build("Mario Rossi", account.academic.careers, emptyList(), emptyList(), false))
+    }
 
     private fun viewModel(): CalendarViewModel {
         every { observeActiveAccount() } returns flowOf(account)
         every { observeMonthEvents(any(), any()) } returns flowOf(Loadable.Loaded(emptyList()))
         every { observeDayEvents(any(), any()) } returns flowOf(Loadable.Loaded(emptyList()))
         every { observeMonthHydrated(any(), any()) } returns flowOf(true)
-        every { observeCoursesByActivityCode(any()) } returns flowOf(emptyMap())
-        coEvery { isMonthFresh(any(), any()) } returns true
+        every { observeCalendarCourseSpaces(any(), any()) } returns flowOf(CalendarCourseSpaces.Empty)
+        coEvery { isMonthFresh(any(), any(), any()) } returns true
         return CalendarViewModel(
             savedState = SavedStateHandle(),
             observeActiveAccount = observeActiveAccount,
@@ -141,7 +158,9 @@ class CalendarScreenTest {
             isMonthFresh = isMonthFresh,
             refreshMonth = refreshMonth,
             prefetchAdjacent = prefetchAdjacent,
-            observeCoursesByActivityCode = observeCoursesByActivityCode,
+            observeCalendarCourseSpaces = observeCalendarCourseSpaces,
+            observeCalendarTree = observeCalendarTree,
+            updateCalendarSettings = updateCalendarSettings,
         )
     }
 
@@ -163,7 +182,7 @@ class CalendarScreenTest {
         location: EventLocation? = EventLocation(room = "U6-15", building = "U6"),
     ): CalendarEvent.Lesson = CalendarEvent.Lesson(
         id = CalendarEventId(id),
-        careerId = careerId,
+        scope = CalendarScope.Career(careerId),
         date = date,
         start = LocalTime.of(9, 0),
         end = LocalTime.of(11, 0),
@@ -200,8 +219,8 @@ class CalendarScreenTest {
         every { observeMonthEvents(any(), any()) } returns flowOf(Loadable.Loaded(emptyList()))
         every { observeDayEvents(any(), any()) } returns flowOf(Loadable.Loaded(emptyList()))
         every { observeMonthHydrated(any(), any()) } returns flowOf(false)
-        every { observeCoursesByActivityCode(any()) } returns flowOf(emptyMap())
-        coEvery { isMonthFresh(any(), any()) } returns false
+        every { observeCalendarCourseSpaces(any(), any()) } returns flowOf(CalendarCourseSpaces.Empty)
+        coEvery { isMonthFresh(any(), any(), any()) } returns false
         val vm = CalendarViewModel(
             savedState = SavedStateHandle(),
             observeActiveAccount = observeActiveAccount,
@@ -211,7 +230,9 @@ class CalendarScreenTest {
             isMonthFresh = isMonthFresh,
             refreshMonth = refreshMonth,
             prefetchAdjacent = prefetchAdjacent,
-            observeCoursesByActivityCode = observeCoursesByActivityCode,
+            observeCalendarCourseSpaces = observeCalendarCourseSpaces,
+            observeCalendarTree = observeCalendarTree,
+            updateCalendarSettings = updateCalendarSettings,
         )
 
         setScreen(vm)
@@ -256,8 +277,8 @@ class CalendarScreenTest {
         every { observeMonthEvents(any(), any()) } returns flowOf(Loadable.Loaded(emptyList()))
         every { observeDayEvents(any(), any()) } returns flowOf(Loadable.Loaded(emptyList()))
         every { observeMonthHydrated(any(), any()) } returns flowOf(hydrated)
-        every { observeCoursesByActivityCode(any()) } returns flowOf(emptyMap())
-        coEvery { isMonthFresh(any(), any()) } returns false
+        every { observeCalendarCourseSpaces(any(), any()) } returns flowOf(CalendarCourseSpaces.Empty)
+        coEvery { isMonthFresh(any(), any(), any()) } returns false
         coEvery { refreshMonth(any(), any(), any()) } throws IOException("offline")
         return CalendarViewModel(
             savedState = SavedStateHandle(),
@@ -268,7 +289,9 @@ class CalendarScreenTest {
             isMonthFresh = isMonthFresh,
             refreshMonth = refreshMonth,
             prefetchAdjacent = prefetchAdjacent,
-            observeCoursesByActivityCode = observeCoursesByActivityCode,
+            observeCalendarCourseSpaces = observeCalendarCourseSpaces,
+            observeCalendarTree = observeCalendarTree,
+            updateCalendarSettings = updateCalendarSettings,
         )
     }
 
@@ -319,7 +342,7 @@ class CalendarScreenTest {
                     event = lesson("lesson_2"),
                     elearningCourses = listOf(course(42)),
                     onOpenCourse = onOpenCourse,
-                    onPickCourseEdition = mockk(relaxed = true),
+                    onPickCourseSpace = mockk(relaxed = true),
                     onOpenAssignment = mockk(relaxed = true),
                     onOpenReservation = mockk(relaxed = true),
                 )
@@ -338,16 +361,16 @@ class CalendarScreenTest {
     }
 
     @Test
-    fun tapping_the_lesson_primary_action_with_several_editions_opens_the_edition_picker() {
+    fun tapping_the_lesson_primary_action_with_several_spaces_opens_the_space_picker() {
         val onOpenCourse: (CourseId) -> Unit = mockk(relaxed = true)
-        val onPickCourseEdition: (String) -> Unit = mockk(relaxed = true)
+        val onPickCourseSpace: (CalendarEvent) -> Unit = mockk(relaxed = true)
         compose.setBicoccaContent {
             Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                 EventDetailContent(
                     event = lesson("lesson_3"),
                     elearningCourses = listOf(course(42), course(43)),
                     onOpenCourse = onOpenCourse,
-                    onPickCourseEdition = onPickCourseEdition,
+                    onPickCourseSpace = onPickCourseSpace,
                     onOpenAssignment = mockk(relaxed = true),
                     onOpenReservation = mockk(relaxed = true),
                 )
@@ -362,7 +385,77 @@ class CalendarScreenTest {
         compose.onNodeWithTag(CalendarTestTags.EVENT_PRIMARY_ACTION).performScrollTo().performClick()
         compose.waitForIdle()
 
-        verify { onPickCourseEdition("E3101Q123") }
+        verify { onPickCourseSpace(match { it.activityCode == "E3101Q123" }) }
         verify(exactly = 0) { onOpenCourse(any()) }
+    }
+
+    private fun examDate(id: String): CalendarEvent.PublicExam = CalendarEvent.PublicExam(
+        id = CalendarEventId(id),
+        scope = CalendarScope.Career(careerId),
+        date = LocalDate.now(),
+        title = "Fisica I",
+        shortLabel = "FIS",
+        notes = "Scritto · ore 09:00",
+        activityCode = null,
+        programId = 1,
+        activityId = 2,
+        callId = 3,
+        time = LocalTime.of(9, 0),
+        examType = "Scritto",
+        enrolFrom = null,
+        enrolTo = null,
+        teachers = emptyList(),
+    )
+
+    /** The career's lessons hidden. */
+    private fun treeHidingLessons(): CalendarTree = CalendarTree.build(
+        "Mario Rossi",
+        account.academic.careers,
+        emptyList(),
+        listOf(CalendarSettings(AccountId("acc-1"), CalendarId.of(CalendarScope.Career(careerId), EventSource.LESSON).value, visible = false)),
+        false,
+    )
+
+    @Test
+    fun an_event_of_a_hidden_calendar_offers_to_show_it_again() {
+        val onShowCalendar: (CalendarEvent) -> Unit = mockk(relaxed = true)
+        val event = lesson("lesson_hidden")
+        compose.setBicoccaContent {
+            ProvideEventPalette(tree = treeHidingLessons()) {
+                Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    EventDetailContent(
+                        event = event,
+                        elearningCourses = emptyList(),
+                        onOpenCourse = mockk(relaxed = true),
+                        onPickCourseSpace = mockk(relaxed = true),
+                        onOpenAssignment = mockk(relaxed = true),
+                        onOpenReservation = mockk(relaxed = true),
+                        onShowCalendar = onShowCalendar,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        compose.onNodeWithTag(CalendarTestTags.EVENT_HIDDEN_CALENDAR).assertIsDisplayed()
+        compose.onNodeWithText(InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.event_detail_show_calendar))
+            .performClick()
+
+        verify { onShowCalendar(event) }
+    }
+
+    @Test
+    fun all_day_events_sit_in_the_strip_above_the_timeline() {
+        val today = LocalDate.now()
+        val vm = viewModel()
+        every { observeMonthEvents(any(), YearMonth.from(today)) } returns flowOf(
+            Loadable.Loaded(listOf(examDate("pubexam_1_2_3_1"))),
+        )
+        setScreen(vm)
+        compose.waitForIdle()
+
+        // Every day page of the pager keeps the strip; only today's holds the event.
+        assertThat(compose.onAllNodesWithTag(CalendarTestTags.ALL_DAY_STRIP).fetchSemanticsNodes()).isNotEmpty()
+        compose.onNodeWithText("Fisica I").assertIsDisplayed()
     }
 }

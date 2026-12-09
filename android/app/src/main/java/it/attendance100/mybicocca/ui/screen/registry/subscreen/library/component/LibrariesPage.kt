@@ -2,9 +2,9 @@ package it.attendance100.mybicocca.ui.screen.registry.subscreen.library.componen
 
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -39,15 +39,10 @@ internal fun LibrariesPage(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
+    Box(
         modifier = modifier
-            .fillMaxWidth()
-            .heightIn(max = 760.dp)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp)
-            .padding(bottom = 24.dp)
+            .fillMaxSize()
             .testTag(LibraryTestTags.LIBRARIES_PAGE),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         when (libraries) {
             Loadable.NotYetLoaded -> when (librariesStatus) {
@@ -56,12 +51,16 @@ internal fun LibrariesPage(
                     title = stringResource(R.string.common_error_title),
                     body = stringResource(R.string.library_libraries_loading_failed),
                     action = { RetryButton(onClick = onRetry) },
-                    modifier = Modifier.testTag(LibraryTestTags.LIBRARIES_ERROR),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag(LibraryTestTags.LIBRARIES_ERROR),
                 )
 
                 else -> LibraryLoading(
                     label = stringResource(R.string.library_libraries_loading),
-                    modifier = Modifier.testTag(LibraryTestTags.LIBRARIES_LOADING),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag(LibraryTestTags.LIBRARIES_LOADING),
                 )
             }
 
@@ -71,15 +70,26 @@ internal fun LibrariesPage(
                         icon = Icons.Outlined.MeetingRoom,
                         title = stringResource(R.string.library_no_libraries),
                         body = stringResource(R.string.library_no_libraries_body),
-                        modifier = Modifier.testTag(LibraryTestTags.LIBRARIES_EMPTY),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag(LibraryTestTags.LIBRARIES_EMPTY),
                     )
                 } else {
-                    libraries.value.forEach { library ->
-                        LibraryCard(
-                            library = library,
-                            onClick = { onOpenLibrary(library) },
-                            modifier = Modifier.testTag(LibraryTestTags.library(library.id)),
-                        )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 24.dp)
+                            .padding(bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        libraries.value.forEach { library ->
+                            LibraryCard(
+                                library = library,
+                                onClick = { onOpenLibrary(library) },
+                                modifier = Modifier.testTag(LibraryTestTags.library(library.id)),
+                            )
+                        }
                     }
                 }
             }

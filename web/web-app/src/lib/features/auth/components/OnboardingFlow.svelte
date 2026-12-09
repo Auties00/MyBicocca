@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import '#lib/features/calendar/swatch.css';
+	import { onDestroy, onMount, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import IconArrowRight from '~icons/ph/arrow-right';
 	import IconBookOpen from '~icons/ph/book-open-text';
@@ -9,16 +10,30 @@
 	import IconGraduationCap from '~icons/ph/graduation-cap';
 	import IconLockKey from '~icons/ph/lock-key';
 	import IconSignIn from '~icons/ph/sign-in';
+	import IconStudent from '~icons/ph/student';
+	import IconUsersThree from '~icons/ph/users-three';
+	import IconX from '~icons/ph/x';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { prewarmRemoteMoodleBrowser } from '#lib/api/auth/moodleAuth.ts';
+	import { academicYearLabel } from '#lib/data/academicYear.ts';
+	import { careerShortLabels, isOpenCareer } from '#lib/data/careers.ts';
+	import CalendarLinkForm from '#lib/features/calendar/components/CalendarLinkForm.svelte';
+	import ImportPane from '#lib/features/calendar/components/ImportPane.svelte';
+	import { colorKeySwatch } from '#lib/features/calendars/colors.ts';
+	import CourseSelection from '#lib/features/courseSelection/components/CourseSelection.svelte';
+	import ElearningCourses from '#lib/features/courseSelection/components/ElearningCourses.svelte';
 	import { modeLabels, paletteNames } from '#lib/features/settings/labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import { haptics } from '#lib/ui/haptics.svelte.ts';
+	import IconButton from '#lib/ui/IconButton.svelte';
+	import ListGroup from '#lib/ui/ListGroup.svelte';
+	import ListRow from '#lib/ui/ListRow.svelte';
 	import PasswordField from '#lib/ui/PasswordField.svelte';
 	import SegmentedControl from '#lib/ui/SegmentedControl.svelte';
+	import Tabs from '#lib/ui/Tabs.svelte';
 	import TextField from '#lib/ui/TextField.svelte';
 	import {
 		palettes,
@@ -31,8 +46,10 @@
 	import {
 		OnboardingController,
 		PROTECTION_TIMEOUT_OPTIONS,
-		type OnboardingMode
+		type OnboardingMode,
+		type OnboardingStep
 	} from '../onboarding.svelte.ts';
+	import CareerList from './CareerList.svelte';
 	import OnboardingChrome from './OnboardingChrome.svelte';
 	import OnboardingModals from './OnboardingModals.svelte';
 	import OnboardingPreviewScenes, { type PreviewSceneKind } from './OnboardingPreviewScenes.svelte';
@@ -45,6 +62,8 @@
 	let { mode, onclose }: Props = $props();
 
 	const flow = new OnboardingController(untrack(() => mode));
+	const formId = $props.id();
+	onDestroy(() => flow.dispose());
 
 	let online = $state(typeof navigator === 'undefined' ? true : navigator.onLine);
 	let handoffActive = $state(false);
@@ -70,8 +89,10 @@
 			(flow.step === 'welcome' ||
 				flow.step === 'theme' ||
 				flow.step === 'esse3' ||
+				flow.step === 'career' ||
+				flow.step === 'courses' ||
 				flow.step === 'elearning');
-		if (online && needsElearning) {
+		if (online && needsElearning && !__DEMO__) {
 			prewarmRemoteMoodleBrowser();
 		}
 	});
@@ -93,8 +114,39 @@
 	const isDesktopSplit = $derived(isTourMode && splitMedia.current);
 	const showTopBar = $derived(flow.step !== 'welcome' || Boolean(onclose));
 
+	/* The steps that are a list to go through: it scrolls, and takes the preview's room on phones. */
+	const isListStep = $derived(
+		flow.step === 'career' ||
+			flow.step === 'courses' ||
+			flow.step === 'elearning_courses' ||
+			flow.step === 'friends'
+	);
+
+	const SCENES: Partial<Record<OnboardingStep, PreviewSceneKind>> = {
+		optional_services: 'mensa',
+		career: 'esse3',
+		courses: 'welcome',
+		elearning_courses: 'elearning',
+		friends: 'welcome'
+	};
 	const activeScene = $derived<PreviewSceneKind>(
-		flow.step === 'optional_services' ? 'mensa' : flow.step
+		SCENES[flow.step] ?? (flow.step as PreviewSceneKind)
+	);
+
+	/*
+	 * Continue waits for the courses on screen only while they load: a failure never blocks the
+	 * setup, and the other careers' courses go on loading behind.
+	 */
+	const coursesPending = $derived(!flow.courses.ready && flow.courses.error === undefined);
+
+	/* Each career's tab: its short name, then whether it is open. */
+	const careerLabels = $derived(careerShortLabels(flow.careers));
+	const careerTabs = $derived(
+		flow.pickedCareers.map((career) => ({
+			value: String(career.id),
+			label: careerLabels.get(career.id) ?? career.description,
+			detail: isOpenCareer(career) ? m.common_career_open() : m.common_career_closed()
+		}))
 	);
 
 	const themeModeOptions = $derived(
@@ -137,15 +189,11 @@
 				handoffActive = false;
 				return;
 			}
-			await goto(result.needsCareerPick ? resolve('login/career') : resolve('calendar'), {
-				replace: true
-			});
+			await goto(resolve('calendar'), { replace: true });
 		} else {
 			const result = await flow.commit();
 			if (!result.ok) return;
-			await goto(result.needsCareerPick ? resolve('login/career') : resolve('calendar'), {
-				replace: true
-			});
+			await goto(resolve('calendar'), { replace: true });
 		}
 	}
 </script>
@@ -168,6 +216,150 @@
 			onclose
 		}}
 	/>
+{/snippet}
+
+{#snippet careerStep()}
+	<h1 class="step-title" tabindex="-1">{m.courses_career_title()}</h1>
+	<p class="step-body">{m.courses_career_body()}</p>
+	<div class="step-list">
+		<CareerList
+			careers={flow.careers}
+			picked={(careerId) => flow.isPicked(careerId)}
+			label={m.courses_career_title()}
+			onpick={(careerId, picked) => flow.pickCareer(careerId, picked)}
+		/>
+		{#if flow.pickedCareers.length === 0}
+			<p class="step-hint" role="status">{m.courses_career_none()}</p>
+		{/if}
+	</div>
+{/snippet}
+
+{#snippet careerCourses(value: string)}
+	<CourseSelection
+		controller={flow.coursesOf(Number(value))}
+		onretry={() => void flow.loadCourses(true)}
+	/>
+{/snippet}
+
+{#snippet coursesStep()}
+	<h1 class="step-title" tabindex="-1">{m.courses_step_title()}</h1>
+	<p class="step-body">{m.courses_step_body()}</p>
+	<div class="step-list">
+		{#if careerTabs.length > 1 && flow.coursesCareerId !== null}
+			<!-- One list per career: the tab on screen loads first, the others follow. -->
+			<div class="career-tabs">
+				<Tabs
+					items={careerTabs}
+					value={String(flow.coursesCareerId)}
+					label={m.common_careers_label()}
+					onchange={(value) => flow.showCourses(Number(value))}
+					panel={careerCourses}
+				/>
+			</div>
+		{:else}
+			<CourseSelection controller={flow.courses} onretry={() => void flow.loadCourses(true)} />
+		{/if}
+	</div>
+{/snippet}
+
+{#snippet friendsStep()}
+	<h1 class="step-title" tabindex="-1">{m.onboarding_friends_title()}</h1>
+	<p class="step-body">{m.onboarding_friends_body()}</p>
+	<div class="step-list friends">
+		{#if flow.sharedCalendars.length > 0}
+			<ListGroup title={m.onboarding_friends_added()} size="sm" level={2}>
+				{#each flow.sharedCalendars as staged (staged.fragment)}
+					{@const swatch = staged.colorKey ? colorKeySwatch(staged.colorKey) : null}
+					{#snippet chip()}
+						<span
+							class="calendar-swatch friend-swatch"
+							aria-hidden="true"
+							style:--sw-h={swatch?.hue}
+							style:--sw-c={swatch?.chroma}
+						></span>
+					{/snippet}
+					{#snippet remove()}
+						<IconButton
+							icon={IconX}
+							label={m.onboarding_friends_remove({ name: staged.calendar.name })}
+							size="sm"
+							onclick={() => flow.dropSharedCalendar(staged.fragment)}
+						/>
+					{/snippet}
+					<ListRow
+						title={staged.calendar.name}
+						description={[
+							staged.calendar.programCode,
+							academicYearLabel(staged.calendar.academicYear),
+							m.onboarding_friends_courses({ count: staged.calendar.courses.length })
+						].join(' · ')}
+						leading={chip}
+						trailing={remove}
+						lines={1}
+					/>
+				{/each}
+			</ListGroup>
+		{/if}
+		<CalendarLinkForm
+			id="{formId}-friends"
+			onopen={(fragment) => void flow.openSharedCalendar(fragment)}
+		>
+			<Button variant="tonal" type="submit" icon={IconUsersThree}>
+				{m.calendars_import_open()}
+			</Button>
+		</CalendarLinkForm>
+	</div>
+{/snippet}
+
+{#snippet elearningCoursesStep()}
+	<h1 class="step-title" tabindex="-1">{m.courses_elearning_title()}</h1>
+	<p class="step-body">{m.courses_elearning_body()}</p>
+	<div class="step-list">
+		<ElearningCourses controller={flow.spaces} onretry={() => void flow.loadSpaces()} />
+	</div>
+{/snippet}
+
+{#snippet listDock()}
+	{#if flow.step === 'career'}
+		<OnboardingChrome
+			variant="dock"
+			dock={{
+				primaryLabel: m.onboarding_continue(),
+				primaryTrailingIcon: IconArrowRight,
+				primaryDisabled: flow.pickedCareers.length === 0,
+				onprimary: () => flow.confirmCareers()
+			}}
+		/>
+	{:else if flow.step === 'courses'}
+		<OnboardingChrome
+			variant="dock"
+			dock={{
+				primaryLabel: m.onboarding_continue(),
+				primaryTrailingIcon: IconArrowRight,
+				primaryLoading: coursesPending,
+				onprimary: () => flow.next()
+			}}
+		/>
+	{:else if flow.step === 'friends'}
+		<OnboardingChrome
+			variant="dock"
+			dock={{
+				primaryLabel: m.onboarding_continue(),
+				primaryTrailingIcon: IconArrowRight,
+				onprimary: () => flow.next()
+			}}
+		/>
+	{:else}
+		<OnboardingChrome
+			variant="dock"
+			dock={{
+				primaryLabel: m.onboarding_continue(),
+				primaryTrailingIcon: IconArrowRight,
+				primaryDisabled: flow.spaces.busy,
+				onprimary: () => flow.next()
+			}}
+		/>
+	{/if}
 {/snippet}
 
 <main
@@ -326,7 +518,7 @@
 				/>
 			</section>
 		{:else if !isTourMode}
-			<!-- AddAccount Steps 1–2: Centered Carta Surface Card (matches CareerPicker.svelte) -->
+			<!-- AddAccount Steps 1–2: Centered Carta Surface Card -->
 			<section class="card-shell">
 				{#if flow.step === 'esse3'}
 					<OnboardingPreviewScenes scene="esse3" iconOnly />
@@ -364,11 +556,35 @@
 							onprimary: () => flow.openMoodleAuth()
 						}}
 					/>
+				{:else if isListStep}
+					{#if flow.step === 'career'}
+						<div class="card-emblem" aria-hidden="true"><IconStudent /></div>
+					{:else if flow.step === 'friends'}
+						<div class="card-emblem" aria-hidden="true"><IconUsersThree /></div>
+					{:else}
+						<OnboardingPreviewScenes
+							scene={flow.step === 'courses' ? 'esse3' : 'elearning'}
+							iconOnly
+						/>
+					{/if}
+					<div class="card-head-block card-list">
+						{#if flow.step === 'career'}
+							{@render careerStep()}
+						{:else if flow.step === 'courses'}
+							{@render coursesStep()}
+						{:else if flow.step === 'friends'}
+							{@render friendsStep()}
+						{:else}
+							{@render elearningCoursesStep()}
+						{/if}
+					</div>
+					<!-- A long list outgrows the screen: Continue stays in reach at its foot. -->
+					<div class="card-dock">{@render listDock()}</div>
 				{/if}
 			</section>
 		{:else}
 			<!-- First-Launch Adaptive Layout: Mobile Flow / Tablet Editorial / Full-Viewport Desktop Split -->
-			<div class={['editorial-step', { 'is-theme': flow.step === 'theme' }]}>
+			<div class={['editorial-step', { 'is-theme': flow.step === 'theme', 'is-list': isListStep }]}>
 				<div class="preview-pane">
 					<div class="showcase-canvas">
 						<OnboardingPreviewScenes scene={activeScene} timeoutLabel={activeTimeoutLabel} />
@@ -384,7 +600,15 @@
 
 					<div class="rail-body">
 						<div class="copy-stack">
-							{#if flow.step === 'welcome'}
+							{#if flow.step === 'career'}
+								{@render careerStep()}
+							{:else if flow.step === 'courses'}
+								{@render coursesStep()}
+							{:else if flow.step === 'elearning_courses'}
+								{@render elearningCoursesStep()}
+							{:else if flow.step === 'friends'}
+								{@render friendsStep()}
+							{:else if flow.step === 'welcome'}
 								<h1 class="display-title" tabindex="-1">{m.onboarding_welcome_headline()}</h1>
 								<p class="step-body">{m.onboarding_welcome_body()}</p>
 							{:else if flow.step === 'theme'}
@@ -498,7 +722,9 @@
 						</div>
 
 						<div class="dock-wrap">
-							{#if flow.step === 'welcome'}
+							{#if isListStep}
+								{@render listDock()}
+							{:else if flow.step === 'welcome'}
 								<OnboardingChrome
 									variant="dock"
 									dock={{
@@ -613,6 +839,14 @@
 </main>
 
 <OnboardingModals {flow} />
+
+<!-- The calendar is added with the account: until then there is nothing to show it in. -->
+<ImportPane
+	importing={flow.friendImport}
+	shown={[]}
+	onadd={() => flow.keepSharedCalendar()}
+	onclose={() => flow.closeSharedCalendar()}
+/>
 
 {#if handoffActive}
 	<div class="handoff-overlay" aria-hidden="true">
@@ -744,6 +978,80 @@
 		inline-size: 100%;
 	}
 
+	/* --- List steps (careers, courses, e-learning courses, friends): the list scrolls --- */
+	.step-list {
+		display: grid;
+		gap: 10px;
+		inline-size: 100%;
+		min-inline-size: 0;
+		margin: 0;
+		margin-block-start: 8px;
+		padding: 0;
+		border: 0;
+	}
+
+	.step-hint {
+		margin: 0;
+		color: var(--text-muted);
+		font: var(--type-meta);
+	}
+
+	/* The courses of one career under its tab, with the room the list has under the page's title. */
+	.career-tabs {
+		display: grid;
+		gap: var(--sp-4);
+		min-inline-size: 0;
+	}
+
+	.career-tabs :global([role='tabpanel']) {
+		display: grid;
+		gap: 10px;
+		min-inline-size: 0;
+		padding-block-start: var(--sp-4);
+		outline-offset: 4px;
+	}
+
+	.friends {
+		gap: var(--sp-5);
+	}
+
+	.friend-swatch {
+		inline-size: 22px;
+		block-size: 22px;
+		border-radius: 7px;
+		background: var(--sw-accent, var(--accent));
+	}
+
+	.editorial-step.is-list {
+		grid-template-rows: minmax(0, 1fr);
+	}
+
+	.editorial-step.is-list .preview-pane {
+		display: none;
+	}
+
+	.editorial-step.is-list .copy-pane {
+		min-block-size: 0;
+	}
+
+	.editorial-step.is-list .rail-body {
+		flex: 1;
+		grid-template-rows: minmax(0, 1fr) auto;
+		min-block-size: 0;
+	}
+
+	/* Room around the rows for their focus rings and shadows, which the scroller would clip. */
+	.editorial-step.is-list .copy-stack {
+		align-content: start;
+		justify-items: stretch;
+		min-block-size: 0;
+		margin: -4px;
+		padding: 4px;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		scrollbar-width: thin;
+	}
+
 	/* --- Theme Step Controls: Palette Swatch Cards + Appearance SegmentedControl --- */
 	.theme-controls {
 		display: grid;
@@ -860,6 +1168,48 @@
 		gap: 8px;
 	}
 
+	.card-list {
+		inline-size: 100%;
+		min-inline-size: 0;
+	}
+
+	.card-emblem {
+		display: grid;
+		place-items: center;
+		inline-size: 56px;
+		block-size: 56px;
+		border-radius: var(--r-md);
+		background: var(--container);
+		color: var(--accent-text);
+		box-shadow: var(--inner-light);
+	}
+
+	.card-emblem :global(svg) {
+		inline-size: 28px;
+		block-size: 28px;
+	}
+
+	.card-dock {
+		--bar: var(--bg);
+		position: sticky;
+		inset-block-end: 0;
+		z-index: var(--z-sticky);
+		inline-size: 100%;
+		margin-block: -8px;
+		padding-block: 8px calc(8px + var(--safe-bottom));
+		background: var(--bar);
+	}
+
+	.card-dock::before {
+		content: '';
+		position: absolute;
+		inset-inline: 0;
+		inset-block-end: 100%;
+		block-size: 12px;
+		background: linear-gradient(to bottom, transparent, var(--bar));
+		pointer-events: none;
+	}
+
 	.service-list {
 		display: grid;
 		gap: 10px;
@@ -945,6 +1295,15 @@
 			box-shadow: var(--elev-3), var(--inner-light);
 		}
 
+		.card-dock {
+			--bar: var(--surface);
+		}
+
+		/* The lists of a step sit on the card: their rows are tinted apart from it. */
+		.card-shell .step-list {
+			--row-fill: color-mix(in oklch, var(--bg) 75%, var(--surface));
+		}
+
 		.editorial-step {
 			max-inline-size: 760px;
 			gap: 24px;
@@ -1026,6 +1385,21 @@
 
 		.onboarding.is-split .copy-stack {
 			gap: 12px;
+		}
+
+		/* The list scrolls inside the rail, between its header and the dock; the preview stays. */
+		.onboarding.is-split .editorial-step.is-list .preview-pane {
+			display: flex;
+		}
+
+		.onboarding.is-split .editorial-step.is-list .copy-pane {
+			overflow: hidden;
+		}
+
+		.onboarding.is-split .editorial-step.is-list .rail-body {
+			align-content: stretch;
+			gap: 20px;
+			padding-block: 16px 0;
 		}
 
 		.onboarding.is-split .display-title {

@@ -2,6 +2,7 @@ package it.attendance100.mybicocca.demo.repository
 
 import it.attendance100.mybicocca.demo.DemoCareer
 import it.attendance100.mybicocca.demo.DemoElearning
+import it.attendance100.mybicocca.demo.DemoStudent
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.enrollment.AnnualEnrollment
 import it.attendance100.mybicocca.domain.model.enrollment.EnrollmentHistory
@@ -14,19 +15,30 @@ import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Enrolled in the second year after a regular first one; renewal for next year is not open yet. */
+/**
+ * Enrolled in the second year after a regular first one, with the renewal for the next year open;
+ * the closed Matematica career keeps its one year, with nothing to renew.
+ */
 @Singleton
 class DemoEnrollmentRepository @Inject constructor() : EnrollmentRepository {
 
-    override suspend fun getHistory(careerId: CareerId): EnrollmentHistory = EnrollmentHistory(
-        years = listOf(year(2025, courseYear = 2), year(2024, courseYear = 1)),
-        renewal = RenewalState.Enrolled(academicYear = 2025),
-    )
+    override suspend fun getHistory(careerId: CareerId): EnrollmentHistory =
+        if (careerId == DemoStudent.closedCareerId) {
+            EnrollmentHistory(
+                years = listOf(year(2023, courseYear = 1, id = 720100L).copy(courseDescription = "MATEMATICA", degreeClassCode = "L-35", degreeClassDescription = "Scienze matematiche")),
+                renewal = RenewalState.NotApplicable,
+            )
+        } else {
+            EnrollmentHistory(
+                years = listOf(year(2025, courseYear = 2), year(2024, courseYear = 1)),
+                renewal = RenewalState.Renewable(academicYear = 2026),
+            )
+        }
 
     override fun renewalWebUrl(careerId: CareerId): String = DemoElearning.BASE_URL
 
-    private fun year(academicYear: Int, courseYear: Int) = AnnualEnrollment(
-        id = EnrollmentId(720000L + courseYear),
+    private fun year(academicYear: Int, courseYear: Int, id: Long = 720000L + courseYear) = AnnualEnrollment(
+        id = EnrollmentId(id),
         academicYear = academicYear,
         courseYear = courseYear,
         outOfCourseYears = 0,

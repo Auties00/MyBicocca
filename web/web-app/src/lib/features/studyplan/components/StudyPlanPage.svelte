@@ -2,27 +2,23 @@
 	import type { Snippet } from 'svelte';
 	import { resolve } from '$app/paths';
 	import IconBookOpen from '~icons/ph/book-open-text-duotone';
-	import IconCaretDown from '~icons/ph/caret-down';
-	import IconFilePdf from '~icons/ph/file-pdf';
 	import IconPencil from '~icons/ph/pencil-simple-line';
-	import IconPrinter from '~icons/ph/printer';
+	import { isOpenCareer } from '#lib/data/careers.ts';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
-	import { toDataError } from '#lib/data/errors.ts';
 	import { query } from '#lib/data/query.svelte.ts';
-	import { session } from '#lib/data/session.svelte.ts';
+	import CareerTabs from '#lib/features/careers/CareerTabs.svelte';
+	import ClosedCareerBanner from '#lib/features/careers/ClosedCareerBanner.svelte';
+	import { pageScope } from '#lib/features/careers/scope.svelte.ts';
 	import { setCourseFrame } from '#lib/features/profile/courseFrame.ts';
 	import { recordBookRowsQuery } from '#lib/features/profile/queries.ts';
 	import { toLibrettoRow, type LibrettoRow } from '#lib/features/profile/transcript.ts';
 	import { formatDate } from '#lib/format/dates.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { shellHref } from '#lib/shell/nav.ts';
-	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
-	import { openPdf } from '#lib/ui/files.ts';
 	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
-	import Menu, { type MenuEntry } from '#lib/ui/Menu.svelte';
 	import Fab from '#lib/ui/Fab.svelte';
 	import ListDetail from '#lib/ui/ListDetail.svelte';
 	import { expanded } from '#lib/ui/media.ts';
@@ -35,19 +31,23 @@
 	import { groupByYear } from '../plan.ts';
 	import PlanSkeleton from './PlanSkeleton.svelte';
 	import PlanSummary from './PlanSummary.svelte';
-	import PrintSheet from './PrintSheet.svelte';
 	import YearGroup from './YearGroup.svelte';
 
 	interface Props {
 		/** `adsceId` of the exam open beside the plan or over it. */
 		selected?: number;
-		detail?: Snippet;
+		children: Snippet;
 	}
 
-	let { selected, detail }: Props = $props();
+	let { selected, children }: Props = $props();
+	const hasDetail = $derived(selected !== undefined);
 
 	const data = new StudyPlanData();
-	const records = query(() => session.current && recordBookRowsQuery(session.current));
+	const scope = $derived(pageScope());
+	/* Closed: the plan stays to read, and can't be changed any more. */
+	const closed = $derived(scope !== undefined && !isOpenCareer(scope.career));
+	const several = $derived((scope?.account.careers.length ?? 0) > 1);
+	const records = query(() => scope && recordBookRowsQuery(scope));
 
 	/* The path decides whether editing is offered: the page waits for it too, so nothing moves. */
 	const pending = $derived(data.status === 'pending' || data.path === undefined);
@@ -62,27 +62,11 @@
 	const editable = $derived(data.request !== undefined && !stale);
 	/* Edit path is a header action, so whether the window is open never moves the page. */
 	const canEdit = $derived(!!plan && editable);
-	const printable = $derived(plan !== null && !(plan === undefined && data.error));
 	const windowText = $derived(
 		data.path?.windowEnd
 			? m.studyplan_window_until({ date: formatDate(data.path.windowEnd, 'long') })
 			: m.studyplan_window_open()
 	);
-	/* The two printouts share one menu, so Edit path fits on their row at any width. */
-	const printouts: MenuEntry[] = [
-		{
-			label: m.studyplan_print_page(),
-			description: m.studyplan_print_page_hint(),
-			icon: IconPrinter,
-			onselect: () => window.print()
-		},
-		{
-			label: m.studyplan_official_pdf(),
-			description: m.studyplan_official_pdf_hint(),
-			icon: IconFilePdf,
-			onselect: () => void openOfficial()
-		}
-	];
 
 	const byCode = $derived(
 		new Map(
@@ -130,39 +114,6 @@
 		},
 		back: { href: planHref, label: m.shell_service_study_plan() }
 	});
-
-	const student = $derived({
-		name: session.current?.account.displayName ?? '',
-		number: session.current?.career.studentNumber ?? '',
-		degree: session.current?.career.description ?? ''
-	});
-
-	let downloading = $state(false);
-	/** Why the official PDF couldn't be opened; the banner stays while Retry runs. */
-	let pdfError = $state<string>();
-
-	async function openOfficial() {
-		const scope = session.current;
-		if (!scope || !plan || downloading) return;
-		downloading = true;
-		const { studentId, planId } = plan;
-		try {
-			await openPdf(
-				() => scope.api.esse3.plans.getPlanPrint(studentId, planId),
-				`piano_di_studi_${planId}.pdf`,
-				m.studyplan_pdf_waiting()
-			);
-			pdfError = undefined;
-		} catch (error) {
-			const failure = toDataError(error);
-			pdfError =
-				failure.kind === 'rejected' || failure.kind === 'not_found'
-					? m.studyplan_print_unavailable()
-					: errorMessage(failure);
-		} finally {
-			downloading = false;
-		}
-	}
 </script>
 
 {#snippet compile()}
@@ -173,20 +124,6 @@
 
 {#snippet list()}
 	<div class="plan">
-		{#if pdfError}
-			<Banner
-				tone="danger"
-				title={m.studyplan_pdf_failed()}
-				message={pdfError}
-				role="alert"
-				ondismiss={() => (pdfError = undefined)}
-			>
-				{#snippet actions()}
-					<Button size="sm" loading={downloading} onclick={openOfficial}>{m.common_retry()}</Button>
-				{/snippet}
-			</Banner>
-		{/if}
-
 		{#if stale && data.error}
 			<ErrorState
 				variant="stale"
@@ -207,8 +144,6 @@
 					<YearGroup {group} {recordOf} known={records.data !== undefined} />
 				{/each}
 			</section>
-
-			<PrintSheet {plan} {years} {student} path={planSubtitle(plan, data.path ?? null) ?? ''} />
 		{:else if plan === null}
 			<EmptyState
 				size="page"
@@ -233,42 +168,48 @@
 </svelte:head>
 
 <Page width="dashboard">
-	{#if docked || detail === undefined}
+	{#if docked || !hasDetail}
 		<PageHeader
 			title={m.shell_service_study_plan()}
 			{subtitle}
 			back={{ href: shellHref('services'), label: m.shell_services() }}
 			loading={subtitleLoading && { eyebrow: false }}
+			meta={several ? careers : undefined}
+			pinMeta
 		>
 			{#snippet actions()}
-				{#if printable && expanded.current}
-					<Menu label={m.studyplan_print_menu()} items={printouts} placement="bottom-end">
-						{#snippet trigger(props)}
-							<Button
-								{...props}
-								icon={IconPrinter}
-								trailingIcon={IconCaretDown}
-								disabled={!plan}
-								loading={downloading}
-							>
-								{m.studyplan_print()}
-							</Button>
-						{/snippet}
-					</Menu>
-				{/if}
 				{#if canEdit && expanded.current}
 					<Button variant="solid" icon={IconPencil} href={editHref} {@attach tooltip(windowText)}>
+						{m.studyplan_edit_path()}
+					</Button>
+				{:else if closed && plan && expanded.current}
+					<Button
+						variant="solid"
+						icon={IconPencil}
+						href={editHref}
+						unavailable={m.common_career_closed_action()}
+					>
 						{m.studyplan_edit_path()}
 					</Button>
 				{/if}
 			{/snippet}
 		</PageHeader>
+		{#snippet careers()}
+			{#if scope}<CareerTabs career={scope.career} base={planHref} />{/if}
+		{/snippet}
+		{#if closed && scope}
+			<ClosedCareerBanner
+				career={scope.career}
+				message={m.common_career_closed_studyplan()}
+				base={planHref}
+			/>
+		{/if}
 	{/if}
 
-	{#if detail}
+	{#if hasDetail}
 		<ListDetail
 			{list}
-			{detail}
+			detail={children}
 			listWidth={440}
 			detailMin={448}
 			listLabel={m.shell_service_study_plan()}
@@ -280,17 +221,16 @@
 		/>
 	{:else}
 		{@render list()}
+		{@render children()}
 	{/if}
 	<!-- An open exam brings its own actions: the plan's give way while it is shown. -->
-	{#if canEdit && detail === undefined}
-		<Fab icon={IconPencil} label={m.studyplan_edit_path()} href={editHref} />
-	{/if}
-	{#if printable && plan && !expanded.current && detail === undefined}
-		<Menu label={m.studyplan_print_menu()} items={printouts} placement="top-end">
-			{#snippet trigger(props)}
-				<Fab {...props} secondary={canEdit} icon={IconPrinter} label={m.studyplan_print()} />
-			{/snippet}
-		</Menu>
+	{#if (canEdit || (closed && plan)) && !hasDetail}
+		<Fab
+			icon={IconPencil}
+			label={m.studyplan_edit_path()}
+			href={editHref}
+			unavailable={closed ? m.common_career_closed_action() : undefined}
+		/>
 	{/if}
 </Page>
 

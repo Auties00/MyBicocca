@@ -1,10 +1,10 @@
 import { formatTime } from '#lib/format/dates.ts';
 import { addDays, monthOf, startOfWeek, toJsDate, type IsoDate } from '#lib/format/days.ts';
+import { partitionText } from '#lib/features/courseSelection/labels.ts';
 import { cached, intlLocale } from '#lib/format/locale.ts';
 import { capitalize, italianTitleCase } from '#lib/format/names.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { subjectBase } from './labels.ts';
-import { isPointInTime, type CalendarEvent } from './model.ts';
+import { isAllDay, isPointInTime, type CalendarEvent, type SystemSource } from './model.ts';
 
 function intl(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
 	const tag = intlLocale();
@@ -39,6 +39,11 @@ export function dayMonth(date: IsoDate): string {
 /** "Gio 18". */
 export function weekdayDay(date: IsoDate): string {
 	return `${weekdayShort(date)} ${toJsDate(date).getDate()}`;
+}
+
+/** "martedì 27 ottobre", inside a sentence. */
+export function weekdayDayMonth(date: IsoDate): string {
+	return intl({ weekday: 'long', day: 'numeric', month: 'long' }).format(toJsDate(date));
 }
 
 /** "Martedì 27 ottobre 2026". */
@@ -81,8 +86,13 @@ export function weekTitle(date: IsoDate, month: 'long' | 'short' = 'long'): stri
 }
 
 /** "1 novembre 2026". */
-function dayMonthYear(date: IsoDate): string {
+export function dayMonthYear(date: IsoDate): string {
 	return intl({ day: 'numeric', month: 'long', year: 'numeric' }).format(toJsDate(date));
+}
+
+/** "ottobre 2026", inside a sentence. */
+export function monthYearInline(date: IsoDate): string {
+	return intl({ month: 'long', year: 'numeric' }).format(toJsDate(date));
 }
 
 /** "09:30". */
@@ -90,8 +100,11 @@ export function clockTime(minutes: number): string {
 	return formatTime(new Date(2000, 0, 1, Math.floor(minutes / 60), minutes % 60));
 }
 
-/** "09:30–11:30", or "23:59" for a point in time. */
-export function timeRange(event: Pick<CalendarEvent, 'start' | 'end'>): string {
+/** "09:30–11:30", "23:59" for a point in time, or "Tutto il giorno". */
+export function timeRange(
+	event: Pick<CalendarEvent, 'start' | 'end'> & { allDay?: boolean }
+): string {
+	if (event.allDay) return m.calendar_all_day();
 	if (event.start === event.end) return clockTime(event.start);
 	return `${clockTime(event.start)}–${clockTime(event.end)}`;
 }
@@ -105,8 +118,17 @@ export function duration(minutes: number): string {
 	return m.calendar_duration_hours_minutes({ hours, minutes: rest });
 }
 
-/** The detail's time line: "Entro le 23:59", or "09:30–11:30 · 2 h". */
+/**
+ * The detail's time line: "Entro le 23:59", or "09:30–11:30 · 2 h". An exam date says when it
+ * starts, "Inizio alle 09:00", or "Tutto il giorno" when the page gives no time.
+ */
 export function detailTime(event: CalendarEvent): string {
+	if (event.source === 'exam' && event.listing) {
+		return event.listing.time
+			? m.calendar_detail_exam_start({ time: event.listing.time })
+			: m.calendar_all_day();
+	}
+	if (isAllDay(event)) return m.calendar_all_day();
 	if (isPointInTime(event)) return m.calendar_detail_by_time({ time: clockTime(event.start) });
 	return m.calendar_detail_time_duration({
 		range: timeRange(event),
@@ -118,10 +140,15 @@ export function detailTime(event: CalendarEvent): string {
 export function kindLabel(event: CalendarEvent): string {
 	switch (event.source) {
 		case 'lesson':
-			return event.group
-				? m.calendar_type_lesson_with_group({ group: event.group })
+			return event.partition
+				? m.calendar_type_lesson_with_group({ group: partitionText(event.partition) })
 				: m.calendar_type_lesson();
 		case 'exam':
+			if (event.listing) {
+				return event.examTypeLabel
+					? m.calendar_type_exam_date_with_type({ type: event.examTypeLabel })
+					: m.calendar_type_exam_date();
+			}
 			return event.examTypeLabel
 				? m.calendar_type_exam_with_type({ type: event.examTypeLabel })
 				: m.calendar_type_exam();
@@ -138,10 +165,15 @@ export function kindLabel(event: CalendarEvent): string {
 export function detailKind(event: CalendarEvent): string {
 	switch (event.source) {
 		case 'lesson':
-			return event.group
-				? m.calendar_type_lesson_with_group({ group: event.group })
+			return event.partition
+				? m.calendar_type_lesson_with_group({ group: partitionText(event.partition) })
 				: m.calendar_detail_type_lesson();
 		case 'exam':
+			if (event.listing) {
+				return event.examTypeLabel
+					? m.calendar_type_exam_date_with_type({ type: event.examTypeLabel })
+					: m.calendar_type_exam_date();
+			}
 			return event.examTypeLabel
 				? m.calendar_detail_type_exam_with_type({ type: event.examTypeLabel })
 				: m.calendar_detail_type_exam();
@@ -157,7 +189,7 @@ export function detailKind(event: CalendarEvent): string {
 }
 
 /** "Lezioni", "Esami": a source, as the legend names it. */
-export function sourceName(source: CalendarEvent['source']): string {
+export function sourceName(source: SystemSource): string {
 	switch (source) {
 		case 'lesson':
 			return m.calendar_source_lesson();
@@ -175,10 +207,9 @@ export function sourceName(source: CalendarEvent['source']): string {
 /**
  * The title as the calendar shows it: EasyStaff and Esse3 write course names in capitals, which
  * read as shouting next to each other, so those get Italian title case; others stay as written.
- * A lesson's turno or group goes to its kind line instead.
  */
-export function displayTitle(event: Pick<CalendarEvent, 'title' | 'source'>): string {
-	const title = event.source === 'lesson' ? subjectBase(event.title) : event.title.trim();
+export function displayTitle(event: Pick<CalendarEvent, 'title'>): string {
+	const title = event.title.trim();
 	return title === title.toLocaleUpperCase('it-IT') ? italianTitleCase(title) : title;
 }
 
@@ -198,7 +229,7 @@ export function detailSubtitle(event: CalendarEvent): string {
 	return event.cancelled ? `${m.calendar_detail_cancelled()} · ${kind}` : kind;
 }
 
-/** "3 edizioni disponibili su e-learning". */
+/** "3 corsi disponibili su e-learning". */
 export function editionsLine(count: number): string {
 	return m.calendar_course_picker_subtitle({ count });
 }

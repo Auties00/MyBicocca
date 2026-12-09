@@ -9,6 +9,7 @@
 </script>
 
 <script lang="ts">
+	import { on } from 'svelte/events';
 	import IconCheck from '~icons/ph/check-bold';
 
 	interface Props {
@@ -21,17 +22,46 @@
 	let { options, value, label, onchange }: Props = $props();
 
 	const name = $props.id();
+	let bar = $state<HTMLElement>();
+	let fadeStart = $state(false);
+	let fadeEnd = $state(false);
 
-	/* The chosen chip scrolls into view when the bar overflows (phones, many careers). */
-	function reveal(bar: HTMLElement) {
-		const selected = bar.querySelector<HTMLElement>('.selected');
-		if (selected && bar.scrollWidth > bar.clientWidth) {
-			bar.scrollLeft = selected.offsetLeft - bar.clientWidth / 2 + selected.offsetWidth / 2;
+	function updateFade(element: HTMLElement) {
+		const max = element.scrollWidth - element.clientWidth;
+		fadeStart = max > 2 && element.scrollLeft > 2;
+		fadeEnd = max > 2 && element.scrollLeft < max - 2;
+	}
+
+	$effect(() => {
+		void options.length;
+		if (bar) updateFade(bar);
+	});
+
+	/* The chosen chip scrolls into view when the bar overflows (phones, tablets, many careers). */
+	function trackBar(element: HTMLElement) {
+		const selected = element.querySelector<HTMLElement>('.selected');
+		if (selected && element.scrollWidth > element.clientWidth) {
+			element.scrollLeft = selected.offsetLeft - element.clientWidth / 2 + selected.offsetWidth / 2;
 		}
+		const update = () => updateFade(element);
+		const observer = new ResizeObserver(update);
+		observer.observe(element);
+		const offScroll = on(element, 'scroll', update, { passive: true });
+		update();
+		return () => {
+			observer.disconnect();
+			offScroll();
+		};
 	}
 </script>
 
-<div class="bar" role="radiogroup" aria-label={label} {@attach reveal}>
+<div
+	class={['bar', { 'fade-start': fadeStart, 'fade-end': fadeEnd }]}
+	role="radiogroup"
+	aria-label={label}
+	bind:this={bar}
+	{@attach trackBar}
+>
 	{#each options as option (option.token)}
 		{@const selected = option.token === value}
 		<label class={['chip', { selected }]}>
@@ -55,8 +85,8 @@
 
 <style>
 	/*
-	 * On phones the chips scroll edge to edge; the bar is sized by the header, never by its chips,
-	 * so a long row can't widen the page.
+	 * Below 1024 px the chips scroll edge to edge, fading only whichever side overflows; the bar
+	 * is sized by the header, never by its chips, so a long row can't widen the page.
 	 */
 	.bar {
 		display: flex;
@@ -68,11 +98,22 @@
 		overscroll-behavior-x: contain;
 		scroll-padding-inline: var(--gutter);
 		scrollbar-width: none;
+	}
+
+	.bar.fade-end {
+		mask-image: linear-gradient(to right, black calc(100% - var(--gutter) - 16px), transparent);
+	}
+
+	.bar.fade-start {
+		mask-image: linear-gradient(to right, transparent, black calc(var(--gutter) + 16px));
+	}
+
+	.bar.fade-start.fade-end {
 		mask-image: linear-gradient(
 			to right,
 			transparent,
-			black var(--gutter),
-			black calc(100% - var(--gutter)),
+			black calc(var(--gutter) + 16px),
+			black calc(100% - var(--gutter) - 16px),
 			transparent
 		);
 	}
@@ -84,16 +125,16 @@
 	@media (width >= 600px) {
 		.bar {
 			contain: none;
-			margin-inline: 0;
-			padding-inline: 0;
-			mask-image: none;
 		}
 	}
 
 	@media (width >= 1024px) {
 		.bar {
 			flex-wrap: wrap;
+			margin-inline: 0;
+			padding-inline: 0;
 			overflow: visible;
+			mask-image: none;
 		}
 	}
 

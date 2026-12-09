@@ -6,6 +6,7 @@ import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.ui.component.modal.SheetContainerStyle
+import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import it.attendance100.mybicocca.ui.component.modal.SheetPage
 import it.attendance100.mybicocca.ui.navigation.PopWhenMissing
 import it.attendance100.mybicocca.ui.navigation.requireAppNavigator
@@ -13,6 +14,7 @@ import it.attendance100.mybicocca.ui.navigation.route.AppRoute
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.navigation.sheetHeader
 import it.attendance100.mybicocca.ui.navigation.sheetHeaderInPage
+import it.attendance100.mybicocca.ui.navigation.sheetHeight
 import it.attendance100.mybicocca.ui.navigation.sheetStyle
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.AppelliPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.BookedExamsViewModel
@@ -48,11 +50,11 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.refunds.RefundsVi
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.refunds.refundDetailHeader
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.refunds.refundKey
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.refunds.refundsHeader
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.refunds.rememberRefundsState
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.studyPlan.StudyPlanPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.studyPlan.StudyPlanViewModel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.TaxesPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.TaxesViewModel
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.taxesHeader
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.titles.TitleDetailPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.titles.TitlesListPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.titles.TitlesViewModel
@@ -87,8 +89,13 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
     entry<SheetRoute.Enrollments>(
         metadata = sheetHeader<SheetRoute.Enrollments> {
             val history by enrollmentsViewModel.history.collectAsStateWithLifecycle()
-            enrollmentsHeader(history.valueOrNull())
-        },
+            val view by enrollmentsViewModel.careers.collectAsStateWithLifecycle()
+            enrollmentsHeader(
+                history.valueOrNull(),
+                closed = view?.isClosed == true,
+                onRenew = enrollmentsViewModel::renew,
+            )
+        } + sheetHeight(SheetHeight.STANDARD),
     ) {
         val navigator = requireAppNavigator()
         EnrollmentsTimelinePage(
@@ -112,7 +119,7 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
         metadata = sheetHeader<SheetRoute.Titles> {
             val titles by titlesViewModel.titles.collectAsStateWithLifecycle()
             titlesHeader(titles.valueOrNull())
-        },
+        } + sheetHeight(SheetHeight.STANDARD),
     ) {
         val navigator = requireAppNavigator()
         TitlesListPage(
@@ -134,13 +141,14 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
 
     entry<SheetRoute.Refunds>(
         metadata = sheetHeader<SheetRoute.Refunds> {
-            val refunds by refundsViewModel.refunds.collectAsStateWithLifecycle()
-            refundsHeader(refunds.valueOrNull())
-        },
+            val state = rememberRefundsState(refundsViewModel, taxesViewModel)
+            refundsHeader(state.refunds, closed = state.view?.isClosed == true)
+        } + sheetHeight(SheetHeight.STANDARD),
     ) {
         val navigator = requireAppNavigator()
         RefundsListPage(
             viewModel = refundsViewModel,
+            taxesViewModel = taxesViewModel,
             onOpenDetail = { key -> navigator.navigate(SheetRoute.RefundDetail(key)) },
         )
     }
@@ -162,7 +170,7 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
             iseeHeader(
                 declarations.valueOrNull()?.filter { it.isee != null && it.academicYearEnrollmentId != null },
             )
-        },
+        } + sheetHeight(SheetHeight.STANDARD),
     ) {
         val navigator = requireAppNavigator()
         IseeDeclarationsPage(
@@ -182,12 +190,9 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
         if (declaration != null) IseeDetailPage(declaration = declaration)
     }
 
-    entry<SheetRoute.Taxes>(
-        metadata = sheetHeader<SheetRoute.Taxes> {
-            val invoices by taxesViewModel.invoices.collectAsStateWithLifecycle()
-            taxesHeader(invoices.valueOrNull())
-        },
-    ) { TaxesPage(viewModel = taxesViewModel) }
+    entry<SheetRoute.Taxes>(metadata = sheetHeaderInPage()) {
+        TaxesPage(viewModel = taxesViewModel)
+    }
 
     entry<SheetRoute.ExamResults>(metadata = sheetHeaderInPage()) {
         ExamResultsPage(viewModel = examResultsViewModel)
@@ -227,7 +232,7 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
 
     // The scadenzario reads the same deadline spine as the landing's Scadenze banner. Its header
     // is drawn in the page so the spine is derived once for header and list.
-    entry<SheetRoute.Deadlines>(metadata = sheetHeaderInPage()) {
+    entry<SheetRoute.Deadlines>(metadata = sheetHeaderInPage() + sheetHeight(SheetHeight.STANDARD)) {
         val navigator = requireAppNavigator()
         val state = rememberRegistryDeadlines(
             bookedExamsViewModel = bookedExamsViewModel,

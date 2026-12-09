@@ -58,8 +58,7 @@
 
 	let tabOwner: string | undefined;
 	$effect(() => {
-		const career = account.accounts.find((item) => item.id === account.activeId)?.selectedCareerId;
-		const owner = JSON.stringify([account.activeId, career]);
+		const owner = account.activeId;
 		if (tabOwner !== undefined && tabOwner !== owner) tabs.clear();
 		tabOwner = owner;
 	});

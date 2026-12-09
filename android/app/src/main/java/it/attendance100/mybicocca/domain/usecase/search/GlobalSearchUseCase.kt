@@ -4,11 +4,14 @@ import it.attendance100.mybicocca.core.search.MatchInput
 import it.attendance100.mybicocca.core.search.SearchMatcher
 import it.attendance100.mybicocca.core.search.normalizeForSearch
 import it.attendance100.mybicocca.core.search.parseDateQuery
+import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
+import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.career.shortNames
 import it.attendance100.mybicocca.domain.model.elearning.assignment.Assignment
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
 import it.attendance100.mybicocca.domain.model.elearning.course.EnrolledCourse
@@ -30,6 +33,7 @@ import it.attendance100.mybicocca.domain.repository.TranscriptRepository
 import it.attendance100.mybicocca.domain.usecase.search.GlobalSearchUseCase.Companion.MAX_RESULTS
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -70,13 +74,22 @@ class GlobalSearchUseCase @Inject constructor(
     operator fun invoke(
         query: Flow<String>,
         accountId: AccountId,
-        careerId: CareerId,
+        careers: List<Career>,
     ): Flow<List<SearchResult>> {
+        val transcriptRows = if (careers.isEmpty()) {
+            flowOf(Loadable.Loaded(emptyList()))
+        } else {
+            combine(careers.map { transcriptRepository.observeRows(it.id) }) { rows ->
+                Loadable.Loaded(rows.flatMap { it.valueOrNull().orEmpty() })
+            }
+        }
+        // Rows say which career they are from only when there is more than one to tell apart.
+        val careerNames = if (careers.size > 1) careers.shortNames() else emptyMap()
         val cachedContent = combine(
             courseRepository.observeEnrolledCourses(accountId),
-            calendarRepository.observeUpcoming(careerId, LocalDate.now(AppClock.clock), UPCOMING_WINDOW),
+            calendarRepository.observeUpcoming(accountId, LocalDate.now(AppClock.clock), UPCOMING_WINDOW),
             mapRepository.observeBuildings(),
-            transcriptRepository.observeRows(careerId),
+            transcriptRows,
             historyRepository.observeHistory(accountId),
         ) { courses, events, buildings, rows, history ->
             PrimarySources(
@@ -101,14 +114,14 @@ class GlobalSearchUseCase @Inject constructor(
         val sources = combine(cachedContent, deepContent) { primary, deep ->
             Sources(primary, deep)
         }
-        return combine(query, sources) { q, s -> rank(q.trim(), s) }
+        return combine(query, sources) { q, s -> rank(q.trim(), s, careerNames) }
     }
 
     /**
      * Recurring lessons of the same course collapse to their soonest occurrence before
      * scoring, keyed on normalized title plus the exam flag.
      */
-    private fun rank(query: String, sources: Sources): List<SearchResult> {
+    private fun rank(query: String, sources: Sources, careerNames: Map<CareerId, String>): List<SearchResult> {
         if (query.isEmpty()) return emptyList()
         val primary = sources.primary
         val deep = sources.deep
@@ -124,13 +137,13 @@ class GlobalSearchUseCase @Inject constructor(
             dateResults(query),
             primary.courses.mapNotNull { it.toResult(query) },
             primary.events
-                .distinctBy { normalizeForSearch(it.title) to (it is CalendarEvent.Exam) }
+                .distinctBy { event -> normalizeForSearch(event.title) to event.isExam() }
                 .mapNotNull { it.toResult(query, eventDateFormat) },
             deep.assignments.mapNotNull { it.toResult(query, courseNames) },
             deep.quizzes.mapNotNull { it.toResult(query, courseNames) },
             primary.buildings.mapNotNull { it.toResult(query) },
             deep.rooms.mapNotNull { it.toResult(query, buildingNames) },
-            primary.rows.mapNotNull { it.toResult(query) },
+            primary.rows.mapNotNull { it.toResult(query, careerNames) },
         )
         val recentQueries = primary.history.map { normalizeForSearch(it.query) }.toSet()
         val pickBoosts = pickBoosts(query, primary.history)
@@ -181,7 +194,7 @@ class GlobalSearchUseCase @Inject constructor(
         val score = SearchMatcher.score(query, MatchInput(title, codes + people)) ?: return null
         val place = location?.room ?: location?.building
         val subtitle = listOfNotNull(date.format(eventDateFormat), place).joinToString(" · ")
-        return SearchResult.CalendarEntry(id, this is CalendarEvent.Exam, date, title, subtitle, score)
+        return SearchResult.CalendarEntry(id, isExam(), date, title, subtitle, score)
     }
 
     /**
@@ -225,11 +238,13 @@ class GlobalSearchUseCase @Inject constructor(
         return SearchResult.Room(buildingCode, code, name, buildingName, score)
     }
 
-    private fun TranscriptRow.toResult(query: String): SearchResult.TranscriptEntry? {
+    private fun TranscriptRow.toResult(query: String, careerNames: Map<CareerId, String>): SearchResult.TranscriptEntry? {
         val aliases = listOfNotNull(activityCode).filter { it.isNotBlank() }
         val score = SearchMatcher.score(query, MatchInput(activityName, aliases)) ?: return null
         return SearchResult.TranscriptEntry(
             rowId = id,
+            careerId = careerId,
+            careerName = careerNames[careerId],
             title = activityName,
             activityCode = activityCode,
             grade = grade,
@@ -318,3 +333,4 @@ class GlobalSearchUseCase @Inject constructor(
         const val DATE_SCORE = 0.95
     }
 }
+private fun CalendarEvent.isExam(): Boolean = this is CalendarEvent.Exam || this is CalendarEvent.PublicExam

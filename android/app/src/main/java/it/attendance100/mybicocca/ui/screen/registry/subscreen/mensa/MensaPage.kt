@@ -29,6 +29,7 @@ import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import it.attendance100.mybicocca.ui.component.modal.holdSheetFromContent
 import androidx.compose.runtime.SideEffect
 import androidx.compose.material3.Text
@@ -373,7 +374,7 @@ fun MensaPage(
     val bagStage = remember { MensaBagStage() }
     val menuCardStage = remember { MensaMenuCardStage() }
 
-    SharedTransitionLayout {
+    SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
     val sharedScope = this
     SheetPager(
         page = display,
@@ -521,7 +522,7 @@ fun MensaPage(
             LocalMensaDishAvailability provides dishAvailability,
         ) {
         // Only the handle and the header move the sheet: a scroll or drag in a page never closes it.
-        Box(modifier = Modifier.holdSheetFromContent()) {
+        Box(modifier = Modifier.fillMaxSize().holdSheetFromContent()) {
         when (shown) {
             MensaDisplay.Outcome -> outcome?.let { currentOutcome ->
                 SheetResultPage(outcome = currentOutcome, onDismiss = { outcome = null })
@@ -831,7 +832,10 @@ fun MensaPage(
                                 onShowOnMap = building?.let { { onShowPickupBuilding(it) } },
                             )
                         }
-                        reservations !is Loadable.Loaded -> SheetLoadingIndicator(label = stringResource(R.string.mensa_orders_loading))
+                        reservations !is Loadable.Loaded -> SheetLoadingIndicator(
+                            label = stringResource(R.string.mensa_orders_loading),
+                            modifier = Modifier.fillMaxSize(),
+                        )
                         // Gone since the page opened: expired, or removed by a refresh.
                         else -> SheetMessage(
                             icon = Icons.Outlined.EventBusy,
@@ -842,6 +846,7 @@ fun MensaPage(
                                     Text(stringResource(R.string.mensa_order_gone_back))
                                 }
                             },
+                            modifier = Modifier.fillMaxSize(),
                         )
                     }
                 }

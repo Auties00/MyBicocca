@@ -2,6 +2,7 @@ import IconPalette from '~icons/ph/palette';
 import IconTranslate from '~icons/ph/translate';
 import IconLockSimple from '~icons/ph/lock-simple';
 import IconFileArrowDown from '~icons/ph/file-arrow-down';
+import IconSlidersHorizontal from '~icons/ph/sliders-horizontal';
 import IconInfo from '~icons/ph/info';
 import IconShieldCheck from '~icons/ph/shield-check';
 import IconScroll from '~icons/ph/scroll';
@@ -31,7 +32,15 @@ interface EntryBase {
 
 /** A section of its own, opened by its address. */
 export interface SettingsLink extends EntryBase {
-	id: 'appearance' | 'language' | 'security' | 'files' | 'about' | 'privacy' | 'licences';
+	id:
+		| 'appearance'
+		| 'language'
+		| 'security'
+		| 'files'
+		| 'calendars'
+		| 'about'
+		| 'privacy'
+		| 'licences';
 	href: ResolvedPathname;
 }
 
@@ -124,6 +133,14 @@ export const settingsGroups: readonly SettingsGroup[] = [
 				tone: 'accent',
 				title: m.settings_files_title,
 				description: filesDescription
+			},
+			{
+				id: 'calendars',
+				href: resolve('settings/calendars'),
+				icon: IconSlidersHorizontal,
+				tone: 'accent',
+				title: m.calendars_title,
+				description: m.calendars_settings_description
 			}
 		]
 	},

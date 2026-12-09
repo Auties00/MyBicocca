@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.enrollments
 
+import it.attendance100.mybicocca.data.repository.CareerInViewRepositoryImpl
+import it.attendance100.mybicocca.domain.usecase.career.CareerInViewUseCase
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -56,7 +58,7 @@ class EnrollmentsTimelinePageTest {
 
     private fun viewModel(): EnrollmentsViewModel {
         every { observeActiveAccount() } returns flowOf(account(careerId))
-        return EnrollmentsViewModel(observeActiveAccount, getEnrollmentHistory, getRenewalWebUrl)
+        return EnrollmentsViewModel(CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()), getEnrollmentHistory, getRenewalWebUrl)
     }
 
     private fun setScreen(vm: EnrollmentsViewModel, onOpenDetail: (EnrollmentId) -> Unit = {}) {
@@ -171,7 +173,6 @@ class EnrollmentsTimelinePageTest {
                     status = CareerStatus.ACTIVE,
                 ),
             ),
-            selectedCareerId = careerId,
         ),
         learning = LearningIdentity(
             lmsUserId = 11,

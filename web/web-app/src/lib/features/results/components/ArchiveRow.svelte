@@ -18,9 +18,11 @@
 		selected?: boolean;
 		/** Among the other sittings of one exam: named by its day, described by its outcome. */
 		attempt?: boolean;
+		/** Beside a detail pane: hides the trailing chevron so titles keep the width. */
+		beside?: boolean;
 	}
 
-	let { result, selected = false, attempt = false }: Props = $props();
+	let { result, selected = false, attempt = false, beside = false }: Props = $props();
 
 	const title = $derived(attempt ? attemptTitle(result) : resultTitle(result));
 	const description = $derived(attempt ? resultStatus(result)?.label : archiveLine(result));
@@ -39,6 +41,7 @@
 	spoken={said ? undefined : spokenGrade(result.grade)}
 	href={resultHref(result.id)}
 	{selected}
+	chevron={!beside}
 >
 	{#snippet leading()}
 		<Grade

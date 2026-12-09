@@ -337,6 +337,12 @@
 				mirror?.applyAssetFrame(event.data);
 				return;
 			}
+			if (typeof Blob !== 'undefined' && event.data instanceof Blob) {
+				void event.data.arrayBuffer().then((buf) => {
+					if (runId === activeRun && !destroyed) mirror?.applyAssetFrame(buf);
+				});
+				return;
+			}
 			if (typeof event.data !== 'string') return;
 			let msg: ServerBrowserMessage;
 			try {
@@ -427,8 +433,9 @@
 		block-size: var(--vv-height, 100dvh);
 		inline-size: 100%;
 		padding-block-start: var(--safe-top);
-		padding-block-end: calc(var(--vv-bottom) + var(--sheet-safe-bottom));
+		padding-block-end: var(--sheet-safe-bottom);
 		background: #fff;
+		color-scheme: light;
 		overflow: hidden;
 	}
 
@@ -460,12 +467,15 @@
 
 	.mirror-host :global([data-phantomstream-ui='viewer'] > iframe) {
 		display: block !important;
+		width: 100% !important;
+		height: 100% !important;
 		inline-size: 100% !important;
 		block-size: 100% !important;
 		inset: 0 !important;
 		transform: none !important;
 		border: 0;
 		background: #fff;
+		color-scheme: light;
 	}
 
 	.turnstile-layer {

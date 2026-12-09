@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.ui.screen.profile
 
+import it.attendance100.mybicocca.data.repository.CareerInViewRepositoryImpl
+import it.attendance100.mybicocca.domain.usecase.career.CareerInViewUseCase
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
@@ -88,7 +90,6 @@ class ProfileScreenTest {
                     status = CareerStatus.ACTIVE,
                 ),
             ),
-            selectedCareerId = careerId,
         ),
         learning = LearningIdentity(
             lmsUserId = 11,
@@ -144,6 +145,7 @@ class ProfileScreenTest {
             getPrerequisiteStatus,
             getUserPhoto,
             observeBadgeCardTheme,
+            CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()),
         )
     }
 

@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.booking
 
+import it.attendance100.mybicocca.data.repository.CareerInViewRepositoryImpl
+import it.attendance100.mybicocca.domain.usecase.career.CareerInViewUseCase
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
@@ -53,7 +55,7 @@ class BookingSheetViewModelTest {
 
     private fun viewModel(account: Account? = account(careerId)): BookingSheetViewModel {
         every { observeActiveAccount() } returns flowOf(account)
-        return BookingSheetViewModel(bookExam, observeActiveAccount)
+        return BookingSheetViewModel(bookExam, CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()))
     }
 
     @Test
@@ -252,7 +254,6 @@ class BookingSheetViewModelTest {
                         status = CareerStatus.ACTIVE,
                     ),
                 ),
-                selectedCareerId = careerId,
             ),
             learning = LearningIdentity(
                 lmsUserId = 11,

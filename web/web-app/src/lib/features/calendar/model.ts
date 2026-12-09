@@ -1,15 +1,10 @@
 import type { IsoDate } from '#lib/format/days.ts';
 
-/** Where an event comes from; also the prefix of its id (`lesson_123`). */
-export type EventSource = 'lesson' | 'exam' | 'deadline' | 'appointment' | 'library';
+/** A built-in feed; also the prefix of its events' ids (`lesson_123`). Codes are persisted. */
+export type SystemSource = 'lesson' | 'exam' | 'deadline' | 'appointment' | 'library';
 
-export const eventSources: readonly EventSource[] = [
-	'lesson',
-	'exam',
-	'deadline',
-	'appointment',
-	'library'
-];
+/** Where an event comes from. */
+export type EventSource = SystemSource;
 
 export interface EventLocation {
 	room: string | null;
@@ -32,17 +27,26 @@ interface EventBase {
 	shortLabel: string | null;
 	location: EventLocation | null;
 	cancelled: boolean;
-	/** The Esse3 activity code, which links the event to its e-learning course editions. */
+	/** The Esse3 activity code (`adCod`), which links the event to its e-learning courses. */
 	activityCode: string | null;
+}
+
+/** The stream or group of a split course a lesson is taught to, as Esse3's logistics name it. */
+export interface LessonPartition {
+	/** `domPartCod`: `T1`, `T1GEA`, `A-L`. */
+	code: string;
+	/** `domPartDes`. */
+	description: string | null;
+	/** `fatPartCod`. */
+	factor: string;
 }
 
 export interface LessonEvent extends EventBase {
 	source: 'lesson';
+	/** EasyStaff's code of the lesson's subject (`EC509287`). */
 	subjectCode: string | null;
-	/** The turno the lesson belongs to, when the course is taught in several. */
-	turno: number | null;
-	/** The turno, group or kind of class, when EasyStaff splits the course: "T1", "Lab · Gruppo A". */
-	group: string | null;
+	/** The partition the lesson belongs to; null for a course that isn't split. */
+	partition: LessonPartition | null;
 	teachers: string[];
 }
 
@@ -53,6 +57,23 @@ export interface ExamEvent extends EventBase {
 	bookingPosition: number | null;
 	bookedAt: IsoDate | null;
 	cancellableUntil: IsoDate | null;
+	/** A date from the public exam page fills its day: the student hasn't booked it. */
+	allDay?: boolean;
+	/** What the public exam page says of a date; absent for a booking. */
+	listing?: ExamListing;
+}
+
+/** An exam date as the public page lists it, for a programme's or a friend's folder. */
+export interface ExamListing {
+	/** `HH:mm`; null when the page gives none. */
+	time: string | null;
+	enrolFrom: IsoDate;
+	enrolTo: IsoDate;
+	teachers: string[];
+	/** The keys a booking of the same sitting carries. */
+	cdsId: number;
+	adId: number;
+	appId: number;
 }
 
 export interface DeadlineEvent extends EventBase {
@@ -74,12 +95,18 @@ export interface LibraryEvent extends EventBase {
 export type CalendarEvent =
 	LessonEvent | ExamEvent | DeadlineEvent | AppointmentEvent | LibraryEvent;
 
+/** Whether `event` fills its day rather than taking hours on the timeline: an exam date. */
+export function isAllDay(event: CalendarEvent): boolean {
+	return event.source === 'exam' && event.allDay === true;
+}
+
 export function isPointInTime(event: CalendarEvent): boolean {
 	return event.start === event.end;
 }
 
+/** Minutes of the day taken; none for an all-day event, which the timeline shows apart. */
 export function durationMinutes(event: CalendarEvent): number {
-	return Math.max(0, event.end - event.start);
+	return isAllDay(event) ? 0 : Math.max(0, event.end - event.start);
 }
 
 /** "U24 · U24-C2": building and room, whichever exist. */
@@ -95,13 +122,13 @@ export function compactLabel(event: CalendarEvent): string {
 }
 
 export function isInProgress(event: CalendarEvent, today: IsoDate, minute: number): boolean {
-	return event.date === today && event.start <= minute && minute < event.end;
+	return event.date === today && !isAllDay(event) && event.start <= minute && minute < event.end;
 }
 
-/** By day, then start, then end. */
+/** By day, all-day events first, then by start and end. */
 export function compareEvents(a: CalendarEvent, b: CalendarEvent): number {
 	if (a.date !== b.date) return a.date < b.date ? -1 : 1;
-	return a.start - b.start || a.end - b.end;
+	return Number(isAllDay(b)) - Number(isAllDay(a)) || a.start - b.start || a.end - b.end;
 }
 
 /**

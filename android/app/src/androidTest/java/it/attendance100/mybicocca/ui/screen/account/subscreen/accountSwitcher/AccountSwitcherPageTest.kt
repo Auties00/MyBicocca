@@ -4,7 +4,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -29,7 +28,7 @@ import java.time.Instant
  * State and behaviour coverage for the account switcher's roster scene ([AccountsScene]), the
  * stateless content the modal sheet hosts. Rendering the scene directly avoids the sheet's modal
  * window and its seekable page transition, neither of which settle deterministically under
- * Robolectric. The active card surfaces its careers, an inactive card offers a switch, and the
+ * Robolectric. The active card opens the Profile, an inactive card offers a switch, and the
  * "Aggiungi un altro account" tile closes the list. Verifies the roster, the active and inactive
  * account rows and the add-account tile render, that tapping an inactive row invokes the
  * switch-account callback, that tapping the add-account tile invokes the add-account callback, and
@@ -63,7 +62,7 @@ class AccountSwitcherPageTest {
         status = status,
     )
 
-    private fun account(id: AccountId, careers: List<Career>, selected: CareerId) = Account(
+    private fun account(id: AccountId, careers: List<Career>) = Account(
         id = id,
         username = "user-${id.value}",
         displayName = "User ${id.value}",
@@ -72,7 +71,6 @@ class AccountSwitcherPageTest {
             personId = 7L,
             fiscalCode = null,
             careers = careers,
-            selectedCareerId = selected,
         ),
         learning = LearningIdentity(
             lmsUserId = 11,
@@ -93,12 +91,10 @@ class AccountSwitcherPageTest {
             career(careerA, "Informatica"),
             career(endedCareer, "Matematica", CareerStatus.GRADUATED),
         ),
-        careerA,
     )
-    private val other = account(otherId, listOf(career(careerA, "Fisica")), careerA)
+    private val other = account(otherId, listOf(career(careerA, "Fisica")))
 
     private val onSwitchAccount: (AccountId) -> Unit = mockk(relaxed = true)
-    private val onSelectCareer: (AccountId, CareerId) -> Unit = mockk(relaxed = true)
     private val onRemove: (Account) -> Unit = mockk(relaxed = true)
     private val onAddAccount: () -> Unit = mockk(relaxed = true)
     private val onOpenDetails: () -> Unit = mockk(relaxed = true)
@@ -118,7 +114,6 @@ class AccountSwitcherPageTest {
                 onOpenDetails = onOpenDetails,
                 onOpenSettings = onOpenSettings,
                 onSwitchAccount = onSwitchAccount,
-                onSelectCareer = onSelectCareer,
                 onRequestRemove = onRemove,
                 onUndoRemove = {},
                 onAddAccount = onAddAccount,
@@ -167,12 +162,12 @@ class AccountSwitcherPageTest {
     }
 
     @Test
-    fun tapping_an_ended_career_of_the_active_account_invokes_the_select_career_callback() {
+    fun tapping_the_active_account_card_opens_the_profile() {
         setRoster()
 
-        compose.onNodeWithText("Matematica").performClick()
+        compose.onNodeWithTag(AccountSwitcherTestTags.account(activeId)).performClick()
         compose.waitForIdle()
 
-        verify { onSelectCareer(activeId, endedCareer) }
+        verify { onOpenDetails() }
     }
 }

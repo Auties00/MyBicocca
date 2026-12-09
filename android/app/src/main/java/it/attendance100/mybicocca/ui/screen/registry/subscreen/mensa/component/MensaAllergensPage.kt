@@ -8,15 +8,13 @@ import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.domain.model.mensa.MensaAllergenPreferences
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -74,111 +72,133 @@ internal fun MensaAllergensPage(
     val haptic = rememberHapticManager()
     val list = allergens.valueOrNull().orEmpty()
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(max = 760.dp)
-            // The rounded top edge clips what scrolls under the header, like the other sheet lists.
-            .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp)
-            .padding(bottom = 24.dp)
-            .testTag(MensaTestTags.ALLERGENS_PAGE),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Surface(shape = RoundedCornerShape(20.dp), color = scheme.surfaceContainerHigh) {
-            Row(
-                modifier = Modifier.padding(14.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Icon(Icons.Outlined.Info, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(22.dp))
-                Text(
-                    text = stringResource(R.string.mensa_allergens_intro),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.onSurfaceVariant,
-                )
-            }
-        }
-
-        when {
-            list.isEmpty() && status is SyncStatus.Failed -> SheetMessage(
+    when {
+        list.isEmpty() && status is SyncStatus.Failed -> Column(
+            modifier = modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp)
+                .testTag(MensaTestTags.ALLERGENS_PAGE),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            AllergensIntroCard()
+            SheetMessage(
                 icon = Icons.Outlined.CloudOff,
                 title = stringResource(R.string.mensa_allergens_load_failed),
                 body = stringResource(status.cause.friendlyMessage()),
                 action = { RetryButton(onClick = onRetry) },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
             )
+        }
 
-            allergens is Loadable.NotYetLoaded -> Box(modifier = Modifier.fillMaxWidth().height(180.dp)) {
-                SheetLoadingIndicator(
-                    label = stringResource(R.string.mensa_allergens_loading),
-                    modifier = Modifier.align(Alignment.Center),
+        allergens is Loadable.NotYetLoaded -> Column(
+            modifier = modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp)
+                .testTag(MensaTestTags.ALLERGENS_PAGE),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            AllergensIntroCard()
+            SheetLoadingIndicator(
+                label = stringResource(R.string.mensa_allergens_loading),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
+        }
+
+        else -> Column(
+            modifier = modifier
+                .fillMaxSize()
+                // The rounded top edge clips what scrolls under the header, like the other sheet lists.
+                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp)
+                .testTag(MensaTestTags.ALLERGENS_PAGE),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            AllergensIntroCard()
+
+            // The frozen-ingredients notice is not something to avoid, so it is not offered.
+            val offered = list.filterNot { it.isFrozenNotice }
+            val sections = listOf(
+                R.string.mensa_allergens_section_allergens to offered.filter { it.kind == MensaAllergenKind.ALLERGEN },
+                R.string.mensa_allergens_section_diet to offered.filter { it.kind == MensaAllergenKind.CONTENT },
+            ).filter { it.second.isNotEmpty() }
+            sections.forEach { (title, items) ->
+                Text(
+                    text = stringResource(title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                AllergenBento(
+                    allergens = items,
+                    selectedIds = preferences.allergenIds,
+                    onToggle = { allergen ->
+                        haptic.tap()
+                        onToggleAllergen(allergen.id, allergen.id !in preferences.allergenIds)
+                    },
                 )
             }
 
-            else -> {
-                // The frozen-ingredients notice is not something to avoid, so it is not offered.
-                val offered = list.filterNot { it.isFrozenNotice }
-                val sections = listOf(
-                    R.string.mensa_allergens_section_allergens to offered.filter { it.kind == MensaAllergenKind.ALLERGEN },
-                    R.string.mensa_allergens_section_diet to offered.filter { it.kind == MensaAllergenKind.CONTENT },
-                ).filter { it.second.isNotEmpty() }
-                sections.forEach { (title, items) ->
-                    Text(
-                        text = stringResource(title),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    AllergenBento(
-                        allergens = items,
-                        selectedIds = preferences.allergenIds,
-                        onToggle = { allergen ->
-                            haptic.tap()
-                            onToggleAllergen(allergen.id, allergen.id !in preferences.allergenIds)
-                        },
-                    )
-                }
-
-                Surface(shape = RoundedCornerShape(20.dp), color = scheme.surfaceContainerHigh) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.mensa_allergens_hide_title),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                text = stringResource(R.string.mensa_allergens_hide_body),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = scheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(
-                            checked = preferences.hideMatchingDishes,
-                            onCheckedChange = { haptic.tap(); onHideMatchingChange(it) },
-                            enabled = preferences.isActive,
+            Surface(shape = RoundedCornerShape(20.dp), color = scheme.surfaceContainerHigh) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.mensa_allergens_hide_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = stringResource(R.string.mensa_allergens_hide_body),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
                         )
                     }
+                    Switch(
+                        checked = preferences.hideMatchingDishes,
+                        onCheckedChange = { haptic.tap(); onHideMatchingChange(it) },
+                        enabled = preferences.isActive,
+                    )
                 }
-
-                if (preferences.isActive) {
-                    TextButton(onClick = { haptic.tap(); onClear() }, modifier = Modifier.align(Alignment.End)) {
-                        Text(stringResource(R.string.mensa_allergens_clear))
-                    }
-                }
-
-                Text(
-                    text = stringResource(R.string.mensa_allergens_disclaimer),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                )
             }
+
+            if (preferences.isActive) {
+                TextButton(onClick = { haptic.tap(); onClear() }, modifier = Modifier.align(Alignment.End)) {
+                    Text(stringResource(R.string.mensa_allergens_clear))
+                }
+            }
+
+            Text(
+                text = stringResource(R.string.mensa_allergens_disclaimer),
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AllergensIntroCard() {
+    val scheme = MaterialTheme.colorScheme
+    Surface(shape = RoundedCornerShape(20.dp), color = scheme.surfaceContainerHigh) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Icon(Icons.Outlined.Info, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(22.dp))
+            Text(
+                text = stringResource(R.string.mensa_allergens_intro),
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant,
+            )
         }
     }
 }

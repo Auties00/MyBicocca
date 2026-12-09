@@ -3,9 +3,9 @@ package it.attendance100.mybicocca.ui.screen.registry.subscreen.appointments.com
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -55,13 +55,12 @@ internal fun FormPage(
     val canSubmit = !submitting && fields.isNotEmpty() && fields.all { it.isSatisfiedBy(values) }
 
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(max = 720.dp),
+        modifier = modifier.fillMaxSize(),
     ) {
         Column(
             modifier = Modifier
-                .weight(1f, fill = false)
+                .weight(1f)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp)
                 .padding(top = 4.dp),

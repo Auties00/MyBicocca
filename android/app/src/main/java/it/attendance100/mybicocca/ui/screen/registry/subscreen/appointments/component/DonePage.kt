@@ -2,9 +2,11 @@ package it.attendance100.mybicocca.ui.screen.registry.subscreen.appointments.com
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -63,16 +65,16 @@ internal fun DonePage(
     val dark = LocalDarkTheme.current
     val haptic = rememberHapticManager()
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(max = 720.dp),
+        modifier = modifier.fillMaxSize(),
     ) {
         Column(
             modifier = Modifier
-                .weight(1f, fill = false)
+                .weight(1f)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
         ) {
             Spacer(Modifier.height(8.dp))
             Box(

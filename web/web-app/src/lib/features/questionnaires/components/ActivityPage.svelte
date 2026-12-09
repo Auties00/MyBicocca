@@ -83,6 +83,7 @@
 			size="sm"
 			href={compileHref(id, unit.index)}
 			disabled={!network.online}
+			unavailable={view.questionnaires.closed ? m.common_career_closed_action() : undefined}
 			label={m.questionnaires_unit_compile_label({ name: unitTitle(unit) })}
 			onclick={(event) => startOnArrival(unit, event)}
 		>

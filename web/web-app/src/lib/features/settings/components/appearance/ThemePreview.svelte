@@ -68,12 +68,9 @@
 		overflow: hidden;
 		border-radius: 12px;
 		background: var(--bg);
-		box-shadow: inset 0 0 0 1px var(--hairline);
-	}
-
-	/* A dark screen on a dark page needs a firmer edge to read as a device rather than a fragment. */
-	.preview[data-theme='dark'] .screen {
-		box-shadow: inset 0 0 0 1px var(--hairline-strong);
+		box-shadow:
+			inset 0 0 0 1px var(--hairline-strong),
+			0 1px 2px color-mix(in oklch, var(--shadow-color) 6%, transparent);
 	}
 
 	.content {

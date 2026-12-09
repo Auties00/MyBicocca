@@ -6,7 +6,9 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import io.ktor.client.plugins.HttpTimeout
 import it.attendance100.mybicocca.data.easystaff.EasyStaffPlanningPortal
+import it.attendance100.mybicocca.data.courseselection.PublicEsse3
 import it.attendance100.mybicocca.data.observability.HttpMetrics
+import it.attendance100.mybicocca.data.remote.esse3.api.Esse3Api
 import it.attendance100.mybicocca.data.remote.affluences.api.AffluencesApi
 import it.attendance100.mybicocca.data.remote.coffeecapp.CoffeecAppApi
 import it.attendance100.mybicocca.data.remote.compass.api.CompassApi
@@ -39,11 +41,25 @@ object RemoteClientModule {
     fun provideEasyStaffApi(): EasyStaffApi = EasyStaffApi {
         install(HttpTimeout) {
             connectTimeoutMillis = HTTP_TIMEOUT_MS
-            socketTimeoutMillis = HTTP_TIMEOUT_MS
-            requestTimeoutMillis = HTTP_TIMEOUT_MS
+            socketTimeoutMillis = EASYSTAFF_TIMEOUT_MS
+            requestTimeoutMillis = EASYSTAFF_TIMEOUT_MS
         }
         install(HttpMetrics)
     }
+
+    /** Esse3 with no credential, for the public offer and logistics of any programme. */
+    @Provides
+    @Singleton
+    fun providePublicEsse3(): PublicEsse3 = PublicEsse3(
+        Esse3Api {
+            install(HttpTimeout) {
+                connectTimeoutMillis = HTTP_TIMEOUT_MS
+                socketTimeoutMillis = HTTP_TIMEOUT_MS
+                requestTimeoutMillis = HTTP_TIMEOUT_MS
+            }
+            install(HttpMetrics)
+        },
+    )
 
     /** Portale Planning's information desks, where appointments are booked. */
     @Provides
@@ -87,6 +103,9 @@ object RemoteClientModule {
         GithubReleaseApi(owner = GITHUB_OWNER, repo = GITHUB_REPO)
 
     private const val HTTP_TIMEOUT_MS = 30_000L
+
+    /** The catalog of programmes and a programme's subject list for a whole year are large answers. */
+    private const val EASYSTAFF_TIMEOUT_MS = 60_000L
     private const val GITHUB_OWNER = "Auties00"
     private const val GITHUB_REPO = "MyBicocca"
 }

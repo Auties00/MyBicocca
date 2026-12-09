@@ -7,9 +7,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -276,7 +276,9 @@ fun QuizDetailPage(
                     if (quiz == null) {
                         SheetLoadingIndicator(
                             label = stringResource(R.string.elearning_quiz_loading),
-                            modifier = Modifier.testTag(QuizDetailTestTags.STATE_LOADING),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag(QuizDetailTestTags.STATE_LOADING),
                         )
                     } else {
                         QuizOverviewPage(
@@ -297,7 +299,10 @@ fun QuizDetailPage(
                 )
 
                 QuizSheetPage.AttemptLoading ->
-                    SheetLoadingIndicator(label = stringResource(R.string.elearning_quiz_loading_attempt))
+                    SheetLoadingIndicator(
+                        label = stringResource(R.string.elearning_quiz_loading_attempt),
+                        modifier = Modifier.fillMaxSize(),
+                    )
 
                 QuizSheetPage.Attempt -> lastInProgress?.let { state ->
                     AttemptWizard(
@@ -311,7 +316,10 @@ fun QuizDetailPage(
                 }
 
                 QuizSheetPage.Submitting ->
-                    SheetLoadingIndicator(label = stringResource(R.string.elearning_quiz_submitting))
+                    SheetLoadingIndicator(
+                        label = stringResource(R.string.elearning_quiz_submitting),
+                        modifier = Modifier.fillMaxSize(),
+                    )
 
                 QuizSheetPage.Review -> lastReview?.let { review ->
                     AttemptReviewContent(
@@ -388,13 +396,16 @@ private fun QuizOverviewPage(
 
     Column(
         modifier = modifier
-            .fillMaxWidth()
-            .heightIn(max = 620.dp)
-            .padding(horizontal = 24.dp)
-            .padding(bottom = 24.dp)
-            .verticalScroll(rememberScrollState()),
+            .fillMaxSize()
+            .padding(horizontal = 24.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
             if (bestGrade?.grade != null) {
                 IconRow(
                     icon = Icons.Outlined.EmojiEvents,
@@ -430,7 +441,7 @@ private fun QuizOverviewPage(
             }
         }
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(16.dp))
 
         QuizActionRow(
             canStart = canStart,
@@ -440,6 +451,8 @@ private fun QuizOverviewPage(
             onPrimary = { if (resumable != null) onResumeAttempt(resumable.id.value) else onStartAttempt() },
             onShowHistory = onShowHistory,
         )
+
+        Spacer(Modifier.height(24.dp))
     }
 }
 
@@ -456,8 +469,7 @@ private fun QuizHistoryPage(
     val ordered = remember(attempts) { attempts.sortedByDescending { it.attemptNumber } }
     LazyColumn(
         modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(max = 560.dp)
+            .fillMaxSize()
             .padding(horizontal = 16.dp)
             .testTag(QuizDetailTestTags.HISTORY_LIST),
         contentPadding = PaddingValues(bottom = 24.dp),

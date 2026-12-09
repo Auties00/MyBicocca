@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
@@ -51,11 +52,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import it.attendance100.mybicocca.BuildConfig
 import it.attendance100.mybicocca.core.os.DeviceType
+import it.attendance100.mybicocca.core.os.LocalDeviceType
+import it.attendance100.mybicocca.core.os.launchCustomTab
 import it.attendance100.mybicocca.core.os.rememberBrowserSignIn
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.data.auth.ElearningAuthenticator
 import it.attendance100.mybicocca.domain.model.account.Account
 import it.attendance100.mybicocca.domain.model.account.SignInFailure
+import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.courseselection.CourseSearchResult
+import it.attendance100.mybicocca.domain.model.courseselection.ElearningSpace
+import it.attendance100.mybicocca.domain.model.courseselection.OfferedCourse
+import it.attendance100.mybicocca.domain.model.courseselection.SplitChoice
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.screen.onboarding.component.AccountProtectionStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.AffluencesLoginModalSheet
@@ -63,7 +71,12 @@ import it.attendance100.mybicocca.ui.screen.onboarding.component.AffluencesStepP
 import it.attendance100.mybicocca.ui.screen.onboarding.component.CoffeecAppLoginModalSheet
 import it.attendance100.mybicocca.ui.screen.onboarding.component.CoffeecAppNfcStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.CoffeecAppStepPage
+import it.attendance100.mybicocca.ui.screen.onboarding.component.CareerStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.CompleteStepPage
+import it.attendance100.mybicocca.ui.screen.onboarding.component.CoursesStepPage
+import it.attendance100.mybicocca.ui.screen.onboarding.component.ElearningCoursesStepPage
+import it.attendance100.mybicocca.ui.screen.onboarding.component.SharedCalendarsStepActions
+import it.attendance100.mybicocca.ui.screen.onboarding.component.SharedCalendarsStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.ElearningStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.Esse3LoginModalSheet
 import it.attendance100.mybicocca.ui.screen.onboarding.component.Esse3StepPage
@@ -82,6 +95,14 @@ import it.attendance100.mybicocca.ui.screen.onboarding.component.LanguageStep
 import it.attendance100.mybicocca.ui.screen.onboarding.component.ThemeStep
 import it.attendance100.mybicocca.ui.screen.onboarding.component.WIDE_3D_HERO_WIDTH_FRACTION
 import it.attendance100.mybicocca.ui.screen.onboarding.component.WelcomeStepPage
+import it.attendance100.mybicocca.ui.screen.onboarding.component.WelcomeTourScreen
+import it.attendance100.mybicocca.ui.screen.onboarding.component.CompletePreviewScreen
+import it.attendance100.mybicocca.core.os.rememberReducedMotion
+import it.attendance100.mybicocca.R
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.res.stringResource
 import it.attendance100.mybicocca.ui.screen.onboarding.component.home
 import it.attendance100.mybicocca.ui.screen.onboarding.component.phone3d.WelcomePhone3DHero
 import it.attendance100.mybicocca.ui.screen.onboarding.component.previewStateAt
@@ -94,13 +115,27 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.unit.IntSize
+import it.attendance100.mybicocca.ui.screen.onboarding.component.PhoneZoomToAppOverlay
 
+/**
+ * The onboarding, full screen, in either [mode]. The first launch ends by growing the Complete
+ * mockup into the app. Adding an account plays that ending backwards on the way in: the screen
+ * opens on the wordmark the app bar's one flew to, then shrinks it into the Welcome mockup once
+ * [awaitEntered] returns (the app has faded out). Leaving from the Welcome page ([onCancel]) grows
+ * that mockup back into the app, and the Complete page enters the app as on the first launch.
+ */
 @Composable
 fun OnboardingScreen(
-    onFinished: (account: Account, requiresCareerPick: Boolean) -> Unit,
+    onFinished: (account: Account) -> Unit,
     modifier: Modifier = Modifier,
+    mode: OnboardingMode = OnboardingMode.FirstLaunch,
     onHandoffStarted: () -> Unit = {},
     onHandoffCancelled: () -> Unit = {},
+    onCancel: () -> Unit = {},
+    awaitEntered: suspend () -> Unit = {},
     viewModel: OnboardingViewModel = hiltViewModel(
         checkNotNull(LocalViewModelStoreOwner.current) {
             "No ViewModelStoreOwner was provided via LocalViewModelStoreOwner"
@@ -108,13 +143,20 @@ fun OnboardingScreen(
         null,
     ),
 ) {
+    // Before the first read, so the first frame never shows the state of an earlier flow.
+    remember(viewModel, mode) { viewModel.configure(mode) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val toolbarColor = MaterialTheme.colorScheme.surface.toArgb()
+    val context = LocalContext.current
     // The committed account waits here until the hand-off animation lets the app in.
     var completion by remember { mutableStateOf<OnboardingEvent.Completed?>(null) }
+    val addingAccount = mode == OnboardingMode.AddAccount
 
-    LaunchedEffect(viewModel) {
-        viewModel.configure(OnboardingMode.FirstLaunch)
+    // Leaving drops whatever the flow staged, saved or not.
+    if (addingAccount) {
+        DisposableEffect(viewModel) {
+            onDispose { viewModel.reset(OnboardingMode.AddAccount) }
+        }
     }
 
     val elearningSignIn = rememberBrowserSignIn { viewModel.onElearningRedirect(it.toString()) }
@@ -131,6 +173,7 @@ fun OnboardingScreen(
                     )
                     if (!opened) viewModel.onElearningBrowserUnavailable()
                 }
+                is OnboardingEvent.OpenUrl -> context.launchCustomTab(event.url, toolbarColor)
                 is OnboardingEvent.Completed -> completion = event
             }
         }
@@ -145,67 +188,15 @@ fun OnboardingScreen(
         applySystemBarPadding = true,
         callbacks = viewModel.toCallbacks(),
         readyToEnter = completion != null,
-        onEnterApp = { completion?.let { onFinished(it.account, it.requiresCareerPick) } },
+        onEnterApp = { completion?.let { onFinished(it.account) } },
         onHandoffStarted = onHandoffStarted,
         onHandoffCancelled = onHandoffCancelled,
+        onClose = onCancel.takeIf { addingAccount },
+        playIntro = addingAccount,
+        awaitEntered = awaitEntered,
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface),
-    )
-}
-
-/**
- * The add-account flow inside the account switcher. [header] sits above the step bar; the switcher
- * puts its exit button there. Back on the first step is left to the switcher, which seeks its own
- * transition with the gesture.
- */
-@Composable
-fun AddAccountOnboardingSheet(
-    onFinished: (account: Account, requiresCareerPick: Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-    header: @Composable () -> Unit = {},
-    viewModel: OnboardingViewModel = hiltViewModel(),
-) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val toolbarColor = MaterialTheme.colorScheme.surface.toArgb()
-
-    LaunchedEffect(viewModel) {
-        viewModel.configure(OnboardingMode.AddAccount)
-    }
-
-    DisposableEffect(viewModel) {
-        onDispose { viewModel.reset(OnboardingMode.AddAccount) }
-    }
-
-    val elearningSignIn = rememberBrowserSignIn { viewModel.onElearningRedirect(it.toString()) }
-
-    LaunchedEffect(viewModel) {
-        viewModel.events.collect { event ->
-            when (event) {
-                is OnboardingEvent.OpenCustomTab -> {
-                    val opened = elearningSignIn.launch(
-                        url = event.url,
-                        redirectScheme = ElearningAuthenticator.CALLBACK_SCHEME,
-                        toolbarColor = toolbarColor,
-                        private = event.private,
-                    )
-                    if (!opened) viewModel.onElearningBrowserUnavailable()
-                }
-                is OnboardingEvent.Completed -> onFinished(event.account, event.requiresCareerPick)
-            }
-        }
-    }
-
-    BackHandler(enabled = state.canGoBack && !state.hasInFlightWork) {
-        viewModel.previousStep()
-    }
-
-    OnboardingContent(
-        state = state,
-        applySystemBarPadding = true,
-        callbacks = viewModel.toCallbacks(),
-        modifier = modifier,
-        header = header,
     )
 }
 
@@ -218,6 +209,22 @@ internal class OnboardingCallbacks(
     val onFinishEsse3SignIn: () -> Unit = {},
     val onDismissError: () -> Unit = {},
     val onRetryError: () -> Unit = {},
+    val onToggleCareer: (CareerId) -> Unit = {},
+    val onShowCoursesOf: (CareerId) -> Unit = {},
+    val onOpenSharedCalendarLink: (String) -> Unit = {},
+    val onSharedCalendarPreviewNameChange: (String) -> Unit = {},
+    val onAddSharedCalendarPreview: () -> Unit = {},
+    val onDismissSharedCalendarPreview: () -> Unit = {},
+    val onRemoveSharedCalendar: (Int) -> Unit = {},
+    val onToggleCourse: (String) -> Unit = {},
+    val onCourseSplitChange: (String, SplitChoice) -> Unit = { _, _ -> },
+    val onCourseSplitsNeeded: (String) -> Unit = {},
+    val onRetryCourses: () -> Unit = {},
+    val onSearchCourses: suspend (Int, String) -> CourseSearchResult = { _, _ -> CourseSearchResult(emptyList()) },
+    val onAddCourse: suspend (OfferedCourse) -> Unit = {},
+    val onSubscribeToSpace: (ElearningSpace) -> Unit = {},
+    val onSubscribeToAllSpaces: () -> Unit = {},
+    val onRetryElearningCourses: () -> Unit = {},
     val onLaunchElearning: () -> Unit = {},
     val onChangeElearningAccount: () -> Unit = {},
     val onPrepareAffluences: () -> Unit = {},
@@ -262,6 +269,22 @@ private fun OnboardingViewModel.toCallbacks(): OnboardingCallbacks = OnboardingC
     onFinishEsse3SignIn = ::finishEsse3SignIn,
     onDismissError = ::dismissError,
     onRetryError = ::retryError,
+    onToggleCareer = ::toggleCareer,
+    onShowCoursesOf = ::showCoursesOf,
+    onOpenSharedCalendarLink = ::openSharedCalendarLink,
+    onSharedCalendarPreviewNameChange = ::setSharedCalendarPreviewName,
+    onAddSharedCalendarPreview = ::addSharedCalendarPreview,
+    onDismissSharedCalendarPreview = ::dismissSharedCalendarPreview,
+    onRemoveSharedCalendar = ::removeSharedCalendar,
+    onToggleCourse = ::toggleCourse,
+    onCourseSplitChange = ::setCourseSplit,
+    onCourseSplitsNeeded = ::loadCourseSplits,
+    onRetryCourses = ::retryCourses,
+    onSearchCourses = ::searchCourses,
+    onAddCourse = ::addCourse,
+    onSubscribeToSpace = ::subscribeToSpace,
+    onSubscribeToAllSpaces = ::subscribeToAllSpaces,
+    onRetryElearningCourses = ::retryElearningCourses,
     onLaunchElearning = ::launchElearningBrowserLogin,
     onChangeElearningAccount = ::changeElearningAccount,
     onPrepareAffluences = ::prepareAffluencesModal,
@@ -308,12 +331,19 @@ internal fun OnboardingContent(
     onEnterApp: () -> Unit = {},
     onHandoffStarted: () -> Unit = {},
     onHandoffCancelled: () -> Unit = {},
-    header: @Composable () -> Unit = {},
+    onClose: (() -> Unit)? = null,
+    playIntro: Boolean = false,
+    awaitEntered: suspend () -> Unit = {},
 ) {
     val isOnline = LocalIsOnline.current
     val haptic = rememberHapticManager()
     val scope = rememberCoroutineScope()
     val step = state.currentStep
+    val addingAccount = state.mode == OnboardingMode.AddAccount
+    val showTourMedia = !addingAccount
+    val reducedMotion = rememberReducedMotion()
+    // The 3D phone belongs to the first launch; adding an account keeps the flat mockup its zoom grows from.
+    val use3D = state.mode == OnboardingMode.FirstLaunch
 
     var showEsse3Modal by rememberSaveable { mutableStateOf(false) }
     var showAffluencesModal by rememberSaveable { mutableStateOf(false) }
@@ -327,10 +357,23 @@ internal fun OnboardingContent(
 
     var rootBounds by remember { mutableStateOf(Rect.Zero) }
     var stepAreaBounds by remember { mutableStateOf<Rect?>(null) }
-    var zoomingToApp by remember { mutableStateOf(false) }
     val gatherProgress = remember { Animatable(0f) }
-    val zoomProgress = remember { Animatable(0f) }
+    var rootCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var welcomePhoneCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var welcomeSlide by remember { mutableIntStateOf(0) }
+    var completePhoneCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var completePreviewDayIndex by remember { mutableIntStateOf(0) }
+    // The intro opens on the app's side of the zoom, the wordmark alone on the surface.
+    val introPlays = remember { playIntro && !reducedMotion }
+    var zoomStartBounds by remember { mutableStateOf<Rect?>(null) }
+    var zoomRootSize by remember { mutableStateOf(IntSize.Zero) }
+    var zoomingToApp by remember { mutableStateOf(introPlays) }
+    // The step whose mockup the zoom grows from or shrinks into.
+    var zoomStep by remember { mutableStateOf(OnboardingStep.Welcome) }
+    val zoomProgress = remember { Animatable(if (introPlays) 1f else 0f) }
+    var introRunning by remember { mutableStateOf(introPlays) }
     var handoffJob by remember { mutableStateOf<Job?>(null) }
+    var confirmingDiscard by rememberSaveable { mutableStateOf(false) }
     val latestReadyToEnter by rememberUpdatedState(readyToEnter)
     val latestOnEnterApp by rememberUpdatedState(onEnterApp)
 
@@ -366,8 +409,9 @@ internal fun OnboardingContent(
         if (readyToEnter && handoffJob == null) onEnterApp()
     }
 
-    // The account is being saved under the hand-off, so back has nothing to undo.
-    BackHandler(enabled = handoffJob != null) {}
+    // The account is being saved under the hand-off, so back has nothing to undo; nor while the
+    // app is still shrinking into the Welcome mockup.
+    BackHandler(enabled = handoffJob != null || introRunning) {}
 
     LaunchedEffect(step) {
         if (step != OnboardingStep.Esse3 && showEsse3Modal) {
@@ -386,22 +430,41 @@ internal fun OnboardingContent(
             coffeecAppSheetController.hide()
             showCoffeecAppModal = false
         }
-        // Leaving Complete (the save sent the flow back for a missing sign-in) ends the hand-off,
-        // or its job would keep waiting and swallow every later Enter tap and back press.
-        if (step != OnboardingStep.Complete && handoffJob != null) {
+        // Leaving the step the hand-off belongs to (the save sent the flow back for a missing sign-in)
+        // ends it, or its job would keep waiting and swallow every later Enter tap and back press.
+        if (step != zoomStep && handoffJob != null) {
             handoffJob?.cancel()
             handoffJob = null
             onHandoffCancelled()
         }
-        if (step != OnboardingStep.Complete && zoomingToApp) {
+        if (step != zoomStep && zoomingToApp) {
             zoomingToApp = false
             gatherProgress.snapTo(0f)
             zoomProgress.snapTo(0f)
         }
     }
 
-    // Saves the account while the phone gathers services & zooms into the wordmark, holds the
-    // wordmark a beat, then lets the app in once the save is done; the wordmark then flies into the app bar.
+    LaunchedEffect(Unit) {
+        if (!introPlays) return@LaunchedEffect
+        awaitEntered()
+        delay(INTRO_HOLD_MS.milliseconds)
+        val root = rootCoords
+        val phone = welcomePhoneCoords
+        if (root != null && phone != null && root.isAttached && phone.isAttached) {
+            zoomStartBounds = root.localBoundingBoxOf(phone, clipBounds = false)
+            zoomRootSize = root.size
+            zoomProgress.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = ZOOM_MS, easing = FastOutSlowInEasing),
+            )
+        }
+        zoomingToApp = false
+        zoomStartBounds = null
+        introRunning = false
+    }
+
+    // Saves the account while the phone zooms into the wordmark, holds the wordmark a beat, then
+    // lets the app in once the save is done; the wordmark then flies into the app bar.
     val startPhoneZoomToApp: () -> Unit = start@{
         if (handoffJob != null || state.committing) return@start
         val debugReplay = BuildConfig.DEBUG && DEBUG_REPLAY_COMPLETE_HANDOFF
@@ -410,44 +473,95 @@ internal fun OnboardingContent(
             callbacks.onFinish()
         }
         handoffJob = scope.launch {
-            zoomingToApp = true
-            gatherProgress.snapTo(0f)
-            zoomProgress.snapTo(0f)
-            // Phase 1: gather all 15 orbiting services back into the 3D phone.
-            gatherProgress.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = 950, easing = FastOutSlowInEasing),
-            )
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                haptic.spring()
-            }
-            // Phase 2: 1.3s orbital spin of the 5 shapes + staggered fly-out + slow-start 50x
-            // logo fly-through + wordmark grow, simultaneous with 3D phone zoom.
-            zoomProgress.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = 4_200, easing = FastOutSlowInEasing),
-            )
-            delay(HANDOFF_HOLD_MS.milliseconds)
-            if (debugReplay) {
-                // Loop back to CompleteStep without committing so the transition can be tested repeatedly.
-                zoomingToApp = false
+            zoomStep = OnboardingStep.Complete
+            val root = rootCoords
+            val phone = completePhoneCoords
+            if (use3D) {
+                zoomingToApp = true
                 gatherProgress.snapTo(0f)
                 zoomProgress.snapTo(0f)
-                handoffJob = null
-                return@launch
+                // Gather all 15 orbiting services back into the 3D phone.
+                gatherProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 950, easing = FastOutSlowInEasing),
+                )
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                    haptic.spring()
+                }
+                // Orbital spin of the shapes, fly-out, slow-start logo fly-through and wordmark grow,
+                // together with the 3D phone zoom.
+                zoomProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 4_200, easing = FastOutSlowInEasing),
+                )
+                delay(HANDOFF_HOLD_MS.milliseconds)
+                if (debugReplay) {
+                    // Loop back to CompleteStep without committing so the transition can be tested repeatedly.
+                    zoomingToApp = false
+                    gatherProgress.snapTo(0f)
+                    zoomProgress.snapTo(0f)
+                    handoffJob = null
+                    return@launch
+                }
+            } else if (!reducedMotion && root != null && phone != null && root.isAttached && phone.isAttached) {
+                zoomStartBounds = root.localBoundingBoxOf(phone, clipBounds = false)
+                zoomRootSize = root.size
+                zoomingToApp = true
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                    haptic.spring()
+                }
+                zoomProgress.snapTo(0f)
+                zoomProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = ZOOM_MS, easing = FastOutSlowInEasing),
+                )
+                delay(FLAT_HANDOFF_HOLD_MS.milliseconds)
             }
             snapshotFlow { latestReadyToEnter }.first { it }
             latestOnEnterApp()
         }
     }
 
+    // Leaving an added account from its Welcome page grows the mockup back into the app.
+    val leaveToApp: () -> Unit = leave@{
+        val close = onClose ?: return@leave
+        if (handoffJob != null || introRunning) return@leave
+        val root = rootCoords
+        val phone = welcomePhoneCoords
+        val canZoom = !reducedMotion && root != null && phone != null && root.isAttached && phone.isAttached
+        handoffJob = scope.launch {
+            if (canZoom) {
+                zoomStartBounds = root.localBoundingBoxOf(phone, clipBounds = false)
+                zoomRootSize = root.size
+                zoomStep = OnboardingStep.Welcome
+                zoomingToApp = true
+                zoomProgress.snapTo(0f)
+                zoomProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = ZOOM_MS, easing = FastOutSlowInEasing),
+                )
+                delay(LEAVE_HOLD_MS.milliseconds)
+            }
+            close()
+        }
+    }
+    // Leaving after a sign-in would throw it away, so that asks first.
+    val requestClose: () -> Unit = {
+        if (!state.hasInFlightWork) {
+            if (state.hasSignedIn) confirmingDiscard = true else leaveToApp()
+        }
+    }
+    BackHandler(enabled = onClose != null && step == OnboardingStep.Welcome && !state.canGoBack) {
+        requestClose()
+    }
+
     val chromeAlphaProvider: () -> Float = {
         if (zoomingToApp) (1f - (zoomProgress.value / 0.35f).coerceIn(0f, 1f)) else 1f
     }
-    val use3DCompleteHandoff = step == OnboardingStep.Complete
+    val use3DCompleteHandoff = use3D && step == OnboardingStep.Complete
     // Pre-warm the Complete 3D phone one step early (e.g. while on Notifications) parked off-screen
     // to the right, then slide it in horizontally in exact lockstep with paperSlideTransition (380ms).
-    val prewarm3DComplete = state.mode == OnboardingMode.FirstLaunch &&
+    val prewarm3DComplete = use3D &&
         state.stepIndex >= (state.steps.lastIndex - 1).coerceAtLeast(0)
     val completeHeroSlideFraction by animateFloatAsState(
         targetValue = if (use3DCompleteHandoff) 0f else 1f,
@@ -462,7 +576,7 @@ internal fun OnboardingContent(
     // the shared-element wordmark flies into the app bar. Uses derivedStateOf so OnboardingContent
     // never recomposes during the 4.2s zoom animation.
     val landedOnWordmark by remember(zoomingToApp) {
-        derivedStateOf { zoomingToApp && zoomProgress.value >= 1f }
+        derivedStateOf { use3D && zoomingToApp && zoomProgress.value >= 1f }
     }
 
     CompositionLocalProvider(LocalOnboardingFloatMotion provides sharedFloatMotion) {
@@ -521,7 +635,6 @@ internal fun OnboardingContent(
                 .then(if (applySystemBarPadding) Modifier.statusBarsPadding() else Modifier)
                 .graphicsLayer { alpha = if (use3DCompleteHandoff) 1f else chromeAlphaProvider() },
         ) {
-            header()
             OnboardingTopBar(
                 visible = step != OnboardingStep.Welcome,
                 canGoBack = state.canGoBack,
@@ -531,6 +644,7 @@ internal fun OnboardingContent(
                 currentSegmentFill = state.currentSegmentFill,
                 onBack = callbacks.onBack,
                 modifier = Modifier.graphicsLayer { alpha = if (use3DCompleteHandoff) chromeAlphaProvider() else 1f },
+                onClose = requestClose.takeIf { onClose != null },
             )
 
             AnimatedContent(
@@ -547,6 +661,11 @@ internal fun OnboardingContent(
                     OnboardingStep.Welcome -> WelcomeStepPage(
                         applySystemBarPadding = applySystemBarPadding,
                         onStart = callbacks.onNext,
+                        addingAccount = addingAccount,
+                        use3D = use3D,
+                        hidePhone = zoomingToApp,
+                        onPhonePositioned = { welcomePhoneCoords = it },
+                        onSlideChanged = { welcomeSlide = it },
                     )
 
                     OnboardingStep.Language -> LanguageStep(
@@ -562,6 +681,51 @@ internal fun OnboardingContent(
                     OnboardingStep.Esse3 -> Esse3StepPage(
                         applySystemBarPadding = applySystemBarPadding,
                         onSignIn = { showEsse3Modal = true },
+                    )
+
+                    OnboardingStep.Career -> CareerStepPage(
+                        careers = state.careers,
+                        followed = state.followedCareerIds,
+                        applySystemBarPadding = applySystemBarPadding,
+                        onToggle = callbacks.onToggleCareer,
+                        onContinue = callbacks.onNext,
+                    )
+
+                    OnboardingStep.Courses -> CoursesStepPage(
+                        state = state.coursesInView,
+                        careers = state.followedCareers,
+                        onSelectCareer = callbacks.onShowCoursesOf,
+                        applySystemBarPadding = applySystemBarPadding,
+                        onToggleCourse = callbacks.onToggleCourse,
+                        onSplitChange = callbacks.onCourseSplitChange,
+                        onSplitsNeeded = callbacks.onCourseSplitsNeeded,
+                        onRetry = callbacks.onRetryCourses,
+                        onSearchCourses = callbacks.onSearchCourses,
+                        onAddCourse = callbacks.onAddCourse,
+                        onContinue = callbacks.onNext,
+                    )
+
+                    OnboardingStep.ElearningCourses -> ElearningCoursesStepPage(
+                        state = state.elearningCourses,
+                        applySystemBarPadding = applySystemBarPadding,
+                        onSubscribe = callbacks.onSubscribeToSpace,
+                        onSubscribeAll = callbacks.onSubscribeToAllSpaces,
+                        onRetry = callbacks.onRetryElearningCourses,
+                        onContinue = callbacks.onNext,
+                    )
+
+                    OnboardingStep.SharedCalendars -> SharedCalendarsStepPage(
+                        calendars = state.sharedCalendars,
+                        preview = state.sharedCalendarPreview,
+                        applySystemBarPadding = applySystemBarPadding,
+                        actions = SharedCalendarsStepActions(
+                            onOpenLink = callbacks.onOpenSharedCalendarLink,
+                            onPreviewNameChange = callbacks.onSharedCalendarPreviewNameChange,
+                            onAddPreview = callbacks.onAddSharedCalendarPreview,
+                            onDismissPreview = callbacks.onDismissSharedCalendarPreview,
+                            onRemove = callbacks.onRemoveSharedCalendar,
+                            onContinue = callbacks.onNext,
+                        ),
                     )
 
                     OnboardingStep.Elearning -> ElearningStepPage(
@@ -629,25 +793,51 @@ internal fun OnboardingContent(
                     OnboardingStep.Complete -> CompleteStepPage(
                         applySystemBarPadding = applySystemBarPadding,
                         onEnterApp = startPhoneZoomToApp,
+                        use3D = use3D,
                         chromeAlphaProvider = chromeAlphaProvider,
+                        hideInlinePhone = zoomingToApp,
+                        onPhonePositioned = { completePhoneCoords = it },
+                        onPreviewDayChanged = { completePreviewDayIndex = it },
+                        addingAccount = addingAccount,
                     )
                 }
             }
         }
 
         if (zoomingToApp) {
-            Phone3DWordmarkLandingOverlay(zoomProgressProvider = { zoomProgress.value })
+            if (use3D) {
+                Phone3DWordmarkLandingOverlay(zoomProgressProvider = { zoomProgress.value })
+            } else if (zoomStartBounds != null || introRunning) {
+                // The intro draws the wordmark before the mockup has been measured, so it needs no bounds.
+                PhoneZoomToAppOverlay(
+                    phoneBoundsInRoot = zoomStartBounds,
+                    rootSize = zoomRootSize,
+                    zoomProgress = zoomProgress.value,
+                ) {
+                    if (zoomStep == OnboardingStep.Welcome) {
+                        WelcomeTourScreen(slide = welcomeSlide)
+                    } else {
+                        CompletePreviewScreen(dayIndex = completePreviewDayIndex)
+                    }
+                }
+            }
         }
     }
     }
 
+    if (confirmingDiscard) {
+        DiscardAccountDialog(
+            onDiscard = {
+                confirmingDiscard = false
+                leaveToApp()
+            },
+            onKeep = { confirmingDiscard = false },
+        )
+    }
+
     // A sheet closing because the step moved on keeps showing what it showed, not the reset state.
     val esse3Sheet = rememberHeldWhile(hold = showEsse3Modal && step != OnboardingStep.Esse3, value = state)
-    val affluencesSheet = rememberHeldWhile(
-        // Adding an account ends on this step, so the sheet also stays put while the account saves.
-        hold = showAffluencesModal && (step != OnboardingStep.Affluences || state.committing),
-        value = state,
-    )
+    val affluencesSheet = rememberHeldWhile(hold = showAffluencesModal && step != OnboardingStep.Affluences, value = state)
     val mensaSheet = rememberHeldWhile(hold = showMensaModal && step != OnboardingStep.Mensa, value = state)
     val coffeecAppSheet = rememberHeldWhile(
         hold = showCoffeecAppModal && step != OnboardingStep.CoffeecApp,
@@ -766,14 +956,46 @@ private fun <T> rememberHeldWhile(hold: Boolean, value: T): T {
     return held[0] as T
 }
 
+/** Asks before leaving an add-account flow that has already signed in somewhere. */
+@Composable
+private fun DiscardAccountDialog(onDiscard: () -> Unit, onKeep: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onKeep,
+        title = { Text(stringResource(R.string.account_switcher_discard_title)) },
+        text = { Text(stringResource(R.string.account_switcher_discard_body)) },
+        confirmButton = {
+            TextButton(
+                onClick = onDiscard,
+                modifier = Modifier.testTag(OnboardingTestTags.DISCARD_CONFIRM),
+            ) {
+                Text(stringResource(R.string.account_switcher_discard_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onKeep) { Text(stringResource(R.string.account_switcher_discard_keep)) }
+        },
+    )
+}
+
+private const val ZOOM_MS = 680
+
 /** How long the wordmark holds after the zoom lands, before the app fades in. */
 private const val HANDOFF_HOLD_MS = 1_00L
+
+/** The same hold after the flat mockup's zoom, used when adding an account. */
+private const val FLAT_HANDOFF_HOLD_MS = 1_000L
 
 /**
  * Debug-only switch for polishing the CompleteStep 3D zoom hand-off: when `true`, debug builds replay the
  * animation and reset back to CompleteStep instead of finishing onboarding.
  */
 private const val DEBUG_REPLAY_COMPLETE_HANDOFF = false
+
+/** The same beat when leaving an added account unsaved: nothing is being saved under it. */
+private const val LEAVE_HOLD_MS = 250L
+
+/** How long the wordmark rests once it has flown in, before the app shrinks into the mockup. */
+private const val INTRO_HOLD_MS = 150L
 
 // Full-width coupled slide so outgoing and incoming steps glide edge-to-edge as one continuous sheet.
 private fun paperSlideTransition(forward: Boolean): ContentTransform {

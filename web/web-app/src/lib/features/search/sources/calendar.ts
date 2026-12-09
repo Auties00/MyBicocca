@@ -25,20 +25,15 @@ function calendarHref(date: IsoDate, event?: string): ResolvedPathname {
 
 /**
  * The lessons still to come, each course once: its next lesson, titled as the calendar titles it
- * and found by its short label, subject code and teachers. Lessons of the turni the student
- * doesn't follow are left out, as the calendar hides them.
+ * and found by its short label, subject code and teachers. They are the calendar's own lessons:
+ * those of the courses and splits the student selected.
  */
-export function lessonDocs(
-	lessons: readonly LessonEvent[],
-	now: WallClock,
-	hidden: (lesson: LessonEvent) => boolean
-): SearchDoc[] {
+export function lessonDocs(lessons: readonly LessonEvent[], now: WallClock): SearchDoc[] {
 	const upcoming = lessons
 		.filter(
 			(lesson) =>
 				!lesson.cancelled &&
-				(lesson.date > now.date || (lesson.date === now.date && lesson.end > now.minutes)) &&
-				!hidden(lesson)
+				(lesson.date > now.date || (lesson.date === now.date && lesson.end > now.minutes))
 		)
 		.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.start - b.start))
 		.slice(0, UPCOMING);
@@ -55,7 +50,7 @@ export function lessonDocs(
 				{
 					id: `event:${lesson.id}`,
 					title,
-					subtitle: [when, lesson.group ?? kindLabel(lesson), locationLine(lesson)]
+					subtitle: [when, kindLabel(lesson), locationLine(lesson)]
 						.filter((part) => part !== '')
 						.join(' · '),
 					icon: IconCalendarBlank,

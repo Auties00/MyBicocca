@@ -11,7 +11,7 @@
 	import { toDataError } from '#lib/data/errors.ts';
 	import { network } from '#lib/data/network.svelte.ts';
 	import { mutate } from '#lib/data/query.svelte.ts';
-	import { session } from '#lib/data/session.svelte.ts';
+	import { flowScope } from '#lib/features/careers/scope.svelte.ts';
 	import { formatDate } from '#lib/format/dates.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -48,8 +48,9 @@
 	type OutcomeState = { studyplanSubmitted?: Approval };
 	let sent = $state<Approval>();
 	const submitted = $derived(sent ?? (page.state as OutcomeState).studyplanSubmitted);
+	const scopeOf = flowScope();
+	const scope = $derived(scopeOf());
 	const editor = $derived.by(() => {
-		const scope = session.current;
 		if (submitted || !scope || !data.request || !data.path) return undefined;
 		return planEditor(scope, data.request, data.path);
 	});
@@ -156,7 +157,6 @@
 	let sending = false;
 
 	async function send(): Promise<string | undefined> {
-		const scope = session.current;
 		const current = editor;
 		const picked = current?.rules;
 		if (!scope || !current || !picked) return m.studyplanedit_submit_error_generic();

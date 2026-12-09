@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
 import javax.inject.Inject
+import it.attendance100.mybicocca.domain.model.career.newestOpenOrFirst
 
 /**
  * Backing state for [BadgeWaveDebugPage] and the debug quick-trigger pill on `ProfileScreen`.
@@ -43,9 +44,7 @@ class BadgeWaveDebugViewModel @Inject constructor(
 
     val activeCareer: StateFlow<Career?> = account
         .map { acc ->
-            val selectedId = acc?.academic?.selectedCareerId
-            acc?.academic?.careers?.firstOrNull { it.id == selectedId }
-                ?: acc?.academic?.careers?.firstOrNull()
+            acc?.academic?.careers?.newestOpenOrFirst()
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 

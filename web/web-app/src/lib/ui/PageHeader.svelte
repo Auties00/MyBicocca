@@ -144,7 +144,15 @@
 	{#if meta && !pinMeta}<div class="meta">{@render meta()}</div>{/if}
 </header>
 <!-- Outside the header, so the pinned row can stick for the length of the page. -->
-{#if meta && pinMeta}<div class="meta pinned" data-sticky-join>{@render meta()}</div>{/if}
+{#if meta && pinMeta}
+	<div
+		class="meta pinned"
+		data-sticky-join={compact.current ? '' : undefined}
+		data-solid-topbar={compact.current ? '' : undefined}
+	>
+		{@render meta()}
+	</div>
+{/if}
 
 <style>
 	.header {
@@ -334,6 +342,7 @@
 		.eyebrow,
 		.title,
 		.subtitle:not(.warning, .danger),
+		.row:not(:has(.actions > *, .subtitle.warning, .subtitle.danger)),
 		.header:not(:has(.actions > *, .meta, .subtitle.warning, .subtitle.danger)) {
 			position: absolute;
 			inline-size: 1px;
@@ -344,14 +353,24 @@
 			white-space: nowrap;
 		}
 
+		.header {
+			padding-block-end: 0;
+		}
+
 		.pinned {
 			position: sticky;
 			inset-block-start: var(--shell-inset-top);
 			z-index: var(--z-sticky);
-			margin-block-start: 0;
+			margin-block-start: calc(var(--sp-2) - var(--page-gap));
+			margin-block-end: calc(-1 * var(--sp-2));
 			margin-inline: calc(-1 * var(--gutter));
-			padding: var(--sp-2) var(--gutter);
+			padding: 6px var(--gutter) 10px;
 			background: var(--bg);
+			border-block-end: 1px solid var(--hairline);
+		}
+
+		.header:not(:has(.actions > *, .meta, .subtitle.warning, .subtitle.danger)) + .pinned {
+			margin-block-start: calc(-1 * var(--page-padding-top));
 		}
 	}
 </style>

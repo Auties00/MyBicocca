@@ -23,61 +23,33 @@
 	const wait = () => new Promise<void>((resolve) => setTimeout(resolve, 700));
 
 	let activeId = $state('marco');
-	let careers = $state<Record<string, number>>({ marco: 1, giulia: 3 });
 
 	const people = [
 		{
 			id: 'marco',
 			name: 'Marco Rossi',
 			email: 'm.rossi99@campus.unimib.it',
-			careers: [
-				{
-					id: 1,
-					title: 'Informatica',
-					detail: 'Matricola 900123 · A.A. 2025',
-					level: { short: 'L', full: 'Triennale' }
-				},
-				{
-					id: 2,
-					title: 'Data Science',
-					detail: 'Matricola 912345 · A.A. 2028',
-					level: { short: 'LM', full: 'Magistrale' },
-					status: { label: 'Ipotesi', tone: 'info' as const }
-				}
-			]
+			careers: '2 carriere'
 		},
 		{
 			id: 'giulia',
 			name: 'Giulia Bianchi',
 			email: 'g.bianchi12@campus.unimib.it',
-			careers: [
-				{
-					id: 3,
-					title: 'Psicologia',
-					detail: 'Matricola 845210 · A.A. 2022',
-					level: { short: 'L', full: 'Triennale' },
-					status: { label: 'Conclusa', tone: 'gold' as const }
-				}
-			]
+			careers: 'Psicologia L'
 		}
 	];
 
 	const account: AccountModel = $derived({
-		accounts: [...people]
-			.sort((a, b) => Number(b.id === activeId) - Number(a.id === activeId))
-			.map((p) => ({ ...p, selectedCareerId: careers[p.id] })),
+		accounts: [...people].sort((a, b) => Number(b.id === activeId) - Number(a.id === activeId)),
 		activeId,
 		switchAccount: async (id) => {
 			await wait();
 			activeId = id;
 		},
-		selectCareer: async (accountId, careerId) => {
-			await wait();
-			careers[accountId] = careerId;
-		},
 		signOut: async () => {
 			await wait();
 		},
+		openProfile: () => undefined,
 		addAccountHref: shellHref('login')
 	});
 

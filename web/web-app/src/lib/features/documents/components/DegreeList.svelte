@@ -49,6 +49,7 @@
 					iconTone="accent"
 					{href}
 					selected={href === selected}
+					chevron={!view.wide}
 				/>
 			{/each}
 		</ListGroup>

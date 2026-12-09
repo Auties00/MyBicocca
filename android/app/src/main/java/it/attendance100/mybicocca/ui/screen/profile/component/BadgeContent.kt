@@ -528,7 +528,6 @@ private fun BadgeFrontDarkModePreview() {
             personId = 1L,
             fiscalCode = "RSSMRA80A01H501A",
             careers = emptyList(),
-            selectedCareerId = careerId
         ),
         learning = LearningIdentity(
             lmsUserId = 1,
@@ -583,7 +582,6 @@ private fun BadgeBackDarkModePreview() {
             personId = 1L,
             fiscalCode = "RSSMRA80A01H501A",
             careers = emptyList(),
-            selectedCareerId = careerId
         ),
         learning = LearningIdentity(
             lmsUserId = 1,

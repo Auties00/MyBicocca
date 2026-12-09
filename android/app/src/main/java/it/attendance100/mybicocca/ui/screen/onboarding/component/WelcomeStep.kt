@@ -58,20 +58,77 @@ import it.attendance100.mybicocca.ui.screen.calendar.component.timelineHeightFor
 import it.attendance100.mybicocca.ui.screen.calendar.state.CalendarViewMode
 import it.attendance100.mybicocca.ui.screen.calendar.theme.ProvideEventPalette
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.toShape
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import it.attendance100.mybicocca.ui.screen.onboarding.component.phone3d.WelcomePhone3DHero
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import it.attendance100.mybicocca.core.os.DeviceType
+import it.attendance100.mybicocca.core.os.LocalDeviceType
+import it.attendance100.mybicocca.domain.model.elearning.course.CourseFilter
+import it.attendance100.mybicocca.ui.navigation.route.ShellTab
+import kotlinx.coroutines.delay
 
-/** The first screen: what MyBicocca is, over a live 3D phone & orbiting badges. */
+/**
+ * The first screen: what MyBicocca is, over a live 3D phone and orbiting badges ([use3D], the first launch) or
+ * a live mockup of the calendar; adding an account asks for another account instead ([addingAccount]). The
+ * mockup's device frame is where the app shrinks to and grows from when an account is added, so
+ * [onPhonePositioned] reports it and [hidePhone] hides it while the zoom draws it on top; its slides wait for
+ * the zoom to end.
+ */
 @Composable
 internal fun WelcomeStepPage(
     applySystemBarPadding: Boolean,
     onStart: () -> Unit,
     modifier: Modifier = Modifier,
+    addingAccount: Boolean = false,
+    use3D: Boolean = false,
+    hidePhone: Boolean = false,
+    onPhonePositioned: (LayoutCoordinates) -> Unit = {},
+    onSlideChanged: (Int) -> Unit = {},
 ) {
-    // The same width at which the step layout splits into two columns.
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        WelcomeStepBody(wide = maxWidth >= 600.dp, applySystemBarPadding = applySystemBarPadding, onStart = onStart)
+    if (use3D) {
+        // The same width at which the step layout splits into two columns.
+        BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+            WelcomeStepBody(wide = maxWidth >= 600.dp, applySystemBarPadding = applySystemBarPadding, onStart = onStart)
+        }
+        return
     }
+    val deviceType = LocalDeviceType.current
+    OnboardingUnifiedStepLayout(
+        applySystemBarPadding = applySystemBarPadding,
+        wideCopyAlignment = Alignment.Start,
+        modifier = modifier,
+        hero = {
+            WelcomePreviewScene(
+                deviceType = deviceType,
+                cycling = !hidePhone,
+                onSlideChanged = onSlideChanged,
+                frameModifier = Modifier
+                    .onGloballyPositioned(onPhonePositioned)
+                    .alpha(if (hidePhone) 0f else 1f),
+            )
+        },
+        copy = { WelcomeStepCopy(centered = deviceType == DeviceType.Phone, addingAccount = addingAccount) },
+        bottomActions = {
+            OnboardingSegmentedActionRow(
+                primaryText = stringResource(R.string.onboarding_welcome_cta),
+                primaryLeadingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
+                primaryTestTag = OnboardingTestTags.WELCOME_START,
+                onPrimaryClick = onStart,
+            )
+        },
+    )
 }
 
 @Composable
@@ -213,6 +270,7 @@ internal fun OnboardingDoodlesBackdrop(
 internal fun WelcomeStepCopy(
     centered: Boolean,
     modifier: Modifier = Modifier,
+    addingAccount: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
     val align = if (centered) Alignment.CenterHorizontally else Alignment.Start
@@ -224,17 +282,92 @@ internal fun WelcomeStepCopy(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            text = stringResource(R.string.onboarding_welcome_headline),
+            text = stringResource(if (addingAccount) R.string.onboarding_add_welcome_headline else R.string.onboarding_welcome_headline),
             style = MaterialTheme.typography.headlineMediumEmphasized,
             fontWeight = FontWeight.Bold,
             color = scheme.onSurface,
             textAlign = textAlign,
         )
         Text(
-            text = stringResource(R.string.onboarding_welcome_body),
+            text = stringResource(if (addingAccount) R.string.onboarding_add_welcome_body else R.string.onboarding_welcome_body),
             style = MaterialTheme.typography.bodyMedium,
             color = scheme.onSurfaceVariant,
             textAlign = textAlign,
+        )
+    }
+}
+
+@Composable
+internal fun WelcomePreviewScene(
+    modifier: Modifier = Modifier,
+    deviceType: DeviceType = LocalDeviceType.current,
+    cycling: Boolean = true,
+    onSlideChanged: (Int) -> Unit = {},
+    frameModifier: Modifier = Modifier,
+) {
+    var slideIndex by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(cycling) {
+        while (cycling) {
+            delay(2600L)
+            slideIndex = (slideIndex + 1) % 3
+            onSlideChanged(slideIndex)
+        }
+    }
+
+    OnboardingDeviceFrame(deviceType = deviceType, modifier = modifier, frameModifier = frameModifier) {
+        VirtualDeviceViewport(deviceType = deviceType) {
+            PreviewAppShell(
+                deviceType = deviceType,
+                selectedTab = welcomeTabOf(slideIndex),
+            ) {
+                AnimatedContent(
+                    targetState = slideIndex,
+                    transitionSpec = {
+                        (slideInHorizontally(tween(420, easing = FastOutSlowInEasing)) { it / 4 } +
+                            fadeIn(tween(340))) togetherWith
+                            (slideOutHorizontally(tween(360, easing = FastOutSlowInEasing)) { -it / 4 } +
+                                fadeOut(tween(260)))
+                    },
+                    label = "welcome_real_app_tour",
+                    modifier = Modifier.fillMaxSize(),
+                ) { slide ->
+                    WelcomeTourSlide(slide)
+                }
+            }
+        }
+    }
+}
+
+/** One slide of the Welcome mockup, still, as the zoom between it and the app draws it. */
+@Composable
+internal fun WelcomeTourScreen(slide: Int, deviceType: DeviceType = LocalDeviceType.current) {
+    VirtualDeviceViewport(deviceType = deviceType) {
+        PreviewAppShell(deviceType = deviceType, selectedTab = welcomeTabOf(slide)) {
+            WelcomeTourSlide(slide)
+        }
+    }
+}
+
+private fun welcomeTabOf(slide: Int) = if (slide == 2) ShellTab.Elearning else ShellTab.Calendar
+
+@Composable
+private fun WelcomeTourSlide(slide: Int) {
+    when (slide) {
+        0 -> RealCalendarPreviewContent(
+            viewMode = CalendarViewMode.DAY,
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        1 -> RealCalendarPreviewContent(
+            viewMode = CalendarViewMode.WEEK,
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        else -> RealElearningPreviewContent(
+            selectedFilter = CourseFilter.All,
+            autoScroll = false,
+            modifier = Modifier.fillMaxSize(),
         )
     }
 }
@@ -344,5 +477,13 @@ internal fun RealCalendarPreviewContent(
 private fun WelcomeStepPagePreview() {
     OnboardingPreviewTheme {
         WelcomeStepPage(applySystemBarPadding = false, onStart = {})
+    }
+}
+
+@OnboardingScreenPreviews
+@Composable
+private fun AddAccountWelcomeStepPagePreview() {
+    OnboardingPreviewTheme {
+        WelcomeStepPage(applySystemBarPadding = false, onStart = {}, addingAccount = true)
     }
 }

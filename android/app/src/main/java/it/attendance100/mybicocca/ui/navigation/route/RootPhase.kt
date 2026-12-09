@@ -10,9 +10,9 @@ import it.attendance100.mybicocca.domain.model.account.Account
 sealed interface RootPhase {
     data object Loading : RootPhase
     data object Authenticating : RootPhase
-
-    /** An account that signed in with multiple careers and must choose one before entering the shell. */
-    data class NeedsCareerPick(val account: Account) : RootPhase
     data class SignedIn(val account: Account) : RootPhase
+
+    /** Signed in, and adding another account through the onboarding. */
+    data object AddingAccount : RootPhase
 }
 

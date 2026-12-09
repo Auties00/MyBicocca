@@ -68,6 +68,41 @@ function isElementNode(node: unknown): node is Element {
 	return typeof node === 'object' && node !== null && (node as Node).nodeType === 1;
 }
 
+export function elementOfTarget(target: EventTarget | null): Element | null {
+	if (isElementNode(target)) return target;
+	if (typeof target === 'object' && target !== null && 'parentElement' in target) {
+		const parent = (target as Node).parentElement;
+		return isElementNode(parent) ? parent : null;
+	}
+	return null;
+}
+
+/**
+ * Feature-detects WebKit's strict sandbox event-listener policy: Safari (desktop & iOS) checks
+ * `canExecuteScripts()` on the event target's document (`iframe.contentDocument`) before invoking
+ * ANY listener — even parent-realm listeners attached via `doc.addEventListener(...)`.
+ *
+ * Returns `true` when parent-attached listeners on `sandbox="allow-same-origin"` are blocked
+ * (WebKit/Safari), and `false` on Chromium/Firefox where strict `sandbox="allow-same-origin"`
+ * works unmodified.
+ */
+export function probeSandboxBlocksParentListeners(iframe: HTMLIFrameElement): boolean {
+	try {
+		const doc = iframe.contentDocument;
+		if (!doc) return false;
+		let fired = false;
+		const onProbe = () => {
+			fired = true;
+		};
+		doc.addEventListener('__mb_sandbox_probe__', onProbe);
+		doc.dispatchEvent(new Event('__mb_sandbox_probe__'));
+		doc.removeEventListener('__mb_sandbox_probe__', onProbe);
+		return !fired;
+	} catch {
+		return false;
+	}
+}
+
 function tagOf(node: unknown): string {
 	return isElementNode(node) ? node.tagName.toLowerCase() : '';
 }
@@ -92,8 +127,9 @@ function isEditableTarget(el: Element): boolean {
 
 function bytesToDataUrl(mime: string, bytes: Uint8Array): string {
 	let bin = '';
-	for (let i = 0; i < bytes.length; i += 0x8000) {
-		bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000) as unknown as number[]);
+	// Keep apply chunk size well below JavaScriptCore's argument/stack limit on iOS Safari.
+	for (let i = 0; i < bytes.length; i += 0x2000) {
+		bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x2000) as unknown as number[]);
 	}
 	return `data:${mime};base64,${btoa(bin)}`;
 }
@@ -155,6 +191,7 @@ export class DomMirrorController {
 	#snapshotLoading = false;
 	#hasPainted = false;
 	#destroyed = false;
+	#sandboxBlocksParentListeners = false;
 	#detachDocListeners: (() => void) | null = null;
 
 	// Local focused-input & scroll reconciliation so remote echoes never fight user input.
@@ -219,6 +256,15 @@ export class DomMirrorController {
 		);
 		if (this.#iframe) {
 			this.#iframe.setAttribute('title', 'UniMiB sign-in');
+			// Feature-detect Safari/WebKit where `sandbox="allow-same-origin"` blocks parent-realm
+			// DOM event listeners on `iframe.contentDocument`. On WebKit only, add `allow-scripts`
+			// BEFORE any `srcdoc` is written so our parent event listeners execute; untrusted scripts
+			// remain 100% blocked by PhantomStream's first-in-`<head>` `CSP_META` (`default-src 'none'`)
+			// plus server & post-parse sanitization, and forms/popups/top-navigation remain sandboxed.
+			this.#sandboxBlocksParentListeners = probeSandboxBlocksParentListeners(this.#iframe);
+			if (this.#sandboxBlocksParentListeners) {
+				this.#iframe.setAttribute('sandbox', 'allow-same-origin allow-scripts');
+			}
 			// Registered AFTER `createViewer`'s own load listeners so PhantomStream finishes
 			// `sanitizeFragment`, `resetIdentityIndex`, `installStyleSources`, `installShadowRoots`,
 			// and `installFrames` before our hydration & event listeners run.
@@ -401,6 +447,7 @@ export class DomMirrorController {
 		const doc = this.#iframe?.contentDocument;
 		const snapshot = this.#lastSnapshot;
 		if (!doc?.body || !snapshot) return;
+		if (doc.URL && !doc.URL.startsWith('about:')) return;
 
 		this.#snapshotLoading = false;
 		this.#loadedDocSeq = this.#currentDocSeq;
@@ -691,6 +738,18 @@ export class DomMirrorController {
 
 			frameEl.addEventListener('load', bindFrameDoc);
 			this.#detachFrameListeners.push(() => frameEl.removeEventListener('load', bindFrameDoc));
+			if (
+				this.#sandboxBlocksParentListeners &&
+				frameEl.getAttribute('sandbox') === 'allow-same-origin' &&
+				frameEl.hasAttribute('srcdoc')
+			) {
+				frameEl.setAttribute('sandbox', 'allow-same-origin allow-scripts');
+				const currentSrcdoc = frameEl.getAttribute('srcdoc');
+				if (currentSrcdoc !== null) {
+					frameEl.setAttribute('srcdoc', currentSrcdoc);
+					continue;
+				}
+			}
 			bindFrameDoc();
 		}
 	}
@@ -1003,7 +1062,7 @@ export class DomMirrorController {
 
 	#bindListenersOnDocument(doc: Document): () => void {
 		const onClick = (e: MouseEvent) => {
-			const rawTarget = isElementNode(e.target) ? e.target : null;
+			const rawTarget = elementOfTarget(e.target);
 			if (!rawTarget) return;
 
 			// Request truncated subtree expansion if user clicks a PhantomStream truncation marker.
@@ -1069,6 +1128,11 @@ export class DomMirrorController {
 				button,
 				clickCount: Math.max(1, Math.min(3, e.detail || 1))
 			});
+		};
+
+		const onAuxClick = (e: MouseEvent) => {
+			const rawTarget = elementOfTarget(e.target);
+			if (rawTarget?.closest('a, area')) e.preventDefault();
 		};
 
 		const onSubmit = (e: SubmitEvent) => {
@@ -1157,7 +1221,7 @@ export class DomMirrorController {
 		};
 
 		const onKeyDown = (e: KeyboardEvent) => {
-			const target = isElementNode(e.target) ? e.target : null;
+			const target = elementOfTarget(e.target);
 			const tag = tagOf(target);
 
 			// Pressing Enter inside a text/password input submits the surrounding form remotely
@@ -1204,7 +1268,7 @@ export class DomMirrorController {
 		};
 
 		const onFocusIn = (e: FocusEvent) => {
-			const target = isElementNode(e.target) ? e.target : null;
+			const target = elementOfTarget(e.target);
 			if (!target) return;
 			const nodeId = this.#getNodeId(target);
 			if (!nodeId) return;
@@ -1215,7 +1279,7 @@ export class DomMirrorController {
 		};
 
 		const onFocusOut = (e: FocusEvent) => {
-			const target = isElementNode(e.target) ? e.target : null;
+			const target = elementOfTarget(e.target);
 			if (!target) return;
 			const nodeId = this.#getNodeId(target);
 			if (nodeId && nodeId === this.#focusedInputNid) {
@@ -1228,7 +1292,7 @@ export class DomMirrorController {
 		};
 
 		const onMouseOver = (e: MouseEvent) => {
-			const target = isElementNode(e.target) ? e.target : null;
+			const target = elementOfTarget(e.target);
 			const interactive = target?.closest(INTERACTIVE_HOVER_SELECTOR) ?? null;
 			if (!interactive) return;
 			const nodeId = this.#getNodeId(interactive);
@@ -1268,6 +1332,7 @@ export class DomMirrorController {
 		};
 
 		doc.addEventListener('click', onClick, true);
+		doc.addEventListener('auxclick', onAuxClick, true);
 		doc.addEventListener('submit', onSubmit, true);
 		doc.addEventListener('input', onInput, true);
 		doc.addEventListener('change', onChange, true);
@@ -1279,6 +1344,7 @@ export class DomMirrorController {
 
 		return () => {
 			doc.removeEventListener('click', onClick, true);
+			doc.removeEventListener('auxclick', onAuxClick, true);
 			doc.removeEventListener('submit', onSubmit, true);
 			doc.removeEventListener('input', onInput, true);
 			doc.removeEventListener('change', onChange, true);

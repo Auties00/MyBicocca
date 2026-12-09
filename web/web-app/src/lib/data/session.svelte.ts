@@ -1,9 +1,7 @@
 import { liveTransport, type Transport } from '#lib/api/transport.ts';
 import type { MoodleTokens } from '#lib/api/auth/moodleAuth.ts';
 import {
-	defaultCareerId,
 	displayNameOf,
-	needsCareerPick,
 	normalizeUsername,
 	reconcileCareers,
 	toCareers,
@@ -21,25 +19,29 @@ import type { SignInFailure, VerifiedElearningSession, VerifiedEsse3Session } fr
 export type { AccountApi } from './accountSession.ts';
 export type { VerifiedElearningSession, VerifiedEsse3Session } from './signIn.ts';
 
-/** The signed-in context a page works in: the active account, its selected career, its clients. */
+/** The signed-in context a page works in: the active account and its clients. */
 export interface SessionScope {
 	account: Account;
-	career: Career;
 	api: AccountApi;
 }
 
-export type SignInResult =
-	| {
-			ok: true;
-			account: Account;
-			needsCareerPick: boolean;
-	  }
-	| { ok: false; reason: SignInFailure };
+/** A scope narrowed to one of the account's careers, for the data Esse3 keeps per career. */
+export interface CareerScope extends SessionScope {
+	career: Career;
+}
+
+export function careerScope(scope: SessionScope, career: Career): CareerScope {
+	return { account: scope.account, api: scope.api, career };
+}
+
+export type SignInResult = { ok: true; account: Account } | { ok: false; reason: SignInFailure };
 
 export interface CommitOnboardingInput {
 	esse3: VerifiedEsse3Session;
 	elearning: VerifiedElearningSession;
 	remember: boolean;
+	/** The id onboarding staged the account under, so what it already read stays cached. */
+	accountId?: string;
 	affluences?: { email: string; authToken: string } | null;
 	compassToken?: string | null;
 }
@@ -54,14 +56,12 @@ const demoTransport = (): Promise<typeof import('#lib/demo/transport.ts')> =>
 
 /**
  * The accounts signed in on this browser, the active one, and their clients. Everything here is
- * reactive: read `session.current` in a component and it follows sign-ins, switches and picks.
+ * reactive: read `session.current` in a component and it follows sign-ins and switches.
  */
 class Session {
 	/** Most recently used first. */
 	accounts = $state.raw<Account[]>([]);
 	activeId = $state.raw<string | null>(null);
-	/** Accounts whose careers wait for a pick. */
-	pendingPicks = $state.raw<string[]>([]);
 	/** Events for the shell to show, oldest first, until dismissed. */
 	events = $state.raw<AccountEvent[]>([]);
 	/** Whether the stored accounts have been read; until then nobody is signed in or out. */
@@ -78,25 +78,10 @@ class Session {
 		this.accounts.find((account) => account.id === this.activeId)
 	);
 
-	readonly career: Career | undefined = $derived(
-		this.active?.careers.find((career) => career.id === this.active?.selectedCareerId)
-	);
-
-	/** Whether the active account must pick a career before the app opens. */
-	readonly needsCareerPick: boolean = $derived(
-		this.active !== undefined && this.pendingPicks.includes(this.active.id)
-	);
-
 	readonly current: SessionScope | undefined = $derived.by(() => {
 		const account = this.active;
-		const career = this.career;
 		const api = account === undefined ? undefined : this.#apis[account.id];
-		return account !== undefined &&
-			career !== undefined &&
-			api !== undefined &&
-			!this.needsCareerPick
-			? { account, career, api }
-			: undefined;
+		return account !== undefined && api !== undefined ? { account, api } : undefined;
 	});
 
 	/** Reads the stored accounts once; every other method awaits it. */
@@ -157,22 +142,47 @@ class Session {
 	}
 
 	/**
+	 * The scope onboarding works in before anything is stored: the verified sign-ins as an account
+	 * under `accountId`, narrowed to `careerId`. Its clients keep nothing in the vault; what its
+	 * queries cache is the account's own once `completeOnboarding` commits under the same id.
+	 */
+	async stagedScope(
+		accountId: string,
+		careerId: number,
+		esse3: VerifiedEsse3Session,
+		elearning: () => VerifiedElearningSession | null
+	): Promise<CareerScope | undefined> {
+		const career = esse3.careers.find((item) => item.id === careerId);
+		if (career === undefined) return undefined;
+		const { stagedApi } = await import('./stagedSession.ts');
+		const transport = __DEMO__ ? (await demoTransport()).demoTransport : liveTransport;
+		const account: Account = {
+			id: accountId,
+			username: esse3.username,
+			displayName: displayNameOf(esse3.user),
+			recordUserId: esse3.user.userId,
+			personId: esse3.user.personId ?? 0,
+			fiscalCode: esse3.user.fiscalCode,
+			careers: esse3.careers,
+			learning: elearning()?.learning ?? null,
+			createdAt: 0,
+			lastUsedAt: 0,
+			lastSyncedAt: 0
+		};
+		return { account, career, api: stagedApi(transport, esse3, elearning) };
+	}
+
+	/**
 	 * Commits a completed onboarding flow (staged Esse3 + E-Learning + optional services) to the
 	 * encrypted vault and activates the new account.
 	 */
-	async completeOnboarding(input: CommitOnboardingInput): Promise<{
-		account: Account;
-		needsCareerPick: boolean;
-	}> {
+	async completeOnboarding(input: CommitOnboardingInput): Promise<{ account: Account }> {
 		await this.load();
 		const transport = __DEMO__ ? (await demoTransport()).demoTransport : liveTransport;
 		const { esse3, elearning, remember, affluences, compassToken } = input;
 		const existing = this.accounts.find((acct) => acct.recordUserId === esse3.user.userId);
-		const id = existing?.id ?? crypto.randomUUID();
+		const id = existing?.id ?? input.accountId ?? crypto.randomUUID();
 		const now = Date.now();
-		const kept =
-			existing !== undefined &&
-			esse3.careers.some((career) => career.id === existing.selectedCareerId);
 
 		const account: Account = {
 			id,
@@ -182,7 +192,6 @@ class Session {
 			personId: esse3.user.personId ?? 0,
 			fiscalCode: esse3.user.fiscalCode,
 			careers: esse3.careers,
-			selectedCareerId: kept ? existing.selectedCareerId : defaultCareerId(esse3.careers),
 			learning: elearning.learning,
 			createdAt: existing?.createdAt ?? now,
 			lastUsedAt: now,
@@ -207,15 +216,13 @@ class Session {
 		}
 
 		await this.#save(account);
-		const pick = existing === undefined && needsCareerPick(esse3.careers);
 		this.#setApi(id, await this.#createApi(account, transport));
-		const pending = this.pendingPicks.filter((item) => item !== id);
-		await this.#setMeta(id, pick ? [...pending, id] : pending);
+		await this.#setMeta(id);
 		this.events = this.events.filter(
 			(event) => !(event.accountId === id && event.type === 'reauth_required')
 		);
 		this.#broadcast();
-		return { account, needsCareerPick: pick };
+		return { account };
 	}
 
 	/**
@@ -233,7 +240,7 @@ class Session {
 		if (__DEMO__) {
 			await this.#signInDemo(false);
 			const refreshed = this.accounts.find((item) => item.id === accountId) ?? account;
-			return { ok: true, account: refreshed, needsCareerPick: false };
+			return { ok: true, account: refreshed };
 		}
 		if (password === '') return { ok: false, reason: 'bad_credentials' };
 
@@ -242,14 +249,12 @@ class Session {
 		if (!outcome.ok) return outcome;
 
 		const now = Date.now();
-		const kept = outcome.session.careers.some((c) => c.id === account.selectedCareerId);
 		const updated: Account = {
 			...account,
 			displayName: displayNameOf(outcome.session.user),
 			personId: outcome.session.user.personId ?? account.personId,
 			fiscalCode: outcome.session.user.fiscalCode,
 			careers: outcome.session.careers,
-			selectedCareerId: kept ? account.selectedCareerId : defaultCareerId(outcome.session.careers),
 			lastUsedAt: now,
 			lastSyncedAt: now
 		};
@@ -272,7 +277,7 @@ class Session {
 				)
 		);
 		this.#broadcast();
-		return { ok: true, account: updated, needsCareerPick: false };
+		return { ok: true, account: updated };
 	}
 
 	/** Re-authenticates Moodle for a stored account using tokens from the remote browser flow. */
@@ -306,7 +311,7 @@ class Session {
 				)
 		);
 		this.#broadcast();
-		return { ok: true, account: updated, needsCareerPick: false };
+		return { ok: true, account: updated };
 	}
 
 	/** Whether the account keeps its password on this device, for silent re-logins. */
@@ -328,10 +333,7 @@ class Session {
 		const next = this.activeId === accountId ? (remaining[0]?.id ?? null) : this.activeId;
 		this.accounts = remaining;
 		this.events = this.events.filter((event) => event.accountId !== accountId);
-		await this.#setMeta(
-			next,
-			this.pendingPicks.filter((id) => id !== accountId)
-		);
+		await this.#setMeta(next);
 		await Promise.all([cache.remove(accountPrefix(accountId)), accountStore.wipe(accountId)]);
 		if (next !== null) await this.#open(next);
 		this.#broadcast();
@@ -343,28 +345,11 @@ class Session {
 		if (account === undefined) throw new Error(`No account ${accountId}`);
 		await this.#save({ ...account, lastUsedAt: Date.now() });
 		await this.#open(accountId);
-		await this.#setMeta(accountId, this.pendingPicks);
+		await this.#setMeta(accountId);
 		this.#broadcast();
 	}
 
-	async selectCareer(accountId: string, careerId: number): Promise<void> {
-		await this.load();
-		const account = this.accounts.find((item) => item.id === accountId);
-		if (account === undefined || !account.careers.some((career) => career.id === careerId)) {
-			throw new Error(`Career ${careerId} is not part of account ${accountId}`);
-		}
-		await this.#save({ ...account, selectedCareerId: careerId, lastUsedAt: Date.now() });
-		await this.#setMeta(
-			this.activeId,
-			this.pendingPicks.filter((id) => id !== accountId)
-		);
-		this.#broadcast();
-	}
-
-	/**
-	 * Re-reads the careers from Esse3 and reports what changed as events; a selected career that
-	 * vanished is replaced by the default one.
-	 */
+	/** Re-reads the careers from Esse3 and reports what changed as events. */
 	async refreshCareers(accountId: string): Promise<void> {
 		const api = await this.apiFor(accountId);
 		const [sessionInfo, careers, segments] = await Promise.all([
@@ -375,18 +360,11 @@ class Session {
 		const account = this.accounts.find((item) => item.id === accountId);
 		const refreshed = toCareers(careers, segments);
 		if (account === undefined || refreshed.length === 0) return;
-		const events = reconcileCareers(
-			accountId,
-			account.careers,
-			refreshed,
-			account.selectedCareerId
-		);
-		const missing = events.some((event) => event.type === 'selected_career_missing');
+		const events = reconcileCareers(accountId, account.careers, refreshed);
 		await this.#save({
 			...account,
 			displayName: displayNameOf(sessionInfo.user),
 			careers: refreshed,
-			selectedCareerId: missing ? defaultCareerId(refreshed) : account.selectedCareerId,
 			lastSyncedAt: Date.now()
 		});
 		for (const event of events) this.#emit(event);
@@ -407,7 +385,6 @@ class Session {
 		try {
 			const [accounts, meta] = await Promise.all([accountStore.accounts(), readMeta()]);
 			this.accounts = byLastUse(accounts);
-			this.pendingPicks = meta.careerPickPending;
 			const active = accounts.some((account) => account.id === meta.activeAccountId)
 				? meta.activeAccountId
 				: null;
@@ -435,7 +412,6 @@ class Session {
 		const ids = new Set(accounts.map((account) => account.id));
 		for (const id of Object.keys(this.#apis)) if (!ids.has(id)) this.#setApi(id, undefined);
 		this.accounts = byLastUse(accounts);
-		this.pendingPicks = meta.careerPickPending;
 		this.activeId =
 			meta.activeAccountId !== null && ids.has(meta.activeAccountId) ? meta.activeAccountId : null;
 		if (this.activeId !== null) await this.apiFor(this.activeId);
@@ -461,7 +437,6 @@ class Session {
 			personId: esse3.session.user.personId ?? 0,
 			fiscalCode: esse3.session.user.fiscalCode,
 			careers: esse3.session.careers,
-			selectedCareerId: defaultCareerId(esse3.session.careers),
 			learning: elearning.session.learning,
 			createdAt: existing?.createdAt ?? now,
 			lastUsedAt: now,
@@ -478,12 +453,7 @@ class Session {
 		await accountStore.saveJar(id, 'moodleWeb', []);
 		await this.#save(account);
 		this.#setApi(id, await this.#createApi(account, demo.demoTransport));
-		if (activates) {
-			await this.#setMeta(
-				id,
-				this.pendingPicks.filter((item) => item !== id)
-			);
-		}
+		if (activates) await this.#setMeta(id);
 		this.#broadcast();
 	}
 
@@ -580,10 +550,9 @@ class Session {
 		this.accounts = byLastUse([...this.accounts.filter((item) => item.id !== account.id), account]);
 	}
 
-	async #setMeta(activeId: string | null, pendingPicks: string[]): Promise<void> {
+	async #setMeta(activeId: string | null): Promise<void> {
 		this.activeId = activeId;
-		this.pendingPicks = pendingPicks;
-		await writeMeta({ activeAccountId: activeId, careerPickPending: pendingPicks });
+		await writeMeta({ activeAccountId: activeId });
 	}
 
 	#broadcast(): void {

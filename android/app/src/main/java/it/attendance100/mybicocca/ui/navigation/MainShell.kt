@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.ui.navigation
 
+import it.attendance100.mybicocca.ui.component.bar.TopBarAction
 import androidx.core.net.toUri
 import android.net.Uri
 import android.content.Intent
@@ -102,6 +103,13 @@ import it.attendance100.mybicocca.ui.screen.calendar.CalendarScreen
 import it.attendance100.mybicocca.ui.screen.calendar.CalendarViewModel
 import it.attendance100.mybicocca.ui.screen.calendar.calendarSheetEntries
 import it.attendance100.mybicocca.ui.screen.calendar.openReservation
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarExport.CalendarExportViewModel
+import it.attendance100.mybicocca.ui.screen.calendar.CalendarSheetModels
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarImport.CalendarImportViewModel
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarShare.CalendarShareViewModel
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.followProgramme.FollowProgrammeViewModel
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.CalendarsViewModel
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.manageCourses.ManageCoursesViewModel
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.teacherDetail.TeacherDetailScreen
 import it.attendance100.mybicocca.ui.screen.elearning.ElearningScreen
 import it.attendance100.mybicocca.ui.screen.elearning.ElearningViewModel
@@ -115,7 +123,6 @@ import it.attendance100.mybicocca.ui.screen.elearning.subscreen.videoPlayer.Vide
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.videoPlayer.VideoPlayerViewModel
 import it.attendance100.mybicocca.ui.screen.map.MapScreen
 import it.attendance100.mybicocca.ui.screen.map.MapViewModel
-import it.attendance100.mybicocca.ui.screen.map.mapSheetEntries
 import it.attendance100.mybicocca.ui.screen.profile.ProfileScreen
 import it.attendance100.mybicocca.ui.screen.profile.ProfileViewModel
 import it.attendance100.mybicocca.ui.screen.registry.RegistryScreen
@@ -147,7 +154,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
-import java.io.File
 
 /**
  * The signed-in shell: a Scaffold whose global chrome (morphing top bar, bottom tab bar, snackbar
@@ -185,12 +191,14 @@ import java.io.File
  * the app opens the Presenze sheet to run the marking flow, and a libretto course deep-links into
  * exam booking by arming a focus request on the bookable-exams ViewModel, landing on the Servizi
  * tab and opening the Appelli sheet over it — the sheet then enters its booking flow on the
- * pending focus and scrolls to that exam's section.
+ * pending focus and scrolls to that exam's section. A shared calendar link opened from outside
+ * opens its preview over the calendar tab.
  */
 @OptIn(ExperimentalSharedTransitionApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun MainShell(
     modifier: Modifier = Modifier,
+    onAddAccount: () -> Unit = {},
     accountViewModel: AccountViewModel = hiltViewModel(
         checkNotNull(
             LocalViewModelStoreOwner.current
@@ -205,9 +213,8 @@ fun MainShell(
     val strShellSessionExpired = stringResource(R.string.shell_session_expired)
     val strShellUpdateAvailable = stringResource(R.string.shell_update_available)
     val strShellAccountRemoved = stringResource(R.string.shell_account_removed)
-    val strShellCareerMissing = stringResource(R.string.shell_career_missing)
+    val strCoursesSaved = stringResource(R.string.manage_courses_saved)
     val strShellNewCareerAvailable = stringResource(R.string.shell_new_career_available)
-    val strShellCareerEnded = stringResource(R.string.shell_career_ended)
     val strShellSignOutFailed = stringResource(R.string.shell_signout_failed)
 
     /**
@@ -266,6 +273,12 @@ fun MainShell(
     }
 
     val calendarViewModel: CalendarViewModel = hiltViewModel()
+    val manageCoursesViewModel: ManageCoursesViewModel = hiltViewModel()
+    val calendarsViewModel: CalendarsViewModel = hiltViewModel()
+    val calendarExportViewModel: CalendarExportViewModel = hiltViewModel()
+    val calendarShareViewModel: CalendarShareViewModel = hiltViewModel()
+    val calendarImportViewModel: CalendarImportViewModel = hiltViewModel()
+    val followProgrammeViewModel: FollowProgrammeViewModel = hiltViewModel()
     val elearningViewModel: ElearningViewModel = hiltViewModel()
     val addCourseViewModel: AddCourseViewModel = hiltViewModel()
     val mapViewModel: MapViewModel = hiltViewModel()
@@ -444,6 +457,15 @@ fun MainShell(
     LaunchedEffect(pendingPresenceScan) {
         if (pendingPresenceScan != null) navigator.navigate(SheetRoute.Attendance)
     }
+    // A shared calendar link opened from outside: its preview opens over the calendar.
+    val pendingCalendarLink by calendarImportViewModel.pendingLink.collectAsStateWithLifecycle(null)
+    LaunchedEffect(pendingCalendarLink) {
+        val link = pendingCalendarLink ?: return@LaunchedEffect
+        calendarImportViewModel.consumePending()
+        navigator.popToRoot()
+        pagerState.scrollToPage(ShellTab.Calendar.ordinal)
+        navigator.navigate(SheetRoute.CalendarImport(link))
+    }
 
     val fileOpenViewModel: FileOpenPreferenceViewModel = hiltViewModel()
     val fileOpenChoices by fileOpenViewModel.choices.collectAsStateWithLifecycle()
@@ -482,7 +504,7 @@ fun MainShell(
      */
     val searchQuery by searchViewModel.query.collectAsStateWithLifecycle()
     val searchDictating by searchViewModel.dictating.collectAsStateWithLifecycle()
-    var filterToggle by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var topBarAction by remember { mutableStateOf<TopBarAction?>(null) }
     var filterActive by remember { mutableStateOf(false) }
 
     /** Null = use the route's static title; non-null = the sub-page is driving it at runtime. */
@@ -717,14 +739,6 @@ fun MainShell(
                     strShellNewCareerAvailable.format(event.career.description)
                 )
 
-                is AccountEvent.SelectedCareerEnded -> snackbarController.showInfo(
-                    strShellCareerEnded.format(event.career.description)
-                )
-
-                is AccountEvent.SelectedCareerMissing -> snackbarController.showInfo(
-                    strShellCareerMissing
-                )
-
                 is AccountEvent.SignOutFailed -> snackbarController.showError(
                     strShellSignOutFailed,
                     event.error
@@ -755,7 +769,7 @@ fun MainShell(
                         onNavigateBack = { navigator.pop(navigator.currentPage.id) },
                         photo = photo,
                         globalAlpha = if (immersive) 0f else 1f,
-                        onFilterToggle = filterToggle,
+                        action = topBarAction,
                         filterActive = filterActive,
                         trailingActions = subPageActions,
                         transparentBackground = currentRoute.extendsBehindTopBar == true &&
@@ -829,8 +843,8 @@ fun MainShell(
                                         ) { page ->
                                             val pageTab = ShellTab.entries[page]
                                             val isActive = page == pagerState.settledPage
-                                            val onProvideFilterToggle: ((() -> Unit)?) -> Unit =
-                                                { filterToggle = it }
+                                            val onProvideTopBarAction: (TopBarAction?) -> Unit =
+                                                { topBarAction = it }
 
                                             /** The map renders behind the floating top bar; other tabs inset under both bars. */
                                             val pagePadding = if (pageTab == ShellTab.Map) {
@@ -857,7 +871,7 @@ fun MainShell(
                                                                 )
                                                             }
                                                         },
-                                                        onProvideFilterToggle = onProvideFilterToggle,
+                                                        onProvideTopBarAction = onProvideTopBarAction,
                                                         onOpenCourse = { courseId ->
                                                             navigator.navigate(
                                                                 AppRoute.CourseDetail(
@@ -880,7 +894,7 @@ fun MainShell(
                                                     ShellTab.Elearning -> ElearningScreen(
                                                         viewModel = elearningViewModel,
                                                         isActive = isActive,
-                                                        onProvideFilterToggle = onProvideFilterToggle,
+                                                        onProvideTopBarAction = onProvideTopBarAction,
                                                         onOpenCourse = { courseId ->
                                                             navigator.navigate(
                                                                 AppRoute.CourseDetail(
@@ -910,7 +924,7 @@ fun MainShell(
                                                         viewModel = mapViewModel,
                                                         isActive = isActive,
                                                         contentInsets = innerPadding,
-                                                        onProvideFilterToggle = onProvideFilterToggle,
+                                                        onProvideTopBarAction = onProvideTopBarAction,
                                                         onOpenMensa = { place ->
                                                             mensaViewModel.preselectPlace(place)
                                                             navigator.navigate(SheetRoute.Mensa)
@@ -924,7 +938,7 @@ fun MainShell(
                                                         examResultsViewModel = examResultsViewModel,
                                                         studyPlanViewModel = studyPlanViewModel,
                                                         isActive = isActive,
-                                                        onProvideFilterToggle = onProvideFilterToggle,
+                                                        onProvideTopBarAction = onProvideTopBarAction,
                                                     )
                                                 }
                                             }
@@ -933,9 +947,7 @@ fun MainShell(
                                 }
 
                                 entry<AppRoute.Profile> {
-                                    SubPage(topInset) {
-                                        ProfileScreen(viewModel = profileViewModel)
-                                    }
+                                    SubPage(topInset) { ProfileScreen(viewModel = profileViewModel) }
                                 }
                                 entry<AppRoute.Settings> {
                                     SubPage(topInset) { SettingsScreen() }
@@ -1043,6 +1055,7 @@ fun MainShell(
                                         // A libretto course deep-links into booking: land on the
                                         // Servizi tab with the Appelli sheet focused on it.
                                         bookableExamsViewModel.requestFocus(courseKey)
+                                        navigator.popToRoot()
                                         scope.launch {
                                             pagerState.scrollToPage(ShellTab.Registry.ordinal)
                                         }
@@ -1067,9 +1080,19 @@ fun MainShell(
                                     onShowMensaPickup = showMensaPickup,
                                 )
                                 calendarSheetEntries(
-                                    calendarViewModel = calendarViewModel,
+                                    models = CalendarSheetModels(
+                                        calendar = calendarViewModel,
+                                        manageCourses = manageCoursesViewModel,
+                                        calendars = calendarsViewModel,
+                                        export = calendarExportViewModel,
+                                        share = calendarShareViewModel,
+                                        import = calendarImportViewModel,
+                                        followProgramme = followProgrammeViewModel,
+                                    ),
                                     examBookingTotals = examBookingTotals,
                                     onExamEventShown = onExamEventShown,
+                                    onCoursesSaved = { scope.launch { snackbarController.showInfo(strCoursesSaved) } },
+                                    onMessage = { message -> scope.launch { snackbarController.showInfo(message) } },
                                 )
                                 elearningSheetEntries(
                                     elearningViewModel = elearningViewModel,
@@ -1080,8 +1103,16 @@ fun MainShell(
                                     openFile = openFile,
                                     openExternally = { externalFile = it },
                                 )
-                                accountSheetEntries(accountViewModel = accountViewModel)
-                                mapSheetEntries(mapViewModel = mapViewModel)
+                                accountSheetEntries(
+                                    accountViewModel = accountViewModel,
+                                    // The app leaves for the onboarding once the sheet is down.
+                                    onAddAccount = {
+                                        scope.launch {
+                                            delay(ACCOUNT_SHEET_EXIT_MS)
+                                            onAddAccount()
+                                        }
+                                    },
+                                )
                             }
                         }
                     }
@@ -1102,6 +1133,7 @@ fun MainShell(
                                 selectRoom = mapViewModel::selectRoomByCode,
                                 requestAddCourse = elearningViewModel::requestAddCourse,
                                 requestHypotheticalCalculator = profileViewModel::requestHypotheticalCalculator,
+                                showCareer = profileViewModel::showCareer,
                             )
                         }
 
@@ -1168,6 +1200,7 @@ fun MainShell(
  */
 private const val SEARCH_NAV_STEP_DELAY_MS = 550L
 private const val ROUTE_PUSH_GAP_MS = 400L
+private const val ACCOUNT_SHEET_EXIT_MS = 350L
 
 /**
  * Sub-page container: an opaque surface that covers the tab pager, inset below the global top bar

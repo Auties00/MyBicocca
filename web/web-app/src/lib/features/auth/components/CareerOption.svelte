@@ -1,63 +1,77 @@
 <script lang="ts">
-	import IconBookOpen from '~icons/ph/book-open';
-	import IconCheckCircle from '~icons/ph/check-circle-fill';
-	import { academicYearLabel } from '#lib/data/academicYear.ts';
-	import { isOpen, type Career } from '#lib/data/account.ts';
-	import { m } from '#lib/paraglide/messages.js';
-	import { careerTitle } from '#lib/format/names.ts';
+	import IconCheck from '~icons/ph/check-bold';
+	import type { Career } from '#lib/data/account.ts';
 	import StatusChip from '#lib/ui/StatusChip.svelte';
-	import { levelLabel, statusLabel } from '../careerLabels.ts';
+	import { careerView } from '../careerLabels.ts';
 
 	interface Props {
 		career: Career;
-		/** The radio group's name. */
-		name: string;
 		checked: boolean;
-		onselect: () => void;
+		onchange: (checked: boolean) => void;
 	}
 
-	let { career, name, checked, onselect }: Props = $props();
+	let { career, checked, onchange }: Props = $props();
 
-	const level = $derived(levelLabel(career.level));
-	const status = $derived(statusLabel(career.status));
+	const id = $props.id();
+	const view = $derived(careerView(career));
+	const programme = $derived(Boolean(view.degree || view.code));
 </script>
 
-<label class={['option', { checked, ended: !isOpen(career.status) }]}>
-	<input class="input" type="radio" {name} value={career.id} {checked} onchange={onselect} />
-	<span class={['pip', { blank: !level }]} aria-hidden="true">
-		{#if level}{level.short}{:else}<IconBookOpen />{/if}
-	</span>
-	<span class="text">
-		<span class="title">
-			{career.description ? careerTitle(career) : m.auth_career_fallback({ id: career.id })}
-			{#if level}<span class="sr-only">({level.full})</span>{/if}
-		</span>
-		<span class="detail code">
-			{m.auth_career_details({
-				number: career.studentNumber,
-				year: academicYearLabel(career.academicYear)
-			})}
-		</span>
-		{#if status}
-			<span class="status">
-				<StatusChip status={status.tone} label={status.label} icon={status.icon} size="sm" />
+<label class={['option', { checked, ended: view.ended }]}>
+	<!-- Named by the programme, described by the rest, so the choice is read before its details. -->
+	<input
+		class="input"
+		type="checkbox"
+		value={view.id}
+		{checked}
+		aria-labelledby="{id}-title {id}-programme"
+		aria-describedby="{id}-status {id}-facts"
+		onchange={(event) => onchange(event.currentTarget.checked)}
+	/>
+	<span class="box" aria-hidden="true"><IconCheck /></span>
+	<span class={['head', { bare: !programme }]}>
+		{#if programme}
+			<span class="programme" id="{id}-programme">
+				{#if view.degree}<span>{view.degree}</span>{/if}
+				{#if view.code}<span translate="no">{view.code}</span>{/if}
 			</span>
 		{/if}
+		<span class="status" id="{id}-status">
+			<StatusChip
+				status={view.status.tone}
+				label={view.status.label}
+				icon={view.status.icon}
+				size="sm"
+			/>
+		</span>
+		<span class="title" id="{id}-title" lang="it">{view.title}</span>
 	</span>
-	<span class="check" aria-hidden="true"><IconCheckCircle /></span>
+	{#if view.facts.length > 0}
+		<span class="facts" id="{id}-facts">
+			{#each view.facts as fact (fact.label)}
+				<span class="fact">
+					<span class="term">{fact.label}</span>
+					<span class={['value', { code: fact.code }]} translate={fact.code ? 'no' : undefined}>
+						{fact.value}
+					</span>
+				</span>
+			{/each}
+		</span>
+	{/if}
 </label>
 
 <style>
 	.option {
 		position: relative;
 		display: grid;
-		grid-template-columns: auto minmax(0, 1fr) auto;
-		align-items: start;
-		gap: 14px;
-		padding: 16px;
+		grid-template-columns: auto minmax(0, 1fr);
+		align-items: center;
+		gap: 12px;
+		padding: 14px 16px;
 		border-radius: var(--r-lg);
 		background: var(--surface);
 		box-shadow: inset 0 0 0 1px var(--border);
+		container-type: inline-size;
 		cursor: pointer;
 		transition:
 			background-color var(--dur-fast) var(--ease-out),
@@ -91,8 +105,8 @@
 	}
 
 	/*
-	 * The radio covers the card, so a card focused by the arrow keys scrolls fully into view, clear
-	 * of the sticky Continue bar below.
+	 * The checkbox covers the card, so a card reached with the keyboard scrolls fully into view,
+	 * clear of the sticky Continue bar below.
 	 */
 	.input {
 		position: absolute;
@@ -105,42 +119,87 @@
 		scroll-margin-block: 16px calc(88px + var(--safe-bottom));
 	}
 
-	.pip {
+	/* The kit's checkbox, as Checkbox draws it. */
+	.box {
 		display: grid;
 		place-items: center;
-		min-inline-size: 36px;
-		block-size: 36px;
-		padding-inline: 6px;
-		border-radius: var(--r-sm);
-		background: var(--container);
-		color: var(--accent-text);
-		font: 650 0.875rem / 1 var(--font-ui);
-		letter-spacing: 0.02em;
-	}
-
-	.pip.blank {
-		background: var(--surface-sunken);
-		color: var(--text-muted);
-	}
-
-	.checked .pip {
-		background: var(--accent);
+		inline-size: 22px;
+		block-size: 22px;
+		border-radius: 7px;
+		background: var(--surface);
+		box-shadow: inset 0 0 0 1.5px var(--border-strong);
 		color: var(--on-accent);
 	}
 
-	.pip :global(svg) {
-		inline-size: 18px;
-		block-size: 18px;
+	.box :global(svg) {
+		inline-size: 14px;
+		block-size: 14px;
+		opacity: 0;
+		transform: scale(0.5);
+		transition:
+			opacity var(--dur-fast) var(--ease-out),
+			transform var(--dur-spring) var(--spring-pop);
 	}
 
-	.text {
+	.checked .box {
+		background: var(--accent);
+		box-shadow: none;
+	}
+
+	.checked .box :global(svg) {
+		opacity: 1;
+		transform: scale(1);
+	}
+
+	/* The programme line and the chip share a row; the name runs the full width under them. */
+	.head {
 		display: grid;
-		gap: 2px;
+		grid-template-columns: minmax(0, 1fr) auto;
+		grid-template-areas:
+			'programme status'
+			'title title';
+		align-items: start;
+		gap: 2px 8px;
 		min-inline-size: 0;
-		padding-block-start: 1px;
+	}
+
+	.head.bare {
+		grid-template-areas: 'title status';
+	}
+
+	/* Centred on the chip's height while it fits on one line. */
+	.programme {
+		grid-area: programme;
+		align-self: center;
+		display: flex;
+		flex-wrap: wrap;
+		column-gap: 10px;
+		overflow: clip;
+		color: var(--text-muted);
+		font: var(--type-meta);
+		letter-spacing: var(--track-meta);
+	}
+
+	.programme > span {
+		position: relative;
+	}
+
+	/* The dot sits in the gap before the code: wrapped to a new line, it falls outside and is clipped. */
+	.programme > span + span::before {
+		content: '·';
+		position: absolute;
+		inset-inline-start: -10px;
+		inline-size: 10px;
+		text-align: center;
+	}
+
+	.status {
+		grid-area: status;
+		display: flex;
 	}
 
 	.title {
+		grid-area: title;
 		display: -webkit-box;
 		overflow: hidden;
 		font: var(--type-title-s);
@@ -151,47 +210,61 @@
 		overflow-wrap: anywhere;
 	}
 
-	.detail {
-		color: var(--text-muted);
-		font: var(--type-meta);
+	.facts {
+		grid-column: 2;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px 20px;
+		padding-block-start: 12px;
+		box-shadow: inset 0 1px 0 var(--hairline);
 	}
 
-	.checked .detail {
-		color: inherit;
-		opacity: 0.8;
+	/* A phone's card: the facts take the room under the radio to stay on one line. */
+	@container (width < 330px) {
+		.facts {
+			grid-column: 1 / -1;
+		}
 	}
 
-	.status {
-		margin-block-start: 6px;
+	/* The narrowest phones: two tidy columns instead of a stray fact on its own line. */
+	@container (width < 280px) {
+		.facts {
+			display: grid;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
 	}
 
-	.check {
+	.fact {
 		display: grid;
-		color: var(--accent);
-		opacity: 0;
-		transform: scale(0.6);
-		transition:
-			opacity var(--dur-fast) var(--ease-out),
-			transform var(--dur-spring) var(--spring-pop);
+		gap: 1px;
 	}
 
-	.check :global(svg) {
-		inline-size: 24px;
-		block-size: 24px;
+	.term {
+		color: var(--text-muted);
+		font: var(--type-label);
+		letter-spacing: 0.01em;
 	}
 
-	.checked .check {
-		opacity: 1;
-		transform: none;
+	.value {
+		font: var(--type-ui);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.code {
+		font-variant-numeric: tabular-nums slashed-zero;
+		letter-spacing: 0.02em;
+	}
+
+	.checked :is(.programme, .term) {
+		color: color-mix(in oklch, var(--on-container) 80%, transparent);
+	}
+
+	.checked .facts {
+		box-shadow: inset 0 1px 0 color-mix(in oklch, var(--on-container) 14%, transparent);
 	}
 
 	/* Ended careers recede by colour, not opacity, so their text keeps its contrast. */
 	.ended:not(.checked) .title {
-		color: var(--text-muted);
-	}
-
-	.ended:not(.checked) .pip {
-		background: var(--surface-sunken);
 		color: var(--text-muted);
 	}
 

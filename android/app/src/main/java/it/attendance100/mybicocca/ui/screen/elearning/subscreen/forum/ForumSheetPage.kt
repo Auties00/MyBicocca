@@ -10,16 +10,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.outlined.Forum
@@ -389,65 +391,73 @@ private fun DiscussionsListBody(
         discussions.orEmpty().filterNot { it.isPinned }.sortedByDescending { it.timeModified ?: it.createdAt }
     }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f, fill = false)
-                .heightIn(max = 600.dp)
-                .testTag(ForumSheetTestTags.DISCUSSIONS_LIST),
-            contentPadding = PaddingValues(top = 8.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            when {
-                showSkeleton -> item("loading") {
-                    ListLoading(modifier = Modifier.testTag(ForumSheetTestTags.STATE_LOADING))
-                }
-                showEmpty -> item("empty") {
-                    Box(Modifier
-                        .fillParentMaxHeight(0.55f)
-                        .testTag(ForumSheetTestTags.STATE_EMPTY)) {
-                        EmptyState(
-                            icon = Icons.Outlined.Forum,
-                            title = stringResource(R.string.elearning_forum_empty_title),
-                            body = if (forum?.canCreateDiscussions == true) stringResource(R.string.elearning_forum_empty_can_create)
-                            else stringResource(R.string.elearning_forum_empty_readonly),
-                        )
+    Column(modifier = Modifier.fillMaxSize()) {
+        when {
+            showSkeleton -> ListLoading(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .testTag(ForumSheetTestTags.STATE_LOADING),
+            )
+
+            showEmpty -> Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .testTag(ForumSheetTestTags.STATE_EMPTY),
+                contentAlignment = Alignment.Center,
+            ) {
+                EmptyState(
+                    icon = Icons.Outlined.Forum,
+                    title = stringResource(R.string.elearning_forum_empty_title),
+                    body = if (forum?.canCreateDiscussions == true) stringResource(R.string.elearning_forum_empty_can_create)
+                    else stringResource(R.string.elearning_forum_empty_readonly),
+                )
+            }
+
+            else -> LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .testTag(ForumSheetTestTags.DISCUSSIONS_LIST),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                items(pinned, key = { "p${it.id.value}" }) { d ->
+                    Box(
+                        Modifier
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .testTag(ForumSheetTestTags.discussion(d.id.value)),
+                    ) {
+                        val haptic = rememberHapticManager()
+                        DiscussionRow(
+                            discussion = d,
+                            onClick = { haptic.tap(); onOpenDiscussion(d) })
                     }
                 }
-                else -> {
-                    items(pinned, key = { "p${it.id.value}" }) { d ->
+                items(others, key = { it.id.value }) { d ->
+                    Box(
+                        Modifier
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .testTag(ForumSheetTestTags.discussion(d.id.value)),
+                    ) {
+                        val haptic = rememberHapticManager()
+                        DiscussionRow(
+                            discussion = d,
+                            onClick = { haptic.tap(); onOpenDiscussion(d) })
+                    }
+                }
+                if (isLoadingMore) {
+                    item("loading_more") {
                         Box(
                             Modifier
-                                .padding(horizontal = 16.dp, vertical = 4.dp)
-                                .testTag(ForumSheetTestTags.discussion(d.id.value)),
-                        ) {
-                            val haptic = rememberHapticManager()
-                            DiscussionRow(
-                                discussion = d,
-                                onClick = { haptic.tap(); onOpenDiscussion(d) })
-                        }
-                    }
-                    items(others, key = { it.id.value }) { d ->
-                        Box(
-                            Modifier
-                                .padding(horizontal = 16.dp, vertical = 4.dp)
-                                .testTag(ForumSheetTestTags.discussion(d.id.value)),
-                        ) {
-                            val haptic = rememberHapticManager()
-                            DiscussionRow(
-                                discussion = d,
-                                onClick = { haptic.tap(); onOpenDiscussion(d) })
-                        }
-                    }
-                    if (isLoadingMore) {
-                        item("loading_more") {
-                            Box(Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(modifier = Modifier.size(26.dp))
-                            }
+                                .padding(vertical = 18.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(26.dp))
                         }
                     }
                 }
@@ -494,15 +504,21 @@ private fun ThreadBody(
     val loading = rememberThreadLoading(hasContent = shown.isNotEmpty(), key = discussionKey)
     val visible = remember(shown, collapsedIds) { visibleThread(shown, collapsedIds) }
     val haptic = rememberHapticManager()
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = Modifier.fillMaxSize()) {
         if (loading) {
-            SheetLoadingIndicator(label = stringResource(R.string.elearning_forum_thread_loading))
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                SheetLoadingIndicator(label = stringResource(R.string.elearning_forum_thread_loading))
+            }
         } else {
             LazyColumn(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .heightIn(max = 560.dp),
+                    .weight(1f)
+                    .fillMaxWidth(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -620,9 +636,7 @@ private fun NewDiscussionButton(onClick: () -> Unit, modifier: Modifier = Modifi
 @Composable
 private fun ListLoading(modifier: Modifier = Modifier) {
     Box(
-        modifier
-            .fillMaxWidth()
-            .padding(vertical = 48.dp),
+        modifier = modifier,
         contentAlignment = Alignment.Center,
     ) {
         CircularProgressIndicator()

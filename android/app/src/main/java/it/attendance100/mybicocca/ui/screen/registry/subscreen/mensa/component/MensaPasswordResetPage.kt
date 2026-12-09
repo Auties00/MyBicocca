@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -101,7 +102,7 @@ internal fun MensaPasswordResetPage(
         targetState = state.sentToEmail != null,
         transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },
         label = "mensa_reset_step",
-        modifier = modifier.testTag(MensaTestTags.RESET_PASSWORD_PAGE),
+        modifier = modifier.fillMaxSize().testTag(MensaTestTags.RESET_PASSWORD_PAGE),
     ) { sent ->
         if (sent) {
             ResetSentStep(
@@ -140,7 +141,7 @@ private fun ResetFormStep(
 
     Column(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -233,7 +234,7 @@ private fun ResetSentStep(
 
     Column(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(start = 24.dp, end = 24.dp, bottom = 24.dp)
             .testTag(MensaTestTags.RESET_PASSWORD_SENT),

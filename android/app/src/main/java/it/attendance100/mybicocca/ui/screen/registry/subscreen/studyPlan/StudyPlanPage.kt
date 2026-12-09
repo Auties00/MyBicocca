@@ -1,7 +1,6 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.studyPlan
 
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,29 +8,29 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -45,13 +44,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -67,7 +64,16 @@ import it.attendance100.mybicocca.domain.model.studyplan.StudyPlan
 import it.attendance100.mybicocca.domain.model.studyplan.StudyPlanCourse
 import it.attendance100.mybicocca.domain.model.studyplan.StudyPlanType
 import it.attendance100.mybicocca.domain.model.studyplan.StudyYear
+import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.career.CareerInView
 import it.attendance100.mybicocca.ui.component.button.RetryButton
+import it.attendance100.mybicocca.ui.component.button.SheetHeaderActions
+import it.attendance100.mybicocca.ui.component.button.SheetIconAction
+import it.attendance100.mybicocca.ui.component.career.CareerPager
+import it.attendance100.mybicocca.ui.component.career.CareerSwitch
+import it.attendance100.mybicocca.ui.component.career.rememberCareerPagerState
+import it.attendance100.mybicocca.ui.component.career.ClosedCareerMessage
+import it.attendance100.mybicocca.ui.component.career.closedCareerSubtitle
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
 import it.attendance100.mybicocca.ui.component.feedback.rememberMinDurationLoading
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
@@ -78,24 +84,22 @@ import it.attendance100.mybicocca.ui.component.modal.SheetPager
 import it.attendance100.mybicocca.ui.component.modal.SheetResultPage
 import it.attendance100.mybicocca.ui.component.modal.LocalSheetDismissControl
 import it.attendance100.mybicocca.ui.component.modal.rememberLastNonNull
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.studyPlan.state.StudyPlanEvent
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.studyPlanEdit.StudyPlanEditPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.studyPlanEdit.StudyPlanEditViewModel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.studyPlanEdit.editWizardHeader
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.studyPlanEdit.state.StudyPlanEditRequest
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.openPdfDocument
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * "Percorso e piano" as a single sheet entry, in the same modal language as the maps
  * "Edifici" sheet: a [SheetPager] (pinned morphing header over a multi-level body) — year
  * directory, per-year course list, the plan-compiler wizard, the "uscire senza inviare?"
- * confirm, and a print/submit result page — with a connected modifica/stampa action
- * footer under the directory. ModalSceneStrategy owns the sheet container; this keeps its
- * own page state machine.
+ * confirm, and a submit result page. The directory shows the plan of the career in view, with
+ * the career switch at its foot and "Modifica percorso" as a pencil in the header; a closed
+ * career's plan reads only, with a note saying so. ModalSceneStrategy owns the sheet container;
+ * this keeps its own page state machine.
  *
  * The ViewModel is shell-scoped and outlives the sheet: re-opening shows the cached
  * snapshot instantly while a background refresh is kicked. The header subtitle waits for
@@ -122,22 +126,22 @@ import kotlin.time.Duration.Companion.milliseconds
  *
  * A successful submit shows a terminal result page whose dismissal closes the whole
  * sheet, and refreshes the plan since the submit changed it server-side; a failed submit
- * keeps the wizard so Riprova returns to it to resend after a brief held loading beat;
- * print feedback is non-terminal and returns to the percorso.
+ * keeps the wizard so Riprova returns to it to resend after a brief held loading beat.
  */
 @Composable
 fun StudyPlanPage(
     viewModel: StudyPlanViewModel,
 ) {
     val strStudyplanSubmitFailed = stringResource(R.string.studyplan_submit_failed)
-    val strStudyplanOpenDocumentFailed = stringResource(R.string.studyplan_open_document_failed)
 
     val planData by viewModel.plan.collectAsStateWithLifecycle()
     val pathData by viewModel.studyPath.collectAsStateWithLifecycle()
-    val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
+    val planByCareer by viewModel.planByCareer.collectAsStateWithLifecycle()
+    val pathByCareer by viewModel.pathByCareer.collectAsStateWithLifecycle()
+    val statusByCareer by viewModel.statusByCareer.collectAsStateWithLifecycle()
     val editable by viewModel.editable.collectAsStateWithLifecycle()
-    val actionInProgress by viewModel.actionInProgress.collectAsStateWithLifecycle()
     val activeCareerId by viewModel.activeCareerId.collectAsStateWithLifecycle()
+    val view by viewModel.careers.collectAsStateWithLifecycle()
 
     LaunchedEffect(viewModel) { viewModel.refresh() }
 
@@ -149,10 +153,7 @@ fun StudyPlanPage(
     val studentId = plan?.studentId ?: activeCareerId?.value
     val editAvailable = editable && regulationId != null && studentId != null
 
-    val coursesByYear = remember(plan) {
-        plan?.courses.orEmpty().groupBy { it.year }
-            .toSortedMap(compareBy { if (it == StudyYear.Unknown) Int.MAX_VALUE else it.value })
-    }
+    val coursesByYear = remember(plan) { plan.coursesByYear() }
     var selectedYear by remember { mutableStateOf<StudyYear?>(null) }
     var editRequest by remember { mutableStateOf<StudyPlanEditRequest?>(null) }
     var pendingExit by remember { mutableStateOf<ExitIntent?>(null) }
@@ -201,29 +202,20 @@ fun StudyPlanPage(
         control?.confirmDismiss = if (outcome != null) ({ true }) else onConfirmDismiss
     }
 
-    run {
-        val context = LocalContext.current
-        LaunchedEffect(viewModel) {
-            viewModel.events.collectLatest { event ->
-                when (event) {
-                    is StudyPlanEvent.OpenPdf ->
-                        runCatching { openPdfDocument(context, event.bytes, event.fileName) }
-                            .onFailure {
-                                outcomeTerminal = false
-                                outcome = SheetOutcome.Error(
-                                    strStudyplanOpenDocumentFailed,
-                                    it,
-                                )
-                            }
-
-                    is StudyPlanEvent.ShowMessage -> {
-                        outcomeTerminal = false
-                        outcome = SheetOutcome.Info(event.message.asString(context))
-                    }
-                }
-            }
+    val startEdit: () -> Unit = {
+        if (regulationId != null && studentId != null) {
+            editRequest = StudyPlanEditRequest(
+                studentId = studentId,
+                choiceRegulationId = regulationId,
+                schemaId = plan?.schemaId ?: path?.currentSchemaId ?: 0L,
+                planId = plan?.planId ?: 0L,
+            )
         }
+    }
+    val closed = view?.isClosed == true
+    val showPencil = loaded && (editAvailable || closed)
 
+    run {
         val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
 
         // While the editor slides out its ViewModel is already gone; keep its header readable.
@@ -268,12 +260,14 @@ fun StudyPlanPage(
                         is PlanSheetPage.Year -> target.year.label()
                         PlanSheetPage.Edit -> shownEditHeader?.title ?: stringResource(R.string.studyplan_edit_path)
                         PlanSheetPage.ConfirmExit -> stringResource(R.string.studyplan_exit_confirm_title)
-                        PlanSheetPage.Result -> stringResource(
-                            if (outcomeTerminal) R.string.studyplan_edit_path else R.string.studyplan_result_print_title,
-                        )
+                        PlanSheetPage.Result -> stringResource(R.string.studyplan_edit_path)
                     },
                     subtitle = when (target) {
-                        PlanSheetPage.Root -> if (loaded) headerSubtitle(plan, path) else null
+                        PlanSheetPage.Root -> when {
+                            !loaded -> null
+                            closed -> closedCareerSubtitle()
+                            else -> headerSubtitle(plan, path)
+                        }
                         is PlanSheetPage.Year -> yearSummary(coursesByYear[target.year].orEmpty())
                         PlanSheetPage.Edit -> shownEditHeader?.subtitle
                         PlanSheetPage.ConfirmExit -> stringResource(R.string.studyplan_edit_path)
@@ -283,30 +277,33 @@ fun StudyPlanPage(
                     // The arrow goes through the dispatcher so the wizard's own handler (step back,
                     // exit confirm) gets it first, exactly like system back.
                     onBack = if (target == PlanSheetPage.Edit) ({ backDispatcher?.onBackPressed() }) else null,
+                    trailing = if (target == PlanSheetPage.Root && showPencil) {
+                        {
+                            SheetHeaderActions {
+                                SheetIconAction(
+                                    icon = Icons.Outlined.Edit,
+                                    label = stringResource(R.string.studyplan_edit_path),
+                                    onClick = startEdit,
+                                    enabled = editAvailable,
+                                    modifier = Modifier.testTag(StudyPlanTestTags.EDIT_BUTTON),
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
                 )
             },
         ) { target ->
             when (target) {
                 PlanSheetPage.Root -> SheetBody(
-                    loaded = loaded,
-                    plan = plan,
-                    coursesByYear = coursesByYear,
-                    syncStatus = syncStatus,
+                    plans = planByCareer,
+                    paths = pathByCareer,
+                    statuses = statusByCareer,
                     onRetry = viewModel::refresh,
                     onYearClick = { selectedYear = it },
-                    editAvailable = editAvailable,
-                    onEdit = {
-                        if (regulationId != null && studentId != null) {
-                            editRequest = StudyPlanEditRequest(
-                                studentId = studentId,
-                                choiceRegulationId = regulationId,
-                                schemaId = plan?.schemaId ?: path?.currentSchemaId ?: 0L,
-                                planId = plan?.planId ?: 0L,
-                            )
-                        }
-                    },
-                    printing = actionInProgress,
-                    onPrint = viewModel::printPlan,
+                    view = view,
+                    onShowCareer = viewModel::showCareer,
                 )
 
                 is PlanSheetPage.Year -> YearCoursesPage(
@@ -386,7 +383,7 @@ private sealed interface PlanSheetPage {
         override val depth = 2
     }
 
-    /** Print/submit outcome, shown as a dedicated result page. */
+    /** Submit outcome, shown as a dedicated result page. */
     data object Result : PlanSheetPage {
         override val depth = 1
     }
@@ -411,13 +408,20 @@ private fun DiscardChangesPage(
     val brandFg = if (dark) scheme.onPrimaryContainer else scheme.onPrimary
     val haptic = rememberHapticManager()
 
-    Column(Modifier.fillMaxWidth()) {
-        Text(
-            text = stringResource(R.string.studyplan_exit_warning),
-            style = MaterialTheme.typography.bodyMedium,
-            color = scheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 24.dp),
-        )
+    Column(Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+        ) {
+            Text(
+                text = stringResource(R.string.studyplan_exit_warning),
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 24.dp),
+            )
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -455,164 +459,112 @@ private fun DiscardChangesPage(
 }
 
 /**
- * Root body states: an error message with retry when the first load failed, a loading
- * indicator (held for a minimum beat so quick fetches don't flash it), an empty message
- * when the career has no plan, and otherwise the year directory. The action footer shows
- * whichever actions apply and none while loading/failed: Stampa needs an actual plan to
- * print, while Modifica works even with no plan yet (first compilation). Height changes
- * are animated so the modal never snaps to a new size as content lands.
+ * Root body: one page per career, swiped through or picked in the career switch below.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SheetBody(
-    loaded: Boolean,
-    plan: StudyPlan?,
-    coursesByYear: Map<StudyYear, List<StudyPlanCourse>>,
-    syncStatus: SyncStatus,
+    plans: Map<CareerId, Loadable<StudyPlan?>>,
+    paths: Map<CareerId, StudyPath?>,
+    statuses: Map<CareerId, SyncStatus>,
     onRetry: () -> Unit,
     onYearClick: (StudyYear) -> Unit,
-    editAvailable: Boolean,
-    onEdit: () -> Unit,
-    printing: Boolean,
-    onPrint: () -> Unit,
+    view: CareerInView?,
+    onShowCareer: (CareerId) -> Unit,
 ) {
-    val failure = syncStatus as? SyncStatus.Failed
-    val showLoading = rememberMinDurationLoading(loading = !loaded)
-    val settled = loaded && !showLoading
-    val showFooter = settled && failure == null && (editAvailable || plan != null)
-
-    val motion = MaterialTheme.motionScheme
-    val sizeSpec = remember(motion) { motion.defaultSpatialSpec<IntSize>() }
-
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .animateContentSize(animationSpec = sizeSpec),
+        modifier = Modifier.fillMaxSize(),
     ) {
-        when {
-            failure != null && plan == null -> SheetError(
-                cause = failure.cause,
-                onRetry = onRetry,
-                modifier = Modifier.testTag(StudyPlanTestTags.ROOT_ERROR),
-            )
-
-            !settled -> SheetLoadingIndicator(
-                label = stringResource(R.string.studyplan_loading),
-                modifier = Modifier.testTag(StudyPlanTestTags.ROOT_LOADING),
-            )
-
-            plan == null -> SheetMessage(
-                icon = Icons.AutoMirrored.Outlined.MenuBook,
-                title = stringResource(R.string.studyplan_empty_title),
-                body = stringResource(R.string.studyplan_empty_body),
-                modifier = Modifier.testTag(StudyPlanTestTags.ROOT_EMPTY),
-            )
-
-            else -> YearList(
-                coursesByYear = coursesByYear,
-                onYearClick = onYearClick,
-                bottomPadding = if (showFooter) 12.dp else 24.dp,
-                modifier = Modifier.testTag(StudyPlanTestTags.YEAR_LIST),
-            )
-        }
-
-        if (showFooter) {
-            PlanActionFooter(
-                editAvailable = editAvailable,
-                printAvailable = plan != null,
-                printing = printing,
-                onEdit = onEdit,
-                onPrint = onPrint,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+        if (view == null) {
+            CareerPlan(loaded = false, plan = null, syncStatus = SyncStatus.Idle, onRetry = onRetry, onYearClick = onYearClick, view = null)
+        } else {
+            val pager = rememberCareerPagerState(view, onShowCareer)
+            CareerPager(pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
+                val loadable = plans[page.id] ?: Loadable.NotYetLoaded
+                CareerPlan(
+                    loaded = loadable is Loadable.Loaded && page.id in paths,
+                    plan = loadable.valueOrNull(),
+                    syncStatus = statuses[page.id] ?: SyncStatus.Idle,
+                    onRetry = onRetry,
+                    onYearClick = onYearClick,
+                    view = page,
+                )
+            }
+            CareerSwitch(
+                state = pager,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
             )
         }
     }
 }
 
 /**
- * Connected expressive footer pair, same scheme as the edifici action row: the brand
- * "Modifica percorso" leads wide, the tonal "Stampa" trails smaller (with an in-flight
- * spinner while printing). Either renders alone (full width, regular shape) when the
- * other doesn't apply.
+ * One career's page: an error message with retry when the first load failed, a loading indicator
+ * (held for a minimum beat so quick fetches don't flash it), an empty message when the career has
+ * no plan (the closed state, for a closed career), and otherwise the year directory.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun PlanActionFooter(
-    editAvailable: Boolean,
-    printAvailable: Boolean,
-    printing: Boolean,
-    onEdit: () -> Unit,
-    onPrint: () -> Unit,
-    modifier: Modifier = Modifier,
+private fun CareerPlan(
+    loaded: Boolean,
+    plan: StudyPlan?,
+    syncStatus: SyncStatus,
+    onRetry: () -> Unit,
+    onYearClick: (StudyYear) -> Unit,
+    view: CareerInView?,
 ) {
-    val scheme = MaterialTheme.colorScheme
-    val dark = LocalDarkTheme.current
-    val brandBg = if (dark) scheme.primaryContainer else scheme.primary
-    val brandFg = if (dark) scheme.onPrimaryContainer else scheme.onPrimary
-    val paired = editAvailable && printAvailable
-    val haptic = rememberHapticManager()
+    val failure = syncStatus as? SyncStatus.Failed
+    val showLoading = rememberMinDurationLoading(loading = !loaded)
+    val settled = loaded && !showLoading
+    val coursesByYear = remember(plan) { plan.coursesByYear() }
 
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        if (printAvailable) {
-            FilledTonalButton(
-                onClick = { haptic.tap(); onPrint() },
-                enabled = !printing,
+    Column(Modifier.fillMaxSize()) {
+        when {
+            failure != null && plan == null -> SheetError(
+                cause = failure.cause,
+                onRetry = onRetry,
                 modifier = Modifier
-                    .weight(1f)
-                    .height(56.dp)
-                    .testTag(StudyPlanTestTags.PRINT_BUTTON),
-                shape = if (paired) ButtonGroupDefaults.connectedLeadingButtonShape else ButtonDefaults.shape,
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = scheme.surfaceContainerHighest,
-                    contentColor = scheme.onSurface,
-                ),
-            ) {
-                if (printing) {
-                    LoadingIndicator(
-                        modifier = Modifier.size(20.dp),
-                        color = scheme.onSurface,
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.Print,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.common_print), fontWeight = FontWeight.SemiBold)
-            }
-        }
+                    .fillMaxSize()
+                    .testTag(StudyPlanTestTags.ROOT_ERROR),
+            )
 
-        if (editAvailable) {
-            Button(
-                onClick = { haptic.tap(); onEdit() },
+            !settled -> SheetLoadingIndicator(
+                label = stringResource(R.string.studyplan_loading),
                 modifier = Modifier
-                    .weight(1.4f)
-                    .height(56.dp)
-                    .testTag(StudyPlanTestTags.EDIT_BUTTON),
-                shape = if (paired) ButtonGroupDefaults.connectedTrailingButtonShape else ButtonDefaults.shape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = brandBg,
-                    contentColor = brandFg,
-                ),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Edit,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.studyplan_edit_path), fontWeight = FontWeight.SemiBold)
-            }
+                    .fillMaxSize()
+                    .testTag(StudyPlanTestTags.ROOT_LOADING),
+            )
+
+            plan == null && view?.isClosed == true -> ClosedCareerMessage(
+                view = view,
+                icon = Icons.AutoMirrored.Outlined.MenuBook,
+                body = stringResource(R.string.studyplan_closed),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(StudyPlanTestTags.ROOT_EMPTY),
+            )
+
+            plan == null -> SheetMessage(
+                icon = Icons.AutoMirrored.Outlined.MenuBook,
+                title = stringResource(R.string.studyplan_empty_title),
+                body = stringResource(R.string.studyplan_empty_body),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(StudyPlanTestTags.ROOT_EMPTY),
+            )
+
+            else -> YearList(
+                coursesByYear = coursesByYear,
+                onYearClick = onYearClick,
+                bottomPadding = if (view != null) 12.dp else 24.dp,
+                modifier = Modifier.testTag(StudyPlanTestTags.YEAR_LIST),
+            )
         }
     }
 }
+
+private fun StudyPlan?.coursesByYear(): Map<StudyYear, List<StudyPlanCourse>> =
+    this?.courses.orEmpty().groupBy { it.year }
+        .toSortedMap(compareBy { if (it == StudyYear.Unknown) Int.MAX_VALUE else it.value })
 
 /** "Percorso comune · piano standard": the percorso facet plus the plan flavor. */
 @Composable
@@ -665,8 +617,7 @@ private fun YearList(
 
     LazyColumn(
         modifier = modifier
-            .fillMaxWidth()
-            .heightIn(max = 560.dp)
+            .fillMaxSize()
             .padding(horizontal = 16.dp),
         contentPadding = PaddingValues(bottom = bottomPadding),
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -773,8 +724,7 @@ private fun YearCoursesPage(
 ) {
     LazyColumn(
         modifier = modifier
-            .fillMaxWidth()
-            .heightIn(max = 560.dp)
+            .fillMaxSize()
             .padding(horizontal = 16.dp),
         contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),

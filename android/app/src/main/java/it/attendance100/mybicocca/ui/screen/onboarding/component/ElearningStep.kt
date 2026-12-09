@@ -46,7 +46,9 @@ import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.DeviceType
 import it.attendance100.mybicocca.core.os.LocalDeviceType
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseFilter
-import it.attendance100.mybicocca.domain.model.studyplan.StudyYear
+import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.elearning.course.CourseFilterOptions
+import it.attendance100.mybicocca.domain.model.elearning.course.CourseYearChip
 import it.attendance100.mybicocca.ui.navigation.route.ShellTab
 import it.attendance100.mybicocca.ui.screen.elearning.component.CardEdition
 import it.attendance100.mybicocca.ui.screen.elearning.component.HomeFilterBar
@@ -611,7 +613,7 @@ internal fun RealElearningPreviewContent(
         Column(modifier = modifier.fillMaxSize()) {
             HomeFilterBar(
                 selected = selectedFilter,
-                studyYears = listOf(StudyYear(1), StudyYear(2), StudyYear(3)),
+                options = PreviewFilterOptions,
                 onSelect = {},
             )
             Column(
@@ -669,3 +671,8 @@ private fun ElearningStepPageSignedInPreview() {
         )
     }
 }
+
+/** The chips of the e-learning preview: the years of one bachelor's career. */
+private val PreviewFilterOptions = CourseFilterOptions(
+    years = (3 downTo 1).map { CourseYearChip(CareerId(0), it, "Informatica L") },
+)

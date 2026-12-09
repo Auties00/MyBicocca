@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -76,7 +77,12 @@ internal fun SubmissionComposePage(
     val scheme = MaterialTheme.colorScheme
 
     if (!form.canEdit) {
-        Column(modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 8.dp),
+        ) {
             Text(
                 text = stringResource(R.string.elearning_assign_not_editable),
                 style = MaterialTheme.typography.bodyMedium,
@@ -95,11 +101,11 @@ internal fun SubmissionComposePage(
         (form.fileEnabled && totalFiles > 0)
     val canAddMore = totalFiles < form.maxFiles
 
-    Column(modifier = modifier.fillMaxWidth().heightIn(max = 640.dp)) {
+    Column(modifier = modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false)
+                .weight(1f)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp),
         ) {

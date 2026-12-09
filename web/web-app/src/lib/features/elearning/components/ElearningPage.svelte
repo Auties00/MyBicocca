@@ -12,7 +12,10 @@
 	import { now as minute } from '#lib/data/clock.svelte.ts';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
 	import { query } from '#lib/data/query.svelte.ts';
+	import { careerShortLabels, leadCareer, orderedCareers } from '#lib/data/careers.ts';
 	import { session } from '#lib/data/session.svelte.ts';
+	import { externalCalendarsStore } from '#lib/features/calendars/store.svelte.ts';
+	import { courseIndexQuery } from '#lib/features/courseSelection/courseIndex.ts';
 	import { formatRelative } from '#lib/format/dates.ts';
 	import { formatNumber } from '#lib/format/numbers.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -28,7 +31,6 @@
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
-	import { CourseCareers, type CareerLike } from '../careers.ts';
 	import { storedFilter } from '../choices.svelte.ts';
 	import {
 		ALL,
@@ -37,8 +39,10 @@
 		parseFilter,
 		toEnrolledCourses,
 		type CourseFilter,
-		type CourseGroup
+		type CourseGroup,
+		type CourseShelves
 	} from '../courses.ts';
+	import { courseOwners } from '../owners.ts';
 	import { recentDeadlines } from '../deadlines.ts';
 	import { favouritesOf } from '../favourites.svelte.ts';
 	import { catalogHref, coursesHref } from '../links.ts';
@@ -56,25 +60,54 @@
 	 * The cards wait for their deadlines too, as on Android, so they don't grow under the reader
 	 * when the deadlines land; a failed deadlines load lets them through with a notice.
 	 */
+	const scope = $derived(session.current);
+	const favourites = $derived(scope && favouritesOf(scope.account.id));
+	const careers = $derived(orderedCareers(scope?.account.careers ?? []));
+	const externalCalendars = $derived(scope && externalCalendarsStore(scope.account.id));
+	$effect(() => void externalCalendars?.load());
+	/*
+	 * Every career's plan and every external calendar file the courses by id. All and Favourites
+	 * show without them; the other chips come once they are read.
+	 */
+	const index = query(
+		() =>
+			scope &&
+			externalCalendars?.loaded &&
+			courseIndexQuery(scope, careers, externalCalendars.calendars)
+	);
+	const asked = $derived(parseFilter(page.url.searchParams.get('filter')) ?? storedFilter.get());
+	const filing = $derived(index.data === undefined && index.status !== 'error');
+	/* A chip asked for waits for the index rather than falling back to All. */
+	const waiting = $derived(filing && asked.kind !== 'all' && asked.kind !== 'favourites');
+
+	/*
+	 * The cards wait for their deadlines too, as on Android, so they don't grow under the reader
+	 * when the deadlines land; a failed deadlines load lets them through with a notice.
+	 */
 	const settled = $derived(
-		courses.data !== undefined && (deadlines.data !== undefined || deadlines.status === 'error')
+		courses.data !== undefined &&
+			(deadlines.data !== undefined || deadlines.status === 'error') &&
+			!waiting
 	);
 	const loading = $derived(!settled && courses.status !== 'error');
 	const gate = new LoadingGate(() => loading);
 
 	const now = $derived(minute.current);
 
-	const scope = $derived(session.current);
-	const favourites = $derived(scope && favouritesOf(scope.account.id));
-	const careers = $derived(scope && new CourseCareers(scope.account.careers, scope.career.id));
 	const enrolled = $derived(courses.data && toEnrolledCourses(courses.data, getLocale()));
 	const visible = $derived(enrolled?.filter((course) => !course.hidden) ?? []);
 	const isFavourite = (course: { id: number; moodleFavourite: boolean }) =>
 		favourites?.has(course) ?? course.moodleFavourite;
 
-	const asked = $derived(parseFilter(page.url.searchParams.get('filter')) ?? storedFilter.get());
+	const shelves = $derived.by((): CourseShelves => ({
+		owners: enrolled && index.data ? courseOwners(enrolled, index.data) : new Map(),
+		careers: careers.map((career) => career.id),
+		calendars: externalCalendars?.calendars.map((calendar) => calendar.id) ?? [],
+		lead: leadCareer(careers)?.id
+	}));
+
 	const list = $derived(
-		enrolled && careers ? filterCourses(enrolled, asked, careers, isFavourite) : undefined
+		enrolled && !waiting ? filterCourses(enrolled, asked, shelves, isFavourite) : undefined
 	);
 
 	const deadlinesByCourse = $derived(
@@ -84,41 +117,40 @@
 		)
 	);
 
-	/** A career's chip names its level, with its start year when two would read alike. */
-	function careerLabels(others: readonly CareerLike[]): Map<number, string> {
-		const base = (career: CareerLike) =>
-			career.level === 'bachelor'
-				? m.elearning_course_level_bachelor()
-				: career.level === 'master'
-					? m.elearning_course_level_master()
-					: career.description;
-		const labels = others.map(base);
-		return new Map(
-			others.map((career, index) => [
-				career.id,
-				labels.filter((label) => label === labels[index]).length > 1
-					? m.elearning_career_chip({ label: labels[index], year: career.academicYear })
-					: labels[index]
-			])
-		);
+	const careerNames = $derived(careerShortLabels(careers));
+
+	/* "2° anno · Informatica L"; with one career, the year alone. */
+	function chipLabel(filter: CourseFilter): string {
+		switch (filter.kind) {
+			case 'all':
+				return m.elearning_filter_all();
+			case 'favourites':
+				return m.elearning_filter_favourites();
+			case 'other':
+				return m.elearning_filter_other();
+			case 'calendar':
+				return (
+					externalCalendars?.calendars.find((calendar) => calendar.id === filter.calendarId)
+						?.name ?? m.elearning_filter_other()
+				);
+			case 'year': {
+				const career = filter.careerId === null ? undefined : careerNames.get(filter.careerId);
+				return careers.length > 1 && career !== undefined
+					? m.elearning_filter_year_career({ year: filter.year, career })
+					: m.elearning_filter_year({ year: filter.year });
+			}
+		}
 	}
 
 	const filterOptions = $derived.by((): FilterOption[] => {
-		if (!list || !enrolled || !careers) return [];
-		const labels = careerLabels(list.options.otherCareers);
-		const options: { filter: CourseFilter; label: string; icon?: FilterOption['icon'] }[] = [
-			{ filter: ALL, label: m.elearning_filter_all() },
-			{ filter: { kind: 'favourites' }, label: m.elearning_filter_favourites(), icon: IconStar },
-			...list.options.years.map((year) => ({
-				filter: { kind: 'year', year } as const,
-				label: m.elearning_filter_year({ year })
-			})),
-			...list.options.otherCareers.map((career) => ({
-				filter: { kind: 'career', careerId: career.id } as const,
-				label: labels.get(career.id) ?? career.description
-			}))
-		];
-		return options.map(({ filter, label, icon }) => ({ token: filterToken(filter), label, icon }));
+		if (!list) return [];
+		const chips = filing ? [] : list.options;
+		const options: CourseFilter[] = [ALL, { kind: 'favourites' }, ...chips];
+		return options.map((filter) => ({
+			token: filterToken(filter),
+			label: chipLabel(filter),
+			icon: filter.kind === 'favourites' ? IconStar : undefined
+		}));
 	});
 
 	function choose(token: string) {

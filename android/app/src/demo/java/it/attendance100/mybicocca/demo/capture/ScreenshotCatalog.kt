@@ -15,7 +15,8 @@ import kotlinx.serialization.json.jsonPrimitive
  * One screenshot: the tab to show and the routes to stack on it. [tap] lists string resource names
  * whose text the capture script taps afterwards, in whatever language it is capturing, for states
  * a route alone cannot reach. [buildingsList] and [building] open the map's own sheets, which are
- * not routes.
+ * not routes. [career] is the career in view the Servizi sheets and the Profile open on (its id),
+ * the newest open career when null.
  */
 @Serializable
 data class Shot(
@@ -25,6 +26,7 @@ data class Shot(
     val tap: List<String> = emptyList(),
     val buildingsList: Boolean = false,
     val building: String? = null,
+    val career: Long? = null,
 )
 
 /** A route deliberately left without a screenshot, and why. */

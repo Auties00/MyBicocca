@@ -95,7 +95,7 @@ internal fun MensaPersonalizePage(
     val scope = rememberCoroutineScope()
     val haptic = rememberHapticManager()
     val tab = MensaPersonalizeTab.entries[pagerState.targetPage]
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxSize()) {
         HorizontalPager(
             state = pagerState,
             flingBehavior = PagerDefaults.flingBehavior(
@@ -104,7 +104,7 @@ internal fun MensaPersonalizePage(
             ),
             overscrollEffect = null,
             verticalAlignment = Alignment.Top,
-            modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+            modifier = Modifier.fillMaxWidth().weight(1f),
         ) { page ->
             when (MensaPersonalizeTab.entries[page]) {
                 MensaPersonalizeTab.FAVOURITES -> favourites()

@@ -171,13 +171,17 @@ internal fun MensaSignUpPage(
     onLogInInstead: () -> Unit = {},
 ) {
     when (state.step) {
-        MensaSignUpStep.STARTING -> Box(modifier = modifier.fillMaxWidth().height(320.dp), contentAlignment = Alignment.Center) {
-            SheetLoadingIndicator(label = stringResource(R.string.mensa_signup_opening))
-        }
+        MensaSignUpStep.STARTING -> SheetLoadingIndicator(
+            label = stringResource(R.string.mensa_signup_opening),
+            modifier = modifier.fillMaxSize(),
+        )
         MensaSignUpStep.OFFLINE -> Column(
-            modifier = modifier.fillMaxWidth().padding(32.dp),
+            modifier = modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         ) {
             Icon(Icons.Outlined.CloudOff, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
@@ -221,7 +225,7 @@ private fun FormStep(
 
     Column(
         modifier = modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -444,7 +448,7 @@ private fun CodeStep(
     val scheme = MaterialTheme.colorScheme
     Column(
         modifier = modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

@@ -6,9 +6,7 @@ import it.attendance100.mybicocca.domain.model.account.VerifiedEsse3Session
 import it.attendance100.mybicocca.domain.repository.AccountRepository
 import javax.inject.Inject
 
-/**
- * Persists and activates an account once both Esse3 and E-Learning verifications have succeeded.
- */
+/** Persists and activates an account once both Esse3 and E-Learning verifications have succeeded. */
 class CompleteSignInUseCase @Inject constructor(
     private val accountRepository: AccountRepository,
 ) {

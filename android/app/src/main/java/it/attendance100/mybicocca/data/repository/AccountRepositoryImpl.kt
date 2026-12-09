@@ -12,7 +12,6 @@ import it.attendance100.mybicocca.domain.model.account.Esse3VerificationResult
 import it.attendance100.mybicocca.domain.model.account.SignInResult
 import it.attendance100.mybicocca.domain.model.account.VerifiedElearningSession
 import it.attendance100.mybicocca.domain.model.account.VerifiedEsse3Session
-import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.repository.AccountRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -55,9 +54,6 @@ class AccountRepositoryImpl @Inject constructor(
 
     override suspend fun switchAccount(accountId: AccountId) =
         sessionManager.switchAccount(accountId)
-
-    override suspend fun selectCareer(accountId: AccountId, careerId: CareerId) =
-        sessionManager.selectCareer(accountId, careerId)
 
     override suspend fun refreshCareers(accountId: AccountId) =
         sessionManager.refreshCareers(accountId)

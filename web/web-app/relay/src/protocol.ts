@@ -59,7 +59,9 @@ interface Rule {
  */
 export const ALLOWLIST: Readonly<Record<string, readonly Rule[]>> = {
 	's3w.si.unimib.it': [
-		{ methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], path: /^\/e3rest\/api\// }
+		{ methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], path: /^\/e3rest\/api\// },
+		// The public list of upcoming exams, which the REST API refuses outside the student's courses.
+		{ methods: ['GET'], path: /^\/Guide\/PaginaListaAppelli\.do$/ }
 	],
 	'elearning.unimib.it': [
 		// Also reached when an expired MoodleSession redirects from kalvidres/attendance view.php.
@@ -112,7 +114,10 @@ export const FORWARDED_REQUEST_HEADERS: ReadonlySet<string> = new Set([
 	'x-service-name'
 ]);
 
-/** Response headers handed back as they are; `Set-Cookie` and `Location` travel enveloped. */
+/**
+ * Response headers handed back as they are; `Set-Cookie` and `Location` travel enveloped. The
+ * `xratelimit` ones are Esse3's count of the requests left before it answers 429.
+ */
 export const FORWARDED_RESPONSE_HEADERS: ReadonlySet<string> = new Set([
 	'accept-ranges',
 	'cache-control',
@@ -124,7 +129,10 @@ export const FORWARDED_RESPONSE_HEADERS: ReadonlySet<string> = new Set([
 	'last-modified',
 	'retry-after',
 	'warning',
-	'www-authenticate'
+	'www-authenticate',
+	'xratelimitlimit',
+	'xratelimitremaining',
+	'xratelimitreset'
 ]);
 
 /** Headers a page can't set, which reach the relay prefixed with {@link RelayHeader.tunneled}. */

@@ -1,16 +1,20 @@
 import { createContext } from 'svelte';
+import { isOpenCareer } from '#lib/data/careers.ts';
 import { today } from '#lib/data/clock.svelte.ts';
 import { query } from '#lib/data/query.svelte.ts';
-import { session } from '#lib/data/session.svelte.ts';
+import { pageScope } from '#lib/features/careers/scope.svelte.ts';
 import { publishedResultsQuery } from '#lib/features/services/sources.ts';
 import { absence, splitResults, type ExamResult } from './model.ts';
 
 /**
- * The published results of the active career. The query is the one the deadlines, the services
- * hub and Today read, so a decision taken here shows up there at once.
+ * The published results of the career on the page. The query is the one the deadlines, the
+ * services hub and Today read, so a decision taken here shows up there at once.
  */
 export class Results {
-	readonly query = query(() => session.current && publishedResultsQuery(session.current));
+	readonly scope = $derived(pageScope());
+	/** Closed: its results stay to read, and none can be accepted or rejected any more. */
+	readonly closed = $derived(this.scope !== undefined && !isOpenCareer(this.scope.career));
+	readonly query = query(() => this.scope && publishedResultsQuery(this.scope));
 	readonly split = $derived(splitResults(this.query.data ?? [], today.current));
 	/** Absences and withdrawals left out of the archive, where they can outnumber the grades. */
 	hideAbsences = $state(false);

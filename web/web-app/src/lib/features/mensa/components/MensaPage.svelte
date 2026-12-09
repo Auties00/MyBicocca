@@ -4,6 +4,7 @@
 	import IconBasket from '~icons/ph/basket';
 	import IconCaretLeft from '~icons/ph/caret-left';
 	import IconCaretRight from '~icons/ph/caret-right';
+	import IconEnvelope from '~icons/ph/envelope-simple';
 	import IconGear from '~icons/ph/gear';
 	import IconHeart from '~icons/ph/heart';
 	import IconInfo from '~icons/ph/info';
@@ -45,6 +46,7 @@
 	import PasswordField from '#lib/ui/PasswordField.svelte';
 	import SectionHeader from '#lib/ui/SectionHeader.svelte';
 	import Switch from '#lib/ui/Switch.svelte';
+	import TextField from '#lib/ui/TextField.svelte';
 	import { signInMensa, signOutMensa, withMensaAuth } from '../api.ts';
 	import {
 		allergenIconUrl,
@@ -186,16 +188,15 @@
 		scope && menuId !== undefined ? scheduleOptions(scope, menuId) : undefined
 	);
 
-	$effect(() => {
-		if (typeof window === 'undefined') return;
-		const queryList = window.matchMedia('(max-width: 779px)');
-		const sync = () => {
-			isNarrow = queryList.matches;
-		};
-		sync();
-		queryList.addEventListener('change', sync);
-		return () => queryList.removeEventListener('change', sync);
-	});
+	const TWO_COL_MIN = 740;
+
+	function measurePage(node: HTMLElement) {
+		const observer = new ResizeObserver(([entry]) => {
+			isNarrow = entry.contentRect.width < TWO_COL_MIN;
+		});
+		observer.observe(node);
+		return () => observer.disconnect();
+	}
 
 	function clearCart() {
 		cart = {};
@@ -1328,7 +1329,7 @@
 		{/snippet}
 	</PageHeader>
 
-	<div class="tabs" role="tablist" aria-label={m.mensa_title()}>
+	<div class="tabs" role="tablist" aria-label={m.mensa_title()} {@attach measurePage}>
 		<button
 			role="tab"
 			aria-selected={view === 'menu'}
@@ -1531,12 +1532,15 @@
 						{/snippet}
 					</Banner>
 				{:else if orderAvailability.kind === 'signed_out'}
-					<Banner tone="neutral" message={m.mensa_sign_in_required()}>
-						{#snippet actions()}
-							<Button size="sm" variant="tonal" onclick={scrollToSignIn}>{m.mensa_sign_in()}</Button
-							>
-						{/snippet}
-					</Banner>
+					<div class="sign-in-banner">
+						<Banner tone="neutral" message={m.mensa_sign_in_required()}>
+							{#snippet actions()}
+								<Button size="sm" variant="tonal" onclick={scrollToSignIn}
+									>{m.mensa_sign_in()}</Button
+								>
+							{/snippet}
+						</Banner>
+					</div>
 				{:else if orderAvailability.kind === 'services_error'}
 					<Banner tone="warning" message={m.mensa_order_failed()}>
 						{#snippet actions()}
@@ -1582,9 +1586,10 @@
 								</div>
 							</div>
 							<p class="intro-date">
-								{formattedDate(
-									currentDay.date
-								)}{#if currentMeal?.name}{` · ${currentMeal.name}`}{/if}
+								<span>{formattedDate(currentDay.date)}</span>
+								{#if currentMeal?.name}
+									<span class="intro-meal">{currentMeal.name}</span>
+								{/if}
 							</p>
 							<div class="menu-stats">
 								<span>{m.mensa_course_count({ count: courses.length })}</span>
@@ -1860,18 +1865,18 @@
 						<h2>{m.mensa_sign_in()}</h2>
 						{#if loginError}<p class="error" role="alert">{loginError}</p>{/if}
 						<form onsubmit={login}>
-							<label
-								>{m.mensa_email()}<input
-									type="text"
-									inputmode="email"
-									placeholder={m.mensa_email_placeholder()}
-									bind:value={email}
-									autocomplete="username"
-									autocapitalize="off"
-									spellcheck={false}
-									required
-								/></label
-							>
+							<TextField
+								label={m.mensa_email()}
+								icon={IconEnvelope}
+								type="text"
+								inputmode="email"
+								placeholder={m.mensa_email_placeholder()}
+								bind:value={email}
+								autocomplete="username"
+								autocapitalize="off"
+								spellcheck={false}
+								required
+							/>
 							<PasswordField
 								label={m.mensa_password()}
 								bind:value={password}
@@ -2549,21 +2554,21 @@
 	}
 	.workspace {
 		display: grid;
-		grid-template-columns: minmax(0, 1.55fr) minmax(240px, 0.75fr);
+		grid-template-columns: minmax(0, 1fr);
 		align-items: start;
 		gap: var(--sp-5);
 	}
+	.workspace.has-mobile-cart {
+		padding-block-end: 84px;
+	}
 	.menu-column {
 		grid-template-columns: minmax(0, 1fr);
-		grid-column: 1;
-		grid-row: 1;
+		container: menu-col / inline-size;
 	}
 	.menu-column > * {
 		min-width: 0;
 	}
 	.side-column {
-		grid-column: 2;
-		grid-row: 1;
 		align-self: stretch;
 		align-content: start;
 		grid-auto-rows: max-content;
@@ -2649,6 +2654,9 @@
 		color: var(--text-muted);
 		font: var(--type-meta);
 	}
+	.place-picker button.active small {
+		color: color-mix(in oklch, var(--on-container) 82%, transparent);
+	}
 	.submenu-picker {
 		display: flex;
 		flex-wrap: wrap;
@@ -2665,13 +2673,13 @@
 		cursor: pointer;
 	}
 	.menu-intro {
-		position: relative;
-		display: block;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		container: menu-intro / inline-size;
 		box-sizing: border-box;
 		width: 100%;
 		max-width: 100%;
 		min-inline-size: 0;
-		min-block-size: 210px;
 		overflow: hidden;
 		border: 1px solid var(--hairline);
 		border-radius: var(--r-lg);
@@ -2685,27 +2693,38 @@
 		box-shadow: var(--elev-1);
 	}
 	.intro-copy {
+		display: grid;
 		align-content: center;
 		box-sizing: border-box;
-		width: calc(100% - 240px);
 		min-width: 0;
-		min-height: 210px;
-		padding: clamp(var(--sp-5), 3vw, var(--sp-8));
+		padding: var(--sp-4) var(--sp-5) var(--sp-3);
 	}
 	.intro-copy .eyebrow {
 		margin: 0;
 	}
 	.intro-copy h2 {
 		max-width: 16ch;
-		margin: var(--sp-2) 0;
-		font: var(--type-display-m);
+		margin: var(--sp-1) 0 0;
+		font: var(--type-title-l);
 		font-family: var(--font-display);
 	}
 	.intro-date {
-		margin: 0;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px 8px;
+		margin: var(--sp-3) 0 0;
 		color: var(--text-muted);
 		font: var(--type-label);
 		text-transform: capitalize;
+	}
+	.intro-meal {
+		padding: 2px 9px;
+		border-radius: var(--r-pill);
+		background: color-mix(in oklch, var(--accent) 12%, var(--surface));
+		color: var(--accent-text);
+		font-weight: 600;
+		text-transform: none;
 	}
 	.menu-stats {
 		display: flex;
@@ -2722,13 +2741,9 @@
 		font: var(--type-meta);
 	}
 	.intro-photo {
-		position: absolute;
-		top: var(--sp-3);
-		right: var(--sp-3);
-		bottom: var(--sp-3);
-		width: min(30%, 220px);
-		min-block-size: 0;
-		margin: 0;
+		position: relative;
+		height: 184px;
+		margin: 0 var(--sp-3) var(--sp-3);
 		overflow: hidden;
 		border-radius: calc(var(--r-lg) - var(--sp-1));
 		background: var(--surface-sunken);
@@ -2738,6 +2753,23 @@
 		height: 100%;
 		min-block-size: 0;
 		object-fit: cover;
+	}
+	@container menu-intro (width >= 460px) {
+		.menu-intro {
+			grid-template-columns: minmax(0, 1fr) clamp(164px, 34%, 220px);
+			min-block-size: 204px;
+		}
+		.intro-copy {
+			padding: clamp(var(--sp-5), 3cqi, var(--sp-7));
+		}
+		.intro-copy h2 {
+			font: var(--type-display-m);
+			font-family: var(--font-display);
+		}
+		.intro-photo {
+			height: auto;
+			margin: var(--sp-3) var(--sp-3) var(--sp-3) 0;
+		}
 	}
 	.dish-illustration {
 		display: block;
@@ -2850,6 +2882,9 @@
 		text-transform: none;
 		white-space: nowrap;
 	}
+	.day-strip button.active .day-rel-badge {
+		background: color-mix(in oklch, var(--accent) 18%, var(--surface));
+	}
 	.day-bookable-dot {
 		display: inline-flex;
 		flex-shrink: 0;
@@ -2884,8 +2919,7 @@
 		font: var(--type-meta);
 	}
 	.select-control select,
-	.select-control textarea,
-	.login-card input {
+	.select-control textarea {
 		inline-size: 100%;
 		border: 1px solid var(--hairline-strong);
 		border-radius: var(--r-md);
@@ -2993,10 +3027,10 @@
 		gap: var(--sp-3);
 		align-items: start;
 	}
-	@media (width >= 780px) {
+	@container menu-col (width >= 600px) {
 		.course-grid.multi-col {
 			display: block;
-			columns: 2 290px;
+			columns: 2 280px;
 			column-gap: var(--sp-3);
 		}
 		.course-grid.multi-col .course {
@@ -3228,12 +3262,6 @@
 		display: grid;
 		gap: var(--sp-3);
 	}
-	.login-card label {
-		display: grid;
-		gap: var(--sp-2);
-		color: var(--text-muted);
-		font: var(--type-meta);
-	}
 	.account-card-actions {
 		display: flex;
 		align-items: center;
@@ -3357,12 +3385,9 @@
 		font: var(--type-title-s);
 	}
 	.dish-detail {
-		position: sticky;
-		top: calc(var(--shell-inset-top) + var(--sp-4));
-		z-index: 2;
-		max-block-size: calc(100dvh - var(--shell-inset-top) - var(--sp-8));
-		overflow: auto;
-		overscroll-behavior: contain;
+		position: static;
+		max-block-size: none;
+		overflow: visible;
 	}
 	.dish-detail-modal,
 	.order-dialog-body {
@@ -3577,7 +3602,7 @@
 		font: var(--type-label);
 	}
 	.preference-layout {
-		grid-template-columns: minmax(0, 1.4fr) minmax(260px, 1fr);
+		grid-template-columns: minmax(0, 1fr);
 		align-items: start;
 	}
 	.preference-header {
@@ -3688,86 +3713,49 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	@media (width < 780px) {
+	@container page (width >= 740px) {
+		.workspace {
+			grid-template-columns: minmax(0, 1fr) minmax(272px, 310px);
+		}
 		.dish-detail {
-			position: static;
-			max-block-size: none;
-			overflow: visible;
+			position: sticky;
+			top: calc(var(--shell-inset-top) + var(--sp-4));
+			z-index: 2;
+			max-block-size: calc(100dvh - var(--shell-inset-top) - var(--sp-8));
+			overflow: auto;
+			overscroll-behavior: contain;
 		}
-		.workspace,
 		.preference-layout {
-			grid-template-columns: minmax(0, 1fr);
+			grid-template-columns: minmax(0, 1.4fr) minmax(260px, 1fr);
 		}
-		.workspace.has-mobile-cart {
-			padding-block-end: 84px;
+		.sign-in-banner {
+			display: none;
 		}
-		.side-column {
-			grid-column: 1;
-			grid-row: 2;
-		}
-		.menu-column {
-			grid-column: 1;
-			grid-row: 1;
+	}
+	@container page (width < 460px) {
+		.tabs button {
+			padding: var(--sp-3) var(--sp-2);
+			font-size: 0.875rem;
 		}
 		.place-picker {
-			grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+			grid-template-columns: repeat(auto-fit, minmax(min(100%, 152px), 1fr));
 		}
-		.menu-intro {
-			min-block-size: 180px;
+		.place-picker button {
+			gap: 10px;
+			padding: 10px;
 		}
-		.intro-copy {
-			width: calc(100% - 190px);
-			min-height: 180px;
+		.place-icon {
+			flex: 0 0 28px;
+			width: 28px;
+			height: 42px;
+		}
+		.paper {
 			padding: var(--sp-4);
-		}
-		.intro-copy h2 {
-			font: var(--type-title-l);
-		}
-		.intro-photo,
-		.intro-photo > img {
-			min-block-size: 140px;
 		}
 		.photo-label {
 			inset-inline: var(--sp-2);
 			inset-block-end: var(--sp-2);
 			padding: var(--sp-2);
-		}
-		.course-grid,
-		.course-grid.multi-col {
-			display: grid;
-			columns: auto;
-			grid-template-columns: minmax(0, 1fr);
-		}
-		.course-grid.multi-col .course {
-			margin-block-end: 0;
-		}
-		.paper {
-			padding: var(--sp-4);
-		}
-	}
-	@media (width < 460px) {
-		.tabs button {
-			padding: var(--sp-3) var(--sp-2);
-			font-size: 0.875rem;
-		}
-		.menu-intro {
-			padding-bottom: 0;
-		}
-		.intro-copy {
-			width: 100%;
-			min-height: 0;
-			padding-bottom: var(--sp-3);
-		}
-		.intro-photo,
-		.intro-photo > img {
-			min-block-size: 190px;
-		}
-		.intro-photo {
-			position: relative;
-			inset: auto;
-			width: auto;
-			height: 190px;
-			margin: 0 var(--sp-3) var(--sp-3);
 		}
 	}
 </style>

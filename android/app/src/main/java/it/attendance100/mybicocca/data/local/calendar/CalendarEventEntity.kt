@@ -5,23 +5,24 @@ import androidx.room.Entity
 import androidx.room.Index
 
 /**
- * Room row of the calendar's materialized events. Only EasyStaff lessons and Esse3 exam
- * bookings are stored here; deadline, appointment and library events stay in their own
- * feature stores and are merged in at observe time.
+ * Room row of the calendar's materialized events: EasyStaff lessons, Esse3 exam bookings and
+ * public exam dates. Deadline, appointment and library events stay in their own feature stores
+ * and are merged in at observe time.
  *
- * Composite primary key (id, career_id): every row belongs to exactly one career and all
- * queries are career-scoped. The [source] column tags the originating feed so a sync can
+ * Composite primary key (id, scope): every row belongs to the folder of its scope, a career
+ * (`career:<stuId>`) or a folder of the student's (`folder:<uuid>`), so the same lesson can be
+ * cached under two folders. [accountId] lets an account's rows go with it. The [source] column tags the originating feed so a sync can
  * splice-replace one source's rows without touching the others, and [discriminator] picks
  * the domain subtype the row rehydrates into. Date and time columns hold ISO-8601 strings,
  * whose lexicographic order matches chronological order — the range queries and sort clauses
  * depend on that.
  *
- * Columns past [activityCode] are subtype extras: [subjectCode], [teachersCsv] and [cfu]
- * are populated for lesson rows only, [examTypeLabel] through [cancellableUntil] for exam
- * rows only; the inapplicable group is null.
+ * Columns past [activityCode] are subtype extras: [subjectCode] and [cfu] are populated for
+ * lesson rows only, [bookingPosition] through [cancellableUntil] for bookings only, [programId]
+ * through [enrolTo] for public exam dates only; [teachersCsv] and [examTypeLabel] are shared.
  *
  * @property id Source-namespaced event id ("<source code>_<native id>").
- * @property careerId Row id of the owning career in the careers table.
+ * @property scope The folder's [it.attendance100.mybicocca.domain.model.calendar.CalendarScope] key.
  * @property source Code of the originating feed, matching the domain source codes.
  * @property discriminator Domain subtype selector; unknown values drop the row at read time.
  * @property date ISO-8601 local date (yyyy-MM-dd).
@@ -34,16 +35,16 @@ import androidx.room.Index
  */
 @Entity(
     tableName = "calendar_events",
-    primaryKeys = ["id", "career_id"],
+    primaryKeys = ["id", "scope"],
     indices = [
-        Index("career_id", "date"),
-        Index("career_id", "source", "date"),
-        Index("career_id", "date", "start_time"),
+        Index("account_id", "date"),
+        Index("scope", "source", "date"),
     ],
 )
 data class CalendarEventEntity(
     val id: String,
-    @ColumnInfo(name = "career_id") val careerId: Long,
+    @ColumnInfo(name = "account_id") val accountId: String,
+    val scope: String,
     val source: String,
     val discriminator: String,
     val date: String,
@@ -64,6 +65,11 @@ data class CalendarEventEntity(
     @ColumnInfo(name = "booking_position") val bookingPosition: Int?,
     @ColumnInfo(name = "booked_at") val bookedAt: String?,
     @ColumnInfo(name = "cancellable_until") val cancellableUntil: String?,
+    @ColumnInfo(name = "program_id") val programId: Long? = null,
+    @ColumnInfo(name = "activity_id") val activityId: Long? = null,
+    @ColumnInfo(name = "call_id") val callId: Long? = null,
+    @ColumnInfo(name = "enrol_from") val enrolFrom: String? = null,
+    @ColumnInfo(name = "enrol_to") val enrolTo: String? = null,
 )
 
 /**
@@ -73,4 +79,5 @@ data class CalendarEventEntity(
 object CalendarEventDiscriminator {
     const val LESSON = "Lesson"
     const val EXAM = "Exam"
+    const val PUBLIC_EXAM = "PublicExam"
 }

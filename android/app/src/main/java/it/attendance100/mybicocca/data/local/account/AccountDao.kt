@@ -47,12 +47,6 @@ interface AccountDao {
         upsertCareers(careers)
     }
 
-    @Query(
-        "UPDATE accounts SET selected_career_id = :careerId, last_used_at = :timestamp " +
-            "WHERE id = :accountId"
-    )
-    suspend fun updateSelectedCareer(accountId: String, careerId: Long, timestamp: Long)
-
     @Query("UPDATE accounts SET last_used_at = :timestamp WHERE id = :accountId")
     suspend fun updateLastUsed(accountId: String, timestamp: Long)
 

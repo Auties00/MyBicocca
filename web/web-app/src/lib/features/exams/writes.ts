@@ -5,7 +5,7 @@ import type {
 import { errorMessage } from '#lib/data/errorMessage.ts';
 import { DataFailure, toDataError } from '#lib/data/errors.ts';
 import { mutate, setQueryData } from '#lib/data/query.svelte.ts';
-import type { SessionScope } from '#lib/data/session.svelte.ts';
+import type { CareerScope } from '#lib/data/session.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { Booking, CallKey, ExamCall } from './model.ts';
 import { outcomes } from './outcomes.svelte.ts';
@@ -26,7 +26,7 @@ const sameCall = (
  *
  * @throws DataFailure When Esse3 refuses or can't be reached.
  */
-export async function bookCall(scope: SessionScope, call: ExamCall, note: string): Promise<void> {
+export async function bookCall(scope: CareerScope, call: ExamCall, note: string): Promise<void> {
 	const { key, activityChoiceId } = call;
 	if (activityChoiceId === null) throw new DataFailure({ kind: 'unknown', detail: 'No adsceId' });
 	await mutate(
@@ -60,7 +60,7 @@ export async function bookCall(scope: SessionScope, call: ExamCall, note: string
  *
  * @throws DataFailure When Esse3 refuses or can't be reached.
  */
-export async function cancelBooking(scope: SessionScope, booking: Booking): Promise<void> {
+export async function cancelBooking(scope: CareerScope, booking: Booking): Promise<void> {
 	const { key, studentId } = booking;
 	if (studentId === null) throw new DataFailure({ kind: 'unknown', detail: 'No stuId' });
 	await mutate(

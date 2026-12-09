@@ -7,6 +7,7 @@ import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import it.attendance100.mybicocca.data.auth.SessionManager
+import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
 import it.attendance100.mybicocca.domain.repository.CalendarRepository
 import it.attendance100.mybicocca.domain.repository.ExamRepository
 import it.attendance100.mybicocca.domain.repository.TaxRepository
@@ -26,7 +27,8 @@ class UniversityNotificationRefreshWorker @AssistedInject constructor(
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val careers = sessionManager.activeAccount.value?.academic?.careers.orEmpty()
+        val account = sessionManager.activeAccount.value ?: return Result.success()
+        val careers = account.academic.careers
         if (careers.isEmpty()) return Result.success()
         return runCatching {
             coroutineScope {
@@ -35,7 +37,7 @@ class UniversityNotificationRefreshWorker @AssistedInject constructor(
                         exams.getExamResults(career.id)
                         exams.getExamCalls(career.id)
                         taxes.getInvoices(career.id)
-                        calendar.refreshMonth(career.id, YearMonth.now(), force = true)
+                        calendar.refreshMonth(account.id, YearMonth.now(), listOf(CalendarScope.Career(career.id)), force = true)
                     }
                 } }.forEach { it.await() }
             }

@@ -18,12 +18,19 @@ export function statusLabel(status: ActivityStatus): string {
 	return STATUS_LABELS[status]();
 }
 
+/** "E3101Q107 · 8 CFU": the course's code and credits without any status flag. */
+export function activityMeta(activity: QuestionnaireActivity): string {
+	return [activity.code, activity.credits > 0 ? formatCredits(activity.credits) : null]
+		.filter((part) => part)
+		.join(' · ');
+}
+
 /**
  * "E3101Q107 · 8 CFU", with the status where its section's heading doesn't tell it: a course
  * half done or with a broken questionnaire.
  */
 export function activityLine(activity: QuestionnaireActivity): string {
-	const parts = [activity.code, activity.credits > 0 ? formatCredits(activity.credits) : null];
+	const parts = [activityMeta(activity)];
 	if (activity.status === 'partial' || activity.status === 'misconfigured') {
 		parts.push(statusLabel(activity.status));
 	}

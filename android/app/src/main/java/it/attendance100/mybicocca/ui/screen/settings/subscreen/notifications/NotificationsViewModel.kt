@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import it.attendance100.mybicocca.domain.model.career.newestOpenOrFirst
 
 @HiltViewModel
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -37,7 +38,7 @@ class NotificationsViewModel @Inject constructor(
     val ignoredExamCourses = settings.ignoredExamCourses
     val lectureRemindersEnabled = settings.lectureRemindersEnabled
     val examCourses: Flow<List<ExamCourseNotificationChoice>> = sessionManager.activeAccount.flatMapLatest { account ->
-        val career = account?.academic?.careers?.firstOrNull { it.id == account.academic.selectedCareerId }
+        val career = account?.academic?.careers?.newestOpenOrFirst()
         if (career == null) flowOf(emptyList())
         else examCache.observeCalls(career.id.value).map { rows ->
             rows.map { it.toDomain() }

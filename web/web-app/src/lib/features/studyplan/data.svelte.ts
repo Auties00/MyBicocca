@@ -1,10 +1,10 @@
 import type { DataError } from '#lib/data/errors.ts';
+import { isOpenCareer } from '#lib/data/careers.ts';
 import { query } from '#lib/data/query.svelte.ts';
-import { session } from '#lib/data/session.svelte.ts';
-import { pickPlanHeader } from '#lib/features/calendar/subjects.ts';
+import { pageScope } from '#lib/features/careers/scope.svelte.ts';
 import { planHeadersQuery, studentPlanQuery } from '#lib/features/services/sources.ts';
 import type { StudyPath } from './path.ts';
-import { toStudyPlan, type StudyPlan } from './plan.ts';
+import { pickPlanHeader, type StudyPlan, toStudyPlan } from './plan.ts';
 import { studyPathQuery, type DraftRequest } from './queries.ts';
 
 /**
@@ -14,16 +14,22 @@ import { studyPathQuery, type DraftRequest } from './queries.ts';
  * initializes, as `query`.
  */
 export class StudyPlanData {
-	readonly #headers = query(() => session.current && planHeadersQuery(session.current));
+	readonly #headers = query(() => {
+		const scope = pageScope();
+		return scope && planHeadersQuery(scope);
+	});
 	readonly #header = $derived(
 		this.#headers.data === undefined ? undefined : (pickPlanHeader(this.#headers.data) ?? null)
 	);
 	readonly #body = query(() => {
-		const scope = session.current;
+		const scope = pageScope();
 		const planId = this.#header?.planId;
 		return scope && planId !== undefined && planId !== null && studentPlanQuery(scope, planId);
 	});
-	readonly #path = query(() => session.current && studyPathQuery(session.current));
+	readonly #path = query(() => {
+		const scope = pageScope();
+		return scope && studyPathQuery(scope);
+	});
 
 	/** The plan; null when the career has none, undefined until known. */
 	readonly plan: StudyPlan | null | undefined = $derived.by(() => {
@@ -61,13 +67,16 @@ export class StudyPlanData {
 	});
 
 	/**
-	 * What the editor compiles against, when editing is open: the regulation and
-	 * schema of the plan, else of the path; undefined when the plan can't be edited now.
+	 * What the editor compiles against, when editing is open: the regulation and schema of the
+	 * plan, else of the path; undefined when the plan can't be edited now, or ever, the career
+	 * being closed.
 	 */
 	readonly request: DraftRequest | undefined = $derived.by(() => {
 		const { plan, path } = this;
-		const scope = session.current;
-		if (!scope || plan === undefined || !path?.editingOpen) return undefined;
+		const scope = pageScope();
+		if (!scope || !isOpenCareer(scope.career) || plan === undefined || !path?.editingOpen) {
+			return undefined;
+		}
 		const regulationId = plan?.regulationId ?? path.regulationId;
 		if (regulationId === null) return undefined;
 		return {

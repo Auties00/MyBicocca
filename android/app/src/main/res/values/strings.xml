@@ -82,7 +82,6 @@
     <string name="account_switcher_title">Account</string>
     <string name="account_switcher_settings">Impostazioni</string>
     <string name="account_switcher_add_account">Aggiungi un altro account</string>
-    <string name="account_switcher_career_active">Carriera attiva</string>
     <string name="account_switcher_remove">Rimuovi</string>
     <string name="account_switcher_remove_account">Rimuovi account</string>
 
@@ -96,8 +95,6 @@
     <string name="shell_session_expired">La sessione è scaduta. Effettua di nuovo l\'accesso.</string>
     <string name="shell_account_removed">Account rimosso</string>
     <string name="shell_new_career_available">Nuova carriera disponibile: %s</string>
-    <string name="shell_career_ended">La carriera \"%s\" è terminata</string>
-    <string name="shell_career_missing">La carriera selezionata non è più disponibile</string>
     <string name="shell_update_available">Nuova versione disponibile</string>
     <string name="shell_signout_failed">Disconnessione non riuscita</string>
 
@@ -107,7 +104,6 @@
     <string name="calendar_view_day">Giorno</string>
     <string name="calendar_view_week">Settimana</string>
     <string name="calendar_view_month">Mese</string>
-    <string name="calendar_go_to_today">Vai a oggi</string>
 
     <!-- Event type labels (compact) -->
     <string name="event_type_lesson">Lezione</string>
@@ -149,9 +145,7 @@
 
     <!-- Course edition picker -->
     <string name="course_picker_title">Apri corso</string>
-    <string name="course_picker_editions">%1$d edizioni</string>
     <string name="course_picker_available">disponibili su e-learning</string>
-    <string name="course_picker_transversal">Trasversale</string>
 
     <!-- Month agenda sheet -->
     <string name="agenda_date_today">OGGI</string>
@@ -161,6 +155,10 @@
 
     <!-- E-Learning: home screen -->
     <string name="elearning_add_course">Aggiungi corso</string>
+    <string name="elearning_filter_all">Tutti</string>
+    <string name="elearning_filter_favourites">Preferiti</string>
+    <string name="elearning_filter_year">%1$d° anno</string>
+    <string name="elearning_filter_others">Altri corsi</string>
     <string name="elearning_filter_no_courses">Nessun corso per questo filtro</string>
     <string name="elearning_filter_change_hint">Cambia filtro per vedere altri corsi.</string>
     <string name="elearning_no_courses">Nessun corso</string>
@@ -454,7 +452,7 @@
     <string name="appointments_join">Partecipa</string>
     <string name="appointments_no_appointments">Nessun appuntamento</string>
     <string name="appointments_no_appointments_body">Non hai ancora prenotato nessun appuntamento. Tocca Prenota per fissarne uno.</string>
-    <string name="appointments_book_button">Prenota</string>
+    <string name="appointments_book_button">Prenota un appuntamento</string>
     <string name="appointments_load_failed">Caricamento non riuscito.</string>
     <string name="appointments_no_availability">Nessuna disponibilità in questo mese.</string>
     <string name="appointments_previous_month">Mese precedente</string>
@@ -551,6 +549,41 @@
     <string name="deadlines_loading">Caricamento scadenze…</string>
     <string name="deadlines_none_imminent">Nessuna scadenza imminente.</string>
     <string name="deadlines_load_failed">Caricamento non riuscito</string>
+    <string name="deadlines_kind_result">Esiti</string>
+    <string name="deadlines_kind_tax">Tasse</string>
+    <string name="deadlines_kind_exam">Appello</string>
+    <string name="deadlines_kind_booking">Prenotazioni</string>
+    <string name="deadlines_filter_result">Esiti</string>
+    <string name="deadlines_filter_tax">Tasse</string>
+    <string name="deadlines_filter_exam">Appelli</string>
+    <string name="deadlines_filter_booking">Prenotazioni</string>
+    <string name="deadlines_fallback_result">Esito d\'esame</string>
+    <string name="deadlines_fallback_tax">Tassa universitaria</string>
+    <string name="deadlines_fallback_exam">Esame prenotato</string>
+    <string name="deadlines_fallback_booking">Appello d\'esame</string>
+    <string name="deadlines_detail_grade_decide">Voto %1$s · da accettare o rifiutare</string>
+    <string name="deadlines_detail_passed_decide">Idoneo · da accettare o rifiutare</string>
+    <string name="deadlines_detail_decide">Esito da accettare o rifiutare</string>
+    <string name="deadlines_detail_tax_pagopa">%1$s · PagoPA</string>
+    <string name="deadlines_detail_exam_time">Ore %1$s</string>
+    <string name="deadlines_detail_booking_closes">Chiusura iscrizioni</string>
+    <string name="deadlines_section_overdue">Scadute</string>
+    <string name="deadlines_section_this_week">Questa settimana</string>
+    <string name="deadlines_section_next_week">Settimana prossima</string>
+    <string name="deadlines_section_later">Più avanti</string>
+    <string name="deadlines_relative_overdue">Scaduta</string>
+    <string name="deadlines_relative_today">Oggi</string>
+    <string name="deadlines_relative_tomorrow">Domani</string>
+    <string name="deadlines_relative_due_today">Entro oggi</string>
+    <string name="deadlines_relative_due_tomorrow">Entro domani</string>
+    <plurals name="deadlines_relative_in_days">
+        <item quantity="one">Tra %1$d giorno</item>
+        <item quantity="other">Tra %1$d giorni</item>
+    </plurals>
+    <plurals name="deadlines_relative_due_in_days">
+        <item quantity="one">Entro %1$d giorno</item>
+        <item quantity="other">Entro %1$d giorni</item>
+    </plurals>
 
     <!-- Registry: enrollments -->
     <string name="enrollments_load_failed">Caricamento non riuscito</string>
@@ -880,7 +913,7 @@
     <string name="refunds_loading_failed">Caricamento non riuscito</string>
     <string name="refunds_empty_title">Nessun rimborso</string>
     <string name="refunds_empty_body">Non risultano rimborsi sulla tua carriera.</string>
-    <string name="refunds_total_label">TOTALE RIMBORSATO</string>
+    <string name="refunds_closed">Non ci sono rimborsi per questa carriera.</string>
     <string name="refunds_academic_year">Anno accademico %s</string>
     <string name="refunds_status_refunded">Rimborsato</string>
     <string name="refunds_status_processing">In lavorazione</string>
@@ -1045,8 +1078,6 @@
 
     <!-- Map -->
     <string name="map_view_buildings">Visualizza edifici</string>
-    <string name="map_filter_title">Filtra per categoria</string>
-    <string name="map_filter_clear">Azzera filtri</string>
     <string name="map_category_teaching">Didattica</string>
     <string name="map_category_library">Biblioteca</string>
     <string name="map_category_canteen">Mensa</string>
@@ -1109,7 +1140,6 @@
     <string name="search_history_insert">Inserisci nel campo di ricerca</string>
 
     <!-- Top bar -->
-    <string name="topbar_filters">Filtri</string>
     <string name="topbar_clear_text">Cancella testo</string>
 
     <!-- Calendar (added) -->
@@ -1184,6 +1214,10 @@
     <string name="taxes_empty_title_paid">Nessuna tassa pagata</string>
     <string name="taxes_empty_body_to_pay">Non hai pagamenti in sospeso.</string>
     <string name="taxes_empty_body_paid">Non risultano fatture pagate.</string>
+    <string name="taxes_filter_to_pay">Da pagare</string>
+    <string name="taxes_filter_paid">Pagate</string>
+    <string name="taxes_account_wide">Dell\'account</string>
+    <string name="taxes_closed">Le tasse di una carriera inattiva non si pagano dall\'app.</string>
     <string name="taxes_empty_title">Nessuna tassa</string>
     <string name="taxes_empty_body">Non risultano fatture per la tua carriera.</string>
     <string name="taxes_status_paid_on">Pagata il %1$s</string>
@@ -1501,6 +1535,9 @@
     <string name="account_career_status_graduated">Conclusa</string>
     <string name="account_career_status_interrupted">Interrotta</string>
     <string name="account_career_status_provisional">Ipotesi</string>
+    <!-- The second line of every career control: whether the career is open. -->
+    <string name="career_state_active">Attiva</string>
+    <string name="career_state_inactive">Inattiva</string>
 
     <!-- Top bar / search (added) -->
     <string name="topbar_search">Cerca</string>
@@ -2873,4 +2910,23 @@
     <string name="coffeecapp_adb_found_title">Debug wireless trovato (porta %1$d)</string>
     <string name="coffeecapp_adb_reply_label">Codice a 6 cifre</string>
     <string name="coffeecapp_adb_reply_action">Inserisci codice</string>
+    <!-- Career in view (Servizi and Profilo) -->
+    <string name="career_closed_title">%1$s è inattiva</string>
+    <string name="career_closed_read_only">Inattiva · solo consultazione</string>
+    <string name="account_switcher_open_profile">Apri il profilo</string>
+    <string name="studyplan_closed">Questa carriera non ha un piano di studi da consultare.</string>
+    <string name="attendance_closed">Per questa carriera non si rilevano più presenze.</string>
+    <string name="exam_results_closed">Gli esiti di una carriera inattiva non chiedono più decisioni.</string>
+    <string name="appelli_closed">Per questa carriera non si prenotano più appelli.</string>
+    <string name="questionnaires_closed">I questionari di questa carriera non si compilano più.</string>
+    <string name="enrollments_closed">Non ci sono iscrizioni da rinnovare.</string>
+    <plurals name="career_switch_todo">
+        <item quantity="one">%d da fare</item>
+        <item quantity="other">%d da fare</item>
+    </plurals>
+
+    <!-- Enrolment renewal card -->
+
+    <!-- Calendar share -->
+    <string name="calendar_share_always_included">Sempre incluse</string>
 </resources>

@@ -45,6 +45,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
@@ -88,6 +89,7 @@ internal val ActionPillRadius = 28.dp
 internal val ActionConnectedRadius = 8.dp
 
 // Always occupies fixed height across all steps so Welcome -> Esse3 transitions never resize.
+// While hidden it can still hold a close button ([onClose]), as on the Welcome page of adding an account.
 @Composable
 internal fun OnboardingTopBar(
     visible: Boolean,
@@ -98,6 +100,7 @@ internal fun OnboardingTopBar(
     currentSegmentFill: Float,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    onClose: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val haptic = rememberHapticManager()
@@ -113,7 +116,8 @@ internal fun OnboardingTopBar(
             .height(52.dp),
         contentAlignment = Alignment.Center,
     ) {
-        if (barAlpha < 0.99f) {
+        // The first launch's Welcome page shows the wordmark where the bar is; an added account's shows a close button.
+        if (barAlpha < 0.99f && onClose == null) {
             MyBicoccaWordmark(
                 fontSize = 30.sp,
                 fontWeight = FontWeight.Bold,
@@ -125,21 +129,39 @@ internal fun OnboardingTopBar(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 4.dp, end = 20.dp)
-                .alpha(barAlpha),
+                .padding(start = 4.dp, end = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             // The slot stays when there is no back, so the bar does not jump as the first step is left.
             Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                if (visible && canGoBack) {
+                if (!visible && onClose != null) {
+                    IconButton(
+                        onClick = {
+                            haptic.tap()
+                            onClose()
+                        },
+                        enabled = enabled,
+                        modifier = Modifier
+                            .alpha(1f - barAlpha)
+                            .testTag(OnboardingTestTags.CLOSE_BUTTON),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = stringResource(R.string.onboarding_close),
+                            tint = scheme.onSurface,
+                        )
+                    }
+                } else if (visible && canGoBack) {
                     IconButton(
                         onClick = {
                             haptic.tap()
                             onBack()
                         },
                         enabled = enabled,
-                        modifier = Modifier.testTag(OnboardingTestTags.BACK_BUTTON),
+                        modifier = Modifier
+                            .alpha(barAlpha)
+                            .testTag(OnboardingTestTags.BACK_BUTTON),
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -155,7 +177,9 @@ internal fun OnboardingTopBar(
                     currentStep = currentStepNumber,
                     totalSteps = totalSteps,
                     currentSegmentFill = currentSegmentFill,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .alpha(barAlpha),
                 )
             } else {
                 Spacer(Modifier.weight(1f))
@@ -375,6 +399,47 @@ internal fun OnboardingUnifiedStepLayout(
                 )
             }
         }
+    }
+}
+
+/**
+ * A step that is a list rather than a picture: the title and one line of explanation on top, the
+ * list filling the page, the actions docked at the bottom. On a wide window the column keeps a
+ * readable width instead of stretching.
+ */
+@Composable
+internal fun OnboardingListStepLayout(
+    applySystemBarPadding: Boolean,
+    title: String,
+    body: String,
+    bottomActions: @Composable ColumnScope.() -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    Column(
+        modifier = modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        CenteredServiceStepCopy(
+            title = title,
+            body = body,
+            modifier = Modifier
+                .padding(horizontal = 24.dp)
+                .padding(top = 8.dp, bottom = 12.dp)
+                .widthIn(max = 420.dp),
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .widthIn(max = 560.dp)
+                .fillMaxWidth(),
+            content = content,
+        )
+        OnboardingBottomActionDock(
+            applySystemBarPadding = applySystemBarPadding,
+            modifier = Modifier.widthIn(max = 460.dp),
+            content = bottomActions,
+        )
     }
 }
 

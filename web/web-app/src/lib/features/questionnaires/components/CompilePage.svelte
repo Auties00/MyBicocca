@@ -5,7 +5,6 @@
 	import { errorMessage } from '#lib/data/errorMessage.ts';
 	import { toDataError } from '#lib/data/errors.ts';
 	import { network } from '#lib/data/network.svelte.ts';
-	import { session } from '#lib/data/session.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
@@ -59,7 +58,7 @@
 
 	/* The route remounts this page for another unit, so its props never change. */
 	const key = untrack(() => {
-		const scope = session.current;
+		const scope = view.questionnaires.scope;
 		return scope && activity !== undefined && unit !== undefined
 			? compilationKey(scope, activity, unit)
 			: undefined;
@@ -70,8 +69,8 @@
 	let autostart = $state(asked && resumed === undefined);
 
 	$effect(() => {
-		if (compilation) return;
-		const scope = session.current;
+		if (compilation || view.questionnaires.closed) return;
+		const scope = view.questionnaires.scope;
 		const units = data;
 		const picked = target;
 		const questionnaire = units?.questionnaire;
@@ -235,8 +234,8 @@
 	 * the list of the one now in use takes over, rather than a header naming the wrong career.
 	 */
 	const scopeKey = $derived(
-		session.current && activity !== undefined && unit !== undefined
-			? compilationKey(session.current, activity, unit)
+		view.questionnaires.scope && activity !== undefined && unit !== undefined
+			? compilationKey(view.questionnaires.scope, activity, unit)
 			: undefined
 	);
 	$effect(() => {

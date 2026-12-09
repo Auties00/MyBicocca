@@ -45,7 +45,7 @@ class AppNavigatorTest {
 
     @Test
     fun `back never removes the root`() {
-        val nav = navigator(AppRoute.Profile)
+        val nav = navigator(AppRoute.Settings)
         assertThat(nav.back()).isTrue()
         assertThat(nav.back()).isFalse()
         assertThat(nav.back()).isFalse()
@@ -79,7 +79,7 @@ class AppNavigatorTest {
 
     @Test
     fun `dismissSheetOf closes the whole sheet a page belongs to`() {
-        val nav = navigator(SheetRoute.CalendarEvent("e1"), SheetRoute.CourseEditionPicker("ABC"))
+        val nav = navigator(SheetRoute.CalendarEvent("e1"), SheetRoute.CourseSpacePicker("ABC", "2026-06-15"))
         val picker = nav.top.id
         assertThat(nav.dismissSheetOf(picker)).isTrue()
         assertThat(nav.routes).containsExactly(AppRoute.TabRoot)
@@ -87,7 +87,7 @@ class AppNavigatorTest {
 
     @Test
     fun `popToRoot clears everything above the root`() {
-        val nav = navigator(AppRoute.Profile, SheetRoute.Appelli)
+        val nav = navigator(AppRoute.Settings, SheetRoute.Appelli)
         nav.popToRoot()
         assertThat(nav.routes).containsExactly(AppRoute.TabRoot)
     }

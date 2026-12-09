@@ -1,7 +1,8 @@
 import { addDays, type IsoDate } from './days.ts';
+import { compactDate, escapeText, joinLines, utcStamp } from './icsText.ts';
 
 /** One event for a calendar app, written by {@link icsFile}. */
-export interface CalendarEvent {
+export interface IcsEvent {
 	/** Stable for the same event, so saving it again updates it in the calendar. */
 	uid: string;
 	title: string;
@@ -17,43 +18,59 @@ export interface CalendarEvent {
 	url?: string | null;
 }
 
-/** UTC, so the event keeps its instant in whatever zone the calendar opens it. */
-const utcStamp = (ms: number) =>
-	new Date(ms)
-		.toISOString()
-		.replace(/[-:]/g, '')
-		.replace(/\.\d{3}/, '');
+export const ICS_PRODUCT_ID = '-//MyBicocca//MyBicocca//IT';
 
-const compactDay = (date: IsoDate) => date.replaceAll('-', '');
+const SEQUENCE_EPOCH = Date.UTC(2025, 0, 1);
 
-/** RFC 5545 text: backslash, semicolon, comma and newlines escaped. */
-function escape(value: string): string {
-	return value.replace(/[\\;,]/g, (char) => `\\${char}`).replace(/\r?\n/g, '\\n');
+/**
+ * The SEQUENCE of a university event written at `now`: minutes since 2025, so each file supersedes
+ * the ones saved before it in the calendar app that imported them, whichever button wrote them.
+ */
+export function snapshotSequence(now: number): number {
+	return Math.floor((now - SEQUENCE_EPOCH) / 60_000);
 }
 
-/** RFC 5545 folds lines longer than 75 octets, continuing them after a space. */
-function fold(line: string): string {
-	const encoder = new TextEncoder();
-	const parts: string[] = [];
-	let current = '';
-	for (const char of line) {
-		const limit = parts.length === 0 ? 75 : 74;
-		if (encoder.encode(current + char).length > limit) {
-			parts.push(current);
-			current = char;
-		} else {
-			current += char;
-		}
-	}
-	parts.push(current);
-	return parts.join('\r\n ');
+/** A VCALENDAR as {@link icsCalendar} writes it. */
+export interface IcsCalendar {
+	/** METHOD:PUBLISH, which marks a file of events to add rather than an invitation. */
+	publish?: boolean;
+	/** X-WR-CALNAME, the name Google and Apple give the calendar. */
+	name?: string;
+	/** X-WR-TIMEZONE. */
+	timeZone?: string;
+	/** COLOR (an RFC 7986 CSS name) and X-APPLE-CALENDAR-COLOR (`#RRGGBB`). */
+	color?: { css: string; hex: string } | null;
+	/** Whole components written before the events, such as a VTIMEZONE, one line per entry. */
+	components?: readonly (readonly string[])[];
+	/** Each event's properties, unfolded, without its BEGIN and END lines. */
+	events: readonly (readonly string[])[];
 }
 
-function when(event: CalendarEvent): string[] {
+/** An iCalendar file: CRLF line endings, lines folded at 75 octets. */
+export function icsCalendar(calendar: IcsCalendar): string {
+	const lines = [
+		'BEGIN:VCALENDAR',
+		'VERSION:2.0',
+		`PRODID:${ICS_PRODUCT_ID}`,
+		'CALSCALE:GREGORIAN',
+		...(calendar.publish ? ['METHOD:PUBLISH'] : []),
+		...(calendar.name !== undefined ? [`X-WR-CALNAME:${escapeText(calendar.name)}`] : []),
+		...(calendar.timeZone ? [`X-WR-TIMEZONE:${calendar.timeZone}`] : []),
+		...(calendar.color
+			? [`COLOR:${calendar.color.css}`, `X-APPLE-CALENDAR-COLOR:${calendar.color.hex}`]
+			: []),
+		...(calendar.components ?? []).flat(),
+		...calendar.events.flatMap((event) => ['BEGIN:VEVENT', ...event, 'END:VEVENT']),
+		'END:VCALENDAR'
+	];
+	return joinLines(lines);
+}
+
+function when(event: IcsEvent): string[] {
 	if (typeof event.start === 'string') {
 		return [
-			`DTSTART;VALUE=DATE:${compactDay(event.start)}`,
-			`DTEND;VALUE=DATE:${compactDay(addDays(event.start, 1))}`
+			`DTSTART;VALUE=DATE:${compactDate(event.start)}`,
+			`DTEND;VALUE=DATE:${compactDate(addDays(event.start, 1))}`
 		];
 	}
 	const start = `DTSTART:${utcStamp(event.start)}`;
@@ -62,23 +79,24 @@ function when(event: CalendarEvent): string[] {
 		: [start, `DTEND:${utcStamp(Math.max(event.end, event.start))}`];
 }
 
-/** An iCalendar file holding `event`, which calendar apps open as "add this event". */
-export function icsFile(event: CalendarEvent, now = Date.now()): string {
-	const lines = [
-		'BEGIN:VCALENDAR',
-		'VERSION:2.0',
-		'PRODID:-//MyBicocca//MyBicocca//IT',
-		'CALSCALE:GREGORIAN',
-		'BEGIN:VEVENT',
-		`UID:${event.uid}`,
-		`DTSTAMP:${utcStamp(now)}`,
-		...when(event),
-		`SUMMARY:${escape(event.title)}`,
-		...(event.location ? [`LOCATION:${escape(event.location)}`] : []),
-		...(event.description ? [`DESCRIPTION:${escape(event.description)}`] : []),
-		...(event.url ? [`URL:${event.url}`] : []),
-		'END:VEVENT',
-		'END:VCALENDAR'
-	];
-	return `${lines.map(fold).join('\r\n')}\r\n`;
+/**
+ * An iCalendar file holding `event`, which calendar apps open as "add this event". Its UID is the
+ * one a snapshot of the calendar writes, so the SEQUENCE grows the same way.
+ */
+export function icsFile(event: IcsEvent, now = Date.now()): string {
+	return icsCalendar({
+		events: [
+			[
+				`UID:${event.uid}`,
+				`DTSTAMP:${utcStamp(now)}`,
+				...when(event),
+				`SUMMARY:${escapeText(event.title)}`,
+				...(event.location ? [`LOCATION:${escapeText(event.location)}`] : []),
+				...(event.description ? [`DESCRIPTION:${escapeText(event.description)}`] : []),
+				...(event.url ? [`URL:${event.url}`] : []),
+				`SEQUENCE:${snapshotSequence(now)}`,
+				`LAST-MODIFIED:${utcStamp(now)}`
+			]
+		]
+	});
 }

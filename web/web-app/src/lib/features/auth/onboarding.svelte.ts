@@ -1,19 +1,38 @@
+/* eslint-disable svelte/prefer-svelte-reactivity -- the courses map is replaced whole; the others are bookkeeping nothing renders */
+import { SvelteSet } from 'svelte/reactivity';
 import { CompassBearerAuthAuth, CompassError } from '@mybicocca/data-api/compass';
 import { AffluencesError } from '@mybicocca/data-api/affluences';
 import { openRemoteMoodleLoginPopup, type MoodleTokens } from '#lib/api/auth/moodleAuth.ts';
 import { deviceClients } from '#lib/api/clients.ts';
 import { liveTransport } from '#lib/api/transport.ts';
-import { normalizeUsername } from '#lib/data/account.ts';
+import { normalizeUsername, preselectedCareerId, type Career } from '#lib/data/account.ts';
+import { isOpenCareer, orderedCareers } from '#lib/data/careers.ts';
+import { today } from '#lib/data/clock.svelte.ts';
+import { accountPrefix } from '#lib/data/keys.ts';
+import { cache } from '#lib/data/query.svelte.ts';
 import {
 	session,
+	type CareerScope,
 	type VerifiedElearningSession,
 	type VerifiedEsse3Session
 } from '#lib/data/session.svelte.ts';
 import type { SignInFailure } from '#lib/data/signIn.ts';
+import {
+	CourseSelectionController,
+	ElearningCoursesController
+} from '#lib/features/courseSelection/controller.svelte.ts';
+import type { SavedCourse } from '#lib/features/courseSelection/model.ts';
+import { selectionStore } from '#lib/features/courseSelection/store.svelte.ts';
+import type { ColorKey } from '#lib/features/calendars/colors.ts';
+import { CalendarImport } from '#lib/features/calendars/importing.svelte.ts';
+import type { SharedCalendar } from '#lib/features/calendars/link.ts';
+import { careerCalendarId, entryId } from '#lib/features/calendars/model.ts';
+import { externalCalendarsStore } from '#lib/features/calendars/store.svelte.ts';
 import { libraryLinks } from '#lib/features/library/account.svelte.ts';
 import { asMensaLoginEmail } from '#lib/features/mensa/model.ts';
 import { consumePendingPasswordReset } from '#lib/features/mensa/passwordReset.ts';
 import { appLock, type LockTimeout } from '#lib/features/settings/lock/appLock.svelte.ts';
+import { toIsoDate } from '#lib/format/days.ts';
 
 export type OnboardingMode = 'first_launch' | 'add_account';
 
@@ -21,7 +40,11 @@ export type OnboardingStep =
 	| 'welcome'
 	| 'theme'
 	| 'esse3'
+	| 'career'
+	| 'courses'
 	| 'elearning'
+	| 'elearning_courses'
+	| 'friends'
 	| 'affluences'
 	| 'mensa'
 	| 'protection'
@@ -40,7 +63,11 @@ export const FIRST_LAUNCH_STEPS: readonly OnboardingStep[] = [
 	'welcome',
 	'theme',
 	'esse3',
+	'career',
+	'courses',
 	'elearning',
+	'elearning_courses',
+	'friends',
 	'mensa',
 	'affluences',
 	'protection',
@@ -49,9 +76,22 @@ export const FIRST_LAUNCH_STEPS: readonly OnboardingStep[] = [
 
 export const ADD_ACCOUNT_STEPS: readonly OnboardingStep[] = [
 	'esse3',
+	'career',
+	'courses',
 	'elearning',
+	'elearning_courses',
+	'friends',
 	'optional_services'
 ];
+
+/** A friend's calendar picked in onboarding, added to the calendar once the account is saved. */
+export interface StagedCalendar {
+	/** The link's fragment: the same link twice is one calendar. */
+	fragment: string;
+	calendar: SharedCalendar;
+	programName: string | null;
+	colorKey: ColorKey | null;
+}
 
 export const PROTECTION_TIMEOUT_OPTIONS: readonly LockTimeout[] = [0, 1, 5, 15];
 
@@ -86,6 +126,28 @@ export class OnboardingController {
 	esse3Status = $state<ServiceStepStatus>('idle');
 	esse3Failure = $state<SignInFailure | null>(null);
 	verifiedEsse3 = $state.raw<VerifiedEsse3Session | null>(null);
+
+	// Careers and courses staged state
+	/** The careers to set up, by id: the open ones to start with. */
+	readonly #picked = new SvelteSet<number>();
+	/** The career whose courses the Courses step shows. */
+	coursesCareerId = $state<number | null>(null);
+	/** A list of courses per career of the account, each loaded once its career is picked. */
+	#courses = $state.raw<ReadonlyMap<number, CourseSelectionController>>(new Map());
+	/** Stands in while no career is known: an empty list. */
+	readonly #noCourses = new CourseSelectionController();
+	readonly spaces = new ElearningCoursesController();
+	/** The id the account is staged under and committed with, so its cached reads carry over. */
+	#accountId = crypto.randomUUID();
+	readonly #scopes = new Map<number, Promise<CareerScope | undefined>>();
+	/** Each career's courses as they load, so a career is read once unless asked again. */
+	readonly #loads = new Map<number, Promise<void>>();
+	#committed = false;
+
+	// Friends' shared calendars staged state
+	/** The calendar a link opened, shown for the student to add or not. */
+	friendImport = $state.raw<CalendarImport | null>(null);
+	sharedCalendars = $state.raw<StagedCalendar[]>([]);
 
 	// E-Learning staged state
 	elearningStatus = $state<ServiceStepStatus>('idle');
@@ -140,6 +202,13 @@ export class OnboardingController {
 		this.mode = mode;
 		this.steps = mode === 'first_launch' ? FIRST_LAUNCH_STEPS : ADD_ACCOUNT_STEPS;
 		this.trackedSteps = mode === 'first_launch' ? this.steps.slice(1) : this.steps;
+		/* The demo's tour signs in as the demo student, whose credentials it fills in. */
+		if (__DEMO__) {
+			void import('#lib/demo/tokens.ts').then(({ DEMO_USERNAME, DEMO_PASSWORD }) => {
+				this.esse3Email ||= DEMO_USERNAME;
+				this.esse3Password ||= DEMO_PASSWORD;
+			});
+		}
 	}
 
 	get step(): OnboardingStep {
@@ -153,6 +222,28 @@ export class OnboardingController {
 	readonly normalizedEmail: string = $derived(
 		this.verifiedEsse3?.username ??
 			(this.esse3Email.trim() ? normalizeUsername(this.esse3Email.trim().toLowerCase()) : '')
+	);
+
+	/** The verified account's careers, in the order every career control lists them. */
+	readonly careers: Career[] = $derived(orderedCareers(this.verifiedEsse3?.careers ?? []));
+
+	/** The careers to set up, in list order. */
+	readonly pickedCareers: Career[] = $derived(
+		this.careers.filter((career) => this.#picked.has(career.id))
+	);
+
+	/** The courses the Courses step shows: those of the career on screen. */
+	get courses(): CourseSelectionController {
+		return this.coursesOf(this.coursesCareerId);
+	}
+
+	coursesOf(careerId: number | null): CourseSelectionController {
+		return (careerId === null ? undefined : this.#courses.get(careerId)) ?? this.#noCourses;
+	}
+
+	/** What every picked career would save, its courses loaded or not. */
+	readonly #selections: SavedCourse[][] = $derived(
+		this.pickedCareers.map((career) => this.coursesOf(career.id).selection)
 	);
 
 	readonly effectiveAffluencesEmail: string = $derived(
@@ -186,10 +277,27 @@ export class OnboardingController {
 		return 1;
 	}
 
+	/**
+	 * Whether a step is part of this run: the careers only when there are several to choose from,
+	 * the e-learning courses only once e-learning is connected and some course is selected to look
+	 * up.
+	 */
+	#shows(step: OnboardingStep): boolean {
+		if (step === 'career') return this.careers.length > 1;
+		if (step !== 'elearning_courses') return true;
+		return (
+			this.elearningStatus === 'connected' &&
+			this.#selections.some((selection) => selection.length > 0)
+		);
+	}
+
 	next(): void {
-		if (this.stepIndex < this.steps.length - 1) {
+		let index = this.stepIndex + 1;
+		while (index < this.steps.length - 1 && !this.#shows(this.steps[index])) index += 1;
+		if (index < this.steps.length) {
 			this.direction = 1;
-			this.stepIndex += 1;
+			this.stepIndex = index;
+			this.#entered();
 		}
 	}
 
@@ -199,9 +307,15 @@ export class OnboardingController {
 			this.protectionStage = 'ask_lock';
 			return;
 		}
-		if (this.stepIndex > 0) {
+		if (this.step === 'friends' && this.friendImport !== null) {
+			this.closeSharedCalendar();
+			return;
+		}
+		let index = this.stepIndex - 1;
+		while (index > 0 && !this.#shows(this.steps[index])) index -= 1;
+		if (index >= 0) {
 			this.direction = -1;
-			this.stepIndex -= 1;
+			this.stepIndex = index;
 		}
 	}
 
@@ -210,6 +324,154 @@ export class OnboardingController {
 		if (idx === -1) return;
 		this.direction = idx >= this.stepIndex ? 1 : -1;
 		this.stepIndex = idx;
+		this.#entered();
+	}
+
+	#entered(): void {
+		if (this.step === 'courses') void this.loadCourses();
+		else if (this.step === 'elearning_courses') void this.loadSpaces();
+	}
+
+	/** The staged account as a scope for one of its careers, its clients built once per career. */
+	#stagedScope(careerId: number): Promise<CareerScope | undefined> {
+		const esse3 = this.verifiedEsse3;
+		if (esse3 === null) return Promise.resolve(undefined);
+		let scope = this.#scopes.get(careerId);
+		if (scope === undefined) {
+			scope = session
+				.stagedScope(this.#accountId, careerId, esse3, () => this.verifiedElearning)
+				.catch(() => undefined);
+			this.#scopes.set(careerId, scope);
+		}
+		return scope;
+	}
+
+	/** One list of courses per career of the account; those already made are kept. */
+	#listCareers(careers: readonly Career[]): void {
+		this.#courses = new Map(
+			careers.map((career) => [
+				career.id,
+				this.#courses.get(career.id) ?? new CourseSelectionController()
+			])
+		);
+	}
+
+	/** Loads a career's courses once; again after a failure, or when `again` asks. */
+	#loadCareer(careerId: number, again = false): Promise<void> {
+		const courses = this.#courses.get(careerId);
+		if (courses === undefined) return Promise.resolve();
+		const known = this.#loads.get(careerId);
+		if (known !== undefined && !again && courses.error === undefined) return known;
+		const load = this.#stagedScope(careerId).then((scope) =>
+			scope === undefined ? undefined : courses.load(scope)
+		);
+		this.#loads.set(careerId, load);
+		return load;
+	}
+
+	/**
+	 * Loads the courses of every picked career: the one on screen first, then the others one after
+	 * the other, so Esse3's quota of requests serves the list the student is looking at.
+	 */
+	async loadCourses(again = false): Promise<void> {
+		const shown = this.coursesCareerId;
+		if (shown !== null && this.#picked.has(shown)) await this.#loadCareer(shown, again);
+		for (const career of this.pickedCareers) {
+			if (career.id !== shown) await this.#loadCareer(career.id);
+		}
+	}
+
+	/** Shows another picked career's courses, read first if they aren't yet. */
+	showCourses(careerId: number): void {
+		if (!this.#picked.has(careerId)) return;
+		this.coursesCareerId = careerId;
+		void this.#loadCareer(careerId);
+	}
+
+	/** The spaces of the courses selected in every picked career, as one list. */
+	async loadSpaces(): Promise<void> {
+		const careers = this.pickedCareers;
+		await Promise.all(careers.map((career) => this.#loadCareer(career.id)));
+		const parts = await Promise.all(
+			careers.map(async (career) => ({
+				scope: await this.#stagedScope(career.id),
+				selection: this.coursesOf(career.id).selection
+			}))
+		);
+		await this.spaces.load(
+			parts.filter(
+				(part): part is { scope: CareerScope; selection: SavedCourse[] } =>
+					part.scope !== undefined && part.selection.length > 0
+			)
+		);
+	}
+
+	isPicked(careerId: number): boolean {
+		return this.#picked.has(careerId);
+	}
+
+	/**
+	 * Picks a career to set up, or leaves it out. A career picked starts loading its courses at
+	 * once; the Courses step opens on the first one picked.
+	 */
+	pickCareer(careerId: number, picked: boolean): void {
+		if (picked === this.#picked.has(careerId)) return;
+		if (picked) this.#picked.add(careerId);
+		else this.#picked.delete(careerId);
+		if (this.coursesCareerId === null || !this.#picked.has(this.coursesCareerId)) {
+			this.coursesCareerId = this.pickedCareers[0]?.id ?? null;
+		}
+		if (picked) void this.loadCourses();
+	}
+
+	confirmCareers(): void {
+		if (this.pickedCareers.length === 0) return;
+		if (this.step === 'career') this.next();
+	}
+
+	/** Opens the preview of a friend's shared calendar from its link's fragment. */
+	async openSharedCalendar(fragment: string): Promise<void> {
+		const career = this.pickedCareers[0] ?? this.careers[0];
+		const scope = career && (await this.#stagedScope(career.id));
+		if (scope === undefined) return;
+		this.friendImport = new CalendarImport(
+			fragment,
+			scope,
+			this.sharedCalendars.map((staged) => staged.colorKey),
+			toIsoDate(today.current)
+		);
+	}
+
+	closeSharedCalendar(): void {
+		this.friendImport = null;
+	}
+
+	/** Keeps the calendar on screen, to add with the account; the same link again replaces it. */
+	keepSharedCalendar(): boolean {
+		const preview = this.friendImport;
+		const calendar = preview?.calendar;
+		if (!preview || !calendar) return false;
+		const staged: StagedCalendar = {
+			fragment: preview.fragment,
+			calendar: { ...calendar, name: preview.name.trim() || calendar.name },
+			programName: preview.programName,
+			colorKey: preview.colorKey
+		};
+		this.sharedCalendars = [
+			...this.sharedCalendars.filter((item) => item.fragment !== staged.fragment),
+			staged
+		];
+		this.friendImport = null;
+		return true;
+	}
+
+	dropSharedCalendar(fragment: string): void {
+		this.sharedCalendars = this.sharedCalendars.filter((item) => item.fragment !== fragment);
+	}
+
+	/** Forgets what a sign-in never committed left in the cache. */
+	dispose(): void {
+		if (!this.#committed) void cache.remove(accountPrefix(this.#accountId));
 	}
 
 	async submitEsse3(): Promise<boolean> {
@@ -224,7 +486,8 @@ export class OnboardingController {
 
 		const previousUsername = this.verifiedEsse3?.username;
 		const result = await session.verifyEsse3(this.esse3Email, this.esse3Password, {
-			allowDuplicate: false
+			/* The demo account is signed in already: its tour signs into it again. */
+			allowDuplicate: __DEMO__
 		});
 
 		if (!result.ok) {
@@ -235,6 +498,15 @@ export class OnboardingController {
 
 		// Clear downstream sessions if the student went back and signed in with a different identity.
 		if (previousUsername && previousUsername !== result.session.username) {
+			void cache.remove(accountPrefix(this.#accountId));
+			this.#accountId = crypto.randomUUID();
+			this.#scopes.clear();
+			this.#loads.clear();
+			this.#courses = new Map();
+			this.#picked.clear();
+			this.coursesCareerId = null;
+			this.friendImport = null;
+			this.sharedCalendars = [];
 			this.verifiedElearning = null;
 			this.elearningStatus = 'idle';
 			this.elearningError = null;
@@ -248,20 +520,49 @@ export class OnboardingController {
 			this.affluencesStatus = 'idle';
 		}
 
-		this.verifiedEsse3 = result.session;
+		this.useEsse3(result.session);
 		this.esse3Status = 'connected';
 		this.esse3Password = '';
 		this.esse3ModalOpen = false;
+		/* The picked careers' courses load while the student looks at them: Esse3 takes seconds. */
+		void this.loadCourses();
 		if (this.step === 'esse3') this.next();
 		return true;
 	}
 
 	/**
+	 * Takes the verified Esse3 sign-in and its careers: a list of courses for each, the open ones
+	 * picked (else the likeliest one), a choice already made kept.
+	 */
+	useEsse3(verified: VerifiedEsse3Session): void {
+		this.verifiedEsse3 = verified;
+		const careers = verified.careers;
+		this.#listCareers(careers);
+		const known = new Set(careers.map((career) => career.id));
+		for (const id of [...this.#picked]) if (!known.has(id)) this.#picked.delete(id);
+		if (this.#picked.size === 0 && careers.length > 0) {
+			const open = careers.filter(isOpenCareer);
+			if (open.length === 0) this.#picked.add(preselectedCareerId(careers));
+			for (const career of open) this.#picked.add(career.id);
+		}
+		if (this.coursesCareerId === null || !this.#picked.has(this.coursesCareerId)) {
+			this.coursesCareerId = this.pickedCareers[0]?.id ?? null;
+		}
+	}
+
+	/**
 	 * Opens E-Learning authentication from a user click by launching `/login/moodle-remote`
-	 * synchronously in a new browser tab inside the same click gesture.
+	 * synchronously in a new browser tab inside the same click gesture. The demo signs in with
+	 * its own tokens.
 	 */
 	openMoodleAuth(): void {
 		this.elearningError = null;
+		if (__DEMO__) {
+			void import('#lib/demo/transport.ts').then((demo) =>
+				this.completeElearning(demo.demoMoodleTokens())
+			);
+			return;
+		}
 		this.moodlePopup = openRemoteMoodleLoginPopup();
 		this.moodleModalOpen = true;
 	}
@@ -550,7 +851,43 @@ export class OnboardingController {
 		if (this.step === 'protection') this.next();
 	}
 
-	async commit(): Promise<{ ok: true; needsCareerPick: boolean } | { ok: false }> {
+	/**
+	 * Shows the calendar group of each career picked and hides the others' (never deleted: the
+	 * student can show them again), then adds the friends' shared calendars.
+	 */
+	async #setUpCalendar(accountId: string): Promise<void> {
+		const store = externalCalendarsStore(accountId);
+		await store.load();
+		const feeds = (careers: readonly Career[]) =>
+			careers.flatMap((career) =>
+				(['lesson', 'exam', 'deadline'] as const).map((source) =>
+					entryId(careerCalendarId(career.id), source)
+				)
+			);
+		const groups = (careers: readonly Career[]) =>
+			careers.map((career) => careerCalendarId(career.id));
+		/* A closed career starts hidden and an open one shown: only the other way round is stored. */
+		const shown = this.pickedCareers.filter((career) => !isOpenCareer(career));
+		const hidden = this.careers.filter(
+			(career) => isOpenCareer(career) && !this.#picked.has(career.id)
+		);
+		if (shown.length > 0) {
+			await store.updateViews(feeds(shown), { visible: true });
+			await store.updateViews(groups(shown), { collapsed: false });
+		}
+		if (hidden.length > 0) {
+			await store.updateViews(feeds(hidden), { visible: false });
+			await store.updateViews(groups(hidden), { collapsed: true });
+		}
+		for (const staged of this.sharedCalendars) {
+			await store.createCalendar('imported', staged.calendar, {
+				programName: staged.programName,
+				colorKey: staged.colorKey
+			});
+		}
+	}
+
+	async commit(): Promise<{ ok: boolean }> {
 		if (!this.verifiedEsse3) {
 			this.jumpTo('esse3');
 			return { ok: false };
@@ -568,15 +905,27 @@ export class OnboardingController {
 				esse3: this.verifiedEsse3,
 				elearning: this.verifiedElearning,
 				remember: this.esse3Remember,
+				accountId: this.#accountId,
 				affluences: this.affluencesLinked,
 				compassToken: this.compassToken
 			});
+			this.#committed = true;
+			/* Courses that never loaded leave nothing saved: the calendar starts from the defaults. */
+			await Promise.all(
+				this.pickedCareers.map(async (career) => {
+					const courses = this.coursesOf(career.id);
+					if (!courses.ready) return;
+					await selectionStore({ account: committed.account, career }).save(courses.selection);
+				})
+			);
+			/* The calendar works without them: a failure here doesn't hold the account back. */
+			await this.#setUpCalendar(committed.account.id).catch(() => undefined);
 
 			if (this.mode === 'first_launch' && this.protectionEnabled && this.protectionPin) {
 				await appLock.enable(this.protectionPin, this.protectionTimeout);
 			}
 			this.protectionPin = '';
-			return { ok: true, needsCareerPick: committed.needsCareerPick };
+			return { ok: true };
 		} catch (err) {
 			this.commitError = err instanceof Error ? err.message : 'Unable to complete setup.';
 			return { ok: false };

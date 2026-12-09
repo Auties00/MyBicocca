@@ -53,6 +53,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import it.attendance100.mybicocca.domain.model.phone.DialRegions
+import it.attendance100.mybicocca.domain.model.career.newestOpenOrFirst
 
 sealed interface CoffeecAppPage {
     data object Login : CoffeecAppPage
@@ -179,7 +180,7 @@ class CoffeecAppViewModel @Inject constructor(
     val badge: StateFlow<CoffeecAppBadge> = combine(observeActiveAccount(), observeBadgeCardTheme()) { account, theme ->
         CoffeecAppBadge(
             account = account,
-            career = account?.academic?.careers?.firstOrNull { it.id == account.academic.selectedCareerId },
+            career = account?.academic?.careers?.newestOpenOrFirst(),
             theme = theme,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, CoffeecAppBadge())

@@ -71,6 +71,7 @@ import it.attendance100.mybicocca.ui.component.credentials.SavePasswordPromptEff
 import it.attendance100.mybicocca.ui.component.input.PasswordTextField
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
+import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingError
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingUiState
@@ -412,6 +413,7 @@ internal fun Esse3LoginModalSheet(
 
     PredictiveModalBottomSheet(
         onDismiss = onDismiss,
+        heightFraction = SheetHeight.MEDIUM,
         controller = controller,
         gesturesEnabled = !loading,
         confirmDismiss = { !loading },
@@ -465,108 +467,117 @@ private fun Esse3LoginForm(
 
     Column(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .navigationBarsPadding()
             .imePadding()
             .padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        CredentialModalHeader(
-            icon = Icons.Outlined.School,
-            iconShape = MaterialShapes.Cookie9Sided.toShape(),
-            title = stringResource(R.string.onboarding_esse3_modal_title),
-            subtitle = stringResource(R.string.onboarding_esse3_modal_subtitle),
-        )
-
-        OutlinedTextField(
-            value = emailInput,
-            onValueChange = onEmailChange,
-            enabled = !loading,
-            singleLine = true,
-            isError = emailError || credentialsRejected,
-            shape = ModalFieldShape,
-            label = { Text(stringResource(R.string.onboarding_esse3_email_label)) },
-            placeholder = { Text(stringResource(R.string.onboarding_esse3_email_placeholder)) },
-            leadingIcon = { Icon(Icons.Outlined.AlternateEmail, contentDescription = null) },
-            suffix = if (showDefaultSuffix) {
-                {
-                    Text(
-                        text = "@${OnboardingUiState.CAMPUS_DOMAIN}",
-                        color = scheme.onSurfaceVariant,
-                    )
-                }
-            } else {
-                null
-            },
-            supportingText = if (emailError) {
-                { Text(stringResource(R.string.onboarding_esse3_email_error)) }
-            } else {
-                null
-            },
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Email,
-                imeAction = ImeAction.Next,
-            ),
+        Column(
             modifier = Modifier
+                .weight(1f)
                 .fillMaxWidth()
-                .testTag(OnboardingTestTags.ESSE3_EMAIL)
-                .semantics { contentType = ContentType.Username + ContentType.EmailAddress },
-        )
-
-        PasswordTextField(
-            value = password,
-            onValueChange = onPasswordChange,
-            enabled = !loading,
-            isError = credentialsRejected,
-            shape = ModalFieldShape,
-            labelRes = R.string.onboarding_esse3_password_label,
-            leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
-            imeAction = ImeAction.Done,
-            onImeAction = {
-                if (canSubmit) {
-                    keyboard?.hide()
-                    onConnect()
-                }
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag(OnboardingTestTags.ESSE3_PASSWORD),
-        )
-
-        AnimatedVisibility(
-            visible = esse3Error != null,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut(),
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            val messageRes = esse3Error?.toEsse3StringRes() ?: R.string.auth_error_unknown
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = scheme.errorContainer,
-                contentColor = scheme.onErrorContainer,
-                modifier = Modifier.fillMaxWidth(),
+            CredentialModalHeader(
+                icon = Icons.Outlined.School,
+                iconShape = MaterialShapes.Cookie9Sided.toShape(),
+                title = stringResource(R.string.onboarding_esse3_modal_title),
+                subtitle = stringResource(R.string.onboarding_esse3_modal_subtitle),
+            )
+
+            OutlinedTextField(
+                value = emailInput,
+                onValueChange = onEmailChange,
+                enabled = !loading,
+                singleLine = true,
+                isError = emailError || credentialsRejected,
+                shape = ModalFieldShape,
+                label = { Text(stringResource(R.string.onboarding_esse3_email_label)) },
+                placeholder = { Text(stringResource(R.string.onboarding_esse3_email_placeholder)) },
+                leadingIcon = { Icon(Icons.Outlined.AlternateEmail, contentDescription = null) },
+                suffix = if (showDefaultSuffix) {
+                    {
+                        Text(
+                            text = "@${OnboardingUiState.CAMPUS_DOMAIN}",
+                            color = scheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    null
+                },
+                supportingText = if (emailError) {
+                    { Text(stringResource(R.string.onboarding_esse3_email_error)) }
+                } else {
+                    null
+                },
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Email,
+                    imeAction = ImeAction.Next,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(OnboardingTestTags.ESSE3_EMAIL)
+                    .semantics { contentType = ContentType.Username + ContentType.EmailAddress },
+            )
+
+            PasswordTextField(
+                value = password,
+                onValueChange = onPasswordChange,
+                enabled = !loading,
+                isError = credentialsRejected,
+                shape = ModalFieldShape,
+                labelRes = R.string.onboarding_esse3_password_label,
+                leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
+                imeAction = ImeAction.Done,
+                onImeAction = {
+                    if (canSubmit) {
+                        keyboard?.hide()
+                        onConnect()
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(OnboardingTestTags.ESSE3_PASSWORD),
+            )
+
+            AnimatedVisibility(
+                visible = esse3Error != null,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                val messageRes = esse3Error?.toEsse3StringRes() ?: R.string.auth_error_unknown
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = scheme.errorContainer,
+                    contentColor = scheme.onErrorContainer,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.ErrorOutline,
-                        contentDescription = null,
-                        tint = scheme.error,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Text(
-                        text = stringResource(messageRes),
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Medium,
-                        color = scheme.onErrorContainer,
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ErrorOutline,
+                            contentDescription = null,
+                            tint = scheme.error,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Text(
+                            text = stringResource(messageRes),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = scheme.onErrorContainer,
+                        )
+                    }
                 }
             }
+
+            Spacer(Modifier.height(4.dp))
         }
 
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(12.dp))
 
         OnboardingPrimaryButton(
             text = stringResource(R.string.onboarding_esse3_cta),

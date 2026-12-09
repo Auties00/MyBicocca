@@ -12,10 +12,12 @@ import kotlinx.coroutines.flow.Flow
  * so a link that arrives before the target screen exists is not lost — but nothing is persisted,
  * so links do not survive process death.
  *
- * Three payloads are handled: Moodle mod_attendance QR scans (the raw attendance.php URL,
+ * Four payloads are handled: Moodle mod_attendance QR scans (the raw attendance.php URL,
  * consumed by the Presenze flow), Affluences reservation email links (parsed into a
- * [LibraryDeepLinkAction], consumed by the Biblioteca flow), and a [NotificationRoute] carried
- * by a tap on one of this app's own notifications.
+ * [LibraryDeepLinkAction], consumed by the Biblioteca flow), a [NotificationRoute] carried
+ * by a tap on one of this app's own notifications, and shared calendar links
+ * (`https://web.mybicocca.it/calendario#...` or legacy `/cartella#...`, consumed by the calendar
+ * import over the calendar).
  */
 interface DeepLinkRepository {
     fun observePendingPresenceScan(): Flow<String?>
@@ -29,4 +31,8 @@ interface DeepLinkRepository {
     fun observePendingNotificationRoute(): Flow<NotificationRoute?>
     fun submitNotificationRoute(route: NotificationRoute)
     fun consumeNotificationRoute()
+
+    fun observePendingCalendarLink(): Flow<String?>
+    fun submitCalendarLink(link: String)
+    fun consumeCalendarLink()
 }

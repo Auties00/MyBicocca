@@ -87,17 +87,6 @@ class AccountDaoTest {
     }
 
     @Test
-    fun `updateSelectedCareer changes the selected career and bumps last used`() = runTest {
-        dao.upsertAccount(account("acc-1", selectedCareerId = 101L, lastUsedAt = 1_000L))
-
-        dao.updateSelectedCareer("acc-1", careerId = 202L, timestamp = 5_000L)
-
-        val stored = dao.getById("acc-1")!!.account
-        assertThat(stored.selectedCareerId).isEqualTo(202L)
-        assertThat(stored.lastUsedAtEpochMillis).isEqualTo(5_000L)
-    }
-
-    @Test
     fun `observeAll orders accounts by last used descending and emits on change`() = runTest {
         dao.upsertAccount(account("old", lastUsedAt = 1_000L))
         dao.upsertAccount(account("recent", lastUsedAt = 9_000L))
@@ -113,7 +102,6 @@ class AccountDaoTest {
 
     private fun account(
         id: String,
-        selectedCareerId: Long = 0L,
         lastUsedAt: Long = 0L,
     ) = AccountEntity(
         id = id,
@@ -122,7 +110,6 @@ class AccountDaoTest {
         recordUserId = "rec-$id",
         personId = 7L,
         fiscalCode = null,
-        selectedCareerId = selectedCareerId,
         lmsUserId = 11,
         lmsUsername = "mario.rossi",
         lmsLocale = "it",

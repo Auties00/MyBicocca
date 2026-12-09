@@ -21,7 +21,6 @@ import it.attendance100.mybicocca.data.local.account.CareerEntity
 import it.attendance100.mybicocca.data.local.credentials.AccountCredentials
 import it.attendance100.mybicocca.data.local.credentials.CredentialsStore
 import it.attendance100.mybicocca.data.local.settings.ActiveAccountStore
-import it.attendance100.mybicocca.data.local.settings.CareerPickStore
 import it.attendance100.mybicocca.data.remote.elearning.dto.MoodleSiteInfo
 import it.attendance100.mybicocca.data.remote.elearning.exception.MoodleException
 import it.attendance100.mybicocca.domain.model.account.AcademicIdentity
@@ -141,7 +140,6 @@ class SessionManagerMoodleWebTest {
         }
         override suspend fun upsertCareers(careers: List<CareerEntity>) = Unit
         override suspend fun deleteCareersFor(accountId: String) = Unit
-        override suspend fun updateSelectedCareer(accountId: String, careerId: Long, timestamp: Long) = Unit
         override suspend fun updateLastUsed(accountId: String, timestamp: Long) = Unit
         override suspend fun updateLastSynced(accountId: String, timestamp: Long) = Unit
         override suspend fun delete(accountId: String) {
@@ -166,7 +164,6 @@ class SessionManagerMoodleWebTest {
                 mutablePreferencesOf(stringPreferencesKey("active_account_id") to initialActiveId.value),
             ),
         )
-        val careerPickStore = CareerPickStore(InMemoryPreferencesDataStore())
         val credentialsStore: CredentialsStore = mockk(relaxed = true) {
             coEvery { read(any()) } returns AccountCredentials("student@campus.unimib.it", "secret")
         }
@@ -192,7 +189,6 @@ class SessionManagerMoodleWebTest {
         val sessionManager = SessionManager(
             accountDao = accountDao,
             activeAccountStore = activeAccountStore,
-            careerPickStore = careerPickStore,
             credentialsStore = credentialsStore,
             sessionCache = sessionCache,
             esse3Factory = esse3Factory,
@@ -534,7 +530,6 @@ class SessionManagerMoodleWebTest {
                         status = CareerStatus.PROVISIONAL,
                     ),
                 ),
-                selectedCareerId = CareerId(1L),
             ),
             jwt = "jwt-new",
         )
@@ -556,10 +551,8 @@ class SessionManagerMoodleWebTest {
 
         assertThat(result).isInstanceOf(SignInResult.Success::class.java)
         val success = result as SignInResult.Success
-        assertThat(success.requiresCareerPick).isTrue()
         assertThat(success.account.learning.lmsUserId).isEqualTo(4242)
         assertThat(h.activeAccountStore.activeAccountId.first()).isEqualTo(success.account.id)
-        assertThat(h.careerPickStore.pendingAccountIds.first()).contains(success.account.id.value)
 
         val cached = h.sessionCache.read(success.account.id)
         assertThat(cached.jwt).isEqualTo("jwt-new")
@@ -582,7 +575,6 @@ class SessionManagerMoodleWebTest {
                 recordUserId = "rec-${id.value}",
                 personId = 1L,
                 fiscalCode = null,
-                selectedCareerId = 1L,
                 lmsUserId = lmsUserId,
                 lmsUsername = "${id.value}@campus.unimib.it",
                 lmsLocale = "it",

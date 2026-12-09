@@ -36,7 +36,6 @@ internal fun elearningRepoTestAccount(accountId: AccountId, lmsUserId: Int): Acc
             personId = 999L,
             fiscalCode = null,
             careers = listOf(career),
-            selectedCareerId = careerId,
         ),
         learning = LearningIdentity(
             lmsUserId = lmsUserId,

@@ -140,13 +140,60 @@ sealed interface SheetRoute : Route {
     data class CalendarEvent(val eventId: String) : SheetRoute
 
     /**
-     * Which e-learning edition "Apri corso" opens when an event's activity code matches several:
-     * a page inside the event sheet, or its own sheet from the month agenda.
+     * Which e-learning space "Apri corso" opens when an event's course has several: a page inside
+     * the event sheet, or its own sheet from the month agenda. [date] is the event's day, as an
+     * ISO date: it picks the edition of the course.
      */
     @Serializable
-    data class CourseEditionPicker(val activityCode: String) : InSheetPage
+    data class CourseSpacePicker(val activityCode: String, val date: String) : InSheetPage
 
-    /** Account switcher (avatar in the top bar): accounts list plus the add-account sign-in. */
+    /**
+     * Gestisci corsi: which courses, and which split of each, put their lessons in the calendar, for
+     * career [careerId] (a `stuId`), the newest open career when null.
+     */
+    @Serializable
+    data class ManageCourses(val careerId: Long? = null) : SheetRoute
+
+    /** Calendari: the account's calendars with a group per career, then the external calendars the student added. */
+    @Serializable
+    data object Calendars : SheetRoute
+
+    /** Chooser opened from [Calendars]'s header "+" action: follow another programme or import a shared calendar. */
+    @Serializable
+    data object CalendarsAdd : InSheetPage
+
+    /** The colour of one calendar source ([calendarId] is its `CalendarId` value), a page inside [Calendars]. */
+    @Serializable
+    data class CalendarLayer(val calendarId: String) : InSheetPage
+
+    /** An external calendar's new name (and optional label), a page inside [Calendars]. */
+    @Serializable
+    data class CalendarRename(val calendarId: String) : InSheetPage
+
+    /** Asks before an external calendar the student added is removed. */
+    @Serializable
+    data class CalendarDelete(val calendarId: String) : InSheetPage
+
+    /** The share of an account or calendar group, by its scope key (`account`, `career:<stuId>`, `folder:<uuid>`): what goes in, then the link and its QR code. */
+    @Serializable
+    data class CalendarShare(val scope: String) : InSheetPage
+
+    /** The preview of a shared calendar [link]: a page inside [Calendars], its own sheet for a link opened from outside. */
+    @Serializable
+    data class CalendarImport(val link: String) : InSheetPage
+
+    /** "Segui un corso di studi": an external calendar of another programme's courses. */
+    @Serializable
+    data object FollowProgramme : InSheetPage
+
+    /**
+     * The export of the calendar as `.ics` files, a page inside [Calendars]: of [calendarIds] when
+     * given, else of every calendar group's lessons and exams.
+     */
+    @Serializable
+    data class CalendarExport(val calendarIds: List<String> = emptyList()) : InSheetPage
+
+    /** Account switcher (avatar in the top bar): the stored accounts and the way to add one. */
     @Serializable
     data object AccountSwitcher : SheetRoute
 
@@ -165,10 +212,6 @@ sealed interface SheetRoute : Route {
     /** Passed exams by year (Profilo), as grades or as credits. */
     @Serializable
     data class ExamsByYear(val mode: ExamValueMode) : SheetRoute
-
-    /** Map building filter (top-bar filter toggle on the Mappa tab). */
-    @Serializable
-    data object MapFilter : SheetRoute
 
     /** E-learning catalog: browse and enrol in a course. */
     @Serializable

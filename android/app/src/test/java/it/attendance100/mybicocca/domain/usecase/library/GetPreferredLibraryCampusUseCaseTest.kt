@@ -77,13 +77,12 @@ class GetPreferredLibraryCampusUseCaseTest {
     }
 
     @Test
-    fun `selected career description resolves Monza vs Milano and uses selectedCareerId`() = runTest {
+    fun `the newest open career's description resolves Monza vs Milano`() = runTest {
         val account = accountWithCareers(
             careers = listOf(
-                career(1L, "INFORMATICA"),
-                career(2L, "BIOTECNOLOGIE MEDICHE"),
+                career(1L, "INFORMATICA", academicYear = 2022),
+                career(2L, "BIOTECNOLOGIE MEDICHE", academicYear = 2025),
             ),
-            selectedId = 2L,
         )
         every { observeActiveAccount() } returns flowOf(account)
 
@@ -107,9 +106,9 @@ class GetPreferredLibraryCampusUseCaseTest {
     }
 
     private fun accountWithProgramme(description: String): Account =
-        accountWithCareers(listOf(career(1L, description)), selectedId = 1L)
+        accountWithCareers(listOf(career(1L, description)))
 
-    private fun career(id: Long, description: String) = Career(
+    private fun career(id: Long, description: String, academicYear: Int = 2025) = Career(
         id = CareerId(id),
         enrollmentTraitId = 1L,
         programId = 2L,
@@ -117,11 +116,11 @@ class GetPreferredLibraryCampusUseCaseTest {
         academicYearEnrollmentId = 3L,
         studentNumber = "900001",
         description = description,
-        academicYear = 2025,
+        academicYear = academicYear,
         status = CareerStatus.ACTIVE,
     )
 
-    private fun accountWithCareers(careers: List<Career>, selectedId: Long) = Account(
+    private fun accountWithCareers(careers: List<Career>) = Account(
         id = AccountId("acc-1"),
         username = "student@campus.unimib.it",
         displayName = "Student",
@@ -130,7 +129,6 @@ class GetPreferredLibraryCampusUseCaseTest {
             personId = 1L,
             fiscalCode = null,
             careers = careers,
-            selectedCareerId = CareerId(selectedId),
         ),
         learning = LearningIdentity(
             lmsUserId = 1,

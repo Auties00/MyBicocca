@@ -7,7 +7,6 @@ import it.attendance100.mybicocca.data.local.account.AccountWithCareers
 import it.attendance100.mybicocca.data.local.credentials.AccountCredentials
 import it.attendance100.mybicocca.data.local.credentials.CredentialsStore
 import it.attendance100.mybicocca.data.local.settings.ActiveAccountStore
-import it.attendance100.mybicocca.data.local.settings.CareerPickStore
 import it.attendance100.mybicocca.data.mapper.account.buildAcademicIdentity
 import it.attendance100.mybicocca.data.mapper.account.composeDisplayName
 import it.attendance100.mybicocca.data.mapper.account.toDomain
@@ -28,8 +27,6 @@ import it.attendance100.mybicocca.domain.model.account.SignInFailure
 import it.attendance100.mybicocca.domain.model.account.SignInResult
 import it.attendance100.mybicocca.domain.model.account.VerifiedElearningSession
 import it.attendance100.mybicocca.domain.model.account.VerifiedEsse3Session
-import it.attendance100.mybicocca.domain.model.career.CareerId
-import it.attendance100.mybicocca.domain.model.career.isOpen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -63,7 +60,6 @@ import javax.inject.Singleton
 class SessionManager @Inject constructor(
     private val accountDao: AccountDao,
     private val activeAccountStore: ActiveAccountStore,
-    private val careerPickStore: CareerPickStore,
     private val credentialsStore: CredentialsStore,
     private val sessionCache: SessionCache,
     private val esse3Factory: Esse3ApiFactory,
@@ -182,11 +178,23 @@ class SessionManager @Inject constructor(
         )
     }
 
+    /**
+     * A client for an Esse3 sign-in that is verified and not saved yet, for what onboarding reads
+     * before the account exists. It never raises a re-authentication event; the caller closes it.
+     */
+    fun stagedEsse3(session: VerifiedEsse3Session): Esse3Api =
+        buildEsse3Api(CompletableDeferred(), AccountCredentials(session.username, session.password))
+
+    /** A Moodle client for a sign-in that is not saved yet; the caller closes it. */
+    fun stagedElearning(): ElearningApi = elearningApiFactory.create()
+
+    /** Saves and activates the account. */
     suspend fun completeSignIn(
         esse3: VerifiedEsse3Session,
         elearning: VerifiedElearningSession,
     ): SignInResult {
         val now = Instant.now(clock)
+        val academic = esse3.academic
         val existing = accountDao.findByRecordUserId(esse3.academic.recordUserId)
         val accountId = existing?.let { AccountId(it.account.id) } ?: AccountId(UUID.randomUUID().toString())
         val createdAt = existing?.let { Instant.ofEpochMilli(it.account.createdAtEpochMillis) } ?: now
@@ -195,7 +203,7 @@ class SessionManager @Inject constructor(
             id = accountId,
             username = esse3.username,
             displayName = esse3.displayName,
-            academic = esse3.academic,
+            academic = academic,
             learning = elearning.learning,
             createdAt = createdAt,
             lastUsedAt = now,
@@ -228,15 +236,9 @@ class SessionManager @Inject constructor(
             elearningAutologinCooldownUntil.remove(accountId)
         }
 
-        val requiresPick = esse3.academic.careers.count { it.status.isOpen } > 1
-        // Mark the career pick before activating the account so RootViewModel resolves straight
-        // to NeedsCareerPick without a transient frame of MainShell.
-        if (requiresPick) {
-            careerPickStore.setPending(accountId.value, true)
-        }
         activeAccountStore.set(accountId)
 
-        return SignInResult.Success(account, requiresCareerPick = requiresPick)
+        return SignInResult.Success(account)
     }
 
     suspend fun signOut(accountId: AccountId) {
@@ -284,14 +286,6 @@ class SessionManager @Inject constructor(
         accountDao.updateLastUsed(accountId.value, clock.millis())
     }
 
-    suspend fun selectCareer(accountId: AccountId, careerId: CareerId) {
-        val row = accountDao.getById(accountId.value) ?: error("Account ${accountId.value} not found")
-        require(row.careers.any { it.id == careerId.value }) {
-            "Career ${careerId.value} is not part of account ${accountId.value}."
-        }
-        accountDao.updateSelectedCareer(accountId.value, careerId.value, System.currentTimeMillis())
-    }
-
     suspend fun refreshCareers(accountId: AccountId) {
         authMutexes.withLock(accountId) {
             val current = accountDao.getById(accountId.value) ?: return@withLock
@@ -310,7 +304,6 @@ class SessionManager @Inject constructor(
                 accountId = accountId,
                 previous = previous,
                 current = refreshed.careers,
-                currentSelectedId = CareerId(current.account.selectedCareerId),
             ).forEach { _events.trySend(it) }
         }
     }

@@ -110,6 +110,7 @@
 						onstep={() => {}}
 						ontoday={() => {}}
 						onzoom={() => {}}
+						oncalendars={() => {}}
 						onrefresh={() => {}}
 					/>
 				</div>

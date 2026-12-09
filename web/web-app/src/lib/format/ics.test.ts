@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { icsFile } from './ics.ts';
+import { icsFile, snapshotSequence } from './ics.ts';
 
 const now = Date.UTC(2026, 9, 27, 8, 0);
 
@@ -29,6 +29,8 @@ describe('icsFile', () => {
 			'DTEND:20261103T132000Z',
 			'SUMMARY:Segreteria studenti\\; carriere',
 			'LOCATION:Edificio U17\\, Milano',
+			'SEQUENCE:956640',
+			'LAST-MODIFIED:20261027T080000Z',
 			'END:VEVENT',
 			'END:VCALENDAR',
 			''
@@ -54,7 +56,7 @@ describe('icsFile', () => {
 			{ uid: 'x', title: 'Analisi', start: '2026-01-01', description: `Rigo\n${'à'.repeat(60)}` },
 			now
 		);
-		const description = file.slice(file.indexOf('DESCRIPTION:'), file.indexOf('END:VEVENT'));
+		const description = file.slice(file.indexOf('DESCRIPTION:'), file.indexOf('SEQUENCE:'));
 		const lines = description.split('\r\n').filter(Boolean);
 		expect(lines.length).toBeGreaterThan(1);
 		for (const line of lines) expect(new TextEncoder().encode(line).length).toBeLessThanOrEqual(75);
@@ -62,5 +64,10 @@ describe('icsFile', () => {
 		expect(lines.map((line, i) => (i === 0 ? line : line.slice(1))).join('')).toBe(
 			`DESCRIPTION:Rigo\\n${'à'.repeat(60)}`
 		);
+	});
+
+	it('grows its SEQUENCE with time, as snapshots of the calendar do', () => {
+		const later = icsFile({ uid: 'x', title: 'Fisica', start: '2026-12-31' }, now + 60_000);
+		expect(later).toContain(`\r\nSEQUENCE:${snapshotSequence(now) + 1}\r\n`);
 	});
 });

@@ -10,15 +10,17 @@
 		result: ExamResult;
 		/** The open result of the list beside its detail. */
 		selected?: boolean;
+		/** Beside a detail pane: hides the trailing chevron so the content keeps the width. */
+		beside?: boolean;
 	}
 
-	let { result, selected = false }: Props = $props();
+	let { result, selected = false, beside = false }: Props = $props();
 
 	const days = $derived(Math.max(0, result.daysLeft ?? 0));
 </script>
 
 <a
-	class={['card', { selected }]}
+	class={['card', { selected, beside }]}
 	href={resultHref(result.id)}
 	aria-current={selected ? 'page' : undefined}
 >
@@ -55,7 +57,11 @@
 		background: var(--surface);
 		box-shadow:
 			var(--elev-1),
-			inset 0 0 0 1px color-mix(in oklch, var(--accent) 22%, transparent),
+			inset 0 0 0 1px
+				light-dark(
+					color-mix(in oklch, var(--accent) 22%, transparent),
+					color-mix(in oklch, var(--accent-text) 24%, transparent)
+				),
 			var(--inner-light);
 		color: var(--text);
 		text-decoration: none;
@@ -122,7 +128,7 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 4px 10px;
+		gap: 4px 8px;
 		margin-block-start: 4px;
 	}
 
@@ -169,11 +175,23 @@
 		opacity: 0.7;
 	}
 
+	.beside :global(.chevron) {
+		display: none;
+	}
+
+	/* Compact phones: tighter gap lets countdown pill and deadline date share one line. */
+	@container results (width < 380px) {
+		.card {
+			column-gap: var(--sp-3);
+			padding: 14px var(--sp-4);
+		}
+	}
+
 	/* Beside a detail the list is narrow: the name keeps the room. */
 	@container results (width < 320px) {
 		.card {
 			column-gap: var(--sp-3);
-			padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-3);
+			padding: var(--sp-3);
 		}
 
 		.title {

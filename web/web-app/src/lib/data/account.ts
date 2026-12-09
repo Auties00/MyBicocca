@@ -6,7 +6,8 @@ import { personName } from '#lib/format/names.ts';
 export type CareerStatus =
 	'active' | 'suspended' | 'provisional' | 'graduated' | 'interrupted' | 'other';
 
-export type CareerLevel = 'bachelor' | 'master';
+/** L1/L2, LM, and the single-cycle masters (LM5, LM6, LMCU). */
+export type CareerLevel = 'bachelor' | 'master' | 'singleCycle';
 
 /** One of the student's careers in Esse3, with the ids each Esse3 operation takes. */
 export interface Career {
@@ -27,6 +28,10 @@ export interface Career {
 	academicYear: number;
 	status: CareerStatus;
 	level: CareerLevel | null;
+	/** `annoCorso`: the year of the degree the student is in; absent on accounts stored before it. */
+	courseYear?: number | null;
+	/** `motStastuDes`: why the career is in its status, such as "Cons. Titolo" for a closed one. */
+	statusReason?: string | null;
 }
 
 /** The student's Moodle identity. */
@@ -52,7 +57,6 @@ export interface Account {
 	personId: number;
 	fiscalCode: string | null;
 	careers: Career[];
-	selectedCareerId: number;
 	/** Null until a Moodle login succeeds; `api.moodle` hands the identity to its calls. */
 	learning: LearningIdentity | null;
 	createdAt: number;
@@ -65,10 +69,8 @@ export type AccountEvent =
 	| { type: 'reauth_required'; accountId: string; service?: AuthService }
 	/** A career refresh found an open career that wasn't stored, such as a new enrollment. */
 	| { type: 'new_career'; accountId: string; career: Career }
-	/** The selected career is gone from Esse3; another one must be picked. */
-	| { type: 'selected_career_missing'; accountId: string }
-	/** The selected career is no longer open, such as after graduating. */
-	| { type: 'selected_career_ended'; accountId: string; career: Career };
+	/** A career that was open is closed now, such as after graduating. */
+	| { type: 'career_ended'; accountId: string; career: Career };
 
 const DEFAULT_DOMAIN = 'campus.unimib.it';
 
@@ -91,7 +93,7 @@ export function displayNameOf(user: Esse3User): string {
 
 /**
  * The career status for Esse3's `staStuCod`. Esse3 documents A (active), S (suspended) and
- * I (provisional, "ipotesi"); the other codes are guesses kept until real data says otherwise.
+ * I (provisional, "ipotesi"); X (ended) and every code not known here read as closed.
  */
 export function careerStatus(code: string | null): CareerStatus {
 	switch (code?.toUpperCase()) {
@@ -121,21 +123,24 @@ export function careerStatus(code: string | null): CareerStatus {
 	}
 }
 
-/** The degree level for Esse3's `tipoCorsoCod`: L2 bachelor, LM/LM5/LM6 master. */
+/** The degree level for Esse3's `tipoCorsoCod`: L1/L2 bachelor, LM master, LM5/LM6/LMCU single cycle. */
 export function careerLevel(code: string | null): CareerLevel | null {
 	switch (code?.trim().toUpperCase()) {
+		case 'L1':
 		case 'L2':
 			return 'bachelor';
 		case 'LM':
+			return 'master';
 		case 'LM5':
 		case 'LM6':
-			return 'master';
+		case 'LMCU':
+			return 'singleCycle';
 		default:
 			return null;
 	}
 }
 
-/** Whether a career can be picked to scope the app. */
+/** Whether the student can still study in a career with this status. */
 export function isOpen(status: CareerStatus): boolean {
 	return status === 'active' || status === 'suspended' || status === 'provisional';
 }
@@ -165,12 +170,23 @@ export function toCareers(
 		description: career.p06CourseOfStudyDescription ?? career.studentStatesDescription ?? '',
 		academicYear: career.academicYearImm1 ?? career.academicYearId ?? 0,
 		status: careerStatus(career.studentStatusCode),
-		level: careerLevel(courseTypes.get(career.studentId ?? 0) ?? null)
+		level: careerLevel(courseTypes.get(career.studentId ?? 0) ?? null),
+		courseYear: career.courseYear,
+		statusReason: career.statusReasonDescription?.trim() || null
 	}));
 }
 
-/** The career selected by default: the open one started most recently, else the latest overall. */
-export function defaultCareerId(careers: readonly Career[]): number {
+/**
+ * The career onboarding preselects: the active one enrolled most recently (`aaIscrId`); without
+ * an active one, the open one started most recently, else the latest overall.
+ */
+export function preselectedCareerId(careers: readonly Career[]): number {
+	const active = careers.filter((career) => career.status === 'active');
+	if (active.length > 0) {
+		return active.reduce((best, career) =>
+			career.academicYearEnrollmentId > best.academicYearEnrollmentId ? career : best
+		).id;
+	}
 	const open = careers.filter((career) => isOpen(career.status));
 	const pool = open.length > 0 ? open : careers;
 	return pool.reduce(
@@ -179,27 +195,22 @@ export function defaultCareerId(careers: readonly Career[]): number {
 	).id;
 }
 
-/** Whether the student must pick a career: more than one is open. */
-export function needsCareerPick(careers: readonly Career[]): boolean {
-	return careers.filter((career) => isOpen(career.status)).length > 1;
-}
-
 /** What changed between the stored careers and a fresh Esse3 snapshot, as account events. */
 export function reconcileCareers(
 	accountId: string,
 	previous: readonly Career[],
-	current: readonly Career[],
-	selectedId: number
+	current: readonly Career[]
 ): AccountEvent[] {
-	const known = new Set(previous.map((career) => career.id));
-	const events: AccountEvent[] = current
-		.filter((career) => !known.has(career.id) && isOpen(career.status))
-		.map((career) => ({ type: 'new_career', accountId, career }));
-	const selected = current.find((career) => career.id === selectedId);
-	if (selected === undefined) events.push({ type: 'selected_career_missing', accountId });
-	else if (!isOpen(selected.status))
-		events.push({ type: 'selected_career_ended', accountId, career: selected });
-	return events;
+	const before = new Map(previous.map((career) => [career.id, career]));
+	return current.flatMap((career): AccountEvent[] => {
+		const known = before.get(career.id);
+		if (known === undefined) {
+			return isOpen(career.status) ? [{ type: 'new_career', accountId, career }] : [];
+		}
+		return isOpen(known.status) && !isOpen(career.status)
+			? [{ type: 'career_ended', accountId, career }]
+			: [];
+	});
 }
 
 export function learningIdentity(site: MoodleSiteInfo): LearningIdentity {

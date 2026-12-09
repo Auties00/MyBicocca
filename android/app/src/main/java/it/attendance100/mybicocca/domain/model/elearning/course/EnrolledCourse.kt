@@ -14,8 +14,8 @@ import java.time.LocalDate
  * @property displayName Name Moodle designates for display; falls back to [fullName].
  * @property idNumber Administrative code in the form aaaa-annoCorso-esse3Code (academic
  * year, year of study, Esse3 activity code, optional "-T&lt;n&gt;" stream suffix); null
- * or free-form for non-teaching courses. Parsed via CourseCode for year grouping and
- * Esse3/calendar matching.
+ * or free-form for non-teaching courses. Parsed via CourseCode for year grouping; the
+ * calendar matches it by exact short name through MoodleSpaces.
  * @property summary Course description HTML, when authored.
  * @property courseImageUrl Header image of the course card, when set.
  * @property format Moodle course format (e.g. "topics", "weeks").

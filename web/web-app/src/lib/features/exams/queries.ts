@@ -4,7 +4,7 @@ import type {
 } from '@mybicocca/data-api/esse3';
 import { careerKey } from '#lib/data/keys.ts';
 import { policies, type QueryKey, type QueryOptions } from '#lib/data/query.svelte.ts';
-import type { SessionScope } from '#lib/data/session.svelte.ts';
+import type { CareerScope } from '#lib/data/session.svelte.ts';
 import type { CallKey } from './model.ts';
 
 /**
@@ -24,7 +24,7 @@ const CALL_FIELDS =
 	'presidenteCognome,presidenteId,tipoGestPrenDes,numIscritti';
 
 /** Every booking of the career's record book, past ones included. */
-export function bookingsQuery(scope: SessionScope): QueryOptions<Esse3ExamSessionEnrollment[]> {
+export function bookingsQuery(scope: CareerScope): QueryOptions<Esse3ExamSessionEnrollment[]> {
 	const matId = scope.career.enrollmentTraitId;
 	return {
 		key: careerKey(scope, 'esse3.transcript.getBookingsByMatId', matId),
@@ -39,7 +39,7 @@ export function bookingsQuery(scope: SessionScope): QueryOptions<Esse3ExamSessio
 }
 
 /** The calls the student can book now or later; Esse3 leaves out the ones already booked. */
-export function examCallsQuery(scope: SessionScope): QueryOptions<Esse3ExamSessionTranscript[]> {
+export function examCallsQuery(scope: CareerScope): QueryOptions<Esse3ExamSessionTranscript[]> {
 	const matId = scope.career.enrollmentTraitId;
 	return {
 		key: careerKey(scope, 'esse3.transcript.getRecordBookExamCalls', matId),
@@ -54,7 +54,7 @@ export function examCallsQuery(scope: SessionScope): QueryOptions<Esse3ExamSessi
 }
 
 /** How many students a call has: a slow request (0.3–5 s), made only where the count shows. */
-export function enrolledCountQuery(scope: SessionScope, key: CallKey): QueryOptions<number | null> {
+export function enrolledCountQuery(scope: CareerScope, key: CallKey): QueryOptions<number | null> {
 	return {
 		key: careerKey(
 			scope,
@@ -81,7 +81,7 @@ export function enrolledCountQuery(scope: SessionScope, key: CallKey): QueryOpti
  * What a booking or a cancellation changes: both lists (the published results' key extends the
  * bookings' one) and the call's count. The calendar, the deadlines and Today read the same entries.
  */
-export function writeInvalidations(scope: SessionScope, key: CallKey): QueryKey[] {
+export function writeInvalidations(scope: CareerScope, key: CallKey): QueryKey[] {
 	return [
 		careerKey(scope, 'esse3.transcript.getBookingsByMatId'),
 		careerKey(scope, 'esse3.transcript.getRecordBookExamCalls'),

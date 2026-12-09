@@ -1,0 +1,34 @@
+{
+ "not-base64": {
+  "link": "https://web.mybicocca.it/calendario#@@@not*base64",
+  "error": "malformed"
+ },
+ "not-deflate": {
+  "link": "https://web.mybicocca.it/calendario#aGVsbG8gd29ybGQsIHBsYWluIGJ5dGVz",
+  "error": "malformed"
+ },
+ "not-json": {
+  "link": "https://web.mybicocca.it/calendario#y8svUcgqzs9TSCxRSMzJAQA",
+  "error": "malformed"
+ },
+ "wrong-format": {
+  "link": "https://web.mybicocca.it/calendario#LcvBCkBAFEDRf7nrl2ZGKW-pfICdmiymQZSQkY38u5L16dyMKNs5DUcW9h3hQq2worQIIaDOuEKIfUKpc2tsgzCvEWVBiKj3P1hTIlQhzcjXXNc9Lw",
+  "error": "malformed"
+ },
+ "future-version": {
+  "link": "https://web.mybicocca.it/calendario#BcHBCkBAEIDhd_nPk-wqh7l7ADclhzFLqbWKUpJ3930vK8r-zJsf7la55aUkOxFuNAoFZUAwQ2MdW8HThdI1oQ49wlYcJSM4Ok7fDw",
+  "error": "newer_version"
+ },
+ "no-courses": {
+  "link": "https://web.mybicocca.it/calendario#BcHBCkBAEIDhd_nPk-wqh7l7ADclhzFLqbWKUpJ3930vK8r-zJsf7la55aUkOxFuNAgFZUAwQ2MdW8HThdI1oQ49wlYcJSM4Ok7fDw",
+  "error": "empty"
+ },
+ "bad-course": {
+  "link": "https://web.mybicocca.it/calendario#BcExCoRADEDRu_w6iqNgkd4D2AlikY0KwpgBhQWRvfu-97KjnM_n8OJutVveYrUL4YsmIVAmBDO0bdpe8PVGGbrUpBHhCEfJCI7OMyXyU5XYWJbfHw",
+  "error": "malformed"
+ },
+ "no-fragment": {
+  "link": "https://web.mybicocca.it/calendario",
+  "error": "malformed"
+ }
+}

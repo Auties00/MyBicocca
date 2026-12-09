@@ -52,6 +52,22 @@ internal fun sheetHeaderMetadata(header: (@Composable (Route) -> SheetHeaderSpec
 /** Metadata giving a sheet (declared on its first page) a [SheetContainerStyle]. */
 fun sheetStyle(style: SheetContainerStyle): Map<String, Any> = mapOf(SheetStyleMetadataKey to style)
 
+/**
+ * Metadata giving a sheet group (declared on its root page, or on a standalone-capable
+ * [SheetRoute.InSheetPage]) a fixed height tier (see [SheetHeight]). For a sheet that also
+ * declares a custom [SheetContainerStyle], set `heightFraction` on that style directly.
+ */
+fun sheetHeight(fraction: Float): Map<String, Any> =
+    sheetStyle(SheetContainerStyle(heightFraction = fraction))
+
+/**
+ * Metadata opting a single-page sheet out of fixed height so it wraps its content naturally.
+ * When placed on a standalone-capable [SheetRoute.InSheetPage], it applies only when opened as
+ * its own sheet; when pushed inside a fixed-height parent sheet, the parent's height wins.
+ */
+fun sheetWrapContent(): Map<String, Any> =
+    sheetStyle(SheetContainerStyle(heightFraction = null))
+
 internal val NavEntry<*>.sheetPageOptions: SheetPageOptions?
     get() = metadata[SheetPageMetadataKey] as? SheetPageOptions
 

@@ -15,9 +15,11 @@
 		/** Opens the confirmation of `choice`; the page runs the decision. */
 		onchoose: (choice: Choice) => void;
 		level: 2 | 3;
+		/** Why no decision can be taken here, such as a closed career. */
+		unavailable?: string;
 	}
 
-	let { result, onchoose, level }: Props = $props();
+	let { result, onchoose, level, unavailable }: Props = $props();
 
 	const days = $derived(Math.max(0, result.daysLeft ?? 0));
 	const id = $props.id();
@@ -51,6 +53,7 @@
 			icon={IconX}
 			full
 			disabled={!network.online}
+			{unavailable}
 			onclick={() => onchoose('rejected')}
 		>
 			{m.results_reject()}
@@ -61,6 +64,7 @@
 			icon={IconCheck}
 			full
 			disabled={!network.online}
+			{unavailable}
 			onclick={() => onchoose('accepted')}
 		>
 			{m.results_accept()}

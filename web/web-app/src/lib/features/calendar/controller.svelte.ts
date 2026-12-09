@@ -1,23 +1,26 @@
 import { onDestroy } from 'svelte';
+import { CalendarsManager } from '#lib/features/calendars/manager.svelte.ts';
 import { monthOf, weekDays, type IsoDate } from '#lib/format/days.ts';
-import { m } from '#lib/paraglide/messages.js';
 import { isTypingTarget } from '#lib/ui/platform.ts';
-import { toast } from '#lib/ui/toast.svelte.ts';
 import { clock } from './clock.svelte.ts';
-import { editionsFor } from './courses.ts';
 import { CalendarData } from './data.svelte.ts';
-import { displayTitle, fullDate, monthYear, weekTitle } from './format.ts';
+import { EventCourses } from './eventCourses.svelte.ts';
+import { fullDate, monthYear, weekTitle } from './format.ts';
 import { clampZoom, timelineWindow } from './layout.ts';
 import { nextBySource, nextEvent, type CalendarEvent } from './model.ts';
 import { CalendarNav, type CalendarView } from './nav.svelte.ts';
 import { periodDays, showsToday, stepPeriod } from './period.ts';
+import { countByFeed } from './visibility.ts';
 import { sizeClass } from '#lib/ui/media.ts';
-import { setTurnoPicker, type TurnoChoice } from './turni.svelte.ts';
-import { counterpart, splitCourses } from './turni.ts';
 
 const ZOOM_KEY = 'mybicocca:calendar-zoom';
 /** The calendar's least width for the month grid to keep a docked pane beside it. */
 const MONTH_DOCK_WIDTH = 1040;
+
+/** Escape closes an open menu first, as the details' own menu. */
+function menuOpen(): boolean {
+	return document.querySelector('[role="menu"]:popover-open, :popover-open [role="menu"]') !== null;
+}
 
 /** The density is kept for the visit, as Android keeps it until the app restarts. */
 function readZoom(): number {
@@ -31,15 +34,14 @@ function readZoom(): number {
 
 /**
  * The calendar's state and behaviour, shared by the phone and the wide layouts: the place in the
- * URL, the data, the open event and where it shows, focus as details open and close, the turno
- * choice, keyboard shortcuts and zoom. Create it while a component initializes.
+ * URL, the data, the open event and where it shows, focus as details open and close, keyboard
+ * shortcuts and zoom. Create it while a component initializes.
  */
 export class CalendarController {
 	readonly nav = new CalendarNav();
-	readonly data = new CalendarData(() => monthOf(this.nav.date));
-	/** Courses in turni, over everything loaded (hidden turni included), so the picker offers all. */
-	readonly split = $derived(splitCourses(this.data.all));
-
+	/** The calendar groups and the Calendari sheet. */
+	readonly calendars = new CalendarsManager();
+	readonly data = new CalendarData(() => monthOf(this.nav.date), this.calendars);
 	readonly now = $derived(clock.now);
 	readonly today = $derived(this.now.date);
 	readonly view = $derived(this.nav.view);
@@ -73,7 +75,22 @@ export class CalendarController {
 	readonly selected = $derived(this.nav.eventId ? this.data.find(this.nav.eventId) : undefined);
 	/** An event the URL names but the calendar doesn't hold (any more): say so, don't vanish. */
 	readonly missing = $derived(
-		this.nav.eventId !== null && this.data.hydrated && this.selected === undefined
+		this.nav.eventId !== null && this.data.complete && this.selected === undefined
+	);
+	/** The open event belongs to a hidden calendar, so no card of it is on screen. */
+	readonly hiddenSelected = $derived(
+		this.selected !== undefined && !this.data.shows(this.selected)
+	);
+	/** The event that opened in a dialog for want of a card: showing its calendar keeps it there. */
+	#cardless = $state<string | null>(null);
+	/**
+	 * The open event shows in a sheet or dialog: where nothing else holds it, and where a popover
+	 * would have no card to anchor to.
+	 */
+	readonly overlaid = $derived(
+		this.modal ||
+			(this.anchored &&
+				(this.hiddenSelected || (this.nav.eventId !== null && this.#cardless === this.nav.eventId)))
 	);
 
 	readonly title = $derived(
@@ -86,6 +103,12 @@ export class CalendarController {
 	/** A week across two months abbreviates them, so the toolbar keeps to one row on a laptop. */
 	readonly barTitle = $derived(this.view === 'week' ? weekTitle(this.date, 'short') : this.title);
 	readonly periodEvents = $derived(this.period.flatMap((day) => this.data.byDay.get(day) ?? []));
+	/** How many events of each feed the period on screen shows, for the calendar list. */
+	readonly periodCounts: ReadonlyMap<string, number> = $derived(
+		countByFeed(this.periodEvents, this.data.owners)
+	);
+	/** Some feed is hidden: the Calendari button says so, as Android's top bar does. */
+	readonly anyHidden = $derived(this.calendars.anyHidden);
 	readonly dayEvents = $derived(this.data.byDay.get(this.date) ?? []);
 	/** The first event after the period on screen, which an empty period offers to jump to. */
 	readonly upcoming = $derived(
@@ -98,28 +121,20 @@ export class CalendarController {
 		)
 	);
 
-	/** The first course on screen in several turni that the student hasn't been asked about. */
-	readonly prompt = $derived.by(() => {
-		const turni = this.data.turni;
-		if (this.view === 'month' || !turni) return undefined;
-		const onScreen = splitCourses(
-			this.data.all.filter((event) => this.period.includes(event.date))
-		);
-		return [...onScreen.values()].find((course) => turni.of(course.activityCode) === undefined);
-	});
-
-	/** How many e-learning editions the open event's course has. */
-	readonly editions = $derived(
-		this.selected && this.data.courses && this.selected.activityCode
-			? editionsFor(this.data.courses, this.selected.activityCode).length
-			: 0
-	);
+	/** The e-learning courses of the open event's course, for the course picker's subtitle. */
+	readonly #courses = new EventCourses(() => this.selected);
+	/** How many e-learning courses the open event's course has. */
+	readonly editions = $derived(this.#courses.list.length);
 
 	zoom = $state(readZoom());
 	/** The phone's date picker, opened by tapping the active segment again. */
 	picking = $state(false);
-	/** The page the phone's event sheet shows: the event, or its course editions. */
+	/** The page the phone's event sheet shows: the event, or its e-learning courses. */
 	modalPage = $state<'event' | 'courses'>('event');
+	/** Whether the course selection is open ("Manage courses"). */
+	managing = $state(false);
+	/** The career whose courses it edits. */
+	managedCareer = $state<number>();
 	/** The timeline on screen, which zooms around its middle. */
 	timeline = $state<{ zoomBy(factor: number): void }>();
 	/** The calendar's element, to find event cards in. */
@@ -133,12 +148,6 @@ export class CalendarController {
 	#focusPane = false;
 
 	constructor() {
-		setTurnoPicker({
-			available: (code) => (code === null ? [] : (this.split.get(code)?.turni ?? [])),
-			chosen: (code) => this.data.turni?.of(code),
-			choose: (code, choice) => this.chooseTurno(code, choice)
-		});
-
 		$effect(() => {
 			if (this.nav.eventId !== null || !this.#focusAfterClose) return;
 			const target = this.#focusAfterClose;
@@ -150,6 +159,10 @@ export class CalendarController {
 			if (!this.nav.eventId || !this.#focusPane || !this.pane) return;
 			this.#focusPane = false;
 			this.pane.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
+		});
+
+		$effect(() => {
+			if (this.anchored && this.hiddenSelected) this.#cardless = this.nav.eventId;
 		});
 
 		/* An event the URL names but the calendar doesn't hold has no card to anchor a popover. */
@@ -182,7 +195,9 @@ export class CalendarController {
 		);
 	}
 
+	/* Opening from a card, or closing, forgets the dialog: the card anchors a popover again. */
 	open = (event: CalendarEvent): void => {
+		this.#cardless = null;
 		this.modalPage = 'event';
 		this.#focusPane = this.docked;
 		void this.nav.go({ event: event.id });
@@ -190,62 +205,25 @@ export class CalendarController {
 
 	/** Opens an event from the month grid, which also selects its day. */
 	openOnDay = (event: CalendarEvent): void => {
+		this.#cardless = null;
 		this.#focusPane = this.docked;
 		void this.nav.go({ date: event.date, event: event.id });
 	};
 
 	/** Closes the open event; `refocus` returns focus to its card. */
 	close = (refocus = false): void => {
+		this.#cardless = null;
 		const id = this.nav.eventId;
 		if (refocus && id) this.#focusAfterClose = () => this.cardOf(id);
 		void this.nav.go({ event: null });
 	};
 
-	/**
-	 * Records the turno followed in a course. When that hides the open lesson, the details move to
-	 * the chosen turno's lesson in the same slot, or close with focus on the nearest card left.
-	 */
-	chooseTurno = (code: string, choice: TurnoChoice): void => {
-		const turni = this.data.turni;
-		if (!turni) return;
-		const previous = turni.of(code);
-		if (previous === choice) return;
-		const shown = this.selected;
-		turni.choose(code, choice);
-		if (shown?.source === 'lesson' && turni.hides(shown)) {
-			const swap =
-				typeof choice === 'number' ? counterpart(shown, choice, this.data.events) : undefined;
-			if (swap) {
-				void this.nav.go({ event: swap.id });
-			} else {
-				this.#focusAfterClose = () => this.#nearestCard(shown);
-				void this.nav.go({ event: null });
-			}
-		}
-		if (typeof choice === 'number') {
-			const course = this.split.get(code);
-			toast.show({
-				message: m.calendar_turno_only({
-					turno: `T${choice}`,
-					course: course ? displayTitle(course.lesson) : code
-				}),
-				undo: () => turni.choose(code, previous)
-			});
-		}
+	/** Opens the course selection in place of the Calendari sheet it was asked from. */
+	manageCourses = (careerId: number): void => {
+		this.calendars.open = false;
+		this.managedCareer = careerId;
+		this.managing = true;
 	};
-
-	/** The card of the event closest in time to `event` on its day, else the period's title. */
-	#nearestCard(event: CalendarEvent): HTMLElement | null | undefined {
-		const near = (this.data.byDay.get(event.date) ?? []).reduce<CalendarEvent | undefined>(
-			(best, other) =>
-				!best || Math.abs(other.start - event.start) < Math.abs(best.start - event.start)
-					? other
-					: best,
-			undefined
-		);
-		const card = near && this.cardOf(near.id);
-		return card ?? this.root?.querySelector<HTMLElement>('.bar .title, .segments input:checked');
-	}
 
 	step = (delta: -1 | 1): void => {
 		void this.nav.go({ date: stepPeriod(this.view, this.date, delta, this.today), event: null });
@@ -259,7 +237,10 @@ export class CalendarController {
 		void this.nav.go({ date: day, view: next, event: null });
 	};
 
-	/** Arrows and j/k page (up and down too, in month), t goes to today, d/w/m switch the view, +/- zoom. */
+	/**
+	 * Arrows and j/k page (up and down too, in month), t goes to today, d/w/m switch the view, +/-
+	 * zoom, c opens the calendars.
+	 */
 	keydown = (event: KeyboardEvent): void => {
 		if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
 		if (isTypingTarget(event.target) || document.querySelector('dialog:modal')) return;
@@ -272,13 +253,14 @@ export class CalendarController {
 		else if (key === 'd' || key === 'D') this.setView('day');
 		else if (key === 'w' || key === 'W') this.setView('week');
 		else if (key === 'm' || key === 'M') this.setView('month');
+		else if (key === 'c' || key === 'C') this.calendars.showList();
 		else if ((key === 'ArrowLeft' && !inGrid) || key === 'k') this.step(-1);
 		else if ((key === 'ArrowRight' && !inGrid) || key === 'j') this.step(1);
 		else if (key === 'ArrowUp' && this.view === 'month') this.step(-1);
 		else if (key === 'ArrowDown' && this.view === 'month') this.step(1);
 		else if ((key === '+' || key === '=') && zooms) this.zoomBy(1.2);
 		else if (key === '-' && zooms) this.zoomBy(1 / 1.2);
-		else if (key === 'Escape' && this.nav.eventId && this.docked) this.close(true);
+		else if (key === 'Escape' && this.nav.eventId && this.docked && !menuOpen()) this.close(true);
 		else handled = false;
 		if (handled) event.preventDefault();
 	};

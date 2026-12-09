@@ -6,6 +6,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.career.newestOpenOrFirst
 import it.attendance100.mybicocca.domain.model.document.AcademicTitle
 import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
 import it.attendance100.mybicocca.domain.usecase.document.GetAcademicTitlesUseCase
@@ -22,11 +23,11 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * Backs the "Titoli" sheet with the active career's academic titles.
+ * Backs the "Titoli" sheet with the student's academic titles. Esse3 lists them per person,
+ * so they are read once, through the newest open career.
  *
  * Streams: [titles] carries the fetched list as a [Loadable]; [syncStatus] tracks the
- * in-flight refresh separately so stale data can stay on screen while it runs. A career
- * switch triggers a reload automatically.
+ * in-flight refresh separately so stale data can stay on screen while it runs.
  *
  * Action: [refresh] re-fetches the titles.
  */
@@ -37,7 +38,7 @@ class TitlesViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val activeCareerId: StateFlow<CareerId?> = observeActiveAccount()
-        .map { it?.academic?.selectedCareerId }
+        .map { it?.academic?.careers?.newestOpenOrFirst()?.id }
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 

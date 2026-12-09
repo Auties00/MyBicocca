@@ -1,15 +1,19 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { session } from '#lib/data/session.svelte.ts';
 	import OnboardingFlow from '#lib/features/auth/components/OnboardingFlow.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
 
 	/*
 	 * Read once: completing onboarding signs someone in before the page leaves, and the flow must
-	 * not switch into "add_account" under the handoff transition.
+	 * not switch into "add_account" under the handoff transition. The demo's tour is a first launch.
 	 */
-	const adding = session.current !== undefined;
+	const adding = session.current !== undefined && !untrack(() => data.tour);
 
 	let cameFromApp = $state(false);
 	afterNavigate((navigation) => {

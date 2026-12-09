@@ -1,0 +1,165 @@
+{
+	"$schema": "https://inlang.com/schema/inlang-message-format",
+	"courses_career_title": "Your careers",
+	"courses_career_body": "Choose the careers to follow: each gets its own courses and calendars. The ones you leave out stay in your Profile, and you can show them in the calendar at any time.",
+	"courses_career_none": "Choose at least one career to go on.",
+	"courses_step_title": "Your courses",
+	"courses_step_body": "Choose the courses whose lessons go in your calendar and, where needed, your stream. You can change them at any time from the calendar.",
+	"courses_loading": "Loading your study plan…",
+	"courses_error": "Your courses couldn't be loaded.",
+	"courses_empty_title": "No courses",
+	"courses_empty_body": "This career has no study plan and no transcript activities yet.",
+	"courses_year_group": "{ordinal} year",
+	"courses_year_other": "Other activities",
+	"courses_status_passed": "Passed",
+	"courses_status_passed_grade": "Passed · {grade}",
+	"courses_status_attended": "Attended",
+	"courses_status_planned": "Planned",
+	"courses_status_not_started": "Not started",
+	"courses_split_choose": "Choose stream",
+	"courses_split_button": "Stream of {course}: {value}",
+	"courses_split_title": "Your stream",
+	"courses_split_hint": "Until you choose, the calendar shows everyone's lessons.",
+	"courses_split_stream": "Stream",
+	"courses_split_exercise": "Exercise group",
+	"courses_split_lab": "Lab group",
+	"courses_split_all": "All streams",
+	"courses_split_all_groups": "All groups",
+	"courses_split_done": "Done",
+	"courses_partition_turno": "Stream {number}",
+	"courses_partition_turno_group": "Stream {number} · group {group}",
+	"courses_partition_single": "Single stream",
+	"courses_partition_none": "Single",
+	"courses_partition_surnames": "Surnames {range}",
+	"courses_partition_exercise": "Exercises · group {letter}",
+	"courses_partition_lab": "Lab · group {letter}",
+	"courses_partition_field": "Field work · group {letter}",
+	"courses_partition_group": "Group {letter}",
+	"courses_loading_details": "Loading lessons and streams…",
+	"courses_year_selected": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} selected",
+				"countPlural=other": "{count} selected"
+			}
+		}
+	],
+	"courses_no_lessons": "No lessons",
+	"courses_split_choose_group": "Choose group",
+	"courses_split_title_group": "Your group",
+	"courses_period_first": "1st semester",
+	"courses_period_second": "2nd semester",
+	"courses_period_year": "Full year",
+	"courses_added_badge": "Added",
+	"courses_added_failed": "Lessons and streams not loaded",
+	"courses_added_retry_for": "Load the lessons and streams of {course} again",
+	"courses_add": "Add a course",
+	"courses_add_to": "Add a course to {group}",
+	"courses_add_title": "Add a course",
+	"courses_add_subtitle": "Courses offered in {year} by every degree programme",
+	"courses_add_search": "Search by name",
+	"courses_add_hint_title": "Search the university's courses",
+	"courses_add_hint_body": "Type at least 3 letters of the name. The course you pick joins your list, already selected.",
+	"courses_add_searching": "Searching courses…",
+	"courses_add_empty_title": "No courses found",
+	"courses_add_empty_body": "No course offered in {year} has this name, or it is already in your list. Try a single word.",
+	"courses_add_error": "The courses couldn't be searched.",
+	"courses_add_more": "There are more results: type a more precise name to see them.",
+	"courses_add_results": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} course found",
+				"countPlural=other": "{count} courses found"
+			}
+		}
+	],
+	"courses_selected_count": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} course selected",
+				"countPlural=other": "{count} courses selected"
+			}
+		}
+	],
+	"courses_manage": "Manage courses",
+	"courses_manage_intro": "Choose the courses whose lessons go in your calendar and, where needed, your stream.",
+	"courses_manage_save": "Save",
+	"courses_manage_saved": "Calendar courses updated",
+	"courses_manage_discard_title": "Discard your changes?",
+	"courses_manage_discard_body": "Course changes you haven’t saved will be lost.",
+	"courses_manage_discard_confirm": "Discard",
+	"courses_manage_discard_keep": "Keep editing",
+	"courses_elearning_title": "Your e-learning courses",
+	"courses_elearning_body": "Each course has one or more spaces on e-learning, with materials and announcements. Subscribe to the ones you're missing.",
+	"courses_elearning_loading": "Looking for your courses on e-learning…",
+	"courses_elearning_error": "Your courses couldn't be looked up on e-learning.",
+	"courses_elearning_none_selected": "You selected no courses: you can subscribe at any time from the E-learning tab.",
+	"courses_elearning_enrolled": "Enrolled",
+	"courses_elearning_subscribe": "Subscribe",
+	"courses_elearning_subscribe_to": "Subscribe to {course}",
+	"courses_elearning_closed": "Enrolment closed",
+	"courses_elearning_none": "No e-learning course",
+	"courses_elearning_open_moodle": "Open",
+	"courses_elearning_open_moodle_for": "Open {course} on e-learning",
+	"courses_elearning_needs_browser": "Couldn't subscribe: finish on e-learning.",
+	"courses_elearning_subscribe_all": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Subscribe to the space",
+				"countPlural=other": "Subscribe to all {count}"
+			}
+		}
+	],
+	"courses_elearning_missing_title": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "1 space left to subscribe to",
+				"countPlural=other": "{count} spaces left to subscribe to"
+			}
+		}
+	],
+	"courses_elearning_missing_body": "The spaces of your courses, their modules and your stream. You can subscribe to the others from the list.",
+	"courses_elearning_progress": "Subscribing: {done} of {total}…",
+	"courses_elearning_nothing": "Nothing else to subscribe to among your spaces for now.",
+	"courses_elearning_complete": "You follow all your spaces",
+	"courses_elearning_refused_title": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "1 subscription didn't go through",
+				"countPlural=other": "{count} subscriptions didn't go through"
+			}
+		}
+	],
+	"courses_elearning_refused_body": "E-learning doesn't accept the subscription from here, it may need an enrolment key: open the space to finish.",
+	"courses_elearning_course_missing": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "1 missing",
+				"countPlural=other": "{count} missing"
+			}
+		}
+	],
+	"courses_elearning_shared": "Shared course: the material is usually in the space of the course that teaches it.",
+	"courses_elearning_no_space": "No space on e-learning",
+	"courses_elearning_role_base": "Course space",
+	"courses_elearning_material_here": "Material here",
+	"courses_elearning_role_module": "Module",
+	"courses_elearning_role_variant": "Variant {suffix}",
+	"courses_elearning_role_yours": "Your stream",
+	"courses_elearning_role_host": "Course that teaches it",
+	"courses_space_edition": "{year} · {suffix}"
+}

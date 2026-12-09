@@ -141,6 +141,7 @@
 		border-radius: var(--r-lg);
 		background: var(--surface);
 		box-shadow: var(--elev-1);
+		container-type: inline-size;
 	}
 
 	.heading {
@@ -166,6 +167,18 @@
 		padding: 14px 16px;
 		border-radius: var(--r-md);
 		background: var(--course-container);
+	}
+
+	@container (width < 320px) {
+		.stats,
+		.pair {
+			gap: 10px;
+		}
+
+		.stat,
+		.fact {
+			padding: 12px 13px;
+		}
 	}
 
 	.value {

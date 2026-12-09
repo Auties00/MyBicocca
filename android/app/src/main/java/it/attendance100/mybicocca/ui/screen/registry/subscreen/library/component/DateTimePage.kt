@@ -112,13 +112,12 @@ internal fun DateTimePage(
     val haptic = rememberHapticManager()
 
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(max = 760.dp),
+        modifier = modifier.fillMaxSize(),
     ) {
         Column(
             modifier = Modifier
-                .weight(1f, fill = false)
+                .weight(1f)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),

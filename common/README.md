@@ -6,6 +6,8 @@ Everything here is shared by the Android, iOS and web apps.
 - [`codegen/`](codegen) turns those descriptions into the Kotlin, Swift and TypeScript code the
   apps use, and the data they ship.
 - [`screenshots/`](screenshots) holds the images the READMEs share.
+- [`fixtures/`](fixtures) holds test data that the Android and web tests both read, so the two
+  implementations are held to the same files.
 
 ## The APIs
 

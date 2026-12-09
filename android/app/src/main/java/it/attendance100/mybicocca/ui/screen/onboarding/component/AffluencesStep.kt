@@ -62,6 +62,7 @@ import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
+import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import it.attendance100.mybicocca.ui.screen.onboarding.AffluencesBookings
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingError
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
@@ -345,6 +346,7 @@ internal fun AffluencesLoginModalSheet(
 
     PredictiveModalBottomSheet(
         onDismiss = onDismiss,
+        heightFraction = SheetHeight.MEDIUM,
         controller = controller,
         gesturesEnabled = !locked,
         confirmDismiss = { !locked },
@@ -357,12 +359,13 @@ internal fun AffluencesLoginModalSheet(
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .fillMaxSize()
                     .navigationBarsPadding()
                     .imePadding(),
             ) {
                 AnimatedContent(
                     targetState = noBookingsEmail,
+                    modifier = Modifier.fillMaxSize(),
                     contentKey = { it != null },
                     transitionSpec = { fadeIn(tween(220, delayMillis = 60)) togetherWith fadeOut(tween(140)) },
                     label = "affluences_sheet_state",
@@ -372,6 +375,7 @@ internal fun AffluencesLoginModalSheet(
                             email = emptyEmail,
                             onContinue = onSkip,
                             onUseAnotherEmail = onUseAnotherEmail,
+                            modifier = Modifier.fillMaxSize(),
                         )
                     } else {
                         LibraryLoginPage(
@@ -385,6 +389,7 @@ internal fun AffluencesLoginModalSheet(
                             onVerify = onVerifyLink,
                             onFeedbackDismiss = onDismissFeedback,
                             onResume = onResume,
+                            modifier = Modifier.fillMaxSize(),
                         )
                     }
                 }
@@ -413,39 +418,42 @@ internal fun AffluencesNoBookingsPage(
 
     Column(
         modifier = modifier
-            .fillMaxWidth()
-            .heightIn(max = 760.dp)
+            .fillMaxSize()
             .testTag(OnboardingTestTags.AFFLUENCES_NO_BOOKINGS_PAGE),
     ) {
-        Column(
+        Box(
             modifier = Modifier
+                .weight(1f)
                 .fillMaxWidth()
-                .weight(1f, fill = false)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .verticalScroll(rememberScrollState()),
+            contentAlignment = Alignment.Center,
         ) {
-            Spacer(Modifier.height(8.dp))
-            Image(
-                painter = painterResource(R.drawable.library_art_armchair),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.size(width = 160.dp, height = 120.dp),
-            )
-            Text(
-                text = stringResource(R.string.onboarding_affluences_no_bookings_title),
-                style = MaterialTheme.typography.headlineSmallEmphasized,
-                color = scheme.onSurface,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = stringResource(R.string.onboarding_affluences_no_bookings_body, email),
-                style = MaterialTheme.typography.bodyMedium,
-                color = scheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(8.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 28.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.library_art_armchair),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(width = 160.dp, height = 120.dp),
+                )
+                Text(
+                    text = stringResource(R.string.onboarding_affluences_no_bookings_title),
+                    style = MaterialTheme.typography.headlineSmallEmphasized,
+                    color = scheme.onSurface,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = stringResource(R.string.onboarding_affluences_no_bookings_body, email),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
 
         Column(

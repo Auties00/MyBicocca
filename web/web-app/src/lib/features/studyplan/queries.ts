@@ -1,11 +1,11 @@
 import { LocalDate } from '@mybicocca/data-api/runtime';
 import { careerKey } from '#lib/data/keys.ts';
 import { cache, policies, type QueryKey, type QueryOptions } from '#lib/data/query.svelte.ts';
-import type { SessionScope } from '#lib/data/session.svelte.ts';
-import { pickPlanHeader } from '#lib/features/calendar/subjects.ts';
+import type { CareerScope } from '#lib/data/session.svelte.ts';
 import { studentPlanQuery } from '#lib/features/services/sources.ts';
 import { buildStudyPath, pickRegulation, type StudyPath } from './path.ts';
 import { buildRules, type EditableRule } from './rules.ts';
+import { pickPlanHeader } from './plan.ts';
 
 /** The study plan's freshness on Android: 30 minutes in memory. */
 const PLAN = policies.fresh(30);
@@ -25,7 +25,7 @@ const today = () => {
  * regulation by programme and cohort. Schemas, windows and the structure catalog are each
  * optional: without them the path is still shown, read-only.
  */
-export function studyPathQuery(scope: SessionScope): QueryOptions<StudyPath | null> {
+export function studyPathQuery(scope: CareerScope): QueryOptions<StudyPath | null> {
 	const studentId = scope.career.id;
 	return {
 		key: careerKey(scope, 'studyplan.path'),
@@ -81,7 +81,7 @@ export interface DraftRequest {
 
 /** A schema's rules, with the existing plan's activities selected. */
 function draftQuery(
-	scope: SessionScope,
+	scope: CareerScope,
 	request: DraftRequest,
 	schemaId: number
 ): QueryOptions<EditableRule[]> {
@@ -99,7 +99,7 @@ function draftQuery(
 }
 
 export function loadDraft(
-	scope: SessionScope,
+	scope: CareerScope,
 	request: DraftRequest,
 	schemaId: number
 ): Promise<EditableRule[]> {
@@ -107,7 +107,7 @@ export function loadDraft(
 }
 
 /** What a new plan changes: the plan itself, the path, the drafts and the planned lessons. */
-export function planInvalidations(scope: SessionScope): QueryKey[] {
+export function planInvalidations(scope: CareerScope): QueryKey[] {
 	return [
 		careerKey(scope, 'esse3.plans.getStudentPlanHeaders'),
 		careerKey(scope, 'esse3.plans.getStudentPlan'),
