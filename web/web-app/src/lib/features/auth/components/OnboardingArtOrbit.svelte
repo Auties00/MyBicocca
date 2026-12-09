@@ -92,7 +92,7 @@
 		aspect-ratio: 1;
 		contain: size;
 		border-radius: 50%;
-		background: var(--surface);
+		background: var(--container);
 		box-shadow: var(--elev-2);
 		animation: drift var(--duration) ease-in-out var(--delay) infinite alternate;
 	}
@@ -104,8 +104,8 @@
 	}
 
 	.is-icon .disc {
-		background: var(--container);
-		color: var(--accent-text);
+		background: var(--accent);
+		color: var(--on-accent);
 	}
 
 	.is-icon .disc :global(svg) {
@@ -130,7 +130,8 @@
 		contain: none;
 		padding: 0.5em 0.2em;
 		border-radius: 999px;
-		background: var(--surface);
+		background: none;
+		box-shadow: none;
 	}
 
 	@keyframes appear {

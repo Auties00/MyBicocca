@@ -888,7 +888,7 @@
 		background-color: color-mix(in oklch, var(--accent) 16%, transparent);
 		mask-image:
 			url('/assets/onboarding/doodles-tile.png'),
-			linear-gradient(to bottom, #000 30%, transparent 85%);
+			linear-gradient(to bottom, #000 78%, transparent 100%);
 		mask-size:
 			256px 256px,
 			100% 100%;
@@ -899,7 +899,7 @@
 		mask-composite: intersect;
 		-webkit-mask-image:
 			url('/assets/onboarding/doodles-tile.png'),
-			linear-gradient(to bottom, #000 30%, transparent 85%);
+			linear-gradient(to bottom, #000 78%, transparent 100%);
 		-webkit-mask-size:
 			256px 256px,
 			100% 100%;
@@ -962,15 +962,6 @@
 		min-inline-size: 0;
 		min-block-size: 0;
 		padding: 12px;
-		border-radius: var(--r-xl);
-		background:
-			radial-gradient(
-				85% 65% at 50% 0%,
-				color-mix(in oklch, var(--container) 50%, transparent),
-				transparent 72%
-			),
-			var(--surface-sunken);
-		box-shadow: inset 0 0 0 1px var(--hairline);
 	}
 
 	.copy-pane {
@@ -1499,14 +1490,6 @@
 
 		.onboarding.is-split .showcase-canvas {
 			padding: clamp(16px, 2vw, 28px);
-			border-radius: 24px;
-			background:
-				radial-gradient(
-					75% 55% at 50% 0%,
-					color-mix(in oklch, var(--container) 62%, transparent),
-					transparent 72%
-				),
-				var(--surface-sunken);
 		}
 	}
 
