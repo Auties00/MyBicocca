@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Restaurant
@@ -76,6 +77,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.M
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaPasswordResetRoute
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaSignUpRoute
 import kotlin.math.abs
+import kotlinx.coroutines.delay
 
 /**
  * Connects the Fresh & Natural canteen account; sign-in and sign-up happen in [MensaLoginModalSheet].
