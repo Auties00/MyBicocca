@@ -870,25 +870,50 @@
 		flex-direction: column;
 		block-size: var(--vv-height, 100dvh);
 		min-block-size: var(--vv-height, 100dvh);
-		background: var(--bg);
+		background: var(--doodle-surface);
 		color: var(--text);
 		padding-block-start: var(--safe-top);
 		overflow: hidden;
 	}
 
 	/*
-	 * Android's doodle tile, tinted with the accent and faded out toward the bottom so the copy and the
-	 * actions stay clear. It glides a little for each step, as the Android backdrop does.
+	 * The Android onboarding backdrop: its surface, and its doodle tile tinted with the palette's primary
+	 * blended into its on-surface colour (75% primary light, 65% dark) at 25% or 35% alpha.
 	 */
+	.onboarding {
+		--doodle-surface: light-dark(#fffbfb, #0b0808);
+		--doodle-tint: light-dark(
+			color-mix(in srgb, color-mix(in srgb, #211a1b 25%, #d81648) 25%, transparent),
+			color-mix(in srgb, color-mix(in srgb, #f3e7e9 35%, #d81648) 35%, transparent)
+		);
+	}
+
+	:global([data-palette='oceano']) .onboarding {
+		--doodle-surface: light-dark(#f9f9ff, #111318);
+		--doodle-tint: light-dark(
+			color-mix(in srgb, color-mix(in srgb, #191c20 25%, #415f91) 25%, transparent),
+			color-mix(in srgb, color-mix(in srgb, #e2e2e9 35%, #aac7ff) 35%, transparent)
+		);
+	}
+
+	:global([data-palette='bosco']) .onboarding {
+		--doodle-surface: light-dark(#f7fbf1, #111511);
+		--doodle-tint: light-dark(
+			color-mix(in srgb, color-mix(in srgb, #191d16 25%, #386a20) 25%, transparent),
+			color-mix(in srgb, color-mix(in srgb, #e0e4da 35%, #9cd67d) 35%, transparent)
+		);
+	}
+
+	/* Faded out over the bottom quarter, so the copy and the actions stay clear. It glides a little per step. */
 	.doodles {
 		position: absolute;
 		inset: 0;
 		z-index: -1;
 		pointer-events: none;
-		background-color: color-mix(in oklch, var(--accent) 16%, transparent);
+		background-color: var(--doodle-tint);
 		mask-image:
 			url('/assets/onboarding/doodles-tile.png'),
-			linear-gradient(to bottom, #000 78%, transparent 100%);
+			linear-gradient(to bottom, #000 75%, transparent 100%);
 		mask-size:
 			256px 256px,
 			100% 100%;
@@ -899,7 +924,7 @@
 		mask-composite: intersect;
 		-webkit-mask-image:
 			url('/assets/onboarding/doodles-tile.png'),
-			linear-gradient(to bottom, #000 78%, transparent 100%);
+			linear-gradient(to bottom, #000 75%, transparent 100%);
 		-webkit-mask-size:
 			256px 256px,
 			100% 100%;
