@@ -88,6 +88,11 @@ jobs:
         working-directory: android
         run: ./gradlew :app:demoCheck --stacktrace
 
+      - name: Debug APK build (PR preview)
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        working-directory: android
+        run: ./gradlew :app:assembleDebug --stacktrace
+
       # Warns when a shot in screenshots.json has no PNGs on disk yet, and leaves (or refreshes) one
       # reminder comment on the pull request so the author knows the Update Screenshots workflow has
       # yet to bring them.
@@ -132,6 +137,15 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+      - name: Upload universal debug APK
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-debug-universal-apk
+          path: android/app/build/outputs/apk/debug/mybicocca-universal-*.apk
+          retention-days: 1
+          if-no-files-found: error
+
       - name: Upload test reports
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
@@ -144,7 +158,7 @@ jobs:
           if-no-files-found: ignore
 
   preview:
-    name: Upload & publish PR demo APK
+    name: Upload & publish PR APKs
     needs: unit-tests
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
@@ -157,14 +171,20 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: android-demo-universal-apk
-          path: apk
+          path: apk/demo
+
+      - name: Download universal debug APK
+        uses: actions/download-artifact@v4
+        with:
+          name: android-debug-universal-apk
+          path: apk/debug
 
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
           node-version: '24'
 
-      - name: Upload demo APK to Cloudflare R2
+      - name: Upload APKs to Cloudflare R2
         id: upload
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -180,43 +200,55 @@ jobs:
             exit 1
           fi
 
-          mapfile -t APKS < <(find apk -type f -name 'mybicocca-universal-*.apk')
-          if [ "${#APKS[@]}" -ne 1 ]; then
-            echo "Expected exactly one universal APK in apk/, found ${#APKS[@]}."
-            find apk -maxdepth 3 -ls
-            exit 1
-          fi
-
-          APK_PATH="${APKS[0]}"
           SHORT_SHA="${HEAD_SHA::7}"
-          APK_FILENAME="mybicocca-demo-universal-pr-${PR_NUMBER}-${SHORT_SHA}.apk"
-          OBJECT_KEY="pr-${PR_NUMBER}/${APK_FILENAME}"
           BASE_URL="${R2_PUBLIC_URL%/}"
-          APK_URL="${BASE_URL}/${OBJECT_KEY}"
 
-          APK_SIZE=$(numfmt --to=iec-i --suffix=B "$(stat -c%s "$APK_PATH")")
-          APK_SHA256=$(sha256sum "$APK_PATH" | awk '{print $1}')
+          upload_apk() {
+            local variant="$1"
+            local dir="$2"
+            local apks
+            mapfile -t apks < <(find "$dir" -type f -name 'mybicocca-universal-*.apk')
+            if [ "${#apks[@]}" -ne 1 ]; then
+              echo "Expected exactly one universal ${variant} APK in ${dir}, found ${#apks[@]}."
+              find "$dir" -maxdepth 3 -ls
+              exit 1
+            fi
 
-          npx --yes wrangler@4 r2 object put "${R2_BUCKET}/${OBJECT_KEY}" \
-            --file "$APK_PATH" \
-            --remote \
-            --content-type "application/vnd.android.package-archive" \
-            --content-disposition "attachment; filename=\"${APK_FILENAME}\"" \
-            --cache-control "public, max-age=31536000, immutable"
+            local apk_path="${apks[0]}"
+            local apk_filename="mybicocca-${variant}-universal-pr-${PR_NUMBER}-${SHORT_SHA}.apk"
+            local object_key="pr-${PR_NUMBER}/${apk_filename}"
+            local apk_url="${BASE_URL}/${object_key}"
+            local apk_size
+            apk_size=$(numfmt --to=iec-i --suffix=B "$(stat -c%s "$apk_path")")
+            local apk_sha256
+            apk_sha256=$(sha256sum "$apk_path" | awk '{print $1}')
 
-          {
-            echo "apk_url=${APK_URL}"
-            echo "apk_filename=${APK_FILENAME}"
-            echo "apk_size=${APK_SIZE}"
-            echo "apk_sha256=${APK_SHA256}"
-          } >> "$GITHUB_OUTPUT"
+            npx --yes wrangler@4 r2 object put "${R2_BUCKET}/${object_key}" \
+              --file "$apk_path" \
+              --remote \
+              --content-type "application/vnd.android.package-archive" \
+              --content-disposition "attachment; filename=\"${apk_filename}\"" \
+              --cache-control "public, max-age=31536000, immutable"
 
-      - name: Verify APK download URL
+            {
+              echo "${variant}_url=${apk_url}"
+              echo "${variant}_filename=${apk_filename}"
+              echo "${variant}_size=${apk_size}"
+              echo "${variant}_sha256=${apk_sha256}"
+            } >> "$GITHUB_OUTPUT"
+          }
+
+          upload_apk demo apk/demo
+          upload_apk debug apk/debug
+
+      - name: Verify APK download URLs
         env:
-          APK_URL: ${{ steps.upload.outputs.apk_url }}
+          DEMO_URL: ${{ steps.upload.outputs.demo_url }}
+          DEBUG_URL: ${{ steps.upload.outputs.debug_url }}
         run: |
           set -euo pipefail
-          curl -fsSI --retry 3 --retry-delay 2 "$APK_URL"
+          curl -fsSI --retry 3 --retry-delay 2 "$DEMO_URL"
+          curl -fsSI --retry 3 --retry-delay 2 "$DEBUG_URL"
 
       - name: Post or update PR preview comment
         env:
@@ -224,27 +256,32 @@ jobs:
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          APK_URL: ${{ steps.upload.outputs.apk_url }}
-          APK_FILENAME: ${{ steps.upload.outputs.apk_filename }}
-          APK_SIZE: ${{ steps.upload.outputs.apk_size }}
-          APK_SHA256: ${{ steps.upload.outputs.apk_sha256 }}
+          DEMO_URL: ${{ steps.upload.outputs.demo_url }}
+          DEMO_FILENAME: ${{ steps.upload.outputs.demo_filename }}
+          DEMO_SIZE: ${{ steps.upload.outputs.demo_size }}
+          DEMO_SHA256: ${{ steps.upload.outputs.demo_sha256 }}
+          DEBUG_URL: ${{ steps.upload.outputs.debug_url }}
+          DEBUG_FILENAME: ${{ steps.upload.outputs.debug_filename }}
+          DEBUG_SIZE: ${{ steps.upload.outputs.debug_size }}
+          DEBUG_SHA256: ${{ steps.upload.outputs.debug_sha256 }}
         run: |
           set -euo pipefail
           MARKER="<!-- mybicocca-android-preview -->"
           SHORT_SHA="${HEAD_SHA::7}"
           BODY=$(cat <<EOF
           ${MARKER}
-          ### Android Demo APK Ready
+          ### Android PR APKs Ready
 
-          | | |
-          | --- | --- |
-          | **Download** | [${APK_FILENAME}](${APK_URL}) |
-          | **Variant** | \`demo\` (universal) |
-          | **Size** | ${APK_SIZE} |
-          | **SHA-256** | \`${APK_SHA256}\` |
-          | **Commit** | \`${SHORT_SHA}\` |
+          | Variant | Download | Size | SHA-256 |
+          | --- | --- | --- | --- |
+          | **Demo** (universal) | [${DEMO_FILENAME}](${DEMO_URL}) | ${DEMO_SIZE} | \`${DEMO_SHA256}\` |
+          | **Debug** (universal) | [${DEBUG_FILENAME}](${DEBUG_URL}) | ${DEBUG_SIZE} | \`${DEBUG_SHA256}\` |
 
-          Install directly on an Android device or emulator to test this PR without university credentials (signed with the debug key; uses \`src/demo\` fixtures).
+          **Commit:** \`${SHORT_SHA}\`
+
+          - **Demo** uses \`src/demo\` fixtures (no university credentials needed).
+          - **Debug** connects to the real university backends.
+          - Both APKs are universal and signed with the debug key.
           EOF
           )
           COMMENT_ID=$(gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" --paginate --jq ".[] | select(.body | contains(\"${MARKER}\")) | .id" | head -n 1 || true)
