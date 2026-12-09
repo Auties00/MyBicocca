@@ -238,6 +238,7 @@
 	<CourseSelection
 		controller={flow.coursesOf(Number(value))}
 		onretry={() => void flow.loadCourses(true)}
+		paged
 	/>
 {/snippet}
 
@@ -257,7 +258,11 @@
 				/>
 			</div>
 		{:else}
-			<CourseSelection controller={flow.courses} onretry={() => void flow.loadCourses(true)} />
+			<CourseSelection
+				controller={flow.courses}
+				onretry={() => void flow.loadCourses(true)}
+				paged
+			/>
 		{/if}
 	</div>
 {/snippet}
@@ -1427,6 +1432,11 @@
 			max-inline-size: none;
 			gap: 0;
 			block-size: 100%;
+		}
+
+		/* The course list gets a wider rail, so its rows and their splits fit on one line. */
+		.onboarding.is-split .editorial-step.is-list {
+			grid-template-columns: clamp(460px, 42vw, 620px) minmax(0, 1fr);
 		}
 
 		.onboarding.is-split .copy-pane {

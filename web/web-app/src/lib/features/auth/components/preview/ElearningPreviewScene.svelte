@@ -113,4 +113,9 @@
 		row-gap: 0;
 		min-inline-size: 0;
 	}
+
+	/* A card with fewer deadlines keeps its own height rather than stretching to its row-mate's. */
+	.cell :global(.body) {
+		align-self: start;
+	}
 </style>

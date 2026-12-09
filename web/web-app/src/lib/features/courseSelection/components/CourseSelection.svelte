@@ -14,6 +14,7 @@
 	import ListRow from '#lib/ui/ListRow.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import Spinner from '#lib/ui/Spinner.svelte';
+	import Tabs from '#lib/ui/Tabs.svelte';
 	import type { CourseSelectionController } from '../controller.svelte.ts';
 	import {
 		courseLine,
@@ -33,9 +34,23 @@
 		onretry: () => void;
 		/** The level of the year headings, under the page's or the sheet's own title. */
 		level?: 2 | 3;
+		/** One year at a time, under tabs, rather than every year on one long list. */
+		paged?: boolean;
 	}
 
-	let { controller, onretry, level = 2 }: Props = $props();
+	let { controller, onretry, level = 2, paged = false }: Props = $props();
+
+	/** The year on screen when paged: the first one until another tab is chosen. */
+	let openYear = $state<string>();
+	const yearTabs = $derived(
+		controller.groups.map((group) => ({
+			value: String(group.courseYear),
+			label: yearGroupTitle(group)
+		}))
+	);
+	const openGroup = $derived(
+		controller.groups.find((group) => String(group.courseYear) === openYear) ?? controller.groups[0]
+	);
 
 	/** The course whose split is being chosen, by `adCod`: its options can narrow while it is open. */
 	let pickingCode = $state<string>();
@@ -67,95 +82,116 @@
 			tone="neutral"
 		/>
 	{:else}
-		<div class="years">
-			{#each controller.groups as group (group.courseYear)}
-				{@const title = yearGroupTitle(group)}
-				{#snippet add()}
-					<Button
-						variant="ghost"
-						size="sm"
-						icon={IconPlus}
-						label={m.courses_add_to({ group: title })}
-						aria-haspopup="dialog"
-						onclick={() => addTo(group)}
-					>
-						{m.courses_add()}
-					</Button>
-				{/snippet}
-				<ListGroup
-					{title}
-					description={yearGroupSummary(group, controller.checkedIn(group))}
+		{#snippet yearGroup(group: CourseYearGroup<CatalogCourse>)}
+			{@const title = yearGroupTitle(group)}
+			{#snippet add()}
+				<Button
+					variant="ghost"
 					size="sm"
-					{level}
-					actions={controller.canAddTo(group) ? add : undefined}
+					icon={IconPlus}
+					label={m.courses_add_to({ group: title })}
+					aria-haspopup="dialog"
+					onclick={() => addTo(group)}
 				>
-					{#each group.courses as course (course.code)}
-						{@const split = controller.control(course)}
-						{@const name = courseName(course.name)}
-						{@const checked = controller.isChecked(course.code)}
-						{#snippet checkbox()}
-							<Checkbox
-								{checked}
-								onchange={(event) => controller.toggle(course.code, event.currentTarget.checked)}
-							/>
-						{/snippet}
-						{#snippet addedBadge()}
-							<Badge tone="accent">{m.courses_added_badge()}</Badge>
-						{/snippet}
-						<!-- What needs no choice says so: an empty end of the row would read as a question. -->
-						{#snippet fixed()}
-							{#if split.kind === 'loading'}
-								<Spinner size={18} label={m.courses_loading_details()} />
-							{:else}
-								<span class="fixed">
-									{split.kind === 'single' ? m.courses_partition_none() : m.courses_no_lessons()}
-								</span>
-							{/if}
-						{/snippet}
-						{#snippet action()}
-							{#if split.kind === 'failed'}
-								<Button
-									variant="ghost"
-									size="sm"
-									icon={IconArrowClockwise}
-									label={m.courses_added_retry_for({ course: name })}
-									onclick={() => void controller.retry(course)}
-								>
-									{m.common_retry()}
-								</Button>
-							{:else if split.kind === 'choice'}
-								{@const value =
-									split.label ??
-									(split.first === 'stream'
-										? m.courses_split_choose()
-										: m.courses_split_choose_group())}
-								<!-- A selected course still without its split is the one thing left to do here. -->
-								<Button
-									variant={checked && split.label === null ? 'tonal' : 'ghost'}
-									size="sm"
-									trailingIcon={IconCaretDown}
-									label={m.courses_split_button({ course: name, value })}
-									aria-haspopup="dialog"
-									onclick={() => pick(course)}
-								>
-									<span class="split">{value}</span>
-								</Button>
-							{/if}
-						{/snippet}
-						<ListRow
-							title={name}
-							titleLang="it"
-							badge={course.added && controller.programme === null ? addedBadge : undefined}
-							description={split.kind === 'failed' ? m.courses_added_failed() : courseLine(course)}
-							control={checkbox}
-							controlStart
-							trailing={split.kind === 'choice' || split.kind === 'failed' ? undefined : fixed}
-							actions={split.kind === 'choice' || split.kind === 'failed' ? action : undefined}
+					{m.courses_add()}
+				</Button>
+			{/snippet}
+			<ListGroup
+				{title}
+				description={yearGroupSummary(group, controller.checkedIn(group))}
+				size="sm"
+				{level}
+				actions={controller.canAddTo(group) ? add : undefined}
+			>
+				{#each group.courses as course (course.code)}
+					{@const split = controller.control(course)}
+					{@const name = courseName(course.name)}
+					{@const checked = controller.isChecked(course.code)}
+					{#snippet checkbox()}
+						<Checkbox
+							{checked}
+							onchange={(event) => controller.toggle(course.code, event.currentTarget.checked)}
 						/>
-					{/each}
-				</ListGroup>
-			{/each}
-		</div>
+					{/snippet}
+					{#snippet addedBadge()}
+						<Badge tone="accent">{m.courses_added_badge()}</Badge>
+					{/snippet}
+					<!-- What needs no choice says so: an empty end of the row would read as a question. -->
+					{#snippet fixed()}
+						{#if split.kind === 'loading'}
+							<Spinner size={18} label={m.courses_loading_details()} />
+						{:else}
+							<span class="fixed">
+								{split.kind === 'single' ? m.courses_partition_none() : m.courses_no_lessons()}
+							</span>
+						{/if}
+					{/snippet}
+					{#snippet action()}
+						{#if split.kind === 'failed'}
+							<Button
+								variant="ghost"
+								size="sm"
+								icon={IconArrowClockwise}
+								label={m.courses_added_retry_for({ course: name })}
+								onclick={() => void controller.retry(course)}
+							>
+								{m.common_retry()}
+							</Button>
+						{:else if split.kind === 'choice'}
+							{@const value =
+								split.label ??
+								(split.first === 'stream'
+									? m.courses_split_choose()
+									: m.courses_split_choose_group())}
+							<!-- A selected course still without its split is the one thing left to do here. -->
+							<Button
+								variant={checked && split.label === null ? 'tonal' : 'ghost'}
+								size="sm"
+								trailingIcon={IconCaretDown}
+								label={m.courses_split_button({ course: name, value })}
+								aria-haspopup="dialog"
+								onclick={() => pick(course)}
+							>
+								<span class="split">{value}</span>
+							</Button>
+						{/if}
+					{/snippet}
+					<ListRow
+						title={name}
+						titleLang="it"
+						badge={course.added && controller.programme === null ? addedBadge : undefined}
+						description={split.kind === 'failed' ? m.courses_added_failed() : courseLine(course)}
+						control={checkbox}
+						controlStart
+						trailing={split.kind === 'choice' || split.kind === 'failed' ? undefined : fixed}
+						actions={split.kind === 'choice' || split.kind === 'failed' ? action : undefined}
+					/>
+				{/each}
+			</ListGroup>
+		{/snippet}
+		{#snippet yearPanel(value: string)}
+			{@const group = controller.groups.find((item) => String(item.courseYear) === value)}
+			{#if group}
+				{@render yearGroup(group)}
+			{/if}
+		{/snippet}
+		{#if paged}
+			<div class="years paged">
+				<Tabs
+					items={yearTabs}
+					value={String(openGroup?.courseYear)}
+					label={m.courses_years_label()}
+					onchange={(value) => (openYear = value)}
+					panel={yearPanel}
+				/>
+			</div>
+		{:else}
+			<div class="years">
+				{#each controller.groups as group (group.courseYear)}
+					{@render yearGroup(group)}
+				{/each}
+			</div>
+		{/if}
 	{/if}
 {:else if controller.error}
 	<ErrorState message={m.courses_error()} {onretry} retrying={controller.loading} />
@@ -225,6 +261,14 @@
 		display: grid;
 		gap: 16px;
 		inline-size: 100%;
+	}
+
+	.years.paged :global([role='tabpanel']) {
+		display: grid;
+		gap: 16px;
+		min-inline-size: 0;
+		padding-block-start: var(--sp-4);
+		outline-offset: 4px;
 	}
 
 	.fixed {

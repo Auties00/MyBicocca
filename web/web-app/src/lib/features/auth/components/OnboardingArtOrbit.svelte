@@ -114,24 +114,16 @@
 	}
 
 	.grade {
-		padding-inline: 0.55em;
-		border-radius: 999px;
-		background: var(--accent);
 		color: var(--on-accent);
 		font: var(--type-title-s);
-		font-size: clamp(11px, 4.4cqw, 16px);
-		font-weight: 600;
+		font-size: clamp(12px, 4.8cqw, 18px);
+		font-weight: 700;
+		line-height: 1;
 		white-space: nowrap;
 	}
 
 	.is-grade .disc {
-		inline-size: auto;
-		aspect-ratio: auto;
-		contain: none;
-		padding: 0.5em 0.2em;
-		border-radius: 999px;
-		background: none;
-		box-shadow: none;
+		background: var(--accent);
 	}
 
 	@keyframes appear {
