@@ -88,10 +88,10 @@ jobs:
         working-directory: android
         run: ./gradlew :app:demoCheck --stacktrace
 
-      - name: Debug APK build (PR preview)
+      - name: Build release-mode demo & dev APKs (PR preview)
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         working-directory: android
-        run: ./gradlew :app:assembleDebug --stacktrace
+        run: ./gradlew :app:assembleDemoRelease :app:assembleDevRelease --stacktrace
 
       # Warns when a shot in screenshots.json has no PNGs on disk yet, and leaves (or refreshes) one
       # reminder comment on the pull request so the author knows the Update Screenshots workflow has
@@ -128,21 +128,21 @@ jobs:
             fi
           fi
 
-      - name: Upload universal demo APK
+      - name: Upload universal demo release APK
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@v4
         with:
-          name: android-demo-universal-apk
-          path: android/app/build/outputs/apk/demo/mybicocca-universal-*.apk
+          name: android-demo-release-universal-apk
+          path: android/app/build/outputs/apk/demoRelease/mybicocca-universal-*.apk
           retention-days: 1
           if-no-files-found: error
 
-      - name: Upload universal debug APK
+      - name: Upload universal dev release APK
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@v4
         with:
-          name: android-debug-universal-apk
-          path: android/app/build/outputs/apk/debug/mybicocca-universal-*.apk
+          name: android-dev-release-universal-apk
+          path: android/app/build/outputs/apk/devRelease/mybicocca-universal-*.apk
           retention-days: 1
           if-no-files-found: error
 
@@ -167,17 +167,17 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-      - name: Download universal demo APK
+      - name: Download universal demo release APK
         uses: actions/download-artifact@v4
         with:
-          name: android-demo-universal-apk
+          name: android-demo-release-universal-apk
           path: apk/demo
 
-      - name: Download universal debug APK
+      - name: Download universal dev release APK
         uses: actions/download-artifact@v4
         with:
-          name: android-debug-universal-apk
-          path: apk/debug
+          name: android-dev-release-universal-apk
+          path: apk/dev
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -215,7 +215,7 @@ jobs:
             fi
 
             local apk_path="${apks[0]}"
-            local apk_filename="mybicocca-${variant}-universal-pr-${PR_NUMBER}-${SHORT_SHA}.apk"
+            local apk_filename="mybicocca-${variant}-release-universal-pr-${PR_NUMBER}-${SHORT_SHA}.apk"
             local object_key="pr-${PR_NUMBER}/${apk_filename}"
             local apk_url="${BASE_URL}/${object_key}"
             local apk_size
@@ -239,16 +239,16 @@ jobs:
           }
 
           upload_apk demo apk/demo
-          upload_apk debug apk/debug
+          upload_apk dev apk/dev
 
       - name: Verify APK download URLs
         env:
           DEMO_URL: ${{ steps.upload.outputs.demo_url }}
-          DEBUG_URL: ${{ steps.upload.outputs.debug_url }}
+          DEV_URL: ${{ steps.upload.outputs.dev_url }}
         run: |
           set -euo pipefail
           curl -fsSI --retry 3 --retry-delay 2 "$DEMO_URL"
-          curl -fsSI --retry 3 --retry-delay 2 "$DEBUG_URL"
+          curl -fsSI --retry 3 --retry-delay 2 "$DEV_URL"
 
       - name: Post or update PR preview comment
         env:
@@ -260,10 +260,10 @@ jobs:
           DEMO_FILENAME: ${{ steps.upload.outputs.demo_filename }}
           DEMO_SIZE: ${{ steps.upload.outputs.demo_size }}
           DEMO_SHA256: ${{ steps.upload.outputs.demo_sha256 }}
-          DEBUG_URL: ${{ steps.upload.outputs.debug_url }}
-          DEBUG_FILENAME: ${{ steps.upload.outputs.debug_filename }}
-          DEBUG_SIZE: ${{ steps.upload.outputs.debug_size }}
-          DEBUG_SHA256: ${{ steps.upload.outputs.debug_sha256 }}
+          DEV_URL: ${{ steps.upload.outputs.dev_url }}
+          DEV_FILENAME: ${{ steps.upload.outputs.dev_filename }}
+          DEV_SIZE: ${{ steps.upload.outputs.dev_size }}
+          DEV_SHA256: ${{ steps.upload.outputs.dev_sha256 }}
         run: |
           set -euo pipefail
           MARKER="<!-- mybicocca-android-preview -->"
@@ -274,14 +274,14 @@ jobs:
 
           | Variant | Download | Size | SHA-256 |
           | --- | --- | --- | --- |
-          | **Demo** (universal) | [${DEMO_FILENAME}](${DEMO_URL}) | ${DEMO_SIZE} | \`${DEMO_SHA256}\` |
-          | **Debug** (universal) | [${DEBUG_FILENAME}](${DEBUG_URL}) | ${DEBUG_SIZE} | \`${DEBUG_SHA256}\` |
+          | **Demo** (release, universal) | [${DEMO_FILENAME}](${DEMO_URL}) | ${DEMO_SIZE} | \`${DEMO_SHA256}\` |
+          | **Dev** (release, universal) | [${DEV_FILENAME}](${DEV_URL}) | ${DEV_SIZE} | \`${DEV_SHA256}\` |
 
           **Commit:** \`${SHORT_SHA}\`
 
           - **Demo** uses \`src/demo\` fixtures (no university credentials needed).
-          - **Debug** connects to the real university backends.
-          - Both APKs are universal and signed with the debug key.
+          - **Dev** connects to the real university backends (telemetry disabled).
+          - Both APKs are R8-minified release builds, universal, and signed with the debug key.
           EOF
           )
           COMMENT_ID=$(gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" --paginate --jq ".[] | select(.body | contains(\"${MARKER}\")) | .id" | head -n 1 || true)
