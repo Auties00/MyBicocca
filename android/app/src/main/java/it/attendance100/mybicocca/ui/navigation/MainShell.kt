@@ -809,12 +809,21 @@ fun MainShell(
                                         snapshotFlow { tabRootPresence.value }
                                             .collect { navProgress.floatValue = 1f - it }
                                     }
+                                    // Defer composing off-screen tabs (especially MapScreen's native
+                                    // MapLibre GL initialization) until after the initial wordmark
+                                    // hero flight settles, so the shared-element flight runs at full
+                                    // frame rate without main-thread or GPU contention.
+                                    var warmOffscreenTabs by remember { mutableStateOf(false) }
+                                    LaunchedEffect(Unit) {
+                                        delay(700L)
+                                        warmOffscreenTabs = true
+                                    }
                                     CompositionLocalProvider(
                                         LocalAnimatedContentScope provides tabRootScope,
                                     ) {
                                         HorizontalPager(
                                             state = pagerState,
-                                            beyondViewportPageCount = ShellTab.entries.size - 1,
+                                            beyondViewportPageCount = if (warmOffscreenTabs) ShellTab.entries.size - 1 else 0,
                                             userScrollEnabled = false,
                                             modifier = Modifier.fillMaxSize(),
                                         ) { page ->

@@ -174,7 +174,7 @@ class HapticManager(
                 repeat(ticks) { i ->
                     composition.addPrimitive(
                         VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
-                        0.1f + 0.35f * i / (ticks - 1),
+                        0.06f + 0.16f * i / (ticks - 1),
                         if (i == 0) 0 else gap,
                     )
                 }
@@ -198,13 +198,13 @@ class HapticManager(
     @RequiresApi(Build.VERSION_CODES.BAKLAVA)
     private fun riseEnvelope(durationMillis: Long): VibrationEffect {
         val step = (durationMillis / 3).coerceAtLeast(20)
-        // Intensity grows while the feel sharpens; the envelope has to end at rest.
+        // Intensity grows softly while the feel sharpens; the envelope has to end at rest.
         return VibrationEffect.BasicEnvelopeBuilder()
-            .setInitialSharpness(0.2f)
-            .addControlPoint(0.08f, 0.3f, step)
-            .addControlPoint(0.2f, 0.45f, step)
-            .addControlPoint(0.38f, 0.6f, step)
-            .addControlPoint(0f, 0.6f, 20)
+            .setInitialSharpness(0.12f)
+            .addControlPoint(0.03f, 0.18f, step)
+            .addControlPoint(0.08f, 0.28f, step)
+            .addControlPoint(0.16f, 0.38f, step)
+            .addControlPoint(0f, 0.38f, 20)
             .build()
     }
 
@@ -284,7 +284,7 @@ class HapticManager(
 
 private const val RISE_STEP_MILLIS = 20L
 /** Of the platform's 255; the slow rise plays at the same share. */
-private const val RISE_PEAK_AMPLITUDE = 90
+private const val RISE_PEAK_AMPLITUDE = 42
 /** Above 1 the ramp holds back at the start; at 2.4 only its last steps could be felt. */
 private const val RISE_CURVE = 1.6f
 
