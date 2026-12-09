@@ -12,6 +12,7 @@ enum class OnboardingMode {
 
 enum class OnboardingStep {
     Welcome,
+    Language,
     Theme,
     Esse3,
     Elearning,
@@ -185,6 +186,7 @@ data class OnboardingUiState(
 
         val FIRST_LAUNCH_STEPS = listOf(
             OnboardingStep.Welcome,
+            OnboardingStep.Language,
             OnboardingStep.Theme,
             OnboardingStep.Esse3,
             OnboardingStep.Elearning,

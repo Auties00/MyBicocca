@@ -201,11 +201,12 @@ class OnboardingViewModelTest {
         Base64.encode("sig:::$ws:::$priv".encodeToByteArray())
 
     @Test
-    fun `first launch flow follows welcome, theme, esse3, elearning, mensa, affluences, coffeecapp, protection, complete order`() = runTest(dispatcher) {
+    fun `first launch flow follows welcome, language, theme, esse3, elearning, mensa, affluences, coffeecapp, protection, complete order`() = runTest(dispatcher) {
         val (vm, _) = createViewModel()
         // The tag emulation setup only joins once CoffeecApp is signed in.
         assertThat(vm.uiState.value.steps).containsExactly(
             OnboardingStep.Welcome,
+            OnboardingStep.Language,
             OnboardingStep.Theme,
             OnboardingStep.Esse3,
             OnboardingStep.Elearning,
@@ -217,7 +218,7 @@ class OnboardingViewModelTest {
             OnboardingStep.Complete,
         ).inOrder()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Welcome)
-        assertThat(vm.uiState.value.trackedStepTotal).isEqualTo(9)
+        assertThat(vm.uiState.value.trackedStepTotal).isEqualTo(10)
     }
 
     @Test
@@ -250,6 +251,7 @@ class OnboardingViewModelTest {
         val (vm, callback) = createViewModel()
         runCurrent()
 
+        vm.nextStep() // Language
         vm.nextStep() // Theme
 
         vm.nextStep() // Esse3
@@ -338,6 +340,7 @@ class OnboardingViewModelTest {
         runCurrent()
         vm.nextStep()
         vm.nextStep()
+        vm.nextStep()
         vm.setEmail("m.rossi")
         vm.setEsse3Password("secret")
         vm.connectEsse3()
@@ -366,6 +369,7 @@ class OnboardingViewModelTest {
         val (vm, callback) = createViewModel()
         runCurrent()
 
+        vm.nextStep() // Language
         vm.nextStep() // Theme
 
         vm.nextStep() // Esse3
@@ -397,6 +401,7 @@ class OnboardingViewModelTest {
         )
         val (vm, callback) = createViewModel()
         runCurrent()
+        vm.nextStep() // Language
         vm.nextStep() // Theme
         vm.nextStep() // Esse3
         vm.setEmail("m.rossi")
@@ -441,6 +446,7 @@ class OnboardingViewModelTest {
         val (vm, callback) = createViewModel()
         runCurrent()
 
+        vm.nextStep() // Language
         vm.nextStep() // Theme
 
         vm.nextStep() // Esse3
@@ -510,6 +516,7 @@ class OnboardingViewModelTest {
         val (vm, callback) = createViewModel()
         runCurrent()
 
+        vm.nextStep() // Language
         vm.nextStep() // Theme
 
         vm.nextStep() // Esse3
@@ -556,6 +563,7 @@ class OnboardingViewModelTest {
         )
         val (vm, callback) = createViewModel()
         runCurrent()
+        vm.nextStep() // Language
         vm.nextStep() // Theme
         vm.nextStep() // Esse3
         vm.setEmail("m.rossi")
@@ -584,6 +592,7 @@ class OnboardingViewModelTest {
         val (vm, callback) = createViewModel()
         runCurrent()
 
+        vm.nextStep() // Language
         vm.nextStep() // Theme
 
         vm.nextStep() // Esse3
@@ -707,6 +716,7 @@ class OnboardingViewModelTest {
     fun `a password the manager filled in skips the save offer and advances`() = runTest(dispatcher) {
         val (vm, _) = createViewModel()
         runCurrent()
+        vm.nextStep() // Language
         vm.nextStep() // Theme
         vm.nextStep() // Esse3
         vm.setEmail("m.rossi@campus.unimib.it")
@@ -723,6 +733,7 @@ class OnboardingViewModelTest {
     fun `editing a filled password brings the save offer back`() = runTest(dispatcher) {
         val (vm, _) = createViewModel()
         runCurrent()
+        vm.nextStep() // Language
         vm.nextStep() // Theme
         vm.nextStep() // Esse3
         vm.setEmail("m.rossi")
@@ -740,6 +751,7 @@ class OnboardingViewModelTest {
     fun `retyping exactly the filled password skips the save offer`() = runTest(dispatcher) {
         val (vm, _) = createViewModel()
         runCurrent()
+        vm.nextStep() // Language
         vm.nextStep() // Theme
         vm.nextStep() // Esse3
         vm.setEmail("m.rossi@campus.unimib.it")
@@ -759,6 +771,7 @@ class OnboardingViewModelTest {
             Esse3VerificationResult.Success(verifiedEsse3)
         val (vm, _) = createViewModel()
         runCurrent()
+        vm.nextStep() // Language
         vm.nextStep() // Theme
         vm.nextStep() // Esse3
         vm.setEmail("m.rossi@campus.unimib.it")
@@ -782,6 +795,7 @@ class OnboardingViewModelTest {
         val (vm, callback) = createViewModel()
         runCurrent()
 
+        vm.nextStep() // Language
         vm.nextStep() // Theme
         vm.nextStep() // Esse3
         vm.setEmail("m.rossi")
@@ -858,6 +872,7 @@ class OnboardingViewModelTest {
         )
         every { mensaRepository.consumePendingPasswordReset("m.rossi@campus.unimib.it") } returns true
         runCurrent()
+        vm.nextStep() // Language
         vm.nextStep() // Theme
         vm.nextStep() // Esse3
         vm.setEmail("m.rossi")
@@ -874,6 +889,7 @@ class OnboardingViewModelTest {
 
     private fun kotlinx.coroutines.test.TestScope.reachLibraryStep(vm: OnboardingViewModel, callback: MoodleAuthCallback) {
         runCurrent()
+        vm.nextStep() // Language
         vm.nextStep() // Theme
         vm.nextStep() // Esse3
         vm.setEmail("m.rossi")
@@ -997,6 +1013,7 @@ class OnboardingViewModelTest {
 
         val (vm, _) = createViewModel()
         runCurrent()
+        vm.nextStep() // Language
         vm.nextStep() // Theme
         vm.nextStep() // Esse3
         vm.setEmail("m.rossi")

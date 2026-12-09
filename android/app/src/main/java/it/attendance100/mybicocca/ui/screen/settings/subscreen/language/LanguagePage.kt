@@ -45,7 +45,7 @@ import it.attendance100.mybicocca.ui.screen.settings.subscreen.language.componen
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.language.component.WavingSelectionWrapper
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.language.component.WorldFlag
 
-private const val LOCALE_SYSTEM = "system"
+internal const val LOCALE_SYSTEM = "system"
 
 /**
  * Pairs a locale with its label and the custom-drawn flag (World / Italy / UK·USA split) shown
@@ -199,7 +199,7 @@ private fun LanguageFlag(
     }
 }
 
-private fun currentAppLanguage(context: Context): String {
+internal fun currentAppLanguage(context: Context): String {
     if (followsSystemLanguage(context)) return LOCALE_SYSTEM
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

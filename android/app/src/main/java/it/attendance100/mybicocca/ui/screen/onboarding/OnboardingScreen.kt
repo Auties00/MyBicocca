@@ -73,6 +73,7 @@ import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingPrevi
 import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingScreenPreviews
 import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingTopBar
 import it.attendance100.mybicocca.ui.screen.onboarding.component.PhoneZoomToAppOverlay
+import it.attendance100.mybicocca.ui.screen.onboarding.component.LanguageStep
 import it.attendance100.mybicocca.ui.screen.onboarding.component.ThemeStep
 import it.attendance100.mybicocca.ui.screen.onboarding.component.WelcomeStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.home
@@ -474,6 +475,11 @@ internal fun OnboardingContent(
                     OnboardingStep.Welcome -> WelcomeStepPage(
                         applySystemBarPadding = applySystemBarPadding,
                         onStart = callbacks.onNext,
+                    )
+
+                    OnboardingStep.Language -> LanguageStep(
+                        applySystemBarPadding = applySystemBarPadding,
+                        onContinue = callbacks.onNext,
                     )
 
                     OnboardingStep.Theme -> ThemeStep(

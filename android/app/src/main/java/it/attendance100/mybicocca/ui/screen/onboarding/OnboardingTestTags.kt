@@ -3,6 +3,7 @@ package it.attendance100.mybicocca.ui.screen.onboarding
 object OnboardingTestTags {
     const val ROOT = "onboarding:root"
     const val WELCOME_START = "onboarding:welcome:start"
+    const val LANGUAGE_CONTINUE = "onboarding:language:continue"
     const val THEME_CONTINUE = "onboarding:theme:continue"
     const val NOTIFICATIONS_ENABLE = "onboarding:notifications:enable"
     const val NOTIFICATIONS_SKIP = "onboarding:notifications:skip"
