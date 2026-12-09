@@ -77,13 +77,11 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.M
 import kotlin.math.abs
 
 /**
- * Connects the Fresh & Natural canteen account; sign-in and sign-up happen in [MensaLoginModalSheet]. The first launch shows the tour mockup; adding an account shows just the service icon.
+ * Connects the Fresh & Natural canteen account; sign-in and sign-up happen in [MensaLoginModalSheet].
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun MensaStepPage(
     applySystemBarPadding: Boolean,
-    showTourMedia: Boolean,
     onSignIn: () -> Unit,
     onSkip: () -> Unit,
     modifier: Modifier = Modifier,
@@ -91,13 +89,7 @@ internal fun MensaStepPage(
     OnboardingUnifiedStepLayout(
         applySystemBarPadding = applySystemBarPadding,
         modifier = modifier,
-        hero = {
-            if (showTourMedia) {
-                MensaPreviewScene(deviceType = LocalDeviceType.current)
-            } else {
-                ServiceIconHero(icon = Icons.Outlined.Restaurant, shape = MaterialShapes.Sunny.toShape())
-            }
-        },
+        hero = { MensaPreviewScene(deviceType = LocalDeviceType.current) },
         copy = { MensaStepCopy() },
         bottomActions = {
             OnboardingSegmentedActionRow(
@@ -593,15 +585,6 @@ private fun MensaSheetPreview() = OnboardingSheetPreview {
 @Composable
 private fun MensaStepPagePreview() {
     OnboardingPreviewTheme {
-        MensaStepPage(applySystemBarPadding = false, showTourMedia = true, onSignIn = {}, onSkip = {})
-    }
-}
-
-/** The add-account flow shows the service icon instead of the tour mockup. */
-@OnboardingScreenPreviews
-@Composable
-private fun MensaStepPageAddAccountPreview() {
-    OnboardingPreviewTheme {
-        MensaStepPage(applySystemBarPadding = false, showTourMedia = false, onSignIn = {}, onSkip = {})
+        MensaStepPage(applySystemBarPadding = false, onSignIn = {}, onSkip = {})
     }
 }

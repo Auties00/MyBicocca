@@ -2806,7 +2806,7 @@
     <string name="coffeecapp_setup_open_notification_settings">Open notification settings</string>
     <string name="coffeecapp_setup_step_wireless_title">Turn on Wireless debugging</string>
     <string name="coffeecapp_setup_step_wireless_done">Wireless debugging is on</string>
-    <string name="coffeecapp_setup_step_wireless_body">In Developer options, turn on Wireless debugging. Then tap the Wireless debugging row itself—not the switch—to open its pairing screen.</string>
+    <string name="coffeecapp_setup_step_wireless_body">In Developer options, turn on Wireless debugging. Then tap the Wireless debugging row itself (not the switch) to open its pairing screen.</string>
     <string name="coffeecapp_setup_guide">Step-by-step guide</string>
     <string name="coffeecapp_setup_step_pairing_title">Pair this phone</string>
     <string name="coffeecapp_setup_step_pairing_body">Keep Settings open on the pairing screen while you reply to the MyBicocca notification with the code.</string>
@@ -2842,6 +2842,7 @@
     <string name="coffeecapp_onboarding_continue">Continue</string>
     <string name="coffeecapp_onboarding_later">Not now</string>
     <string name="coffeecapp_onboarding_ready">Emulation ready</string>
+    <string name="coffeecapp_onboarding_already_ready">Emulation is already ready</string>
     <string name="coffeecapp_adb_searching_title">Looking for Wireless Debugging…</string>
     <string name="coffeecapp_adb_searching_text">Open Wireless debugging and choose “Pair device with pairing code”.</string>
     <string name="coffeecapp_adb_searching_message">Waiting for the pairing screen…</string>

@@ -85,13 +85,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 
 /**
- * Connects E-Learning through the university's web sign-in in a Custom Tab. The first launch shows the tour mockup; adding an account shows just the service icon.
+ * Connects E-Learning through the university's web sign-in in a Custom Tab.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ElearningStepPage(
     applySystemBarPadding: Boolean,
-    showTourMedia: Boolean,
     loading: Boolean,
     onSignIn: () -> Unit,
     modifier: Modifier = Modifier,
@@ -106,13 +104,7 @@ internal fun ElearningStepPage(
     OnboardingUnifiedStepLayout(
         applySystemBarPadding = applySystemBarPadding,
         modifier = modifier,
-        hero = {
-            if (showTourMedia) {
-                ElearningPreviewScene(deviceType = LocalDeviceType.current)
-            } else {
-                ServiceIconHero(icon = Icons.Outlined.PlayCircle, shape = MaterialShapes.Clover4Leaf.toShape())
-            }
-        },
+        hero = { ElearningPreviewScene(deviceType = LocalDeviceType.current) },
         copy = {
             ElearningStepCopy()
             AnimatedVisibility(
@@ -660,16 +652,7 @@ internal fun RealElearningPreviewContent(
 @Composable
 private fun ElearningStepPagePreview() {
     OnboardingPreviewTheme {
-        ElearningStepPage(applySystemBarPadding = false, showTourMedia = true, loading = false, onSignIn = {})
-    }
-}
-
-/** The add-account flow shows the service icon instead of the tour mockup. */
-@OnboardingScreenPreviews
-@Composable
-private fun ElearningStepPageAddAccountPreview() {
-    OnboardingPreviewTheme {
-        ElearningStepPage(applySystemBarPadding = false, showTourMedia = false, loading = false, onSignIn = {})
+        ElearningStepPage(applySystemBarPadding = false, loading = false, onSignIn = {})
     }
 }
 
@@ -680,7 +663,6 @@ private fun ElearningStepPageSignedInPreview() {
     OnboardingPreviewTheme {
         ElearningStepPage(
             applySystemBarPadding = false,
-            showTourMedia = false,
             loading = false,
             onSignIn = {},
             signedInAs = "m.rossi@campus.unimib.it",

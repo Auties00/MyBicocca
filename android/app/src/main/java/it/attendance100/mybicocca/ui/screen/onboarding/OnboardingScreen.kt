@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,6 +62,7 @@ import it.attendance100.mybicocca.ui.screen.onboarding.component.CompleteStepPag
 import it.attendance100.mybicocca.ui.screen.onboarding.component.ElearningStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.Esse3LoginModalSheet
 import it.attendance100.mybicocca.ui.screen.onboarding.component.Esse3StepPage
+import it.attendance100.mybicocca.ui.screen.onboarding.component.LocalOnboardingFloatMotion
 import it.attendance100.mybicocca.ui.screen.onboarding.component.MensaLoginModalSheet
 import it.attendance100.mybicocca.ui.screen.onboarding.component.MensaStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.NotificationsStepPage
@@ -75,6 +77,7 @@ import it.attendance100.mybicocca.ui.screen.onboarding.component.ThemeStep
 import it.attendance100.mybicocca.ui.screen.onboarding.component.WelcomeStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.home
 import it.attendance100.mybicocca.ui.screen.onboarding.component.previewStateAt
+import it.attendance100.mybicocca.ui.screen.onboarding.component.rememberStandaloneOnboardingFloatMotion
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
 import it.attendance100.mybicocca.ui.theme.PreviewBgDark
 import kotlinx.coroutines.Job
@@ -303,7 +306,6 @@ internal fun OnboardingContent(
     val haptic = rememberHapticManager()
     val scope = rememberCoroutineScope()
     val step = state.currentStep
-    val showTourMedia = state.mode == OnboardingMode.FirstLaunch
 
     var showEsse3Modal by rememberSaveable { mutableStateOf(false) }
     var showAffluencesModal by rememberSaveable { mutableStateOf(false) }
@@ -427,20 +429,21 @@ internal fun OnboardingContent(
         1f
     }
 
+    val sharedFloatMotion = rememberStandaloneOnboardingFloatMotion()
+
+    CompositionLocalProvider(LocalOnboardingFloatMotion provides sharedFloatMotion) {
     Box(
         modifier = modifier
             .fillMaxSize()
             .onGloballyPositioned { rootCoords = it }
             .testTag(OnboardingTestTags.ROOT),
     ) {
-        if (showTourMedia) {
-            OnboardingDoodlesBackdrop(
-                stepIndex = state.stepIndex,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .alpha((chromeAlpha + 0.3f).coerceIn(0f, 1f)),
-            )
-        }
+        OnboardingDoodlesBackdrop(
+            stepIndex = state.stepIndex,
+            modifier = Modifier
+                .fillMaxSize()
+                .alpha((chromeAlpha + 0.3f).coerceIn(0f, 1f)),
+        )
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -480,13 +483,11 @@ internal fun OnboardingContent(
 
                     OnboardingStep.Esse3 -> Esse3StepPage(
                         applySystemBarPadding = applySystemBarPadding,
-                        showTourMedia = showTourMedia,
                         onSignIn = { showEsse3Modal = true },
                     )
 
                     OnboardingStep.Elearning -> ElearningStepPage(
                         applySystemBarPadding = applySystemBarPadding,
-                        showTourMedia = showTourMedia,
                         loading = state.elearningState == ServiceConnectionState.Loading,
                         onSignIn = callbacks.onLaunchElearning,
                         signedInAs = state.elearningUsername,
@@ -496,7 +497,6 @@ internal fun OnboardingContent(
 
                     OnboardingStep.Affluences -> AffluencesStepPage(
                         applySystemBarPadding = applySystemBarPadding,
-                        showTourMedia = showTourMedia,
                         bookings = state.affluencesBookings,
                         finishing = state.committing,
                         onSignIn = {
@@ -514,14 +514,12 @@ internal fun OnboardingContent(
 
                     OnboardingStep.Mensa -> MensaStepPage(
                         applySystemBarPadding = applySystemBarPadding,
-                        showTourMedia = showTourMedia,
                         onSignIn = { showMensaModal = true },
                         onSkip = callbacks.onSkipMensa,
                     )
 
                     OnboardingStep.CoffeecApp -> CoffeecAppStepPage(
                         applySystemBarPadding = applySystemBarPadding,
-                        showTourMedia = showTourMedia,
                         connected = state.coffeecAppState == ServiceConnectionState.Connected,
                         onSignIn = { showCoffeecAppModal = true },
                         onContinue = callbacks.onNext,
@@ -570,6 +568,7 @@ internal fun OnboardingContent(
                 previewDayIndex = completePreviewDayIndex,
             )
         }
+    }
     }
 
     // A sheet closing because the step moved on keeps showing what it showed, not the reset state.

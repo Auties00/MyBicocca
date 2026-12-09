@@ -16,11 +16,13 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -32,34 +34,59 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
+ * Shared [OnboardingFloatMotion] provided at the root of [OnboardingContent] so all steps and the
+ * backdrop reuse a single [SensorManager] listener and infinite transition instead of registering
+ * new sensors (Binder IPC) on every page switch.
+ */
+internal val LocalOnboardingFloatMotion = staticCompositionLocalOf<OnboardingFloatMotion?> { null }
+
+/**
  * Combines a continuous ambient floating phase with smoothed device-tilt readings from
  * [Sensor.TYPE_ROTATION_VECTOR] so onboarding vignette elements gently drift on their own and
  * shift in 3D parallax as the user tilts the device.
+ *
+ * Properties are backed by [State] objects so reading them inside `graphicsLayer { ... }` or
+ * Choreographer callbacks skips recomposition and layout completely.
  */
-@Immutable
-internal data class OnboardingFloatMotion(
-    /** Continuous angle in radians `[0, 2π)` driving gentle ambient floating. */
-    val phaseRad: Float,
-    /** Continuous slow backdrop spin in degrees `[0, 360)`. */
-    val backdropSpinDeg: Float,
-    /** Normalized horizontal device roll in `[-1f, 1f]`. */
-    val tiltX: Float,
-    /** Normalized vertical device pitch in `[-1f, 1f]`. */
-    val tiltY: Float,
+@Stable
+internal class OnboardingFloatMotion(
+    private val phaseRadState: State<Float>,
+    private val backdropSpinDegState: State<Float>,
+    private val tiltXState: State<Float>,
+    private val tiltYState: State<Float>,
 ) {
+    /** Continuous angle in radians `[0, 2π)` driving gentle ambient floating. */
+    val phaseRad: Float get() = phaseRadState.value
+
+    /** Continuous slow backdrop spin in degrees `[0, 360)`. */
+    val backdropSpinDeg: Float get() = backdropSpinDegState.value
+
+    /** Normalized horizontal device roll in `[-1f, 1f]`. */
+    val tiltX: Float get() = tiltXState.value
+
+    /** Normalized vertical device pitch in `[-1f, 1f]`. */
+    val tiltY: Float get() = tiltYState.value
+
     companion object {
-        val Still = OnboardingFloatMotion(phaseRad = 0f, backdropSpinDeg = 0f, tiltX = 0f, tiltY = 0f)
+        private val ZeroState: State<Float> = mutableFloatStateOf(0f)
+        val Still = OnboardingFloatMotion(ZeroState, ZeroState, ZeroState, ZeroState)
     }
 }
 
 @Composable
 internal fun rememberOnboardingFloatMotion(): OnboardingFloatMotion {
+    LocalOnboardingFloatMotion.current?.let { return it }
+    return rememberStandaloneOnboardingFloatMotion()
+}
+
+@Composable
+internal fun rememberStandaloneOnboardingFloatMotion(): OnboardingFloatMotion {
     val inspection = LocalInspectionMode.current
     val isTest = LocalIsTestEnvironment.current
     if (inspection || isTest) return OnboardingFloatMotion.Still
 
     val transition = rememberInfiniteTransition(label = "onboarding_float")
-    val phaseRad by transition.animateFloat(
+    val phaseRadState = transition.animateFloat(
         initialValue = 0f,
         targetValue = (2.0 * PI).toFloat(),
         animationSpec = infiniteRepeatable(
@@ -68,7 +95,7 @@ internal fun rememberOnboardingFloatMotion(): OnboardingFloatMotion {
         ),
         label = "onboarding_float_phase",
     )
-    val backdropSpinDeg by transition.animateFloat(
+    val backdropSpinDegState = transition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
@@ -118,7 +145,7 @@ internal fun rememberOnboardingFloatMotion(): OnboardingFloatMotion {
         }
     }
 
-    val smoothTiltX by animateFloatAsState(
+    val smoothTiltXState = animateFloatAsState(
         targetValue = rawTiltX,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
@@ -126,7 +153,7 @@ internal fun rememberOnboardingFloatMotion(): OnboardingFloatMotion {
         ),
         label = "onboarding_tilt_x",
     )
-    val smoothTiltY by animateFloatAsState(
+    val smoothTiltYState = animateFloatAsState(
         targetValue = rawTiltY,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
@@ -135,12 +162,14 @@ internal fun rememberOnboardingFloatMotion(): OnboardingFloatMotion {
         label = "onboarding_tilt_y",
     )
 
-    return OnboardingFloatMotion(
-        phaseRad = phaseRad,
-        backdropSpinDeg = backdropSpinDeg,
-        tiltX = smoothTiltX,
-        tiltY = smoothTiltY,
-    )
+    return remember(phaseRadState, backdropSpinDegState, smoothTiltXState, smoothTiltYState) {
+        OnboardingFloatMotion(
+            phaseRadState = phaseRadState,
+            backdropSpinDegState = backdropSpinDegState,
+            tiltXState = smoothTiltXState,
+            tiltYState = smoothTiltYState,
+        )
+    }
 }
 
 /**

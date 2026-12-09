@@ -91,13 +91,11 @@ import kotlin.time.Duration.Companion.milliseconds
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.LoginPage as LibraryLoginPage
 
 /**
- * Links the student's library bookings; the e-mail link sign-in happens in [AffluencesLoginModalSheet]. The first launch shows the tour mockup; adding an account shows just the service icon.
+ * Links the student's library bookings; the e-mail link sign-in happens in [AffluencesLoginModalSheet].
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun AffluencesStepPage(
     applySystemBarPadding: Boolean,
-    showTourMedia: Boolean,
     bookings: AffluencesBookings,
     onSignIn: () -> Unit,
     onSkip: () -> Unit,
@@ -109,13 +107,7 @@ internal fun AffluencesStepPage(
     OnboardingUnifiedStepLayout(
         applySystemBarPadding = applySystemBarPadding,
         modifier = modifier,
-        hero = {
-            if (showTourMedia) {
-                AffluencesPreviewScene(deviceType = LocalDeviceType.current)
-            } else {
-                ServiceIconHero(icon = Icons.Outlined.LocalLibrary, shape = MaterialShapes.SoftBurst.toShape())
-            }
-        },
+        hero = { AffluencesPreviewScene(deviceType = LocalDeviceType.current) },
         copy = {
             AffluencesStepCopy()
             AnimatedVisibility(visible = nothingToLink, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
@@ -557,7 +549,6 @@ private fun AffluencesStepPagePreview() {
     OnboardingPreviewTheme {
         AffluencesStepPage(
             applySystemBarPadding = false,
-            showTourMedia = true,
             bookings = AffluencesBookings.Unknown,
             onSignIn = {},
             onSkip = {},
@@ -573,7 +564,6 @@ private fun AffluencesStepPageCheckingPreview() {
     OnboardingPreviewTheme {
         AffluencesStepPage(
             applySystemBarPadding = false,
-            showTourMedia = true,
             bookings = AffluencesBookings.Checking,
             onSignIn = {},
             onSkip = {},
@@ -589,24 +579,7 @@ private fun AffluencesStepPageNothingToLinkPreview() {
     OnboardingPreviewTheme {
         AffluencesStepPage(
             applySystemBarPadding = false,
-            showTourMedia = true,
             bookings = AffluencesBookings.None,
-            onSignIn = {},
-            onSkip = {},
-            onUseAnotherEmail = {},
-        )
-    }
-}
-
-/** The add-account flow shows the service icon instead of the tour mockup. */
-@OnboardingScreenPreviews
-@Composable
-private fun AffluencesStepPageAddAccountPreview() {
-    OnboardingPreviewTheme {
-        AffluencesStepPage(
-            applySystemBarPadding = false,
-            showTourMedia = false,
-            bookings = AffluencesBookings.Unknown,
             onSignIn = {},
             onSkip = {},
             onUseAnotherEmail = {},

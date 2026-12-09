@@ -93,30 +93,23 @@ import it.attendance100.mybicocca.ui.screen.profile.component.ProgressStatCard
 import it.attendance100.mybicocca.ui.screen.profile.component.StatCard
 import it.attendance100.mybicocca.ui.screen.profile.component.StaticStudentCard
 import it.attendance100.mybicocca.ui.screen.profile.component.StudentCard
+import it.attendance100.mybicocca.ui.screen.profile.component.WaveSpec
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
 import kotlinx.coroutines.delay
 
 /**
- * Connects the student's Esse3 account; the sign-in itself happens in [Esse3LoginModalSheet]. The first launch shows the tour mockup; adding an account shows just the service icon.
+ * Connects the student's Esse3 account; the sign-in itself happens in [Esse3LoginModalSheet].
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun Esse3StepPage(
     applySystemBarPadding: Boolean,
-    showTourMedia: Boolean,
     onSignIn: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     OnboardingUnifiedStepLayout(
         applySystemBarPadding = applySystemBarPadding,
         modifier = modifier,
-        hero = {
-            if (showTourMedia) {
-                Esse3PreviewScene(deviceType = LocalDeviceType.current)
-            } else {
-                ServiceIconHero(icon = Icons.Outlined.School, shape = MaterialShapes.Cookie9Sided.toShape())
-            }
-        },
+        hero = { Esse3PreviewScene(deviceType = LocalDeviceType.current) },
         copy = { Esse3StepCopy() },
         bottomActions = {
             OnboardingSegmentedActionRow(
@@ -175,7 +168,7 @@ internal fun Esse3PreviewScene(
         contentAlignment = Alignment.Center,
     ) {
         val wide = deviceType != DeviceType.Phone || maxWidth >= 420.dp
-        val contentMaxW = if (wide) 380.dp else 336.dp
+        val contentMaxW = if (wide) 392.dp else 360.dp
 
         // Subtle expressive backdrop shape drifting opposite to foreground for stereo depth.
         Box(
@@ -190,41 +183,33 @@ internal fun Esse3PreviewScene(
             modifier = Modifier
                 .widthIn(max = contentMaxW)
                 .fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Top: Student badge flanked by floating expressive grade shapes.
+            // Top: Student badge flanked by floating expressive grade shapes (zIndex above bottom row
+            // so the bottom-left grade badge is never covered by the average tile).
             Box(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .zIndex(2f),
                 contentAlignment = Alignment.Center,
             ) {
-                // Main student badge with the live colour-wave transition (ready for shared-element carry-over from Welcome).
-                if (inspection) {
-                    StaticStudentCard(
-                        account = OnboardingDemoFixtures.demoAccount,
-                        career = OnboardingDemoFixtures.demoCareer,
-                        theme = activeBadgeTheme,
-                        modifier = Modifier
-                            .fillMaxWidth(0.86f)
-                            .then(badgeModifier)
-                            .zIndex(1f)
-                            .onboardingFloatLayer(motion, depth = 0.75f, phaseOffset = 0.2f, perspectiveTiltDegrees = 8f),
-                    )
-                } else {
-                    StudentCard(
-                        account = OnboardingDemoFixtures.demoAccount,
-                        career = OnboardingDemoFixtures.demoCareer,
-                        photoFile = null,
-                        enabled = false,
-                        theme = activeBadgeTheme,
-                        waveReplayToken = waveReplayToken,
-                        modifier = Modifier
-                            .fillMaxWidth(0.86f)
-                            .then(badgeModifier)
-                            .zIndex(1f)
-                            .onboardingFloatLayer(motion, depth = 0.75f, phaseOffset = 0.2f, perspectiveTiltDegrees = 8f),
-                    )
-                }
+                // Main student badge with the live colour-wave transition (StaticStudentCard skips
+                // CreditCard's redundant rotation sensor IPC, back-face Haze blur, and drag gestures
+                // while keeping the exact same face, chromatic sheen, and live wave transition).
+                val silentWaveSpec = remember { WaveSpec.Default.copy(hapticsEnabled = false) }
+                StaticStudentCard(
+                    account = OnboardingDemoFixtures.demoAccount,
+                    career = OnboardingDemoFixtures.demoCareer,
+                    theme = activeBadgeTheme,
+                    waveSpec = silentWaveSpec,
+                    waveReplayToken = waveReplayToken,
+                    modifier = Modifier
+                        .fillMaxWidth(0.94f)
+                        .then(badgeModifier)
+                        .zIndex(1f)
+                        .onboardingFloatLayer(motion, depth = 0.75f, phaseOffset = 0.2f, perspectiveTiltDegrees = 8f),
+                )
 
                 // Floating 30L grade (Cookie12Sided) overlapping top-right.
                 Box(
@@ -241,31 +226,31 @@ internal fun Esse3PreviewScene(
                     )
                 }
 
-                // Floating 30 grade (SoftBurst) tucked at top-left.
+                // Floating 23 grade tucked at top-left.
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .offset(x = 2.dp, y = (-10).dp)
+                        .offset(x = 0.dp, y = (-10).dp)
                         .zIndex(2f)
                         .onboardingFloatLayer(motion, depth = 1.15f, baseRotationZ = -8f, phaseOffset = 2.8f, driftDp = 5f),
                 ) {
                     ExamGradeBadge(
-                        grade = ExamGrade.Numeric(30),
+                        grade = ExamGrade.Numeric(23),
                         size = 46.dp,
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     )
                 }
 
-                // Floating 28 grade (Sunny) tucked at bottom-left of the badge.
+                // Floating 27 grade tucked at bottom-left of the badge, clear of the average card below.
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .offset(x = 6.dp, y = 12.dp)
+                        .offset(x = 2.dp, y = 8.dp)
                         .zIndex(2f)
                         .onboardingFloatLayer(motion, depth = 1.2f, baseRotationZ = -6f, phaseOffset = 4.1f, driftDp = 5f),
                 ) {
                     ExamGradeBadge(
-                        grade = ExamGrade.Numeric(28),
+                        grade = ExamGrade.Numeric(27),
                         size = 44.dp,
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     )
@@ -276,18 +261,20 @@ internal fun Esse3PreviewScene(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(if (wide) 124.dp else 112.dp),
+                    .height(if (wide) 118.dp else 108.dp)
+                    .zIndex(1f),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 StatCard(
                     modifier = Modifier
                         .weight(0.42f)
-                        .fillMaxHeight()
+                        .height(if (wide) 98.dp else 88.dp)
                         .onboardingFloatLayer(motion, depth = 0.85f, baseRotationZ = -1.5f, phaseOffset = 1.9f, driftDp = 3.5f),
                     title = stringResource(R.string.profile_arithmetic_average),
                     value = "27,13",
                     textColor = scheme.onSurface,
+                    enabled = false,
                     icon = { m ->
                         Icon(
                             imageVector = Icons.Filled.Calculate,
@@ -310,7 +297,7 @@ internal fun Esse3PreviewScene(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         GradeTrendChart(
@@ -718,15 +705,6 @@ private fun Esse3FormLoadingPreview() = OnboardingSheetPreview {
 @Composable
 private fun Esse3StepPagePreview() {
     OnboardingPreviewTheme {
-        Esse3StepPage(applySystemBarPadding = false, showTourMedia = true, onSignIn = {})
-    }
-}
-
-/** The add-account flow shows the service icon instead of the tour mockup. */
-@OnboardingScreenPreviews
-@Composable
-private fun Esse3StepPageAddAccountPreview() {
-    OnboardingPreviewTheme {
-        Esse3StepPage(applySystemBarPadding = false, showTourMedia = false, onSignIn = {})
+        Esse3StepPage(applySystemBarPadding = false, onSignIn = {})
     }
 }

@@ -37,11 +37,13 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -72,6 +74,7 @@ internal fun CoffeecAppNfcStepPage(
     var showSetup by rememberSaveable { mutableStateOf(false) }
     val granted = grantedOverride
         ?: (grantState.isPermissionGranted || AdbGrantState.isPermissionGranted(context))
+    val wasAlreadyReady = remember { granted }
 
     LaunchedEffect(Unit) { AdbGrantState.refreshPermission(context) }
     DisposableEffect(lifecycle) {
@@ -100,8 +103,15 @@ internal fun CoffeecAppNfcStepPage(
                 )
                 if (granted) {
                     Text(
-                        text = stringResource(R.string.coffeecapp_onboarding_ready),
-                        style = MaterialTheme.typography.labelLarge,
+                        text = stringResource(
+                            if (wasAlreadyReady) R.string.coffeecapp_onboarding_already_ready
+                            else R.string.coffeecapp_onboarding_ready,
+                        ),
+                        style = if (wasAlreadyReady) {
+                            MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
+                        } else {
+                            MaterialTheme.typography.labelLarge
+                        },
                         color = MaterialTheme.colorScheme.primary,
                     )
                 }
@@ -118,7 +128,7 @@ internal fun CoffeecAppNfcStepPage(
                 onPrimaryClick = {
                     if (granted) onContinue() else showSetup = true
                 },
-                secondaryText = stringResource(R.string.coffeecapp_onboarding_later),
+                secondaryText = if (granted) null else stringResource(R.string.coffeecapp_onboarding_later),
                 onSecondaryClick = onSkip,
                 secondaryTestTag = OnboardingTestTags.COFFEECAPP_SKIP,
             )

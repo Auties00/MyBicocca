@@ -68,11 +68,9 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.compon
  * Connects the CoffeecApp account; the sign-in form is the registry's, in [CoffeecAppLoginModalSheet].
  * Once signed in, the flow goes on to the tag emulation setup in [CoffeecAppNfcStepPage].
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun CoffeecAppStepPage(
     applySystemBarPadding: Boolean,
-    showTourMedia: Boolean,
     connected: Boolean,
     onSignIn: () -> Unit,
     onContinue: () -> Unit,
@@ -82,13 +80,7 @@ internal fun CoffeecAppStepPage(
     OnboardingUnifiedStepLayout(
         applySystemBarPadding = applySystemBarPadding,
         modifier = modifier,
-        hero = {
-            if (showTourMedia) {
-                CoffeecAppPreviewScene(deviceType = LocalDeviceType.current)
-            } else {
-                ServiceIconHero(icon = Icons.Outlined.Coffee, shape = MaterialShapes.Sunny.toShape())
-            }
-        },
+        hero = { CoffeecAppPreviewScene(deviceType = LocalDeviceType.current) },
         copy = {
             CenteredServiceStepCopy(
                 title = stringResource(R.string.coffeecapp_onboarding_title),
@@ -226,63 +218,63 @@ private fun CoffeecAppPreviewScene(
         contentAlignment = Alignment.Center,
     ) {
         val wide = deviceType != DeviceType.Phone || maxWidth >= 420.dp
-        val dispenserHeight = if (wide) 270.dp else 238.dp
-        val fobHeight = if (wide) 136.dp else 118.dp
+        val dispenserHeight = if (wide) 316.dp else 284.dp
+        val fobHeight = if (wide) 162.dp else 142.dp
 
         // Warm expressive backdrop behind the dispenser + fob.
         Box(
             modifier = Modifier
-                .size(if (wide) 256.dp else 220.dp)
+                .size(if (wide) 296.dp else 258.dp)
                 .onboardingFloatLayer(motion, depth = -0.45f, spinDirection = -1f, driftDp = 3f, perspectiveTiltDegrees = 3f)
                 .clip(MaterialShapes.Sunny.toShape())
                 .background(scheme.primaryContainer.copy(alpha = 0.24f)),
         )
 
         Box(
-            modifier = Modifier.size(if (wide) 320.dp else 284.dp),
+            modifier = Modifier.size(if (wide) 372.dp else 334.dp),
             contentAlignment = Alignment.Center,
         ) {
             // Vending/water dispenser on the left.
             CoffeecAppDispenserArt(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
-                    .offset(x = 12.dp, y = 4.dp)
+                    .offset(x = 8.dp, y = 4.dp)
                     .height(dispenserHeight)
                     .zIndex(1f)
                     .onboardingFloatLayer(motion, depth = 0.7f, baseRotationZ = -2f, phaseOffset = 0.4f, driftDp = 3.5f),
             )
 
-            // Pulsing NFC arcs radiating between the fob and the dispenser reader.
+            // Pulsing NFC arcs originating right beside the fob and radiating up-left toward the reader.
             Canvas(
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .offset(x = 18.dp, y = (-8).dp)
-                    .size(84.dp)
+                    .offset(x = 38.dp, y = 8.dp)
+                    .size(92.dp)
                     .zIndex(2f)
                     .onboardingFloatLayer(motion, depth = 1.0f, phaseOffset = 1.6f, driftDp = 3f, perspectiveTiltDegrees = 4f),
             ) {
-                val stroke = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+                val stroke = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
                 repeat(3) { index ->
                     val phase = (wavePhase + index / 3f) % 1f
-                    val radius = size.minDimension * (0.18f + 0.42f * phase)
-                    val alpha = (1f - phase).coerceIn(0f, 1f) * 0.7f
+                    val radius = size.minDimension * (0.16f + 0.44f * phase)
+                    val alpha = (1f - phase).coerceIn(0f, 1f) * 0.75f
                     drawArc(
                         color = scheme.primary.copy(alpha = alpha),
-                        startAngle = 140f,
-                        sweepAngle = 80f,
+                        startAngle = 166f,
+                        sweepAngle = 70f,
                         useCenter = false,
-                        topLeft = Offset(size.width * 0.72f - radius, size.height * 0.5f - radius),
+                        topLeft = Offset(size.width * 0.86f - radius, size.height * 0.74f - radius),
                         size = Size(radius * 2f, radius * 2f),
                         style = stroke,
                     )
                 }
             }
 
-            // NFC key fob floating in front on the right, gently nudging toward the reader.
+            // NFC key fob floating in front on the right, angled toward the dispenser reader.
             CoffeecAppFobArt(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .offset(x = (-10).dp, y = 26.dp)
+                    .offset(x = (-6).dp, y = 32.dp)
                     .height(fobHeight)
                     .zIndex(3f)
                     .onboardingFloatLayer(motion, depth = 1.3f, baseRotationZ = 8f, phaseOffset = 2.8f, driftDp = 5.5f, perspectiveTiltDegrees = 9f),
@@ -313,23 +305,6 @@ private fun CoffeecAppStepPreview() {
     OnboardingPreviewTheme {
         CoffeecAppStepPage(
             applySystemBarPadding = false,
-            showTourMedia = true,
-            connected = false,
-            onSignIn = {},
-            onContinue = {},
-            onSkip = {},
-        )
-    }
-}
-
-/** The add-account flow shows the service icon instead of the tour mockup. */
-@OnboardingScreenPreviews
-@Composable
-private fun CoffeecAppStepAddAccountPreview() {
-    OnboardingPreviewTheme {
-        CoffeecAppStepPage(
-            applySystemBarPadding = false,
-            showTourMedia = false,
             connected = false,
             onSignIn = {},
             onContinue = {},

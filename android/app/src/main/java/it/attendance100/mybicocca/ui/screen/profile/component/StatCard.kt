@@ -52,6 +52,7 @@ fun StatCard(
     textColor: Color,
     secondaryColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     isLoading: Boolean = false,
+    enabled: Boolean = true,
     icon: (@Composable (Modifier) -> Unit)? = null,
     iconOnClick: (() -> Unit)? = null,
     onClick: (() -> Unit)? = null,
@@ -65,8 +66,10 @@ fun StatCard(
 
     Card(
         modifier = modifier,
+        enabled = enabled,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         ),
         onClick = {
             haptic.tap()
@@ -136,7 +139,11 @@ fun StatCard(
                             modifier = Modifier
                                 .height(34.dp)
                                 .width(34.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                            enabled = enabled,
+                            colors = CardDefaults.cardColors(
+                                containerColor = Color.Transparent,
+                                disabledContainerColor = Color.Transparent,
+                            ),
                             onClick = {
                                 haptic.tap()
                                 iconOnClick?.invoke()

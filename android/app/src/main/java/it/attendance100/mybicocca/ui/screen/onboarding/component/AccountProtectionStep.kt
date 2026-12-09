@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
@@ -158,7 +159,8 @@ internal fun AccountProtectionStepPage(
     OnboardingUnifiedStepLayout(
         applySystemBarPadding = applySystemBarPadding,
         modifier = modifier,
-        // Top-aligned so stages of different heights slide without the copy drifting vertically.
+        // Keep the outer copy slot top-aligned at all times so changing stage never snaps the
+        // outgoing stage vertically mid-slide; each stage aligns itself inside the fixed-min-height box.
         centerCopyVertically = false,
         hero = {
             AccountProtectionDevicePreview(
@@ -175,17 +177,28 @@ internal fun AccountProtectionStepPage(
                 label = "protection_copy",
                 modifier = Modifier.fillMaxWidth(),
             ) { shown ->
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 148.dp),
+                    contentAlignment = if (shown == ProtectionStage.AskTimeout) {
+                        Alignment.TopCenter
+                    } else {
+                        Alignment.Center
+                    },
                 ) {
-                    when (shown) {
-                        ProtectionStage.AskLock -> LockCopy(biometric = biometric)
-                        ProtectionStage.AskTimeout -> TimeoutCopy(
-                            selectedMinutes = draft.timeoutMinutes,
-                            onSelect = onSelectTimeout,
-                        )
-                        ProtectionStage.AskPrivateScreen -> PrivateScreenCopy()
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        when (shown) {
+                            ProtectionStage.AskLock -> LockCopy(biometric = biometric)
+                            ProtectionStage.AskTimeout -> TimeoutCopy(
+                                selectedMinutes = draft.timeoutMinutes,
+                                onSelect = onSelectTimeout,
+                            )
+                            ProtectionStage.AskPrivateScreen -> PrivateScreenCopy()
+                        }
                     }
                 }
             }

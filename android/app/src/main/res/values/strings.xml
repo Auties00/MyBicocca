@@ -2847,6 +2847,7 @@
     <string name="coffeecapp_onboarding_continue">Continua</string>
     <string name="coffeecapp_onboarding_later">Non ora</string>
     <string name="coffeecapp_onboarding_ready">Emulazione pronta</string>
+    <string name="coffeecapp_onboarding_already_ready">L\'emulazione è già pronta</string>
     <string name="coffeecapp_adb_searching_title">Cerco il Debug wireless…</string>
     <string name="coffeecapp_adb_searching_text">Apri Debug wireless e scegli «Associa dispositivo con codice di associazione».</string>
     <string name="coffeecapp_adb_searching_message">In attesa della schermata di associazione…</string>
