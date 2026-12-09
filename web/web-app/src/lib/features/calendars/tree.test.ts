@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Career } from '#lib/data/account.ts';
-import type { UserFolder } from './model.ts';
-import { folderTree, nodeEntries, nodeVisibility } from './tree.ts';
+import type { ExternalCalendar } from './model.ts';
+import { calendarTree, nodeEntries, nodeVisibility } from './tree.ts';
 
 const career = (id: number, status: Career['status'], academicYear: number): Career => ({
 	id,
@@ -16,7 +16,7 @@ const career = (id: number, status: Career['status'], academicYear: number): Car
 	level: status === 'active' ? 'master' : 'bachelor'
 });
 
-const folder: UserFolder = {
+const external: ExternalCalendar = {
 	id: 'f1',
 	kind: 'imported',
 	name: 'Lezioni di Giulia',
@@ -33,9 +33,9 @@ const folder: UserFolder = {
 
 const careers = [career(1, 'other', 2021), career(2, 'active', 2024)];
 
-describe('folderTree', () => {
-	it('puts a sub-folder per career in the account, open careers first, then its own feeds', () => {
-		const tree = folderTree({ careers, folders: [folder], views: [], otherDeadlines: false });
+describe('calendarTree', () => {
+	it('puts a sub-group per career in the account, open careers first, then its own feeds', () => {
+		const tree = calendarTree({ careers, calendars: [external], views: [], otherDeadlines: false });
 		expect(tree.account.careers.map((node) => node.label)).toEqual([
 			'Informatica LM',
 			'Informatica L'
@@ -44,7 +44,7 @@ describe('folderTree', () => {
 			'account/appointment',
 			'account/library'
 		]);
-		expect(tree.folders[0].entries.map((entry) => entry.id)).toEqual(['folder:f1/lesson']);
+		expect(tree.calendars[0].entries.map((entry) => entry.id)).toEqual(['folder:f1/lesson']);
 		expect(tree.entries.map((entry) => entry.id)).toEqual([
 			'career:2/lesson',
 			'career:2/exam',
@@ -59,15 +59,15 @@ describe('folderTree', () => {
 	});
 
 	it('starts a closed career folded and hidden, until the user shows it', () => {
-		const tree = folderTree({ careers, folders: [], views: [], otherDeadlines: false });
+		const tree = calendarTree({ careers, calendars: [], views: [], otherDeadlines: false });
 		const [open, closed] = tree.account.careers;
 		expect([open.collapsed, nodeVisibility(open)]).toEqual([false, 'all']);
 		expect([closed.collapsed, nodeVisibility(closed)]).toEqual([true, 'none']);
 		expect(nodeVisibility(tree.account)).toBe('some');
 
-		const shown = folderTree({
+		const shown = calendarTree({
 			careers,
-			folders: [],
+			calendars: [],
 			views: [
 				{ id: 'career:1', collapsed: false, updatedAt: '' },
 				{ id: 'career:1/lesson', visible: true, updatedAt: '' }
@@ -79,15 +79,15 @@ describe('folderTree', () => {
 	});
 
 	it('lists "Altre scadenze" only when some deadline belongs to no career', () => {
-		const tree = folderTree({ careers, folders: [], views: [], otherDeadlines: true });
+		const tree = calendarTree({ careers, calendars: [], views: [], otherDeadlines: true });
 		expect(tree.account.entries.at(-1)).toMatchObject({ id: 'account/deadline', other: true });
 		expect(nodeEntries(tree.account)).toHaveLength(9);
 	});
 
-	it('keeps the exam colour, and a folder of exam dates says so', () => {
-		const tree = folderTree({
+	it('keeps the exam colour, and an external calendar with exam dates says so', () => {
+		const tree = calendarTree({
 			careers,
-			folders: [{ ...folder, include: { lessons: true, exams: true } }],
+			calendars: [{ ...external, include: { lessons: true, exams: true } }],
 			views: [
 				{ id: 'career:2/exam', colorKey: 'blue', updatedAt: '' },
 				{ id: 'career:2/lesson', colorKey: 'teal', updatedAt: '' }

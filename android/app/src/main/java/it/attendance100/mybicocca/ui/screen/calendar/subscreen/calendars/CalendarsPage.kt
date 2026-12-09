@@ -99,17 +99,17 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
-import it.attendance100.mybicocca.domain.model.calendar.AccountFolder
-import it.attendance100.mybicocca.domain.model.calendar.CalendarFolderNode
+import it.attendance100.mybicocca.domain.model.calendar.AccountCalendarGroup
+import it.attendance100.mybicocca.domain.model.calendar.CalendarGroupNode
+import it.attendance100.mybicocca.domain.model.calendar.CalendarGroupVisibility
 import it.attendance100.mybicocca.domain.model.calendar.CalendarId
 import it.attendance100.mybicocca.domain.model.calendar.CalendarLayer
 import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
 import it.attendance100.mybicocca.domain.model.calendar.CalendarTree
-import it.attendance100.mybicocca.domain.model.calendar.CareerFolder
+import it.attendance100.mybicocca.domain.model.calendar.CareerCalendarGroup
 import it.attendance100.mybicocca.domain.model.calendar.EventSource
-import it.attendance100.mybicocca.domain.model.calendar.FolderKind
-import it.attendance100.mybicocca.domain.model.calendar.FolderVisibility
-import it.attendance100.mybicocca.domain.model.calendar.UserFolder
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarKind
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarNode
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.ui.component.button.SheetHeaderActions
 import it.attendance100.mybicocca.ui.component.button.SheetIconAction
@@ -121,7 +121,7 @@ import kotlin.math.roundToInt
 /** What the rows and account tabs of the calendar editor do. */
 class CalendarsActions(
     val onToggleAccount: () -> Unit,
-    val onToggleFolder: (CalendarFolderNode) -> Unit,
+    val onToggleGroup: (CalendarGroupNode) -> Unit,
     val onSetVisible: (CalendarLayer, Boolean) -> Unit,
     val onSetCollapsed: (CalendarScope, Boolean) -> Unit,
     val onOpenLayer: (CalendarLayer) -> Unit,
@@ -132,46 +132,46 @@ class CalendarsActions(
     val onDelete: (String) -> Unit,
 )
 
-/** One account tab in the footer: the student's own account or an imported shared account. */
+/** One account tab in the footer: the student's own account or an imported shared calendar. */
 private sealed interface AccountTab {
     val scope: CalendarScope
     val title: String
-    val visibility: FolderVisibility
-    val active: Boolean get() = visibility != FolderVisibility.NONE
+    val visibility: CalendarGroupVisibility
+    val active: Boolean get() = visibility != CalendarGroupVisibility.NONE
 
     data class Account(
-        val folder: AccountFolder,
-        val programmes: List<UserFolder>,
+        val group: AccountCalendarGroup,
+        val programmes: List<ExternalCalendarNode>,
     ) : AccountTab {
-        override val scope: CalendarScope get() = folder.scope
-        override val title: String get() = folder.name
-        override val visibility: FolderVisibility
+        override val scope: CalendarScope get() = group.scope
+        override val title: String get() = group.name
+        override val visibility: CalendarGroupVisibility
             get() {
-                val all = folder.allLayers + programmes.flatMap { it.layers }
+                val all = group.allLayers + programmes.flatMap { it.layers }
                 val shown = all.count { it.visible }
                 return when {
-                    all.isEmpty() || shown == all.size -> FolderVisibility.ALL
-                    shown == 0 -> FolderVisibility.NONE
-                    else -> FolderVisibility.SOME
+                    all.isEmpty() || shown == all.size -> CalendarGroupVisibility.ALL
+                    shown == 0 -> CalendarGroupVisibility.NONE
+                    else -> CalendarGroupVisibility.SOME
                 }
             }
     }
 
-    data class Imported(val folder: UserFolder) : AccountTab {
-        override val scope: CalendarScope get() = folder.scope
-        override val title: String get() = folder.folder.name
-        override val visibility: FolderVisibility get() = folder.visibility
+    data class Imported(val node: ExternalCalendarNode) : AccountTab {
+        override val scope: CalendarScope get() = node.scope
+        override val title: String get() = node.calendar.name
+        override val visibility: CalendarGroupVisibility get() = node.visibility
     }
 }
 
 /**
  * The calendar editor sheet ([SheetRoute.Calendars]): split strictly by account across a swipeable
  * pager with a pill switch at the foot (the student's own account first, followed by imported
- * friends' accounts). Followed external programmes ([FolderKind.PROGRAMME]) live inside the
- * student's own account right alongside their careers. Tapping a source picks its colour; long
- * pressing a section, row, or footer account tab opens its actions (sharing lives at the account
- * level only). Following another programme or importing an account opens from the circular "+"
- * action in the sheet header ([CalendarsAddPage]).
+ * friends' shared calendars). Followed external programmes ([ExternalCalendarKind.PROGRAMME]) live
+ * inside the student's own account right alongside their careers. Tapping a source picks its
+ * colour; long pressing a section, row, or footer account tab opens its actions (sharing lives at
+ * the account level only). Following another programme or importing a shared calendar opens from
+ * the circular "+" action in the sheet header ([CalendarsAddPage]).
  */
 @Composable
 fun CalendarsPage(
@@ -197,12 +197,12 @@ private fun CalendarsPagerBody(
     lessonCounts: Map<CareerId, Int>,
     actions: CalendarsActions,
 ) {
-    val programmeFolders = remember(tree) { tree.folders.filter { it.folder.kind == FolderKind.PROGRAMME } }
-    val importedFolders = remember(tree) { tree.folders.filter { it.folder.kind == FolderKind.IMPORTED } }
-    val tabs = remember(tree, programmeFolders, importedFolders) {
+    val programmeCalendars = remember(tree) { tree.externalCalendars.filter { it.calendar.kind == ExternalCalendarKind.PROGRAMME } }
+    val importedCalendars = remember(tree) { tree.externalCalendars.filter { it.calendar.kind == ExternalCalendarKind.IMPORTED } }
+    val tabs = remember(tree, programmeCalendars, importedCalendars) {
         buildList {
-            add(AccountTab.Account(tree.account, programmeFolders))
-            importedFolders.forEach { add(AccountTab.Imported(it)) }
+            add(AccountTab.Account(tree.account, programmeCalendars))
+            importedCalendars.forEach { add(AccountTab.Imported(it)) }
         }
     }
     val pagerState = rememberPagerState(initialPage = 0) { tabs.size }
@@ -214,15 +214,15 @@ private fun CalendarsPagerBody(
         }
     }
 
-    var knownFolderIds by remember { mutableStateOf(tree.folders.mapTo(HashSet()) { it.folder.id }) }
-    LaunchedEffect(tree.folders) {
-        val currentIds = tree.folders.mapTo(HashSet()) { it.folder.id }
-        val added = tree.folders.lastOrNull { it.folder.id !in knownFolderIds }
-        knownFolderIds = currentIds
+    var knownCalendarIds by remember { mutableStateOf(tree.externalCalendars.mapTo(HashSet()) { it.calendar.id }) }
+    LaunchedEffect(tree.externalCalendars) {
+        val currentIds = tree.externalCalendars.mapTo(HashSet()) { it.calendar.id }
+        val added = tree.externalCalendars.lastOrNull { it.calendar.id !in knownCalendarIds }
+        knownCalendarIds = currentIds
         if (added != null) {
-            val targetIndex = when (added.folder.kind) {
-                FolderKind.PROGRAMME -> 0
-                FolderKind.IMPORTED -> tabs.indexOfFirst { (it as? AccountTab.Imported)?.folder?.folder?.id == added.folder.id }
+            val targetIndex = when (added.calendar.kind) {
+                ExternalCalendarKind.PROGRAMME -> 0
+                ExternalCalendarKind.IMPORTED -> tabs.indexOfFirst { (it as? AccountTab.Imported)?.node?.calendar?.id == added.calendar.id }
             }
             if (targetIndex >= 0) {
                 pagerState.animateScrollToPage(targetIndex, animationSpec = AccountSnap)
@@ -253,14 +253,14 @@ private fun CalendarsPagerBody(
                     when (tab) {
                         is AccountTab.Account -> item(key = "account", contentType = "account") {
                             AccountCard(
-                                account = tab.folder,
+                                account = tab.group,
                                 programmes = tab.programmes,
                                 lessonCounts = lessonCounts,
                                 actions = actions,
                             )
                         }
-                        is AccountTab.Imported -> item(key = "folder-${tab.folder.folder.id}", contentType = "imported") {
-                            ImportedAccountCard(folder = tab.folder, actions = actions)
+                        is AccountTab.Imported -> item(key = "external-${tab.node.calendar.id}", contentType = "imported") {
+                            ImportedAccountCard(node = tab.node, actions = actions)
                         }
                     }
                 }
@@ -317,7 +317,7 @@ fun calendarsAddHeader(): SheetHeaderSpec = SheetHeaderSpec(
  */
 @Composable
 fun CalendarsAddPage(
-    onNewFolder: () -> Unit,
+    onFollowProgramme: () -> Unit,
     onImport: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -330,12 +330,12 @@ fun CalendarsAddPage(
     ) {
         AddChooserOption(
             icon = Icons.Outlined.School,
-            title = stringResource(R.string.calendars_new_folder),
-            subtitle = stringResource(R.string.new_folder_subtitle),
+            title = stringResource(R.string.calendars_follow_programme),
+            subtitle = stringResource(R.string.follow_programme_subtitle),
             container = scheme.primaryContainer,
             onContainer = scheme.onPrimaryContainer,
-            onClick = onNewFolder,
-            modifier = Modifier.testTag(CalendarsTestTags.ADD_NEW_FOLDER),
+            onClick = onFollowProgramme,
+            modifier = Modifier.testTag(CalendarsTestTags.ADD_FOLLOW_PROGRAMME),
         )
         AddChooserOption(
             icon = Icons.Outlined.QrCodeScanner,
@@ -500,8 +500,8 @@ private fun AccountSegment(
     val menu = when (tab) {
         is AccountTab.Account -> listOf(
             MenuItem(
-                icon = if (tab.visibility == FolderVisibility.ALL) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                label = stringResource(if (tab.visibility == FolderVisibility.ALL) R.string.calendars_hide_all else R.string.calendars_show_all),
+                icon = if (tab.visibility == CalendarGroupVisibility.ALL) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                label = stringResource(if (tab.visibility == CalendarGroupVisibility.ALL) R.string.calendars_hide_all else R.string.calendars_show_all),
                 testTag = CalendarsTestTags.ACCOUNT_SWITCH,
             ) { actions.onToggleAccount() },
             MenuItem(
@@ -516,10 +516,10 @@ private fun AccountSegment(
         )
         is AccountTab.Imported -> listOf(
             MenuItem(
-                icon = if (tab.visibility == FolderVisibility.ALL) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                label = stringResource(if (tab.visibility == FolderVisibility.ALL) R.string.calendars_hide_all else R.string.calendars_show_all),
-                testTag = CalendarsTestTags.folderSwitch(tab.scope),
-            ) { actions.onToggleFolder(tab.folder) },
+                icon = if (tab.visibility == CalendarGroupVisibility.ALL) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                label = stringResource(if (tab.visibility == CalendarGroupVisibility.ALL) R.string.calendars_hide_all else R.string.calendars_show_all),
+                testTag = CalendarsTestTags.groupSwitch(tab.scope),
+            ) { actions.onToggleGroup(tab.node) },
             MenuItem(
                 icon = Icons.Outlined.Share,
                 label = stringResource(R.string.calendars_share),
@@ -527,17 +527,17 @@ private fun AccountSegment(
             MenuItem(
                 icon = Icons.Outlined.DriveFileRenameOutline,
                 label = stringResource(R.string.calendars_edit_details),
-            ) { actions.onRename(tab.folder.folder.id) },
+            ) { actions.onRename(tab.node.calendar.id) },
             MenuItem(
                 icon = Icons.Outlined.IosShare,
                 label = stringResource(R.string.calendars_export),
                 testTag = CalendarsTestTags.EXPORT,
-            ) { actions.onExport(tab.folder.layers.map { it.id }) },
+            ) { actions.onExport(tab.node.layers.map { it.id }) },
             MenuItem(
                 icon = Icons.Outlined.Delete,
-                label = stringResource(R.string.calendars_delete_folder),
+                label = stringResource(R.string.calendars_remove),
                 destructive = true,
-            ) { actions.onDelete(tab.folder.folder.id) },
+            ) { actions.onDelete(tab.node.calendar.id) },
         )
     }
     val color = when {
@@ -551,7 +551,7 @@ private fun AccountSegment(
             .clip(RoundedCornerShape(100.dp))
             .combinedClickable(
                 role = Role.Tab,
-                onLongClickLabel = stringResource(R.string.calendars_folder_menu, tab.title),
+                onLongClickLabel = stringResource(R.string.calendars_group_menu, tab.title),
                 onClick = onClick,
                 onLongClick = { haptic.longPress(); menuExpanded = true },
             )
@@ -575,7 +575,7 @@ private fun AccountSegment(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
             items = menu,
-            modifier = Modifier.testTag(CalendarsTestTags.folderMenu(tab.scope)),
+            modifier = Modifier.testTag(CalendarsTestTags.groupMenu(tab.scope)),
         )
     }
 }
@@ -583,18 +583,18 @@ private fun AccountSegment(
 /** The student's own account page: careers, followed external programmes, and account-wide sources. */
 @Composable
 private fun AccountCard(
-    account: AccountFolder,
-    programmes: List<UserFolder>,
+    account: AccountCalendarGroup,
+    programmes: List<ExternalCalendarNode>,
     lessonCounts: Map<CareerId, Int>,
     actions: CalendarsActions,
 ) {
-    FolderSurface(modifier = Modifier.testTag(CalendarsTestTags.ACCOUNT)) {
+    GroupSurface(modifier = Modifier.testTag(CalendarsTestTags.ACCOUNT)) {
         Spacer(Modifier.size(8.dp))
         account.careers.forEach { career ->
             CareerSection(career = career, lessonCount = lessonCounts[career.career.id], actions = actions)
         }
         programmes.forEach { programme ->
-            ProgrammeSection(folder = programme, actions = actions)
+            ProgrammeSection(node = programme, actions = actions)
         }
         val otherDeadlines = account.layers.filter { it.source != EventSource.DEADLINE || account.showsOtherDeadlines }
         if (otherDeadlines.isNotEmpty()) {
@@ -615,7 +615,7 @@ private fun AccountCard(
 
 /** A career's collapsible section inside the account page: name and state, its sources when unfolded. */
 @Composable
-private fun CareerSection(career: CareerFolder, lessonCount: Int?, actions: CalendarsActions) {
+private fun CareerSection(career: CareerCalendarGroup, lessonCount: Int?, actions: CalendarsActions) {
     val stateLabel = stringResource(if (career.open) R.string.career_state_active else R.string.career_state_inactive)
     val shown = career.layers.count { it.visible }
     val summary = if (career.collapsed) {
@@ -623,7 +623,7 @@ private fun CareerSection(career: CareerFolder, lessonCount: Int?, actions: Cale
     } else {
         stateLabel
     }
-    FolderHeader(
+    GroupHeader(
         node = career,
         title = career.name,
         subtitle = summary,
@@ -684,36 +684,36 @@ private fun CareerSection(career: CareerFolder, lessonCount: Int?, actions: Cale
 
 /** A followed external degree programme inside the student's own account page. */
 @Composable
-private fun ProgrammeSection(folder: UserFolder, actions: CalendarsActions) {
-    val definition = folder.folder.definition
-    val programme = folder.folder.programmeName ?: definition.programmeCode
-    val stateLabel = stringResource(R.string.calendars_folder_programme)
-    val shown = folder.layers.count { it.visible }
-    val summary = if (folder.collapsed) {
-        "$stateLabel · " + stringResource(R.string.calendars_visible_count, shown, folder.layers.size)
+private fun ProgrammeSection(node: ExternalCalendarNode, actions: CalendarsActions) {
+    val definition = node.calendar.definition
+    val programme = node.calendar.programmeName ?: definition.programmeCode
+    val stateLabel = stringResource(R.string.calendars_programme)
+    val shown = node.layers.count { it.visible }
+    val summary = if (node.collapsed) {
+        "$stateLabel · " + stringResource(R.string.calendars_visible_count, shown, node.layers.size)
     } else {
         stateLabel
     }
-    Column(modifier = Modifier.testTag(CalendarsTestTags.folder(folder.folder.id))) {
-        FolderHeader(
-            node = folder,
-            title = folder.folder.name,
+    Column(modifier = Modifier.testTag(CalendarsTestTags.externalCalendar(node.calendar.id))) {
+        GroupHeader(
+            node = node,
+            title = node.calendar.name,
             subtitle = summary,
             menu = listOf(
-                MenuItem(Icons.Outlined.DriveFileRenameOutline, stringResource(R.string.calendars_rename)) { actions.onRename(folder.folder.id) },
+                MenuItem(Icons.Outlined.DriveFileRenameOutline, stringResource(R.string.calendars_rename)) { actions.onRename(node.calendar.id) },
                 MenuItem(
                     icon = Icons.Outlined.IosShare,
                     label = stringResource(R.string.calendars_export),
                     testTag = CalendarsTestTags.EXPORT,
-                ) { actions.onExport(folder.layers.map { it.id }) },
-                MenuItem(Icons.Outlined.Delete, stringResource(R.string.calendars_delete_folder), destructive = true) { actions.onDelete(folder.folder.id) },
+                ) { actions.onExport(node.layers.map { it.id }) },
+                MenuItem(Icons.Outlined.Delete, stringResource(R.string.calendars_remove), destructive = true) { actions.onDelete(node.calendar.id) },
             ),
             actions = actions,
             dimmed = false,
         )
-        AnimatedVisibility(visible = !folder.collapsed, enter = expandVertically(), exit = shrinkVertically()) {
+        AnimatedVisibility(visible = !node.collapsed, enter = expandVertically(), exit = shrinkVertically()) {
             Column {
-                folder.layers.forEach { layer ->
+                node.layers.forEach { layer ->
                     val count = definition.courses.size
                     val layerMenu = if (layer.source == EventSource.LESSON || layer.source == EventSource.EXAM) {
                         listOf(
@@ -744,14 +744,14 @@ private fun ProgrammeSection(folder: UserFolder, actions: CalendarsActions) {
     }
 }
 
-/** An imported friend's account page: opens straight onto its sources (account identity lives in the footer). */
+/** An imported friend's calendar page: opens straight onto its sources (identity lives in the footer). */
 @Composable
-private fun ImportedAccountCard(folder: UserFolder, actions: CalendarsActions) {
-    val definition = folder.folder.definition
-    val programme = folder.folder.programmeName ?: definition.programmeCode
-    FolderSurface(modifier = Modifier.testTag(CalendarsTestTags.folder(folder.folder.id))) {
+private fun ImportedAccountCard(node: ExternalCalendarNode, actions: CalendarsActions) {
+    val definition = node.calendar.definition
+    val programme = node.calendar.programmeName ?: definition.programmeCode
+    GroupSurface(modifier = Modifier.testTag(CalendarsTestTags.externalCalendar(node.calendar.id))) {
         Spacer(Modifier.size(8.dp))
-        folder.layers.forEach { layer ->
+        node.layers.forEach { layer ->
             val count = definition.courses.size
             val layerMenu = if (layer.source == EventSource.LESSON || layer.source == EventSource.EXAM) {
                 listOf(
@@ -782,7 +782,7 @@ private fun ImportedAccountCard(folder: UserFolder, actions: CalendarsActions) {
 }
 
 @Composable
-private fun FolderSurface(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+private fun GroupSurface(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -808,8 +808,8 @@ private class MenuItem(
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FolderHeader(
-    node: CalendarFolderNode,
+private fun GroupHeader(
+    node: CalendarGroupNode,
     title: String,
     subtitle: String,
     menu: List<MenuItem>,
@@ -818,8 +818,8 @@ private fun FolderHeader(
 ) {
     val scheme = MaterialTheme.colorScheme
     val haptic = rememberHapticManager()
-    val chevron by animateFloatAsState(if (node.collapsed) -90f else 0f, label = "folder_chevron")
-    val foldLabel = stringResource(if (node.collapsed) R.string.calendars_folder_expand else R.string.calendars_folder_collapse, title)
+    val chevron by animateFloatAsState(if (node.collapsed) -90f else 0f, label = "group_chevron")
+    val foldLabel = stringResource(if (node.collapsed) R.string.calendars_group_expand else R.string.calendars_group_collapse, title)
     var menuExpanded by remember { mutableStateOf(false) }
     Box {
         Row(
@@ -827,12 +827,12 @@ private fun FolderHeader(
                 .fillMaxWidth()
                 .combinedClickable(
                     onClickLabel = foldLabel,
-                    onLongClickLabel = stringResource(R.string.calendars_folder_menu, title),
+                    onLongClickLabel = stringResource(R.string.calendars_group_menu, title),
                     onClick = { haptic.tap(); actions.onSetCollapsed(node.scope, !node.collapsed) },
                     onLongClick = { haptic.longPress(); menuExpanded = true },
                 )
                 .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)
-                .testTag(CalendarsTestTags.folderHeader(node.scope)),
+                .testTag(CalendarsTestTags.groupHeader(node.scope)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
@@ -868,16 +868,16 @@ private fun FolderHeader(
             Spacer(Modifier.width(8.dp))
             VisibilitySwitch(
                 visibility = node.visibility,
-                description = stringResource(R.string.calendars_folder_visibility, title),
-                onToggle = { actions.onToggleFolder(node) },
-                modifier = Modifier.testTag(CalendarsTestTags.folderSwitch(node.scope)),
+                description = stringResource(R.string.calendars_group_visibility, title),
+                onToggle = { actions.onToggleGroup(node) },
+                modifier = Modifier.testTag(CalendarsTestTags.groupSwitch(node.scope)),
             )
         }
         ActionsDropdown(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
             items = menu,
-            modifier = Modifier.testTag(CalendarsTestTags.folderMenu(node.scope)),
+            modifier = Modifier.testTag(CalendarsTestTags.groupMenu(node.scope)),
         )
     }
 }
@@ -937,7 +937,7 @@ private fun LayerRow(
         Modifier.clickable { haptic.tap(); actions.onOpenLayer(layer) }
     } else {
         Modifier.combinedClickable(
-            onLongClickLabel = stringResource(R.string.calendars_folder_menu, title),
+            onLongClickLabel = stringResource(R.string.calendars_group_menu, title),
             onClick = { haptic.tap(); actions.onOpenLayer(layer) },
             onLongClick = { haptic.longPress(); menuExpanded = true },
         )
@@ -989,19 +989,19 @@ private fun LayerRow(
     }
 }
 
-/** The switch of a whole folder: on unless all of it is hidden, with a dash when only part shows. */
+/** The switch of a whole calendar group: on unless all of it is hidden, with a dash when only part shows. */
 @Composable
 private fun VisibilitySwitch(
-    visibility: FolderVisibility,
+    visibility: CalendarGroupVisibility,
     description: String,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptic = rememberHapticManager()
     Switch(
-        checked = visibility != FolderVisibility.NONE,
+        checked = visibility != CalendarGroupVisibility.NONE,
         onCheckedChange = { haptic.feather(); onToggle() },
-        thumbContent = if (visibility == FolderVisibility.SOME) {
+        thumbContent = if (visibility == CalendarGroupVisibility.SOME) {
             { Icon(Icons.Rounded.Remove, contentDescription = null, modifier = Modifier.size(SwitchDefaults.IconSize)) }
         } else {
             null

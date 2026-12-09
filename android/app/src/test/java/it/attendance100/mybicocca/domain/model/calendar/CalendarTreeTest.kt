@@ -15,16 +15,16 @@ class CalendarTreeTest {
     private val account = AccountId("acc")
     private val open = career(2, "INFORMATICA", 2026, CareerStatus.ACTIVE, "LM")
     private val closed = career(1, "INFORMATICA", 2023, CareerStatus.OTHER, "L2")
-    private val friend = CalendarFolder(
+    private val friend = ExternalCalendar(
         accountId = account,
         id = "f1",
-        kind = FolderKind.IMPORTED,
-        definition = FolderDefinition(
+        kind = ExternalCalendarKind.IMPORTED,
+        definition = ExternalCalendarDefinition(
             name = "Lezioni di Giulia",
             academicYear = 2026,
             programmeCode = "E4102B",
-            include = FolderInclude(lessons = true, exams = false),
-            courses = listOf(FolderCourse("E4102B064", "Statistica Sociale", 2026, 2)),
+            include = ExternalCalendarInclude(lessons = true, exams = false),
+            courses = listOf(ExternalCalendarCourse("E4102B064", "Statistica Sociale", 2026, 2)),
         ),
         programId = null,
         departmentCode = null,
@@ -71,33 +71,33 @@ class CalendarTreeTest {
     fun `careers list open first, a closed one hidden and folded away`() {
         val tree = tree()
         assertThat(tree.account.careers.map { it.name }).containsExactly("Informatica LM", "Informatica L").inOrder()
-        val closedFolder = tree.account.careers.last()
-        assertThat(closedFolder.collapsed).isTrue()
-        assertThat(closedFolder.visibility).isEqualTo(FolderVisibility.NONE)
-        assertThat(tree.account.careers.first().visibility).isEqualTo(FolderVisibility.ALL)
-        assertThat(tree.account.totalVisibility).isEqualTo(FolderVisibility.SOME)
+        val closedGroup = tree.account.careers.last()
+        assertThat(closedGroup.collapsed).isTrue()
+        assertThat(closedGroup.visibility).isEqualTo(CalendarGroupVisibility.NONE)
+        assertThat(tree.account.careers.first().visibility).isEqualTo(CalendarGroupVisibility.ALL)
+        assertThat(tree.account.totalVisibility).isEqualTo(CalendarGroupVisibility.SOME)
     }
 
     @Test
-    fun `a folder lists only the sources it includes`() {
-        assertThat(tree().folders.single().layers.map { it.source }).containsExactly(EventSource.LESSON)
+    fun `an external calendar lists only the sources it includes`() {
+        assertThat(tree().externalCalendars.single().layers.map { it.source }).containsExactly(EventSource.LESSON)
     }
 
     @Test
-    fun `a lesson in two shown folders shows once, in the first folder`() {
+    fun `a lesson in two shown calendars shows once, in the first group`() {
         val tree = tree()
         val inCareer = lesson("lesson_1", CalendarScope.Career(open.id))
-        val inFolder = lesson("lesson_1", friend.scope)
-        assertThat(tree.visible(listOf(inFolder, inCareer))).containsExactly(inCareer)
+        val inExternal = lesson("lesson_1", friend.scope)
+        assertThat(tree.visible(listOf(inExternal, inCareer))).containsExactly(inCareer)
     }
 
     @Test
-    fun `a hidden source leaves its events out and the other folder shows them`() {
+    fun `a hidden source leaves its events out and the other calendar shows them`() {
         val careerLessons = CalendarId.of(CalendarScope.Career(open.id), EventSource.LESSON)
         val tree = tree(listOf(CalendarSettings(account, careerLessons.value, visible = false)))
         val inCareer = lesson("lesson_1", CalendarScope.Career(open.id))
-        val inFolder = lesson("lesson_1", friend.scope)
-        assertThat(tree.visible(listOf(inCareer, inFolder))).containsExactly(inFolder)
+        val inExternal = lesson("lesson_1", friend.scope)
+        assertThat(tree.visible(listOf(inCareer, inExternal))).containsExactly(inExternal)
     }
 
     @Test
@@ -128,11 +128,11 @@ class CalendarTreeTest {
             bookedAt = null,
             cancellableUntil = null,
         )
-        val folder = friend.copy(definition = friend.definition.copy(include = FolderInclude(lessons = true, exams = true)))
-        val tree = CalendarTree.build("M", listOf(open), listOf(folder), emptyList(), false)
+        val external = friend.copy(definition = friend.definition.copy(include = ExternalCalendarInclude(lessons = true, exams = true)))
+        val tree = CalendarTree.build("M", listOf(open), listOf(external), emptyList(), false)
         fun date(call: Long) = CalendarEvent.PublicExam(
             id = CalendarEventId("pubexam_10161_37801_${call}_1"),
-            scope = folder.scope,
+            scope = external.scope,
             date = LocalDate.of(2027, 1, 19),
             title = "Analisi",
             shortLabel = null,

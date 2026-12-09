@@ -60,6 +60,14 @@ fun sheetStyle(style: SheetContainerStyle): Map<String, Any> = mapOf(SheetStyleM
 fun sheetHeight(fraction: Float): Map<String, Any> =
     sheetStyle(SheetContainerStyle(heightFraction = fraction))
 
+/**
+ * Metadata opting a single-page sheet out of fixed height so it wraps its content naturally.
+ * When placed on a standalone-capable [SheetRoute.InSheetPage], it applies only when opened as
+ * its own sheet; when pushed inside a fixed-height parent sheet, the parent's height wins.
+ */
+fun sheetWrapContent(): Map<String, Any> =
+    sheetStyle(SheetContainerStyle(heightFraction = null))
+
 internal val NavEntry<*>.sheetPageOptions: SheetPageOptions?
     get() = metadata[SheetPageMetadataKey] as? SheetPageOptions
 

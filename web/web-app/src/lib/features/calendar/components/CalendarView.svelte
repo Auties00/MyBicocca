@@ -3,8 +3,8 @@
 	import '../weekColumns.css';
 	import { onMount } from 'svelte';
 	import { session } from '#lib/data/session.svelte.ts';
-	import { FolderImport } from '#lib/features/calendars/importing.svelte.ts';
-	import { takePendingFolder } from '#lib/features/calendars/pending.ts';
+	import { CalendarImport } from '#lib/features/calendars/importing.svelte.ts';
+	import { takePendingCalendar } from '#lib/features/calendars/pending.ts';
 	import ManageCourses from '#lib/features/courseSelection/components/ManageCourses.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { registerShortcuts } from '#lib/ui/shortcuts.svelte.ts';
@@ -26,13 +26,13 @@
 		}
 	});
 
-	/* A folder link opened from outside, or before signing in: its preview opens beside the week. */
-	let importing = $state.raw<FolderImport | null>(null);
+	/* A calendar link opened from outside, or before signing in: its preview opens beside the week. */
+	let importing = $state.raw<CalendarImport | null>(null);
 	onMount(() => {
-		const fragment = takePendingFolder();
+		const fragment = takePendingCalendar();
 		const scope = session.current;
 		if (fragment && scope) {
-			importing = new FolderImport(fragment, scope, ctl.calendars.usedColors, ctl.today);
+			importing = new CalendarImport(fragment, scope, ctl.calendars.usedColors, ctl.today);
 		}
 	});
 
@@ -77,17 +77,22 @@
 	onmanagecourses={ctl.manageCourses}
 	onimport={(fragment) => {
 		if (session.current) {
-			importing = new FolderImport(fragment, session.current, ctl.calendars.usedColors, ctl.today);
+			importing = new CalendarImport(
+				fragment,
+				session.current,
+				ctl.calendars.usedColors,
+				ctl.today
+			);
 		}
 	}}
 />
 <ImportPane
 	{importing}
 	shown={ctl.data.events}
-	onadd={async (folder) => {
+	onadd={async (calendar) => {
 		const store = ctl.calendars.store;
-		if (store && (await folder.add(store))) {
-			toast.success(m.calendars_import_added({ name: folder.name }));
+		if (store && (await calendar.add(store))) {
+			toast.success(m.calendars_import_added({ name: calendar.name }));
 			importing = null;
 		} else {
 			toast.error(m.calendars_failed());

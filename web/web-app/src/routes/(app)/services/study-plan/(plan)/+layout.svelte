@@ -13,4 +13,4 @@
 </script>
 
 <!-- The plan lives here, so it keeps its place while an exam opens beside it or over it. -->
-<StudyPlanPage {selected} detail={selected === undefined ? undefined : children} />
+<StudyPlanPage {selected}>{@render children()}</StudyPlanPage>

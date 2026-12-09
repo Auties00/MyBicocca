@@ -1,6 +1,6 @@
 package it.attendance100.mybicocca.domain.model.elearning.course
 
-import it.attendance100.mybicocca.domain.model.calendar.CalendarFolder
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendar
 import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.career.CareerCourse
 import it.attendance100.mybicocca.domain.model.career.CareerId
@@ -17,15 +17,16 @@ sealed interface CoursePlace {
      */
     data class Plan(val careerId: CareerId, val year: Int, val activityCode: String, val host: Boolean) : CoursePlace
 
-    /** A course of a folder of another programme or of a friend's. */
-    data class Folder(val folderId: String, val activityCode: String) : CoursePlace
+    /** A course of an external calendar of another programme or of a friend's. */
+    data class ExternalCalendar(val calendarId: String, val activityCode: String) : CoursePlace
 
-    /** No career or folder claims it. */
+    /** No career or external calendar claims it. */
     data object Other : CoursePlace
 }
 
 /**
- * Places Moodle courses under the student's careers and folders by identifier alone, offline.
+ * Places Moodle courses under the student's careers and external calendars by identifier alone,
+ * offline.
  *
  * A Moodle course's id number reads `<YY><YY+1>-<annoCorso>-<adCod>[-...]`; the `adCod` (the whole
  * segment, so `E3101Q14` never matches `E3101Q142`) is looked up, in order:
@@ -33,7 +34,7 @@ sealed interface CoursePlace {
  * - among the courses hosting a shared plan course in the id number's academic year: Matematica II
  *   (E3101Q142, 2nd year of Informatica) has its material in the space of Matematica's
  *   ESM02Q005 for 2025/26, `2526-1-ESM02Q005`, which goes under the 2nd year of Informatica;
- * - among the courses of the student's folders.
+ * - among the courses of the student's external calendars.
  * The year in the id number is never used as the year of course: it is the hosting programme's for
  * a shared course. A course none of these claim goes under "Altri corsi".
  *
@@ -41,18 +42,18 @@ sealed interface CoursePlace {
  * @param courses The plan courses of the careers, as last synced.
  * @param added The courses of other programmes added to each career's selection: they go in the
  *   year of course whose courses were offered in the year they were added for.
- * @param folders The folders the student added beside the account's.
+ * @param externalCalendars The external calendars the student added beside the account's.
  */
 class CourseIndex(
     careers: List<Career>,
     courses: List<CareerCourse>,
     added: Map<CareerId, List<AddedCourse>> = emptyMap(),
-    folders: List<CalendarFolder> = emptyList(),
+    externalCalendars: List<ExternalCalendar> = emptyList(),
 ) {
     private val ordered = careers.inDisplayOrder()
     private val rank: Map<CareerId, Int> = ordered.withIndex().associate { (index, career) -> career.id to index }
     private val names = ordered.shortNames()
-    private val folders = folders.sortedBy { it.sortOrder }
+    private val externalCalendars = externalCalendars.sortedBy { it.sortOrder }
 
     private val planCourses: List<CareerCourse> = courses.filter { it.careerId in rank && it.courseYear > 0 } +
         added.flatMap { (careerId, list) -> list.mapNotNull { addedCourse(careerId, it, courses) } }
@@ -75,8 +76,8 @@ class CourseIndex(
             val plan = hosted.minWith(compareBy({ rank.getValue(it.careerId) }, { it.courseYear }))
             return CoursePlace.Plan(plan.careerId, plan.courseYear, plan.activityCode, host = true)
         }
-        folders.firstOrNull { folder -> folder.definition.courses.any { it.activityCode == id.activityCode } }?.let {
-            return CoursePlace.Folder(it.id, id.activityCode)
+        externalCalendars.firstOrNull { cal -> cal.definition.courses.any { it.activityCode == id.activityCode } }?.let {
+            return CoursePlace.ExternalCalendar(it.id, id.activityCode)
         }
         return CoursePlace.Other
     }
@@ -87,21 +88,21 @@ class CourseIndex(
         CourseFilter.Favourites -> course.isFavourite
         is CourseFilter.ByYear -> (placeOf(course) as? CoursePlace.Plan)
             ?.let { it.careerId == filter.careerId && it.year == filter.year } == true
-        is CourseFilter.ByFolder -> (placeOf(course) as? CoursePlace.Folder)?.folderId == filter.folderId
+        is CourseFilter.ByExternalCalendar -> (placeOf(course) as? CoursePlace.ExternalCalendar)?.calendarId == filter.calendarId
         CourseFilter.Others -> placeOf(course) == CoursePlace.Other
     }
 
-    /** The chips [courses] call for: those of the years, folders and "Altri corsi" with a course shown. */
+    /** The chips [courses] call for: those of the years, external calendars and "Altri corsi" with a course shown. */
     fun filterOptions(courses: List<EnrolledCourse>): CourseFilterOptions {
         val places = courses.filter { !it.hidden }.map(::placeOf)
         val plans = places.filterIsInstance<CoursePlace.Plan>()
         val years = plans.map { it.careerId to it.year }.distinct()
             .sortedWith(compareBy({ rank.getValue(it.first) }, { -it.second }))
             .map { (careerId, year) -> CourseYearChip(careerId, year, names.getValue(careerId)) }
-        val folderIds = places.filterIsInstance<CoursePlace.Folder>().mapTo(HashSet()) { it.folderId }
+        val calendarIds = places.filterIsInstance<CoursePlace.ExternalCalendar>().mapTo(HashSet()) { it.calendarId }
         return CourseFilterOptions(
             years = years,
-            folders = folders.filter { it.id in folderIds }.map { CourseFolderChip(it.id, it.name) },
+            externalCalendars = externalCalendars.filter { it.id in calendarIds }.map { CourseCalendarChip(it.id, it.name) },
             others = CoursePlace.Other in places,
             newestOpenCareer = ordered.firstOrNull { it.status.isOpen }?.id,
         )
@@ -110,7 +111,7 @@ class CourseIndex(
     /** The position of [place] in the unfiltered list: the order of the chips. */
     fun orderOf(place: CoursePlace): Int = when (place) {
         is CoursePlace.Plan -> rank.getValue(place.careerId) * YEAR_SLOTS + (YEAR_SLOTS - 1 - place.year.coerceIn(0, YEAR_SLOTS - 1))
-        is CoursePlace.Folder -> FOLDERS_FROM + folders.indexOfFirst { it.id == place.folderId }
+        is CoursePlace.ExternalCalendar -> EXTERNAL_CALENDARS_FROM + externalCalendars.indexOfFirst { it.id == place.calendarId }
         CoursePlace.Other -> OTHERS_AT
     }
 
@@ -133,7 +134,7 @@ class CourseIndex(
         val Empty = CourseIndex(emptyList(), emptyList())
 
         private const val YEAR_SLOTS = 100
-        private const val FOLDERS_FROM = 1_000_000
+        private const val EXTERNAL_CALENDARS_FROM = 1_000_000
         private const val OTHERS_AT = 2_000_000
     }
 }

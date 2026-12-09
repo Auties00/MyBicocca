@@ -41,7 +41,7 @@ fun SettingsHapticPage(
     val haptic = it.attendance100.mybicocca.core.os.rememberHapticManager()
     Column(
         modifier = Modifier
-            .fillMaxSize()
+            .fillMaxWidth()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)
             .padding(bottom = 32.dp),

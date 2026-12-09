@@ -1,5 +1,5 @@
 <script lang="ts">
-	import IconFolderSimplePlus from '~icons/ph/folder-simple-plus';
+	import IconGraduationCap from '~icons/ph/graduation-cap';
 	import IconTrayArrowUp from '~icons/ph/tray-arrow-up';
 	import CalendarList from '#lib/features/calendar/components/CalendarList.svelte';
 	import CalendarsSheet from '#lib/features/calendar/components/CalendarsSheet.svelte';
@@ -19,8 +19,8 @@
 		<Button variant="ghost" icon={IconTrayArrowUp} onclick={() => manager.showExport()}>
 			{m.calendars_export()}
 		</Button>
-		<Button variant="tonal" icon={IconFolderSimplePlus} onclick={manager.newFolder}>
-			{m.calendars_new_folder()}
+		<Button variant="tonal" icon={IconGraduationCap} onclick={manager.followProgramme}>
+			{m.calendars_follow_programme()}
 		</Button>
 	{/snippet}
 	<CalendarList

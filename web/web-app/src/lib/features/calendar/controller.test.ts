@@ -44,12 +44,12 @@ vi.mock('#lib/ui/media.ts', () => ({ sizeClass: size }));
 vi.mock('#lib/ui/platform.ts', () => ({
 	isTypingTarget: (target: { typing?: boolean } | null) => target?.typing === true
 }));
-const folders = { anyHidden: false };
+const calendars = { anyHidden: false };
 vi.mock('#lib/features/calendars/manager.svelte.ts', () => ({
 	CalendarsManager: class {
 		open = false;
 		get anyHidden() {
-			return folders.anyHidden;
+			return calendars.anyHidden;
 		}
 		showList = vi.fn(() => {
 			this.open = true;
@@ -72,7 +72,7 @@ afterEach(() => {
 	size.current = 'expanded';
 	data.all = [hiddenLesson];
 	data.complete = true;
-	folders.anyHidden = false;
+	calendars.anyHidden = false;
 });
 
 function key(target: EventTarget, name: string): KeyboardEvent {
@@ -120,7 +120,7 @@ describe('CalendarController', () => {
 	it('lights the Calendari button while a feed is hidden', () => {
 		const ctl = controller();
 		expect(ctl.anyHidden).toBe(false);
-		folders.anyHidden = true;
+		calendars.anyHidden = true;
 		expect(ctl.anyHidden).toBe(true);
 	});
 

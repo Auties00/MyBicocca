@@ -116,23 +116,23 @@
     <string name="account_switcher_discard_keep">Keep adding</string>
     <!-- Career, courses and e-learning courses steps -->
     <string name="onboarding_career_title">Your careers</string>
-    <string name="onboarding_career_body">Choose the careers to follow: each gets its own courses and its own folder in the calendar.</string>
+    <string name="onboarding_career_body">Choose the careers to follow: each gets its own courses and calendars.</string>
     <string name="onboarding_career_open">Open careers</string>
     <string name="onboarding_career_closed">Finished careers</string>
-    <string name="onboarding_career_hint">Unticking a career hides its folder in the calendar without deleting it. Transcript, study plan and services stay available for every career.</string>
+    <string name="onboarding_career_hint">Unticking a career hides its calendars without deleting them. Transcript, study plan and services stay available for every career.</string>
     <string name="onboarding_courses_title">Choose your courses</string>
     <string name="onboarding_courses_body">Lessons of the courses you pick go in your calendar. You can change them whenever you like.</string>
     <string name="onboarding_courses_skip">Skip</string>
-    <string name="onboarding_folders_title">Folders from friends</string>
-    <string name="onboarding_folders_body">Did a friend share their lessons with you? Scan the QR code or paste the link: the folder goes in the calendar next to yours. You can also do it later.</string>
-    <string name="onboarding_folders_scan">Scan QR code</string>
-    <string name="onboarding_folders_link">Folder link</string>
-    <string name="onboarding_folders_paste">Paste</string>
-    <string name="onboarding_folders_open">Open</string>
-    <string name="onboarding_folders_added">To be added</string>
-    <string name="onboarding_folders_remove">Remove %1$s</string>
-    <string name="onboarding_folders_not_a_folder">This QR code holds no folder</string>
-    <plurals name="onboarding_folders_courses">
+    <string name="onboarding_shared_calendars_title">Calendars from friends</string>
+    <string name="onboarding_shared_calendars_body">Did a friend share their calendar with you? Scan the QR code or paste the link to see it alongside yours. You can also do it later.</string>
+    <string name="onboarding_shared_calendars_scan">Scan QR code</string>
+    <string name="onboarding_shared_calendars_link">Calendar link</string>
+    <string name="onboarding_shared_calendars_paste">Paste</string>
+    <string name="onboarding_shared_calendars_open">Open</string>
+    <string name="onboarding_shared_calendars_added">To be added</string>
+    <string name="onboarding_shared_calendars_remove">Remove %1$s</string>
+    <string name="onboarding_shared_calendars_invalid_qr">This QR code does not contain a shared calendar</string>
+    <plurals name="onboarding_shared_calendars_courses">
         <item quantity="one">%1$s · %2$d course</item>
         <item quantity="other">%1$s · %2$d courses</item>
     </plurals>

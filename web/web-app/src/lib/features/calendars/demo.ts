@@ -1,31 +1,32 @@
 import { academicYear } from '#lib/data/academicYear.ts';
-import { DemoFolders } from '#lib/demo/persona.ts';
-import { entryId, userFolderId, type UserFolder, type ViewSettings } from './model.ts';
+import { DemoExternalCalendars } from '#lib/demo/persona.ts';
+import { entryId, externalCalendarId, type ExternalCalendar, type ViewSettings } from './model.ts';
 
 /*
- * The demo student's folders: one a classmate shared (lessons only) and one of another programme
- * with its exam dates, as Android's demo has them. The store writes them once per demo account.
+ * The demo student's external calendars: one a classmate shared (lessons only) and one of another
+ * programme with its exam dates, as Android's demo has them. The store writes them once per demo
+ * account.
  */
-export function demoFolders(
+export function demoExternalCalendars(
 	now: number,
 	newId: () => string = () => crypto.randomUUID()
-): { folders: UserFolder[]; views: ViewSettings[] } {
+): { calendars: ExternalCalendar[]; views: ViewSettings[] } {
 	const stamp = new Date(now).toISOString();
 	const year = academicYear(new Date(now));
-	const folders = DemoFolders.map((folder, index): UserFolder => ({
-		...folder.definition(year),
+	const calendars = DemoExternalCalendars.map((calendar, index): ExternalCalendar => ({
+		...calendar.definition(year),
 		id: newId(),
-		kind: folder.kind,
-		programName: folder.programName,
+		kind: calendar.kind,
+		programName: calendar.programName,
 		sortOrder: index,
 		createdAt: stamp,
 		updatedAt: stamp,
 		deletedAt: null
 	}));
-	const views = folders.map((folder, index): ViewSettings => ({
-		id: entryId(userFolderId(folder.id), 'lesson'),
-		colorKey: DemoFolders[index].colorKey,
+	const views = calendars.map((calendar, index): ViewSettings => ({
+		id: entryId(externalCalendarId(calendar.id), 'lesson'),
+		colorKey: DemoExternalCalendars[index].colorKey,
 		updatedAt: stamp
 	}));
-	return { folders, views };
+	return { calendars, views };
 }

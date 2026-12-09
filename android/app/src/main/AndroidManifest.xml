@@ -111,12 +111,14 @@
         <category android:name="android.intent.category.BROWSABLE" />
         <data android:scheme="mybicocca" />
       </intent-filter>
-      <!-- A calendar folder's share link, from a chat or a QR code read with the camera: the
-           calendar previews the folder before adding it. The payload is in the fragment. -->
+      <!-- A shared calendar link, from a chat or a QR code read with the camera: the calendar
+           previews the shared calendar before adding it. The payload is in the fragment. Both the
+           current /calendario path and the legacy /cartella path are accepted. -->
       <intent-filter android:autoVerify="true">
         <action android:name="android.intent.action.VIEW" />
         <category android:name="android.intent.category.DEFAULT" />
         <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="https" android:host="web.mybicocca.it" android:path="/calendario" />
         <data android:scheme="https" android:host="web.mybicocca.it" android:path="/cartella" />
       </intent-filter>
     </activity>

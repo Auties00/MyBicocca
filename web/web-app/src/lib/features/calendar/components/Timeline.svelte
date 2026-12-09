@@ -165,6 +165,8 @@
 
 	/** Scroll a grid this much taller than its viewport doesn't need: it opens at the top. */
 	const FITS_SLACK = 150;
+	/** Breathing room above the opening hour so its centred label isn't clipped by the sticky head. */
+	const TOP_CLEARANCE = 12;
 
 	function watchScroll(element: HTMLElement) {
 		const remembered = savedScroll();
@@ -220,7 +222,18 @@
 					: null,
 			visible: room / minutePx
 		});
-		element.scrollTop = (target - span.start) * minutePx;
+		let scroll = (target - span.start) * minutePx;
+		if (scroll > 0) {
+			scroll = Math.max(0, scroll - TOP_CLEARANCE);
+			// Keep the nearest hour label whole rather than slicing it across the sticky head edge.
+			const nearestHour = Math.round((span.start + scroll / minutePx) / 60) * 60;
+			const hourPx = (nearestHour - span.start) * minutePx;
+			if (Math.abs(scroll - hourPx) < 9) {
+				scroll = Math.max(0, hourPx - TOP_CLEARANCE);
+			}
+			if (scroll < 16) scroll = 0;
+		}
+		element.scrollTop = scroll;
 	}
 
 	function measure(element: HTMLElement) {

@@ -19,7 +19,7 @@ import it.attendance100.mybicocca.domain.model.career.CareerStatus
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSelection
 import it.attendance100.mybicocca.domain.model.courseselection.SelectedCourse
 import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
-import it.attendance100.mybicocca.domain.usecase.calendar.ManageCalendarFoldersUseCase
+import it.attendance100.mybicocca.domain.usecase.calendar.ManageExternalCalendarsUseCase
 import it.attendance100.mybicocca.domain.usecase.calendar.ObserveCalendarTreeUseCase
 import it.attendance100.mybicocca.domain.usecase.calendar.UpdateCalendarSettingsUseCase
 import it.attendance100.mybicocca.domain.usecase.courseselection.ObserveCourseSelectionUseCase
@@ -65,17 +65,17 @@ class CalendarsViewModelTest {
             every { this@mockk.invoke(accountId, open.id) } returns flowOf(CourseSelection(listOf(SelectedCourse("A"), SelectedCourse("B"))))
             every { this@mockk.invoke(accountId, closed.id) } returns flowOf(null)
         }
-        return CalendarsViewModel(observeAccount, observeTree, observeSelection, updateSettings, mockk<ManageCalendarFoldersUseCase>(relaxed = true))
+        return CalendarsViewModel(observeAccount, observeTree, observeSelection, updateSettings, mockk<ManageExternalCalendarsUseCase>(relaxed = true))
     }
 
     @Test
-    fun `a folder's switch shows all its sources unless all show, then hides them`() = runTest {
+    fun `a calendar group's switch shows all its sources unless all show, then hides them`() = runTest {
         val vm = viewModel()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.tree.collect {} }
         val careers = vm.tree.value!!.account.careers
 
-        vm.toggleFolder(careers.first())
-        vm.toggleFolder(careers.last())
+        vm.toggleGroup(careers.first())
+        vm.toggleGroup(careers.last())
 
         coVerify { updateSettings.setVisible(accountId, careers.first().layers.map { it.id }, false) }
         coVerify { updateSettings.setVisible(accountId, careers.last().layers.map { it.id }, true) }

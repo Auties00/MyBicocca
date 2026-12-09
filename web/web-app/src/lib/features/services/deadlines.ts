@@ -16,6 +16,17 @@ export const LOOK_AHEAD_DAYS = 30;
 /** Overdue fees stay listed this long. */
 export const LOOK_BACK_DAYS = 7;
 
+/** Visual urgency of a deadline: overdue/today, urgent within 7 days, or later. */
+export type DeadlineUrgency = 'overdue' | 'urgent' | 'later';
+
+/** Unifies deadline emphasis with DeadlinesCard ("N urgent" = within 7 days) and Android. */
+export function deadlineUrgency(
+	item: Pick<Deadline, 'source' | 'days'> & { expired?: boolean }
+): DeadlineUrgency {
+	if (item.days <= 0 || (item.source === 'fee' && item.expired)) return 'overdue';
+	return item.days <= URGENT_DAYS ? 'urgent' : 'later';
+}
+
 /** The kinds, in the order same-day deadlines list them. */
 export const DEADLINE_SOURCES = ['result', 'fee', 'exam', 'booking'] as const;
 

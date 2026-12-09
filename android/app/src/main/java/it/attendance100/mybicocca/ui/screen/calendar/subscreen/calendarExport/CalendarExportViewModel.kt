@@ -40,8 +40,8 @@ import javax.inject.Inject
  */
 data class ExportNames(val single: String, val sources: Map<EventSource, String>, val examStart: String)
 
-/** A source the export can take: lessons or exams of one folder. */
-data class ExportChoice(val layer: CalendarLayer, val folderName: String)
+/** A source the export can take: lessons or exams of one calendar group. */
+data class ExportChoice(val layer: CalendarLayer, val groupName: String)
 
 /**
  * The open export.
@@ -165,17 +165,17 @@ class CalendarExportViewModel @Inject constructor(
     private fun today(): LocalDate = LocalDate.now(AppClock.clock.withZone(ROME))
 
     private fun ExportNames.nameOf(choice: ExportChoice): String =
-        "${choice.folderName} · ${sources[choice.layer.source] ?: choice.layer.source.code}"
+        "${choice.groupName} · ${sources[choice.layer.source] ?: choice.layer.source.code}"
 
     companion object {
         private const val STATE_KEEP_ALIVE_MS = 5_000L
         private const val TAG = "CalendarExport"
         private val ROME: ZoneId = ZoneId.of("Europe/Rome")
 
-        /** What can be exported: the lessons and exams of every folder, in list order. */
+        /** What can be exported: the lessons and exams of every calendar group, in list order. */
         fun choices(tree: CalendarTree): List<ExportChoice> =
             tree.account.careers.flatMap { career -> career.layers.map { ExportChoice(it, career.name) } }
-                .plus(tree.folders.flatMap { folder -> folder.layers.map { ExportChoice(it, folder.folder.name) } })
+                .plus(tree.externalCalendars.flatMap { node -> node.layers.map { ExportChoice(it, node.calendar.name) } })
                 .filter { it.layer.source == EventSource.LESSON || it.layer.source == EventSource.EXAM }
 
         fun chosen(state: CalendarExportState, tree: CalendarTree): List<ExportChoice> =

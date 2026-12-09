@@ -16,14 +16,14 @@ import type { CalendarColors } from './palette.ts';
 import { storedEvents } from './stored.ts';
 
 /**
- * Everything the calendar shows around `month`: every feed of every folder the user shows, at
- * once. Lessons load for the month and its `neighbours` (by offset, both by default, so views
+ * Everything the calendar shows around `month`: every feed of every calendar group the user shows,
+ * at once. Lessons load for the month and its `neighbours` (by offset, both by default, so views
  * crossing a month edge render whole and paging is instant); the neighbours wait for the month on
- * screen, so EasyStaff gets it first and alone. The feeds of hidden careers and folders aren't
- * read; the account's always are. Create it while a component initializes.
+ * screen, so EasyStaff gets it first and alone. The feeds of hidden careers and external calendars
+ * aren't read; the account's always are. Create it while a component initializes.
  */
 export class CalendarData {
-	readonly #folders: CalendarsManager;
+	readonly #calendars: CalendarsManager;
 	readonly #group: QueryGroup<unknown>;
 	readonly #courses = query(() => session.current && enrolledCoursesQuery(session.current));
 	/** The best-effort sources had their time: the calendar shows without them. */
@@ -50,7 +50,7 @@ export class CalendarData {
 	readonly colors: CalendarColors;
 	/** Whether the month's lessons loaded once. */
 	readonly hydrated: boolean;
-	/** Whether an event missing from `all` is really gone: the lessons and the folders are read. */
+	/** Whether an event missing from `all` is really gone: the lessons and the calendars are read. */
 	readonly complete: boolean;
 	/**
 	 * Storage was read for the first month shown: render from then on, so the grid takes the
@@ -72,12 +72,12 @@ export class CalendarData {
 
 	constructor(
 		month: () => YearMonth,
-		folders: CalendarsManager,
+		calendars: CalendarsManager,
 		neighbours: readonly number[] = [-1, 1]
 	) {
-		this.#folders = folders;
+		this.#calendars = calendars;
 		const feeds = $derived.by(() => {
-			const context = folders.context;
+			const context = calendars.context;
 			if (!context) return [];
 			const shown = month();
 			return calendarFeeds(
@@ -106,22 +106,22 @@ export class CalendarData {
 			}
 			return map;
 		});
-		const union = $derived(unionFeeds(byFeed, folders.tree.entries));
+		const union = $derived(unionFeeds(byFeed, calendars.tree.entries));
 		this.all = $derived(union.all);
 		this.owners = $derived(union.owners);
-		this.colors = $derived(eventColors(union.owners, folders.tree));
+		this.colors = $derived(eventColors(union.owners, calendars.tree));
 
 		const focus = $derived(feeds.filter((item) => item.focus));
 		this.hydrated = $derived(
-			folders.context !== undefined &&
+			calendars.context !== undefined &&
 				focus.every(
 					(item) => snapshot(item).data !== undefined || snapshot(item).status === 'error'
 				)
 		);
-		this.complete = $derived(this.hydrated && folders.loaded);
+		this.complete = $derived(this.hydrated && calendars.loaded);
 		const required = $derived(
-			folders.context !== undefined &&
-				folders.loaded &&
+			calendars.context !== undefined &&
+				calendars.loaded &&
 				feeds.filter((item) => item.required).every(answered)
 		);
 		const optional = $derived.by(() => {
@@ -166,7 +166,7 @@ export class CalendarData {
 		});
 
 		const first = untrack(month);
-		void folders
+		void calendars
 			.ready()
 			.then((context) => (context ? storedEvents(context, first, neighbours) : []))
 			.then((events) => (this.#stored = { month: first, events }));
@@ -192,6 +192,6 @@ export class CalendarData {
 	/** Whether `event` belongs to a feed the user shows. */
 	shows(event: CalendarEvent): boolean {
 		const owner = this.owners.get(event.id);
-		return owner === undefined || this.#folders.tree.byId.get(owner)?.visible !== false;
+		return owner === undefined || this.#calendars.tree.byId.get(owner)?.visible !== false;
 	}
 }

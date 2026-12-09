@@ -12,12 +12,12 @@ import {
 	type ExportFile,
 	type SnapshotRange
 } from './exporter.ts';
-import { entryName, folderName } from './labels.ts';
+import { entryName, groupName } from './labels.ts';
 import type { CalendarsManager, ExportPreset } from './manager.svelte.ts';
-import type { CalendarEntry, FolderNode } from './tree.ts';
+import type { CalendarEntry, CalendarGroupNode } from './tree.ts';
 import { exportedEvents } from './university.ts';
 
-/** A feed the export offers: lessons or exams of a folder. */
+/** A feed the export offers: lessons or exams of a calendar group. */
 export interface ExportChoice {
 	entry: CalendarEntry;
 	/** "Informatica L · Lezioni". */
@@ -51,15 +51,15 @@ export class CalendarExport {
 		this.selected = ids.filter((id) => this.choices.some((choice) => choice.entry.id === id));
 	}
 
-	/** The lessons and exams of every folder, in list order. */
+	/** The lessons and exams of every career and external calendar, in list order. */
 	readonly choices: ExportChoice[] = $derived.by(() => {
 		const tree = this.#manager.tree;
 		const account = session.current?.account.displayName ?? '';
-		const nodes: FolderNode[] = [...tree.account.careers, ...tree.folders];
+		const nodes: CalendarGroupNode[] = [...tree.account.careers, ...tree.calendars];
 		return nodes.flatMap((node) =>
 			node.entries
 				.filter((entry) => entry.source === 'lesson' || entry.source === 'exam')
-				.map((entry) => ({ entry, name: `${folderName(node, account)} · ${entryName(entry)}` }))
+				.map((entry) => ({ entry, name: `${groupName(node, account)} · ${entryName(entry)}` }))
 		);
 	});
 

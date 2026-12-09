@@ -112,7 +112,7 @@ class GlobalSearchUseCaseTest {
 
     private fun examDate(date: LocalDate) = CalendarEvent.PublicExam(
         id = CalendarEventId("pubexam_1_2_3_1"),
-        scope = CalendarScope.Folder("f1"),
+        scope = CalendarScope.External("f1"),
         date = date,
         title = "Analisi Matematica I",
         shortLabel = null,

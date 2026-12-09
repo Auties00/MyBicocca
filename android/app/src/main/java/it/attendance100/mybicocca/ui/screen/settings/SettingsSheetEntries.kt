@@ -15,6 +15,7 @@ import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.navigation.sheetHeader
 import it.attendance100.mybicocca.ui.navigation.sheetHeaderInPage
 import it.attendance100.mybicocca.ui.navigation.sheetHeight
+import it.attendance100.mybicocca.ui.navigation.sheetWrapContent
 import it.attendance100.mybicocca.ui.navigation.staticSheetHeader
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.appInfo.AppInfoPage
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.fileAssociations.FileAssociationChooserPage
@@ -46,19 +47,19 @@ fun EntryProviderScope<NavKey>.settingsSheetEntries(
         metadata = staticSheetHeader(
             R.string.settings_language_sheet_title,
             R.string.settings_language_sheet_subtitle,
-        ) + sheetHeight(SheetHeight.COMPACT),
+        ) + sheetWrapContent(),
     ) { LanguagePage() }
     entry<SheetRoute.SettingsHaptic>(
         metadata = staticSheetHeader(
             R.string.settings_haptic_sheet_title,
             R.string.settings_haptic_sheet_subtitle,
-        ) + sheetHeight(SheetHeight.TINY),
+        ) + sheetWrapContent(),
     ) { SettingsHapticPage() }
     entry<SheetRoute.SettingsSecurity>(
         metadata = staticSheetHeader(
             R.string.settings_security_sheet_title,
             R.string.settings_security_sheet_subtitle,
-        ) + sheetHeight(SheetHeight.STANDARD),
+        ) + sheetWrapContent(),
     ) { SettingsSecurityPage() }
     entry<SheetRoute.FileAssociations>(
         metadata = staticSheetHeader(
@@ -73,7 +74,7 @@ fun EntryProviderScope<NavKey>.settingsSheetEntries(
                 kind = remember(route.preferenceKey) { fileAssociationKind(route.preferenceKey) },
                 current = choices[route.preferenceKey],
             )
-        } + sheetHeight(SheetHeight.COMPACT),
+        } + sheetWrapContent(),
     ) { route ->
         val close = rememberPopSelf()
         val choices by fileOpenViewModel.choices.collectAsStateWithLifecycle()
@@ -103,6 +104,6 @@ fun EntryProviderScope<NavKey>.settingsSheetEntries(
                 title = "Notifications debug",
                 subtitle = "Fire one of every notification spec",
             )
-        } + sheetHeight(SheetHeight.MEDIUM),
+        } + sheetWrapContent(),
     ) { NotificationDebugPage() }
 }

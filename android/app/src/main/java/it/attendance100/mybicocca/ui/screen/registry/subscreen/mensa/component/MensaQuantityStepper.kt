@@ -313,17 +313,17 @@ internal fun MensaQuantitySheet(
     var text by remember { mutableStateOf(quantity.toString()) }
     LaunchedEffect(quantity) { if (text.toIntOrNull() != quantity && quantity > 0) text = quantity.toString() }
 
-    PredictiveModalBottomSheet(onDismiss = onDismiss, heightFraction = SheetHeight.TINY) {
+    PredictiveModalBottomSheet(onDismiss = onDismiss, heightFraction = null) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Column(
                 modifier = Modifier
-                    .weight(1f)
+                    .weight(1f, fill = false)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),

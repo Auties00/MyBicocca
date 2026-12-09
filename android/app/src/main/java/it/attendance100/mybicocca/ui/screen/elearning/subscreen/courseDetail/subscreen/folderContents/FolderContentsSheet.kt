@@ -6,8 +6,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -36,7 +37,6 @@ import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.domain.model.elearning.course.ModuleContent
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
-import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import it.attendance100.mybicocca.ui.component.modal.SheetPage
 import java.util.Locale
 
@@ -55,7 +55,7 @@ fun FolderContentsSheet(
     onOpenContent: (content: ModuleContent, forceChooser: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    PredictiveModalBottomSheet(onDismiss = onDismiss, heightFraction = SheetHeight.MEDIUM) {
+    PredictiveModalBottomSheet(onDismiss = onDismiss, heightFraction = null) {
         SheetPage(
             header = SheetHeaderSpec(
                 title = title,
@@ -63,7 +63,9 @@ fun FolderContentsSheet(
             ),
         ) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.68f),
                 contentPadding = PaddingValues(bottom = 16.dp),
             ) {
                 itemsIndexed(contents) { _, content ->

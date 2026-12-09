@@ -42,6 +42,7 @@ import it.attendance100.mybicocca.ui.navigation.LocalAppNavigator
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.screen.registry.component.RegistryServiceSection
 import it.attendance100.mybicocca.ui.screen.registry.component.ScadenzeHeader
+import it.attendance100.mybicocca.ui.screen.registry.state.DEADLINE_ORDER
 import it.attendance100.mybicocca.ui.screen.registry.state.RegistryDeadline
 import it.attendance100.mybicocca.ui.screen.registry.state.RegistryService
 import it.attendance100.mybicocca.ui.screen.registry.state.RegistryServiceGroup
@@ -321,8 +322,8 @@ internal fun rememberRegistryDeadlines(
 
     val deadlines = remember(view, bookingsByCareer, callsByCareer, resultsByCareer, plans, split) {
         val open = view?.openCareers.orEmpty()
-        // Name the career on each row whenever the account has more than one, closed ones included.
-        val tagged = view?.several == true
+        // Name the career on each row only when the student has more than one open career.
+        val tagged = open.size > 1
         val perCareer = open.flatMap { career ->
             val planCodes = plans[career.id]?.courses
                 ?.mapNotNull { it.code?.trim()?.uppercase() }
@@ -351,7 +352,7 @@ internal fun rememberRegistryDeadlines(
             onOpenTaxes = onOpenTaxes,
             onOpenBookedExams = onOpenBookedExams,
         )
-        (perCareer + personal).sortedBy { it.date }
+        (perCareer + personal).sortedWith(DEADLINE_ORDER)
     }
 
     return RegistryDeadlines(

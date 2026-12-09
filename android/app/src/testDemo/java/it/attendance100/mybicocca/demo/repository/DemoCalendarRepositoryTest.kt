@@ -36,27 +36,27 @@ class DemoCalendarRepositoryTest {
     fun `the demo student has an open career and a closed one, hidden at first`() = runBlocking<Unit> {
         val careers = DemoStudent.account.academic.careers
         assertThat(careers.map { it.status.isOpen }).containsExactly(true, false)
-        val folders = DemoCalendarFolderRepository()
-        val tree = CalendarTree.build("M", careers, folders.observeFolders(DemoStudent.accountId).first(), emptyList(), true)
+        val externalCalendars = DemoExternalCalendarRepository()
+        val tree = CalendarTree.build("M", careers, externalCalendars.observeCalendars(DemoStudent.accountId).first(), emptyList(), true)
         assertThat(tree.account.careers.last().collapsed).isTrue()
-        assertThat(tree.folders.map { it.folder.name }).containsExactly("Giulia Bianchi", "Alessandro Conti", "Fisica · 1° anno").inOrder()
+        assertThat(tree.externalCalendars.map { it.calendar.name }).containsExactly("Giulia Bianchi", "Alessandro Conti", "Fisica · 1° anno").inOrder()
     }
 
     @Test
-    fun `the month holds the career's lessons, the folders' lessons and exam dates, and an account deadline`() = runBlocking<Unit> {
-        val folders = DemoCalendarFolderRepository()
-        val repository = DemoCalendarRepository(DemoCourseSelectionRepository(), folders)
+    fun `the month holds the career's lessons, the external calendars' lessons and exam dates, and an account deadline`() = runBlocking<Unit> {
+        val externalCalendars = DemoExternalCalendarRepository()
+        val repository = DemoCalendarRepository(DemoCourseSelectionRepository(), externalCalendars)
 
         val events = repository.observeMonth(DemoStudent.accountId, YearMonth.from(today)).first().valueOrNull().orEmpty()
 
         assertThat(events.map { it.scope }.toSet()).containsAtLeast(
             CalendarScope.Career(DemoStudent.careerId),
             CalendarScope.Account,
-            CalendarScope.Folder(DemoCalendarFolderRepository.FRIEND_ID),
-            CalendarScope.Folder(DemoCalendarFolderRepository.PROGRAMME_ID),
+            CalendarScope.External(DemoExternalCalendarRepository.FRIEND_ID),
+            CalendarScope.External(DemoExternalCalendarRepository.PROGRAMME_ID),
         )
         assertThat(events.filterIsInstance<CalendarEvent.PublicExam>()).isNotEmpty()
-        val tree = CalendarTree.build("M", DemoStudent.account.academic.careers, folders.observeFolders(DemoStudent.accountId).first(), emptyList(), true)
+        val tree = CalendarTree.build("M", DemoStudent.account.academic.careers, externalCalendars.observeCalendars(DemoStudent.accountId).first(), emptyList(), true)
         val shown = tree.visible(events)
         assertThat(shown.map { it.id }).containsNoDuplicates()
     }

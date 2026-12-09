@@ -45,7 +45,7 @@ fun QualityPickerSheet(
 ) {
     val haptic = rememberHapticManager()
     val autoLabel = stringResource(R.string.elearning_video_quality_auto)
-    PredictiveModalBottomSheet(onDismiss = onDismiss, heightFraction = SheetHeight.COMPACT) {
+    PredictiveModalBottomSheet(onDismiss = onDismiss, heightFraction = null) {
         SheetPage(
             header = SheetHeaderSpec(
                 title = stringResource(R.string.elearning_video_quality),
@@ -57,7 +57,7 @@ fun QualityPickerSheet(
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .padding(bottom = 16.dp),
             ) {

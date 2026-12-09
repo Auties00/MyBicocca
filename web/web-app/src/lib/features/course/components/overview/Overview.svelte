@@ -240,7 +240,6 @@
 		align-content: start;
 		gap: var(--sp-7);
 		min-inline-size: 0;
-		max-inline-size: 36rem;
 	}
 
 	.people {
@@ -254,11 +253,15 @@
 	/* The page's width decides, not the window's: beside the sidebar a 1024 px window is narrow. */
 	@container page (width >= 880px) {
 		.overview {
-			grid-template-columns: minmax(0, 36rem) minmax(280px, 34%);
+			grid-template-columns: minmax(0, 36rem) minmax(320px, 36%);
 			grid-template-rows: auto 1fr;
 			justify-content: space-between;
 			grid-template-areas: 'main facts' 'main people';
-			column-gap: var(--sp-9);
+			column-gap: clamp(var(--sp-6), 4cqi, var(--sp-9));
+		}
+
+		.main {
+			max-inline-size: 36rem;
 		}
 
 		.people :global(.staff) {

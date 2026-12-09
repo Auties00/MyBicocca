@@ -12,9 +12,9 @@ import it.attendance100.mybicocca.data.local.calendar.CalendarDao
 import it.attendance100.mybicocca.data.local.calendar.CalendarEventEntity
 import it.attendance100.mybicocca.data.local.calendar.CalendarSyncStateDao
 import it.attendance100.mybicocca.data.local.calendar.CalendarSyncStateEntity
-import it.attendance100.mybicocca.data.local.calendar.folder.CalendarFolderDao
-import it.attendance100.mybicocca.data.local.calendar.folder.CalendarFolderEntity
-import it.attendance100.mybicocca.data.local.calendar.folder.CalendarSettingsEntity
+import it.attendance100.mybicocca.data.local.calendar.external.CalendarSettingsEntity
+import it.attendance100.mybicocca.data.local.calendar.external.ExternalCalendarDao
+import it.attendance100.mybicocca.data.local.calendar.external.ExternalCalendarEntity
 import it.attendance100.mybicocca.data.local.document.AcademicTitleEntity
 import it.attendance100.mybicocca.data.local.document.BadgeImageEntity
 import it.attendance100.mybicocca.data.local.document.DocumentCacheDao
@@ -118,7 +118,7 @@ import it.attendance100.mybicocca.data.local.careercourse.CareerCourseSyncStateE
         CalendarEventEntity::class,
         CalendarSyncStateEntity::class,
         CalendarSettingsEntity::class,
-        CalendarFolderEntity::class,
+        ExternalCalendarEntity::class,
         EnrolledCourseEntity::class,
         CourseSectionEntity::class,
         CourseModuleEntity::class,
@@ -183,7 +183,7 @@ abstract class MyBicoccaDatabase : RoomDatabase() {
     abstract fun accountDao(): AccountDao
     abstract fun calendarDao(): CalendarDao
     abstract fun calendarSyncStateDao(): CalendarSyncStateDao
-    abstract fun calendarFolderDao(): CalendarFolderDao
+    abstract fun externalCalendarDao(): ExternalCalendarDao
     abstract fun transcriptDao(): TranscriptDao
     abstract fun transcriptSyncStateDao(): TranscriptSyncStateDao
     abstract fun careerCourseDao(): CareerCourseDao

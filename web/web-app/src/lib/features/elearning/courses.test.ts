@@ -61,7 +61,7 @@ const index = {
 		},
 		{ careerId: ENDED, courses: [indexed('E3005Q001', 1)] }
 	],
-	folders: [{ folderId: 'f0', courses: [indexed('F9101Q004', 1)] }]
+	calendars: [{ calendarId: 'f0', courses: [indexed('F9101Q004', 1)] }]
 };
 
 describe('courseOwners', () => {
@@ -100,7 +100,7 @@ describe('courseOwners', () => {
 		expect(owners.has(3)).toBe(false);
 	});
 
-	it('files added courses, closed careers and folders, each by id', () => {
+	it('files added courses, closed careers and external calendars, each by id', () => {
 		const owners = courseOwners(
 			[
 				course(1, '2526-1-E4104B012'),
@@ -113,8 +113,8 @@ describe('courseOwners', () => {
 		expect(owners.get(1)).toMatchObject({ careerId: BACHELOR, courseYear: 2 });
 		expect(owners.get(2)).toMatchObject({ careerId: ENDED, courseYear: 1 });
 		expect(owners.get(3)).toEqual({
-			kind: 'folder',
-			folderId: 'f0',
+			kind: 'calendar',
+			calendarId: 'f0',
 			code: 'F9101Q004',
 			hosted: false
 		});
@@ -183,19 +183,19 @@ describe('filterCourses', () => {
 	const shelves: CourseShelves = {
 		owners: courseOwners(courses, index),
 		careers: [MASTER, BACHELOR, ENDED],
-		folders: ['f0'],
+		calendars: ['f0'],
 		lead: MASTER
 	};
 	const none = () => false;
 
-	it("offers each career's years, the latest first, then the folders and the rest", () => {
+	it("offers each career's years, the latest first, then the external calendars and the rest", () => {
 		const result = filterCourses(courses, { kind: 'all' }, shelves, none);
 		expect(result.options.map(filterToken)).toEqual([
 			`year:${MASTER}:1`,
 			`year:${BACHELOR}:3`,
 			`year:${BACHELOR}:2`,
 			`year:${BACHELOR}:1`,
-			'folder:f0',
+			'ext:f0',
 			'other'
 		]);
 		expect(ids(result.groups)).toEqual([[1], [6], [2], [8, 7], [3], [9], [4], [10]]);
@@ -212,9 +212,9 @@ describe('filterCourses', () => {
 		expect(result.groups[1].editions[0].idNumber).toBe('2526-1-ESM02Q005');
 	});
 
-	it('keeps a folder, and the courses nothing files', () => {
+	it('keeps an external calendar, and the courses nothing files', () => {
 		expect(
-			ids(filterCourses(courses, { kind: 'folder', folderId: 'f0' }, shelves, none).groups)
+			ids(filterCourses(courses, { kind: 'calendar', calendarId: 'f0' }, shelves, none).groups)
 		).toEqual([[9]]);
 		expect(ids(filterCourses(courses, { kind: 'other' }, shelves, none).groups)).toEqual([
 			[4],
@@ -243,17 +243,18 @@ describe('filterCourses', () => {
 			filterCourses(courses, { kind: 'year', careerId: BACHELOR, year: 5 }, shelves, none).filter
 		).toEqual({ kind: 'all' });
 		expect(
-			filterCourses(courses, { kind: 'folder', folderId: 'gone' }, shelves, none).filter
+			filterCourses(courses, { kind: 'calendar', calendarId: 'gone' }, shelves, none).filter
 		).toEqual({ kind: 'all' });
 	});
 });
 
 describe('filter tokens', () => {
-	it('round-trips every filter', () => {
-		for (const token of ['all', 'favourites', 'other', 'year:2', 'year:700001:2', 'folder:ab-12']) {
+	it('round-trips every filter and accepts legacy folder tokens', () => {
+		for (const token of ['all', 'favourites', 'other', 'year:2', 'year:700001:2', 'ext:ab-12']) {
 			const filter = parseFilter(token);
 			expect(filter && filterToken(filter)).toBe(token);
 		}
+		expect(parseFilter('folder:ab-12')).toEqual({ kind: 'calendar', calendarId: 'ab-12' });
 		expect(parseFilter('year:x')).toBeNull();
 		expect(parseFilter('career:700001')).toBeNull();
 		expect(parseFilter(null)).toBeNull();

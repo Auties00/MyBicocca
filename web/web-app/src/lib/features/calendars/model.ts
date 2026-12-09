@@ -1,48 +1,50 @@
 import type { SystemSource } from '#lib/features/calendar/model.ts';
 import type { ColorKey } from './colors.ts';
-import type { SharedFolder } from './link.ts';
+import type { SharedCalendar } from './link.ts';
 
 /*
- * The calendar's folders. A folder is a definition; its events always come from live data:
+ * The calendar's groups. An external calendar is a definition; its events always come from live
+ * data:
  *
  *   Account (one per account)
- *   ├── a folder per career: Lezioni, Esami, Scadenze
+ *   ├── a group per career: Lezioni, Esami, Scadenze
  *   ├── Appuntamenti, Biblioteca
  *   └── Altre scadenze (Moodle deadlines of no career; listed only when there are some)
- *   a folder of another programme: its lessons and exam dates
- *   a folder a friend shared: its lessons, and exam dates when the link has them
+ *   a followed programme: its lessons and exam dates
+ *   a shared calendar from a friend: its lessons, and exam dates when the link has them
  *
- * Only the folders the user made are stored, with how the user sees every folder and feed.
+ * Only the external calendars are stored, with how the user sees every group and feed.
  * Timestamps are ISO instants.
  */
 
 export type { SystemSource };
 
-/** The account's folder, which holds the careers' and the account's own feeds. */
-export const ACCOUNT_FOLDER = 'account';
+/** The account's group, which holds the careers' and the account's own feeds. */
+export const ACCOUNT_CALENDAR = 'account';
 
-export function careerFolderId(careerId: number): string {
+export function careerCalendarId(careerId: number): string {
 	return `career:${careerId}`;
 }
 
-export function userFolderId(id: string): string {
+/** Storage id for an external calendar; keeps the persisted `folder:` prefix for compatibility. */
+export function externalCalendarId(id: string): string {
 	return `folder:${id}`;
 }
 
-/** One feed of a folder: `career:700001/lesson`, `account/library`, `folder:<uuid>/exam`. */
-export function entryId(folderId: string, source: SystemSource): string {
-	return `${folderId}/${source}`;
+/** One feed of a group: `career:700001/lesson`, `account/library`, `folder:<uuid>/exam`. */
+export function entryId(groupId: string, source: SystemSource): string {
+	return `${groupId}/${source}`;
 }
 
-/** A folder made by the user: another programme's, or one a friend shared. */
-export type UserFolderKind = 'programme' | 'imported';
+/** An external calendar added by the user: another programme's, or one a friend shared. */
+export type ExternalCalendarKind = 'programme' | 'imported';
 
-/** A folder the user made, defined as a share link defines it. */
-export interface UserFolder extends SharedFolder {
+/** An external calendar the user follows or imported, defined as a share link defines it. */
+export interface ExternalCalendar extends SharedCalendar {
 	/** A lowercase UUID. */
 	id: string;
-	kind: UserFolderKind;
-	/** The programme's name, as the public offer gave it when the folder was made. */
+	kind: ExternalCalendarKind;
+	/** The programme's name, as the public offer gave it when the calendar was added. */
 	programName: string | null;
 	sortOrder: number;
 	createdAt: string;
@@ -51,8 +53,8 @@ export interface UserFolder extends SharedFolder {
 }
 
 /**
- * How the user sees a folder or a feed, by its id. A field left out keeps its default: shown, the
- * source's colour, unfolded; a closed career's folder starts hidden and folded.
+ * How the user sees a group or a feed, by its id. A field left out keeps its default: shown, the
+ * source's colour, unfolded; a closed career starts hidden and folded.
  */
 export interface ViewSettings {
 	id: string;

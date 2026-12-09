@@ -1,11 +1,12 @@
 /*
- * A folder link opened before signing in: its fragment waits in this tab until the calendar,
+ * A calendar link opened before signing in: its fragment waits in this tab until the calendar,
  * where sign-in leads, opens its preview. The fragment never reaches a server.
  */
 
-const KEY = 'mybicocca:pending-folder';
+const KEY = 'mybicocca:pending-calendar';
+const LEGACY_KEY = 'mybicocca:pending-folder';
 
-export function keepPendingFolder(fragment: string): void {
+export function keepPendingCalendar(fragment: string): void {
 	try {
 		sessionStorage.setItem(KEY, fragment);
 	} catch {
@@ -14,10 +15,11 @@ export function keepPendingFolder(fragment: string): void {
 }
 
 /** The fragment waiting, which is forgotten once read. */
-export function takePendingFolder(): string | null {
+export function takePendingCalendar(): string | null {
 	try {
-		const fragment = sessionStorage.getItem(KEY);
+		const fragment = sessionStorage.getItem(KEY) ?? sessionStorage.getItem(LEGACY_KEY);
 		sessionStorage.removeItem(KEY);
+		sessionStorage.removeItem(LEGACY_KEY);
 		return fragment;
 	} catch {
 		return null;

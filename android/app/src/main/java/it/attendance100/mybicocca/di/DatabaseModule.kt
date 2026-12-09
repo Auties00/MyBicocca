@@ -17,7 +17,7 @@ import it.attendance100.mybicocca.data.local.questionnaire.QuestionnaireCacheDao
 import it.attendance100.mybicocca.data.local.tax.TaxCacheDao
 import it.attendance100.mybicocca.data.local.calendar.CalendarDao
 import it.attendance100.mybicocca.data.local.calendar.CalendarSyncStateDao
-import it.attendance100.mybicocca.data.local.calendar.folder.CalendarFolderDao
+import it.attendance100.mybicocca.data.local.calendar.external.ExternalCalendarDao
 import it.attendance100.mybicocca.data.local.elearning.assignment.AssignmentDao
 import it.attendance100.mybicocca.data.local.elearning.badge.BadgeDao
 import it.attendance100.mybicocca.data.local.elearning.course.CourseDao
@@ -66,7 +66,7 @@ object DatabaseModule {
     fun provideCalendarSyncStateDao(db: MyBicoccaDatabase): CalendarSyncStateDao = db.calendarSyncStateDao()
 
     @Provides
-    fun provideCalendarFolderDao(db: MyBicoccaDatabase): CalendarFolderDao = db.calendarFolderDao()
+    fun provideExternalCalendarDao(db: MyBicoccaDatabase): ExternalCalendarDao = db.externalCalendarDao()
 
     @Provides
     fun provideElearningCourseDao(db: MyBicoccaDatabase): CourseDao = db.elearningCourseDao()

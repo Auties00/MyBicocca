@@ -89,7 +89,7 @@
 			{subtitle}
 			back={{ href: shellHref('services'), label: m.shell_services() }}
 			loading={!loaded && query.status === 'pending' && { eyebrow: false, title: 1 }}
-			meta={failed ? undefined : note}
+			meta={note}
 			pinMeta={pinNote}
 		/>
 		{@render banner?.()}

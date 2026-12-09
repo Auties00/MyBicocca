@@ -116,23 +116,23 @@
     <string name="account_switcher_discard_keep">Continua</string>
     <!-- Career, courses and e-learning courses steps -->
     <string name="onboarding_career_title">Le tue carriere</string>
-    <string name="onboarding_career_body">Scegli le carriere da seguire: ognuna avrà i suoi corsi e la sua cartella nel calendario.</string>
+    <string name="onboarding_career_body">Scegli le carriere da seguire: ognuna avrà i suoi corsi e i suoi calendari.</string>
     <string name="onboarding_career_open">Carriere aperte</string>
     <string name="onboarding_career_closed">Carriere concluse</string>
-    <string name="onboarding_career_hint">Togliere la spunta nasconde la cartella della carriera nel calendario, senza eliminarla. Libretto, piano e servizi restano disponibili per tutte le carriere.</string>
+    <string name="onboarding_career_hint">Togliere la spunta nasconde i calendari della carriera senza eliminarli. Libretto, piano e servizi restano disponibili per tutte le carriere.</string>
     <string name="onboarding_courses_title">Scegli i tuoi corsi</string>
     <string name="onboarding_courses_body">Le lezioni dei corsi che scegli vanno nel calendario. Potrai cambiarli quando vuoi.</string>
     <string name="onboarding_courses_skip">Salta</string>
-    <string name="onboarding_folders_title">Cartelle dagli amici</string>
-    <string name="onboarding_folders_body">Un amico ti ha condiviso le sue lezioni? Scansiona il QR o incolla il link: la cartella arriva nel calendario accanto alle tue. Puoi farlo anche più tardi.</string>
-    <string name="onboarding_folders_scan">Scansiona QR</string>
-    <string name="onboarding_folders_link">Link della cartella</string>
-    <string name="onboarding_folders_paste">Incolla</string>
-    <string name="onboarding_folders_open">Apri</string>
-    <string name="onboarding_folders_added">Da aggiungere</string>
-    <string name="onboarding_folders_remove">Togli %1$s</string>
-    <string name="onboarding_folders_not_a_folder">Questo QR non contiene una cartella</string>
-    <plurals name="onboarding_folders_courses">
+    <string name="onboarding_shared_calendars_title">Calendari dagli amici</string>
+    <string name="onboarding_shared_calendars_body">Un amico ti ha condiviso il suo calendario? Scansiona il QR o incolla il link per vederlo accanto al tuo. Puoi farlo anche più tardi.</string>
+    <string name="onboarding_shared_calendars_scan">Scansiona QR</string>
+    <string name="onboarding_shared_calendars_link">Link del calendario</string>
+    <string name="onboarding_shared_calendars_paste">Incolla</string>
+    <string name="onboarding_shared_calendars_open">Apri</string>
+    <string name="onboarding_shared_calendars_added">Da aggiungere</string>
+    <string name="onboarding_shared_calendars_remove">Togli %1$s</string>
+    <string name="onboarding_shared_calendars_invalid_qr">Questo QR non contiene un calendario condiviso</string>
+    <plurals name="onboarding_shared_calendars_courses">
         <item quantity="one">%1$s · %2$d corso</item>
         <item quantity="other">%1$s · %2$d corsi</item>
     </plurals>

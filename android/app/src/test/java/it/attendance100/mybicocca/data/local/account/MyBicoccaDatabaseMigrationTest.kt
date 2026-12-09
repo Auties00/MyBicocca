@@ -7,10 +7,10 @@ import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import it.attendance100.mybicocca.data.local.calendar.folder.CalendarFolderEntity
+import it.attendance100.mybicocca.data.local.calendar.external.CalendarSettingsEntity
+import it.attendance100.mybicocca.data.local.calendar.external.ExternalCalendarEntity
 import it.attendance100.mybicocca.data.local.careercourse.CareerCourseEntity
 import it.attendance100.mybicocca.data.local.careercourse.CareerCourseHostEntity
-import it.attendance100.mybicocca.data.local.calendar.folder.CalendarSettingsEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -114,25 +114,25 @@ class MyBicoccaDatabaseMigrationTest {
             )
         }
         open { db ->
-            val dao = db.calendarFolderDao()
-            val migrated = dao.folder("acc", "f1")
+            val dao = db.externalCalendarDao()
+            val migrated = dao.calendar("acc", "f1")
             assertThat(migrated?.name).isEqualTo("Giulia Bianchi")
             assertThat(migrated?.label).isNull()
-            dao.upsertFolder(migrated!!.copy(label = "Amica"))
-            assertThat(dao.folder("acc", "f1")?.label).isEqualTo("Amica")
+            dao.upsertCalendar(migrated!!.copy(label = "Amica"))
+            assertThat(dao.calendar("acc", "f1")?.label).isEqualTo("Amica")
         }
     }
 
     /** The new tables work and hang off the account row like the rest. */
     private suspend fun checkFolders(db: MyBicoccaDatabase) {
-        val dao = db.calendarFolderDao()
-        dao.upsertFolder(
-            CalendarFolderEntity("acc", "f1", "IMPORTED", "Lezioni di Giulia", 2026, "E4102B", true, false, "[]", null, null, null, 0, 0, 0),
+        val dao = db.externalCalendarDao()
+        dao.upsertCalendar(
+            ExternalCalendarEntity("acc", "f1", "IMPORTED", "Lezioni di Giulia", 2026, "E4102B", true, false, "[]", null, null, null, 0, 0, 0),
         )
         dao.upsertSettings(listOf(CalendarSettingsEntity("acc", "folder:f1/lesson", "teal", false, null, 0)))
-        assertThat(dao.folders("acc").map { it.id }).containsExactly("f1")
+        assertThat(dao.calendars("acc").map { it.id }).containsExactly("f1")
         db.accountDao().delete("acc")
-        assertThat(dao.folders("acc")).isEmpty()
+        assertThat(dao.calendars("acc")).isEmpty()
         assertThat(dao.settings("acc")).isEmpty()
     }
 

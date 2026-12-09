@@ -2,7 +2,7 @@ import type { CourseIndex, IndexedCourse } from '#lib/features/courseSelection/c
 import { courseFamily } from '#lib/features/courseSelection/moodle.ts';
 import type { EnrolledCourse } from './courses.ts';
 
-/** Where a Moodle course belongs: a year of a career's degree, or a folder the student made. */
+/** Where a Moodle course belongs: a year of a career's degree, or an external calendar. */
 export type CourseOwner =
 	| {
 			kind: 'career';
@@ -14,7 +14,7 @@ export type CourseOwner =
 			/** Reached through the course that hosts it. */
 			hosted: boolean;
 	  }
-	| { kind: 'folder'; folderId: string; code: string; hosted: boolean };
+	| { kind: 'calendar'; calendarId: string; code: string; hosted: boolean };
 
 type Candidate = { id: number; shortName: string; name: string };
 
@@ -22,13 +22,13 @@ type Candidate = { id: number; shortName: string; name: string };
  * Files each Moodle course by id: under the career whose plan has its `adCod`, its family matched
  * whole by the idnumber `<YY><YY+1>-<n>-<adCod>[-…]`; else under the career with a shared course
  * hosted by it in that academic year; else under a course added from another programme; else
- * under a folder the student made. The year comes from the plan, never from the idnumber's
- * `<n>`, which is the year in the host's own degree for a shared course. A course none of them
- * claims has no owner: it goes under "Other courses".
+ * under an external calendar the student added. The year comes from the plan, never from the
+ * idnumber's `<n>`, which is the year in the host's own degree for a shared course. A course none
+ * of them claims has no owner: it goes under "Other courses".
  */
 export function courseOwners(
 	courses: readonly EnrolledCourse[],
-	index: Pick<CourseIndex, 'careers' | 'folders'>
+	index: Pick<CourseIndex, 'careers' | 'calendars'>
 ): Map<number, CourseOwner> {
 	const candidates: Candidate[] = courses.map((course) => ({
 		id: course.id,
@@ -78,10 +78,10 @@ export function courseOwners(
 	for (const { careerId, added } of planned) {
 		for (const indexed of added) claim(own(indexed), careerOwner(careerId, indexed, false));
 	}
-	for (const { folderId, courses: list } of index.folders) {
+	for (const { calendarId, courses: list } of index.calendars) {
 		for (const indexed of list) {
-			claim(own(indexed), { kind: 'folder', folderId, code: indexed.code, hosted: false });
-			claim(hosted(indexed), { kind: 'folder', folderId, code: indexed.code, hosted: true });
+			claim(own(indexed), { kind: 'calendar', calendarId, code: indexed.code, hosted: false });
+			claim(hosted(indexed), { kind: 'calendar', calendarId, code: indexed.code, hosted: true });
 		}
 	}
 	return owners;

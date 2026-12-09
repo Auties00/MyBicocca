@@ -157,7 +157,7 @@ fun EventDetailPage(
         examTotalBookings = examTotalBookings,
         topSpacing = 4.dp,
         modifier = Modifier
-            .fillMaxSize()
+            .fillMaxWidth()
             .padding(horizontal = 24.dp)
             .padding(bottom = 24.dp)
             .verticalScroll(rememberScrollState()),
@@ -176,8 +176,8 @@ fun EventDetailPage(
  * managing sheet, where the booking can be inspected or cancelled; lessons open their
  * e-learning course when one matches, with the map demoted to the secondary slot. A
  * single matching e-learning space opens through [onOpenCourse]; several hand the event to
- * [onPickCourseSpace]. Locations open externally through geo: URIs. A public exam date of a
- * folder lists its kind, time, enrolment window and teachers, and opens its course.
+ * [onPickCourseSpace]. Locations open externally through geo: URIs. A public exam date of an
+ * external calendar lists its kind, time, enrolment window and teachers, and opens its course.
  *
  * An event whose calendar the student hid (opened from search or a link) leads with a
  * "Calendario nascosto" card whose "Mostra" calls [onShowCalendar].

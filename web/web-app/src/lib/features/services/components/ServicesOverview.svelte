@@ -10,10 +10,10 @@
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
 	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
+	import { expanded } from '#lib/ui/media.ts';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
-	import { expanded } from '#lib/ui/media.ts';
 	import SectionHeader from '#lib/ui/SectionHeader.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import type { DeadlinesQuery } from '../deadlines.svelte.ts';
@@ -24,7 +24,6 @@
 	import DeadlineTimeline from './DeadlineTimeline.svelte';
 	import PartialNotice from './PartialNotice.svelte';
 	import StaleNotice from './StaleNotice.svelte';
-	import StatusTiles from './StatusTiles.svelte';
 
 	interface Props {
 		deadlines: DeadlinesQuery;
@@ -65,9 +64,9 @@
 {/snippet}
 
 <!--
-	Beside the services column: what stands at each group, then what is coming, with the month
-	beside it on wide screens. Nothing sits below
-	the timeline but its own notices, so whatever replaces a skeleton moves nothing.
+	Beside the services column: what is coming up, with the month beside it on wide screens.
+	Nothing sits below the timeline but its own notices, so whatever replaces a skeleton moves
+	nothing.
 -->
 <!-- Below 1024 px a pull refreshes, in place of the button. -->
 <PullToRefresh onrefresh={() => deadlines.refresh()} refreshing={deadlines.refreshing}>
@@ -77,11 +76,6 @@
 			{subtitle}
 			actions={expanded.current ? refresh : undefined}
 		/>
-
-		<section aria-labelledby="services-glance">
-			<SectionHeader id="services-glance" title={m.services_glance_title()} />
-			<StatusTiles {deadlines} {loading} />
-		</section>
 
 		<section aria-labelledby="services-upcoming">
 			<SectionHeader
@@ -161,7 +155,7 @@
 		display: none;
 	}
 
-	/* Wide enough for the month beside the timeline, as on the deadlines page. */
+	/* Wide enough for the month beside the timeline. */
 	@container page (width >= 880px) {
 		.board.month {
 			grid-template-columns: minmax(0, 1fr) 320px;

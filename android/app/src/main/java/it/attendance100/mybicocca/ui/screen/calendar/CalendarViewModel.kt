@@ -56,7 +56,7 @@ import java.time.YearMonth
 import javax.inject.Inject
 
 /**
- * The e-learning spaces behind calendar events, per career: an event of a career's folder is
+ * The e-learning spaces behind calendar events, per career: an event of a career's calendar is
  * resolved with that career's selection and editions, any other with the first career that knows
  * its course.
  */
@@ -72,7 +72,7 @@ class CalendarCourseSpacesByCareer(private val byCareer: Map<CareerId, CalendarC
 }
 
 /**
- * Backs the calendar tab: the union of every folder of the account the student shows, read
+ * Backs the calendar tab: the union of every calendar group of the account the student shows, read
  * month-by-month from the local cache as the source of truth and refreshed per month on demand.
  *
  * Selection state ([viewMode], [selectedMonth], [selectedDay] and [selectedEventId]) is user input
@@ -85,8 +85,8 @@ class CalendarCourseSpacesByCareer(private val byCareer: Map<CareerId, CalendarC
  * Hiding is a view concern, applied here: [events], [dayEvents] and [eventsByDay] keep the events
  * of the sources [tree] shows, each once, and wait for the tree before their first value so a
  * hidden source never flashes. [allEvents] and [allDayEvents] keep everything, so [liveEvent] still
- * finds an event of a hidden source opened from search. Only the folders with something shown
- * are synced.
+ * finds an event of a hidden source opened from search. Only the groups with something shown are
+ * synced.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -155,7 +155,7 @@ class CalendarViewModel @Inject constructor(
             .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STATE_KEEP_ALIVE_MS), CalendarCourseSpacesByCareer.Empty)
 
-    /** The account's folders with their settings; null until they first load. */
+    /** The account's calendars with their settings; null until they first load. */
     val tree: StateFlow<CalendarTree?> = observeCalendarTree()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STATE_KEEP_ALIVE_MS), null)
 
@@ -167,7 +167,7 @@ class CalendarViewModel @Inject constructor(
 
     private val loadedTree: Flow<CalendarTree> = tree.filterNotNull()
 
-    /** The folders with something shown: the ones synced. */
+    /** The groups with something shown: the ones synced. */
     private val shownScopes: Flow<Set<CalendarScope>> = loadedTree
         .map { tree -> tree.layers.filter { it.visible }.mapNotNullTo(LinkedHashSet()) { it.id.scope } }
         .distinctUntilChanged()
@@ -291,7 +291,7 @@ class CalendarViewModel @Inject constructor(
 
     /**
      * The event [id] among everything loaded for the visible month and the selected day, hidden
-     * sources included, in the folder that shows it when one does; null when it is in neither.
+     * sources included, in the group that shows it when one does; null when it is in neither.
      */
     fun liveEvent(id: CalendarEventId): CalendarEvent? {
         val tree = tree.value

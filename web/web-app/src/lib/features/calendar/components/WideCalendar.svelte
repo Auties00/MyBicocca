@@ -3,6 +3,7 @@
 	import IconDotsSixVertical from '~icons/ph/dots-six-vertical';
 	import IconMagnifyingGlassMinus from '~icons/ph/magnifying-glass-minus';
 	import IconMagnifyingGlassPlus from '~icons/ph/magnifying-glass-plus';
+	import IconPencilSimple from '~icons/ph/pencil-simple';
 	import { monthOf, monthWeeks, weekDays } from '#lib/format/days.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { CalendarController } from '../controller.svelte.ts';
@@ -20,6 +21,7 @@
 	import MonthGrid from './MonthGrid.svelte';
 	import SyncStatus from './SyncStatus.svelte';
 	import WeekHeads from './WeekHeads.svelte';
+	import Fab from '#lib/ui/Fab.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
 	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
 
@@ -354,12 +356,22 @@
 	/>
 {/if}
 
+<Fab
+	icon={IconPencilSimple}
+	label={m.calendars_edit()}
+	shortcut="C"
+	flagged={ctl.anyHidden}
+	flaggedHint={ctl.anyHidden ? m.calendars_some_hidden() : undefined}
+	spacer={false}
+	onclick={ctl.calendars.showList}
+/>
+
 <style>
 	/* The header spans the calendar, so it is the same in every view; under it the side column
 	   (day and week, when there is room), the view, and the docked pane. */
 	.bar {
 		flex: none;
-		padding: var(--page-padding-top) var(--gutter) var(--page-gap);
+		padding: var(--page-padding-top) var(--gutter) var(--sp-5);
 	}
 
 	/*
@@ -493,14 +505,17 @@
 	}
 
 	.month.split {
-		grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
+		grid-template-rows: minmax(min-content, 3fr) minmax(180px, 2fr);
 		gap: var(--sp-5);
+		overflow-y: auto;
+		scrollbar-width: thin;
 	}
 
 	@container calendar (width >= 880px) {
 		.month.split {
 			grid-template-rows: none;
 			grid-template-columns: minmax(0, 1fr) 300px;
+			overflow-y: visible;
 		}
 	}
 
@@ -508,25 +523,34 @@
 		display: grid;
 		grid-template-rows: minmax(0, 1fr) auto;
 		gap: var(--sp-3);
+		min-inline-size: 0;
 		min-block-size: 0;
 	}
 
 	.month-grid {
-		min-block-size: 0;
+		min-block-size: 260px;
+	}
+
+	@container calendar (width >= 880px) {
+		.month-grid {
+			min-block-size: 0;
+		}
 	}
 
 	.legends {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--sp-2) var(--sp-6);
+		min-inline-size: 0;
 	}
 
 	.month-agenda {
 		min-block-size: 0;
 		overflow-y: auto;
 		scrollbar-width: thin;
+	}
+
+	@media (width < 1024px) {
+		.month-agenda {
+			padding-block-end: calc(var(--control-h-lg) + 20px);
+		}
 	}
 
 	.resizer {

@@ -24,13 +24,13 @@ import it.attendance100.mybicocca.domain.model.account.AcademicIdentity
 import it.attendance100.mybicocca.domain.model.account.Account
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.account.LearningIdentity
-import it.attendance100.mybicocca.domain.model.calendar.CalendarFolder
 import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
 import it.attendance100.mybicocca.domain.model.calendar.EventSource
-import it.attendance100.mybicocca.domain.model.calendar.FolderCourse
-import it.attendance100.mybicocca.domain.model.calendar.FolderDefinition
-import it.attendance100.mybicocca.domain.model.calendar.FolderInclude
-import it.attendance100.mybicocca.domain.model.calendar.FolderKind
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendar
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarCourse
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarDefinition
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarInclude
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarKind
 import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.career.CareerStatus
@@ -39,10 +39,10 @@ import it.attendance100.mybicocca.domain.model.courseselection.SelectedCourse
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
 import it.attendance100.mybicocca.domain.model.elearning.course.EnrolledCourse
 import it.attendance100.mybicocca.domain.repository.AppointmentRepository
-import it.attendance100.mybicocca.domain.repository.CalendarFolderRepository
 import it.attendance100.mybicocca.domain.repository.CourseSelectionRepository
 import it.attendance100.mybicocca.domain.repository.ElearningCourseRepository
 import it.attendance100.mybicocca.domain.repository.ExamRepository
+import it.attendance100.mybicocca.domain.repository.ExternalCalendarRepository
 import it.attendance100.mybicocca.domain.repository.LibraryRepository
 import it.attendance100.mybicocca.domain.repository.ProgrammeOfferRepository
 import it.attendance100.mybicocca.domain.repository.TranscriptRepository
@@ -96,16 +96,16 @@ class CalendarRepositoryImplTest {
         lastSyncedAt = Instant.EPOCH,
     )
 
-    private val folder = CalendarFolder(
+    private val externalCalendar = ExternalCalendar(
         accountId = accountId,
         id = "f1",
-        kind = FolderKind.PROGRAMME,
-        definition = FolderDefinition(
+        kind = ExternalCalendarKind.PROGRAMME,
+        definition = ExternalCalendarDefinition(
             name = "Fisica",
             academicYear = 2026,
             programmeCode = "E3001Q",
-            include = FolderInclude(lessons = true, exams = true),
-            courses = listOf(FolderCourse("E3001Q012", "Fisica I", 2026, 1)),
+            include = ExternalCalendarInclude(lessons = true, exams = true),
+            courses = listOf(ExternalCalendarCourse("E3001Q012", "Fisica I", 2026, 1)),
         ),
         programId = 10500L,
         departmentCode = "2951",
@@ -125,7 +125,7 @@ class CalendarRepositoryImplTest {
     private val elearningCourseRepository = mockk<ElearningCourseRepository>(relaxed = true)
     private val appointmentRepository = mockk<AppointmentRepository>(relaxed = true)
     private val libraryRepository = mockk<LibraryRepository>(relaxed = true)
-    private val folderRepository = mockk<CalendarFolderRepository>(relaxed = true)
+    private val externalCalendarRepository = mockk<ExternalCalendarRepository>(relaxed = true)
     private val courseSelectionRepository = mockk<CourseSelectionRepository>(relaxed = true)
     private val programmes = mockk<ProgrammeOfferRepository>(relaxed = true)
     private val publicExams = mockk<PublicExamSource>(relaxed = true)
@@ -139,12 +139,12 @@ class CalendarRepositoryImplTest {
         every { deadlineDao.observeForAccount(any()) } returns flowOf(emptyList())
         every { appointmentRepository.observeReservations() } returns flowOf(emptyList())
         every { libraryRepository.observeReservations() } returns flowOf(emptyList())
-        every { folderRepository.observeFolders(any()) } returns flowOf(listOf(folder))
+        every { externalCalendarRepository.observeCalendars(any()) } returns flowOf(listOf(externalCalendar))
         every { elearningCourseRepository.observeEnrolledCourses(any()) } returns flowOf(Loadable.Loaded(emptyList()))
         every { courseSelectionRepository.observeSelection(any(), any()) } returns flowOf(null)
         every { courseSelectionRepository.observeEditions(any()) } returns flowOf(emptyMap())
         coEvery { lessonSource.lessons(any(), any(), any(), any()) } returns emptyList()
-        coEvery { lessonSource.folderLessons(any(), any(), any()) } returns emptyList()
+        coEvery { lessonSource.externalLessons(any(), any(), any()) } returns emptyList()
         every { transcriptRepository.observeRows(any()) } returns flowOf(Loadable.Loaded(emptyList()))
         coEvery { examRepository.getBookings(any()) } returns emptyList()
         return CalendarRepositoryImpl(
@@ -158,7 +158,7 @@ class CalendarRepositoryImplTest {
             elearningCourseRepository = elearningCourseRepository,
             appointmentRepository = appointmentRepository,
             libraryRepository = libraryRepository,
-            folderRepository = folderRepository,
+            externalCalendarRepository = externalCalendarRepository,
             courseSelectionRepository = courseSelectionRepository,
             programmes = programmes,
             publicExams = publicExams,
@@ -225,7 +225,7 @@ class CalendarRepositoryImplTest {
         repository.observeMonth(accountId, month).test {
             val events = (awaitItem() as Loadable.Loaded).value
             assertThat(events.map { it.id.value }).containsExactly("lesson_a", "lesson_b").inOrder()
-            assertThat(events.first().scope).isEqualTo(CalendarScope.Folder("f1"))
+            assertThat(events.first().scope).isEqualTo(CalendarScope.External("f1"))
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -261,12 +261,12 @@ class CalendarRepositoryImplTest {
 
         coVerify { lessonSource.lessons(accountId, career, month, any()) }
         coVerify { examRepository.getBookings(careerId) }
-        coVerify(exactly = 0) { lessonSource.folderLessons(any(), any(), any()) }
+        coVerify(exactly = 0) { lessonSource.externalLessons(any(), any(), any()) }
         coVerify(exactly = 0) { appointmentRepository.refreshReservations() }
     }
 
     @Test
-    fun `a folder's exam dates are its courses' calls on the public page, whatever programme ids they carry`() = runTest {
+    fun `an external calendar's exam dates are its courses' calls on the public page, whatever programme ids they carry`() = runTest {
         val repository = newRepository(CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler)))
         coEvery { publicExams.departmentId("2951", any()) } returns 10034L
         coEvery { publicExams.listing(10034L, 10500L, any()) } returns PublicExamListing(
@@ -276,11 +276,11 @@ class CalendarRepositoryImplTest {
         val rows = slot<List<CalendarEventEntity>>()
         coEvery { dao.replaceSourceAll("folder:f1", "exam", capture(rows)) } returns Unit
 
-        repository.refreshMonth(accountId, month, listOf(folder.scope))
+        repository.refreshMonth(accountId, month, listOf(externalCalendar.scope))
 
         assertThat(rows.captured.map { it.id }).containsExactly("pubexam_10865_50172_8_1")
         assertThat(rows.captured.single().title).isEqualTo("Fisica I")
-        coVerify { lessonSource.folderLessons(folder, month, any()) }
+        coVerify { lessonSource.externalLessons(externalCalendar, month, any()) }
     }
 
     @Test

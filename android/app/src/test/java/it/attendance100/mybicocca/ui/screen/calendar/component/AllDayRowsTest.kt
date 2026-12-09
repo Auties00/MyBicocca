@@ -15,7 +15,7 @@ class AllDayRowsTest {
 
     private fun examDate(id: String, date: LocalDate) = CalendarEvent.PublicExam(
         id = CalendarEventId(id),
-        scope = CalendarScope.Folder("f1"),
+        scope = CalendarScope.External("f1"),
         date = date,
         title = id,
         shortLabel = null,

@@ -12,8 +12,8 @@ import it.attendance100.mybicocca.data.repository.AppearanceSettingsRepositoryIm
 import it.attendance100.mybicocca.data.repository.AppointmentRepositoryImpl
 import it.attendance100.mybicocca.data.repository.AttendanceRepositoryImpl
 import it.attendance100.mybicocca.data.calendar.IcsCalendarExporter
-import it.attendance100.mybicocca.data.repository.CalendarFolderRepositoryImpl
 import it.attendance100.mybicocca.data.repository.CalendarRepositoryImpl
+import it.attendance100.mybicocca.data.repository.ExternalCalendarRepositoryImpl
 import it.attendance100.mybicocca.data.repository.ConnectivityRepositoryImpl
 import it.attendance100.mybicocca.data.repository.CareerCourseRepositoryImpl
 import it.attendance100.mybicocca.data.repository.CourseSelectionRepositoryImpl
@@ -56,8 +56,8 @@ import it.attendance100.mybicocca.domain.repository.AppearanceSettingsRepository
 import it.attendance100.mybicocca.domain.repository.AppointmentRepository
 import it.attendance100.mybicocca.domain.repository.AttendanceRepository
 import it.attendance100.mybicocca.domain.repository.CalendarExporter
-import it.attendance100.mybicocca.domain.repository.CalendarFolderRepository
 import it.attendance100.mybicocca.domain.repository.CalendarRepository
+import it.attendance100.mybicocca.domain.repository.ExternalCalendarRepository
 import it.attendance100.mybicocca.domain.repository.ConnectivityRepository
 import it.attendance100.mybicocca.domain.repository.CareerCourseRepository
 import it.attendance100.mybicocca.domain.repository.CourseSelectionRepository
@@ -129,7 +129,7 @@ abstract class RepositoryModule {
 
     @Binds
     @Singleton
-    abstract fun bindCalendarFolderRepository(impl: CalendarFolderRepositoryImpl): CalendarFolderRepository
+    abstract fun bindExternalCalendarRepository(impl: ExternalCalendarRepositoryImpl): ExternalCalendarRepository
 
     @Binds
     @Singleton

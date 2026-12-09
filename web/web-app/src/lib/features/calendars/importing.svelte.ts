@@ -3,16 +3,16 @@ import type { SessionScope } from '#lib/data/session.svelte.ts';
 import type { CalendarEvent, LessonEvent } from '#lib/features/calendar/model.ts';
 import { addDays, monthOf, startOfWeek, type IsoDate } from '#lib/format/days.ts';
 import { nextFreeColorKey, type ColorKey } from './colors.ts';
-import { folderLessonsQuery } from './feeds.ts';
+import { calendarLessonsQuery } from './feeds.ts';
 import {
-	decodeFolderFragment,
-	folderName,
-	type FolderLinkError,
-	type SharedFolder
+	calendarName,
+	decodeCalendarFragment,
+	type CalendarLinkError,
+	type SharedCalendar
 } from './link.ts';
-import type { UserFolder } from './model.ts';
+import type { ExternalCalendar } from './model.ts';
 import { programmeQuery } from './programmes.ts';
-import type { FoldersStore } from './store.svelte.ts';
+import type { ExternalCalendarsStore } from './store.svelte.ts';
 
 /** Whether two lessons of the same day share some minutes. */
 function overlaps(a: CalendarEvent, b: CalendarEvent): boolean {
@@ -20,22 +20,22 @@ function overlaps(a: CalendarEvent, b: CalendarEvent): boolean {
 }
 
 /**
- * A folder a link brought, before it is added: what it holds, the name and colour it will take,
+ * A calendar a link brought, before it is added: what it holds, the name and colour it will take,
  * and how its lessons of this week sit against the ones the calendar shows.
  */
-export class FolderImport {
+export class CalendarImport {
 	readonly fragment: string;
-	folder = $state.raw<SharedFolder | null>(null);
-	error = $state<FolderLinkError | null>(null);
+	calendar = $state.raw<SharedCalendar | null>(null);
+	error = $state<CalendarLinkError | null>(null);
 	/** The programme's name, from the public offer; null until read, or when it can't be. */
 	programName = $state<string | null>(null);
 	name = $state('');
 	colorKey = $state<ColorKey | null>(null);
-	/** The folder's lessons this week; null while they load or when they can't. */
+	/** The calendar's lessons this week; null while they load or when they can't. */
 	week = $state.raw<LessonEvent[] | null>(null);
 	adding = $state(false);
 
-	/** @param used The colours other feeds have: the folder takes one they don't. */
+	/** @param used The colours other feeds have: the calendar takes one they don't. */
 	constructor(
 		fragment: string,
 		scope: SessionScope,
@@ -44,29 +44,29 @@ export class FolderImport {
 	) {
 		this.fragment = fragment;
 		this.colorKey = nextFreeColorKey(used);
-		void decodeFolderFragment(fragment).then((decoded) => {
+		void decodeCalendarFragment(fragment).then((decoded) => {
 			if (!decoded.ok) {
 				this.error = decoded.error;
 				return;
 			}
-			const folder = decoded.folder;
-			this.folder = folder;
-			this.name = folder.name;
-			const offer = programmeQuery(scope, folder.academicYear, folder.programCode);
+			const calendar = decoded.calendar;
+			this.calendar = calendar;
+			this.name = calendar.name;
+			const offer = programmeQuery(scope, calendar.academicYear, calendar.programCode);
 			void cache
 				.fetch(offer.key, offer.load, offer.policy ?? policies.live)
 				.then((programme) => (this.programName = programme?.name ?? null))
 				.catch(() => undefined);
 			const monday = startOfWeek(today);
 			const sunday = addDays(monday, 6);
-			const preview = previewFolder(folder, fragment);
+			const preview = previewCalendar(calendar, fragment);
 			const months =
 				monthOf(monday) === monthOf(sunday)
 					? [monthOf(monday)]
 					: [monthOf(monday), monthOf(sunday)];
 			void Promise.all(
 				months.map((month) => {
-					const options = folderLessonsQuery(scope, preview, month);
+					const options = calendarLessonsQuery(scope, preview, month);
 					return cache.fetch(options.key, options.load, policies.memory(10));
 				})
 			)
@@ -79,7 +79,7 @@ export class FolderImport {
 		});
 	}
 
-	/** How many of the folder's lessons this week overlap `shown`, the calendar's. */
+	/** How many of the calendar's lessons this week overlap `shown`, the user's. */
 	clashes(shown: readonly CalendarEvent[]): number {
 		const week = this.week ?? [];
 		return week.filter((lesson) =>
@@ -89,20 +89,20 @@ export class FolderImport {
 		).length;
 	}
 
-	/** The folder's lessons this week by course, for the rows' days. */
+	/** The calendar's lessons this week by course, for the rows' days. */
 	lessonsOf(adCod: string): LessonEvent[] {
 		return (this.week ?? []).filter((lesson) => lesson.activityCode === adCod);
 	}
 
-	/** Adds the folder; false when it could not be saved. */
-	async add(store: FoldersStore): Promise<boolean> {
-		const folder = this.folder;
-		if (!folder || this.adding) return false;
+	/** Adds the calendar; false when it could not be saved. */
+	async add(store: ExternalCalendarsStore): Promise<boolean> {
+		const calendar = this.calendar;
+		if (!calendar || this.adding) return false;
 		this.adding = true;
 		try {
-			await store.createFolder(
+			await store.createCalendar(
 				'imported',
-				{ ...folder, name: folderName(this.name) || folder.name },
+				{ ...calendar, name: calendarName(this.name) || calendar.name },
 				{ programName: this.programName, colorKey: this.colorKey }
 			);
 			return true;
@@ -114,12 +114,12 @@ export class FolderImport {
 	}
 }
 
-/** The folder as a stored one would be, to read its lessons before it is added. */
-function previewFolder(folder: SharedFolder, fragment: string): UserFolder {
+/** The calendar as a stored one would be, to read its lessons before it is added. */
+function previewCalendar(calendar: SharedCalendar, fragment: string): ExternalCalendar {
 	let hash = 0;
 	for (const char of fragment) hash = (Math.imul(31, hash) + char.charCodeAt(0)) | 0;
 	return {
-		...folder,
+		...calendar,
 		id: `preview-${(hash >>> 0).toString(36)}`,
 		kind: 'imported',
 		programName: null,

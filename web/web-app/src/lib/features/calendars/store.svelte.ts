@@ -1,26 +1,26 @@
 import { session } from '#lib/data/session.svelte.ts';
-import type { UserFolder, ViewSettings } from './model.ts';
-import { alive, FolderRecords, type RecordsView } from './records.ts';
+import type { ExternalCalendar, ViewSettings } from './model.ts';
+import { alive, ExternalCalendarRecords, type RecordsView } from './records.ts';
 
 export type { ViewPatch } from './records.ts';
 
-/** An account's folders and how they show, as reactive state. */
-export class FoldersStore extends FolderRecords {
-	/** Every folder, deleted ones included. */
-	all = $state.raw<UserFolder[]>([]);
+/** An account's external calendars and how they show, as reactive state. */
+export class ExternalCalendarsStore extends ExternalCalendarRecords {
+	/** Every external calendar, deleted ones included. */
+	all = $state.raw<ExternalCalendar[]>([]);
 	views = $state.raw<ViewSettings[]>([]);
 	/** Whether the stored records have been read. */
 	loaded = $state(false);
 	/** Whether what is saved here ends with the tab, IndexedDB being unavailable. */
 	volatile = $state(false);
 
-	/** The folders the user made, in their order. */
-	readonly folders: UserFolder[] = $derived(
+	/** The external calendars the user added, in their order. */
+	readonly calendars: ExternalCalendar[] = $derived(
 		this.all.filter(alive).sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id))
 	);
 
 	protected changed(view: RecordsView): void {
-		this.all = view.folders;
+		this.all = view.calendars;
 		this.views = view.views;
 		this.loaded = view.loaded;
 		this.volatile = view.volatile;
@@ -31,11 +31,11 @@ export class FoldersStore extends FolderRecords {
  * One per account signed in. A plain record, not reactive: nothing renders it, and a lookup from a
  * `$derived` that adds an account must not count as a state change.
  */
-const byAccount: Record<string, FoldersStore> = {};
+const byAccount: Record<string, ExternalCalendarsStore> = {};
 
-/** The folders of a signed-in account: a lookup, safe in a `$derived`. */
-export function foldersStore(accountId: string): FoldersStore {
-	byAccount[accountId] ??= new FoldersStore(accountId);
+/** The external calendars of a signed-in account: a lookup, safe in a `$derived`. */
+export function externalCalendarsStore(accountId: string): ExternalCalendarsStore {
+	byAccount[accountId] ??= new ExternalCalendarsStore(accountId);
 	return byAccount[accountId];
 }
 

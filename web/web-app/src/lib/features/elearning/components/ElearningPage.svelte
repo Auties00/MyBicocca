@@ -14,7 +14,7 @@
 	import { query } from '#lib/data/query.svelte.ts';
 	import { careerShortLabels, leadCareer, orderedCareers } from '#lib/data/careers.ts';
 	import { session } from '#lib/data/session.svelte.ts';
-	import { foldersStore } from '#lib/features/calendars/store.svelte.ts';
+	import { externalCalendarsStore } from '#lib/features/calendars/store.svelte.ts';
 	import { courseIndexQuery } from '#lib/features/courseSelection/courseIndex.ts';
 	import { formatRelative } from '#lib/format/dates.ts';
 	import { formatNumber } from '#lib/format/numbers.ts';
@@ -63,14 +63,17 @@
 	const scope = $derived(session.current);
 	const favourites = $derived(scope && favouritesOf(scope.account.id));
 	const careers = $derived(orderedCareers(scope?.account.careers ?? []));
-	const folders = $derived(scope && foldersStore(scope.account.id));
-	$effect(() => void folders?.load());
+	const externalCalendars = $derived(scope && externalCalendarsStore(scope.account.id));
+	$effect(() => void externalCalendars?.load());
 	/*
-	 * Every career's plan and every folder file the courses by id. All and Favourites show
-	 * without them; the other chips come once they are read.
+	 * Every career's plan and every external calendar file the courses by id. All and Favourites
+	 * show without them; the other chips come once they are read.
 	 */
 	const index = query(
-		() => scope && folders?.loaded && courseIndexQuery(scope, careers, folders.folders)
+		() =>
+			scope &&
+			externalCalendars?.loaded &&
+			courseIndexQuery(scope, careers, externalCalendars.calendars)
 	);
 	const asked = $derived(parseFilter(page.url.searchParams.get('filter')) ?? storedFilter.get());
 	const filing = $derived(index.data === undefined && index.status !== 'error');
@@ -99,7 +102,7 @@
 	const shelves = $derived.by((): CourseShelves => ({
 		owners: enrolled && index.data ? courseOwners(enrolled, index.data) : new Map(),
 		careers: careers.map((career) => career.id),
-		folders: folders?.folders.map((folder) => folder.id) ?? [],
+		calendars: externalCalendars?.calendars.map((calendar) => calendar.id) ?? [],
 		lead: leadCareer(careers)?.id
 	}));
 
@@ -125,10 +128,10 @@
 				return m.elearning_filter_favourites();
 			case 'other':
 				return m.elearning_filter_other();
-			case 'folder':
+			case 'calendar':
 				return (
-					folders?.folders.find((folder) => folder.id === filter.folderId)?.name ??
-					m.elearning_filter_other()
+					externalCalendars?.calendars.find((calendar) => calendar.id === filter.calendarId)
+						?.name ?? m.elearning_filter_other()
 				);
 			case 'year': {
 				const career = filter.careerId === null ? undefined : careerNames.get(filter.careerId);

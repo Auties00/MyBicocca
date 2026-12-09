@@ -1,7 +1,7 @@
 {
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"courses_career_title": "Your careers",
-	"courses_career_body": "Choose the careers to follow: each gets its own folder in the calendar and its own courses. The ones you leave out stay in your Profile, and you can show them in the calendar at any time.",
+	"courses_career_body": "Choose the careers to follow: each gets its own courses and calendars. The ones you leave out stay in your Profile, and you can show them in the calendar at any time.",
 	"courses_career_none": "Choose at least one career to go on.",
 	"courses_step_title": "Your courses",
 	"courses_step_body": "Choose the courses whose lessons go in your calendar and, where needed, your stream. You can change them at any time from the calendar.",

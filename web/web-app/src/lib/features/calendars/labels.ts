@@ -2,9 +2,9 @@ import { academicYearLabel } from '#lib/data/academicYear.ts';
 import { sourceName } from '#lib/features/calendar/format.ts';
 import { italianTitleCase } from '#lib/format/names.ts';
 import { m } from '#lib/paraglide/messages.js';
-import type { CalendarEntry, FolderNode } from './tree.ts';
+import type { CalendarEntry, CalendarGroupNode } from './tree.ts';
 
-/** "Lezioni", "Esami", "Date d'esame", "Altre scadenze": a feed as the folder list names it. */
+/** "Lezioni", "Esami", "Date d'esame", "Altre scadenze": a feed as the calendar list names it. */
 export function entryName(entry: Pick<CalendarEntry, 'source' | 'other' | 'examDates'>): string {
 	if (entry.other) return m.calendars_other_deadlines();
 	if (entry.examDates) return m.calendars_exam_dates();
@@ -16,20 +16,20 @@ export function programmeTitle(name: string): string {
 	return /\p{Ll}/u.test(name) ? name : italianTitleCase(name);
 }
 
-/** The folder's name: the account's holder, a career's short name, or the folder's own. */
-export function folderName(node: FolderNode, accountName: string): string {
+/** The group's name: the account's holder, a career's short name, or the external calendar's own. */
+export function groupName(node: CalendarGroupNode, accountName: string): string {
 	switch (node.kind) {
 		case 'account':
 			return accountName;
 		case 'career':
 			return node.label;
 		default:
-			return node.folder.name;
+			return node.calendar.name;
 	}
 }
 
-/** What kind of folder it is, as a tag beside its name: "account", "da link", "altro corso". */
-export function folderTag(node: FolderNode): string | null {
+/** What kind of calendar group it is, as a tag beside its name: "account", "da link", "altro corso". */
+export function groupTag(node: CalendarGroupNode): string | null {
 	switch (node.kind) {
 		case 'account':
 			return m.calendars_tag_account();
@@ -42,11 +42,11 @@ export function folderTag(node: FolderNode): string | null {
 	}
 }
 
-/** Under a folder the user made: its programme and year, "Statistica · 2026/27". */
-export function folderSubtitle(node: FolderNode): string | null {
+/** Under an external calendar: its programme and year, "Statistica · 2026/27". */
+export function groupSubtitle(node: CalendarGroupNode): string | null {
 	if (node.kind !== 'programme' && node.kind !== 'imported') return null;
-	const programme = node.folder.programName
-		? programmeTitle(node.folder.programName)
-		: node.folder.programCode;
-	return `${programme} · ${academicYearLabel(node.folder.academicYear)}`;
+	const programme = node.calendar.programName
+		? programmeTitle(node.calendar.programName)
+		: node.calendar.programCode;
+	return `${programme} · ${academicYearLabel(node.calendar.academicYear)}`;
 }

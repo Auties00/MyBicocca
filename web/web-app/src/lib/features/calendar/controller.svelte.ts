@@ -39,7 +39,7 @@ function readZoom(): number {
  */
 export class CalendarController {
 	readonly nav = new CalendarNav();
-	/** The folders and the Calendari sheet. */
+	/** The calendar groups and the Calendari sheet. */
 	readonly calendars = new CalendarsManager();
 	readonly data = new CalendarData(() => monthOf(this.nav.date), this.calendars);
 	readonly now = $derived(clock.now);
@@ -103,7 +103,7 @@ export class CalendarController {
 	/** A week across two months abbreviates them, so the toolbar keeps to one row on a laptop. */
 	readonly barTitle = $derived(this.view === 'week' ? weekTitle(this.date, 'short') : this.title);
 	readonly periodEvents = $derived(this.period.flatMap((day) => this.data.byDay.get(day) ?? []));
-	/** How many events of each feed the period on screen shows, for the folder list. */
+	/** How many events of each feed the period on screen shows, for the calendar list. */
 	readonly periodCounts: ReadonlyMap<string, number> = $derived(
 		countByFeed(this.periodEvents, this.data.owners)
 	);
@@ -239,7 +239,7 @@ export class CalendarController {
 
 	/**
 	 * Arrows and j/k page (up and down too, in month), t goes to today, d/w/m switch the view, +/-
-	 * zoom, c opens the folders.
+	 * zoom, c opens the calendars.
 	 */
 	keydown = (event: KeyboardEvent): void => {
 		if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;

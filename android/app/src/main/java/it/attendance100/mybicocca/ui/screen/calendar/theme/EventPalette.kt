@@ -95,14 +95,14 @@ val DarkEventPalette = EventPalette(
 val LocalEventPalette = staticCompositionLocalOf { LightEventPalette }
 
 /**
- * The student's folders, for the colours they picked. Null outside the calendar, where every
+ * The student's calendars, for the colours they picked. Null outside the calendar, where every
  * event keeps its default colour.
  */
 val LocalCalendarTree = compositionLocalOf<CalendarTree?> { null }
 
 /**
  * Installs the light or dark [EventPalette] into [LocalEventPalette], and the student's
- * folders, [tree], into [LocalCalendarTree], for the calendar screen and its sub-screens. The
+ * calendars, [tree], into [LocalCalendarTree], for the calendar screen and its sub-screens. The
  * event swatch set has no consumers outside the calendar, so the provider stays screen-scoped
  * and the app-wide theme stays narrow.
  */

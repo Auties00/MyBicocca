@@ -256,7 +256,7 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		grid-template-areas: 'badge' 'stats' 'trend' 'years';
-		gap: var(--sp-7) var(--sp-6);
+		gap: var(--sp-6);
 		align-items: start;
 	}
 
@@ -268,7 +268,7 @@
 	.badge {
 		grid-area: badge;
 		justify-self: center;
-		inline-size: min(100%, 420px);
+		inline-size: min(100%, 432px);
 	}
 
 	.aside {
@@ -295,13 +295,13 @@
 
 	section {
 		display: grid;
-		gap: var(--sp-4);
+		gap: var(--sp-3);
 		min-inline-size: 0;
 	}
 
 	/* Tiles and their placeholders share one height, so nothing moves when the numbers arrive. */
 	.tiles {
-		--tile-h: 136px;
+		--tile-h: 124px;
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		grid-auto-rows: 1fr;
@@ -322,7 +322,7 @@
 
 	@container tiles (width >= 460px) {
 		.tiles > :global(*) {
-			--tile-h: 148px;
+			--tile-h: 128px;
 		}
 	}
 

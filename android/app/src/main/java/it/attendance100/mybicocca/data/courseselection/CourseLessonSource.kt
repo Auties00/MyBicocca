@@ -8,8 +8,8 @@ import it.attendance100.mybicocca.data.remote.easystaff.dto.EasyStaffScheduleCel
 import it.attendance100.mybicocca.data.remote.esse3.api.Esse3Api
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
-import it.attendance100.mybicocca.domain.model.calendar.CalendarFolder
 import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendar
 import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.courseselection.CourseEdition
 import it.attendance100.mybicocca.domain.model.courseselection.CourseEditionKey
@@ -87,16 +87,16 @@ class CourseLessonSource @Inject constructor(
     }
 
     /**
-     * The lessons of [month] for the courses of [folder], with the splits it names, when the month
-     * falls in the folder's academic year. The folder's programme stands for a career: the
-     * editions come from the public logistics, a shared course's through the unit ids the folder
-     * carries. Throws when Esse3 or EasyStaff cannot be read.
+     * The lessons of [month] for the courses of [calendar], with the splits it names, when the
+     * month falls in the calendar's academic year. The calendar's programme stands for a career:
+     * the editions come from the public logistics, a shared course's through the unit ids the
+     * calendar carries. Throws when Esse3 or EasyStaff cannot be read.
      */
-    suspend fun folderLessons(folder: CalendarFolder, month: YearMonth, refetch: Boolean = false): List<CalendarEvent.Lesson> {
-        val definition = folder.definition
+    suspend fun externalLessons(calendar: ExternalCalendar, month: YearMonth, refetch: Boolean = false): List<CalendarEvent.Lesson> {
+        val definition = calendar.definition
         val academicYear = academicYearOf(month)
         if (!definition.include.lessons || definition.courses.isEmpty() || academicYear != definition.academicYear) return emptyList()
-        val career = catalogSource.programmeCareer(definition.programmeCode, folder.programId ?: 0L)
+        val career = catalogSource.programmeCareer(definition.programmeCode, calendar.programId ?: 0L)
         val courses = definition.courses.map { course ->
             SelectedCourse(
                 activityCode = course.activityCode,
@@ -124,7 +124,7 @@ class CourseLessonSource @Inject constructor(
         val start = month.atDay(1)
         val end = month.atEndOfMonth()
         return matched.asSequence()
-            .mapNotNull { (cell, activityCode) -> cell.toLesson(folder.scope, activityCode, names[activityCode]) }
+            .mapNotNull { (cell, activityCode) -> cell.toLesson(calendar.scope, activityCode, names[activityCode]) }
             .filter { it.date in start..end }
             .distinctBy { it.id }
             .toList()

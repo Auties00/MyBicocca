@@ -52,10 +52,11 @@ private val InnerCornerRadius = 6.dp
 /**
  * Course-home filter bar: a horizontally scrollable connected toggle group with "Tutti",
  * "Preferiti", one segment per year of course of each career with courses (two lines: "2° anno"
- * over "Informatica L", the career left out when only one career has courses), one per folder with courses, and "Altri corsi" for the courses no career or
- * folder claims. Segments share an outer pill silhouette (large corners on the group's ends, tight
- * corners between neighbours) and exactly one is always checked; the checked segment fills with
- * the brand colour (its container in dark mode) and gains a leading check glyph.
+ * over "Informatica L", the career left out when only one career has courses), one per external
+ * calendar with courses, and "Altri corsi" for the courses no career or external calendar claims.
+ * Segments share an outer pill silhouette (large corners on the group's ends, tight corners
+ * between neighbours) and exactly one is always checked; the checked segment fills with the brand
+ * colour (its container in dark mode) and gains a leading check glyph.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -77,7 +78,7 @@ fun HomeFilterBar(
             options.years.zip(yearLabels).forEach { (chip, label) ->
                 add(FilterOption(chip.filter, label, chip.careerName.takeIf { namesCareer && it.isNotBlank() }))
             }
-            options.folders.forEach { add(FilterOption(it.filter, it.name)) }
+            options.externalCalendars.forEach { add(FilterOption(it.filter, it.name)) }
             if (options.others) add(FilterOption(CourseFilter.Others, others))
         }
     }
@@ -119,13 +120,13 @@ fun HomeFilterBar(
     }
 }
 
-/** Stable per-option key for the filter toggle's testTag, e.g. "all", "year:700001:2", "folder:abc". */
+/** Stable per-option key for the filter toggle's testTag, e.g. "all", "year:700001:2", "calendar:abc". */
 fun CourseFilter.tagKey(): String = when (this) {
     CourseFilter.All -> "all"
     CourseFilter.Favourites -> "favourites"
     CourseFilter.Others -> "others"
     is CourseFilter.ByYear -> "year:${careerId?.value}:$year"
-    is CourseFilter.ByFolder -> "folder:$folderId"
+    is CourseFilter.ByExternalCalendar -> "calendar:$calendarId"
 }
 
 private data class FilterOption(val value: CourseFilter, val label: String, val secondary: String? = null)

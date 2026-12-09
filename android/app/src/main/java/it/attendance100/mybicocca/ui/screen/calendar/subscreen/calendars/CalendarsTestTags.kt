@@ -8,7 +8,7 @@ import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
 object CalendarsTestTags {
     const val LIST = "calendars_list"
     const val ADD = "calendars_add"
-    const val ADD_NEW_FOLDER = "calendars_add_new_folder"
+    const val ADD_FOLLOW_PROGRAMME = "calendars_add_follow_programme"
     const val ADD_IMPORT = "calendars_add_import"
     const val ACCOUNT_SWITCH_BAR = "calendars_account_switch_bar"
     const val ACCOUNT = "calendars_account"
@@ -27,9 +27,9 @@ object CalendarsTestTags {
     fun accountTab(scope: CalendarScope) = "calendars_tab_${scope.key}"
     fun calendar(id: CalendarId) = "calendars_calendar_${id.value}"
     fun calendarSwitch(id: CalendarId) = "calendars_calendar_switch_${id.value}"
-    fun folder(id: String) = "calendars_folder_$id"
-    fun folderHeader(scope: CalendarScope) = "calendars_folder_header_${scope.key}"
-    fun folderSwitch(scope: CalendarScope) = "calendars_folder_switch_${scope.key}"
-    fun folderMenu(scope: CalendarScope) = "calendars_folder_menu_${scope.key}"
+    fun externalCalendar(id: String) = "calendars_external_$id"
+    fun groupHeader(scope: CalendarScope) = "calendars_group_header_${scope.key}"
+    fun groupSwitch(scope: CalendarScope) = "calendars_group_switch_${scope.key}"
+    fun groupMenu(scope: CalendarScope) = "calendars_group_menu_${scope.key}"
     fun color(key: CalendarColorKey) = "calendars_color_${key.key}"
 }

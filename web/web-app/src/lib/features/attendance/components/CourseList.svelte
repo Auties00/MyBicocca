@@ -50,9 +50,10 @@
 		{@const caption = courseCaption(course)}
 		<ListRow
 			title={italianTitleCase(course.name)}
+			spoken={caption.spoken}
 			href={resolve(`services/attendance/${course.slug}`)}
 			selected={course.slug === selected}
-			{dense}
+			chevron={!dense}
 		>
 			{#snippet leading()}<PercentRing percent={headlinePercent(course)} />{/snippet}
 			<!-- The standing in its tone, as Android colours it: the word says it, the colour finds it. -->

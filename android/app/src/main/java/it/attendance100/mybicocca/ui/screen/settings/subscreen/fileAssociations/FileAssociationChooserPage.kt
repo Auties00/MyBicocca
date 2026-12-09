@@ -46,6 +46,7 @@ import it.attendance100.mybicocca.domain.model.settings.FileOpenChoice
 import it.attendance100.mybicocca.ui.component.file.FileKind
 import it.attendance100.mybicocca.ui.component.file.openChooserIcon
 import it.attendance100.mybicocca.ui.component.file.openChooserLabel
+import it.attendance100.mybicocca.ui.component.modal.LocalFixedHeightSheet
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 
@@ -66,10 +67,11 @@ fun FileAssociationChooserPage(
     onSelect: (FileOpenChoice?) -> Unit,
 ) {
     val haptic = rememberHapticManager()
-    Column(modifier = Modifier.fillMaxSize()) {
+    val fixedHeight = LocalFixedHeightSheet.current
+    Column(modifier = if (fixedHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
-                .weight(1f)
+                .weight(1f, fill = fixedHeight)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
             contentAlignment = Alignment.Center,

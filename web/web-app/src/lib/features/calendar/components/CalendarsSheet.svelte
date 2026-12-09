@@ -1,14 +1,14 @@
 <script lang="ts">
-	import IconFolderSimplePlus from '~icons/ph/folder-simple-plus';
+	import IconGraduationCap from '~icons/ph/graduation-cap';
 	import IconTrayArrowDown from '~icons/ph/tray-arrow-down';
 	import IconTrayArrowUp from '~icons/ph/tray-arrow-up';
 	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { entryName } from '#lib/features/calendars/labels.ts';
-	import { keepPendingFolder } from '#lib/features/calendars/pending.ts';
-	import { folderName as cleanName } from '#lib/features/calendars/link.ts';
+	import { calendarName as cleanName } from '#lib/features/calendars/link.ts';
 	import type { CalendarsManager } from '#lib/features/calendars/manager.svelte.ts';
+	import { keepPendingCalendar } from '#lib/features/calendars/pending.ts';
 	import { entrySwatch } from '#lib/features/calendars/tree.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -16,16 +16,16 @@
 	import IconButton from '#lib/ui/IconButton.svelte';
 	import Overlay from '#lib/ui/Overlay.svelte';
 	import TextField from '#lib/ui/TextField.svelte';
+	import CalendarLinkForm from './CalendarLinkForm.svelte';
 	import CalendarList from './CalendarList.svelte';
 	import ColorPicker from './ColorPicker.svelte';
 	import ExportDialog from './ExportDialog.svelte';
-	import FolderLinkForm from './FolderLinkForm.svelte';
-	import NewFolder from './NewFolder.svelte';
+	import FollowProgramme from './FollowProgramme.svelte';
 	import ShareDialog from './ShareDialog.svelte';
 
 	interface Props {
 		manager: CalendarsManager;
-		/** Opens a pasted folder link's preview; elsewhere than the calendar it opens there. */
+		/** Opens a pasted calendar link's preview; elsewhere than the calendar it opens there. */
 		onimport?: (fragment: string) => void;
 		/** Opens the course selection of a career, from its lessons. */
 		onmanagecourses?: (careerId: number) => void;
@@ -48,12 +48,12 @@
 		if (onimport) {
 			onimport(fragment);
 		} else {
-			keepPendingFolder(fragment);
+			keepPendingCalendar(fragment);
 			void goto(resolve('/(app)/calendar'));
 		}
 	}
 
-	/* Renaming a folder the user made: the field starts from its name. */
+	/* Renaming an external calendar: the field starts from its name. */
 	let name = $state('');
 	let renameTried = $state(false);
 	const nameProblem = $derived(cleanName(name) === '' ? m.calendars_editor_name_required() : null);
@@ -90,18 +90,18 @@
 		<CalendarList {manager} variant="sheet" {onmanagecourses} />
 	{/if}
 	{#snippet footer()}
-		<Button variant="tonal" icon={IconFolderSimplePlus} onclick={manager.newFolder}>
-			{m.calendars_new_folder()}
+		<Button variant="tonal" icon={IconGraduationCap} onclick={manager.followProgramme}>
+			{m.calendars_follow_programme()}
 		</Button>
 	{/snippet}
 </Overlay>
 
-<NewFolder {manager} />
+<FollowProgramme {manager} />
 
 <Overlay bind:open={importing} title={m.calendars_import_title()} size="sm">
 	<div class="form">
 		<p class="note">{m.calendars_import_body()}</p>
-		<FolderLinkForm id="{formId}-import" onopen={openLink} />
+		<CalendarLinkForm id="{formId}-import" onopen={openLink} />
 	</div>
 	{#snippet footer()}
 		<Button variant="ghost" onclick={() => (importing = false)}>{m.ui_cancel()}</Button>
@@ -159,9 +159,9 @@
 
 <ConfirmDialog
 	bind:open={manager.deleting}
-	title={m.calendars_folder_delete_title({ name: pending?.name ?? '' })}
-	message={m.calendars_folder_delete_body()}
-	confirmLabel={m.calendars_folder_delete_confirm()}
+	title={m.calendars_delete_title({ name: pending?.name ?? '' })}
+	message={m.calendars_delete_body()}
+	confirmLabel={m.calendars_delete_confirm()}
 	tone="danger"
 	onconfirm={manager.confirmDelete}
 />

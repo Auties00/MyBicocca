@@ -548,6 +548,41 @@
     <string name="deadlines_loading">Loading deadlines…</string>
     <string name="deadlines_none_imminent">No upcoming deadlines.</string>
     <string name="deadlines_load_failed">Load failed</string>
+    <string name="deadlines_kind_result">Results</string>
+    <string name="deadlines_kind_tax">Fees</string>
+    <string name="deadlines_kind_exam">Exam</string>
+    <string name="deadlines_kind_booking">Bookings</string>
+    <string name="deadlines_filter_result">Results</string>
+    <string name="deadlines_filter_tax">Fees</string>
+    <string name="deadlines_filter_exam">Exams</string>
+    <string name="deadlines_filter_booking">Bookings</string>
+    <string name="deadlines_fallback_result">Exam result</string>
+    <string name="deadlines_fallback_tax">Tuition fee</string>
+    <string name="deadlines_fallback_exam">Booked exam</string>
+    <string name="deadlines_fallback_booking">Exam call</string>
+    <string name="deadlines_detail_grade_decide">Grade %1$s · accept or reject</string>
+    <string name="deadlines_detail_passed_decide">Passed · accept or reject</string>
+    <string name="deadlines_detail_decide">Result to accept or reject</string>
+    <string name="deadlines_detail_tax_pagopa">%1$s · PagoPA</string>
+    <string name="deadlines_detail_exam_time">At %1$s</string>
+    <string name="deadlines_detail_booking_closes">Registration closes</string>
+    <string name="deadlines_section_overdue">Overdue</string>
+    <string name="deadlines_section_this_week">This week</string>
+    <string name="deadlines_section_next_week">Next week</string>
+    <string name="deadlines_section_later">Later</string>
+    <string name="deadlines_relative_overdue">Overdue</string>
+    <string name="deadlines_relative_today">Today</string>
+    <string name="deadlines_relative_tomorrow">Tomorrow</string>
+    <string name="deadlines_relative_due_today">Due today</string>
+    <string name="deadlines_relative_due_tomorrow">Due tomorrow</string>
+    <plurals name="deadlines_relative_in_days">
+        <item quantity="one">In %1$d day</item>
+        <item quantity="other">In %1$d days</item>
+    </plurals>
+    <plurals name="deadlines_relative_due_in_days">
+        <item quantity="one">Due in %1$d day</item>
+        <item quantity="other">Due in %1$d days</item>
+    </plurals>
 
     <!-- Registry: enrollments -->
     <string name="enrollments_load_failed">Load failed</string>
@@ -2515,6 +2550,6 @@
 
     <!-- Enrolment renewal card -->
 
-    <!-- Folder share -->
-    <string name="folder_share_always_included">Always included</string>
+    <!-- Calendar share -->
+    <string name="calendar_share_always_included">Always included</string>
 </resources>

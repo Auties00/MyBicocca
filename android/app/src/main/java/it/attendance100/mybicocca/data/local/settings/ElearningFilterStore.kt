@@ -39,7 +39,8 @@ class ElearningFilterStore @Inject constructor(
         private const val TOKEN_FAVOURITES = "favourites"
         private const val TOKEN_OTHERS = "others"
         private const val TOKEN_YEAR_PREFIX = "year:"
-        private const val TOKEN_FOLDER_PREFIX = "folder:"
+        // Kept as "folder:" so existing DataStore preferences keep deserializing without migration.
+        private const val TOKEN_EXTERNAL_CALENDAR_PREFIX = "folder:"
 
         fun serialize(filter: CourseFilter): String = when (filter) {
             CourseFilter.All -> TOKEN_ALL
@@ -47,7 +48,7 @@ class ElearningFilterStore @Inject constructor(
             CourseFilter.Others -> TOKEN_OTHERS
             is CourseFilter.ByYear ->
                 TOKEN_YEAR_PREFIX + listOfNotNull(filter.careerId?.value, filter.year).joinToString(":")
-            is CourseFilter.ByFolder -> "$TOKEN_FOLDER_PREFIX${filter.folderId}"
+            is CourseFilter.ByExternalCalendar -> "$TOKEN_EXTERNAL_CALENDAR_PREFIX${filter.calendarId}"
         }
 
         fun deserialize(token: String): CourseFilter? = when {
@@ -66,8 +67,8 @@ class ElearningFilterStore @Inject constructor(
                     else -> null
                 }
             }
-            token.startsWith(TOKEN_FOLDER_PREFIX) ->
-                token.removePrefix(TOKEN_FOLDER_PREFIX).takeIf { it.isNotEmpty() }?.let(CourseFilter::ByFolder)
+            token.startsWith(TOKEN_EXTERNAL_CALENDAR_PREFIX) ->
+                token.removePrefix(TOKEN_EXTERNAL_CALENDAR_PREFIX).takeIf { it.isNotEmpty() }?.let(CourseFilter::ByExternalCalendar)
             else -> null
         }
     }

@@ -10,14 +10,14 @@ import {
 	planCoursesQuery,
 	selectedEditions
 } from '#lib/features/courseSelection/queries.ts';
-import { encodeFolderLink, type FolderCourse, type SharedFolder } from './link.ts';
+import { encodeCalendarLink, type CalendarCourse, type SharedCalendar } from './link.ts';
 import type { ShareSource } from './manager.svelte.ts';
 
 /**
  * What a career shares: the courses it follows in the calendar, with their split, and the units
  * that lead to the host of a shared course. Nothing of the student: no ids, bookings or grades.
  */
-export async function careerFolder(scope: SessionScope, career: Career): Promise<SharedFolder> {
+export async function careerCalendar(scope: SessionScope, career: Career): Promise<SharedCalendar> {
 	const inCareer = careerScope(scope, career);
 	const year = academicYear();
 	const [plan, selection] = await Promise.all([
@@ -26,7 +26,7 @@ export async function careerFolder(scope: SessionScope, career: Career): Promise
 	]);
 	const editions = await selectedEditions(inCareer, selection, year).catch(() => []);
 	const programme = career.easyStaffProgramCode ?? '';
-	const courses = editions.map(({ saved, course, partitions }): FolderCourse => {
+	const courses = editions.map(({ saved, course, partitions }): CalendarCourse => {
 		const planned = plan.find((item) => item.code === saved.adCod);
 		const programCode = saved.added?.programCode ?? course.programCode ?? null;
 		return {
@@ -58,36 +58,36 @@ export async function careerFolder(scope: SessionScope, career: Career): Promise
  * The share dialog's state: what is shared, which of its courses go in and whether the exam
  * dates do, and the link that carries the choice, made again at every change.
  */
-export class FolderShare {
+export class CalendarShare {
 	readonly source: ShareSource;
-	folder = $state.raw<SharedFolder | null>(null);
+	calendar = $state.raw<SharedCalendar | null>(null);
 	failed = $state(false);
 	/** The courses left out, by `adCod`: every course goes in until the sharer unticks it. */
 	#left = $state.raw<ReadonlySet<string>>(new Set());
 	exams = $state(true);
 	link = $state<string | null>(null);
 
-	readonly courses: FolderCourse[] = $derived(this.folder?.courses ?? []);
-	readonly chosen: FolderCourse[] = $derived(
+	readonly courses: CalendarCourse[] = $derived(this.calendar?.courses ?? []);
+	readonly chosen: CalendarCourse[] = $derived(
 		this.courses.filter((course) => !this.#left.has(course.adCod))
 	);
-	/** What the link carries, with exam dates only where the folder has them to give. */
-	readonly shared: SharedFolder | null = $derived.by(() => {
-		const folder = this.folder;
-		if (!folder || this.chosen.length === 0) return null;
+	/** What the link carries, with exam dates only where the calendar has them to give. */
+	readonly shared: SharedCalendar | null = $derived.by(() => {
+		const calendar = this.calendar;
+		if (!calendar || this.chosen.length === 0) return null;
 		return {
-			...folder,
+			...calendar,
 			include: { lessons: true, exams: this.exams },
 			courses: this.chosen
 		};
 	});
 
-	constructor(source: ShareSource, load: () => Promise<SharedFolder>) {
+	constructor(source: ShareSource, load: () => Promise<SharedCalendar>) {
 		this.source = source;
 		load().then(
-			(folder) => {
-				this.folder = folder;
-				this.exams = folder.include.exams || source.kind === 'career';
+			(calendar) => {
+				this.calendar = calendar;
+				this.exams = calendar.include.exams || source.kind === 'career';
 			},
 			() => (this.failed = true)
 		);
@@ -98,7 +98,7 @@ export class FolderShare {
 				return;
 			}
 			let current = true;
-			void encodeFolderLink(shared).then((link) => {
+			void encodeCalendarLink(shared).then((link) => {
 				if (current) this.link = link;
 			});
 			return () => {

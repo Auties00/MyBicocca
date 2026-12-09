@@ -14,19 +14,18 @@
 	import FilterChip from '#lib/ui/FilterChip.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
 	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
+	import { expanded } from '#lib/ui/media.ts';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
 	import { useDeadlines } from '../deadlines.svelte.ts';
 	import { DEADLINE_SOURCES, parseKinds, type DeadlineSource } from '../deadlines.ts';
 	import { kindFilters, staleLine } from '../labels.ts';
-	import DeadlineCalendar from './DeadlineCalendar.svelte';
 	import DeadlinesError from './DeadlinesError.svelte';
 	import DeadlinesSkeleton from './DeadlinesSkeleton.svelte';
 	import DeadlineTimeline from './DeadlineTimeline.svelte';
 	import PartialNotice from './PartialNotice.svelte';
 	import StaleNotice from './StaleNotice.svelte';
-	import { expanded } from '#lib/ui/media.ts';
 
 	const deadlines = useDeadlines();
 	const gate = new LoadingGate(() => deadlines.status === 'pending');
@@ -52,10 +51,6 @@
 		deadlines.data === undefined || (all.length === 0 && !deadlines.complete)
 	);
 	const filterable = $derived(!loading && present.length > 1);
-	/*
-	 * Beside a phone's title a button would wrap under the longer subtitles and move the list, so
-	 * there a failed refresh is retried from the notice below it.
-	 */
 
 	/**
 	 * Always one line, so the header keeps its height through every state. It turns into the
@@ -123,7 +118,7 @@
 
 <!-- Below 1024 px a pull refreshes, in place of the button. -->
 <PullToRefresh onrefresh={() => deadlines.refresh()} refreshing={deadlines.refreshing}>
-	<Page width="dashboard">
+	<Page width="reading">
 		<PageHeader
 			title={m.shell_service_deadlines()}
 			{subtitle}
@@ -133,45 +128,36 @@
 			pinMeta
 		/>
 
-		<div class="layout">
-			<div class="main">
-				{#if loading}
-					<DeadlinesSkeleton rows={5} />
-				{:else if unchecked}
-					<DeadlinesError {deadlines} />
+		<div class="main">
+			{#if loading}
+				<DeadlinesSkeleton rows={5} />
+			{:else if unchecked}
+				<DeadlinesError {deadlines} />
+			{:else}
+				<PartialNotice {deadlines} />
+				{#if shown.length > 0}
+					<DeadlineTimeline deadlines={shown} today={deadlines.today} />
+				{:else if all.length > 0}
+					<EmptyState icon={IconFunnelX} title={m.services_deadlines_filtered_none()}>
+						{#snippet action()}
+							<Button onclick={() => setKinds([])}>{m.services_deadlines_show_all()}</Button>
+						{/snippet}
+					</EmptyState>
 				{:else}
-					<PartialNotice {deadlines} />
-					{#if shown.length > 0}
-						<DeadlineTimeline deadlines={shown} today={deadlines.today} />
-					{:else if all.length > 0}
-						<EmptyState icon={IconFunnelX} title={m.services_deadlines_filtered_none()}>
-							{#snippet action()}
-								<Button onclick={() => setKinds([])}>{m.services_deadlines_show_all()}</Button>
-							{/snippet}
-						</EmptyState>
-					{:else}
-						<EmptyState
-							size="page"
-							icon={IconCalendarCheck}
-							title={m.services_deadlines_none_title()}
-							body={m.services_deadlines_none_body()}
-						>
-							{#snippet action()}
-								<Button icon={IconMagnifyingGlass} href={resolve('services/exams/book')}>
-									{m.services_deadlines_none_action()}
-								</Button>
-							{/snippet}
-						</EmptyState>
-					{/if}
-					{#if all.length > 0}<p class="scope">{m.services_deadlines_intro()}</p>{/if}
-					<StaleNotice {deadlines} />
+					<EmptyState
+						size="page"
+						icon={IconCalendarCheck}
+						title={m.services_deadlines_none_title()}
+						body={m.services_deadlines_none_body()}
+					>
+						{#snippet action()}
+							<Button icon={IconMagnifyingGlass} href={resolve('services/exams/book')}>
+								{m.services_deadlines_none_action()}
+							</Button>
+						{/snippet}
+					</EmptyState>
 				{/if}
-			</div>
-
-			{#if !loading && all.length > 0}
-				<aside class="aside" aria-label={m.services_calendar_label()}>
-					<DeadlineCalendar deadlines={shown} today={deadlines.today} />
-				</aside>
+				<StaleNotice {deadlines} />
 			{/if}
 		</div>
 	</Page>
@@ -179,9 +165,9 @@
 
 <style>
 	/*
-	 * On phones the chips scroll sideways, edge to edge. The width comes from the header (a size
-	 * container), not from the chips, so a long row scrolls instead of widening the page. The block
-	 * padding leaves room for the focus ring, which the scroller would otherwise clip.
+	 * On phones the chips scroll sideways, edge to edge. The width comes from the page container,
+	 * not from the chips, so a long row scrolls instead of widening the page. The block padding
+	 * leaves room for the focus ring, which the scroller would otherwise clip.
 	 */
 	.filters {
 		display: flex;
@@ -195,52 +181,9 @@
 		scrollbar-width: none;
 	}
 
-	.layout {
-		display: grid;
-		gap: var(--sp-7);
-		align-items: start;
-	}
-
 	.main {
 		display: grid;
 		gap: var(--sp-5);
 		min-inline-size: 0;
-		max-inline-size: var(--w-reading);
-	}
-
-	.scope {
-		max-inline-size: 60ch;
-		padding-inline: 4px;
-		color: var(--text-muted);
-		font: var(--type-meta);
-		text-wrap: pretty;
-	}
-
-	.aside {
-		display: none;
-	}
-
-	@container page (width >= 900px) {
-		.layout {
-			grid-template-columns: minmax(0, 1fr) 280px;
-		}
-
-		.main {
-			max-inline-size: none;
-		}
-
-		.aside {
-			display: block;
-			position: sticky;
-			inset-block-start: calc(var(--shell-inset-top) + var(--sp-4));
-		}
-	}
-
-	/* The dashboard's full width, as the overview beside the same column. */
-	@container page (width >= 1100px) {
-		.layout {
-			grid-template-columns: minmax(0, 1fr) 340px;
-			column-gap: var(--sp-8);
-		}
 	}
 </style>

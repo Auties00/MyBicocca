@@ -60,14 +60,14 @@ export type CourseFilter =
 	| { kind: 'favourites' }
 	/** A year of a career's degree; a career of null is the newest open one (an older link). */
 	| { kind: 'year'; careerId: number | null; year: number }
-	| { kind: 'folder'; folderId: string }
-	/** The courses no career or folder claims. */
+	| { kind: 'calendar'; calendarId: string }
+	/** The courses no career or external calendar claims. */
 	| { kind: 'other' };
 
 export const ALL: CourseFilter = { kind: 'all' };
 
 /**
- * `all`, `favourites`, `year:700001:2`, `folder:<uuid>`, `other`: the filter in URLs and storage.
+ * `all`, `favourites`, `year:700001:2`, `ext:<uuid>`, `other`: the filter in URLs and storage.
  */
 export function filterToken(filter: CourseFilter): string {
 	switch (filter.kind) {
@@ -79,12 +79,12 @@ export function filterToken(filter: CourseFilter): string {
 			return filter.careerId === null
 				? `year:${filter.year}`
 				: `year:${filter.careerId}:${filter.year}`;
-		case 'folder':
-			return `folder:${filter.folderId}`;
+		case 'calendar':
+			return `ext:${filter.calendarId}`;
 	}
 }
 
-/** A filter from its token; `year:<n>`, stored before careers had their own years, names none. */
+/** A filter from its token; accepts both `ext:<id>` and legacy `folder:<id>`. */
 export function parseFilter(token: string | null | undefined): CourseFilter | null {
 	if (token === 'all') return ALL;
 	if (token === 'favourites' || token === 'other') return { kind: token };
@@ -96,24 +96,24 @@ export function parseFilter(token: string | null | undefined): CourseFilter | nu
 			year: Number(year[2])
 		};
 	}
-	const folder = /^folder:([0-9a-f-]+)$/i.exec(token ?? '');
-	return folder ? { kind: 'folder', folderId: folder[1].toLowerCase() } : null;
+	const calendar = /^(?:ext|folder):([0-9a-f-]+)$/i.exec(token ?? '');
+	return calendar ? { kind: 'calendar', calendarId: calendar[1].toLowerCase() } : null;
 }
 
-/** Who the list is filed by: the account's careers and folders in list order, and the lead. */
+/** Who the list is filed by: the account's careers and external calendars in list order, and the lead. */
 export interface CourseShelves {
 	owners: ReadonlyMap<number, CourseOwner>;
 	/** Career ids in the order every career control lists them. */
 	careers: readonly number[];
-	/** The ids of the folders the student made, in their order. */
-	folders: readonly string[];
+	/** The ids of the external calendars the student added, in their order. */
+	calendars: readonly string[];
 	/** The newest open career, which an older `year:<n>` filter means. */
 	lead: number | undefined;
 }
 
 /** The chip a course falls under. */
 function chipOf(owner: CourseOwner | undefined): CourseFilter {
-	if (owner?.kind === 'folder') return { kind: 'folder', folderId: owner.folderId };
+	if (owner?.kind === 'calendar') return { kind: 'calendar', calendarId: owner.calendarId };
 	if (owner?.kind === 'career' && owner.courseYear > 0) {
 		return { kind: 'year', careerId: owner.careerId, year: owner.courseYear };
 	}
@@ -122,8 +122,8 @@ function chipOf(owner: CourseOwner | undefined): CourseFilter {
 
 /**
  * The chips beyond All and Favourites, in their order: each career's years with courses, the
- * latest first, careers in list order; then the folders; then "Other courses" when some course
- * has no place.
+ * latest first, careers in list order; then the external calendars; then "Other courses" when some
+ * course has no place.
  */
 export function filterOptions(
 	courses: readonly EnrolledCourse[],
@@ -142,13 +142,13 @@ export function filterOptions(
 			})
 			.sort((a, b) => b.year - a.year)
 	);
-	const folders = shelves.folders
-		.filter((folderId) => used.has(`folder:${folderId}`))
-		.map((folderId): CourseFilter => ({ kind: 'folder', folderId }));
-	return [...years, ...folders, ...(used.has('other') ? [{ kind: 'other' } as const] : [])];
+	const calendars = shelves.calendars
+		.filter((calendarId) => used.has(`ext:${calendarId}`))
+		.map((calendarId): CourseFilter => ({ kind: 'calendar', calendarId }));
+	return [...years, ...calendars, ...(used.has('other') ? [{ kind: 'other' } as const] : [])];
 }
 
-/** The filter if its chip still exists, else All: a year or a folder can vanish. */
+/** The filter if its chip still exists, else All: a year or a calendar can vanish. */
 export function resolveFilter(
 	filter: CourseFilter,
 	options: readonly CourseFilter[],
@@ -284,7 +284,7 @@ export function filterCourses(
 		if (owner === undefined) return null;
 		return owner.kind === 'career'
 			? `career:${owner.careerId}:${owner.code}`
-			: `folder:${owner.folderId}:${owner.code}`;
+			: `ext:${owner.calendarId}:${owner.code}`;
 	};
 	/* A shared course's own space is usually empty: its host's is the face of the card. */
 	const hostFirst = (course: EnrolledCourse) => (shelves.owners.get(course.id)?.hosted ? 0 : 1);

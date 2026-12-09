@@ -44,7 +44,7 @@ import it.attendance100.mybicocca.data.auth.MoodleAuthCallback
 import it.attendance100.mybicocca.data.notification.NotificationRouter
 import it.attendance100.mybicocca.data.update.UpdateChecker
 import it.attendance100.mybicocca.domain.model.library.LibraryActionKind
-import it.attendance100.mybicocca.domain.model.calendar.FolderLinkCodec
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarLinkCodec
 import it.attendance100.mybicocca.domain.model.library.LibraryDeepLinkAction
 import it.attendance100.mybicocca.domain.repository.DeepLinkRepository
 import it.attendance100.mybicocca.domain.model.settings.AppTheme
@@ -75,7 +75,7 @@ import javax.inject.Inject
  * into the active theme, flagging the window secure while the app lock is enabled and the user
  * opted in, animating the OS splash screen away, picture-in-picture for media playback, and
  * translating externally-opened deep links (mod_attendance QR scans, Affluences reservation
- * email links, calendar folder links) into their domain hand-offs.
+ * email links, shared calendar links) into their domain hand-offs.
  *
  * It extends [AppCompatActivity] for two reasons: androidx.biometric's BiometricPrompt requires
  * a FragmentActivity, and AppCompatDelegate.setApplicationLocales only applies in-app locales to
@@ -164,7 +164,7 @@ class MyBicoccaActivity : AppCompatActivity() {
             captureLibraryDeepLink(intent)
             captureMoodleAuthCallback(intent)
             captureNotificationRoute(intent)
-            captureFolderLink(intent)
+            captureCalendarLink(intent)
         }
 
         updateChecker.start()
@@ -233,17 +233,17 @@ class MyBicoccaActivity : AppCompatActivity() {
         captureLibraryDeepLink(intent)
         captureMoodleAuthCallback(intent)
         captureNotificationRoute(intent)
-        captureFolderLink(intent)
+        captureCalendarLink(intent)
     }
 
     /**
-     * A calendar folder's share link opened from outside, or from a QR code read with the phone's
-     * camera, is handed to the calendar, which previews the folder before adding it.
+     * A shared calendar link opened from outside, or from a QR code read with the phone's camera,
+     * is handed to the calendar, which previews the calendar before adding it.
      */
-    private fun captureFolderLink(intent: Intent) {
+    private fun captureCalendarLink(intent: Intent) {
         if (intent.action != Intent.ACTION_VIEW) return
         val link = intent.dataString ?: return
-        if (FolderLinkCodec.isFolderLink(link)) deepLinks.submitFolderLink(link)
+        if (ExternalCalendarLinkCodec.isCalendarLink(link)) deepLinks.submitCalendarLink(link)
     }
 
     /**

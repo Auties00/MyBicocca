@@ -2,7 +2,7 @@ package it.attendance100.mybicocca.data.auth
 
 import it.attendance100.mybicocca.data.local.calendar.CalendarDao
 import it.attendance100.mybicocca.data.local.calendar.CalendarSyncStateDao
-import it.attendance100.mybicocca.data.local.calendar.folder.CalendarFolderDao
+import it.attendance100.mybicocca.data.local.calendar.external.ExternalCalendarDao
 import it.attendance100.mybicocca.data.local.elearning.assignment.AssignmentDao
 import it.attendance100.mybicocca.data.local.elearning.badge.BadgeDao
 import it.attendance100.mybicocca.data.local.elearning.course.CourseDao
@@ -29,7 +29,7 @@ import it.attendance100.mybicocca.data.local.settings.CourseSelectionStore
 class AccountWiper @Inject constructor(
     private val calendarDao: CalendarDao,
     private val calendarSyncStateDao: CalendarSyncStateDao,
-    private val calendarFolderDao: CalendarFolderDao,
+    private val externalCalendarDao: ExternalCalendarDao,
     private val courseDao: CourseDao,
     private val assignmentDao: AssignmentDao,
     private val quizDao: QuizDao,
@@ -57,7 +57,7 @@ class AccountWiper @Inject constructor(
         runCatching { calendarSyncStateDao.deleteForAccount(id) }
         // The account row's cascade removes these too; deleting them here keeps the wipe complete
         // on its own.
-        runCatching { calendarFolderDao.deleteForAccount(id) }
+        runCatching { externalCalendarDao.deleteForAccount(id) }
         runCatching { transcriptDao.deleteRowsForAccount(id) }
         runCatching { transcriptDao.deleteStatsForAccount(id) }
         runCatching { transcriptSyncStateDao.deleteForAccount(id) }

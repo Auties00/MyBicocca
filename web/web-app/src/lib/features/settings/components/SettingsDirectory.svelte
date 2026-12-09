@@ -26,7 +26,7 @@
 						icon={entry.icon}
 						iconTone={entry.tone}
 						href={entry.href}
-						lines={1}
+						lines={2}
 					/>
 				{:else}
 					<ListRow
@@ -34,7 +34,7 @@
 						description={entry.description()}
 						icon={entry.icon}
 						iconTone={entry.tone}
-						lines={1}
+						lines={2}
 					>
 						{#snippet control()}<Switch bind:checked={entry.get, entry.set} />{/snippet}
 					</ListRow>

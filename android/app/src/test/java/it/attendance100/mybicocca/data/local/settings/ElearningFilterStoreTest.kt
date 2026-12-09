@@ -17,10 +17,11 @@ class ElearningFilterStoreTest {
             CourseFilter.Favourites,
             CourseFilter.Others,
             CourseFilter.ByYear(CareerId(700001), 2),
-            CourseFilter.ByFolder("3f2a-uuid"),
+            CourseFilter.ByExternalCalendar("3f2a-uuid"),
         )
         filters.forEach { assertThat(deserialize(serialize(it))).isEqualTo(it) }
         assertThat(serialize(CourseFilter.ByYear(CareerId(700001), 2))).isEqualTo("year:700001:2")
+        assertThat(serialize(CourseFilter.ByExternalCalendar("3f2a-uuid"))).isEqualTo("folder:3f2a-uuid")
     }
 
     @Test

@@ -549,6 +549,41 @@
     <string name="deadlines_loading">Caricamento scadenze…</string>
     <string name="deadlines_none_imminent">Nessuna scadenza imminente.</string>
     <string name="deadlines_load_failed">Caricamento non riuscito</string>
+    <string name="deadlines_kind_result">Esiti</string>
+    <string name="deadlines_kind_tax">Tasse</string>
+    <string name="deadlines_kind_exam">Appello</string>
+    <string name="deadlines_kind_booking">Prenotazioni</string>
+    <string name="deadlines_filter_result">Esiti</string>
+    <string name="deadlines_filter_tax">Tasse</string>
+    <string name="deadlines_filter_exam">Appelli</string>
+    <string name="deadlines_filter_booking">Prenotazioni</string>
+    <string name="deadlines_fallback_result">Esito d\'esame</string>
+    <string name="deadlines_fallback_tax">Tassa universitaria</string>
+    <string name="deadlines_fallback_exam">Esame prenotato</string>
+    <string name="deadlines_fallback_booking">Appello d\'esame</string>
+    <string name="deadlines_detail_grade_decide">Voto %1$s · da accettare o rifiutare</string>
+    <string name="deadlines_detail_passed_decide">Idoneo · da accettare o rifiutare</string>
+    <string name="deadlines_detail_decide">Esito da accettare o rifiutare</string>
+    <string name="deadlines_detail_tax_pagopa">%1$s · PagoPA</string>
+    <string name="deadlines_detail_exam_time">Ore %1$s</string>
+    <string name="deadlines_detail_booking_closes">Chiusura iscrizioni</string>
+    <string name="deadlines_section_overdue">Scadute</string>
+    <string name="deadlines_section_this_week">Questa settimana</string>
+    <string name="deadlines_section_next_week">Settimana prossima</string>
+    <string name="deadlines_section_later">Più avanti</string>
+    <string name="deadlines_relative_overdue">Scaduta</string>
+    <string name="deadlines_relative_today">Oggi</string>
+    <string name="deadlines_relative_tomorrow">Domani</string>
+    <string name="deadlines_relative_due_today">Entro oggi</string>
+    <string name="deadlines_relative_due_tomorrow">Entro domani</string>
+    <plurals name="deadlines_relative_in_days">
+        <item quantity="one">Tra %1$d giorno</item>
+        <item quantity="other">Tra %1$d giorni</item>
+    </plurals>
+    <plurals name="deadlines_relative_due_in_days">
+        <item quantity="one">Entro %1$d giorno</item>
+        <item quantity="other">Entro %1$d giorni</item>
+    </plurals>
 
     <!-- Registry: enrollments -->
     <string name="enrollments_load_failed">Caricamento non riuscito</string>
@@ -2520,6 +2555,6 @@
 
     <!-- Enrolment renewal card -->
 
-    <!-- Folder share -->
-    <string name="folder_share_always_included">Sempre incluse</string>
+    <!-- Calendar share -->
+    <string name="calendar_share_always_included">Sempre incluse</string>
 </resources>

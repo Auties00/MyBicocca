@@ -224,8 +224,19 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--sp-2);
+		gap: 6px;
 		margin-block-start: var(--sp-3);
+	}
+
+	@media (width >= 600px) {
+		.chips :global(.chip) {
+			gap: 5px;
+			padding-inline: 10px;
+		}
+
+		.chips :global(.chip.selected) {
+			padding-inline-start: 8px;
+		}
 	}
 
 	/* Phones keep the chips on one line, scrolling sideways under the search: an edge with more fades. */

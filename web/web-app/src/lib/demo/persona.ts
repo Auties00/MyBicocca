@@ -92,8 +92,8 @@ export const DemoStudent = {
 	}
 } as const;
 
-/** A folder of the demo student's calendar: what its definition holds, made for a year. */
-export interface DemoFolder {
+/** An external calendar of the demo student: what its definition holds, made for a year. */
+export interface DemoExternalCalendar {
 	kind: 'programme' | 'imported';
 	programName: string;
 	colorKey: 'teal' | 'violet';
@@ -116,7 +116,7 @@ export interface DemoFolder {
 	};
 }
 
-const folderCourse = (
+const calendarCourse = (
 	adCod: string,
 	name: string,
 	year: number,
@@ -135,10 +135,10 @@ const folderCourse = (
 });
 
 /**
- * The demo student's folders: a classmate's, shared by link, with the other turno of a course
- * the student follows too; and one of another programme, Data Science, with its exam dates.
+ * The demo student's external calendars: a classmate's, shared by link, with the other turno of a
+ * course the student follows too; and one of another programme, Data Science, with its exam dates.
  */
-export const DemoFolders: readonly DemoFolder[] = [
+export const DemoExternalCalendars: readonly DemoExternalCalendar[] = [
 	{
 		kind: 'imported',
 		programName: 'INFORMATICA',
@@ -149,8 +149,8 @@ export const DemoFolders: readonly DemoFolder[] = [
 			programCode: 'E3101Q',
 			include: { lessons: true, exams: false },
 			courses: [
-				folderCourse('E3101Q110', 'Linguaggi di Programmazione', year, 2, { stream: 'T2' }),
-				folderCourse('E3101Q108', 'Sistemi Operativi', year, 2, { labGroup: 'TUGLA' })
+				calendarCourse('E3101Q110', 'Linguaggi di Programmazione', year, 2, { stream: 'T2' }),
+				calendarCourse('E3101Q108', 'Sistemi Operativi', year, 2, { labGroup: 'TUGLA' })
 			]
 		})
 	},
@@ -164,8 +164,8 @@ export const DemoFolders: readonly DemoFolder[] = [
 			programCode: 'F9101Q',
 			include: { lessons: true, exams: true },
 			courses: [
-				folderCourse('F9101Q004', 'Machine Learning', year, 1),
-				folderCourse('F9101Q010', 'Data Management', year, 1)
+				calendarCourse('F9101Q004', 'Machine Learning', year, 1),
+				calendarCourse('F9101Q010', 'Data Management', year, 1)
 			]
 		})
 	}

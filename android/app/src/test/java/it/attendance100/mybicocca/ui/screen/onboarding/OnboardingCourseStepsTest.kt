@@ -38,15 +38,15 @@ import it.attendance100.mybicocca.domain.model.courseselection.SelectableCourse
 import it.attendance100.mybicocca.domain.model.courseselection.SelectedCourse
 import it.attendance100.mybicocca.domain.model.courseselection.SplitChoice
 import it.attendance100.mybicocca.domain.model.calendar.CalendarId
-import it.attendance100.mybicocca.domain.model.calendar.FolderCourse
-import it.attendance100.mybicocca.domain.model.calendar.FolderDefinition
-import it.attendance100.mybicocca.domain.model.calendar.FolderInclude
-import it.attendance100.mybicocca.domain.model.calendar.FolderKind
-import it.attendance100.mybicocca.domain.model.calendar.FolderLinkCodec
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarCourse
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarDefinition
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarInclude
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarKind
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarLinkCodec
 import it.attendance100.mybicocca.domain.repository.OfferedProgramme
 import it.attendance100.mybicocca.domain.repository.ProgrammeOfferRepository
 import it.attendance100.mybicocca.domain.usecase.account.CompleteSignInUseCase
-import it.attendance100.mybicocca.domain.usecase.calendar.ManageCalendarFoldersUseCase
+import it.attendance100.mybicocca.domain.usecase.calendar.ManageExternalCalendarsUseCase
 import it.attendance100.mybicocca.domain.usecase.calendar.UpdateCalendarSettingsUseCase
 import it.attendance100.mybicocca.domain.usecase.account.VerifyElearningSignInUseCase
 import it.attendance100.mybicocca.domain.usecase.account.VerifyEsse3SignInUseCase
@@ -169,7 +169,7 @@ class OnboardingCourseStepsTest {
     private val saveCourseSelection: SaveCourseSelectionUseCase = mockk(relaxed = true)
     private val releaseStagedCourseSession: ReleaseStagedCourseSessionUseCase = mockk(relaxed = true)
     private val programmeOffers: ProgrammeOfferRepository = mockk(relaxed = true)
-    private val manageFolders: ManageCalendarFoldersUseCase = mockk(relaxed = true)
+    private val manageExternalCalendars: ManageExternalCalendarsUseCase = mockk(relaxed = true)
     private val calendarSettings: UpdateCalendarSettingsUseCase = mockk(relaxed = true)
     private val callback = MoodleAuthCallback(ElearningAuthenticator())
 
@@ -212,7 +212,7 @@ class OnboardingCourseStepsTest {
         saveCourseSelection = saveCourseSelection,
         releaseStagedCourseSession = releaseStagedCourseSession,
         programmeOffers = programmeOffers,
-        manageFolders = manageFolders,
+        manageExternalCalendars = manageExternalCalendars,
         calendarSettings = calendarSettings,
     )
 
@@ -574,30 +574,30 @@ class OnboardingCourseStepsTest {
     }
 
     @Test
-    fun `a folder link opens a preview, and the folders kept are added with the account`() = runTest(dispatcher) {
-        val folder = FolderDefinition(
+    fun `a shared calendar link opens a preview, and the calendars kept are added with the account`() = runTest(dispatcher) {
+        val calendar = ExternalCalendarDefinition(
             name = "Lezioni di Giulia",
             academicYear = 2026,
             programmeCode = "E4102B",
-            include = FolderInclude(lessons = true, exams = false),
-            courses = listOf(FolderCourse("E4102B012", "Statistica computazionale", 2026, 2)),
+            include = ExternalCalendarInclude(lessons = true, exams = false),
+            courses = listOf(ExternalCalendarCourse("E4102B012", "Statistica computazionale", 2026, 2)),
         )
         val programme = OfferedProgramme(20034, "E4102B", "Statistica e data science", "L2", "2952")
         coEvery { programmeOffers.programme(2026, "E4102B") } returns programme
         val vm = signedIn()
 
-        vm.openFolderLink("not a link")
-        assertThat(vm.uiState.value.folderPreview?.error).isNotNull()
-        vm.dismissFolderPreview()
+        vm.openSharedCalendarLink("not a link")
+        assertThat(vm.uiState.value.sharedCalendarPreview?.error).isNotNull()
+        vm.dismissSharedCalendarPreview()
 
-        vm.openFolderLink(FolderLinkCodec.encode(folder))
+        vm.openSharedCalendarLink(ExternalCalendarLinkCodec.encode(calendar))
         advanceUntilIdle()
-        assertThat(vm.uiState.value.folderPreview?.folder).isEqualTo(folder)
-        assertThat(vm.uiState.value.folderPreview?.programme).isEqualTo(programme)
-        vm.setFolderPreviewName("Statistica con Giulia")
-        vm.addFolderPreview()
-        assertThat(vm.uiState.value.folderPreview).isNull()
-        assertThat(vm.uiState.value.friendFolders).containsExactly(FriendFolder(folder.copy(name = "Statistica con Giulia"), programme))
+        assertThat(vm.uiState.value.sharedCalendarPreview?.calendar).isEqualTo(calendar)
+        assertThat(vm.uiState.value.sharedCalendarPreview?.programme).isEqualTo(programme)
+        vm.setSharedCalendarPreviewName("Statistica con Giulia")
+        vm.addSharedCalendarPreview()
+        assertThat(vm.uiState.value.sharedCalendarPreview).isNull()
+        assertThat(vm.uiState.value.sharedCalendars).containsExactly(StagedSharedCalendar(calendar.copy(name = "Statistica con Giulia"), programme))
 
         vm.nextStep()
         vm.nextStep()
@@ -605,7 +605,7 @@ class OnboardingCourseStepsTest {
         vm.finishOnboarding()
         advanceUntilIdle()
 
-        coVerify { manageFolders.create(account.id, FolderKind.IMPORTED, folder.copy(name = "Statistica con Giulia"), programme) }
+        coVerify { manageExternalCalendars.create(account.id, ExternalCalendarKind.IMPORTED, calendar.copy(name = "Statistica con Giulia"), programme) }
     }
 
     @Test

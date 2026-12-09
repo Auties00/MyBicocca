@@ -3,11 +3,11 @@
 	import IconDownloadSimple from '~icons/ph/download-simple';
 	import IconShareNetwork from '~icons/ph/share-network';
 	import { untrack } from 'svelte';
-	import { session } from '#lib/data/session.svelte.ts';
 	import { careerShortLabel } from '#lib/data/careers.ts';
+	import { session } from '#lib/data/session.svelte.ts';
 	import { programmeTitle } from '#lib/features/calendars/labels.ts';
 	import type { CalendarsManager } from '#lib/features/calendars/manager.svelte.ts';
-	import { careerFolder, FolderShare } from '#lib/features/calendars/share.svelte.ts';
+	import { CalendarShare, careerCalendar } from '#lib/features/calendars/share.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import QrCode from '#lib/qr/QrCode.svelte';
 	import Button from '#lib/ui/Button.svelte';
@@ -29,7 +29,7 @@
 
 	let { manager }: Props = $props();
 
-	let share = $state.raw<FolderShare | null>(null);
+	let share = $state.raw<CalendarShare | null>(null);
 	/** Phones choose first, then show the code on a screen of its own. */
 	let step = $state<'choose' | 'code'>('choose');
 	let qr = $state<HTMLElement>();
@@ -40,11 +40,11 @@
 		if (!manager.sharing || !source || !scope) return;
 		untrack(() => {
 			step = 'choose';
-			share = new FolderShare(source, async () => {
-				if (source.kind === 'folder') return source.folder;
+			share = new CalendarShare(source, async () => {
+				if (source.kind === 'calendar') return source.calendar;
 				const career = scope.account.careers.find((item) => item.id === source.careerId);
 				if (!career) throw new Error('No such career');
-				return careerFolder(scope, career);
+				return careerCalendar(scope, career);
 			});
 		});
 	});
@@ -53,7 +53,7 @@
 		const source = manager.share;
 		const careers = session.current?.account.careers ?? [];
 		if (!source) return '';
-		if (source.kind === 'folder') return source.folder.name;
+		if (source.kind === 'calendar') return source.calendar.name;
 		const career = careers.find((item) => item.id === source.careerId);
 		return career ? careerShortLabel(career, careers) : '';
 	});
@@ -101,8 +101,8 @@
 		split
 			? manager.share?.kind === 'career'
 				? m.calendars_share_from_account({ name: session.current?.account.displayName ?? '' })
-				: manager.share?.kind === 'folder' && manager.share.folder.programName
-					? programmeTitle(manager.share.folder.programName)
+				: manager.share?.kind === 'calendar' && manager.share.calendar.programName
+					? programmeTitle(manager.share.calendar.programName)
 					: undefined
 			: step === 'choose'
 				? m.calendars_share_step_choose()
@@ -110,7 +110,7 @@
 	);
 </script>
 
-{#snippet choices(current: FolderShare)}
+{#snippet choices(current: CalendarShare)}
 	{#snippet lessons()}
 		<Switch checked disabled />
 	{/snippet}
@@ -163,7 +163,7 @@
 	</div>
 {/snippet}
 
-{#snippet code(current: FolderShare)}
+{#snippet code(current: CalendarShare)}
 	<div class="code" bind:this={qr}>
 		{#if current.link}
 			<QrCode
@@ -208,7 +208,7 @@
 	{#if manager.sharing && share}
 		{#if share.failed}
 			<ErrorState title={m.calendars_share_failed()} message={m.calendars_share_failed_body()} />
-		{:else if share.folder === null}
+		{:else if share.calendar === null}
 			<p class="loading" role="status"><Spinner size={16} />{m.common_loading()}</p>
 		{:else if split}
 			<div class="split">

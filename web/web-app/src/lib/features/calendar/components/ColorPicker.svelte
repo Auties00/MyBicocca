@@ -2,7 +2,7 @@
 	import IconCheck from '~icons/ph/check-bold';
 	import { colorKeys, colorKeySwatch, type ColorKey } from '#lib/features/calendars/colors.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { courseGradient, type Swatch } from '../palette.ts';
+	import { type Swatch } from '../palette.ts';
 
 	interface Props {
 		label: string;
@@ -59,7 +59,6 @@
 				class={['option', 'calendar-swatch', { course: option.swatch === null }]}
 				style:--sw-h={option.swatch?.hue}
 				style:--sw-c={option.swatch?.chroma}
-				style:--course={option.swatch === null ? courseGradient : undefined}
 			>
 				<input
 					class="input"
@@ -126,8 +125,9 @@
 	}
 
 	.course .dot {
-		background: var(--course);
-		color: var(--surface-raised);
+		background: light-dark(var(--g5), var(--g6));
+		box-shadow: inset 0 0 0 1px var(--hairline-strong);
+		color: var(--text);
 	}
 
 	.dot :global(svg) {
@@ -148,6 +148,7 @@
 
 	.course .input:checked + .dot {
 		box-shadow:
+			inset 0 0 0 1px var(--hairline-strong),
 			0 0 0 2px var(--surface-raised),
 			0 0 0 4px var(--text-muted);
 	}

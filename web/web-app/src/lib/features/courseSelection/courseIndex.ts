@@ -2,7 +2,7 @@ import type { Career } from '#lib/data/account.ts';
 import { accountKey, careerKey } from '#lib/data/keys.ts';
 import { policies, type QueryOptions } from '#lib/data/query.svelte.ts';
 import type { CareerScope, SessionScope } from '#lib/data/session.svelte.ts';
-import type { UserFolder } from '#lib/features/calendars/model.ts';
+import type { ExternalCalendar } from '#lib/features/calendars/model.ts';
 import { withUnitDetails } from './editions.ts';
 import { courseYearOffered, groupByCourseYear } from './plan.ts';
 import { fetchQuery, ownPartitionsQuery, planCoursesQuery, unitQuery } from './queries.ts';
@@ -11,10 +11,10 @@ import { selectionStore } from './store.svelte.ts';
 /*
  * What the e-learning list needs to file the student's Moodle courses by id, never by name: the
  * courses of each career with their year of the degree, the hosts of the shared ones, and the
- * courses of the folders the student made.
+ * courses of the external calendars the student added.
  */
 
-/** A course of a career or of a folder, as the e-learning list files it. */
+/** A course of a career or of an external calendar, as the e-learning list files it. */
 export interface IndexedCourse {
 	/** `adCod`. */
 	code: string;
@@ -99,13 +99,13 @@ export function careerIndexQuery(scope: CareerScope): QueryOptions<IndexedCourse
 	};
 }
 
-/** A folder's courses: its own year of the degree, and the hosts its sharer's units name. */
-export async function folderIndex(
+/** An external calendar's courses: its own year of the degree, and the hosts its sharer's units name. */
+export async function calendarIndex(
 	scope: SessionScope,
-	folder: Pick<UserFolder, 'courses'>
+	calendar: Pick<ExternalCalendar, 'courses'>
 ): Promise<IndexedCourse[]> {
 	return Promise.all(
-		folder.courses.map(async (course) => ({
+		calendar.courses.map(async (course) => ({
 			code: course.adCod,
 			courseYear: course.courseYear,
 			hosts: await unitHosts(
@@ -118,23 +118,23 @@ export async function folderIndex(
 	);
 }
 
-/** Every career's and folder's courses, for the e-learning list's chips. */
+/** Every career's and external calendar's courses, for the e-learning list's chips. */
 export interface CourseIndex {
 	careers: { careerId: number; courses: IndexedCourse[] }[];
-	folders: { folderId: string; courses: IndexedCourse[] }[];
+	calendars: { calendarId: string; courses: IndexedCourse[] }[];
 	/** Some part couldn't be read: its courses fall to "Other courses" until it can. */
 	partial: boolean;
 }
 
 /**
- * The courses of every career of the account and of every folder it made. A career or a folder
- * that can't be read leaves its courses unfiled rather than failing the list, and the index is
- * asked again next time.
+ * The courses of every career of the account and of every external calendar it added. A career or
+ * a calendar that can't be read leaves its courses unfiled rather than failing the list, and the
+ * index is asked again next time.
  */
 export function courseIndexQuery(
 	scope: SessionScope,
 	careers: readonly Career[],
-	folders: readonly UserFolder[]
+	externalCalendars: readonly ExternalCalendar[]
 ): QueryOptions<CourseIndex> {
 	return {
 		key: accountKey(
@@ -142,7 +142,7 @@ export function courseIndexQuery(
 			'elearning',
 			'index',
 			...careers.map((career) => career.id),
-			...folders.map((folder) => `${folder.id}@${folder.updatedAt}`)
+			...externalCalendars.map((calendar) => `${calendar.id}@${calendar.updatedAt}`)
 		),
 		load: async () => {
 			let partial = false;
@@ -150,7 +150,7 @@ export function courseIndexQuery(
 				partial = true;
 				return empty;
 			};
-			const [byCareer, byFolder] = await Promise.all([
+			const [byCareer, byCalendar] = await Promise.all([
 				Promise.all(
 					careers.map(async (career) => ({
 						careerId: career.id,
@@ -160,13 +160,13 @@ export function courseIndexQuery(
 					}))
 				),
 				Promise.all(
-					folders.map(async (folder) => ({
-						folderId: folder.id,
-						courses: await folderIndex(scope, folder).catch(() => failed<IndexedCourse[]>([]))
+					externalCalendars.map(async (calendar) => ({
+						calendarId: calendar.id,
+						courses: await calendarIndex(scope, calendar).catch(() => failed<IndexedCourse[]>([]))
 					}))
 				)
 			]);
-			return { careers: byCareer, folders: byFolder, partial };
+			return { careers: byCareer, calendars: byCalendar, partial };
 		},
 		policy: { ...policies.fresh(60), staleWhen: (index) => index.partial }
 	};

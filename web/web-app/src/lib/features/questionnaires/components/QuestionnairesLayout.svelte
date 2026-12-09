@@ -84,7 +84,11 @@
 				{#if gate.visible}<ListSkeleton />{/if}
 			</div>
 		{:else}
-			<ActivityList {questionnaires} selected={twoPanes ? selected : undefined} />
+			<ActivityList
+				{questionnaires}
+				selected={twoPanes ? selected : undefined}
+				beside={twoPanes === true}
+			/>
 		{/if}
 	</div>
 {/snippet}
@@ -144,7 +148,7 @@
 				{list}
 				detail={selected === undefined ? undefined : children}
 				placeholder={children}
-				listWidth={300}
+				listWidth={340}
 				detailMin={480}
 				bind:twoPanes
 				listLabel={m.questionnaires_list_label()}

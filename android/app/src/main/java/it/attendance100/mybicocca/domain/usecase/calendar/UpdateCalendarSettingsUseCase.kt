@@ -4,17 +4,17 @@ import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.calendar.CalendarColorKey
 import it.attendance100.mybicocca.domain.model.calendar.CalendarId
 import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
-import it.attendance100.mybicocca.domain.repository.CalendarFolderRepository
+import it.attendance100.mybicocca.domain.repository.ExternalCalendarRepository
 import javax.inject.Inject
 
 /**
- * Changes how the calendar's folders and sources look to the student: shown or hidden, colour,
+ * Changes how the calendar groups and sources look to the student: shown or hidden, colour,
  * folded away. Hiding a source only filters the view; its events are still kept up to date.
  */
 class UpdateCalendarSettingsUseCase @Inject constructor(
-    private val repository: CalendarFolderRepository,
+    private val repository: ExternalCalendarRepository,
 ) {
-    /** Shows or hides [calendarIds]; a folder's switch passes all of its sources. */
+    /** Shows or hides [calendarIds]; a group's switch passes all of its sources. */
     suspend fun setVisible(accountId: AccountId, calendarIds: Collection<CalendarId>, visible: Boolean) =
         repository.setVisible(accountId, calendarIds, visible)
 

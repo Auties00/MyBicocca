@@ -4,9 +4,9 @@ import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
-import it.attendance100.mybicocca.demo.repository.DemoCalendarFolderRepository
+import it.attendance100.mybicocca.demo.repository.DemoExternalCalendarRepository
 import it.attendance100.mybicocca.demo.repository.DemoProgrammeOfferRepository
-import it.attendance100.mybicocca.domain.repository.CalendarFolderRepository
+import it.attendance100.mybicocca.domain.repository.ExternalCalendarRepository
 import it.attendance100.mybicocca.domain.repository.ProgrammeOfferRepository
 import org.junit.Before
 import org.junit.Rule
@@ -29,7 +29,7 @@ class DemoHiltGraphSmokeTest {
     val hiltRule = HiltAndroidRule(this)
 
     @Inject
-    lateinit var folderRepository: CalendarFolderRepository
+    lateinit var externalCalendarRepository: ExternalCalendarRepository
 
     @Inject
     lateinit var programmeOfferRepository: ProgrammeOfferRepository
@@ -40,8 +40,8 @@ class DemoHiltGraphSmokeTest {
     }
 
     @Test
-    fun `the calendar folders and the public offer are the in-memory demo ones`() {
-        assertThat(folderRepository).isInstanceOf(DemoCalendarFolderRepository::class.java)
+    fun `the external calendars and the public offer are the in-memory demo ones`() {
+        assertThat(externalCalendarRepository).isInstanceOf(DemoExternalCalendarRepository::class.java)
         assertThat(programmeOfferRepository).isInstanceOf(DemoProgrammeOfferRepository::class.java)
     }
 }

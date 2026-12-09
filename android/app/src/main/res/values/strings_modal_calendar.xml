@@ -19,16 +19,16 @@
         <item quantity="one">%1$d nascosto</item>
         <item quantity="other">%1$d nascosti</item>
     </plurals>
-    <string name="calendars_folder_visibility">Mostra i calendari di %1$s</string>
-    <string name="calendars_folder_expand">Espandi %1$s</string>
-    <string name="calendars_folder_collapse">Comprimi %1$s</string>
+    <string name="calendars_group_visibility">Mostra i calendari di %1$s</string>
+    <string name="calendars_group_expand">Espandi %1$s</string>
+    <string name="calendars_group_collapse">Comprimi %1$s</string>
     <string name="calendars_add_action">Aggiungi calendario</string>
     <string name="calendars_add_title">Aggiungi calendario</string>
     <string name="calendars_add_subtitle">Scegli cosa aggiungere</string>
     <string name="calendars_import_subtitle">Scansiona il codice QR di un calendario condiviso</string>
     <string name="calendars_show_all">Mostra tutto</string>
     <string name="calendars_hide_all">Nascondi tutto</string>
-    <string name="calendars_new_folder">Segui un corso di studi</string>
+    <string name="calendars_follow_programme">Segui un corso di studi</string>
     <string name="calendars_lessons">Lezioni</string>
     <string name="calendars_exams">Esami</string>
     <string name="calendars_deadlines">Scadenze</string>
@@ -36,7 +36,7 @@
     <string name="calendars_library">Biblioteca</string>
     <string name="calendars_course_colors">Un colore per corso</string>
 
-    <!-- Calendar and folder editors -->
+    <!-- Calendar editors -->
     <string name="calendars_editor_name">Nome</string>
     <string name="calendars_editor_label">Etichetta (opzionale)</string>
     <string name="calendars_editor_label_placeholder">Es. Amica, compagno di corso…</string>
@@ -61,11 +61,11 @@
     <string name="calendars_color_stone">Pietra</string>
     <string name="calendars_color_zinc">Zinco</string>
     <string name="calendars_save">Salva</string>
-    <string name="calendars_delete_folder">Rimuovi</string>
+    <string name="calendars_remove">Rimuovi</string>
 
     <!-- Calendari confirmations -->
-    <string name="calendars_folder_delete_title">Rimuovere dal calendario?</string>
-    <string name="calendars_folder_delete_body">Non sarà più nel calendario. Se viene da un link, puoi aggiungerlo di nuovo aprendolo.</string>
+    <string name="calendars_delete_title">Rimuovere dal calendario?</string>
+    <string name="calendars_delete_body">Non sarà più nel calendario. Se viene da un link, puoi aggiungerlo di nuovo aprendolo.</string>
 
     <!-- Personal event actions -->
     <string name="event_detail_more">Altre azioni</string>
@@ -107,17 +107,13 @@
         <item quantity="one">File salvato</item>
         <item quantity="other">%1$d file salvati</item>
     </plurals>
-    <!-- Calendar folders: sources, share, import, new folder -->
+    <!-- External calendars: sources, share, import, follow programme -->
     <string name="event_type_exam_date">Data d\'esame</string>
     <string name="event_detail_type_exam_date">Data d\'esame</string>
     <string name="event_detail_exam_kind_label">PROVA</string>
     <string name="event_detail_enrolment_label">ISCRIZIONI</string>
     <string name="event_detail_enrolment_window">dal %1$s al %2$s</string>
     <string name="event_detail_exam_starts">Inizio alle %1$s</string>
-    <plurals name="calendars_folders_count">
-        <item quantity="one">%1$d cartella</item>
-        <item quantity="other">%1$d cartelle</item>
-    </plurals>
     <plurals name="calendars_courses_count">
         <item quantity="one">%1$d corso</item>
         <item quantity="other">%1$d corsi</item>
@@ -129,67 +125,66 @@
     <string name="calendars_library_account">Posti Affluences · dell\'account</string>
     <string name="calendars_other_deadlines">Altre scadenze</string>
     <string name="calendars_other_deadlines_subtitle">Consegne di corsi fuori dalle tue carriere</string>
-    <string name="calendars_folder_imported">Da link</string>
-    <string name="calendars_folder_programme">Altro corso di studi</string>
+    <string name="calendars_programme">Altro corso di studi</string>
     <string name="calendars_exam_dates">Date d\'esame</string>
     <string name="calendars_exam_dates_subtitle">Date d\'appello pubbliche</string>
     <string name="calendars_visible_count">%1$d di %2$d visibili</string>
     <string name="calendars_share">Condividi</string>
     <string name="calendars_rename">Rinomina</string>
     <string name="calendars_edit_details">Modifica</string>
-    <string name="calendars_folder_menu">Altre azioni per %1$s</string>
-    <string name="folder_share_title">Condividi %1$s</string>
-    <string name="folder_share_step_choose">Passo 1 di 2 · cosa rendere visibile</string>
-    <string name="folder_share_step_code">Passo 2 di 2 · link e QR</string>
-    <string name="folder_share_career_summary">%1$s · %2$d di %3$d</string>
-    <string name="folder_share_group_visibility">Rendi visibili i corsi di %1$s</string>
-    <string name="folder_share_what">Cosa</string>
-    <string name="folder_share_lessons_description">Orari e aule dei corsi scelti</string>
-    <string name="folder_share_exams_description">Gli appelli pubblici, senza le tue prenotazioni</string>
-    <string name="folder_share_courses">Quali corsi · %1$d di %2$d</string>
-    <string name="folder_share_all">Tutti</string>
-    <string name="folder_share_none">Nessuno</string>
-    <string name="folder_share_note">Chi apre il link riceve una copia di ciò che scegli qui: solo corsi e turni, nessuna matricola, prenotazione o voto.</string>
-    <string name="folder_share_next">Avanti</string>
-    <plurals name="folder_share_summary_lessons">
+    <string name="calendars_group_menu">Altre azioni per %1$s</string>
+    <string name="calendar_share_title">Condividi %1$s</string>
+    <string name="calendar_share_step_choose">Passo 1 di 2 · cosa rendere visibile</string>
+    <string name="calendar_share_step_code">Passo 2 di 2 · link e QR</string>
+    <string name="calendar_share_career_summary">%1$s · %2$d di %3$d</string>
+    <string name="calendar_share_group_visibility">Rendi visibili i corsi di %1$s</string>
+    <string name="calendar_share_what">Cosa</string>
+    <string name="calendar_share_lessons_description">Orari e aule dei corsi scelti</string>
+    <string name="calendar_share_exams_description">Gli appelli pubblici, senza le tue prenotazioni</string>
+    <string name="calendar_share_courses">Quali corsi · %1$d di %2$d</string>
+    <string name="calendar_share_all">Tutti</string>
+    <string name="calendar_share_none">Nessuno</string>
+    <string name="calendar_share_note">Chi apre il link riceve una copia di ciò che scegli qui: solo corsi e turni, nessuna matricola, prenotazione o voto.</string>
+    <string name="calendar_share_next">Avanti</string>
+    <plurals name="calendar_share_summary_lessons">
         <item quantity="one">Lezioni · %1$d corso</item>
         <item quantity="other">Lezioni · %1$d corsi</item>
     </plurals>
-    <plurals name="folder_share_summary_exams">
+    <plurals name="calendar_share_summary_exams">
         <item quantity="one">Lezioni e date d\'esame · %1$d corso</item>
         <item quantity="other">Lezioni e date d\'esame · %1$d corsi</item>
     </plurals>
-    <string name="folder_share_link">Link</string>
-    <string name="folder_share_copy">Copia link</string>
-    <string name="folder_share_copied">Link copiato</string>
-    <string name="folder_share_qr_description">Codice QR della cartella</string>
-    <string name="folder_share_footer">Il link contiene la cartella, nessun server la conserva. Se cambi i corsi, condividila di nuovo.</string>
-    <string name="folder_share_no_courses">Questa cartella non ha corsi da condividere.</string>
-    <string name="folder_course_year">%1$d° anno</string>
-    <string name="folder_course_stream">Turno %1$s</string>
-    <string name="folder_course_exercise_group">Esercitazioni %1$s</string>
-    <string name="folder_course_lab_group">Laboratorio %1$s</string>
-    <string name="folder_import_title">Importa account</string>
-    <string name="folder_import_subtitle">%1$s · a.a. %2$s</string>
-    <string name="folder_import_courses">Corsi · %1$d</string>
-    <string name="folder_import_already">Già nei tuoi calendari</string>
-    <string name="folder_import_overlaps">Si sovrappone a %1$s</string>
-    <string name="folder_import_from_programme">Da %1$s</string>
-    <string name="folder_import_shared_units">Mutuato · unità incluse nel link</string>
-    <string name="folder_import_privacy">Il link contiene solo corsi e turni: nessuna matricola, esame o voto. I turni sono quelli di chi l\'ha condiviso.</string>
-    <string name="folder_import_add">Aggiungi account</string>
-    <string name="folder_import_added">Account aggiunto</string>
-    <string name="folder_import_error_malformed">Questo link non apre una cartella: forse è incompleto.</string>
-    <string name="folder_import_error_newer">Aggiorna l\'app per aprire questa cartella</string>
-    <string name="folder_import_error_empty">La cartella di questo link non ha corsi.</string>
-    <string name="new_folder_subtitle">Aggiungi al tuo account lezioni e date d\'esame di un altro corso</string>
-    <string name="new_folder_year">Anno accademico</string>
-    <string name="new_folder_search">Cerca un corso di studi</string>
-    <string name="new_folder_no_programmes">Nessun corso di studi trovato</string>
-    <plurals name="new_folder_selected">
+    <string name="calendar_share_link">Link</string>
+    <string name="calendar_share_copy">Copia link</string>
+    <string name="calendar_share_copied">Link copiato</string>
+    <string name="calendar_share_qr_description">Codice QR del calendario condiviso</string>
+    <string name="calendar_share_footer">Il link contiene il calendario, nessun server lo conserva. Se cambi i corsi, condividilo di nuovo.</string>
+    <string name="calendar_share_no_courses">Questo calendario non ha corsi da condividere.</string>
+    <string name="calendar_course_year">%1$d° anno</string>
+    <string name="calendar_course_stream">Turno %1$s</string>
+    <string name="calendar_course_exercise_group">Esercitazioni %1$s</string>
+    <string name="calendar_course_lab_group">Laboratorio %1$s</string>
+    <string name="calendar_import_title">Importa account</string>
+    <string name="calendar_import_subtitle">%1$s · a.a. %2$s</string>
+    <string name="calendar_import_courses">Corsi · %1$d</string>
+    <string name="calendar_import_already">Già nei tuoi calendari</string>
+    <string name="calendar_import_overlaps">Si sovrappone a %1$s</string>
+    <string name="calendar_import_from_programme">Da %1$s</string>
+    <string name="calendar_import_shared_units">Mutuato · unità incluse nel link</string>
+    <string name="calendar_import_privacy">Il link contiene solo corsi e turni: nessuna matricola, esame o voto. I turni sono quelli di chi l\'ha condiviso.</string>
+    <string name="calendar_import_add">Aggiungi account</string>
+    <string name="calendar_import_added">Account aggiunto</string>
+    <string name="calendar_import_error_malformed">Questo link non apre un calendario condiviso: forse è incompleto.</string>
+    <string name="calendar_import_error_newer">Aggiorna l\'app per aprire questo calendario</string>
+    <string name="calendar_import_error_empty">Il calendario in questo link non ha corsi.</string>
+    <string name="follow_programme_subtitle">Aggiungi al tuo account lezioni e date d\'esame di un altro corso</string>
+    <string name="follow_programme_year">Anno accademico</string>
+    <string name="follow_programme_search">Cerca un corso di studi</string>
+    <string name="follow_programme_no_programmes">Nessun corso di studi trovato</string>
+    <plurals name="follow_programme_selected">
         <item quantity="one">%1$d corso scelto</item>
         <item quantity="other">%1$d corsi scelti</item>
     </plurals>
-    <string name="new_folder_create">Aggiungi corso di studi</string>
-    <string name="new_folder_created">Corso di studi aggiunto</string>
+    <string name="follow_programme_create">Aggiungi corso di studi</string>
+    <string name="follow_programme_created">Corso di studi aggiunto</string>
 </resources>

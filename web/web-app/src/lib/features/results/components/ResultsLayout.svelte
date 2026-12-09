@@ -110,12 +110,9 @@
 	{/if}
 </svelte:head>
 
-{#snippet meta()}
-	{#if several && !alone && results.scope}
+{#snippet careers()}
+	{#if results.scope}
 		<CareerTabs career={results.scope.career} base={listHref} counts={pending.counts} />
-	{/if}
-	{#if offline && loaded && updatedAt}
-		<p class="updated">{m.ui_updated_ago({ time: formatRelative(updatedAt) })}</p>
 	{/if}
 {/snippet}
 
@@ -127,10 +124,13 @@
 		eyebrowCode
 		{back}
 		loading={headerLoading}
-		meta={(several && !alone) || (offline && loaded) ? meta : undefined}
+		meta={several && !alone ? careers : undefined}
 		pinMeta={several && !alone}
 		sans={alone && open !== undefined}
 	/>
+	{#if offline && loaded && updatedAt}
+		<p class="updated">{m.ui_updated_ago({ time: formatRelative(updatedAt) })}</p>
+	{/if}
 	{#if query.error && loaded && !offline}
 		<ErrorState
 			variant="stale"
@@ -169,7 +169,7 @@
 		</EmptyState>
 	{:else}
 		<ListDetail
-			listWidth={300}
+			listWidth={340}
 			detailMin={480}
 			bind:twoPanes
 			listLabel={m.results_list_label()}
@@ -183,7 +183,11 @@
 			{#snippet list()}
 				<div class="list" bind:this={listNode}>
 					{#if listShown}
-						<ResultList {results} selected={twoPanes ? selected : undefined} />
+						<ResultList
+							{results}
+							selected={twoPanes ? selected : undefined}
+							beside={twoPanes === true}
+						/>
 					{:else}
 						<div aria-busy="true">
 							{#if gate.visible}<ListSkeleton />{/if}

@@ -78,13 +78,13 @@
 		{
 			"name": "Screenshot_Calendars",
 			"route": "calendar?view=week",
-			"steps": [{ "click": ".calendars button" }]
+			"steps": [{ "click": "button[aria-keyshortcuts='C']" }]
 		},
 		{
 			"name": "Screenshot_CalendarEditor",
 			"route": "calendar?view=week",
 			"steps": [
-				{ "click": ".calendars button" },
+				{ "click": "button[aria-keyshortcuts='C']" },
 				{ "click": "dialog[open] footer button:last-child" }
 			]
 		},

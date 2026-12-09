@@ -4,61 +4,62 @@ import { withLock } from '#lib/data/locks.ts';
 import { keyString } from '#lib/data/queryCache.ts';
 import { idbPersistence, type RecordPersistence } from '#lib/data/queryStore.ts';
 import { isColorKey, nextFreeColorKey, type ColorKey } from './colors.ts';
-import { folderName, MAX_COURSES, type FolderCourse, type SharedFolder } from './link.ts';
+import { calendarName, MAX_COURSES, type CalendarCourse, type SharedCalendar } from './link.ts';
 import {
 	entryId,
+	externalCalendarId,
 	newId,
 	nextUpdatedAt,
-	userFolderId,
-	type UserFolder,
-	type UserFolderKind,
+	type ExternalCalendar,
+	type ExternalCalendarKind,
 	type ViewSettings
 } from './model.ts';
 
 /*
- * The folders the user made and how they see every folder and feed, of one account, kept on this
- * browser one encrypted record per key under the account's prefix
+ * The external calendars the user added and how they see every group and feed, of one account,
+ * kept on this browser one encrypted record per key under the account's prefix
  * (`acct/<id>/-/calendarFolders/<kind>/<id>`), so signing out wipes them with the rest of the
- * account. Every change takes a cross-tab lock, reads the records it changes again (another tab
- * may have changed them), and tells the other tabs which keys to read again. store.svelte.ts makes
- * it reactive.
+ * account. Storage keys, the cross-tab lock and the BroadcastChannel keep their original names
+ * so existing browser data stays readable. Every change takes a cross-tab lock, reads the records
+ * it changes again (another tab may have changed them), and tells the other tabs which keys to
+ * read again. store.svelte.ts makes it reactive.
  *
  * The first version kept the user's own calendars and events under `calendars`: that schema is
- * gone, and its records are dropped the first time the folders load.
+ * gone, and its records are dropped the first time the calendars load.
  */
 
 const FEATURE = 'calendarFolders';
 const RETIRED_FEATURE = 'calendars';
 
-/** Deleted folders are kept this long, so another tab never brings one back. */
+/** Deleted calendars are kept this long, so another tab never brings one back. */
 export const TOMBSTONE_TTL_MS = 30 * 24 * 60 * 60_000;
 
 type RecordKind = 'folder' | 'view';
 const kinds: readonly RecordKind[] = ['folder', 'view'];
 
 interface RecordOf {
-	folder: UserFolder;
+	folder: ExternalCalendar;
 	view: ViewSettings;
 }
 
 export type ViewPatch = Partial<Pick<ViewSettings, 'visible' | 'colorKey' | 'collapsed'>>;
 
 /** A message between the tabs of this browser: the keys of an account that changed. */
-export interface FoldersMessage {
+export interface ExternalCalendarsMessage {
 	account: string;
 	keys: string[];
 }
 
-export interface FoldersBus {
-	post(message: FoldersMessage): void;
+export interface ExternalCalendarsBus {
+	post(message: ExternalCalendarsMessage): void;
 	/** Calls `listener` for messages from other tabs; returns the function that stops it. */
-	listen(listener: (message: FoldersMessage) => void): () => void;
+	listen(listener: (message: ExternalCalendarsMessage) => void): () => void;
 }
 
-export interface FolderRecordsDeps {
+export interface ExternalCalendarRecordsDeps {
 	persistence: RecordPersistence;
 	lock: <T>(name: string, run: () => Promise<T>) => Promise<T>;
-	bus: FoldersBus;
+	bus: ExternalCalendarsBus;
 	now: () => number;
 	/** Whether storage lasts no longer than the tab. */
 	volatile: () => Promise<boolean>;
@@ -68,29 +69,29 @@ export interface FolderRecordsDeps {
 
 /** What the records look like after a read or a write. */
 export interface RecordsView {
-	folders: UserFolder[];
+	calendars: ExternalCalendar[];
 	views: ViewSettings[];
 	loaded: boolean;
 	volatile: boolean;
 }
 
 type Change =
-	| { kind: 'folder'; record: UserFolder }
+	| { kind: 'folder'; record: ExternalCalendar }
 	| { kind: 'view'; record: ViewSettings }
 	| { kind: RecordKind; drop: string };
 
 interface Tables {
-	folder: Map<string, UserFolder>;
+	folder: Map<string, ExternalCalendar>;
 	view: Map<string, ViewSettings>;
 }
 
-export const alive = (folder: UserFolder | undefined): folder is UserFolder =>
-	folder !== undefined && folder.deletedAt === null;
+export const alive = (calendar: ExternalCalendar | undefined): calendar is ExternalCalendar =>
+	calendar !== undefined && calendar.deletedAt === null;
 
 const text = (value: unknown): value is string => typeof value === 'string';
 const optionalText = (value: unknown): string | null => (text(value) ? value : null);
 
-function decodeCourse(value: unknown): FolderCourse | null {
+function decodeCourse(value: unknown): CalendarCourse | null {
 	if (typeof value !== 'object' || value === null) return null;
 	const course = value as Record<string, unknown>;
 	if (!text(course.adCod) || !text(course.name)) return null;
@@ -128,7 +129,7 @@ function decodeRecord<K extends RecordKind>(kind: K, data: unknown): RecordOf[K]
 	if (!Array.isArray(value.courses) || !text(value.createdAt)) return null;
 	const courses = value.courses.map(decodeCourse);
 	if (courses.some((course) => course === null)) return null;
-	const folder: UserFolder = {
+	const calendar: ExternalCalendar = {
 		id: value.id,
 		kind: value.kind,
 		name: value.name,
@@ -136,18 +137,18 @@ function decodeRecord<K extends RecordKind>(kind: K, data: unknown): RecordOf[K]
 		programCode: value.programCode,
 		programName: optionalText(value.programName),
 		include: { lessons: include?.lessons !== false, exams: include?.exams === true },
-		courses: courses as FolderCourse[],
+		courses: courses as CalendarCourse[],
 		sortOrder: Number.isInteger(value.sortOrder) ? (value.sortOrder as number) : 0,
 		createdAt: value.createdAt,
 		updatedAt: value.updatedAt,
 		deletedAt: optionalText(value.deletedAt)
 	};
-	return folder as RecordOf[K];
+	return calendar as RecordOf[K];
 }
 
-export abstract class FolderRecords {
+export abstract class ExternalCalendarRecords {
 	readonly accountId: string;
-	readonly #deps: FolderRecordsDeps;
+	readonly #deps: ExternalCalendarRecordsDeps;
 	readonly #prefix: string;
 	readonly #tables: Tables = { folder: new Map(), view: new Map() };
 	/** Runs this tab's reads and writes one at a time, so a late read never undoes a write. */
@@ -159,7 +160,7 @@ export abstract class FolderRecords {
 	#volatile = false;
 	readonly #unlisten: () => void;
 
-	constructor(accountId: string, deps: Partial<FolderRecordsDeps> = {}) {
+	constructor(accountId: string, deps: Partial<ExternalCalendarRecordsDeps> = {}) {
 		this.accountId = accountId;
 		this.#deps = { ...defaultDeps(), ...deps };
 		this.#prefix = keyString(accountKey({ id: accountId }, FEATURE));
@@ -170,7 +171,7 @@ export abstract class FolderRecords {
 
 	/**
 	 * Reads the stored records, once: drops the retired schema's, forgets expired deletions and
-	 * seeds the demo's folders. Changes made meanwhile wait for the records.
+	 * seeds the demo's external calendars. Changes made meanwhile wait for the records.
 	 */
 	load(): Promise<void> {
 		this.#loading ??= this.#hydrate().then(async () => {
@@ -178,27 +179,27 @@ export abstract class FolderRecords {
 			await this.#deps.persistence.remove(retired).catch(() => undefined);
 			if (this.#hasExpired()) await this.purge().catch(() => undefined);
 			if (__DEMO__) {
-				const { demoFolders } = await import('./demo.ts');
-				await this.seedOnce(() => demoFolders(this.#deps.now()));
+				const { demoExternalCalendars } = await import('./demo.ts');
+				await this.seedOnce(() => demoExternalCalendars(this.#deps.now()));
 			}
 		});
 		return this.#loading;
 	}
 
-	/** Creates a folder from a definition: another programme's, or one a link brought. */
-	async createFolder(
-		kind: UserFolderKind,
-		definition: SharedFolder,
+	/** Creates an external calendar from a definition: another programme's, or one a link brought. */
+	async createCalendar(
+		kind: ExternalCalendarKind,
+		definition: SharedCalendar,
 		options: { programName?: string | null; colorKey?: ColorKey | null } = {}
-	): Promise<UserFolder> {
+	): Promise<ExternalCalendar> {
 		this.#askPersistence();
 		return this.#transact(['folder', 'view'], (tables) => {
 			const stamp = this.#stamp(null);
 			const live = [...tables.folder.values()].filter(alive);
-			const folder: UserFolder = {
+			const calendar: ExternalCalendar = {
 				id: newId(),
 				kind,
-				name: folderName(definition.name),
+				name: calendarName(definition.name),
 				academicYear: definition.academicYear,
 				programCode: definition.programCode,
 				programName: options.programName ?? null,
@@ -215,41 +216,41 @@ export abstract class FolderRecords {
 			const used = [...tables.view.values()].map((view) => view.colorKey ?? null);
 			const colorKey =
 				options.colorKey === undefined ? nextFreeColorKey(used) : (options.colorKey ?? null);
-			const changes: Change[] = [{ kind: 'folder', record: folder }];
+			const changes: Change[] = [{ kind: 'folder', record: calendar }];
 			if (colorKey !== null) {
-				const id = entryId(userFolderId(folder.id), 'lesson');
+				const id = entryId(externalCalendarId(calendar.id), 'lesson');
 				changes.push({ kind: 'view', record: { id, colorKey, updatedAt: stamp } });
 			}
-			return { changes, result: folder };
+			return { changes, result: calendar };
 		});
 	}
 
-	/** Renames a folder the user made; its definition stays as it was made. */
-	async renameFolder(id: string, name: string): Promise<void> {
+	/** Renames an external calendar; its definition stays as it was added. */
+	async renameCalendar(id: string, name: string): Promise<void> {
 		await this.#transact([['folder', id]], (tables) => {
-			const folder = tables.folder.get(id);
-			const trimmed = folderName(name);
-			if (!alive(folder) || trimmed === '' || trimmed === folder.name) {
+			const calendar = tables.folder.get(id);
+			const trimmed = calendarName(name);
+			if (!alive(calendar) || trimmed === '' || trimmed === calendar.name) {
 				return { changes: [], result: undefined };
 			}
-			const record = { ...folder, name: trimmed, updatedAt: this.#stamp(folder.updatedAt) };
+			const record = { ...calendar, name: trimmed, updatedAt: this.#stamp(calendar.updatedAt) };
 			return { changes: [{ kind: 'folder', record }], result: undefined };
 		});
 	}
 
-	/** Deletes a folder the user made, and how it was shown. */
-	async deleteFolder(id: string): Promise<void> {
+	/** Deletes an external calendar, and how it was shown. */
+	async deleteCalendar(id: string): Promise<void> {
 		await this.#transact([['folder', id], 'view'], (tables) => {
-			const folder = tables.folder.get(id);
-			if (!alive(folder)) return { changes: [], result: undefined };
-			const stamp = this.#stamp(folder.updatedAt);
-			const prefix = userFolderId(id);
+			const calendar = tables.folder.get(id);
+			if (!alive(calendar)) return { changes: [], result: undefined };
+			const stamp = this.#stamp(calendar.updatedAt);
+			const prefix = externalCalendarId(id);
 			const views = [...tables.view.keys()]
 				.filter((key) => key === prefix || key.startsWith(`${prefix}/`))
 				.map((key): Change => ({ kind: 'view', drop: key }));
 			return {
 				changes: [
-					{ kind: 'folder', record: { ...folder, updatedAt: stamp, deletedAt: stamp } },
+					{ kind: 'folder', record: { ...calendar, updatedAt: stamp, deletedAt: stamp } },
 					...views
 				],
 				result: undefined
@@ -257,20 +258,24 @@ export abstract class FolderRecords {
 		});
 	}
 
-	/** Puts the user's folders in the order of `ids`. */
-	async reorderFolders(ids: readonly string[]): Promise<void> {
+	/** Puts the user's external calendars in the order of `ids`. */
+	async reorderCalendars(ids: readonly string[]): Promise<void> {
 		await this.#transact(['folder'], (tables) => ({
 			changes: ids.flatMap((id, index): Change[] => {
-				const folder = tables.folder.get(id);
-				if (!alive(folder) || folder.sortOrder === index) return [];
-				const record = { ...folder, sortOrder: index, updatedAt: this.#stamp(folder.updatedAt) };
+				const calendar = tables.folder.get(id);
+				if (!alive(calendar) || calendar.sortOrder === index) return [];
+				const record = {
+					...calendar,
+					sortOrder: index,
+					updatedAt: this.#stamp(calendar.updatedAt)
+				};
 				return [{ kind: 'folder', record }];
 			}),
 			result: undefined
 		}));
 	}
 
-	/** Changes how folders and feeds show: visible, colour, folded. */
+	/** Changes how groups and feeds show: visible, colour, folded. */
 	async updateViews(ids: readonly string[], patch: ViewPatch): Promise<void> {
 		await this.#transact(
 			ids.map((id) => ['view', id] as const),
@@ -296,16 +301,18 @@ export abstract class FolderRecords {
 	}
 
 	/**
-	 * Writes `build()` when the account has never had a folder, deleted ones included: the demo's
-	 * seeding, which must not come back once the user deletes it.
+	 * Writes `build()` when the account has never had an external calendar, deleted ones included:
+	 * the demo's seeding, which must not come back once the user deletes it.
 	 */
-	async seedOnce(build: () => { folders: UserFolder[]; views: ViewSettings[] }): Promise<boolean> {
+	async seedOnce(
+		build: () => { calendars: ExternalCalendar[]; views: ViewSettings[] }
+	): Promise<boolean> {
 		return this.#transact(kinds, (tables) => {
 			if (tables.folder.size > 0) return { changes: [], result: false };
-			const { folders, views } = build();
+			const { calendars, views } = build();
 			return {
 				changes: [
-					...folders.map((record): Change => ({ kind: 'folder', record })),
+					...calendars.map((record): Change => ({ kind: 'folder', record })),
 					...views.map((record): Change => ({ kind: 'view', record }))
 				],
 				result: true
@@ -313,13 +320,13 @@ export abstract class FolderRecords {
 		});
 	}
 
-	/** Forgets folders deleted longer than {@link TOMBSTONE_TTL_MS} ago. */
+	/** Forgets calendars deleted longer than {@link TOMBSTONE_TTL_MS} ago. */
 	async purge(): Promise<void> {
 		await this.#transact(['folder'], (tables) => {
 			const cutoff = this.#deps.now() - TOMBSTONE_TTL_MS;
 			const changes: Change[] = [];
-			for (const [id, folder] of tables.folder) {
-				if (folder.deletedAt !== null && Date.parse(folder.deletedAt) < cutoff) {
+			for (const [id, calendar] of tables.folder) {
+				if (calendar.deletedAt !== null && Date.parse(calendar.deletedAt) < cutoff) {
 					changes.push({ kind: 'folder', drop: id });
 				}
 			}
@@ -335,7 +342,7 @@ export abstract class FolderRecords {
 	#hasExpired(): boolean {
 		const cutoff = this.#deps.now() - TOMBSTONE_TTL_MS;
 		return [...this.#tables.folder.values()].some(
-			(folder) => folder.deletedAt !== null && Date.parse(folder.deletedAt) < cutoff
+			(calendar) => calendar.deletedAt !== null && Date.parse(calendar.deletedAt) < cutoff
 		);
 	}
 
@@ -354,7 +361,7 @@ export abstract class FolderRecords {
 			try {
 				await this.#readAll();
 			} catch {
-				// Storage that can't be read leaves the folders empty for this visit.
+				// Storage that can't be read leaves the external calendars empty for this visit.
 			}
 			this.#volatile = await this.#deps.volatile().catch(() => false);
 			this.#loaded = true;
@@ -494,7 +501,7 @@ export abstract class FolderRecords {
 
 	#publish(): void {
 		this.changed({
-			folders: [...this.#tables.folder.values()],
+			calendars: [...this.#tables.folder.values()],
 			views: [...this.#tables.view.values()],
 			loaded: this.#loaded,
 			volatile: this.#volatile
@@ -503,17 +510,17 @@ export abstract class FolderRecords {
 }
 
 let channel: BroadcastChannel | undefined;
-const listeners = new Set<(message: FoldersMessage) => void>();
+const listeners = new Set<(message: ExternalCalendarsMessage) => void>();
 
 /** One channel per tab, shared by every account's store. */
-const broadcastBus: FoldersBus = {
+const broadcastBus: ExternalCalendarsBus = {
 	post(message) {
 		channel?.postMessage(message);
 	},
 	listen(listener) {
 		if (channel === undefined && typeof BroadcastChannel !== 'undefined') {
 			channel = new BroadcastChannel('mybicocca-calendar-folders');
-			channel.onmessage = (event: MessageEvent<FoldersMessage>) => {
+			channel.onmessage = (event: MessageEvent<ExternalCalendarsMessage>) => {
 				for (const item of listeners) item(event.data);
 			};
 		}
@@ -522,7 +529,7 @@ const broadcastBus: FoldersBus = {
 	}
 };
 
-function defaultDeps(): FolderRecordsDeps {
+function defaultDeps(): ExternalCalendarRecordsDeps {
 	return {
 		persistence: idbPersistence,
 		lock: withLock,

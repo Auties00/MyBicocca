@@ -150,41 +150,41 @@ sealed interface SheetRoute : Route {
     @Serializable
     data class ManageCourses(val careerId: Long? = null) : SheetRoute
 
-    /** Calendari: the account's folder with a folder per career, then the folders the student added. */
+    /** Calendari: the account's calendars with a group per career, then the external calendars the student added. */
     @Serializable
     data object Calendars : SheetRoute
 
-    /** Chooser opened from [Calendars]'s header "+" action: create a new folder or import one. */
+    /** Chooser opened from [Calendars]'s header "+" action: follow another programme or import a shared calendar. */
     @Serializable
     data object CalendarsAdd : InSheetPage
 
-    /** The colour of one source of a folder ([calendarId] is its `CalendarId` value), a page inside [Calendars]. */
+    /** The colour of one calendar source ([calendarId] is its `CalendarId` value), a page inside [Calendars]. */
     @Serializable
     data class CalendarLayer(val calendarId: String) : InSheetPage
 
-    /** A folder's new name, a page inside [Calendars]. */
+    /** An external calendar's new name (and optional label), a page inside [Calendars]. */
     @Serializable
-    data class FolderRename(val folderId: String) : InSheetPage
+    data class CalendarRename(val calendarId: String) : InSheetPage
 
-    /** Asks before a folder the student added is removed. */
+    /** Asks before an external calendar the student added is removed. */
     @Serializable
-    data class FolderDelete(val folderId: String) : InSheetPage
+    data class CalendarDelete(val calendarId: String) : InSheetPage
 
-    /** The share of an account or folder, by its scope key (`account`, `career:<stuId>`, `folder:<uuid>`): what goes in, then the link and its QR code. */
+    /** The share of an account or calendar group, by its scope key (`account`, `career:<stuId>`, `folder:<uuid>`): what goes in, then the link and its QR code. */
     @Serializable
-    data class FolderShare(val scope: String) : InSheetPage
+    data class CalendarShare(val scope: String) : InSheetPage
 
-    /** The preview of a folder share [link]: a page inside [Calendars], its own sheet for a link opened from outside. */
+    /** The preview of a shared calendar [link]: a page inside [Calendars], its own sheet for a link opened from outside. */
     @Serializable
-    data class FolderImport(val link: String) : InSheetPage
+    data class CalendarImport(val link: String) : InSheetPage
 
-    /** "Nuova cartella": a folder of another programme's courses. */
+    /** "Segui un corso di studi": an external calendar of another programme's courses. */
     @Serializable
-    data object NewFolder : InSheetPage
+    data object FollowProgramme : InSheetPage
 
     /**
      * The export of the calendar as `.ics` files, a page inside [Calendars]: of [calendarIds] when
-     * given, else of every folder's lessons and exams.
+     * given, else of every calendar group's lessons and exams.
      */
     @Serializable
     data class CalendarExport(val calendarIds: List<String> = emptyList()) : InSheetPage

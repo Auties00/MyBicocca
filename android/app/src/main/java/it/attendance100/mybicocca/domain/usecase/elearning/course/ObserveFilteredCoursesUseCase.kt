@@ -36,8 +36,8 @@ class ObserveFilteredCoursesUseCase @Inject constructor(
 
     /**
      * Filters and groups the cached courses; a filter whose chip is gone falls back to all. The
-     * unfiltered list follows the chips: careers, each latest year first, then folders, then the
-     * other courses. The stable sort keeps Moodle's order within each.
+     * unfiltered list follows the chips: careers, each latest year first, then external calendars,
+     * then the other courses. The stable sort keeps Moodle's order within each.
      */
     private fun apply(
         courses: List<EnrolledCourse>,
@@ -58,8 +58,8 @@ class ObserveFilteredCoursesUseCase @Inject constructor(
      * Groups courses into edition sets. Courses the index places go by their place: the editions
      * of one plan course of one career make one group, the spaces of the course hosting it
      * included, so Matematica II and its empty own space show as one card. Courses no career or
-     * folder claims keep the older rule ([groupByCodeOrName]). Groups keep the first-appearance
-     * (Moodle) order.
+     * external calendar claims keep the older rule ([groupByCodeOrName]). Groups keep the
+     * first-appearance (Moodle) order.
      */
     private fun groupEditions(courses: List<EnrolledCourse>, places: Map<CourseId, CoursePlace>): List<EnrolledCourseGroup> {
         val otherGroupOf = HashMap<CourseId, EnrolledCourseGroup>()
@@ -70,7 +70,7 @@ class ObserveFilteredCoursesUseCase @Inject constructor(
         courses.forEach { course ->
             val key: Any = when (val place = places.getValue(course.id)) {
                 is CoursePlace.Plan -> place.careerId to place.activityCode
-                is CoursePlace.Folder -> place.folderId to place.activityCode
+                is CoursePlace.ExternalCalendar -> place.calendarId to place.activityCode
                 CoursePlace.Other -> otherGroupOf.getValue(course.id)
             }
             byKey.getOrPut(key) { mutableListOf() } += course

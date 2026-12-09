@@ -6,19 +6,19 @@ import { toast } from '#lib/ui/toast.svelte.ts';
 import type { ColorKey } from './colors.ts';
 import { CalendarExport } from './export.svelte.ts';
 import { deadlinesFeed, type FeedContext } from './feeds.ts';
-import { ACCOUNT_FOLDER, entryId, type UserFolder } from './model.ts';
-import { foldersStore, type FoldersStore } from './store.svelte.ts';
+import { ACCOUNT_CALENDAR, entryId, type ExternalCalendar } from './model.ts';
+import { externalCalendarsStore, type ExternalCalendarsStore } from './store.svelte.ts';
 import {
-	folderTree,
+	calendarTree,
 	nodeEntries,
 	type CalendarEntry,
-	type FolderNode,
-	type FolderTree
+	type CalendarGroupNode,
+	type CalendarTree
 } from './tree.ts';
 
-/** What a share starts from: a career's lessons, or a folder the user made. */
+/** What a share starts from: a career's lessons, or an external calendar the user added. */
 export type ShareSource =
-	{ kind: 'career'; careerId: number } | { kind: 'folder'; folder: UserFolder };
+	{ kind: 'career'; careerId: number } | { kind: 'calendar'; calendar: ExternalCalendar };
 
 /** What the export starts with: the feeds to tick. */
 export interface ExportPreset {
@@ -26,28 +26,28 @@ export interface ExportPreset {
 }
 
 /**
- * The calendar's folders as the Calendari list, the calendar and the settings handle them: the
- * folder tree with each feed's visibility and colour, changes applied on the spot, and the sheet's
- * dialogs. Create it while a component initializes.
+ * The calendar groups as the Calendari list, the calendar and the settings handle them: the
+ * calendar tree with each feed's visibility and colour, changes applied on the spot, and the
+ * sheet's dialogs. Create it while a component initializes.
  */
 export class CalendarsManager {
-	readonly store: FoldersStore | undefined = $derived(
-		session.current ? foldersStore(session.current.account.id) : undefined
+	readonly store: ExternalCalendarsStore | undefined = $derived(
+		session.current ? externalCalendarsStore(session.current.account.id) : undefined
 	);
 	readonly loaded = $derived(this.store?.loaded ?? false);
 	/** What is saved ends with the tab: the list warns about it. */
 	readonly volatile = $derived(this.store?.volatile ?? false);
 
-	/** The colours the feeds have, for a folder added next to take another. */
+	/** The colours the feeds have, for an external calendar added next to take another. */
 	get usedColors(): (ColorKey | null)[] {
 		return (this.store?.views ?? []).map((view) => view.colorKey ?? null);
 	}
 
 	/** The tree without "Altre scadenze", which only the deadlines can tell. */
-	readonly #base: FolderTree = $derived(
-		folderTree({
+	readonly #base: CalendarTree = $derived(
+		calendarTree({
 			careers: session.current?.account.careers ?? [],
-			folders: this.store?.folders ?? [],
+			calendars: this.store?.calendars ?? [],
 			views: this.store?.views ?? [],
 			otherDeadlines: false
 		})
@@ -70,13 +70,13 @@ export class CalendarsManager {
 	});
 	readonly otherDeadlines: boolean = $derived.by(() => {
 		const data = this.#deadlines.data as Record<string, unknown[]> | undefined;
-		return (data?.[entryId(ACCOUNT_FOLDER, 'deadline')]?.length ?? 0) > 0;
+		return (data?.[entryId(ACCOUNT_CALENDAR, 'deadline')]?.length ?? 0) > 0;
 	});
-	readonly tree: FolderTree = $derived(
+	readonly tree: CalendarTree = $derived(
 		this.otherDeadlines
-			? folderTree({
+			? calendarTree({
 					careers: session.current?.account.careers ?? [],
-					folders: this.store?.folders ?? [],
+					calendars: this.store?.calendars ?? [],
 					views: this.store?.views ?? [],
 					otherDeadlines: true
 				})
@@ -89,10 +89,10 @@ export class CalendarsManager {
 
 	/** Whether the Calendari sheet is open. */
 	open = $state(false);
-	/** Whether the new folder flow is open. */
+	/** Whether the follow-programme flow is open. */
 	creating = $state(false);
-	/** A folder the user made, being renamed or waiting for its deletion to be confirmed. */
-	pending = $state.raw<UserFolder | null>(null);
+	/** An external calendar being renamed or waiting for its deletion to be confirmed. */
+	pending = $state.raw<ExternalCalendar | null>(null);
 	renaming = $state(false);
 	deleting = $state(false);
 	/** The share dialog and what it shares. */
@@ -111,7 +111,7 @@ export class CalendarsManager {
 		});
 	}
 
-	/** The account's context once its folders are read, for what loads before the page renders. */
+	/** The account's context once its calendars are read, for what loads before the page renders. */
 	async ready(): Promise<FeedContext | undefined> {
 		await this.store?.load();
 		return this.context;
@@ -121,8 +121,8 @@ export class CalendarsManager {
 		this.open = true;
 	};
 
-	/** Opens the new folder flow in place of the Calendari sheet, so two sheets never stack. */
-	newFolder = (): void => {
+	/** Opens the follow-programme flow in place of the Calendari sheet, so two sheets never stack. */
+	followProgramme = (): void => {
 		this.open = false;
 		this.creating = true;
 	};
@@ -131,8 +131,8 @@ export class CalendarsManager {
 		if (ids.length > 0) void this.#write((store) => store.updateViews(ids, { visible }));
 	};
 
-	/** Shows or hides every feed of a folder, its sub-folders' included. */
-	setNodeVisible = (node: FolderNode, visible: boolean): void => {
+	/** Shows or hides every feed of a calendar group, its sub-groups' included. */
+	setNodeVisible = (node: CalendarGroupNode, visible: boolean): void => {
 		this.setVisible(
 			nodeEntries(node).map((entry) => entry.id),
 			visible
@@ -168,43 +168,43 @@ export class CalendarsManager {
 		this.coloring = true;
 	};
 
-	setCollapsed = (folderId: string, collapsed: boolean): void => {
-		void this.#write((store) => store.updateViews([folderId], { collapsed }));
+	setCollapsed = (groupId: string, collapsed: boolean): void => {
+		void this.#write((store) => store.updateViews([groupId], { collapsed }));
 	};
 
-	/** Moves a folder the user made one place up or down among them. */
-	move = (folder: UserFolder, delta: -1 | 1): void => {
-		const ids = (this.store?.folders ?? []).map((item) => item.id);
-		const from = ids.indexOf(folder.id);
+	/** Moves an external calendar one place up or down among them. */
+	move = (calendar: ExternalCalendar, delta: -1 | 1): void => {
+		const ids = (this.store?.calendars ?? []).map((item) => item.id);
+		const from = ids.indexOf(calendar.id);
 		const to = from + delta;
 		if (from < 0 || to < 0 || to >= ids.length) return;
 		[ids[from], ids[to]] = [ids[to], ids[from]];
-		void this.#write((store) => store.reorderFolders(ids));
+		void this.#write((store) => store.reorderCalendars(ids));
 	};
 
-	askDelete = (folder: UserFolder): void => {
-		this.pending = folder;
+	askDelete = (calendar: ExternalCalendar): void => {
+		this.pending = calendar;
 		this.deleting = true;
 	};
 
-	askRename = (folder: UserFolder): void => {
-		this.pending = folder;
+	askRename = (calendar: ExternalCalendar): void => {
+		this.pending = calendar;
 		this.renaming = true;
 	};
 
-	/** Deletes the folder the user confirmed. Throws when it fails. */
+	/** Deletes the external calendar the user confirmed. Throws when it fails. */
 	confirmDelete = async (): Promise<void> => {
 		const pending = this.pending;
 		if (!pending || !this.store) return;
-		await this.store.deleteFolder(pending.id);
-		toast.success(m.calendars_folder_deleted());
+		await this.store.deleteCalendar(pending.id);
+		toast.success(m.calendars_calendar_deleted());
 	};
 
 	rename = async (name: string): Promise<boolean> => {
 		const pending = this.pending;
 		if (!pending || !this.store) return false;
 		try {
-			await this.store.renameFolder(pending.id, name);
+			await this.store.renameCalendar(pending.id, name);
 			return true;
 		} catch {
 			toast.error(m.calendars_failed());
@@ -225,7 +225,7 @@ export class CalendarsManager {
 		this.exporting = true;
 	};
 
-	async #write(change: (store: FoldersStore) => Promise<unknown>): Promise<void> {
+	async #write(change: (store: ExternalCalendarsStore) => Promise<unknown>): Promise<void> {
 		if (!this.store) return;
 		try {
 			await change(this.store);

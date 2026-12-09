@@ -15,8 +15,9 @@ import kotlinx.coroutines.flow.Flow
  * Four payloads are handled: Moodle mod_attendance QR scans (the raw attendance.php URL,
  * consumed by the Presenze flow), Affluences reservation email links (parsed into a
  * [LibraryDeepLinkAction], consumed by the Biblioteca flow), a [NotificationRoute] carried
- * by a tap on one of this app's own notifications, and calendar folder links
- * (`https://web.mybicocca.it/cartella#...`, consumed by the folder import over the calendar).
+ * by a tap on one of this app's own notifications, and shared calendar links
+ * (`https://web.mybicocca.it/calendario#...` or legacy `/cartella#...`, consumed by the calendar
+ * import over the calendar).
  */
 interface DeepLinkRepository {
     fun observePendingPresenceScan(): Flow<String?>
@@ -31,7 +32,7 @@ interface DeepLinkRepository {
     fun submitNotificationRoute(route: NotificationRoute)
     fun consumeNotificationRoute()
 
-    fun observePendingFolderLink(): Flow<String?>
-    fun submitFolderLink(link: String)
-    fun consumeFolderLink()
+    fun observePendingCalendarLink(): Flow<String?>
+    fun submitCalendarLink(link: String)
+    fun consumeCalendarLink()
 }

@@ -52,7 +52,7 @@ fun CourseSplitPickerSheet(
     onDismiss: () -> Unit,
 ) {
     val options = remember(course, currentAcademicYear) { SplitOptions.of(course.shownEdition(currentAcademicYear)) }
-    PredictiveModalBottomSheet(onDismiss = onDismiss, heightFraction = SheetHeight.MEDIUM) {
+    PredictiveModalBottomSheet(onDismiss = onDismiss, heightFraction = null) {
         SheetPage(
             header = SheetHeaderSpec(
                 title = italianTitleCase(course.course.name),
@@ -82,12 +82,12 @@ internal fun CourseSplitPickerContent(
     val labGroups = options.labGroups(choice.stream)
     Column(
         modifier = modifier
-            .fillMaxSize()
+            .fillMaxWidth()
             .testTag(CourseSelectionTestTags.SPLIT_PICKER),
     ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .weight(1f, fill = false)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),

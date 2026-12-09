@@ -73,9 +73,9 @@ fun EventPalette.colorVariantFor(key: String): EventColorVariant {
 
 /**
  * The event's swatch at [now]. In-progress events take the dedicated in-progress variant; then
- * the colour the student picked for the event's folder and source in [tree]; otherwise lessons
- * rotate through the hash pool for variety while every other kind keeps its fixed identity color,
- * recognizable across the whole calendar.
+ * the colour the student picked for the event's calendar group and source in [tree]; otherwise
+ * lessons rotate through the hash pool for variety while every other kind keeps its fixed identity
+ * color, recognizable across the whole calendar.
  */
 fun EventPalette.colorsOf(event: CalendarEvent, now: LocalDateTime, tree: CalendarTree?): EventColorVariant {
     if (event.isInProgress(now)) return inProgress
@@ -89,7 +89,7 @@ fun EventPalette.colorsOf(event: CalendarEvent, now: LocalDateTime, tree: Calend
     }
 }
 
-/** [colorsOf] with the screen's palette and folders. */
+/** [colorsOf] with the screen's palette and calendar tree. */
 @Composable
 @ReadOnlyComposable
 fun CalendarEvent.colorsFor(now: LocalDateTime): EventColorVariant =

@@ -1,6 +1,9 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.deadlines
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -19,19 +22,27 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -43,18 +54,24 @@ import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.currentLocale
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.time.AppClock
+import it.attendance100.mybicocca.domain.model.exam.ExamGrade
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
 import it.attendance100.mybicocca.ui.component.feedback.rememberMinDurationLoading
+import it.attendance100.mybicocca.ui.component.modal.LocalSheetDismissControl
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
-import it.attendance100.mybicocca.ui.component.modal.LocalSheetDismissControl
+import it.attendance100.mybicocca.ui.screen.registry.state.DeadlineDetail
+import it.attendance100.mybicocca.ui.screen.registry.state.DeadlineKind
+import it.attendance100.mybicocca.ui.screen.registry.state.DeadlineSectionId
 import it.attendance100.mybicocca.ui.screen.registry.state.DeadlineUrgency
 import it.attendance100.mybicocca.ui.screen.registry.state.RegistryDeadline
+import it.attendance100.mybicocca.ui.screen.registry.state.groupDeadlineSections
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
+import java.util.Locale
 
 private val MonthFormat: DateTimeFormatter
     @Composable
@@ -67,9 +84,9 @@ private val NextFormat: DateTimeFormatter
     get() = DateTimeFormatter.ofPattern("d MMM", currentLocale())
 
 /**
- * The scadenzario sheet's pinned header: the "Scadenzario" title over the count summary for
- * the next 30 days, the count accented in the primary colour. The summary appears once the
- * spine has loaded.
+ * The scadenzario sheet's pinned header: the "Scadenzario" / "Deadlines" title over the
+ * count summary for the next 30 days, the count accented in the primary colour. The summary
+ * appears once the spine has loaded.
  */
 @Composable
 fun deadlinesHeader(deadlines: List<RegistryDeadline>, loading: Boolean): SheetHeaderSpec {
@@ -91,11 +108,12 @@ fun deadlinesHeader(deadlines: List<RegistryDeadline>, loading: Boolean): SheetH
 
 /**
  * Scadenzario: the registry deadline spine rendered as a vertical timeline on a sheet page,
- * opened from the Scadenze banner. Each entry pairs a big date column with a ringed node on a
- * continuous connector rail and a tappable card (accented kicker + relative label, title,
- * optional detail); tapping dismisses the sheet, then routes to the owning sub-screen, so its
- * sheet replaces this one rather than stacking above it. The title and count summary live in
- * the sheet's pinned header ([deadlinesHeader]).
+ * opened from the Scadenze banner. When more than one kind of deadline is present, a compact
+ * multi-select Material 3 [FilterChip] bar sits directly under the sheet header. Entries are
+ * grouped into Monday–Sunday time-window sections (`Overdue`, `This week`, `Next week`,
+ * `Later`), collapsing the date column and switching to a compact continuation dot for
+ * subsequent entries on the same day. Tapping an entry dismisses the sheet and routes to the
+ * owning sub-screen so its sheet replaces this one cleanly.
  *
  * The spine merges several live feature streams (outcomes, taxes, bookings, calls), so the
  * sheet waits for ALL of them behind one loading state instead of showing a partial list:
@@ -117,6 +135,24 @@ fun DeadlinesPage(
 
     val showLoading = rememberMinDurationLoading(loading = loading)
     val settled = !loading && !showLoading
+
+    var selectedKinds by remember { mutableStateOf(emptySet<DeadlineKind>()) }
+    val countsByKind = remember(deadlines) {
+        DeadlineKind.entries.mapNotNull { kind ->
+            val count = deadlines.count { it.kind == kind }
+            if (count > 0) kind to count else null
+        }
+    }
+    val activeFilters = remember(selectedKinds, countsByKind) {
+        val available = countsByKind.mapTo(HashSet()) { it.first }
+        selectedKinds.intersect(available)
+    }
+    val visibleDeadlines = remember(deadlines, activeFilters) {
+        if (activeFilters.isEmpty()) deadlines else deadlines.filter { it.kind in activeFilters }
+    }
+    val sections = remember(visibleDeadlines, today) {
+        groupDeadlineSections(visibleDeadlines, today)
+    }
 
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -146,24 +182,110 @@ fun DeadlinesPage(
                 )
             }
 
-            else -> Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 20.dp, top = 6.dp, end = 20.dp, bottom = 24.dp),
-            ) {
-                deadlines.forEachIndexed { index, deadline ->
-                    TimelineEvent(
-                        deadline = deadline,
-                        today = today,
-                        isLast = index == deadlines.lastIndex,
-                        onClick = {
-                            dismissControl?.dismiss()
-                            deadline.onClick()
+            else -> {
+                if (countsByKind.size > 1) {
+                    DeadlineFilterBar(
+                        countsByKind = countsByKind,
+                        selectedKinds = activeFilters,
+                        onToggleKind = { kind ->
+                            selectedKinds = if (kind in activeFilters) {
+                                activeFilters - kind
+                            } else {
+                                activeFilters + kind
+                            }
                         },
                     )
                 }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = 20.dp, top = 6.dp, end = 20.dp, bottom = 24.dp),
+                ) {
+                    sections.forEachIndexed { sectionIndex, section ->
+                        Text(
+                            text = stringResource(section.id.labelRes()).uppercase(),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp,
+                            color = if (section.id == DeadlineSectionId.OVERDUE) {
+                                scheme.error
+                            } else {
+                                scheme.onSurfaceVariant
+                            },
+                            modifier = Modifier
+                                .padding(
+                                    top = if (sectionIndex == 0) 4.dp else 18.dp,
+                                    bottom = 6.dp,
+                                )
+                                .semantics { heading() },
+                        )
+
+                        section.items.forEachIndexed { itemIndex, deadline ->
+                            val sameDayAsPrevious =
+                                itemIndex > 0 && section.items[itemIndex - 1].date == deadline.date
+                            TimelineEvent(
+                                deadline = deadline,
+                                today = today,
+                                isFirst = itemIndex == 0,
+                                isLast = itemIndex == section.items.lastIndex,
+                                sameDayAsPrevious = sameDayAsPrevious,
+                                onClick = {
+                                    dismissControl?.dismiss()
+                                    deadline.onClick()
+                                },
+                            )
+                        }
+                    }
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun DeadlineFilterBar(
+    countsByKind: List<Pair<DeadlineKind, Int>>,
+    selectedKinds: Set<DeadlineKind>,
+    onToggleKind: (DeadlineKind) -> Unit,
+) {
+    val haptic = rememberHapticManager()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(start = 20.dp, top = 2.dp, end = 20.dp, bottom = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        countsByKind.forEach { (kind, count) ->
+            val selected = kind in selectedKinds
+            FilterChip(
+                selected = selected,
+                onClick = {
+                    haptic.tap()
+                    onToggleKind(kind)
+                },
+                label = {
+                    Text(
+                        text = "${stringResource(kind.filterLabelRes())} $count",
+                        maxLines = 1,
+                    )
+                },
+                leadingIcon = if (selected) {
+                    {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(FilterChipDefaults.IconSize),
+                        )
+                    }
+                } else {
+                    null
+                },
+                shape = RoundedCornerShape(12.dp),
+            )
         }
     }
 }
@@ -184,49 +306,59 @@ private fun SheetError(
 }
 
 /**
- * One timeline entry: the date column, the node rail — a continuous connector carrying a
- * ringed node (soft outer glow, accent ring, surface centre) at the card's top, stopping at
- * the node rather than trailing off for the last event — and the tappable card. The node
- * and kicker accent follows the active palette — the primary accent for urgent items, a
- * muted neutral for the rest — so urgent deadlines pop in whichever theme is selected.
+ * One timeline entry: the date column (omitted for subsequent entries on the same date),
+ * the node rail — full ringed node on the first entry of a date, compact 10.dp solid
+ * continuation dot on subsequent entries of the same date, both centered at 26.dp — and
+ * the tappable card. Urgency maps cleanly to the active theme: [DeadlineUrgency.Overdue]
+ * uses `error`, [DeadlineUrgency.Urgent] uses `primary`, and [DeadlineUrgency.Upcoming]
+ * uses `onSurfaceVariant`.
  */
 @Composable
 private fun TimelineEvent(
     deadline: RegistryDeadline,
     today: LocalDate,
+    isFirst: Boolean,
     isLast: Boolean,
+    sameDayAsPrevious: Boolean,
     onClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val haptic = rememberHapticManager()
-    val accent =
-        if (deadline.urgency == DeadlineUrgency.Urgent) scheme.primary else scheme.onSurfaceVariant
+    val accent = when (deadline.urgency) {
+        DeadlineUrgency.Overdue -> scheme.error
+        DeadlineUrgency.Urgent -> scheme.primary
+        DeadlineUrgency.Upcoming -> scheme.onSurfaceVariant
+    }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(IntrinsicSize.Min),
     ) {
-        Column(
-            modifier = Modifier
-                .width(46.dp)
-                .padding(top = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = "%02d".format(deadline.date.dayOfMonth),
-                fontSize = 29.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-1).sp,
-                color = scheme.onSurface,
-            )
-            Text(
-                text = deadline.date.format(MonthFormat).uppercase(),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.8.sp,
-                color = scheme.onSurfaceVariant,
-            )
+        if (sameDayAsPrevious) {
+            Spacer(modifier = Modifier.width(46.dp))
+        } else {
+            Column(
+                modifier = Modifier
+                    .width(46.dp)
+                    .padding(top = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = "%02d".format(deadline.date.dayOfMonth),
+                    fontSize = 29.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-1).sp,
+                    color = scheme.onSurface,
+                )
+                Text(
+                    text = deadline.date.format(MonthFormat).uppercase(),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.8.sp,
+                    color = scheme.onSurfaceVariant,
+                )
+            }
         }
 
         Box(
@@ -235,42 +367,76 @@ private fun TimelineEvent(
                 .fillMaxHeight(),
             contentAlignment = Alignment.TopCenter,
         ) {
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .then(if (isLast) Modifier.height(26.dp) else Modifier.fillMaxHeight())
-                    .background(scheme.outlineVariant),
-            )
-            Box(
-                modifier = Modifier
-                    .padding(top = 14.dp)
-                    .size(24.dp)
-                    .clip(CircleShape)
-                    .background(accent.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center,
-            ) {
+            if (!isFirst || !isLast) {
+                val railModifier = when {
+                    isFirst -> Modifier
+                        .padding(top = 26.dp)
+                        .fillMaxHeight()
+                    isLast -> Modifier.height(26.dp)
+                    else -> Modifier.fillMaxHeight()
+                }
                 Box(
                     modifier = Modifier
-                        .size(18.dp)
+                        .width(3.dp)
+                        .then(railModifier)
+                        .background(scheme.outlineVariant),
+                )
+            }
+
+            if (sameDayAsPrevious) {
+                Box(
+                    modifier = Modifier
+                        .padding(top = 21.dp)
+                        .size(10.dp)
                         .clip(CircleShape)
                         .background(accent),
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .padding(top = 14.dp)
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(accent.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(10.dp)
+                            .size(18.dp)
                             .clip(CircleShape)
-                            .background(scheme.surface),
-                    )
+                            .background(accent),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(scheme.surface),
+                        )
+                    }
                 }
             }
         }
+
+        val kickerText = listOfNotNull(
+            stringResource(deadline.kind.kickerRes()),
+            deadline.tag,
+            relativeLabel(
+                today = today,
+                date = deadline.date,
+                byDeadline = deadline.byDeadline,
+                expired = deadline.expired,
+            ),
+        ).joinToString(" · ").uppercase()
+
+        val titleText = deadline.title ?: stringResource(deadline.kind.fallbackTitleRes())
+        val detailText = deadline.detail?.let { formatDetail(it) }
 
         Surface(
             onClick = { haptic.tap(); onClick() },
             modifier = Modifier
                 .weight(1f)
-                .padding(start = 6.dp, top = 6.dp, bottom = 14.dp),
+                .padding(start = 6.dp, top = 6.dp, bottom = if (isLast) 4.dp else 14.dp),
             shape = RoundedCornerShape(18.dp),
             color = scheme.surfaceContainerHigh,
             contentColor = scheme.onSurface,
@@ -281,9 +447,7 @@ private fun TimelineEvent(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = listOfNotNull(deadline.kicker, deadline.tag, relativeLabel(today, deadline.date, deadline.byDeadline))
-                            .joinToString(" · ")
-                            .uppercase(),
+                        text = kickerText,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = 0.8.sp,
@@ -293,7 +457,7 @@ private fun TimelineEvent(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = deadline.title,
+                        text = titleText,
                         fontSize = 15.5.sp,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = (-0.3).sp,
@@ -301,7 +465,7 @@ private fun TimelineEvent(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    deadline.detail?.let {
+                    detailText?.let {
                         Text(
                             text = it,
                             fontSize = 12.sp,
@@ -325,28 +489,106 @@ private fun TimelineEvent(
     }
 }
 
+@StringRes
+private fun DeadlineKind.kickerRes(): Int = when (this) {
+    DeadlineKind.RESULT -> R.string.deadlines_kind_result
+    DeadlineKind.TAX -> R.string.deadlines_kind_tax
+    DeadlineKind.EXAM -> R.string.deadlines_kind_exam
+    DeadlineKind.BOOKING -> R.string.deadlines_kind_booking
+}
+
+@StringRes
+private fun DeadlineKind.filterLabelRes(): Int = when (this) {
+    DeadlineKind.RESULT -> R.string.deadlines_filter_result
+    DeadlineKind.TAX -> R.string.deadlines_filter_tax
+    DeadlineKind.EXAM -> R.string.deadlines_filter_exam
+    DeadlineKind.BOOKING -> R.string.deadlines_filter_booking
+}
+
+@StringRes
+private fun DeadlineKind.fallbackTitleRes(): Int = when (this) {
+    DeadlineKind.RESULT -> R.string.deadlines_fallback_result
+    DeadlineKind.TAX -> R.string.deadlines_fallback_tax
+    DeadlineKind.EXAM -> R.string.deadlines_fallback_exam
+    DeadlineKind.BOOKING -> R.string.deadlines_fallback_booking
+}
+
+@StringRes
+private fun DeadlineSectionId.labelRes(): Int = when (this) {
+    DeadlineSectionId.OVERDUE -> R.string.deadlines_section_overdue
+    DeadlineSectionId.THIS_WEEK -> R.string.deadlines_section_this_week
+    DeadlineSectionId.NEXT_WEEK -> R.string.deadlines_section_next_week
+    DeadlineSectionId.LATER -> R.string.deadlines_section_later
+}
+
+@Composable
+private fun formatDetail(detail: DeadlineDetail): String? = when (detail) {
+    is DeadlineDetail.ExamResultDecision -> when (val grade = detail.grade) {
+        is ExamGrade.Numeric -> {
+            val gradeLabel = if (grade.value >= 31) "30L" else grade.value.toString()
+            stringResource(R.string.deadlines_detail_grade_decide, gradeLabel)
+        }
+        ExamGrade.Passed -> stringResource(R.string.deadlines_detail_passed_decide)
+        else -> stringResource(R.string.deadlines_detail_decide)
+    }
+
+    is DeadlineDetail.TaxPayment -> stringResource(
+        R.string.deadlines_detail_tax_pagopa,
+        formatAmount(detail.amount, currentLocale()),
+    )
+
+    is DeadlineDetail.BookedExamShift -> listOfNotNull(
+        detail.time?.let { time ->
+            stringResource(
+                R.string.deadlines_detail_exam_time,
+                "%02d:%02d".format(time.hour, time.minute),
+            )
+        },
+        detail.room,
+    ).joinToString(" · ").ifBlank { null }
+
+    DeadlineDetail.BookingClosing -> stringResource(R.string.deadlines_detail_booking_closes)
+}
+
 /**
- * Relative wording for the card kicker: cutoff dates read "Entro N giorni", plain events
- * read "Tra N giorni", and both degrade to "Scaduta" once past.
+ * Relative wording for the card kicker: cutoff dates read "Entro N giorni" / "Due in N days",
+ * plain events read "Tra N giorni" / "In N days", and expired or past items read "Scaduta" /
+ * "Overdue".
  */
-private fun relativeLabel(today: LocalDate, date: LocalDate, byDeadline: Boolean): String {
+@Composable
+private fun relativeLabel(
+    today: LocalDate,
+    date: LocalDate,
+    byDeadline: Boolean,
+    expired: Boolean,
+): String {
     val days = ChronoUnit.DAYS.between(today, date)
+    if (expired || days < 0L) return stringResource(R.string.deadlines_relative_overdue)
     return if (byDeadline) {
-        when {
-            days < 0L -> "Scaduta"
-            days == 0L -> "Entro oggi"
-            days == 1L -> "Entro 1 giorno"
-            else -> "Entro $days giorni"
+        when (days) {
+            0L -> stringResource(R.string.deadlines_relative_due_today)
+            1L -> stringResource(R.string.deadlines_relative_due_tomorrow)
+            else -> pluralStringResource(
+                R.plurals.deadlines_relative_due_in_days,
+                days.toInt(),
+                days.toInt(),
+            )
         }
     } else {
-        when {
-            days < 0L -> "Scaduta"
-            days == 0L -> "Oggi"
-            days == 1L -> "Domani"
-            else -> "Tra $days giorni"
+        when (days) {
+            0L -> stringResource(R.string.deadlines_relative_today)
+            1L -> stringResource(R.string.deadlines_relative_tomorrow)
+            else -> pluralStringResource(
+                R.plurals.deadlines_relative_in_days,
+                days.toInt(),
+                days.toInt(),
+            )
         }
     }
 }
+
+private fun formatAmount(amount: Double, locale: Locale): String =
+    "€ " + String.format(locale, "%,.2f", amount)
 
 /** Formats the soonest deadline for the banner summary ("prossima il 2 giu"). */
 @Composable

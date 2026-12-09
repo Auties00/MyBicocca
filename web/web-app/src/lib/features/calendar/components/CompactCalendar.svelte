@@ -1,13 +1,14 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import IconCalendarDots from '~icons/ph/calendar-dots';
-	import IconSlidersHorizontal from '~icons/ph/sliders-horizontal';
+	import IconPencilSimple from '~icons/ph/pencil-simple';
 	import { monthOf } from '#lib/format/days.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
-	import IconButton from '#lib/ui/IconButton.svelte';
+	import Fab from '#lib/ui/Fab.svelte';
 	import Overlay from '#lib/ui/Overlay.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
+	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
 	import SegmentedControl from '#lib/ui/SegmentedControl.svelte';
 	import type { CalendarController } from '../controller.svelte.ts';
 	import { monthName, weekSpan, weekdayDay } from '../format.ts';
@@ -17,7 +18,6 @@
 	import CalendarTimeline from './CalendarTimeline.svelte';
 	import MiniMonth from './MiniMonth.svelte';
 	import MonthGrid from './MonthGrid.svelte';
-	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
 	import SyncStatus from './SyncStatus.svelte';
 	import WeekStrip from './WeekStrip.svelte';
 
@@ -103,18 +103,6 @@
 			onchange={(value) => ctl.setView(value)}
 		/>
 	</div>
-	<!-- Beside the views, so the header keeps taking no room on phones. -->
-	<span class={['calendars', { flagged: ctl.anyHidden }]}>
-		<IconButton
-			icon={IconSlidersHorizontal}
-			label={ctl.anyHidden
-				? `${m.calendars_title()} · ${m.calendars_some_hidden()}`
-				: m.calendars_title()}
-			variant="outline"
-			size="lg"
-			onclick={ctl.calendars.showList}
-		/>
-	</span>
 </div>
 <SyncStatus {data} />
 {#if !data.failed}
@@ -172,16 +160,27 @@
 		{/key}
 	</PullToRefresh>
 {/if}
-<!-- Floating over the timeline's foot, above the tab bar. -->
-<div class="dock">
-	{#if !ctl.todayOnScreen && !data.failed}
-		<div class="fab" style:opacity={1 - fabFade} style:--fab-scale={1 - fabFade * 0.2}>
-			<Button variant="solid" size="lg" icon={IconCalendarDots} onclick={() => ctl.goTo(ctl.today)}>
-				{m.calendar_go_to_today()}
-			</Button>
-		</div>
-	{/if}
-</div>
+
+{#if !ctl.todayOnScreen && !data.failed}
+	<Fab
+		secondary
+		icon={IconCalendarDots}
+		label={m.calendar_go_to_today()}
+		fade={fabFade}
+		spacer={false}
+		onclick={() => ctl.goTo(ctl.today)}
+	/>
+{/if}
+<Fab
+	icon={IconPencilSimple}
+	label={m.calendars_edit()}
+	shortcut="C"
+	flagged={ctl.anyHidden}
+	flaggedHint={ctl.anyHidden ? m.calendars_some_hidden() : undefined}
+	fade={fabFade}
+	spacer={false}
+	onclick={ctl.calendars.showList}
+/>
 
 <Overlay
 	bind:open={ctl.picking}
@@ -211,7 +210,6 @@
 		flex: none;
 		display: flex;
 		align-items: center;
-		gap: var(--sp-2);
 		padding: var(--page-padding-top) var(--gutter) var(--sp-3);
 		background: var(--calendar-bg, var(--bg));
 	}
@@ -221,44 +219,9 @@
 		min-inline-size: 0;
 	}
 
-	.calendars {
-		position: relative;
-		display: inline-flex;
-	}
-
-	/* A dot over the button while a calendar is hidden, as Android's top bar lights up. */
-	.flagged::after {
-		content: '';
-		position: absolute;
-		inset-block-start: 4px;
-		inset-inline-end: 4px;
-		inline-size: 10px;
-		block-size: 10px;
-		border-radius: var(--r-pill);
-		background: var(--accent);
-		box-shadow: 0 0 0 2px var(--calendar-bg, var(--bg));
-		pointer-events: none;
-	}
-
 	.week {
 		--sticky-join-bg: var(--calendar-bg, var(--bg));
 		padding-block-end: 0;
-	}
-
-	.dock {
-		position: fixed;
-		inset-inline: 16px;
-		inset-block-end: calc(var(--shell-inset-bottom) + 12px);
-		z-index: var(--z-nav);
-		display: flex;
-		align-items: flex-end;
-		justify-content: flex-end;
-		gap: 12px;
-		pointer-events: none;
-	}
-
-	.dock > * {
-		pointer-events: auto;
 	}
 
 	.mode {
@@ -277,14 +240,5 @@
 		display: grid;
 		gap: var(--sp-5);
 		padding: var(--sp-1) var(--gutter) 0;
-	}
-
-	.fab {
-		transform: scale(var(--fab-scale, 1));
-		transform-origin: bottom right;
-	}
-
-	.fab :global(.btn) {
-		box-shadow: var(--elev-3);
 	}
 </style>

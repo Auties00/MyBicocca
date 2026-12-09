@@ -36,10 +36,11 @@
 	interface Props {
 		/** `adsceId` of the exam open beside the plan or over it. */
 		selected?: number;
-		detail?: Snippet;
+		children: Snippet;
 	}
 
-	let { selected, detail }: Props = $props();
+	let { selected, children }: Props = $props();
+	const hasDetail = $derived(selected !== undefined);
 
 	const data = new StudyPlanData();
 	const scope = $derived(pageScope());
@@ -123,14 +124,6 @@
 
 {#snippet list()}
 	<div class="plan">
-		{#if closed && scope}
-			<ClosedCareerBanner
-				career={scope.career}
-				message={m.common_career_closed_studyplan()}
-				base={planHref}
-			/>
-		{/if}
-
 		{#if stale && data.error}
 			<ErrorState
 				variant="stale"
@@ -175,7 +168,7 @@
 </svelte:head>
 
 <Page width="dashboard">
-	{#if docked || detail === undefined}
+	{#if docked || !hasDetail}
 		<PageHeader
 			title={m.shell_service_study_plan()}
 			{subtitle}
@@ -204,12 +197,19 @@
 		{#snippet careers()}
 			{#if scope}<CareerTabs career={scope.career} base={planHref} />{/if}
 		{/snippet}
+		{#if closed && scope}
+			<ClosedCareerBanner
+				career={scope.career}
+				message={m.common_career_closed_studyplan()}
+				base={planHref}
+			/>
+		{/if}
 	{/if}
 
-	{#if detail}
+	{#if hasDetail}
 		<ListDetail
 			{list}
-			{detail}
+			detail={children}
 			listWidth={440}
 			detailMin={448}
 			listLabel={m.shell_service_study_plan()}
@@ -221,9 +221,10 @@
 		/>
 	{:else}
 		{@render list()}
+		{@render children()}
 	{/if}
 	<!-- An open exam brings its own actions: the plan's give way while it is shown. -->
-	{#if (canEdit || (closed && plan)) && detail === undefined}
+	{#if (canEdit || (closed && plan)) && !hasDetail}
 		<Fab
 			icon={IconPencil}
 			label={m.studyplan_edit_path()}

@@ -2,18 +2,17 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { keepPendingFolder } from '#lib/features/calendars/pending.ts';
+	import { keepPendingCalendar } from '#lib/features/calendars/pending.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Spinner from '#lib/ui/Spinner.svelte';
 
 	/*
-	 * A shared folder's link: the folder rides in the fragment, which stays in the browser. It waits
-	 * in the tab while the calendar opens, through sign-in when nobody is signed in, and the
-	 * calendar shows its preview.
+	 * Legacy shared calendar route (`/cartella#…`): kept working identically to `/calendario#…` so
+	 * links shared by older versions continue to open seamlessly.
 	 */
 	onMount(() => {
 		const fragment = location.hash.slice(1);
-		if (fragment !== '') keepPendingFolder(fragment);
+		if (fragment !== '') keepPendingCalendar(fragment);
 		void goto(resolve('/(app)/calendar'), { replace: true });
 	});
 </script>

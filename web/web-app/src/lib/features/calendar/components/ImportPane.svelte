@@ -1,9 +1,10 @@
 <script lang="ts">
 	import IconWarning from '~icons/ph/warning';
 	import { academicYearLabel } from '#lib/data/academicYear.ts';
-	import type { FolderImport } from '#lib/features/calendars/importing.svelte.ts';
+	import { colorKeySwatch } from '#lib/features/calendars/colors.ts';
+	import type { CalendarImport } from '#lib/features/calendars/importing.svelte.ts';
 	import { programmeTitle } from '#lib/features/calendars/labels.ts';
-	import type { FolderCourse } from '#lib/features/calendars/link.ts';
+	import type { CalendarCourse } from '#lib/features/calendars/link.ts';
 	import { courseYearLabel } from '#lib/features/courseSelection/labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Badge from '#lib/ui/Badge.svelte';
@@ -15,18 +16,17 @@
 	import Overlay from '#lib/ui/Overlay.svelte';
 	import Spinner from '#lib/ui/Spinner.svelte';
 	import TextField from '#lib/ui/TextField.svelte';
-	import { colorKeySwatch } from '#lib/features/calendars/colors.ts';
-	import type { CalendarEvent } from '../model.ts';
 	import { weekdayShort } from '../format.ts';
+	import type { CalendarEvent } from '../model.ts';
 	import ColorPicker from './ColorPicker.svelte';
 
 	interface Props {
-		/** The folder a link opened; null closes the pane. */
-		importing: FolderImport | null;
+		/** The shared calendar a link opened; null closes the pane. */
+		importing: CalendarImport | null;
 		/** What the calendar shows, for the courses already there and the lessons that clash. */
 		shown: readonly CalendarEvent[];
-		/** Adds the folder, and closes the pane once it is. */
-		onadd: (importing: FolderImport) => unknown;
+		/** Adds the calendar, and closes the pane once it is. */
+		onadd: (importing: CalendarImport) => unknown;
 		onclose: () => void;
 	}
 
@@ -34,7 +34,7 @@
 
 	let open = $derived(importing !== null);
 
-	const folder = $derived(importing?.folder ?? null);
+	const calendar = $derived(importing?.calendar ?? null);
 	/* A course whose lessons the calendar already shows comes in all the same, said beside it. */
 	const present = $derived(
 		new Set(
@@ -45,13 +45,13 @@
 	);
 	const clashes = $derived(importing && importing.week ? importing.clashes(shown) : 0);
 
-	function split(course: FolderCourse): string {
+	function split(course: CalendarCourse): string {
 		return [course.stream, course.exerciseGroup, course.labGroup]
 			.filter((part): part is string => part !== null)
 			.join(' · ');
 	}
 
-	function line(course: FolderCourse): string {
+	function line(course: CalendarCourse): string {
 		const days = [
 			...new Set(
 				(importing?.lessonsOf(course.adCod) ?? []).map((lesson) => weekdayShort(lesson.date))
@@ -78,7 +78,7 @@
 <Overlay
 	bind:open={() => open, (value) => !value && onclose()}
 	title={m.calendars_import_title()}
-	subtitle={folder ? m.calendars_import_from_link() : undefined}
+	subtitle={calendar ? m.calendars_import_from_link() : undefined}
 	wide="side"
 	dismissible={!importing?.adding}
 >
@@ -89,7 +89,7 @@
 			icon={IconWarning}
 			tone="neutral"
 		/>
-	{:else if !folder}
+	{:else if !calendar}
 		<p class="loading" role="status"><Spinner size={16} />{m.common_loading()}</p>
 	{:else if importing}
 		<div class="pane">
@@ -101,15 +101,15 @@
 					style:--sw-c={importing.colorKey ? colorKeySwatch(importing.colorKey).chroma : undefined}
 				></span>
 				<div class="what">
-					<strong class="name">{importing.name || folder.name}</strong>
+					<strong class="name">{importing.name || calendar.name}</strong>
 					<span class="sub">
-						{importing.programName ? programmeTitle(importing.programName) : folder.programCode}
-						· {academicYearLabel(folder.academicYear)}
+						{importing.programName ? programmeTitle(importing.programName) : calendar.programCode}
+						· {academicYearLabel(calendar.academicYear)}
 					</span>
 				</div>
 				<div class="tags">
 					<Badge tone="accent">{m.calendars_share_lessons_row()}</Badge>
-					{#if folder.include.exams}<Badge tone="accent">{m.calendars_exam_dates()}</Badge>{/if}
+					{#if calendar.include.exams}<Badge tone="accent">{m.calendars_exam_dates()}</Badge>{/if}
 				</div>
 			</div>
 
@@ -118,11 +118,11 @@
 			{/if}
 
 			<ListGroup
-				title={m.calendars_import_courses({ count: folder.courses.length })}
+				title={m.calendars_import_courses({ count: calendar.courses.length })}
 				size="sm"
 				level={3}
 			>
-				{#each folder.courses as course (course.adCod)}
+				{#each calendar.courses as course (course.adCod)}
 					{#snippet already()}
 						<span class="present">{m.calendars_import_present()}</span>
 					{/snippet}
@@ -150,7 +150,7 @@
 	{/if}
 	{#snippet footer()}
 		<Button variant="ghost" disabled={importing?.adding} onclick={onclose}>{m.ui_cancel()}</Button>
-		{#if folder}
+		{#if calendar}
 			<Button
 				variant="solid"
 				loading={importing?.adding}

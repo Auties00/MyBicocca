@@ -4,9 +4,9 @@ import it.attendance100.mybicocca.domain.model.account.Account
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.courseselection.AddedCourse
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseIndex
-import it.attendance100.mybicocca.domain.repository.CalendarFolderRepository
 import it.attendance100.mybicocca.domain.repository.CareerCourseRepository
 import it.attendance100.mybicocca.domain.repository.CourseSelectionRepository
+import it.attendance100.mybicocca.domain.repository.ExternalCalendarRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -16,12 +16,12 @@ import javax.inject.Inject
 
 /**
  * Streams the [CourseIndex] of [Account]: the plan courses of every career as last synced, the
- * courses added to each career's selection and the folders the student added. All local.
+ * courses added to each career's selection and the external calendars the student added. All local.
  */
 class ObserveCourseIndexUseCase @Inject constructor(
     private val careerCourses: CareerCourseRepository,
     private val courseSelection: CourseSelectionRepository,
-    private val folders: CalendarFolderRepository,
+    private val externalCalendars: ExternalCalendarRepository,
 ) {
     operator fun invoke(account: Account?): Flow<CourseIndex> {
         if (account == null) return flowOf(CourseIndex.Empty)
@@ -40,9 +40,9 @@ class ObserveCourseIndexUseCase @Inject constructor(
         return combine(
             careerCourses.observeCourses(careers.map { it.id }),
             added.distinctUntilChanged(),
-            folders.observeFolders(account.id),
-        ) { courses, addedCourses, folderList ->
-            CourseIndex(careers, courses, addedCourses, folderList)
+            externalCalendars.observeCalendars(account.id),
+        ) { courses, addedCourses, calendars ->
+            CourseIndex(careers, courses, addedCourses, calendars)
         }
     }
 }

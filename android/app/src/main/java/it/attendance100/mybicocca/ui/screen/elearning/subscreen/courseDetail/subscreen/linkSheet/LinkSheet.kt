@@ -75,17 +75,17 @@ fun LinkSheet(
     val scope = rememberCoroutineScope()
     val host = remember(url) { prettyHost(url) }
 
-    PredictiveModalBottomSheet(onDismiss = onDismiss, heightFraction = SheetHeight.COMPACT) {
+    PredictiveModalBottomSheet(onDismiss = onDismiss, heightFraction = null) {
         SheetPage(
             header = SheetHeaderSpec(
                 title = title,
                 subtitle = host ?: stringResource(R.string.elearning_link_external),
             ),
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 Box(
                     modifier = Modifier
-                        .weight(1f)
+                        .weight(1f, fill = false)
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState()),
                     contentAlignment = Alignment.Center,

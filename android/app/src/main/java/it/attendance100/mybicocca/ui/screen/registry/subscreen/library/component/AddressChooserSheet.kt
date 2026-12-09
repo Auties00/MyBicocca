@@ -68,7 +68,7 @@ internal fun AddressChooserSheet(
 
     PredictiveModalBottomSheet(
         onDismiss = onDismiss,
-        heightFraction = SheetHeight.TINY,
+        heightFraction = null,
         controller = controller,
     ) {
         SheetPage(
@@ -123,13 +123,13 @@ private fun AddressChooserContent(
 
     Column(
         modifier = modifier
-            .fillMaxSize()
+            .fillMaxWidth()
             .padding(bottom = 24.dp)
             .testTag(LibraryTestTags.ADDRESS_CHOOSER_PAGE),
     ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .weight(1f, fill = false)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
         ) {

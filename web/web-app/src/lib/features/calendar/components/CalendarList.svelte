@@ -5,7 +5,7 @@
 	import IconCaretDown from '~icons/ph/caret-down';
 	import IconDotsThreeVertical from '~icons/ph/dots-three-vertical';
 	import IconEye from '~icons/ph/eye';
-	import IconFolderSimplePlus from '~icons/ph/folder-simple-plus';
+	import IconGraduationCap from '~icons/ph/graduation-cap';
 	import IconListChecks from '~icons/ph/list-checks';
 	import IconPalette from '~icons/ph/palette';
 	import IconPencilSimple from '~icons/ph/pencil-simple';
@@ -15,19 +15,14 @@
 	import { isOpenCareer } from '#lib/data/careers.ts';
 	import { session } from '#lib/data/session.svelte.ts';
 	import CareerName from '#lib/features/careers/CareerName.svelte';
-	import {
-		entryName,
-		folderName,
-		folderSubtitle,
-		folderTag
-	} from '#lib/features/calendars/labels.ts';
+	import { entryName, groupName, groupSubtitle, groupTag } from '#lib/features/calendars/labels.ts';
 	import type { CalendarsManager } from '#lib/features/calendars/manager.svelte.ts';
 	import {
 		entrySwatch,
 		nodeEntries,
 		nodeVisibility,
 		type CalendarEntry,
-		type FolderNode
+		type CalendarGroupNode
 	} from '#lib/features/calendars/tree.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
@@ -60,16 +55,16 @@
 	const tree = $derived(manager.tree);
 	const accountName = $derived(session.current?.account.displayName ?? '');
 
-	function entryDescription(node: FolderNode, entry: CalendarEntry): string | undefined {
+	function entryDescription(node: CalendarGroupNode, entry: CalendarEntry): string | undefined {
 		if (dense) return undefined;
 		if (entry.source === 'lesson' && (node.kind === 'programme' || node.kind === 'imported')) {
-			return m.calendars_course_count({ count: node.folder.courses.length });
+			return m.calendars_course_count({ count: node.calendar.courses.length });
 		}
 		if (entry.source === 'lesson' && entry.colorKey === null) return m.calendars_course_colors();
 		return undefined;
 	}
 
-	function entryMenu(node: FolderNode, entry: CalendarEntry): MenuEntry[] {
+	function entryMenu(node: CalendarGroupNode, entry: CalendarEntry): MenuEntry[] {
 		const items: MenuEntry[] = [
 			{
 				label: m.calendars_show_only(),
@@ -107,17 +102,17 @@
 		return items;
 	}
 
-	function shareOf(node: FolderNode): (() => void) | undefined {
+	function shareOf(node: CalendarGroupNode): (() => void) | undefined {
 		if (node.kind === 'career') {
 			return () => manager.showShare({ kind: 'career', careerId: node.career.id });
 		}
 		if (node.kind === 'programme' || node.kind === 'imported') {
-			return () => manager.showShare({ kind: 'folder', folder: node.folder });
+			return () => manager.showShare({ kind: 'calendar', calendar: node.calendar });
 		}
 		return undefined;
 	}
 
-	function folderMenu(node: FolderNode): MenuEntry[] {
+	function groupMenu(node: CalendarGroupNode): MenuEntry[] {
 		const items: MenuEntry[] = [];
 		const share = shareOf(node);
 		if (share) items.push({ label: m.calendars_share(), icon: IconShareNetwork, onselect: share });
@@ -132,25 +127,25 @@
 			});
 		}
 		if (node.kind === 'programme' || node.kind === 'imported') {
-			const folders = manager.store?.folders ?? [];
-			const index = folders.findIndex((folder) => folder.id === node.folder.id);
+			const calendars = manager.store?.calendars ?? [];
+			const index = calendars.findIndex((calendar) => calendar.id === node.calendar.id);
 			items.push({
 				label: m.calendars_rename(),
 				icon: IconPencilSimple,
-				onselect: () => manager.askRename(node.folder)
+				onselect: () => manager.askRename(node.calendar)
 			});
 			if (index > 0) {
 				items.push({
 					label: m.calendars_move_up(),
 					icon: IconArrowUp,
-					onselect: () => manager.move(node.folder, -1)
+					onselect: () => manager.move(node.calendar, -1)
 				});
 			}
-			if (index >= 0 && index < folders.length - 1) {
+			if (index >= 0 && index < calendars.length - 1) {
 				items.push({
 					label: m.calendars_move_down(),
 					icon: IconArrowDown,
-					onselect: () => manager.move(node.folder, 1)
+					onselect: () => manager.move(node.calendar, 1)
 				});
 			}
 			items.push(
@@ -159,7 +154,7 @@
 					label: m.calendars_delete(),
 					icon: IconTrash,
 					tone: 'danger',
-					onselect: () => manager.askDelete(node.folder)
+					onselect: () => manager.askDelete(node.calendar)
 				}
 			);
 		}
@@ -182,7 +177,7 @@
 	{/if}
 {/snippet}
 
-{#snippet entryRow(node: FolderNode, entry: CalendarEntry, depth: number)}
+{#snippet entryRow(node: CalendarGroupNode, entry: CalendarEntry, depth: number)}
 	{@const name = entryName(entry)}
 	{@const description = entryDescription(node, entry)}
 	<li class="row entry" style:--depth={depth}>
@@ -204,18 +199,18 @@
 	</li>
 {/snippet}
 
-{#snippet folderRow(node: FolderNode, depth: number)}
-	{@const name = folderName(node, accountName)}
+{#snippet groupRow(node: CalendarGroupNode, depth: number)}
+	{@const name = groupName(node, accountName)}
 	{@const visibility = nodeVisibility(node)}
-	{@const tag = folderTag(node)}
-	{@const subtitle = folderSubtitle(node)}
+	{@const tag = groupTag(node)}
+	{@const subtitle = groupSubtitle(node)}
 	{@const share = shareOf(node)}
 	{@const headingId = `${uid}-${node.id}`}
 	<li
 		class={[
 			'row',
-			'folder',
-			{ dim: node.kind === 'career' && !node.open && visibility === 'none' }
+			'group',
+			{ nested: depth > 0, dim: node.kind === 'career' && !node.open && visibility === 'none' }
 		]}
 		style:--depth={depth}
 	>
@@ -223,12 +218,12 @@
 			swatch={undefined}
 			checked={visibility === 'all'}
 			indeterminate={visibility === 'some'}
-			aria-label={m.calendars_folder_visibility({ name })}
+			aria-label={m.calendars_group_visibility({ name })}
 			onchange={(checked) => manager.setNodeVisible(node, checked)}
 		/>
 		<button
 			type="button"
-			class="folder-name"
+			class="group-name"
 			id={headingId}
 			aria-expanded={!node.collapsed}
 			onclick={() => manager.setCollapsed(node.id, !node.collapsed)}
@@ -250,13 +245,13 @@
 			{#if share && !dense}
 				<IconButton icon={IconShareNetwork} label={m.calendars_share()} size="sm" onclick={share} />
 			{/if}
-			{@render more(folderMenu(node), name)}
+			{@render more(groupMenu(node), name)}
 		</span>
 	</li>
 	{#if !node.collapsed}
 		{#if node.kind === 'account'}
 			{#each node.careers as career (career.id)}
-				{@render folderRow(career, depth + 1)}
+				{@render groupRow(career, depth + 1)}
 			{/each}
 		{/if}
 		{#each node.entries as entry (entry.id)}
@@ -274,16 +269,29 @@
 				message={m.calendars_volatile_body()}
 			/>
 		{/if}
-		<ul class="tree" aria-label={m.calendars_title()}>
-			{@render folderRow(tree.account, 0)}
-			{#each tree.folders as node (node.id)}
-				{@render folderRow(node, 0)}
+		<ul class="groups" aria-label={m.calendars_title()}>
+			<li class="group-card">
+				<ul class="tree">
+					{@render groupRow(tree.account, 0)}
+				</ul>
+			</li>
+			{#each tree.calendars as node (node.id)}
+				<li class="group-card">
+					<ul class="tree">
+						{@render groupRow(node, 0)}
+					</ul>
+				</li>
 			{/each}
 		</ul>
 		{#if dense}
 			<div class="foot">
-				<Button variant="ghost" size="sm" icon={IconFolderSimplePlus} onclick={manager.newFolder}>
-					{m.calendars_new_folder()}
+				<Button
+					variant="ghost"
+					size="sm"
+					icon={IconGraduationCap}
+					onclick={manager.followProgramme}
+				>
+					{m.calendars_follow_programme()}
 				</Button>
 				{#if manager.anyHidden}
 					<Button variant="ghost" size="sm" icon={IconEye} onclick={manager.showAll}>
@@ -316,6 +324,39 @@
 		gap: var(--sp-4);
 	}
 
+	.groups {
+		display: grid;
+		gap: var(--sp-3);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.page .groups {
+		gap: var(--sp-4);
+	}
+
+	.side .groups {
+		gap: var(--sp-2);
+	}
+
+	.page .group-card {
+		padding: var(--sp-2);
+		border-radius: var(--r-lg);
+		background: var(--surface);
+		box-shadow: var(--elev-1);
+	}
+
+	.sheet .group-card + .group-card {
+		padding-block-start: var(--sp-3);
+		border-block-start: 1px solid var(--hairline);
+	}
+
+	.side .group-card + .group-card {
+		padding-block-start: var(--sp-2);
+		border-block-start: 1px solid var(--hairline);
+	}
+
 	.tree {
 		display: grid;
 		gap: 2px;
@@ -324,34 +365,40 @@
 		list-style: none;
 	}
 
-	/* Each level steps in under its folder, the checkboxes in a column of their own. */
+	/* Each level steps in under its group, the checkboxes in a column of their own. */
 	.row {
 		position: relative;
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto;
 		align-items: center;
 		min-block-size: 44px;
-		padding-inline-start: calc(var(--depth) * 22px);
-		border-radius: var(--r-xs);
+		padding-inline: calc(var(--depth) * 22px) 4px;
+		border-radius: var(--r-sm);
+		transition: background-color var(--dur-fast) var(--ease-out);
 	}
 
 	.side .row {
 		min-block-size: 34px;
-		padding-inline-start: calc(var(--depth) * 14px);
+		padding-inline: calc(var(--depth) * 14px) 0;
 		border-radius: var(--r-2xs);
 	}
 
-	.folder {
+	.group {
 		grid-template-columns: auto minmax(0, 1fr) auto;
 		gap: 10px;
-		padding-inline-start: calc(var(--depth) * 22px + 8px);
+		padding-inline: calc(var(--depth) * 22px + 8px) 4px;
 	}
 
-	.side .folder {
-		padding-inline-start: calc(var(--depth) * 14px + 6px);
+	.page .group.nested,
+	.sheet .group.nested {
+		margin-block-start: 4px;
 	}
 
-	.folder.dim .text {
+	.side .group {
+		padding-inline: calc(var(--depth) * 14px + 6px) 0;
+	}
+
+	.group.dim .text {
 		opacity: 0.62;
 	}
 
@@ -375,9 +422,14 @@
 
 	.title-line {
 		display: flex;
-		align-items: baseline;
-		gap: 8px;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 3px 8px;
 		min-inline-size: 0;
+	}
+
+	.side .title-line {
+		flex-wrap: nowrap;
 	}
 
 	.name {
@@ -388,7 +440,7 @@
 	}
 
 	.name.strong,
-	.folder :global(.career .name) {
+	.group :global(.career .name) {
 		font: var(--type-ui-strong);
 	}
 
@@ -402,15 +454,29 @@
 
 	.tag {
 		flex: none;
+		padding: 1px 8px;
+		border-radius: var(--r-pill);
+		background: var(--surface-sunken);
 		color: var(--text-muted);
 		font: var(--type-label);
 	}
 
 	.tag.accent {
+		background: var(--container);
+		color: var(--on-container);
+	}
+
+	.side .tag {
+		padding: 0;
+		background: none;
+	}
+
+	.side .tag.accent {
+		background: none;
 		color: var(--accent-text);
 	}
 
-	.folder-name {
+	.group-name {
 		display: flex;
 		align-items: center;
 		gap: 6px;
@@ -421,20 +487,24 @@
 		cursor: pointer;
 	}
 
-	.folder-name :global(.caret) {
+	.group-name :global(.caret) {
 		flex: none;
 		inline-size: 14px;
 		block-size: 14px;
-		margin-inline-start: auto;
+		margin-inline-start: 2px;
 		color: var(--text-muted);
 		transition: transform var(--dur-fast) var(--ease-out);
 	}
 
-	.folder-name :global(.caret.collapsed) {
+	.side .group-name :global(.caret) {
+		margin-inline-start: auto;
+	}
+
+	.group-name :global(.caret.collapsed) {
 		transform: rotate(-90deg);
 	}
 
-	.folder-name:focus-visible {
+	.group-name:focus-visible {
 		outline: 2px solid var(--focus);
 		outline-offset: 1px;
 		border-radius: var(--r-2xs);
@@ -461,22 +531,34 @@
 		gap: 2px;
 	}
 
+	.page .more :global(.btn),
+	.sheet .more :global(.btn) {
+		--fg: var(--text-muted);
+	}
+
 	@media (hover: hover) {
 		.row:hover {
 			background: var(--state-hover);
 		}
 
-		.row .more {
+		.page .row:is(:hover, :focus-within) .more :global(.btn),
+		.sheet .row:is(:hover, :focus-within) .more :global(.btn),
+		.page .more:has(:global([aria-expanded='true'])) :global(.btn),
+		.sheet .more:has(:global([aria-expanded='true'])) :global(.btn) {
+			--fg: var(--text);
+		}
+
+		.side .row .more {
 			opacity: 0;
 		}
 
-		.row:is(:hover, :focus-within) .more,
-		.more:has(:global([aria-expanded='true'])) {
+		.side .row:is(:hover, :focus-within) .more,
+		.side .more:has(:global([aria-expanded='true'])) {
 			opacity: 1;
 		}
 
-		.row:is(:hover, :focus-within) .count,
-		.row:has(:global([aria-expanded='true'])) .count {
+		.side .row:is(:hover, :focus-within) .count,
+		.side .row:has(:global([aria-expanded='true'])) .count {
 			visibility: hidden;
 		}
 	}

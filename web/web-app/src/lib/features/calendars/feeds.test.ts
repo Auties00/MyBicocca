@@ -42,7 +42,7 @@ const exam = (id: string, listing?: ExamEvent['listing']): ExamEvent => ({
 const feeds = (entries: Record<string, CalendarEvent[]>) => new Map(Object.entries(entries));
 
 describe('unionFeeds', () => {
-	it('shows a lesson two folders share once, in the first shown folder', () => {
+	it('shows a lesson two calendars share once, in the first shown calendar', () => {
 		const union = unionFeeds(
 			feeds({
 				'career:2/lesson': [lesson('lesson_1')],
@@ -57,7 +57,7 @@ describe('unionFeeds', () => {
 		expect(union.owners.get('lesson_1')).toBe('career:2/lesson');
 	});
 
-	it('gives a lesson to a shown folder over a hidden one before it, and hides what only a hidden one has', () => {
+	it('gives a lesson to a shown calendar over a hidden one before it, and hides what only a hidden one has', () => {
 		const union = unionFeeds(
 			feeds({
 				'career:1/lesson': [lesson('lesson_1'), lesson('lesson_3')],

@@ -18,19 +18,19 @@ import it.attendance100.mybicocca.data.mapper.calendar.upcomingEvents
 import it.attendance100.mybicocca.di.ApplicationScope
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
-import it.attendance100.mybicocca.domain.model.calendar.CalendarFolder
 import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
 import it.attendance100.mybicocca.domain.model.calendar.DeadlineOwners
 import it.attendance100.mybicocca.domain.model.calendar.EventSource
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendar
 import it.attendance100.mybicocca.domain.model.calendar.isAllDay
 import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.repository.AppointmentRepository
-import it.attendance100.mybicocca.domain.repository.CalendarFolderRepository
 import it.attendance100.mybicocca.domain.repository.CalendarRepository
 import it.attendance100.mybicocca.domain.repository.CourseSelectionRepository
 import it.attendance100.mybicocca.domain.repository.ElearningCourseRepository
 import it.attendance100.mybicocca.domain.repository.ExamRepository
+import it.attendance100.mybicocca.domain.repository.ExternalCalendarRepository
 import it.attendance100.mybicocca.domain.repository.LibraryNotLoggedInException
 import it.attendance100.mybicocca.domain.repository.LibraryRepository
 import it.attendance100.mybicocca.domain.repository.ProgrammeOfferRepository
@@ -62,16 +62,16 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * The calendar over every folder of an account. Lessons, bookings and public exam dates are
- * cached in calendar_events per folder: a career's lessons from its course selection and its
- * bookings from Esse3, a folder's lessons from its courses and its exam dates from Esse3's public
- * page. Deadlines, appointments and library seats are merged in at observe time from the stores
- * their features keep; a deadline goes to the career that has its course, by identifier, else to
- * the account. Each source refreshes through its own deduplicated job, so a slow one never delays
- * the others.
+ * The calendar over every calendar group of an account. Lessons, bookings and public exam dates
+ * are cached in calendar_events per scope: a career's lessons from its course selection and its
+ * bookings from Esse3, an external calendar's lessons from its courses and its exam dates from
+ * Esse3's public page. Deadlines, appointments and library seats are merged in at observe time
+ * from the stores their features keep; a deadline goes to the career that has its course, by
+ * identifier, else to the account. Each source refreshes through its own deduplicated job, so a
+ * slow one never delays the others.
  *
  * Cross-feature invalidation rides the [CalendarSyncInvalidator] bus: a booking, a change of
- * followed courses or a saved folder re-syncs the affected source right away.
+ * followed courses or a saved external calendar re-syncs the affected source right away.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @Singleton
@@ -86,7 +86,7 @@ class CalendarRepositoryImpl @Inject constructor(
     private val elearningCourseRepository: ElearningCourseRepository,
     private val appointmentRepository: AppointmentRepository,
     private val libraryRepository: LibraryRepository,
-    private val folderRepository: CalendarFolderRepository,
+    private val externalCalendarRepository: ExternalCalendarRepository,
     private val courseSelectionRepository: CourseSelectionRepository,
     private val programmes: ProgrammeOfferRepository,
     private val publicExams: PublicExamSource,
@@ -115,7 +115,7 @@ class CalendarRepositoryImpl @Inject constructor(
         if (source != EventSource.EXAM) return
         when (scope) {
             is CalendarScope.Career -> activeCareer(accountId, scope.careerId)?.let { refreshSource(examSourceJob(accountId, it.id, force = true)) }
-            is CalendarScope.Folder -> folder(accountId, scope)?.let { refreshSource(folderExamJob(accountId, it, force = true)) }
+            is CalendarScope.External -> externalCalendar(accountId, scope)?.let { refreshSource(externalCalendarExamJob(accountId, it, force = true)) }
             CalendarScope.Account -> Unit
         }
     }
@@ -149,8 +149,8 @@ class CalendarRepositoryImpl @Inject constructor(
             when (scope) {
                 is CalendarScope.Career ->
                     !isStale(scope, EventSource.LESSON, yearMonth.toString()) && !isStale(scope, EventSource.EXAM, GLOBAL_SCOPE)
-                is CalendarScope.Folder -> {
-                    val include = folder(accountId, scope)?.definition?.include
+                is CalendarScope.External -> {
+                    val include = externalCalendar(accountId, scope)?.definition?.include
                     (include?.lessons != true || !isStale(scope, EventSource.LESSON, yearMonth.toString())) &&
                         (include?.exams != true || !isStale(scope, EventSource.EXAM, GLOBAL_SCOPE))
                 }
@@ -159,13 +159,13 @@ class CalendarRepositoryImpl @Inject constructor(
         }
 
     /**
-     * Fans out one job per folder and source and awaits them all before reporting: lessons,
+     * Fans out one job per calendar group and source and awaits them all before reporting: lessons,
      * bookings, exam dates and deadlines propagate their first failure once every job has settled,
      * while appointment and library jobs are best-effort and never fail the refresh.
      */
     override suspend fun refreshMonth(accountId: AccountId, yearMonth: YearMonth, scopes: Collection<CalendarScope>, force: Boolean) {
         val account = sessionManager.activeAccount.value?.takeIf { it.id == accountId } ?: return
-        val folders = folderRepository.observeFolders(accountId).first().associateBy { it.scope }
+        val externalCalendars = externalCalendarRepository.observeCalendars(accountId).first().associateBy { it.scope }
         coroutineScope {
             val required = mutableListOf<Deferred<Unit>>()
             val auxiliary = mutableListOf<Deferred<Result<Unit>>>()
@@ -176,13 +176,13 @@ class CalendarRepositoryImpl @Inject constructor(
                         required += async { refreshSource(lessonSourceJob(accountId, career, yearMonth, force)) }
                         required += async { refreshSource(examSourceJob(accountId, career.id, force)) }
                     }
-                    is CalendarScope.Folder -> {
-                        val folder = folders[scope] ?: return@forEach
-                        if (folder.definition.include.lessons) {
-                            required += async { refreshSource(folderLessonJob(accountId, folder, yearMonth, force)) }
+                    is CalendarScope.External -> {
+                        val calendar = externalCalendars[scope] ?: return@forEach
+                        if (calendar.definition.include.lessons) {
+                            required += async { refreshSource(externalCalendarLessonJob(accountId, calendar, yearMonth, force)) }
                         }
-                        if (folder.definition.include.exams) {
-                            required += async { refreshSource(folderExamJob(accountId, folder, force)) }
+                        if (calendar.definition.include.exams) {
+                            required += async { refreshSource(externalCalendarExamJob(accountId, calendar, force)) }
                         }
                     }
                     CalendarScope.Account -> {
@@ -191,7 +191,7 @@ class CalendarRepositoryImpl @Inject constructor(
                     }
                 }
             }
-            if (scopes.any { it !is CalendarScope.Folder }) {
+            if (scopes.any { it !is CalendarScope.External }) {
                 required += async { elearningCourseRepository.refreshEnrolledCourses(accountId, force) }
             }
             val outcomes = required.map { runCatching { it.await() } }
@@ -208,11 +208,11 @@ class CalendarRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun previewLessons(folder: CalendarFolder, from: LocalDate, to: LocalDate): List<CalendarEvent.Lesson> =
+    override suspend fun previewLessons(calendar: ExternalCalendar, from: LocalDate, to: LocalDate): List<CalendarEvent.Lesson> =
         generateSequence(YearMonth.from(from)) { it.plusMonths(1) }
             .takeWhile { it <= YearMonth.from(to) }
             .toList()
-            .flatMap { month -> lessonSource.folderLessons(folder, month) }
+            .flatMap { month -> lessonSource.externalLessons(calendar, month) }
             .filter { it.date in from..to }
 
     /**
@@ -299,18 +299,18 @@ class CalendarRepositoryImpl @Inject constructor(
         }
     }
 
-    private fun folderLessonJob(accountId: AccountId, folder: CalendarFolder, yearMonth: YearMonth, force: Boolean): Deferred<Unit> =
-        refreshSourceJob(SourceKey(folder.scope, EventSource.LESSON, yearMonth.toString())) {
-            if (force || isStale(folder.scope, EventSource.LESSON, yearMonth.toString())) {
-                val events = lessonSource.folderLessons(folder, yearMonth, refetch = force)
-                replaceMonth(accountId, folder.scope, EventSource.LESSON, yearMonth, events)
+    private fun externalCalendarLessonJob(accountId: AccountId, calendar: ExternalCalendar, yearMonth: YearMonth, force: Boolean): Deferred<Unit> =
+        refreshSourceJob(SourceKey(calendar.scope, EventSource.LESSON, yearMonth.toString())) {
+            if (force || isStale(calendar.scope, EventSource.LESSON, yearMonth.toString())) {
+                val events = lessonSource.externalLessons(calendar, yearMonth, refetch = force)
+                replaceMonth(accountId, calendar.scope, EventSource.LESSON, yearMonth, events)
             }
         }
 
     /**
-     * Rewrites the lessons of every month already synced, after the courses of a career or a
-     * folder changed. The timetables still in memory are reused, so this is mostly local work. A
-     * month that cannot be rewritten loses its stamp and syncs again when next shown.
+     * Rewrites the lessons of every month already synced, after the courses of a career or an
+     * external calendar changed. The timetables still in memory are reused, so this is mostly local
+     * work. A month that cannot be rewritten loses its stamp and syncs again when next shown.
      */
     private suspend fun resyncLessons(accountId: AccountId, scope: CalendarScope) {
         val months = syncStateDao.getScopesForSource(scope.key, EventSource.LESSON.code)
@@ -319,8 +319,8 @@ class CalendarRepositoryImpl @Inject constructor(
             is CalendarScope.Career -> activeCareer(accountId, scope.careerId)?.let { career ->
                 { month -> lessonSource.lessons(accountId, career, month) }
             }
-            is CalendarScope.Folder -> folder(accountId, scope)?.let { folder ->
-                { month -> lessonSource.folderLessons(folder, month) }
+            is CalendarScope.External -> externalCalendar(accountId, scope)?.let { calendar ->
+                { month -> lessonSource.externalLessons(calendar, month) }
             }
             CalendarScope.Account -> return
         }
@@ -346,9 +346,9 @@ class CalendarRepositoryImpl @Inject constructor(
         }
     }
 
-    private fun folderExamJob(accountId: AccountId, folder: CalendarFolder, force: Boolean): Deferred<Unit> =
-        refreshSourceJob(SourceKey(folder.scope, EventSource.EXAM, GLOBAL_SCOPE)) {
-            if (force || isStale(folder.scope, EventSource.EXAM, GLOBAL_SCOPE)) refreshFolderExams(accountId, folder)
+    private fun externalCalendarExamJob(accountId: AccountId, calendar: ExternalCalendar, force: Boolean): Deferred<Unit> =
+        refreshSourceJob(SourceKey(calendar.scope, EventSource.EXAM, GLOBAL_SCOPE)) {
+            if (force || isStale(calendar.scope, EventSource.EXAM, GLOBAL_SCOPE)) refreshExternalCalendarExams(accountId, calendar)
         }
 
     private fun appointmentSourceJob(accountId: AccountId, force: Boolean): Deferred<Unit> =
@@ -391,24 +391,24 @@ class CalendarRepositoryImpl @Inject constructor(
     }
 
     /**
-     * Syncs a folder's exam dates from the public exam page of each programme its courses are
-     * offered under, keeping the calls of the folder's courses by code: a call may sit under
-     * another programme's ids. A programme whose ids the folder does not know yet is looked up in
-     * the public offer, and the folder keeps what was found.
+     * Syncs an external calendar's exam dates from the public exam page of each programme its
+     * courses are offered under, keeping the calls of the calendar's courses by code: a call may
+     * sit under another programme's ids. A programme whose ids the calendar does not know yet is
+     * looked up in the public offer, and the calendar keeps what was found.
      */
-    private suspend fun refreshFolderExams(accountId: AccountId, folder: CalendarFolder) {
-        val definition = folder.definition
+    private suspend fun refreshExternalCalendarExams(accountId: AccountId, calendar: ExternalCalendar) {
+        val definition = calendar.definition
         val today = LocalDate.now(AppClock.clock)
-        var current = folder
-        if (folder.programId == null || folder.departmentCode == null) {
+        var current = calendar
+        if (calendar.programId == null || calendar.departmentCode == null) {
             val offered = programmes.programme(definition.academicYear, definition.programmeCode)
                 ?: throw IOException("The programme ${definition.programmeCode} is not in the offer")
-            current = folder.copy(
+            current = calendar.copy(
                 programId = offered.id,
                 departmentCode = offered.departmentCode,
-                programmeName = folder.programmeName ?: offered.name,
+                programmeName = calendar.programmeName ?: offered.name,
             )
-            folderRepository.saveFolder(current, resync = false)
+            externalCalendarRepository.saveCalendar(current, resync = false)
         }
         val names = definition.courses.associate { it.activityCode to it.name }
         val byProgramme = definition.courses.groupBy { it.programmeCode ?: definition.programmeCode }
@@ -427,10 +427,10 @@ class CalendarRepositoryImpl @Inject constructor(
             }.awaitAll().flatten()
         }
         val events = rows.filter { it.code in names }
-            .map { it.toCalendarEvent(folder.scope, names[it.code]) }
+            .map { it.toCalendarEvent(calendar.scope, names[it.code]) }
             .distinctBy { it.id }
-        dao.replaceSourceAll(folder.scope.key, EventSource.EXAM.code, events.mapNotNull { it.toEntity(accountId) })
-        stampSync(accountId, folder.scope, EventSource.EXAM, GLOBAL_SCOPE)
+        dao.replaceSourceAll(calendar.scope.key, EventSource.EXAM.code, events.mapNotNull { it.toEntity(accountId) })
+        stampSync(accountId, calendar.scope, EventSource.EXAM, GLOBAL_SCOPE)
     }
 
     /**
@@ -486,8 +486,8 @@ class CalendarRepositoryImpl @Inject constructor(
         return account.academic.careers.firstOrNull { it.id == careerId }
     }
 
-    private suspend fun folder(accountId: AccountId, scope: CalendarScope.Folder): CalendarFolder? =
-        folderRepository.observeFolders(accountId).first().firstOrNull { it.scope == scope }
+    private suspend fun externalCalendar(accountId: AccountId, scope: CalendarScope.External): ExternalCalendar? =
+        externalCalendarRepository.observeCalendars(accountId).first().firstOrNull { it.scope == scope }
 
     /** Identity of one deduplicated sync unit; the period is a year-month or the whole-source marker. */
     private data class SourceKey(val scope: CalendarScope, val source: EventSource, val period: String)

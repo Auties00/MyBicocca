@@ -20,16 +20,16 @@ import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.career.isOpen
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.calendar.CalendarId
+import it.attendance100.mybicocca.domain.model.calendar.CalendarLinkResult
 import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
 import it.attendance100.mybicocca.domain.model.calendar.EventSource
-import it.attendance100.mybicocca.domain.model.calendar.FolderDefinition
-import it.attendance100.mybicocca.domain.model.calendar.FolderKind
-import it.attendance100.mybicocca.domain.model.calendar.FolderLinkCodec
-import it.attendance100.mybicocca.domain.model.calendar.FolderLinkResult
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarDefinition
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarKind
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarLinkCodec
 import it.attendance100.mybicocca.domain.repository.ProgrammeOfferRepository
-import it.attendance100.mybicocca.domain.usecase.calendar.ManageCalendarFoldersUseCase
+import it.attendance100.mybicocca.domain.usecase.calendar.ManageExternalCalendarsUseCase
 import it.attendance100.mybicocca.domain.usecase.calendar.UpdateCalendarSettingsUseCase
-import it.attendance100.mybicocca.ui.screen.calendar.subscreen.folderImport.FolderImportState
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarImport.CalendarImportState
 import it.attendance100.mybicocca.domain.model.courseselection.CourseCatalog
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSearchResult
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSelection
@@ -92,7 +92,7 @@ sealed interface OnboardingError {
     data class CommitFailed(val reason: SignInFailure) : OnboardingError
 }
 
-/** The sources of a career's calendar folder, which following it shows or hides. */
+/** The calendar sources of a career, which following it shows or hides. */
 private val CAREER_SOURCES = listOf(EventSource.LESSON, EventSource.EXAM, EventSource.DEADLINE)
 
 /** How long the Library step waits for Affluences before offering the usual sign-in. */
@@ -130,7 +130,7 @@ class OnboardingViewModel @Inject constructor(
     private val saveCourseSelection: SaveCourseSelectionUseCase,
     private val releaseStagedCourseSession: ReleaseStagedCourseSessionUseCase,
     private val programmeOffers: ProgrammeOfferRepository,
-    private val manageFolders: ManageCalendarFoldersUseCase,
+    private val manageExternalCalendars: ManageExternalCalendarsUseCase,
     private val calendarSettings: UpdateCalendarSettingsUseCase,
 ) : ViewModel() {
 
@@ -1210,8 +1210,15 @@ class OnboardingViewModel @Inject constructor(
                             runCatching { saveCourseSelection(result.account.id, careerId, selection) }
                         }
                         runCatching { showFollowedCareers(result.account.id, picked) }
-                        picked.friendFolders.forEach { folder ->
-                            runCatching { manageFolders.create(result.account.id, FolderKind.IMPORTED, folder.definition, folder.programme) }
+                        picked.sharedCalendars.forEach { staged ->
+                            runCatching {
+                                manageExternalCalendars.create(
+                                    result.account.id,
+                                    ExternalCalendarKind.IMPORTED,
+                                    staged.definition,
+                                    staged.programme,
+                                )
+                            }
                         }
                         runCatching { releaseStagedCourseSession() }
                         clearStagedState()
@@ -1241,7 +1248,7 @@ class OnboardingViewModel @Inject constructor(
     }
 
     /**
-     * Shows the calendar folder of each followed career and hides the others': an open career
+     * Shows the calendars of each followed career and hides the others': an open career
      * left unticked is hidden, a closed one ticked is shown. Nothing is deleted.
      */
     private suspend fun showFollowedCareers(accountId: AccountId, state: OnboardingUiState) {
@@ -1253,58 +1260,58 @@ class OnboardingViewModel @Inject constructor(
         }
     }
 
-    /** Opens the preview of [link], a folder link scanned or pasted on the Folders step. */
-    fun openFolderLink(link: String) {
+    /** Opens the preview of [link], a shared calendar link scanned or pasted on the SharedCalendars step. */
+    fun openSharedCalendarLink(link: String) {
         val session = UUID.randomUUID().toString()
-        when (val decoded = FolderLinkCodec.decode(link.trim())) {
-            is FolderLinkResult.Invalid ->
-                _uiState.update { it.copy(folderPreview = FolderImportState(session, link, error = decoded.error)) }
-            is FolderLinkResult.Decoded -> {
-                val folder = decoded.folder
-                _uiState.update { it.copy(folderPreview = FolderImportState(session, link, folder = folder, name = folder.name)) }
+        when (val decoded = ExternalCalendarLinkCodec.decode(link.trim())) {
+            is CalendarLinkResult.Invalid ->
+                _uiState.update { it.copy(sharedCalendarPreview = CalendarImportState(session, link, error = decoded.error)) }
+            is CalendarLinkResult.Decoded -> {
+                val calendar = decoded.calendar
+                _uiState.update { it.copy(sharedCalendarPreview = CalendarImportState(session, link, calendar = calendar, name = calendar.name)) }
                 viewModelScope.launch {
                     val programme = try {
-                        programmeOffers.programme(folder.academicYear, folder.programmeCode)
+                        programmeOffers.programme(calendar.academicYear, calendar.programmeCode)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
                         null
                     }
                     _uiState.update { state ->
-                        val preview = state.folderPreview
-                        if (preview?.session != session) state else state.copy(folderPreview = preview.copy(programme = programme))
+                        val preview = state.sharedCalendarPreview
+                        if (preview?.session != session) state else state.copy(sharedCalendarPreview = preview.copy(programme = programme))
                     }
                 }
             }
         }
     }
 
-    fun setFolderPreviewName(name: String) {
+    fun setSharedCalendarPreviewName(name: String) {
         _uiState.update { state ->
-            state.copy(folderPreview = state.folderPreview?.copy(name = name.take(FolderDefinition.NAME_MAX)))
+            state.copy(sharedCalendarPreview = state.sharedCalendarPreview?.copy(name = name.take(ExternalCalendarDefinition.NAME_MAX)))
         }
     }
 
-    /** Keeps the folder previewed, to be added with the account. */
-    fun addFolderPreview() {
+    /** Keeps the shared calendar previewed, to be added with the account. */
+    fun addSharedCalendarPreview() {
         _uiState.update { state ->
-            val preview = state.folderPreview?.takeIf { it.canAdd } ?: return@update state
-            val folder = preview.folder ?: return@update state
+            val preview = state.sharedCalendarPreview?.takeIf { it.canAdd } ?: return@update state
+            val calendar = preview.calendar ?: return@update state
             state.copy(
-                friendFolders = state.friendFolders + FriendFolder(folder.copy(name = preview.name.trim()), preview.programme),
-                folderPreview = null,
+                sharedCalendars = state.sharedCalendars + StagedSharedCalendar(calendar.copy(name = preview.name.trim()), preview.programme),
+                sharedCalendarPreview = null,
             )
         }
     }
 
-    fun dismissFolderPreview() {
-        _uiState.update { it.copy(folderPreview = null) }
+    fun dismissSharedCalendarPreview() {
+        _uiState.update { it.copy(sharedCalendarPreview = null) }
     }
 
-    fun removeFriendFolder(index: Int) {
+    fun removeSharedCalendar(index: Int) {
         _uiState.update { state ->
-            if (index !in state.friendFolders.indices) state
-            else state.copy(friendFolders = state.friendFolders.filterIndexed { i, _ -> i != index })
+            if (index !in state.sharedCalendars.indices) state
+            else state.copy(sharedCalendars = state.sharedCalendars.filterIndexed { i, _ -> i != index })
         }
     }
 

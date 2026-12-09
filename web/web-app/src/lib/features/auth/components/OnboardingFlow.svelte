@@ -18,7 +18,7 @@
 	import { prewarmRemoteMoodleBrowser } from '#lib/api/auth/moodleAuth.ts';
 	import { academicYearLabel } from '#lib/data/academicYear.ts';
 	import { careerShortLabels, isOpenCareer } from '#lib/data/careers.ts';
-	import FolderLinkForm from '#lib/features/calendar/components/FolderLinkForm.svelte';
+	import CalendarLinkForm from '#lib/features/calendar/components/CalendarLinkForm.svelte';
 	import ImportPane from '#lib/features/calendar/components/ImportPane.svelte';
 	import { colorKeySwatch } from '#lib/features/calendars/colors.ts';
 	import CourseSelection from '#lib/features/courseSelection/components/CourseSelection.svelte';
@@ -266,9 +266,9 @@
 	<h1 class="step-title" tabindex="-1">{m.onboarding_friends_title()}</h1>
 	<p class="step-body">{m.onboarding_friends_body()}</p>
 	<div class="step-list friends">
-		{#if flow.friendFolders.length > 0}
+		{#if flow.sharedCalendars.length > 0}
 			<ListGroup title={m.onboarding_friends_added()} size="sm" level={2}>
-				{#each flow.friendFolders as staged (staged.fragment)}
+				{#each flow.sharedCalendars as staged (staged.fragment)}
 					{@const swatch = staged.colorKey ? colorKeySwatch(staged.colorKey) : null}
 					{#snippet chip()}
 						<span
@@ -281,17 +281,17 @@
 					{#snippet remove()}
 						<IconButton
 							icon={IconX}
-							label={m.onboarding_friends_remove({ name: staged.folder.name })}
+							label={m.onboarding_friends_remove({ name: staged.calendar.name })}
 							size="sm"
-							onclick={() => flow.dropFriendFolder(staged.fragment)}
+							onclick={() => flow.dropSharedCalendar(staged.fragment)}
 						/>
 					{/snippet}
 					<ListRow
-						title={staged.folder.name}
+						title={staged.calendar.name}
 						description={[
-							staged.folder.programCode,
-							academicYearLabel(staged.folder.academicYear),
-							m.onboarding_friends_courses({ count: staged.folder.courses.length })
+							staged.calendar.programCode,
+							academicYearLabel(staged.calendar.academicYear),
+							m.onboarding_friends_courses({ count: staged.calendar.courses.length })
 						].join(' · ')}
 						leading={chip}
 						trailing={remove}
@@ -300,14 +300,14 @@
 				{/each}
 			</ListGroup>
 		{/if}
-		<FolderLinkForm
+		<CalendarLinkForm
 			id="{formId}-friends"
-			onopen={(fragment) => void flow.openFriendFolder(fragment)}
+			onopen={(fragment) => void flow.openSharedCalendar(fragment)}
 		>
 			<Button variant="tonal" type="submit" icon={IconUsersThree}>
 				{m.calendars_import_open()}
 			</Button>
-		</FolderLinkForm>
+		</CalendarLinkForm>
 	</div>
 {/snippet}
 
@@ -840,12 +840,12 @@
 
 <OnboardingModals {flow} />
 
-<!-- The folder is added with the account: until then the calendar has nothing to show it in. -->
+<!-- The calendar is added with the account: until then there is nothing to show it in. -->
 <ImportPane
 	importing={flow.friendImport}
 	shown={[]}
-	onadd={() => flow.keepFriendFolder()}
-	onclose={() => flow.closeFriendFolder()}
+	onadd={() => flow.keepSharedCalendar()}
+	onclose={() => flow.closeSharedCalendar()}
 />
 
 {#if handoffActive}

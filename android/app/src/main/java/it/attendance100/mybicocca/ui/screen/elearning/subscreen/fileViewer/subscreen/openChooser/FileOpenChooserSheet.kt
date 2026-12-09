@@ -47,6 +47,7 @@ import it.attendance100.mybicocca.domain.model.settings.FileOpenChoice
 import it.attendance100.mybicocca.ui.component.file.FileKind
 import it.attendance100.mybicocca.ui.component.file.openChooserIcon
 import it.attendance100.mybicocca.ui.component.file.openChooserLabel
+import it.attendance100.mybicocca.ui.component.modal.LocalFixedHeightSheet
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.navigation.route.AppRoute
 import java.util.Locale
@@ -88,14 +89,15 @@ fun FileOpenChooserContent(
 ) {
     var rememberChoice by remember { mutableStateOf(false) }
 
+    val fixedHeight = LocalFixedHeightSheet.current
     Column(
         modifier = Modifier
-            .fillMaxSize()
+            .then(if (fixedHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
             .padding(bottom = 16.dp),
     ) {
         Box(
             modifier = Modifier
-                .weight(1f)
+                .weight(1f, fill = fixedHeight)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
             contentAlignment = Alignment.Center,

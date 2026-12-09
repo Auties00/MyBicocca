@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
@@ -23,7 +24,6 @@ import it.attendance100.mybicocca.domain.repository.MensaServerMessageException
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
-import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import it.attendance100.mybicocca.ui.component.modal.SheetOutcome
 import it.attendance100.mybicocca.ui.component.modal.SheetResultPage
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingError
@@ -213,7 +213,7 @@ internal fun OnboardingErrorModalSheet(
     val scope = rememberCoroutineScope()
     PredictiveModalBottomSheet(
         onDismiss = onDismiss,
-        heightFraction = SheetHeight.MEDIUM,
+        heightFraction = null,
         controller = controller,
     ) {
         OnboardingErrorContent(
@@ -240,7 +240,7 @@ internal fun OnboardingErrorModalSheet(
                 }
             },
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
                 .navigationBarsPadding(),
         )
     }

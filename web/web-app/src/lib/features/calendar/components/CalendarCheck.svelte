@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { HTMLInputAttributes } from 'svelte/elements';
 	import Checkbox from '#lib/ui/Checkbox.svelte';
-	import { courseGradient, swatchAccent, courseSample, type Swatch } from '../palette.ts';
+	import { swatchAccent, type Swatch } from '../palette.ts';
 
 	interface Props extends Omit<
 		HTMLInputAttributes,
@@ -19,13 +19,8 @@
 
 <!-- The app's checkbox, in the calendar's colour: ticked, its events show. -->
 <span
-	class={['tint', { swatched: swatch !== undefined }]}
-	style:--tint={swatch === undefined
-		? undefined
-		: swatch === null
-			? swatchAccent(courseSample[0])
-			: swatchAccent(swatch)}
-	style:--fill={swatch === null ? courseGradient : undefined}
+	class={['tint', { swatched: swatch !== undefined && swatch !== null, neutral: swatch === null }]}
+	style:--tint={swatch ? swatchAccent(swatch) : undefined}
 >
 	<Checkbox
 		{...rest}
@@ -41,8 +36,18 @@
 	}
 
 	.swatched {
-		--accent: var(--fill, var(--tint));
+		--accent: var(--tint);
 		--border-strong: var(--tint);
 		--on-accent: light-dark(white, oklch(20% 0 0));
+	}
+
+	/* Per-course lessons take no single colour: a flat neutral tonal chip, matching Android. */
+	.neutral {
+		--accent: light-dark(var(--g5), var(--g6));
+		--on-accent: var(--text);
+	}
+
+	.neutral :global(.input:checked + .box) {
+		box-shadow: inset 0 0 0 1px var(--hairline-strong);
 	}
 </style>

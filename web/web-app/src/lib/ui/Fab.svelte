@@ -18,6 +18,14 @@
 		secondary?: boolean;
 		/** Why the action can't be taken here: the button stays in place, greyed and inert. */
 		unavailable?: string;
+		/** Shows a subtle status dot on the corner (e.g. hidden calendars). */
+		flagged?: boolean;
+		/** Extra screen-reader text announced while `flagged` is true. */
+		flaggedHint?: string;
+		/** Fades and scales the button out (0 = full, 1 = hidden), e.g. under an expanding sheet. */
+		fade?: number;
+		/** Reserves space below scrolling content so the button never covers the last row. */
+		spacer?: boolean;
 	}
 
 	let {
@@ -28,6 +36,10 @@
 		shortcut,
 		secondary = false,
 		unavailable,
+		flagged = false,
+		flaggedHint,
+		fade = 0,
+		spacer = true,
 		...trigger
 	}: Props = $props();
 
@@ -35,6 +47,13 @@
 	/** Down the page the button folds to its icon, out of the reader's way; back up, it unfolds. */
 	let scrolledDown = $state(false);
 	const folded = $derived(secondary || scrolledDown);
+	const hidden = $derived(fade >= 0.9);
+	const accessibleLabel = $derived(
+		folded ? (flagged && flaggedHint ? `${label} · ${flaggedHint}` : label) : undefined
+	);
+	const fadeStyle = $derived(
+		fade > 0 ? `opacity:${1 - fade};--fab-scale:${1 - fade * 0.2}` : undefined
+	);
 
 	function foldOnScroll() {
 		let last = window.scrollY;
@@ -55,28 +74,34 @@
 {#snippet content()}
 	<FabIcon aria-hidden="true" />
 	<span class="label" aria-hidden={folded}>{label}</span>
+	{#if !folded && flagged && flaggedHint}<span class="sr-only">, {flaggedHint}</span>{/if}
 {/snippet}
 
 {#if !expanded.current}
-	{#if !secondary}
+	{#if !secondary && spacer}
 		<!-- Room under the last row, so the button never covers it. -->
 		<div class="space" aria-hidden="true"></div>
 	{/if}
 	{#if unavailable !== undefined}
 		<button
 			type="button"
-			class={['fab', 'unavailable', { folded, secondary }]}
+			class={['fab', 'unavailable', { folded, secondary, flagged, faded: fade > 0, hidden }]}
+			style={fadeStyle}
 			aria-disabled="true"
-			aria-label={folded ? label : undefined}
+			aria-hidden={hidden || undefined}
+			aria-label={accessibleLabel}
 			{@attach tooltip(unavailable)}
 			{@attach secondary ? undefined : foldOnScroll}>{@render content()}</button
 		>
 	{:else if link}
 		<a
-			class={['fab', { folded, secondary }]}
+			class={['fab', { folded, secondary, flagged, faded: fade > 0, hidden }]}
+			style={fadeStyle}
 			href={link}
-			aria-label={folded ? label : undefined}
+			aria-hidden={hidden || undefined}
+			aria-label={accessibleLabel}
 			aria-keyshortcuts={shortcut}
+			tabindex={hidden ? -1 : undefined}
 			{onclick}
 			{@attach secondary ? undefined : foldOnScroll}>{@render content()}</a
 		>
@@ -84,9 +109,12 @@
 		<button
 			{...trigger}
 			type="button"
-			class={['fab', { folded, secondary }]}
-			aria-label={folded ? label : undefined}
+			class={['fab', { folded, secondary, flagged, faded: fade > 0, hidden }]}
+			style={fadeStyle}
+			aria-hidden={hidden || undefined}
+			aria-label={accessibleLabel}
 			aria-keyshortcuts={shortcut}
+			tabindex={hidden ? -1 : undefined}
 			{onclick}
 			{@attach secondary ? undefined : foldOnScroll}>{@render content()}</button
 		>
@@ -100,9 +128,10 @@
 
 	.fab {
 		--fab-icon: 20px;
+		--fab-bottom: max(var(--gutter), calc(var(--shell-inset-bottom) + 16px));
 		position: fixed;
 		inset-inline-end: var(--gutter);
-		inset-block-end: calc(var(--shell-inset-bottom) + 12px);
+		inset-block-end: var(--fab-bottom);
 		z-index: var(--z-nav);
 		display: inline-flex;
 		align-items: center;
@@ -112,15 +141,43 @@
 		border-radius: var(--r-md);
 		background: var(--accent);
 		color: var(--on-accent);
-		box-shadow: var(--elev-3);
+		box-shadow:
+			inset 0 1px 0 light-dark(oklch(100% 0 0 / 0.16), oklch(100% 0 0 / 0.22)),
+			0 0 0 1px light-dark(oklch(0% 0 0 / 0.06), oklch(0% 0 0 / 0.38)),
+			0 4px 10px -2px color-mix(in oklch, var(--shadow-color) 24%, transparent),
+			0 14px 30px -10px color-mix(in oklch, var(--shadow-color) 36%, transparent);
 		font: var(--type-ui-strong);
 		text-decoration: none;
 		white-space: nowrap;
 		touch-action: manipulation;
+		transform-origin: bottom right;
 		transition:
 			padding var(--dur-base) var(--ease-out),
 			background-color var(--dur-fast) var(--ease-out),
 			transform var(--dur-spring) var(--spring-pop);
+	}
+
+	.fab.faded {
+		transform: scale(var(--fab-scale, 1));
+		transition: none;
+	}
+
+	.fab.hidden {
+		pointer-events: none;
+	}
+
+	/* Subtle indicator dot on the corner while some feeds are hidden. */
+	.fab.flagged::after {
+		content: '';
+		position: absolute;
+		inset-block-start: -3px;
+		inset-inline-end: -3px;
+		inline-size: 11px;
+		block-size: 11px;
+		border-radius: var(--r-pill);
+		background: var(--accent);
+		box-shadow: 0 0 0 2px var(--bg);
+		pointer-events: none;
 	}
 
 	.fab :global(svg) {
@@ -146,13 +203,16 @@
 	/* Above the main button, on the same edge: the page's second action. */
 	.secondary {
 		--fab-size: var(--control-h);
-		inset-block-end: calc(var(--shell-inset-bottom) + 12px + var(--control-h-lg) + 12px);
+		inset-block-end: calc(var(--fab-bottom) + var(--control-h-lg) + 12px);
 		block-size: var(--fab-size);
 		min-inline-size: var(--fab-size);
 		padding-inline: calc((var(--fab-size) - var(--fab-icon)) / 2);
 		background: var(--container);
 		color: var(--on-container);
-		box-shadow: var(--elev-2);
+		box-shadow:
+			0 0 0 1px light-dark(transparent, var(--hairline-strong)),
+			var(--elev-2),
+			var(--inner-light);
 	}
 
 	@media (hover: hover) {
@@ -181,7 +241,7 @@
 		cursor: not-allowed;
 	}
 
-	.fab:not(.unavailable):active {
+	.fab:not(.unavailable, .faded):active {
 		transform: scale(0.96);
 		transition-duration: var(--dur-base), var(--dur-fast), var(--dur-instant);
 	}

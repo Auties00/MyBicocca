@@ -121,10 +121,10 @@ internal fun MensaDishDetailsSheet(
     allergenPreferences: MensaAllergenPreferences,
     onDismiss: () -> Unit,
 ) {
-    PredictiveModalBottomSheet(onDismiss = onDismiss) {
+    PredictiveModalBottomSheet(onDismiss = onDismiss, heightFraction = null) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),

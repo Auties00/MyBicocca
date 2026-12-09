@@ -11,12 +11,12 @@ import it.attendance100.mybicocca.demo.DemoStudent
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEventId
-import it.attendance100.mybicocca.domain.model.calendar.CalendarFolder
 import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
 import it.attendance100.mybicocca.domain.model.calendar.EventLocation
 import it.attendance100.mybicocca.domain.model.calendar.EventSource
 import it.attendance100.mybicocca.domain.model.calendar.EventStatus
-import it.attendance100.mybicocca.domain.model.calendar.FolderCourse
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendar
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarCourse
 import it.attendance100.mybicocca.domain.model.calendar.isAllDay
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSelection
 import it.attendance100.mybicocca.domain.repository.CalendarRepository
@@ -35,14 +35,14 @@ import javax.inject.Singleton
  * A weekly timetable repeated across the semester, plus a handful of one-off exams, deadlines,
  * an appointment and a library seat placed around [DemoClock.now]. The open career's lessons are
  * those of the courses picked in "Gestisci corsi", and the lab slot follows the lab group chosen
- * there. The folders the student added get their own weekly lessons, the same lesson twice where a
- * course is in two folders, and public exam dates where they ask for them; a deadline of a course
- * outside the careers lands in "Altre scadenze".
+ * there. The external calendars the student added get their own weekly lessons, the same lesson
+ * twice where a course is in two calendars, and public exam dates where they ask for them; a
+ * deadline of a course outside the careers lands in "Altre scadenze".
  */
 @Singleton
 class DemoCalendarRepository @Inject constructor(
     private val courseSelection: DemoCourseSelectionRepository,
-    private val folders: DemoCalendarFolderRepository,
+    private val externalCalendars: DemoExternalCalendarRepository,
 ) : CalendarRepository {
 
     private val career = CalendarScope.Career(DemoStudent.careerId)
@@ -66,14 +66,14 @@ class DemoCalendarRepository @Inject constructor(
 
     override suspend fun prefetchAdjacent(accountId: AccountId, yearMonth: YearMonth, scopes: Collection<CalendarScope>) = Unit
 
-    override suspend fun previewLessons(folder: CalendarFolder, from: LocalDate, to: LocalDate): List<CalendarEvent.Lesson> =
-        folderLessons(folder, from, to)
+    override suspend fun previewLessons(calendar: ExternalCalendar, from: LocalDate, to: LocalDate): List<CalendarEvent.Lesson> =
+        externalCalendarLessons(calendar, from, to)
 
     private fun eventsBetween(accountId: AccountId, from: LocalDate, to: LocalDate): Flow<List<CalendarEvent>> =
-        combine(courseSelection.selection, folders.observeFolders(accountId)) { selection, added ->
+        combine(courseSelection.selection, externalCalendars.observeCalendars(accountId)) { selection, added ->
             val all = careerEvents(from, to, selection) +
                 accountEvents(from, to) +
-                added.flatMap { folderLessons(it, from, to) + folderExams(it, from, to) }
+                added.flatMap { externalCalendarLessons(it, from, to) + externalCalendarExams(it, from, to) }
             all.sortedWith(compareBy({ it.date }, { !it.isAllDay }, { it.start }, { it.end }))
         }
 
@@ -155,21 +155,21 @@ class DemoCalendarRepository @Inject constructor(
     }
 
     /**
-     * A folder's lessons: the career's own lessons again for a course it shares with the career,
-     * so they show once, and a weekly slot of its own for any other course.
+     * An external calendar's lessons: the career's own lessons again for a course it shares with
+     * the career, so they show once, and a weekly slot of its own for any other course.
      */
-    private fun folderLessons(folder: CalendarFolder, from: LocalDate, to: LocalDate): List<CalendarEvent.Lesson> {
-        if (!folder.definition.include.lessons) return emptyList()
-        return folder.definition.courses.flatMap { course ->
+    private fun externalCalendarLessons(calendar: ExternalCalendar, from: LocalDate, to: LocalDate): List<CalendarEvent.Lesson> {
+        if (!calendar.definition.include.lessons) return emptyList()
+        return calendar.definition.courses.flatMap { course ->
             val shared = timetable.filter { it.course.code == course.activityCode && !it.lab }
             if (shared.isNotEmpty()) {
-                semesterDays(from, to).flatMap { date -> shared.filter { it.day == date.dayOfWeek }.map { it.toEvent(folder.scope, date) } }
+                semesterDays(from, to).flatMap { date -> shared.filter { it.day == date.dayOfWeek }.map { it.toEvent(calendar.scope, date) } }
             } else {
                 val slot = slotOf(course)
                 semesterDays(from, to).filter { it.dayOfWeek == slot.first }.map { date ->
                     CalendarEvent.Lesson(
                         id = CalendarEventId.of(EventSource.LESSON, "${course.activityCode}-$date"),
-                        scope = folder.scope,
+                        scope = calendar.scope,
                         date = date,
                         start = slot.second,
                         end = slot.second.plusHours(2),
@@ -188,22 +188,22 @@ class DemoCalendarRepository @Inject constructor(
         }
     }
 
-    /** Public exam dates of a folder that asks for them: two calls a course, ahead of [DemoClock.now]. */
-    private fun folderExams(folder: CalendarFolder, from: LocalDate, to: LocalDate): List<CalendarEvent> {
-        if (!folder.definition.include.exams) return emptyList()
+    /** Public exam dates of an external calendar that asks for them: two calls a course, ahead of [DemoClock.now]. */
+    private fun externalCalendarExams(calendar: ExternalCalendar, from: LocalDate, to: LocalDate): List<CalendarEvent> {
+        if (!calendar.definition.include.exams) return emptyList()
         val today = DemoClock.now.toLocalDate()
-        return folder.definition.courses.flatMapIndexed { index, course ->
+        return calendar.definition.courses.flatMapIndexed { index, course ->
             listOf(6L + index * 3, 27L + index * 2).mapIndexed { call, days ->
                 val date = today.plusDays(days)
                 CalendarEvent.PublicExam(
-                    id = CalendarEventId("pubexam_${folder.programId}_${40000 + index}_${call + 1}_1"),
-                    scope = folder.scope,
+                    id = CalendarEventId("pubexam_${calendar.programId}_${40000 + index}_${call + 1}_1"),
+                    scope = calendar.scope,
                     date = date,
                     title = SnapshotText.name(course.name),
                     shortLabel = course.name.take(3).uppercase(),
                     notes = if (call == 0) "Scritto · ore 09:00" else "Orale · ore 14:30",
                     activityCode = course.activityCode,
-                    programId = folder.programId ?: 0L,
+                    programId = calendar.programId ?: 0L,
                     activityId = 40000L + index,
                     callId = call + 1L,
                     time = if (call == 0) time(9, 0) else time(14, 30),
@@ -217,7 +217,7 @@ class DemoCalendarRepository @Inject constructor(
     }
 
     /** A stable weekly slot for a course: its day, its start and its building. */
-    private fun slotOf(course: FolderCourse): Triple<DayOfWeek, LocalTime, String> {
+    private fun slotOf(course: ExternalCalendarCourse): Triple<DayOfWeek, LocalTime, String> {
         val hash = course.activityCode.hashCode() and 0x7fffffff
         val day = DayOfWeek.of(1 + hash % 5)
         val start = listOf(time(8, 30), time(11, 30), time(13, 30), time(16, 30))[hash / 5 % 4]

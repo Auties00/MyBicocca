@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	buildDeadlines,
 	currentPlanId,
+	deadlineUrgency,
 	invoiceTitle,
 	mergeDeadlines,
 	planCodes,
@@ -433,5 +434,40 @@ describe('summarize and serviceStatus', () => {
 			bookedExams: 0,
 			nextExam: null
 		});
+	});
+});
+
+describe('deadlineUrgency', () => {
+	it('distinguishes overdue, urgent within 7 days, and later deadlines', () => {
+		const [overdueFee] = buildDeadlines(
+			{ invoices: [invoice({ fattId: 1, scadFattura: at(-2), fattScadutaFlg: 1 })] },
+			TODAY
+		);
+		const [expiredFutureFee] = buildDeadlines(
+			{ invoices: [invoice({ fattId: 2, scadFattura: at(5), fattScadutaFlg: 1 })] },
+			TODAY
+		);
+		const [todayExam] = buildDeadlines(
+			{ bookings: [booking({ applistaId: 1, dataOraTurno: at(0, '10:00:00') })] },
+			TODAY
+		);
+		const [tomorrowResult] = buildDeadlines(
+			{ results: [result({ applistaId: 1, dataRifEsitoStu: at(1) })] },
+			TODAY
+		);
+		const [sevenDayResult] = buildDeadlines(
+			{ results: [result({ applistaId: 2, dataRifEsitoStu: at(7) })] },
+			TODAY
+		);
+		const [eightDayResult] = buildDeadlines(
+			{ results: [result({ applistaId: 3, dataRifEsitoStu: at(8) })] },
+			TODAY
+		);
+		expect(deadlineUrgency(overdueFee)).toBe('overdue');
+		expect(deadlineUrgency(expiredFutureFee)).toBe('overdue');
+		expect(deadlineUrgency(todayExam)).toBe('overdue');
+		expect(deadlineUrgency(tomorrowResult)).toBe('urgent');
+		expect(deadlineUrgency(sevenDayResult)).toBe('urgent');
+		expect(deadlineUrgency(eightDayResult)).toBe('later');
 	});
 });

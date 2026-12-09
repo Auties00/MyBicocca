@@ -3,8 +3,8 @@ package it.attendance100.mybicocca.domain.repository
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
-import it.attendance100.mybicocca.domain.model.calendar.CalendarFolder
 import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendar
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 import java.time.YearMonth
@@ -54,8 +54,8 @@ interface CalendarRepository {
     suspend fun prefetchAdjacent(accountId: AccountId, yearMonth: YearMonth, scopes: Collection<CalendarScope>)
 
     /**
-     * The lessons [folder] would show from [from] to [to], read now and kept nowhere: what an import
-     * preview compares with the student's week. Throws when they cannot be read.
+     * The lessons [calendar] would show from [from] to [to], read now and kept nowhere: what an
+     * import preview compares with the student's week. Throws when they cannot be read.
      */
-    suspend fun previewLessons(folder: CalendarFolder, from: LocalDate, to: LocalDate): List<CalendarEvent.Lesson>
+    suspend fun previewLessons(calendar: ExternalCalendar, from: LocalDate, to: LocalDate): List<CalendarEvent.Lesson>
 }

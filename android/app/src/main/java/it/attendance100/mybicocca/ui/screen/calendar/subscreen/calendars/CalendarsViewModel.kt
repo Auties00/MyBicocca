@@ -6,15 +6,15 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.calendar.CalendarColorKey
-import it.attendance100.mybicocca.domain.model.calendar.CalendarFolderNode
+import it.attendance100.mybicocca.domain.model.calendar.CalendarGroupNode
+import it.attendance100.mybicocca.domain.model.calendar.CalendarGroupVisibility
 import it.attendance100.mybicocca.domain.model.calendar.CalendarId
 import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
 import it.attendance100.mybicocca.domain.model.calendar.CalendarTree
-import it.attendance100.mybicocca.domain.model.calendar.FolderKind
-import it.attendance100.mybicocca.domain.model.calendar.FolderVisibility
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarKind
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
-import it.attendance100.mybicocca.domain.usecase.calendar.ManageCalendarFoldersUseCase
+import it.attendance100.mybicocca.domain.usecase.calendar.ManageExternalCalendarsUseCase
 import it.attendance100.mybicocca.domain.usecase.calendar.ObserveCalendarTreeUseCase
 import it.attendance100.mybicocca.domain.usecase.calendar.UpdateCalendarSettingsUseCase
 import it.attendance100.mybicocca.domain.usecase.courseselection.ObserveCourseSelectionUseCase
@@ -34,9 +34,10 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * Backs Calendari: the account's folders with a folder per career, then the ones the student
- * added, each source shown or hidden, coloured and folded away from here, and the folders the
- * student added renamed or removed. [lessonCounts] says how many courses each career follows.
+ * Backs Calendari: the account's calendars with a group per career, then the external calendars
+ * the student added, each source shown or hidden, coloured and folded away from here, and the
+ * external calendars the student added renamed or removed. [lessonCounts] says how many courses
+ * each career follows.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -45,7 +46,7 @@ class CalendarsViewModel @Inject constructor(
     observeCalendarTree: ObserveCalendarTreeUseCase,
     observeCourseSelection: ObserveCourseSelectionUseCase,
     private val updateSettings: UpdateCalendarSettingsUseCase,
-    private val manageFolders: ManageCalendarFoldersUseCase,
+    private val manageCalendars: ManageExternalCalendarsUseCase,
 ) : ViewModel() {
 
     private val accountId: Flow<AccountId?> = observeActiveAccount().map { it?.id }.distinctUntilChanged()
@@ -69,23 +70,23 @@ class CalendarsViewModel @Inject constructor(
         updateSettings.setVisible(account, ids, visible)
     }
 
-    /** A folder's switch: shows every source of it unless all already show, then hides them all. */
-    fun toggleFolder(node: CalendarFolderNode) {
-        setVisible(node.layers.map { it.id }, node.visibility != FolderVisibility.ALL)
+    /** A calendar group's switch: shows every source of it unless all already show, then hides them all. */
+    fun toggleGroup(node: CalendarGroupNode) {
+        setVisible(node.layers.map { it.id }, node.visibility != CalendarGroupVisibility.ALL)
     }
 
     /** The account's switch: covers its careers, followed programmes, and own sources. */
     fun toggleAccount() {
         val current = tree.value ?: return
-        val programmeLayers = current.folders
-            .filter { it.folder.kind == FolderKind.PROGRAMME }
+        val programmeLayers = current.externalCalendars
+            .filter { it.calendar.kind == ExternalCalendarKind.PROGRAMME }
             .flatMap { it.layers }
         val all = current.account.allLayers + programmeLayers
         val allVisible = all.isEmpty() || all.all { it.visible }
         setVisible(all.map { it.id }, !allVisible)
     }
 
-    fun setCollapsed(scope: CalendarScope, collapsed: Boolean) = launch("Folding a folder") { account ->
+    fun setCollapsed(scope: CalendarScope, collapsed: Boolean) = launch("Folding a calendar group") { account ->
         updateSettings.setCollapsed(account, scope, collapsed)
     }
 
@@ -93,14 +94,14 @@ class CalendarsViewModel @Inject constructor(
         updateSettings.setColor(account, id, colorKey)
     }
 
-    fun renameFolder(folderId: String, name: String, label: String? = null) {
-        val folder = tree.value?.folders?.firstOrNull { it.folder.id == folderId }?.folder ?: return
-        val updatedLabel = if (folder.kind == FolderKind.IMPORTED) label else folder.label
-        launch("Renaming a folder") { manageFolders.rename(folder, name, updatedLabel) }
+    fun renameCalendar(calendarId: String, name: String, label: String? = null) {
+        val calendar = tree.value?.externalCalendars?.firstOrNull { it.calendar.id == calendarId }?.calendar ?: return
+        val updatedLabel = if (calendar.kind == ExternalCalendarKind.IMPORTED) label else calendar.label
+        launch("Renaming an external calendar") { manageCalendars.rename(calendar, name, updatedLabel) }
     }
 
-    fun deleteFolder(folderId: String, onDeleted: () -> Unit) = launch("Deleting a folder") { account ->
-        manageFolders.delete(account, folderId)
+    fun deleteCalendar(calendarId: String, onDeleted: () -> Unit) = launch("Deleting an external calendar") { account ->
+        manageCalendars.delete(account, calendarId)
         onDeleted()
     }
 

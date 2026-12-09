@@ -5,14 +5,14 @@ import { readFormat, readVersion } from './format.ts';
 import { readSymbol } from './read.ts';
 
 const link = (length: number) =>
-	`https://web.mybicocca.it/cartella#${'q1ZKU7JSyq1MykzOT05O1EvLz0lJLVLSUSpTsjL'.repeat(20).slice(0, length)}`;
+	`https://web.mybicocca.it/calendario#${'q1ZKU7JSyq1MykzOT05O1EvLz0lJLVLSUSpTsjL'.repeat(20).slice(0, length)}`;
 
 describe('encodeQr', () => {
 	it.each([
 		['a short text', 'MyBicocca'],
 		['accented text', 'Presenza già registrata'],
-		['a folder link', link(300)],
-		['a long folder link', link(900)]
+		['a calendar link', link(300)],
+		['a long calendar link', link(900)]
 	])('draws %s that the reader reads back', (_, text) => {
 		const matrix = encodeQr(text);
 		expect(readSymbol(matrix)).toBe(text);

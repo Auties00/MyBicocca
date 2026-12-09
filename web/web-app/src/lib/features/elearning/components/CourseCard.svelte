@@ -104,7 +104,7 @@
 	aria-labelledby="{id}-title"
 >
 	<div
-		class="tabs"
+		class={['tabs', { multi: tabbed }]}
 		role={tabbed ? 'tablist' : undefined}
 		aria-label={tabbed ? m.elearning_editions_label({ name: active.fullName }) : undefined}
 	>
@@ -245,6 +245,10 @@
 		scrollbar-width: none;
 	}
 
+	.tabs.multi {
+		padding-inline: 14px;
+	}
+
 	.tab {
 		--tab-ink: light-dark(oklch(100% 0 0), oklch(18% 0.02 var(--course-h)));
 		flex: none;
@@ -261,6 +265,12 @@
 		transition:
 			transform var(--dur-base) var(--ease-out),
 			background-color var(--dur-fast) var(--ease-out);
+	}
+
+	.tabs.multi .tab {
+		padding: 5px 8px 4px;
+		font-size: 0.6875rem;
+		letter-spacing: 0.03em;
 	}
 
 	.tab.active {
@@ -401,7 +411,10 @@
 		justify-content: space-between;
 		gap: 12px;
 		padding-inline-end: 6px;
-		color: var(--text-muted);
+		color: light-dark(
+			var(--text-muted),
+			color-mix(in oklch, var(--text-muted) 80%, var(--course-ink))
+		);
 		font: var(--type-meta);
 	}
 

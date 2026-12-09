@@ -4,7 +4,7 @@
 	import IconCaretRight from '~icons/ph/caret-right';
 	import IconMagnifyingGlassMinus from '~icons/ph/magnifying-glass-minus';
 	import IconMagnifyingGlassPlus from '~icons/ph/magnifying-glass-plus';
-	import IconSlidersHorizontal from '~icons/ph/sliders-horizontal';
+	import IconPencilSimple from '~icons/ph/pencil-simple';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
@@ -32,7 +32,7 @@
 		onrefresh: () => void;
 		/** Opens the Calendari sheet. */
 		oncalendars: () => void;
-		/** Some calendar is hidden: the Calendari button carries a dot. */
+		/** Some calendar is hidden: the Edit events button carries a dot. */
 		hidden?: boolean;
 	}
 
@@ -74,123 +74,165 @@
 				? m.calendar_next_week()
 				: m.calendar_next_month()
 	);
+
+	let headerWidth = $state(0);
+	/* Wider locales ("Settimana" / "Modifica eventi") need extra room to stay on a single row. */
+	const longLabels = $derived(m.calendar_view_week().length + m.calendars_edit().length > 18);
+	const singleRowMin = $derived(docked ? 1040 : longLabels ? 1040 : 880);
+	/*
+	 * From 1024 px up, if all controls won't fit cleanly on one row beside the title, put only the
+	 * page actions beside the heading and place date navigation + view switcher in the header's
+	 * meta row. That keeps the title and subtitle tightly paired and avoids jagged 2-row wrapping.
+	 */
+	const split = $derived(expanded.current && headerWidth > 0 && headerWidth < singleRowMin);
 </script>
 
-<PageHeader title={m.calendar_title()}>
-	{#snippet subtitle()}
-		<!-- Plain text: the side column and, in month, the grid are the date pickers. -->
-		<span aria-live="polite">{title}</span>
-	{/snippet}
-	{#snippet actions()}
-		<div class={['controls', { docked }]}>
-			<div class="nav">
-				<!-- Below 1024 px a pull refreshes instead. -->
-				{#if expanded.current}
+{#snippet navigation(includeRefresh: boolean)}
+	<div class="nav">
+		<!-- Below 1024 px a pull refreshes instead. -->
+		{#if includeRefresh && expanded.current}
+			<IconButton
+				icon={IconArrowClockwise}
+				label={refreshing ? m.calendar_refreshing() : m.calendar_refresh()}
+				loading={refreshing}
+				onclick={onrefresh}
+			/>
+		{/if}
+		<Button variant={showsToday ? 'ghost' : 'tonal'} onclick={ontoday} aria-keyshortcuts="T">
+			{m.calendar_today()}
+		</Button>
+		<div class="steps">
+			<IconButton
+				icon={IconCaretLeft}
+				label={previous}
+				shortcut={['left']}
+				onclick={() => onstep(-1)}
+			/>
+			<IconButton
+				icon={IconCaretRight}
+				label={next}
+				shortcut={['right']}
+				onclick={() => onstep(1)}
+			/>
+		</div>
+	</div>
+	<!-- Where the side column has no room, the density is here; otherwise it is at its foot. -->
+	<div class={['zoom', { idle: view === 'month' }]} role="group" aria-label={m.calendar_density()}>
+		<IconButton
+			icon={IconMagnifyingGlassMinus}
+			label={m.calendar_zoom_out()}
+			shortcut={['-']}
+			disabled={zoom <= zoomMin}
+			onclick={() => onzoom(1 / 1.2)}
+		/>
+		<IconButton
+			icon={IconMagnifyingGlassPlus}
+			label={m.calendar_zoom_in()}
+			shortcut={['+']}
+			disabled={zoom >= zoomMax}
+			onclick={() => onzoom(1.2)}
+		/>
+	</div>
+{/snippet}
+
+{#snippet editButton()}
+	<!-- Below 1024 px the floating button opens the calendars instead. -->
+	{#if expanded.current}
+		<span class={['calendars', { flagged: hidden }]}>
+			<Button variant="solid" icon={IconPencilSimple} onclick={oncalendars} aria-keyshortcuts="C">
+				{m.calendars_edit()}{#if hidden}<span class="sr-only">, {m.calendars_some_hidden()}</span
+					>{/if}
+			</Button>
+		</span>
+	{/if}
+{/snippet}
+
+{#snippet viewSwitcher()}
+	<div class="views">
+		<SegmentedControl
+			options={views}
+			value={view}
+			label={m.calendar_view_label()}
+			full
+			onchange={(value) => onview(value)}
+		/>
+	</div>
+{/snippet}
+
+{#snippet splitControls()}
+	<div class={['controls', 'bar-row', { docked }]}>
+		{@render navigation(false)}
+		{@render viewSwitcher()}
+	</div>
+{/snippet}
+
+<div class="toolbar" bind:clientWidth={headerWidth}>
+	<PageHeader title={m.calendar_title()} meta={split ? splitControls : undefined}>
+		{#snippet subtitle()}
+			<!-- Plain text: the side column and, in month, the grid are the date pickers. -->
+			<span aria-live="polite">{title}</span>
+		{/snippet}
+		{#snippet actions()}
+			{#if split}
+				<div class="page-actions">
 					<IconButton
 						icon={IconArrowClockwise}
 						label={refreshing ? m.calendar_refreshing() : m.calendar_refresh()}
+						variant="outline"
 						loading={refreshing}
 						onclick={onrefresh}
 					/>
-				{/if}
-				<!-- Named where the toolbar has the room, an icon with a tooltip elsewhere. -->
-				<span class={['calendars', 'named', { flagged: hidden }]}>
-					<Button
-						variant="ghost"
-						icon={IconSlidersHorizontal}
-						onclick={oncalendars}
-						aria-keyshortcuts="C"
-					>
-						{m.calendars_title()}{#if hidden}<span class="sr-only"
-								>, {m.calendars_some_hidden()}</span
-							>{/if}
-					</Button>
-				</span>
-				<span class={['calendars', 'icon', { flagged: hidden }]}>
-					<IconButton
-						icon={IconSlidersHorizontal}
-						label={hidden
-							? `${m.calendars_title()} · ${m.calendars_some_hidden()}`
-							: m.calendars_title()}
-						shortcut={['c']}
-						onclick={oncalendars}
-					/>
-				</span>
-				<Button variant={showsToday ? 'ghost' : 'tonal'} onclick={ontoday} aria-keyshortcuts="T">
-					{m.calendar_today()}
-				</Button>
-				<div class="steps">
-					<IconButton
-						icon={IconCaretLeft}
-						label={previous}
-						shortcut={['left']}
-						onclick={() => onstep(-1)}
-					/>
-					<IconButton
-						icon={IconCaretRight}
-						label={next}
-						shortcut={['right']}
-						onclick={() => onstep(1)}
-					/>
+					{@render editButton()}
 				</div>
-			</div>
-			<!-- Where the side column has no room, the density is here; otherwise it is at its foot. -->
-			<div
-				class={['zoom', { idle: view === 'month' }]}
-				role="group"
-				aria-label={m.calendar_density()}
-			>
-				<IconButton
-					icon={IconMagnifyingGlassMinus}
-					label={m.calendar_zoom_out()}
-					shortcut={['-']}
-					disabled={zoom <= zoomMin}
-					onclick={() => onzoom(1 / 1.2)}
-				/>
-				<IconButton
-					icon={IconMagnifyingGlassPlus}
-					label={m.calendar_zoom_in()}
-					shortcut={['+']}
-					disabled={zoom >= zoomMax}
-					onclick={() => onzoom(1.2)}
-				/>
-			</div>
-			<div class="views">
-				<SegmentedControl
-					options={views}
-					value={view}
-					label={m.calendar_view_label()}
-					full
-					onchange={(value) => onview(value)}
-				/>
-			</div>
-		</div>
-	{/snippet}
-</PageHeader>
+			{:else}
+				<div class={['controls', { docked }]}>
+					{@render navigation(true)}
+					{@render editButton()}
+					{@render viewSwitcher()}
+				</div>
+			{/if}
+		{/snippet}
+	</PageHeader>
+</div>
 
 <style>
+	.toolbar {
+		min-inline-size: 0;
+	}
+
+	.page-actions {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+
 	.controls {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 8px 16px;
+		gap: 8px 12px;
 	}
 
-	/*
-	 * Beside the title (from 1024 px) the controls would take the whole line and crush it to a
-	 * column of letters: capped, they wrap onto a second row instead. 100cqi is the header's width.
-	 */
+	.controls.bar-row {
+		flex: 1;
+		min-inline-size: 0;
+	}
+
+	.controls.bar-row .views {
+		margin-inline-start: auto;
+	}
+
 	@media (width >= 1024px) {
-		.controls {
+		.controls:not(.bar-row) {
+			flex-wrap: nowrap;
 			justify-content: flex-end;
-			max-inline-size: calc(100cqi - 248px);
 		}
 	}
 
 	.nav {
 		display: flex;
 		align-items: center;
-		gap: 8px;
+		gap: 6px;
 	}
 
 	.calendars {
@@ -198,40 +240,18 @@
 		display: inline-flex;
 	}
 
-	.named {
-		display: none;
-	}
-
-	/* The dot over the button's icon while a calendar is hidden. */
+	/* Subtle status dot on the corner while a calendar is hidden. */
 	.flagged::after {
 		content: '';
 		position: absolute;
-		inset-block-start: 7px;
-		inset-inline-start: var(--dot-x);
-		inline-size: 8px;
-		block-size: 8px;
+		inset-block-start: -3px;
+		inset-inline-end: -3px;
+		inline-size: 10px;
+		block-size: 10px;
 		border-radius: var(--r-pill);
 		background: var(--accent);
 		box-shadow: 0 0 0 2px var(--bg);
 		pointer-events: none;
-	}
-
-	.named {
-		--dot-x: 26px;
-	}
-
-	.icon {
-		--dot-x: 24px;
-	}
-
-	@container calendar (width >= 1160px) {
-		.named {
-			display: inline-flex;
-		}
-
-		.icon {
-			display: none;
-		}
 	}
 
 	/* --views-w is set by WideCalendar beside a docked panel. */

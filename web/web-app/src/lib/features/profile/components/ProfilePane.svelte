@@ -19,6 +19,7 @@
 
 	/* The pane shows the career in view, whatever the address of the page under it. */
 	const scope = $derived(viewScope());
+	const several = $derived((scope?.account.careers.length ?? 0) > 1);
 	provideScope(() => scope);
 	setCourseFrame({
 		docked: true,
@@ -73,10 +74,19 @@
 	}
 </script>
 
+{#snippet careerHeader()}
+	{#if scope}
+		<CareerTabs career={scope.career} onselect={pick} />
+	{/if}
+{/snippet}
+
 <Overlay
 	open={profilePane.open}
 	{title}
 	{subtitle}
+	subheader={profilePane.open && scope && page.name === 'home' && several
+		? careerHeader
+		: undefined}
 	wide="side"
 	size={expanded.current ? 'lg' : 'md'}
 	onback={profilePane.inner ? () => profilePane.back() : undefined}
@@ -84,9 +94,6 @@
 >
 	{#if profilePane.open && scope}
 		<div class="pane">
-			{#if page.name === 'home'}
-				<CareerTabs career={scope.career} onselect={pick} />
-			{/if}
 			{#key scope.career.id}
 				{#if page.name === 'home'}
 					<ProfileHome />

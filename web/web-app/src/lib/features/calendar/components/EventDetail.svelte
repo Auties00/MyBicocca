@@ -63,7 +63,7 @@
 	const eventCourses = new EventCourses(() => event);
 	const editions = $derived(eventCourses.list);
 
-	/* Opened from a link or from search: the folder it belongs to is hidden. */
+	/* Opened from a link or from search: the calendar it belongs to is hidden. */
 	const visibility = eventVisibility();
 	const hidden = $derived(visibility?.hidden(event) ?? false);
 

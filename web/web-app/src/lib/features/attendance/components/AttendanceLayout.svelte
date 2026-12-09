@@ -227,7 +227,7 @@
 		{list}
 		detail={level === 'list' ? undefined : children}
 		placeholder={children}
-		listWidth={320}
+		listWidth={340}
 		detailMin={424}
 		bind:twoPanes
 		listLabel={m.attendance_courses_label()}

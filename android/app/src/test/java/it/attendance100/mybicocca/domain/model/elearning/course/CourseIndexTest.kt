@@ -2,11 +2,11 @@ package it.attendance100.mybicocca.domain.model.elearning.course
 
 import com.google.common.truth.Truth.assertThat
 import it.attendance100.mybicocca.domain.model.account.AccountId
-import it.attendance100.mybicocca.domain.model.calendar.CalendarFolder
-import it.attendance100.mybicocca.domain.model.calendar.FolderCourse
-import it.attendance100.mybicocca.domain.model.calendar.FolderDefinition
-import it.attendance100.mybicocca.domain.model.calendar.FolderInclude
-import it.attendance100.mybicocca.domain.model.calendar.FolderKind
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendar
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarCourse
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarDefinition
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarInclude
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarKind
 import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.career.CareerCourse
 import it.attendance100.mybicocca.domain.model.career.CareerId
@@ -46,16 +46,16 @@ class CourseIndexTest {
         CareerCourse(master.id, "F1802Q117", "Machine learning", courseYear = 1, offerYear = 2025),
     )
 
-    private val friend = CalendarFolder(
+    private val friend = ExternalCalendar(
         accountId = AccountId("acc"),
         id = "giulia",
-        kind = FolderKind.IMPORTED,
-        definition = FolderDefinition(
+        kind = ExternalCalendarKind.IMPORTED,
+        definition = ExternalCalendarDefinition(
             name = "Lezioni di Giulia",
             academicYear = 2025,
             programmeCode = "E4102B",
-            include = FolderInclude(),
-            courses = listOf(FolderCourse("E4102B012", "Statistica computazionale", 2025, 2)),
+            include = ExternalCalendarInclude(),
+            courses = listOf(ExternalCalendarCourse("E4102B012", "Statistica computazionale", 2025, 2)),
         ),
         programId = null,
         departmentCode = null,
@@ -65,7 +65,7 @@ class CourseIndexTest {
         updatedAt = Instant.EPOCH,
     )
 
-    private val index = CourseIndex(listOf(bachelor, master), plan, folders = listOf(friend))
+    private val index = CourseIndex(listOf(bachelor, master), plan, externalCalendars = listOf(friend))
 
     private fun course(id: Int, idNumber: String?, hidden: Boolean = false) = EnrolledCourse(
         id = CourseId(id),
@@ -126,8 +126,8 @@ class CourseIndexTest {
     }
 
     @Test
-    fun `a folder's course goes under the folder`() {
-        assertThat(index.placeOf(course(1, "2526-2-E4102B012"))).isEqualTo(CoursePlace.Folder("giulia", "E4102B012"))
+    fun `an external calendar's course goes under that calendar`() {
+        assertThat(index.placeOf(course(1, "2526-2-E4102B012"))).isEqualTo(CoursePlace.ExternalCalendar("giulia", "E4102B012"))
     }
 
     @Test
@@ -165,7 +165,7 @@ class CourseIndexTest {
             2 to "Informatica L",
             1 to "Informatica L",
         ).inOrder()
-        assertThat(options.folders.map { it.name }).containsExactly("Lezioni di Giulia")
+        assertThat(options.externalCalendars.map { it.name }).containsExactly("Lezioni di Giulia")
         assertThat(options.others).isTrue()
         assertThat(options.newestOpenCareer).isEqualTo(master.id)
     }
@@ -177,7 +177,7 @@ class CourseIndexTest {
         assertThat(options.resolve(CourseFilter.ByYear(bachelor.id, 2))).isEqualTo(CourseFilter.ByYear(bachelor.id, 2))
         assertThat(options.resolve(CourseFilter.ByYear(null, 1))).isEqualTo(CourseFilter.ByYear(master.id, 1))
         assertThat(options.resolve(CourseFilter.ByYear(null, 2))).isEqualTo(CourseFilter.All)
-        assertThat(options.resolve(CourseFilter.ByFolder("giulia"))).isEqualTo(CourseFilter.All)
+        assertThat(options.resolve(CourseFilter.ByExternalCalendar("giulia"))).isEqualTo(CourseFilter.All)
         assertThat(options.resolve(CourseFilter.Others)).isEqualTo(CourseFilter.All)
     }
 

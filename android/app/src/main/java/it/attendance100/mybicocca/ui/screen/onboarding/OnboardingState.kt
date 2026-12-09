@@ -5,13 +5,13 @@ import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.career.inDisplayOrder
 import it.attendance100.mybicocca.domain.model.career.isOpen
-import it.attendance100.mybicocca.domain.model.calendar.FolderDefinition
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarDefinition
 import it.attendance100.mybicocca.domain.repository.OfferedProgramme
 import it.attendance100.mybicocca.domain.model.courseselection.CourseCatalog
 import it.attendance100.mybicocca.domain.model.courseselection.CourseElearningSpaces
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSelection
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSelectionDraft
-import it.attendance100.mybicocca.ui.screen.calendar.subscreen.folderImport.FolderImportState
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarImport.CalendarImportState
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.LibraryLoginFeedback
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.LibraryLoginPhase
 
@@ -26,8 +26,8 @@ enum class OnboardingStep {
     Esse3,
 
     /**
-     * The student ticks the careers to follow: each gets its courses and its calendar folder
-     * shown. Left out for an account with one career.
+     * The student ticks the careers to follow: each gets its courses and its calendars shown. Left
+     * out for an account with one career.
      */
     Career,
 
@@ -41,8 +41,8 @@ enum class OnboardingStep {
     /** The e-learning spaces of the courses picked in every followed career, with the ones still to subscribe to. */
     ElearningCourses,
 
-    /** Optional: folders friends shared, opened from a link or a QR code. */
-    Folders,
+    /** Optional: calendars friends shared, opened from a link or a QR code. */
+    SharedCalendars,
     Mensa,
     Affluences,
     AccountProtection,
@@ -120,12 +120,12 @@ data class ElearningCoursesStepState(
 }
 
 /**
- * A folder a friend shared, waiting to be added with the account.
+ * A shared calendar from a friend, waiting to be added with the account.
  *
  * @property programme What the public offer says of its programme, when it could be read.
  */
-data class FriendFolder(
-    val definition: FolderDefinition,
+data class StagedSharedCalendar(
+    val definition: ExternalCalendarDefinition,
     val programme: OfferedProgramme?,
 )
 
@@ -151,17 +151,17 @@ data class OnboardingUiState(
     val esse3AwaitingSave: Boolean = false,
     /** The careers of the account that signed in to Esse3. */
     val careers: List<Career> = emptyList(),
-    /** The careers the student follows: each gets its courses and its calendar folder shown. */
+    /** The careers the student follows: each gets its courses and its calendars shown. */
     val followedCareerIds: Set<CareerId> = emptySet(),
     /** The Courses step of each followed career read so far. */
     val courses: Map<CareerId, CoursesStepState> = emptyMap(),
     /** The career whose courses the Courses step shows. */
     val coursesCareerId: CareerId? = null,
     val elearningCourses: ElearningCoursesStepState = ElearningCoursesStepState(),
-    /** The folders friends shared that will be added with the account. */
-    val friendFolders: List<FriendFolder> = emptyList(),
-    /** The preview of a folder link just scanned or pasted. */
-    val folderPreview: FolderImportState? = null,
+    /** The shared calendars from friends that will be added with the account. */
+    val sharedCalendars: List<StagedSharedCalendar> = emptyList(),
+    /** The preview of a shared calendar link just scanned or pasted. */
+    val sharedCalendarPreview: CalendarImportState? = null,
     val elearningState: ServiceConnectionState = ServiceConnectionState.Idle,
     /** The Moodle account the browser signed in as, shown so a wrong one can be changed. */
     val elearningUsername: String? = null,
@@ -277,7 +277,7 @@ data class OnboardingUiState(
             OnboardingStep.Courses,
             OnboardingStep.Elearning,
             OnboardingStep.ElearningCourses,
-            OnboardingStep.Folders,
+            OnboardingStep.SharedCalendars,
             OnboardingStep.Mensa,
             OnboardingStep.Affluences,
             OnboardingStep.AccountProtection,
@@ -293,7 +293,7 @@ data class OnboardingUiState(
             OnboardingStep.Courses,
             OnboardingStep.Elearning,
             OnboardingStep.ElearningCourses,
-            OnboardingStep.Folders,
+            OnboardingStep.SharedCalendars,
             OnboardingStep.Mensa,
             OnboardingStep.Affluences,
             OnboardingStep.Complete,

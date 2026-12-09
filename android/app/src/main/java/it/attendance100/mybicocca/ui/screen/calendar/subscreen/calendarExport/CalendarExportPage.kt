@@ -93,8 +93,8 @@ fun CalendarExportPage(
                 .weight(1f)
                 .verticalScroll(rememberScrollState()),
         ) {
-            choices.groupBy { it.folderName }.forEach { (folder, entries) ->
-                EditorSectionLabel(folder)
+            choices.groupBy { it.groupName }.forEach { (groupName, entries) ->
+                EditorSectionLabel(groupName)
                 CalendarChecks(entries, state, enabled, actions.onToggle)
             }
 

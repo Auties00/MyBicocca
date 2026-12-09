@@ -24,10 +24,10 @@ import {
 import type { SavedCourse } from '#lib/features/courseSelection/model.ts';
 import { selectionStore } from '#lib/features/courseSelection/store.svelte.ts';
 import type { ColorKey } from '#lib/features/calendars/colors.ts';
-import { FolderImport } from '#lib/features/calendars/importing.svelte.ts';
-import type { SharedFolder } from '#lib/features/calendars/link.ts';
-import { careerFolderId, entryId } from '#lib/features/calendars/model.ts';
-import { foldersStore } from '#lib/features/calendars/store.svelte.ts';
+import { CalendarImport } from '#lib/features/calendars/importing.svelte.ts';
+import type { SharedCalendar } from '#lib/features/calendars/link.ts';
+import { careerCalendarId, entryId } from '#lib/features/calendars/model.ts';
+import { externalCalendarsStore } from '#lib/features/calendars/store.svelte.ts';
 import { libraryLinks } from '#lib/features/library/account.svelte.ts';
 import { asMensaLoginEmail } from '#lib/features/mensa/model.ts';
 import { consumePendingPasswordReset } from '#lib/features/mensa/passwordReset.ts';
@@ -84,11 +84,11 @@ export const ADD_ACCOUNT_STEPS: readonly OnboardingStep[] = [
 	'optional_services'
 ];
 
-/** A friend's folder picked in onboarding, added to the calendar once the account is saved. */
-export interface StagedFolder {
-	/** The link's fragment: the same link twice is one folder. */
+/** A friend's calendar picked in onboarding, added to the calendar once the account is saved. */
+export interface StagedCalendar {
+	/** The link's fragment: the same link twice is one calendar. */
 	fragment: string;
-	folder: SharedFolder;
+	calendar: SharedCalendar;
 	programName: string | null;
 	colorKey: ColorKey | null;
 }
@@ -144,10 +144,10 @@ export class OnboardingController {
 	readonly #loads = new Map<number, Promise<void>>();
 	#committed = false;
 
-	// Friends' folders staged state
-	/** The folder a link opened, shown for the student to add or not. */
-	friendImport = $state.raw<FolderImport | null>(null);
-	friendFolders = $state.raw<StagedFolder[]>([]);
+	// Friends' shared calendars staged state
+	/** The calendar a link opened, shown for the student to add or not. */
+	friendImport = $state.raw<CalendarImport | null>(null);
+	sharedCalendars = $state.raw<StagedCalendar[]>([]);
 
 	// E-Learning staged state
 	elearningStatus = $state<ServiceStepStatus>('idle');
@@ -308,7 +308,7 @@ export class OnboardingController {
 			return;
 		}
 		if (this.step === 'friends' && this.friendImport !== null) {
-			this.closeFriendFolder();
+			this.closeSharedCalendar();
 			return;
 		}
 		let index = this.stepIndex - 1;
@@ -429,44 +429,44 @@ export class OnboardingController {
 		if (this.step === 'career') this.next();
 	}
 
-	/** Opens the preview of a friend's folder from its link's fragment. */
-	async openFriendFolder(fragment: string): Promise<void> {
+	/** Opens the preview of a friend's shared calendar from its link's fragment. */
+	async openSharedCalendar(fragment: string): Promise<void> {
 		const career = this.pickedCareers[0] ?? this.careers[0];
 		const scope = career && (await this.#stagedScope(career.id));
 		if (scope === undefined) return;
-		this.friendImport = new FolderImport(
+		this.friendImport = new CalendarImport(
 			fragment,
 			scope,
-			this.friendFolders.map((staged) => staged.colorKey),
+			this.sharedCalendars.map((staged) => staged.colorKey),
 			toIsoDate(today.current)
 		);
 	}
 
-	closeFriendFolder(): void {
+	closeSharedCalendar(): void {
 		this.friendImport = null;
 	}
 
-	/** Keeps the folder on screen, to add with the account; the same link again replaces it. */
-	keepFriendFolder(): boolean {
+	/** Keeps the calendar on screen, to add with the account; the same link again replaces it. */
+	keepSharedCalendar(): boolean {
 		const preview = this.friendImport;
-		const folder = preview?.folder;
-		if (!preview || !folder) return false;
-		const staged: StagedFolder = {
+		const calendar = preview?.calendar;
+		if (!preview || !calendar) return false;
+		const staged: StagedCalendar = {
 			fragment: preview.fragment,
-			folder: { ...folder, name: preview.name.trim() || folder.name },
+			calendar: { ...calendar, name: preview.name.trim() || calendar.name },
 			programName: preview.programName,
 			colorKey: preview.colorKey
 		};
-		this.friendFolders = [
-			...this.friendFolders.filter((item) => item.fragment !== staged.fragment),
+		this.sharedCalendars = [
+			...this.sharedCalendars.filter((item) => item.fragment !== staged.fragment),
 			staged
 		];
 		this.friendImport = null;
 		return true;
 	}
 
-	dropFriendFolder(fragment: string): void {
-		this.friendFolders = this.friendFolders.filter((item) => item.fragment !== fragment);
+	dropSharedCalendar(fragment: string): void {
+		this.sharedCalendars = this.sharedCalendars.filter((item) => item.fragment !== fragment);
 	}
 
 	/** Forgets what a sign-in never committed left in the cache. */
@@ -506,7 +506,7 @@ export class OnboardingController {
 			this.#picked.clear();
 			this.coursesCareerId = null;
 			this.friendImport = null;
-			this.friendFolders = [];
+			this.sharedCalendars = [];
 			this.verifiedElearning = null;
 			this.elearningStatus = 'idle';
 			this.elearningError = null;
@@ -852,20 +852,20 @@ export class OnboardingController {
 	}
 
 	/**
-	 * Shows the folder of each career picked in the calendar and hides the others' (never deleted:
-	 * the student can show them again), then adds the friends' folders.
+	 * Shows the calendar group of each career picked and hides the others' (never deleted: the
+	 * student can show them again), then adds the friends' shared calendars.
 	 */
 	async #setUpCalendar(accountId: string): Promise<void> {
-		const store = foldersStore(accountId);
+		const store = externalCalendarsStore(accountId);
 		await store.load();
 		const feeds = (careers: readonly Career[]) =>
 			careers.flatMap((career) =>
 				(['lesson', 'exam', 'deadline'] as const).map((source) =>
-					entryId(careerFolderId(career.id), source)
+					entryId(careerCalendarId(career.id), source)
 				)
 			);
-		const folders = (careers: readonly Career[]) =>
-			careers.map((career) => careerFolderId(career.id));
+		const groups = (careers: readonly Career[]) =>
+			careers.map((career) => careerCalendarId(career.id));
 		/* A closed career starts hidden and an open one shown: only the other way round is stored. */
 		const shown = this.pickedCareers.filter((career) => !isOpenCareer(career));
 		const hidden = this.careers.filter(
@@ -873,14 +873,14 @@ export class OnboardingController {
 		);
 		if (shown.length > 0) {
 			await store.updateViews(feeds(shown), { visible: true });
-			await store.updateViews(folders(shown), { collapsed: false });
+			await store.updateViews(groups(shown), { collapsed: false });
 		}
 		if (hidden.length > 0) {
 			await store.updateViews(feeds(hidden), { visible: false });
-			await store.updateViews(folders(hidden), { collapsed: true });
+			await store.updateViews(groups(hidden), { collapsed: true });
 		}
-		for (const staged of this.friendFolders) {
-			await store.createFolder('imported', staged.folder, {
+		for (const staged of this.sharedCalendars) {
+			await store.createCalendar('imported', staged.calendar, {
 				programName: staged.programName,
 				colorKey: staged.colorKey
 			});

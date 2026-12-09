@@ -12,7 +12,8 @@ import {
 	deadlineFromCourseDeadline,
 	examFromBooking,
 	examFromListing,
-	lessonFromCell
+	lessonFromCell,
+	libraryFromReservation
 } from '#lib/features/calendar/mappers.ts';
 import {
 	mergeEvents,
@@ -44,21 +45,20 @@ import {
 	toJsDate,
 	type YearMonth
 } from '#lib/format/days.ts';
-import { libraryFromReservation } from '#lib/features/calendar/mappers.ts';
 import {
-	ACCOUNT_FOLDER,
-	careerFolderId,
+	ACCOUNT_CALENDAR,
+	careerCalendarId,
 	entryId,
-	userFolderId,
-	type SystemSource,
-	type UserFolder
+	externalCalendarId,
+	type ExternalCalendar,
+	type SystemSource
 } from './model.ts';
 import { programmeExams, publicDay } from './programmes.ts';
-import type { CalendarEntry, FolderTree } from './tree.ts';
+import type { CalendarEntry, CalendarTree } from './tree.ts';
 
 /*
- * Where each feed of the calendar's folders comes from. A career's feeds read with that career's
- * ids, whichever career the rest of the app has in view; a folder the user made reads the public
+ * Where each feed of the calendar comes from. A career's feeds read with that career's ids,
+ * whichever career the rest of the app has in view; an external calendar reads the public
  * timetables and exam page. Each feed is its own query, under its own scope (`career:<stuId>` as
  * the career's keys, `folder:<uuid>` under the account), so a cache can be dropped and rebuilt.
  */
@@ -82,7 +82,7 @@ export interface FeedContext {
 	/** The account's scope; a career's feeds take the career's ids in its place. */
 	scope: SessionScope;
 	careers: readonly Career[];
-	tree: FolderTree;
+	tree: CalendarTree;
 	libraryLink: LibraryLink | undefined;
 }
 
@@ -170,8 +170,8 @@ function deadlinesQuery(
 				const owner = code === null ? -1 : codes.findIndex((list) => list.includes(code));
 				const feedId =
 					owner < 0
-						? entryId(ACCOUNT_FOLDER, 'deadline')
-						: entryId(careerFolderId(careers[owner].id), 'deadline');
+						? entryId(ACCOUNT_CALENDAR, 'deadline')
+						: entryId(careerCalendarId(careers[owner].id), 'deadline');
 				(byFeed[feedId] ??= []).push(event);
 			}
 			return byFeed;
@@ -183,7 +183,7 @@ function deadlinesQuery(
 /** The careers whose courses deadlines are matched against: the open ones, and any shown. */
 function deadlineCareers(context: FeedContext, wanted: (entry: CalendarEntry) => boolean) {
 	return context.careers.filter((career) => {
-		const entry = context.tree.byId.get(entryId(careerFolderId(career.id), 'deadline'));
+		const entry = context.tree.byId.get(entryId(careerCalendarId(career.id), 'deadline'));
 		return isOpenCareer(career) || (entry !== undefined && wanted(entry));
 	});
 }
@@ -200,18 +200,20 @@ export function deadlinesFeed(
 	);
 }
 
-/** Stands for the transcript row a folder's course has none of, so its sharer's units reach it. */
+/** Stands for the transcript row an external calendar's course has none of, so its sharer's units reach it. */
 const NO_ROW = -1;
 
-/** A folder's courses as the timetable reads them, with the partitions their sharer is in. */
-function folderCourses(folder: UserFolder): { course: PlanCourse; own: OwnPartition[] }[] {
-	return folder.courses.map((item): { course: PlanCourse; own: OwnPartition[] } => ({
+/** An external calendar's courses as the timetable reads them, with the partitions their sharer is in. */
+function calendarCourses(
+	calendar: ExternalCalendar
+): { course: PlanCourse; own: OwnPartition[] }[] {
+	return calendar.courses.map((item): { course: PlanCourse; own: OwnPartition[] } => ({
 		course: {
 			code: item.adCod,
 			name: item.name,
 			courseYear: item.courseYear,
 			offerYear: item.offerYear,
-			programCode: item.programCode ?? folder.programCode,
+			programCode: item.programCode ?? calendar.programCode,
 			status: 'not_started',
 			grade: null,
 			cumLaude: false,
@@ -227,24 +229,24 @@ function folderCourses(folder: UserFolder): { course: PlanCourse; own: OwnPartit
 }
 
 /**
- * One month of lessons of a folder's courses, each narrowed to the stream and groups the folder
- * keeps. As for a career, a course shows the edition of the month's academic year.
+ * One month of lessons of an external calendar's courses, each narrowed to the stream and groups
+ * the calendar keeps. As for a career, a course shows the edition of the month's academic year.
  */
-export function folderLessonsQuery(
+export function calendarLessonsQuery(
 	scope: SessionScope,
-	folder: UserFolder,
+	calendar: ExternalCalendar,
 	month: YearMonth
 ): QueryOptions<LessonEvent[]> {
 	return {
-		key: accountKey(scope.account, 'calendar', userFolderId(folder.id), 'lessons', month),
+		key: accountKey(scope.account, 'calendar', externalCalendarId(calendar.id), 'lessons', month),
 		load: async () => {
 			const first = firstOfMonth(month);
 			const last = lastOfMonth(month);
 			const year = academicYear(toJsDate(first));
-			const courses = folderCourses(folder);
+			const courses = calendarCourses(calendar);
 			const programmes = bulkProgrammes(
 				courses.map(({ course }) => course),
-				folder.programCode
+				calendar.programCode
 			);
 			const editions = await Promise.all(
 				courses.map(async ({ course, own }) => ({
@@ -264,7 +266,7 @@ export function folderLessonsQuery(
 			).filter((cell) => cell.date >= first && cell.date <= last);
 			const lessons = new Map<string, LessonEvent>();
 			for (const [index, { course, partitions }] of editions.entries()) {
-				const saved = folder.courses[index];
+				const saved = calendar.courses[index];
 				const split = {
 					stream: saved.stream ?? undefined,
 					exerciseGroup: saved.exerciseGroup ?? undefined,
@@ -287,23 +289,29 @@ export function folderLessonsQuery(
 }
 
 /**
- * The upcoming exam dates of a folder's courses, from the public exam page of the folder's
+ * The upcoming exam dates of an external calendar's courses, from the public exam page of its
  * programme and of every other programme its courses come from. A course is found by its
  * `adCod`: the page may list it under another programme's ids. Asked again each day.
  */
-export function folderExamsQuery(
+export function calendarExamsQuery(
 	scope: SessionScope,
-	folder: UserFolder
+	calendar: ExternalCalendar
 ): QueryOptions<CalendarEvent[]> {
 	return {
-		key: accountKey(scope.account, 'calendar', userFolderId(folder.id), 'exams', publicDay()),
+		key: accountKey(
+			scope.account,
+			'calendar',
+			externalCalendarId(calendar.id),
+			'exams',
+			publicDay()
+		),
 		load: async () => {
-			const names = new Map(folder.courses.map((course) => [course.adCod, course.name]));
+			const names = new Map(calendar.courses.map((course) => [course.adCod, course.name]));
 			const programmes = [
-				...new Set([folder.programCode, ...folder.courses.map((course) => course.programCode)])
+				...new Set([calendar.programCode, ...calendar.courses.map((course) => course.programCode)])
 			].filter((code): code is string => code !== null);
 			const lists = await Promise.all(
-				programmes.map((code) => programmeExams(scope, folder.academicYear, code, fetchQuery))
+				programmes.map((code) => programmeExams(scope, calendar.academicYear, code, fetchQuery))
 			);
 			return mergeEvents(
 				lists
@@ -318,7 +326,7 @@ export function folderExamsQuery(
 
 /**
  * The queries behind the feeds `wanted` keeps, for `months` with `focus` first: the feeds of
- * careers and folders that are hidden aren't read, those of the account always are.
+ * careers and external calendars that are hidden aren't read, those of the account always are.
  */
 export function calendarFeeds(
 	context: FeedContext,
@@ -354,11 +362,11 @@ export function calendarFeeds(
 	};
 
 	for (const career of context.careers) {
-		const folder = careerFolderId(career.id);
+		const group = careerCalendarId(career.id);
 		const inCareer = careerScope(scope, career);
-		const lessons = entryId(folder, 'lesson');
+		const lessons = entryId(group, 'lesson');
 		if (wants(lessons)) months(lessons, (month) => lessonsQuery(inCareer, month));
-		const exams = entryId(folder, 'exam');
+		const exams = entryId(group, 'exam');
 		if (wants(exams)) {
 			feeds.push(
 				feed('exam', bookingsQuery(inCareer), (data) =>
@@ -373,7 +381,7 @@ export function calendarFeeds(
 		feed(
 			'appointment',
 			reservationsQuery(scope),
-			(data) => only(entryId(ACCOUNT_FOLDER, 'appointment'), data.map(appointmentFromStore)),
+			(data) => only(entryId(ACCOUNT_CALENDAR, 'appointment'), data.map(appointmentFromStore)),
 			{ required: false }
 		)
 	);
@@ -385,7 +393,7 @@ export function calendarFeeds(
 				library,
 				(data) =>
 					only(
-						entryId(ACCOUNT_FOLDER, 'library'),
+						entryId(ACCOUNT_CALENDAR, 'library'),
 						data.flatMap((reservation) => libraryFromReservation(reservation) ?? [])
 					),
 				{ required: false }
@@ -393,14 +401,16 @@ export function calendarFeeds(
 		);
 	}
 
-	for (const node of tree.folders) {
+	for (const node of tree.calendars) {
 		const lessons = entryId(node.id, 'lesson');
-		if (node.folder.include.lessons && wants(lessons)) {
-			months(lessons, (month) => folderLessonsQuery(scope, node.folder, month));
+		if (node.calendar.include.lessons && wants(lessons)) {
+			months(lessons, (month) => calendarLessonsQuery(scope, node.calendar, month));
 		}
 		const exams = entryId(node.id, 'exam');
-		if (node.folder.include.exams && wants(exams)) {
-			feeds.push(feed('exam', folderExamsQuery(scope, node.folder), (data) => only(exams, data)));
+		if (node.calendar.include.exams && wants(exams)) {
+			feeds.push(
+				feed('exam', calendarExamsQuery(scope, node.calendar), (data) => only(exams, data))
+			);
 		}
 	}
 	return feeds;
@@ -417,8 +427,8 @@ export interface FeedUnion {
 }
 
 /**
- * The union of the feeds' events, in the order of `entries`. A lesson in two folders shows once,
- * in the first shown folder's colour; an exam date the student has booked gives way to the
+ * The union of the feeds' events, in the order of `entries`. A lesson in two calendars shows once,
+ * in the first shown calendar's colour; an exam date the student has booked gives way to the
  * booking.
  */
 export function unionFeeds(

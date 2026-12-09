@@ -22,21 +22,23 @@ import androidx.navigation3.runtime.NavKey
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.core.time.AppClock
+import it.attendance100.mybicocca.domain.model.calendar.AccountCalendarGroup
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEventId
 import it.attendance100.mybicocca.domain.model.calendar.CalendarId
 import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
+import it.attendance100.mybicocca.domain.model.calendar.CareerCalendarGroup
 import it.attendance100.mybicocca.domain.model.calendar.EventSource
 import it.attendance100.mybicocca.domain.model.calendar.ExportedFile
-import it.attendance100.mybicocca.domain.model.calendar.FolderKind
-import it.attendance100.mybicocca.domain.model.calendar.FolderLinkCodec
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarKind
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarLinkCodec
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarNode
 import it.attendance100.mybicocca.domain.model.calendar.SystemCalendar
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.courseselection.CalendarCourseSpace
 import it.attendance100.mybicocca.domain.model.elearning.course.EnrolledCourse
 import it.attendance100.mybicocca.ui.component.modal.SheetConfirmPage
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
-import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import it.attendance100.mybicocca.ui.component.modal.rememberLastNonNull
 import it.attendance100.mybicocca.ui.navigation.AppNavigator
 import it.attendance100.mybicocca.ui.navigation.LocalDestination
@@ -47,7 +49,7 @@ import it.attendance100.mybicocca.ui.navigation.route.AppRoute
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.navigation.sheetHeader
 import it.attendance100.mybicocca.ui.navigation.sheetHeaderInPage
-import it.attendance100.mybicocca.ui.navigation.sheetHeight
+import it.attendance100.mybicocca.ui.navigation.sheetWrapContent
 import it.attendance100.mybicocca.ui.screen.calendar.ext.weekStartFor
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarExport.CalendarExportActions
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarExport.CalendarExportPage
@@ -57,12 +59,18 @@ import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarExport.Ex
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarExport.calendarExportHeader
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarExport.saveCalendarFile
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarExport.shareCalendarFiles
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarImport.CalendarImportPage
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarImport.CalendarImportViewModel
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarImport.calendarImportHeader
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarShare.CalendarSharePage
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarShare.CalendarShareViewModel
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarShare.calendarShareHeader
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.CalendarsActions
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.CalendarsAddPage
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.CalendarsPage
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.CalendarsTestTags
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.CalendarsViewModel
-import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.FolderRenamePage
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.ExternalCalendarRenamePage
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.LayerEditorPage
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.calendarsAddHeader
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.calendarsHeader
@@ -72,18 +80,12 @@ import it.attendance100.mybicocca.ui.screen.calendar.subscreen.courseSpaces.Cour
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.courseSpaces.courseSpacePickerHeader
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventDetail.EventDetailPage
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.eventDetail.eventDetailHeader
-import it.attendance100.mybicocca.ui.screen.calendar.subscreen.folderImport.FolderImportPage
-import it.attendance100.mybicocca.ui.screen.calendar.subscreen.folderImport.FolderImportViewModel
-import it.attendance100.mybicocca.ui.screen.calendar.subscreen.folderImport.folderImportHeader
-import it.attendance100.mybicocca.ui.screen.calendar.subscreen.folderShare.FolderSharePage
-import it.attendance100.mybicocca.ui.screen.calendar.subscreen.folderShare.FolderShareViewModel
-import it.attendance100.mybicocca.ui.screen.calendar.subscreen.folderShare.folderShareHeader
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.followProgramme.FollowProgrammeActions
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.followProgramme.FollowProgrammePage
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.followProgramme.FollowProgrammeViewModel
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.followProgramme.followProgrammeHeader
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.manageCourses.ManageCoursesPage
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.manageCourses.ManageCoursesViewModel
-import it.attendance100.mybicocca.ui.screen.calendar.subscreen.newFolder.NewFolderActions
-import it.attendance100.mybicocca.ui.screen.calendar.subscreen.newFolder.NewFolderPage
-import it.attendance100.mybicocca.ui.screen.calendar.subscreen.newFolder.NewFolderViewModel
-import it.attendance100.mybicocca.ui.screen.calendar.subscreen.newFolder.newFolderHeader
 import it.attendance100.mybicocca.ui.screen.calendar.theme.ProvideEventPalette
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.subscreen.rilevaPresenza.component.QrScannerScreen
 import kotlinx.coroutines.launch
@@ -95,19 +97,19 @@ class CalendarSheetModels(
     val manageCourses: ManageCoursesViewModel,
     val calendars: CalendarsViewModel,
     val export: CalendarExportViewModel,
-    val share: FolderShareViewModel,
-    val import: FolderImportViewModel,
-    val newFolder: NewFolderViewModel,
+    val share: CalendarShareViewModel,
+    val import: CalendarImportViewModel,
+    val followProgramme: FollowProgrammeViewModel,
 )
 
 /**
  * The calendar's sheets: an event's detail, the e-learning space picker it can open, "Gestisci
- * corsi", Calendari with its pages (a source's colour, a folder's name, share, import preview,
- * "Nuova cartella", export). The detail and the picker read the shell-scoped calendar view model
- * the tab renders from. [examBookingTotals] holds the seat totals per exam event;
- * [onExamEventShown] lazily fetches the total of an exam once its detail shows. [onCoursesSaved]
- * fires as "Gestisci corsi" closes on a save, and [onMessage] reports what happened: the shell
- * shows it, since the sheet's own surface is gone by then.
+ * corsi", Calendari with its pages (a source's colour, an external calendar's name, share, import
+ * preview, "Segui un corso di studi", export). The detail and the picker read the shell-scoped
+ * calendar view model the tab renders from. [examBookingTotals] holds the seat totals per exam
+ * event; [onExamEventShown] lazily fetches the total of an exam once its detail shows.
+ * [onCoursesSaved] fires as "Gestisci corsi" closes on a save, and [onMessage] reports what
+ * happened: the shell shows it, since the sheet's own surface is gone by then.
  */
 fun EntryProviderScope<NavKey>.calendarSheetEntries(
     models: CalendarSheetModels,
@@ -120,7 +122,7 @@ fun EntryProviderScope<NavKey>.calendarSheetEntries(
     entry<SheetRoute.CalendarEvent>(
         metadata = sheetHeader<SheetRoute.CalendarEvent> { route ->
             eventDetailHeader(rememberLastNonNull(liveEvent(calendarViewModel, route.eventId)))
-        } + sheetHeight(SheetHeight.MEDIUM),
+        } + sheetWrapContent(),
     ) { route ->
         val navigator = requireAppNavigator()
         val monthEvents by calendarViewModel.allEvents.collectAsStateWithLifecycle()
@@ -155,7 +157,7 @@ fun EntryProviderScope<NavKey>.calendarSheetEntries(
         metadata = sheetHeader<SheetRoute.CourseSpacePicker> { route ->
             val courseSpaces by calendarViewModel.courseSpaces.collectAsStateWithLifecycle()
             courseSpacePickerHeader(count = courseSpaces.spacesFor(route).size)
-        } + sheetHeight(SheetHeight.COMPACT),
+        } + sheetWrapContent(),
     ) { route ->
         val navigator = requireAppNavigator()
         val self = checkNotNull(LocalDestination.current)
@@ -193,7 +195,7 @@ fun EntryProviderScope<NavKey>.calendarSheetEntries(
         )
     }
     calendarsSheetEntries(models, onMessage)
-    folderSheetEntries(models, onMessage)
+    externalCalendarSheetEntries(models, onMessage)
     exportSheetEntry(models.export, onMessage)
 }
 
@@ -232,7 +234,7 @@ private fun liveEvent(calendarViewModel: CalendarViewModel, eventId: String): Ca
     return remember(monthEvents, dayEvents, eventId) { calendarViewModel.liveEvent(CalendarEventId(eventId)) }
 }
 
-/** Calendari: the account/folder pager, the "+" add chooser, a source's colour, rename and removal. */
+/** Calendari: the account/shared calendar pager, the "+" add chooser, a source's colour, rename and removal. */
 private fun EntryProviderScope<NavKey>.calendarsSheetEntries(models: CalendarSheetModels, onMessage: (String) -> Unit) {
     val viewModel = models.calendars
     entry<SheetRoute.Calendars>(
@@ -251,15 +253,15 @@ private fun EntryProviderScope<NavKey>.calendarsSheetEntries(models: CalendarShe
                 lessonCounts = lessonCounts,
                 actions = CalendarsActions(
                     onToggleAccount = viewModel::toggleAccount,
-                    onToggleFolder = viewModel::toggleFolder,
+                    onToggleGroup = viewModel::toggleGroup,
                     onSetVisible = { layer, visible -> viewModel.setVisible(listOf(layer.id), visible) },
                     onSetCollapsed = viewModel::setCollapsed,
                     onOpenLayer = { navigator.navigate(SheetRoute.CalendarLayer(it.id.value)) },
                     onManageCourses = { navigator.navigate(SheetRoute.ManageCourses(it.value)) },
-                    onShare = { navigator.navigate(SheetRoute.FolderShare(it.key)) },
+                    onShare = { navigator.navigate(SheetRoute.CalendarShare(it.key)) },
                     onExport = { ids -> navigator.navigate(SheetRoute.CalendarExport(ids.map { it.value })) },
-                    onRename = { navigator.navigate(SheetRoute.FolderRename(it)) },
-                    onDelete = { navigator.navigate(SheetRoute.FolderDelete(it)) },
+                    onRename = { navigator.navigate(SheetRoute.CalendarRename(it)) },
+                    onDelete = { navigator.navigate(SheetRoute.CalendarDelete(it)) },
                 ),
             )
         }
@@ -269,16 +271,16 @@ private fun EntryProviderScope<NavKey>.calendarsSheetEntries(models: CalendarShe
     ) {
         val navigator = requireAppNavigator()
         var scanning by rememberSaveable { mutableStateOf(false) }
-        val notAFolder = stringResource(R.string.folder_import_error_malformed)
+        val invalidLink = stringResource(R.string.calendar_import_error_malformed)
         CalendarsAddPage(
-            onNewFolder = { navigator.navigate(SheetRoute.NewFolder) },
+            onFollowProgramme = { navigator.navigate(SheetRoute.FollowProgramme) },
             onImport = { scanning = true },
         )
         if (scanning) {
             QrScannerScreen(
                 onResult = { raw ->
                     scanning = false
-                    if (FolderLinkCodec.isFolderLink(raw)) navigator.navigate(SheetRoute.FolderImport(raw.trim())) else onMessage(notAFolder)
+                    if (ExternalCalendarLinkCodec.isCalendarLink(raw)) navigator.navigate(SheetRoute.CalendarImport(raw.trim())) else onMessage(invalidLink)
                 },
                 onClose = { scanning = false },
             )
@@ -289,15 +291,15 @@ private fun EntryProviderScope<NavKey>.calendarsSheetEntries(models: CalendarShe
             val tree by viewModel.tree.collectAsStateWithLifecycle()
             val id = CalendarId(route.calendarId)
             val layer = rememberLastNonNull(tree?.get(id))
-            val folderName = id.scope?.let { scope ->
-                when (val node = tree?.folder(scope)) {
-                    is it.attendance100.mybicocca.domain.model.calendar.CareerFolder -> node.name
-                    is it.attendance100.mybicocca.domain.model.calendar.UserFolder -> node.folder.name
-                    is it.attendance100.mybicocca.domain.model.calendar.AccountFolder -> node.name
+            val groupName = id.scope?.let { scope ->
+                when (val node = tree?.group(scope)) {
+                    is CareerCalendarGroup -> node.name
+                    is ExternalCalendarNode -> node.calendar.name
+                    is AccountCalendarGroup -> node.name
                     null -> null
                 }
             }
-            layerEditorHeader(layer, folderName)
+            layerEditorHeader(layer, groupName)
         },
     ) { route ->
         val tree by viewModel.tree.collectAsStateWithLifecycle()
@@ -308,67 +310,67 @@ private fun EntryProviderScope<NavKey>.calendarsSheetEntries(models: CalendarShe
             LayerEditorPage(layer = layer, onColorChange = { viewModel.setColor(id, it) })
         }
     }
-    entry<SheetRoute.FolderRename>(
-        metadata = sheetHeader<SheetRoute.FolderRename> { route ->
+    entry<SheetRoute.CalendarRename>(
+        metadata = sheetHeader<SheetRoute.CalendarRename> { route ->
             val tree by viewModel.tree.collectAsStateWithLifecycle()
-            val folder = rememberLastNonNull(tree?.folders?.firstOrNull { it.folder.id == route.folderId }?.folder)
+            val calendar = rememberLastNonNull(tree?.externalCalendars?.firstOrNull { it.calendar.id == route.calendarId }?.calendar)
             SheetHeaderSpec(
                 title = stringResource(
-                    if (folder?.kind == FolderKind.IMPORTED) R.string.calendars_edit_details else R.string.calendars_rename,
+                    if (calendar?.kind == ExternalCalendarKind.IMPORTED) R.string.calendars_edit_details else R.string.calendars_rename,
                 ),
-                subtitle = folder?.name,
+                subtitle = calendar?.name,
             )
         },
     ) { route ->
         val tree by viewModel.tree.collectAsStateWithLifecycle()
-        val folder = tree?.folders?.firstOrNull { it.folder.id == route.folderId }?.folder
-        PopWhenMissing(loaded = tree != null, missing = folder == null)
+        val calendar = tree?.externalCalendars?.firstOrNull { it.calendar.id == route.calendarId }?.calendar
+        PopWhenMissing(loaded = tree != null, missing = calendar == null)
         val close = rememberPopSelf()
-        val kept = rememberLastNonNull(folder) ?: return@entry
-        FolderRenamePage(
+        val kept = rememberLastNonNull(calendar) ?: return@entry
+        ExternalCalendarRenamePage(
             name = kept.name,
             label = kept.label,
-            showLabel = kept.kind == FolderKind.IMPORTED,
-            onSave = { name, label -> viewModel.renameFolder(route.folderId, name, label); close() },
+            showLabel = kept.kind == ExternalCalendarKind.IMPORTED,
+            onSave = { name, label -> viewModel.renameCalendar(route.calendarId, name, label); close() },
         )
     }
-    entry<SheetRoute.FolderDelete>(
-        metadata = sheetHeader<SheetRoute.FolderDelete> { route ->
+    entry<SheetRoute.CalendarDelete>(
+        metadata = sheetHeader<SheetRoute.CalendarDelete> { route ->
             val tree by viewModel.tree.collectAsStateWithLifecycle()
             SheetHeaderSpec(
-                title = stringResource(R.string.calendars_folder_delete_title),
-                subtitle = rememberLastNonNull(tree?.folders?.firstOrNull { it.folder.id == route.folderId }?.folder?.name),
+                title = stringResource(R.string.calendars_delete_title),
+                subtitle = rememberLastNonNull(tree?.externalCalendars?.firstOrNull { it.calendar.id == route.calendarId }?.calendar?.name),
             )
         },
     ) { route ->
         val tree by viewModel.tree.collectAsStateWithLifecycle()
-        PopWhenMissing(loaded = tree != null, missing = tree?.folders?.none { it.folder.id == route.folderId } == true, onlyAfterSeen = true)
+        PopWhenMissing(loaded = tree != null, missing = tree?.externalCalendars?.none { it.calendar.id == route.calendarId } == true, onlyAfterSeen = true)
         val close = rememberPopSelf()
         SheetConfirmPage(
-            body = stringResource(R.string.calendars_folder_delete_body),
-            onConfirm = { viewModel.deleteFolder(route.folderId, onDeleted = {}); close() },
+            body = stringResource(R.string.calendars_delete_body),
+            onConfirm = { viewModel.deleteCalendar(route.calendarId, onDeleted = {}); close() },
             onKeep = close,
-            confirmLabel = stringResource(R.string.calendars_delete_folder),
+            confirmLabel = stringResource(R.string.calendars_remove),
             modifier = Modifier.testTag(CalendarsTestTags.CONFIRM_DELETE),
         )
     }
 }
 
-/** Sharing a folder, previewing one opened from a link, and making one of another programme. */
-private fun EntryProviderScope<NavKey>.folderSheetEntries(models: CalendarSheetModels, onMessage: (String) -> Unit) {
-    entry<SheetRoute.FolderShare>(
-        metadata = sheetHeader<SheetRoute.FolderShare> {
+/** Sharing a calendar, previewing one opened from a link, and following another programme. */
+private fun EntryProviderScope<NavKey>.externalCalendarSheetEntries(models: CalendarSheetModels, onMessage: (String) -> Unit) {
+    entry<SheetRoute.CalendarShare>(
+        metadata = sheetHeader<SheetRoute.CalendarShare> {
             val state by models.share.state.collectAsStateWithLifecycle()
             val current = rememberLastNonNull(state)
-            folderShareHeader(current).copy(onBack = if (current?.onCode == true) ({ models.share.showCode(false) }) else null)
+            calendarShareHeader(current).copy(onBack = if (current?.onCode == true) ({ models.share.showCode(false) }) else null)
         },
     ) { route ->
         val self = checkNotNull(LocalDestination.current)
         val state by models.share.state.collectAsStateWithLifecycle()
         val scope = CalendarScope.parse(route.scope)
         LaunchedEffect(self.id) { scope?.let { models.share.open(self.id, it) } }
-        val copied = stringResource(R.string.folder_share_copied)
-        FolderSharePage(
+        val copied = stringResource(R.string.calendar_share_copied)
+        CalendarSharePage(
             state = state?.takeIf { it.session == self.id },
             onToggleCourse = models.share::toggleCourse,
             onToggleGroup = models.share::toggleGroup,
@@ -379,11 +381,11 @@ private fun EntryProviderScope<NavKey>.folderSheetEntries(models: CalendarSheetM
             onCopied = { onMessage(copied) },
         )
     }
-    entry<SheetRoute.FolderImport>(
-        metadata = sheetHeader<SheetRoute.FolderImport> {
+    entry<SheetRoute.CalendarImport>(
+        metadata = sheetHeader<SheetRoute.CalendarImport> {
             val state by models.import.state.collectAsStateWithLifecycle()
-            folderImportHeader(rememberLastNonNull(state))
-        },
+            calendarImportHeader(rememberLastNonNull(state))
+        } + sheetWrapContent(),
     ) { route ->
         val navigator = requireAppNavigator()
         val self = checkNotNull(LocalDestination.current)
@@ -395,8 +397,8 @@ private fun EntryProviderScope<NavKey>.folderSheetEntries(models: CalendarSheetM
             models.import.open(self.id, route.link, week)
         }
         val close = rememberPopSelf()
-        val added = stringResource(R.string.folder_import_added)
-        FolderImportPage(
+        val added = stringResource(R.string.calendar_import_added)
+        CalendarImportPage(
             state = state?.takeIf { it.session == self.id },
             onNameChange = models.import::setName,
             onLabelChange = models.import::setLabel,
@@ -404,22 +406,22 @@ private fun EntryProviderScope<NavKey>.folderSheetEntries(models: CalendarSheetM
             onCancel = close,
         )
     }
-    entry<SheetRoute.NewFolder>(
-        metadata = sheetHeader<SheetRoute.NewFolder> {
-            val state by models.newFolder.state.collectAsStateWithLifecycle()
+    entry<SheetRoute.FollowProgramme>(
+        metadata = sheetHeader<SheetRoute.FollowProgramme> {
+            val state by models.followProgramme.state.collectAsStateWithLifecycle()
             val current = rememberLastNonNull(state)
-            newFolderHeader(current).copy(onBack = if (current?.programme != null) ({ models.newFolder.clearProgramme() }) else null)
+            followProgrammeHeader(current).copy(onBack = if (current?.programme != null) ({ models.followProgramme.clearProgramme() }) else null)
         },
     ) {
         val navigator = requireAppNavigator()
         val self = checkNotNull(LocalDestination.current)
-        val viewModel = models.newFolder
+        val viewModel = models.followProgramme
         val state by viewModel.state.collectAsStateWithLifecycle()
         LaunchedEffect(self.id) { viewModel.open(self.id) }
-        val created = stringResource(R.string.new_folder_created)
-        NewFolderPage(
+        val created = stringResource(R.string.follow_programme_created)
+        FollowProgrammePage(
             state = state?.takeIf { it.session == self.id },
-            actions = NewFolderActions(
+            actions = FollowProgrammeActions(
                 onYear = viewModel::setYear,
                 onQuery = viewModel::setQuery,
                 onRetryProgrammes = viewModel::retryProgrammes,

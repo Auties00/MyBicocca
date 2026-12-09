@@ -105,9 +105,9 @@ import it.attendance100.mybicocca.ui.screen.calendar.calendarSheetEntries
 import it.attendance100.mybicocca.ui.screen.calendar.openReservation
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarExport.CalendarExportViewModel
 import it.attendance100.mybicocca.ui.screen.calendar.CalendarSheetModels
-import it.attendance100.mybicocca.ui.screen.calendar.subscreen.folderImport.FolderImportViewModel
-import it.attendance100.mybicocca.ui.screen.calendar.subscreen.folderShare.FolderShareViewModel
-import it.attendance100.mybicocca.ui.screen.calendar.subscreen.newFolder.NewFolderViewModel
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarImport.CalendarImportViewModel
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarShare.CalendarShareViewModel
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.followProgramme.FollowProgrammeViewModel
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.CalendarsViewModel
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.manageCourses.ManageCoursesViewModel
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.teacherDetail.TeacherDetailScreen
@@ -190,7 +190,7 @@ import kotlinx.coroutines.launch
  * the app opens the Presenze sheet to run the marking flow, and a libretto course deep-links into
  * exam booking by arming a focus request on the bookable-exams ViewModel, landing on the Servizi
  * tab and opening the Appelli sheet over it — the sheet then enters its booking flow on the
- * pending focus and scrolls to that exam's section. A calendar folder's link opened from outside
+ * pending focus and scrolls to that exam's section. A shared calendar link opened from outside
  * opens its preview over the calendar tab.
  */
 @OptIn(ExperimentalSharedTransitionApi::class, ExperimentalMaterial3Api::class)
@@ -275,9 +275,9 @@ fun MainShell(
     val manageCoursesViewModel: ManageCoursesViewModel = hiltViewModel()
     val calendarsViewModel: CalendarsViewModel = hiltViewModel()
     val calendarExportViewModel: CalendarExportViewModel = hiltViewModel()
-    val folderShareViewModel: FolderShareViewModel = hiltViewModel()
-    val folderImportViewModel: FolderImportViewModel = hiltViewModel()
-    val newFolderViewModel: NewFolderViewModel = hiltViewModel()
+    val calendarShareViewModel: CalendarShareViewModel = hiltViewModel()
+    val calendarImportViewModel: CalendarImportViewModel = hiltViewModel()
+    val followProgrammeViewModel: FollowProgrammeViewModel = hiltViewModel()
     val elearningViewModel: ElearningViewModel = hiltViewModel()
     val addCourseViewModel: AddCourseViewModel = hiltViewModel()
     val mapViewModel: MapViewModel = hiltViewModel()
@@ -455,14 +455,14 @@ fun MainShell(
     LaunchedEffect(pendingPresenceScan) {
         if (pendingPresenceScan != null) navigator.navigate(SheetRoute.Attendance)
     }
-    // A calendar folder's link opened from outside: its preview opens over the calendar.
-    val pendingFolderLink by folderImportViewModel.pendingLink.collectAsStateWithLifecycle(null)
-    LaunchedEffect(pendingFolderLink) {
-        val link = pendingFolderLink ?: return@LaunchedEffect
-        folderImportViewModel.consumePending()
+    // A shared calendar link opened from outside: its preview opens over the calendar.
+    val pendingCalendarLink by calendarImportViewModel.pendingLink.collectAsStateWithLifecycle(null)
+    LaunchedEffect(pendingCalendarLink) {
+        val link = pendingCalendarLink ?: return@LaunchedEffect
+        calendarImportViewModel.consumePending()
         navigator.popToRoot()
         pagerState.scrollToPage(ShellTab.Calendar.ordinal)
-        navigator.navigate(SheetRoute.FolderImport(link))
+        navigator.navigate(SheetRoute.CalendarImport(link))
     }
 
     val fileOpenViewModel: FileOpenPreferenceViewModel = hiltViewModel()
@@ -1053,9 +1053,9 @@ fun MainShell(
                                         manageCourses = manageCoursesViewModel,
                                         calendars = calendarsViewModel,
                                         export = calendarExportViewModel,
-                                        share = folderShareViewModel,
-                                        import = folderImportViewModel,
-                                        newFolder = newFolderViewModel,
+                                        share = calendarShareViewModel,
+                                        import = calendarImportViewModel,
+                                        followProgramme = followProgrammeViewModel,
                                     ),
                                     examBookingTotals = examBookingTotals,
                                     onExamEventShown = onExamEventShown,

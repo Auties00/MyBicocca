@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { CareerScope } from '#lib/data/session.svelte.ts';
-import { careerIndexQuery, folderIndex } from './courseIndex.ts';
+import { calendarIndex, careerIndexQuery } from './courseIndex.ts';
 import type { WireUnitDetail } from './editions.ts';
 import type { OwnPartition, PlanCourse, SavedCourse } from './model.ts';
 
@@ -91,10 +91,10 @@ describe('careerIndexQuery', () => {
 	});
 });
 
-describe('folderIndex', () => {
+describe('calendarIndex', () => {
 	it("reaches a shared course's host through the sharer's units", async () => {
 		units.set(601, sharedUnit('E3101Q142', 'ESM01Q005', 2024));
-		const index = await folderIndex({} as CareerScope, {
+		const index = await calendarIndex({} as CareerScope, {
 			courses: [
 				{
 					adCod: 'E3101Q142',

@@ -65,8 +65,8 @@ import it.attendance100.mybicocca.ui.screen.onboarding.component.CareerStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.CompleteStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.CoursesStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.ElearningCoursesStepPage
-import it.attendance100.mybicocca.ui.screen.onboarding.component.FoldersStepActions
-import it.attendance100.mybicocca.ui.screen.onboarding.component.FoldersStepPage
+import it.attendance100.mybicocca.ui.screen.onboarding.component.SharedCalendarsStepActions
+import it.attendance100.mybicocca.ui.screen.onboarding.component.SharedCalendarsStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.ElearningStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.Esse3LoginModalSheet
 import it.attendance100.mybicocca.ui.screen.onboarding.component.Esse3StepPage
@@ -190,11 +190,11 @@ internal class OnboardingCallbacks(
     val onRetryError: () -> Unit = {},
     val onToggleCareer: (CareerId) -> Unit = {},
     val onShowCoursesOf: (CareerId) -> Unit = {},
-    val onOpenFolderLink: (String) -> Unit = {},
-    val onFolderPreviewNameChange: (String) -> Unit = {},
-    val onAddFolderPreview: () -> Unit = {},
-    val onDismissFolderPreview: () -> Unit = {},
-    val onRemoveFriendFolder: (Int) -> Unit = {},
+    val onOpenSharedCalendarLink: (String) -> Unit = {},
+    val onSharedCalendarPreviewNameChange: (String) -> Unit = {},
+    val onAddSharedCalendarPreview: () -> Unit = {},
+    val onDismissSharedCalendarPreview: () -> Unit = {},
+    val onRemoveSharedCalendar: (Int) -> Unit = {},
     val onToggleCourse: (String) -> Unit = {},
     val onCourseSplitChange: (String, SplitChoice) -> Unit = { _, _ -> },
     val onCourseSplitsNeeded: (String) -> Unit = {},
@@ -244,11 +244,11 @@ private fun OnboardingViewModel.toCallbacks(): OnboardingCallbacks = OnboardingC
     onRetryError = ::retryError,
     onToggleCareer = ::toggleCareer,
     onShowCoursesOf = ::showCoursesOf,
-    onOpenFolderLink = ::openFolderLink,
-    onFolderPreviewNameChange = ::setFolderPreviewName,
-    onAddFolderPreview = ::addFolderPreview,
-    onDismissFolderPreview = ::dismissFolderPreview,
-    onRemoveFriendFolder = ::removeFriendFolder,
+    onOpenSharedCalendarLink = ::openSharedCalendarLink,
+    onSharedCalendarPreviewNameChange = ::setSharedCalendarPreviewName,
+    onAddSharedCalendarPreview = ::addSharedCalendarPreview,
+    onDismissSharedCalendarPreview = ::dismissSharedCalendarPreview,
+    onRemoveSharedCalendar = ::removeSharedCalendar,
     onToggleCourse = ::toggleCourse,
     onCourseSplitChange = ::setCourseSplit,
     onCourseSplitsNeeded = ::loadCourseSplits,
@@ -566,16 +566,16 @@ internal fun OnboardingContent(
                         onContinue = callbacks.onNext,
                     )
 
-                    OnboardingStep.Folders -> FoldersStepPage(
-                        folders = state.friendFolders,
-                        preview = state.folderPreview,
+                    OnboardingStep.SharedCalendars -> SharedCalendarsStepPage(
+                        calendars = state.sharedCalendars,
+                        preview = state.sharedCalendarPreview,
                         applySystemBarPadding = applySystemBarPadding,
-                        actions = FoldersStepActions(
-                            onOpenLink = callbacks.onOpenFolderLink,
-                            onPreviewNameChange = callbacks.onFolderPreviewNameChange,
-                            onAddPreview = callbacks.onAddFolderPreview,
-                            onDismissPreview = callbacks.onDismissFolderPreview,
-                            onRemove = callbacks.onRemoveFriendFolder,
+                        actions = SharedCalendarsStepActions(
+                            onOpenLink = callbacks.onOpenSharedCalendarLink,
+                            onPreviewNameChange = callbacks.onSharedCalendarPreviewNameChange,
+                            onAddPreview = callbacks.onAddSharedCalendarPreview,
+                            onDismissPreview = callbacks.onDismissSharedCalendarPreview,
+                            onRemove = callbacks.onRemoveSharedCalendar,
                             onContinue = callbacks.onNext,
                         ),
                     )

@@ -25,7 +25,10 @@
 		padding-block-start: var(--sp-2);
 		border-radius: var(--r-xl);
 		background: var(--bg);
-		box-shadow: var(--elev-3), var(--inner-light);
+		box-shadow:
+			0 0 0 1px light-dark(transparent, var(--hairline-strong)),
+			var(--elev-3),
+			var(--inner-light);
 		overflow: hidden;
 		pointer-events: auto;
 	}

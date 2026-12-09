@@ -7,25 +7,26 @@ import {
 } from '#lib/features/calendar/palette.ts';
 import { colorKeySwatch, type ColorKey } from './colors.ts';
 import {
-	ACCOUNT_FOLDER,
-	careerFolderId,
+	ACCOUNT_CALENDAR,
+	careerCalendarId,
 	entryId,
-	userFolderId,
+	externalCalendarId,
+	type ExternalCalendar,
 	type SystemSource,
-	type UserFolder,
 	type ViewSettings
 } from './model.ts';
 
 /*
- * The folders as the Calendari list shows them, with each feed's visibility and colour: the
- * account's folder with a sub-folder per career and the account's own feeds, then the folders the
- * user made. The calendar shows every visible feed at once, in this order.
+ * The calendar groups as the Calendari list shows them, with each feed's visibility and colour:
+ * the account group with a sub-group per career and the account's own feeds, then the external
+ * calendars the user follows or imported. The calendar shows every visible feed at once, in this
+ * order.
  */
 
-/** One feed of a folder, as the list shows it. */
+/** One feed of a calendar group, as the list shows it. */
 export interface CalendarEntry {
 	id: string;
-	folderId: string;
+	groupId: string;
 	source: SystemSource;
 	visible: boolean;
 	colorKey: ColorKey | null;
@@ -45,10 +46,10 @@ interface NodeBase {
 	collapsed: boolean;
 }
 
-export type FolderNode =
+export type CalendarGroupNode =
 	| (NodeBase & { kind: 'account'; careers: CareerNode[] })
 	| CareerNode
-	| (NodeBase & { kind: 'programme' | 'imported'; folder: UserFolder });
+	| (NodeBase & { kind: 'programme' | 'imported'; calendar: ExternalCalendar });
 
 export type CareerNode = NodeBase & {
 	kind: 'career';
@@ -58,26 +59,26 @@ export type CareerNode = NodeBase & {
 	open: boolean;
 };
 
-export type UserFolderNode = Extract<FolderNode, { kind: 'programme' | 'imported' }>;
+export type ExternalCalendarNode = Extract<CalendarGroupNode, { kind: 'programme' | 'imported' }>;
 
-export interface FolderTree {
-	account: Extract<FolderNode, { kind: 'account' }>;
-	folders: UserFolderNode[];
-	/** Every feed in list order: the careers', the account's, then the user's folders'. */
+export interface CalendarTree {
+	account: Extract<CalendarGroupNode, { kind: 'account' }>;
+	calendars: ExternalCalendarNode[];
+	/** Every feed in list order: the careers', the account's, then the external calendars'. */
 	entries: CalendarEntry[];
 	byId: ReadonlyMap<string, CalendarEntry>;
 }
 
 export interface TreeInput {
 	careers: readonly Career[];
-	folders: readonly UserFolder[];
+	calendars: readonly ExternalCalendar[];
 	views: readonly ViewSettings[];
 	/** Whether some deadline belongs to no career, which "Altre scadenze" then lists. */
 	otherDeadlines: boolean;
 }
 
-/** The feeds of a node and of its sub-folders, in list order. */
-export function nodeEntries(node: FolderNode): CalendarEntry[] {
+/** The feeds of a node and of its sub-groups, in list order. */
+export function nodeEntries(node: CalendarGroupNode): CalendarEntry[] {
 	return node.kind === 'account'
 		? [...node.careers.flatMap((career) => career.entries), ...node.entries]
 		: node.entries;
@@ -85,27 +86,27 @@ export function nodeEntries(node: FolderNode): CalendarEntry[] {
 
 export type GroupVisibility = 'all' | 'some' | 'none';
 
-/** Whether all, some or none of a folder's feeds show: its three-state checkbox. */
-export function nodeVisibility(node: FolderNode): GroupVisibility {
+/** Whether all, some or none of a group's feeds show: its three-state checkbox. */
+export function nodeVisibility(node: CalendarGroupNode): GroupVisibility {
 	const entries = nodeEntries(node);
 	const shown = entries.filter((entry) => entry.visible).length;
 	return shown === 0 ? 'none' : shown === entries.length ? 'all' : 'some';
 }
 
-export function folderTree(input: TreeInput): FolderTree {
+export function calendarTree(input: TreeInput): CalendarTree {
 	const views = new Map(input.views.map((view) => [view.id, view]));
 	const entry = (
-		folderId: string,
+		groupId: string,
 		source: SystemSource,
 		defaults: { visible: boolean },
 		flags: { other?: boolean; examDates?: boolean } = {}
 	): CalendarEntry => {
-		const id = entryId(folderId, source);
+		const id = entryId(groupId, source);
 		const view = views.get(id);
 		const recolorable = source !== 'exam';
 		return {
 			id,
-			folderId,
+			groupId,
 			source,
 			visible: view?.visible ?? defaults.visible,
 			colorKey: recolorable ? (view?.colorKey ?? null) : null,
@@ -118,7 +119,7 @@ export function folderTree(input: TreeInput): FolderTree {
 
 	const labels = careerShortLabels(input.careers);
 	const careers: CareerNode[] = orderedCareers(input.careers).map((career) => {
-		const id = careerFolderId(career.id);
+		const id = careerCalendarId(career.id);
 		const open = isOpenCareer(career);
 		const defaults = { visible: open };
 		return {
@@ -135,30 +136,30 @@ export function folderTree(input: TreeInput): FolderTree {
 	});
 
 	const accountEntries = [
-		entry(ACCOUNT_FOLDER, 'appointment', { visible: true }),
-		entry(ACCOUNT_FOLDER, 'library', { visible: true }),
+		entry(ACCOUNT_CALENDAR, 'appointment', { visible: true }),
+		entry(ACCOUNT_CALENDAR, 'library', { visible: true }),
 		...(input.otherDeadlines
-			? [entry(ACCOUNT_FOLDER, 'deadline', { visible: true }, { other: true })]
+			? [entry(ACCOUNT_CALENDAR, 'deadline', { visible: true }, { other: true })]
 			: [])
 	];
 	const account = {
 		kind: 'account' as const,
-		id: ACCOUNT_FOLDER,
+		id: ACCOUNT_CALENDAR,
 		careers,
 		entries: accountEntries,
-		collapsed: views.get(ACCOUNT_FOLDER)?.collapsed ?? false
+		collapsed: views.get(ACCOUNT_CALENDAR)?.collapsed ?? false
 	};
 
-	const folders: UserFolderNode[] = input.folders.map((folder) => {
-		const id = userFolderId(folder.id);
+	const calendars: ExternalCalendarNode[] = input.calendars.map((calendar) => {
+		const id = externalCalendarId(calendar.id);
 		const sources: SystemSource[] = [
-			...(folder.include.lessons ? (['lesson'] as const) : []),
-			...(folder.include.exams ? (['exam'] as const) : [])
+			...(calendar.include.lessons ? (['lesson'] as const) : []),
+			...(calendar.include.exams ? (['exam'] as const) : [])
 		];
 		return {
-			kind: folder.kind,
+			kind: calendar.kind,
 			id,
-			folder,
+			calendar,
 			collapsed: views.get(id)?.collapsed ?? false,
 			entries: sources.map((source) =>
 				entry(id, source, { visible: true }, { examDates: source === 'exam' })
@@ -166,8 +167,8 @@ export function folderTree(input: TreeInput): FolderTree {
 		};
 	});
 
-	const entries = [...nodeEntries(account), ...folders.flatMap((folder) => folder.entries)];
-	return { account, folders, entries, byId: new Map(entries.map((item) => [item.id, item])) };
+	const entries = [...nodeEntries(account), ...calendars.flatMap((item) => item.entries)];
+	return { account, calendars, entries, byId: new Map(entries.map((item) => [item.id, item])) };
 }
 
 /** The colour a feed's events take; null where lessons take their course's colour. */
@@ -179,7 +180,7 @@ export function entrySwatch(entry: Pick<CalendarEntry, 'colorKey' | 'source'>): 
 /** The colours of events whose feed has one of the user's, by event id. */
 export function eventColors(
 	owners: ReadonlyMap<string, string>,
-	tree: Pick<FolderTree, 'byId'>
+	tree: Pick<CalendarTree, 'byId'>
 ): CalendarColors {
 	const colors = new Map<string, Swatch>();
 	for (const [eventId, owner] of owners) {
