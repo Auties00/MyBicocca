@@ -34,6 +34,9 @@ describe('refusal', () => {
 	it('allows the routes the app needs', () => {
 		expect(allowed('GET', 'https://s3w.si.unimib.it/e3rest/api/login')).toBeUndefined();
 		expect(allowed('PATCH', 'https://s3w.si.unimib.it/e3rest/api/x')).toBeUndefined();
+		expect(
+			allowed('GET', 'https://s3w.si.unimib.it/Guide/PaginaListaAppelli.do?FAC_ID=10033')
+		).toBeUndefined();
 		expect(allowed('GET', 'https://elearning.unimib.it/login/index.php')).toBeUndefined();
 		expect(allowed('GET', 'https://elearning.unimib.it/mod/attendance/view.php')).toBeUndefined();
 		expect(allowed('GET', 'https://elearning.unimib.it/mod/kalvidres/view.php')).toBeUndefined();
@@ -78,6 +81,18 @@ describe('refusal', () => {
 			'host_not_allowed'
 		);
 		expect(allowed('GET', 'https://s3w.si.unimib.it/auth/studente/HomePageStudente.do')).toBe(
+			'path_not_allowed'
+		);
+	});
+
+	it('opens only the public exam list of the Esse3 pages, for reading', () => {
+		expect(allowed('POST', 'https://s3w.si.unimib.it/Guide/PaginaListaAppelli.do')).toBe(
+			'method_not_allowed'
+		);
+		expect(allowed('GET', 'https://s3w.si.unimib.it/Guide/PaginaRicercaAppelli.do')).toBe(
+			'path_not_allowed'
+		);
+		expect(allowed('GET', 'https://s3w.si.unimib.it/Guide/PaginaListaAppelli.do/x')).toBe(
 			'path_not_allowed'
 		);
 	});

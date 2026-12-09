@@ -16,6 +16,17 @@ export const LOOK_AHEAD_DAYS = 30;
 /** Overdue fees stay listed this long. */
 export const LOOK_BACK_DAYS = 7;
 
+/** Visual urgency of a deadline: overdue/today, urgent within 7 days, or later. */
+export type DeadlineUrgency = 'overdue' | 'urgent' | 'later';
+
+/** Unifies deadline emphasis with DeadlinesCard ("N urgent" = within 7 days) and Android. */
+export function deadlineUrgency(
+	item: Pick<Deadline, 'source' | 'days'> & { expired?: boolean }
+): DeadlineUrgency {
+	if (item.days <= 0 || (item.source === 'fee' && item.expired)) return 'overdue';
+	return item.days <= URGENT_DAYS ? 'urgent' : 'later';
+}
+
 /** The kinds, in the order same-day deadlines list them. */
 export const DEADLINE_SOURCES = ['result', 'fee', 'exam', 'booking'] as const;
 
@@ -27,9 +38,20 @@ export function parseKinds(param: string | null): ReadonlySet<DeadlineSource> {
 	return new Set(DEADLINE_SOURCES.filter((source) => names.has(source)));
 }
 
+/** The career a deadline belongs to, where the account has more than one. */
+export interface DeadlineCareer {
+	id: number;
+	/** How a link names it (`?carriera=`). */
+	param: string;
+	/** Its short name on the row, where more than one career is open; otherwise null. */
+	tag: string | null;
+}
+
 interface DeadlineBase {
 	/** Stable across reloads: the list's key. */
 	id: string;
+	/** Absent for the person's own deadlines (fees), and where the account has one career. */
+	career?: DeadlineCareer;
 	/** The day, at local midnight. */
 	date: Date;
 	/** Calendar days from today; negative when overdue. */
@@ -336,6 +358,34 @@ export function buildDeadlines(sources: DeadlineSources, today: Date): Deadline[
 	return all
 		.filter((item) => item.days >= -LOOK_BACK_DAYS && item.days <= LOOK_AHEAD_DAYS)
 		.sort((a, b) => a.date.getTime() - b.date.getTime());
+}
+
+/** One career's share of the merge: its results, bookings, calls and plan. */
+export interface CareerSources {
+	career: DeadlineCareer | undefined;
+	sources: Omit<DeadlineSources, 'invoices' | 'charges'>;
+}
+
+/**
+ * The deadlines of several careers and of the person, in one list: each career's results,
+ * exams and booking windows, tagged with the career, and the person's fees once. Same-day entries
+ * keep the order of {@link buildDeadlines}.
+ */
+export function mergeDeadlines(
+	careers: readonly CareerSources[],
+	fees: Pick<DeadlineSources, 'invoices' | 'charges'>,
+	today: Date
+): Deadline[] {
+	const all = [
+		...buildDeadlines(fees, today),
+		...careers.flatMap(({ career, sources }) =>
+			buildDeadlines(sources, today).map((item) =>
+				career === undefined ? item : { ...item, id: `${career.id}:${item.id}`, career }
+			)
+		)
+	];
+	const rank = (item: Deadline) => DEADLINE_SOURCES.indexOf(item.source);
+	return all.sort((a, b) => a.date.getTime() - b.date.getTime() || rank(a) - rank(b));
 }
 
 export interface DeadlineSummary {

@@ -25,7 +25,9 @@ data class AccountEntity(
     @ColumnInfo(name = "record_user_id") val recordUserId: String,
     @ColumnInfo(name = "person_id") val personId: Long,
     @ColumnInfo(name = "fiscal_code") val fiscalCode: String?,
-    @ColumnInfo(name = "selected_career_id") val selectedCareerId: Long,
+    // No longer read or kept up to date: there is no selected career. The column stays so the
+    // schema needs no migration.
+    @ColumnInfo(name = "selected_career_id") val unusedCareerId: Long = 0L,
     @ColumnInfo(name = "lms_user_id") val lmsUserId: Int,
     @ColumnInfo(name = "lms_username") val lmsUsername: String,
     @ColumnInfo(name = "lms_locale") val lmsLocale: String,

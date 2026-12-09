@@ -59,7 +59,9 @@ interface Rule {
  */
 export const ALLOWLIST: Readonly<Record<string, readonly Rule[]>> = {
 	's3w.si.unimib.it': [
-		{ methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], path: /^\/e3rest\/api\// }
+		{ methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], path: /^\/e3rest\/api\// },
+		// The public list of upcoming exams, which the REST API refuses outside the student's courses.
+		{ methods: ['GET'], path: /^\/Guide\/PaginaListaAppelli\.do$/ }
 	],
 	'elearning.unimib.it': [
 		// Also reached when an expired MoodleSession redirects from kalvidres/attendance view.php.

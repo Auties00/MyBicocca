@@ -26,7 +26,6 @@
 	"calendar_busy_heavy": "4–6 h",
 	"calendar_busy_full": ">6 h",
 	"calendar_busy_caption": "Ore di impegni al giorno",
-	"calendar_sources": "Fonti",
 	"calendar_source_lesson": "Lezioni",
 	"calendar_source_exam": "Esami",
 	"calendar_source_deadline": "Scadenze",
@@ -129,5 +128,14 @@
 	"calendar_keys_step_month": "Mese precedente o successivo",
 	"calendar_pane_resize": "Ridimensiona il pannello dei dettagli",
 	"calendar_keys_step": "Periodo precedente o successivo",
-	"calendar_keys_zoom": "Più o meno dettaglio"
+	"calendar_keys_zoom": "Più o meno dettaglio",
+	"calendar_all_day": "Tutto il giorno",
+	"calendar_detail_hidden": "Calendario nascosto",
+	"calendar_detail_show": "Mostra",
+	"calendar_all_day_label": "Eventi di tutto il giorno",
+	"calendar_detail_enrolment": "Iscrizioni",
+	"calendar_detail_enrolment_window": "Dal {from} al {to}",
+	"calendar_detail_exam_start": "Inizio alle {time}",
+	"calendar_type_exam_date": "Data d’esame",
+	"calendar_type_exam_date_with_type": "Data d’esame · {type}"
 }

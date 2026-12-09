@@ -1,0 +1,61 @@
+{
+ "calendar": {
+  "name": "Informatica L · 2° anno",
+  "academicYear": 2026,
+  "programCode": "E3101Q",
+  "include": {
+   "lessons": true,
+   "exams": true
+  },
+  "courses": [
+   {
+    "adCod": "E3101Q142",
+    "name": "Matematica II",
+    "offerYear": 2026,
+    "courseYear": 2,
+    "programCode": null,
+    "stream": null,
+    "exerciseGroup": null,
+    "labGroup": null,
+    "unitIds": [
+     71234,
+     71235
+    ]
+   },
+   {
+    "adCod": "E3101Q109",
+    "name": "Basi di Dati",
+    "offerYear": 2026,
+    "courseYear": 2,
+    "programCode": null,
+    "stream": "T1",
+    "exerciseGroup": null,
+    "labGroup": null,
+    "unitIds": []
+   },
+   {
+    "adCod": "E3101Q110",
+    "name": "Sistemi Operativi",
+    "offerYear": 2026,
+    "courseYear": 2,
+    "programCode": null,
+    "stream": "T2",
+    "exerciseGroup": null,
+    "labGroup": "LAB02",
+    "unitIds": []
+   },
+   {
+    "adCod": "E3101Q130",
+    "name": "Probabilità e Statistica",
+    "offerYear": 2026,
+    "courseYear": 2,
+    "programCode": "E3102Q",
+    "stream": null,
+    "exerciseGroup": null,
+    "labGroup": null,
+    "unitIds": []
+   }
+  ]
+ },
+ "canonical": "{\"f\":\"mybicocca.calendar\",\"v\":1,\"n\":\"Informatica L · 2° anno\",\"aa\":2026,\"cds\":\"E3101Q\",\"inc\":\"le\",\"c\":[[\"E3101Q142\",\"Matematica II\",2026,2,null,null,null,null,[71234,71235]],[\"E3101Q109\",\"Basi di Dati\",2026,2,null,\"T1\"],[\"E3101Q110\",\"Sistemi Operativi\",2026,2,null,\"T2\",null,\"LAB02\"],[\"E3101Q130\",\"Probabilità e Statistica\",2026,2,\"E3102Q\"]]}"
+}

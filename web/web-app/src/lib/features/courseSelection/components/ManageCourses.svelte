@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { beforeNavigate } from '$app/navigation';
-	import { session } from '#lib/data/session.svelte.ts';
 	import { careerTitle } from '#lib/format/names.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -14,19 +13,22 @@
 
 	interface Props {
 		open: boolean;
+		/** The career whose courses it edits. */
+		careerId: number | undefined;
 	}
 
-	let { open = $bindable() }: Props = $props();
+	let { open = $bindable(), careerId }: Props = $props();
 
 	const manage = new ManageCoursesController();
 	/** The dialog asking whether to drop the unsaved changes is open. */
 	let discarding = $state(false);
 
-	const career = $derived(session.current && careerTitle(session.current.career));
+	const career = $derived(manage.scope && careerTitle(manage.scope.career));
 
 	$effect(() => {
+		const id = careerId;
 		/* Untracked: a session refreshed under an open list must not start it over. */
-		if (open) untrack(() => void manage.open());
+		if (open && id !== undefined) untrack(() => void manage.open(id));
 	});
 
 	/** Whether it may close now; unsaved changes ask first. */

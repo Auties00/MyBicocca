@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -70,9 +71,7 @@ internal fun SeatsPage(
     val zoneColor = zone?.color ?: LibraryZoneColor.Other
 
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(max = 760.dp),
+        modifier = modifier.fillMaxSize(),
     ) {
         if (zone != null) {
             ZoneHeader(
@@ -85,7 +84,12 @@ internal fun SeatsPage(
         }
 
         if (seats.isEmpty() && seatsStatus is SyncStatus.Refreshing) {
-            LibraryLoading(label = stringResource(R.string.common_loading))
+            LibraryLoading(
+                label = stringResource(R.string.common_loading),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            )
             return
         }
 
@@ -94,6 +98,9 @@ internal fun SeatsPage(
                 icon = Icons.Outlined.EventSeat,
                 title = stringResource(R.string.library_no_free_seats),
                 body = stringResource(R.string.library_no_free_seats_body),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
             )
             return
         }
@@ -102,7 +109,8 @@ internal fun SeatsPage(
 
         Column(
             modifier = Modifier
-                .weight(1f, fill = false)
+                .weight(1f)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),

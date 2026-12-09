@@ -20,6 +20,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -164,7 +166,11 @@ internal fun <P : Any> SheetPagerImpl(
     }
 
     PredictiveBackHandler(enabled = backTo != null) { progress ->
-        val target = backTo ?: return@PredictiveBackHandler
+        // The handler's enabled flag lags a frame behind backTo, and it must still drain the gesture.
+        val target = backTo ?: run {
+            progress.collect { }
+            return@PredictiveBackHandler
+        }
         try {
             val startNanos = System.nanoTime()
             progress.collect { event ->
@@ -210,7 +216,10 @@ internal fun <P : Any> SheetPagerImpl(
     // data may refresh under the same key, so render the latest value for it.
     fun fresh(shown: P): P = if (key(shown) == key(latestPage)) latestPage else shown
 
-    Column(modifier) {
+    val fixedHeight = LocalFixedHeightSheet.current
+    val effectiveMorphHeight = morphHeight && !fixedHeight
+
+    Column(if (fixedHeight) modifier.fillMaxSize() else modifier) {
         val specs = rememberHeaderSpecs(transition, key) { header(fresh(it)) }
         SheetPagerHeader(
             transition = transition,
@@ -228,11 +237,12 @@ internal fun <P : Any> SheetPagerImpl(
             onBack = onBack,
         )
         transition.AnimatedContent(
+            modifier = if (fixedHeight) Modifier.weight(1f).fillMaxWidth() else Modifier,
             transitionSpec = {
                 sheetPageTransform(
                     slide = slide,
                     forward = depth(targetState) >= depth(initialState),
-                    morphHeight = morphHeight,
+                    morphHeight = effectiveMorphHeight,
                     hold = holdFor(initialState, targetState),
                 )
             },

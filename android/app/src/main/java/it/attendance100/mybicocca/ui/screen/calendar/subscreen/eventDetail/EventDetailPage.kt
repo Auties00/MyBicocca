@@ -5,11 +5,12 @@ import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,24 +19,39 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Assignment
+import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Chair
 import androidx.compose.material.icons.outlined.ConfirmationNumber
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EventBusy
+import androidx.compose.material.icons.outlined.IosShare
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
@@ -51,6 +67,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -60,19 +77,24 @@ import it.attendance100.mybicocca.core.os.currentLocale
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
 import it.attendance100.mybicocca.domain.model.calendar.EventStatus
+import it.attendance100.mybicocca.domain.model.calendar.calendarId
+import it.attendance100.mybicocca.domain.model.calendar.isAllDay
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
 import it.attendance100.mybicocca.domain.model.elearning.course.EnrolledCourse
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.screen.calendar.CalendarTestTags
 import it.attendance100.mybicocca.ui.screen.calendar.ext.durationMinutes
+import it.attendance100.mybicocca.ui.screen.calendar.ext.formatHm
 import it.attendance100.mybicocca.ui.screen.calendar.ext.formatTimeRange
 import it.attendance100.mybicocca.ui.screen.calendar.ext.isPointInTime
 import it.attendance100.mybicocca.ui.screen.calendar.ext.locationLine
 import it.attendance100.mybicocca.ui.screen.calendar.ext.peopleLine
 import it.attendance100.mybicocca.ui.navigation.LocalAppNavigator
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
+import it.attendance100.mybicocca.ui.screen.calendar.theme.LocalCalendarTree
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
 /**
@@ -118,6 +140,8 @@ fun EventDetailPage(
     onOpenReservation: (CalendarEvent) -> Unit,
     /** Total students booked on the exam's call, joined from the live bookable list; null when unknown. */
     examTotalBookings: Int? = null,
+    /** Shows the event's calendar again, when the student opened an event of a hidden one. */
+    onShowCalendar: (CalendarEvent) -> Unit = {},
 ) {
     val navigator = LocalAppNavigator.current
     EventDetailContent(
@@ -129,11 +153,11 @@ fun EventDetailPage(
         },
         onOpenAssignment = onOpenAssignment,
         onOpenReservation = onOpenReservation,
+        onShowCalendar = onShowCalendar,
         examTotalBookings = examTotalBookings,
         topSpacing = 4.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(max = 720.dp)
             .padding(horizontal = 24.dp)
             .padding(bottom = 24.dp)
             .verticalScroll(rememberScrollState()),
@@ -152,7 +176,11 @@ fun EventDetailPage(
  * managing sheet, where the booking can be inspected or cancelled; lessons open their
  * e-learning course when one matches, with the map demoted to the secondary slot. A
  * single matching e-learning space opens through [onOpenCourse]; several hand the event to
- * [onPickCourseSpace]. Locations open externally through geo: URIs.
+ * [onPickCourseSpace]. Locations open externally through geo: URIs. A public exam date of an
+ * external calendar lists its kind, time, enrolment window and teachers, and opens its course.
+ *
+ * An event whose calendar the student hid (opened from search or a link) leads with a
+ * "Calendario nascosto" card whose "Mostra" calls [onShowCalendar].
  */
 @Composable
 fun EventDetailContent(
@@ -163,15 +191,23 @@ fun EventDetailContent(
     onOpenAssignment: (assignmentId: Int, courseId: Int) -> Unit,
     onOpenReservation: (CalendarEvent) -> Unit,
     modifier: Modifier = Modifier,
+    onShowCalendar: (CalendarEvent) -> Unit = {},
     /** Total students booked on the exam's call, joined from the live bookable list; null when unknown. */
     examTotalBookings: Int? = null,
     /** Gap above the info rows, separating them from whatever heads the body. */
     topSpacing: Dp = 24.dp,
 ) {
     val context = LocalContext.current
+    val tree = LocalCalendarTree.current
+    val hidden = tree?.isVisible(event.calendarId) == false
 
     Column(modifier = modifier.testTag(CalendarTestTags.EVENT_CONTENT)) {
         Spacer(Modifier.height(topSpacing))
+
+        if (hidden) {
+            HiddenCalendarCard(onShow = { onShowCalendar(event) })
+            Spacer(Modifier.height(12.dp))
+        }
 
         val rows = buildList {
             add(
@@ -230,6 +266,23 @@ fun EventDetailContent(
                         event.seatName
                     )
                 )
+            }
+            if (event is CalendarEvent.PublicExam) {
+                event.examType?.takeIf { it.isNotBlank() }?.let {
+                    add(Triple(Icons.Outlined.School, stringResource(R.string.event_detail_exam_kind_label), it))
+                }
+                event.teachers.takeIf { it.isNotEmpty() }?.let {
+                    add(Triple(Icons.Outlined.Person, stringResource(R.string.event_detail_teacher_label), it.joinToString(", ")))
+                }
+                if (event.enrolFrom != null && event.enrolTo != null) {
+                    add(
+                        Triple(
+                            Icons.Outlined.EventBusy,
+                            stringResource(R.string.event_detail_enrolment_label),
+                            stringResource(R.string.event_detail_enrolment_window, event.enrolFrom.formatDate(), event.enrolTo.formatDate()),
+                        ),
+                    )
+                }
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -297,10 +350,63 @@ fun EventDetailContent(
                 }
                 if (course != null) course to map else map to null
             }
+            is CalendarEvent.PublicExam -> openCourse?.let {
+                EventAction(Icons.Default.School, stringResource(R.string.event_detail_open_course), it)
+            } to null
         }
-        if (primary != null) {
+        val more = emptyList<MenuAction>()
+        if (primary != null || more.isNotEmpty()) {
             Spacer(Modifier.height(24.dp))
-            ActionRow(primary = primary, secondary = secondary)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (primary != null) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        ActionRow(primary = primary, secondary = secondary, balanced = more.isNotEmpty())
+                    }
+                }
+                if (more.isNotEmpty()) {
+                    if (primary != null) Spacer(Modifier.width(6.dp))
+                    MoreActions(more)
+                }
+            }
+        }
+    }
+}
+
+private data class MenuAction(
+    val icon: ImageVector,
+    val label: String,
+    val onClick: () -> Unit,
+    val destructive: Boolean = false,
+)
+
+/** The menu beside the action buttons, as a tonal round button of their height. */
+@Composable
+private fun MoreActions(actions: List<MenuAction>) {
+    val haptic = rememberHapticManager()
+    val scheme = MaterialTheme.colorScheme
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        FilledTonalIconButton(
+            onClick = { haptic.tap(); expanded = true },
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = scheme.surfaceContainerHighest,
+                contentColor = scheme.onSurface,
+            ),
+            modifier = Modifier
+                .size(56.dp)
+                .testTag(CalendarTestTags.EVENT_MORE_ACTIONS),
+        ) {
+            Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.event_detail_more))
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            actions.forEach { action ->
+                val tint = if (action.destructive) scheme.error else scheme.onSurface
+                DropdownMenuItem(
+                    text = { Text(action.label, color = tint) },
+                    onClick = { haptic.tap(); expanded = false; action.onClick() },
+                    leadingIcon = { Icon(action.icon, contentDescription = null, tint = if (action.destructive) scheme.error else scheme.onSurfaceVariant) },
+                )
+            }
         }
     }
 }
@@ -312,6 +418,54 @@ private fun android.content.Context.openExternal(url: String) {
             Intent(Intent.ACTION_VIEW, url.toUri())
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
+    }
+}
+
+/**
+ * Leads the detail of an event whose calendar is hidden, so the student knows why it is missing
+ * from the calendar, with a "Mostra" that shows the calendar again. Drawn as a standalone info
+ * row, its icon tile and corners matching the rows below.
+ */
+@Composable
+private fun HiddenCalendarCard(onShow: () -> Unit) {
+    val haptic = rememberHapticManager()
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(CalendarTestTags.EVENT_HIDDEN_CALENDAR),
+        shape = RoundedCornerShape(28.dp),
+        color = scheme.surfaceContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 14.dp, top = 14.dp, bottom = 14.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = scheme.surfaceContainerHigh,
+                modifier = Modifier.size(44.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Outlined.VisibilityOff,
+                        contentDescription = null,
+                        tint = scheme.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+            Text(
+                text = stringResource(R.string.event_detail_hidden_calendar),
+                style = MaterialTheme.typography.bodyLarge,
+                color = scheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = { haptic.tap(); onShow() }) {
+                Text(stringResource(R.string.event_detail_show_calendar), fontWeight = FontWeight.SemiBold)
+            }
+        }
     }
 }
 
@@ -380,11 +534,12 @@ private data class EventAction(
 /**
  * Bottom action area: the kind-specific primary action fills the trailing brand slot of a
  * connected button group, with the optional secondary as its tonal leading half. Alone,
- * the primary spans the row as a single filled button.
+ * the primary spans the row as a single filled button. [balanced] halves the row evenly, with
+ * tighter padding, for when a menu button sits beside it.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ActionRow(primary: EventAction, secondary: EventAction?) {
+private fun ActionRow(primary: EventAction, secondary: EventAction?, balanced: Boolean = false) {
     val haptic = rememberHapticManager()
     val scheme = MaterialTheme.colorScheme
     val dark = LocalDarkTheme.current
@@ -418,6 +573,7 @@ private fun ActionRow(primary: EventAction, secondary: EventAction?) {
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        val padding = if (balanced) PaddingValues(horizontal = 12.dp) else ButtonDefaults.ContentPadding
         FilledTonalButton(
             onClick = { haptic.tap(); secondary.onClick() },
             modifier = Modifier
@@ -429,6 +585,7 @@ private fun ActionRow(primary: EventAction, secondary: EventAction?) {
                 containerColor = scheme.surfaceContainerHighest,
                 contentColor = scheme.onSurface,
             ),
+            contentPadding = padding,
         ) {
             Icon(
                 imageVector = secondary.icon,
@@ -436,12 +593,12 @@ private fun ActionRow(primary: EventAction, secondary: EventAction?) {
                 modifier = Modifier.size(20.dp),
             )
             Spacer(Modifier.width(8.dp))
-            Text(secondary.label, fontWeight = FontWeight.SemiBold)
+            Text(secondary.label, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Button(
             onClick = { haptic.tap(); primary.onClick() },
             modifier = Modifier
-                .weight(1.4f)
+                .weight(if (balanced) 1f else 1.4f)
                 .height(56.dp)
                 .testTag(CalendarTestTags.EVENT_PRIMARY_ACTION),
             shape = ButtonGroupDefaults.connectedTrailingButtonShape,
@@ -449,6 +606,7 @@ private fun ActionRow(primary: EventAction, secondary: EventAction?) {
                 containerColor = primaryBg,
                 contentColor = primaryFg,
             ),
+            contentPadding = padding,
         ) {
             Icon(
                 imageVector = primary.icon,
@@ -456,7 +614,7 @@ private fun ActionRow(primary: EventAction, secondary: EventAction?) {
                 modifier = Modifier.size(20.dp),
             )
             Spacer(Modifier.width(8.dp))
-            Text(primary.label, fontWeight = FontWeight.SemiBold)
+            Text(primary.label, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -479,11 +637,19 @@ private fun activityLabel(event: CalendarEvent): String = when (event) {
             ?: stringResource(R.string.event_detail_type_appointment)
 
     is CalendarEvent.LibraryReservation -> stringResource(R.string.event_detail_type_library_reservation)
+    is CalendarEvent.PublicExam -> stringResource(R.string.event_detail_type_exam_date)
 }
 
 @Composable
-/** Time-row value: "Entro le HH:MM" for point-in-time events, the range plus a compact duration suffix otherwise. */
+/**
+ * Time-row value: "Entro le HH:MM" for point-in-time events, the range plus a compact duration
+ * suffix otherwise. A public exam date says when it starts, or that it fills the day.
+ */
 private fun orarioValue(event: CalendarEvent): String {
+    if (event is CalendarEvent.PublicExam) {
+        return event.time?.let { stringResource(R.string.event_detail_exam_starts, it.formatHm()) }
+            ?: stringResource(R.string.calendar_all_day)
+    }
     if (event.isPointInTime) return stringResource(
         R.string.event_detail_instant_time,
         event.formatTimeRange()

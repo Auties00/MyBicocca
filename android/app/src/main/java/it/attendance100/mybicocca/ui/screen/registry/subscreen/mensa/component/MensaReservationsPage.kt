@@ -37,9 +37,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -137,8 +137,7 @@ internal fun MensaReservationsPage(
 
     Column(
         modifier = modifier
-            .fillMaxWidth()
-            .heightIn(max = 760.dp)
+            .fillMaxSize()
             .testTag(MensaTestTags.RESERVATIONS_PAGE),
     ) {
         when {
@@ -147,18 +146,13 @@ internal fun MensaReservationsPage(
                 title = stringResource(R.string.mensa_reservations_load_failed),
                 body = stringResource(status.cause.friendlyMessage()),
                 action = { RetryButton(onClick = onRetry) },
+                modifier = Modifier.fillMaxSize(),
             )
 
-            reservations !is Loadable.Loaded && list.isEmpty() -> Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(340.dp),
-            ) {
-                SheetLoadingIndicator(
-                    label = stringResource(R.string.mensa_loading_reservations),
-                    modifier = Modifier.align(Alignment.Center),
-                )
-            }
+            reservations !is Loadable.Loaded && list.isEmpty() -> SheetLoadingIndicator(
+                label = stringResource(R.string.mensa_loading_reservations),
+                modifier = Modifier.fillMaxSize(),
+            )
 
             else -> {
                 HorizontalPager(
@@ -171,7 +165,7 @@ internal fun MensaReservationsPage(
                     verticalAlignment = Alignment.Top,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f, fill = false),
+                        .weight(1f),
                 ) { page ->
                     when (MensaOrdersTab.entries[page]) {
                         MensaOrdersTab.ACTIVE -> ActiveOrders(active, today, pickupPoints, onOpenReservation)
@@ -218,8 +212,8 @@ private fun ActiveOrders(
             title = stringResource(R.string.mensa_orders_active_empty_title),
             body = stringResource(R.string.mensa_orders_active_empty_body),
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 48.dp),
+                .fillMaxSize()
+                .padding(horizontal = 24.dp),
         )
         return
     }
@@ -227,7 +221,7 @@ private fun ActiveOrders(
     val haptic = rememberHapticManager()
     Column(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)
             .padding(bottom = 12.dp),
@@ -284,8 +278,8 @@ private fun PastOrders(
             title = stringResource(R.string.mensa_orders_history_empty_title),
             body = stringResource(R.string.mensa_orders_history_empty_body),
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 48.dp),
+                .fillMaxSize()
+                .padding(horizontal = 24.dp),
         )
         return
     }
@@ -300,7 +294,7 @@ private fun PastOrders(
     val dayFormat = remember(locale) { DateTimeFormatter.ofPattern("EEE d MMM", locale) }
     Column(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)
             .padding(bottom = 12.dp),
@@ -422,15 +416,15 @@ internal fun MensaReservationDetailPage(
 
     Column(
         modifier = modifier
-            .fillMaxWidth()
-            .heightIn(max = 760.dp)
+            .fillMaxSize()
             .padding(horizontal = 20.dp)
             .padding(bottom = 20.dp)
             .testTag(MensaTestTags.RESERVATION_DETAIL_PAGE),
     ) {
         Column(
             modifier = Modifier
-                .weight(1f, fill = false)
+                .weight(1f)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {

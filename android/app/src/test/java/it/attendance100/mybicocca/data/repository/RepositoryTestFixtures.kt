@@ -52,7 +52,6 @@ internal object RepositoryTestFixtures {
                 personId = 7L,
                 fiscalCode = null,
                 careers = careers.toList(),
-                selectedCareerId = careers.firstOrNull()?.id ?: careerId,
             ),
             learning = LearningIdentity(
                 lmsUserId = 11,

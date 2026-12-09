@@ -1,17 +1,16 @@
 <script lang="ts">
+	import IconCheck from '~icons/ph/check-bold';
 	import type { Career } from '#lib/data/account.ts';
 	import StatusChip from '#lib/ui/StatusChip.svelte';
 	import { careerView } from '../careerLabels.ts';
 
 	interface Props {
 		career: Career;
-		/** The radio group's name. */
-		name: string;
 		checked: boolean;
-		onselect: () => void;
+		onchange: (checked: boolean) => void;
 	}
 
-	let { career, name, checked, onselect }: Props = $props();
+	let { career, checked, onchange }: Props = $props();
 
 	const id = $props.id();
 	const view = $derived(careerView(career));
@@ -22,15 +21,14 @@
 	<!-- Named by the programme, described by the rest, so the choice is read before its details. -->
 	<input
 		class="input"
-		type="radio"
-		{name}
+		type="checkbox"
 		value={view.id}
 		{checked}
 		aria-labelledby="{id}-title {id}-programme"
 		aria-describedby="{id}-status {id}-facts"
-		onchange={onselect}
+		onchange={(event) => onchange(event.currentTarget.checked)}
 	/>
-	<span class="dot" aria-hidden="true"></span>
+	<span class="box" aria-hidden="true"><IconCheck /></span>
 	<span class={['head', { bare: !programme }]}>
 		{#if programme}
 			<span class="programme" id="{id}-programme">
@@ -107,8 +105,8 @@
 	}
 
 	/*
-	 * The radio covers the card, so a card focused by the arrow keys scrolls fully into view, clear
-	 * of the sticky Continue bar below.
+	 * The checkbox covers the card, so a card reached with the keyboard scrolls fully into view,
+	 * clear of the sticky Continue bar below.
 	 */
 	.input {
 		position: absolute;
@@ -121,33 +119,35 @@
 		scroll-margin-block: 16px calc(88px + var(--safe-bottom));
 	}
 
-	/* The kit's radio dot, as RadioGroup draws it. */
-	.dot {
+	/* The kit's checkbox, as Checkbox draws it. */
+	.box {
 		display: grid;
 		place-items: center;
 		inline-size: 22px;
 		block-size: 22px;
-		border-radius: 50%;
+		border-radius: 7px;
 		background: var(--surface);
 		box-shadow: inset 0 0 0 1.5px var(--border-strong);
+		color: var(--on-accent);
 	}
 
-	.dot::after {
-		content: '';
-		inline-size: 10px;
-		block-size: 10px;
-		border-radius: 50%;
-		background: var(--on-accent);
-		transform: scale(0);
-		transition: transform var(--dur-spring) var(--spring-pop);
+	.box :global(svg) {
+		inline-size: 14px;
+		block-size: 14px;
+		opacity: 0;
+		transform: scale(0.5);
+		transition:
+			opacity var(--dur-fast) var(--ease-out),
+			transform var(--dur-spring) var(--spring-pop);
 	}
 
-	.checked .dot {
+	.checked .box {
 		background: var(--accent);
 		box-shadow: none;
 	}
 
-	.checked .dot::after {
+	.checked .box :global(svg) {
+		opacity: 1;
 		transform: scale(1);
 	}
 

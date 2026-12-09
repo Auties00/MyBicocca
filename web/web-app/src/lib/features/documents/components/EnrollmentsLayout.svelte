@@ -2,6 +2,8 @@
 	import type { Snippet } from 'svelte';
 	import { resolve } from '$app/paths';
 	import IconCalendarBlank from '~icons/ph/calendar-blank-duotone';
+	import CareerTabs from '#lib/features/careers/CareerTabs.svelte';
+	import ClosedCareerBanner from '#lib/features/careers/ClosedCareerBanner.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { shellHref } from '#lib/shell/nav.ts';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
@@ -22,6 +24,7 @@
 
 	const enrollments = new Enrollments();
 	provideEnrollments(enrollments);
+	const several = $derived((enrollments.scope?.account.careers.length ?? 0) > 1);
 
 	const loaded = $derived(enrollments.query.data !== undefined);
 	const empty = $derived(loaded && enrollments.years.length === 0);
@@ -43,6 +46,12 @@
 	{/if}
 </svelte:head>
 
+{#snippet careers()}
+	{#if enrollments.scope}
+		<CareerTabs career={enrollments.scope.career} base={shellHref('services/enrollments')} />
+	{/if}
+{/snippet}
+
 <DocumentsLayout
 	title={m.shell_service_enrollments()}
 	{subtitle}
@@ -54,7 +63,18 @@
 	home={shellHref('services/enrollments')}
 	listLabel={m.documents_enrollments_list_label()}
 	detailLabel={m.documents_enrollments_detail_label()}
+	note={several ? careers : undefined}
+	pinNote={several}
 >
+	{#snippet banner()}
+		{#if enrollments.closed && enrollments.scope}
+			<ClosedCareerBanner
+				career={enrollments.scope.career}
+				message={m.common_career_closed_enrollments()}
+				base={shellHref('services/enrollments')}
+			/>
+		{/if}
+	{/snippet}
 	{#snippet list(open)}
 		<EnrollmentList {enrollments} selected={open} />
 	{/snippet}

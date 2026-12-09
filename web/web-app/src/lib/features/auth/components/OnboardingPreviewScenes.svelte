@@ -84,7 +84,7 @@
 {/if}
 
 <style>
-	/* Restrained Carta emblem matching CareerPicker.svelte for AddAccount mode */
+	/* Restrained Carta emblem for AddAccount mode */
 	.carta-emblem {
 		display: grid;
 		place-items: center;

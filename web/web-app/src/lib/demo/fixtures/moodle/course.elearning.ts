@@ -1,6 +1,12 @@
 import { academicYear, academicYearCode } from '#lib/data/academicYear.ts';
 import { days, epochSeconds } from '../../dates.ts';
-import { DemoCourses, DemoElearning, type DemoCourse } from '../../persona.ts';
+import {
+	DemoCourses,
+	DemoElearning,
+	DemoSharedCourse,
+	DemoStudent,
+	type DemoCourse
+} from '../../persona.ts';
 import { json, moodleError, route } from '../../router.ts';
 import { demoState } from '../../state.ts';
 import { demoSpaces } from './spaces.ts';
@@ -85,18 +91,57 @@ function idNumberOf(course: DemoCourse): string {
  */
 function initialCourses(): WireCourse[] {
 	const now = Date.now();
-	return DemoCourses.all.map((course, index) =>
+	return [
+		...DemoCourses.all.map((course, index) =>
+			wireCourse({
+				id: course.moodleCourseId,
+				fullName: titleCase(course.name),
+				shortName: idNumberOf(course),
+				idNumber: idNumberOf(course),
+				progress: Math.round((DemoElearning.progress.get(course) ?? 0) * 100),
+				favourite: index < 2,
+				yearsAgo: course.academicYear === academicYearCode(academicYear()) ? 0 : 1,
+				lastAccess: new Date(now - (2 + index * 19) * 3_600_000)
+			})
+		),
+		...otherSpaces()
+	];
+}
+
+/**
+ * Spaces outside Informatica's own courses, which open as plain course pages: the host's space
+ * of the shared Ricerca operativa and the course's own empty one, a course of the Matematica
+ * career, two of the closed Fisica career and one of the Data Science folder.
+ */
+function otherSpaces(): WireCourse[] {
+	const current = academicYear();
+	const { pastCareer, secondCareer } = DemoStudent;
+	const space = (
+		id: number,
+		name: string,
+		year: number,
+		courseYear: number,
+		code: string,
+		progress: number | null = null
+	) =>
 		wireCourse({
-			id: course.moodleCourseId,
-			fullName: titleCase(course.name),
-			shortName: idNumberOf(course),
-			idNumber: idNumberOf(course),
-			progress: Math.round((DemoElearning.progress.get(course) ?? 0) * 100),
-			favourite: index < 2,
-			yearsAgo: course.academicYear === academicYearCode(academicYear()) ? 0 : 1,
-			lastAccess: new Date(now - (2 + index * 19) * 3_600_000)
-		})
-	);
+			id,
+			fullName: name,
+			shortName: `${academicYearCode(year)}-${courseYear}-${code}`,
+			idNumber: `${academicYearCode(year)}-${courseYear}-${code}`,
+			progress,
+			favourite: false,
+			yearsAgo: current - year,
+			lastAccess: null
+		});
+	return [
+		space(5301, 'Ricerca Operativa', current, DemoSharedCourse.hostYear, DemoSharedCourse.host, 90),
+		space(5302, 'Ricerca Operativa (Informatica)', current, 2, DemoSharedCourse.code),
+		space(5311, 'Analisi Matematica I', secondCareer.academicYear, 1, 'E3501Q001', 100),
+		space(5321, 'Analisi Matematica I', pastCareer.academicYear, 1, 'E3005Q001', 100),
+		space(5322, 'Fisica I', pastCareer.academicYear, 1, 'E3005Q002', 64),
+		space(5331, 'Machine Learning', current, 1, 'F9101Q004', 12)
+	];
 }
 
 const enrolled = () => demoState('moodle.course.enrolled', initialCourses);

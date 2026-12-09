@@ -145,7 +145,7 @@
 						<ListRow
 							title={name}
 							titleLang="it"
-							badge={course.added ? addedBadge : undefined}
+							badge={course.added && controller.programme === null ? addedBadge : undefined}
 							description={split.kind === 'failed' ? m.courses_added_failed() : courseLine(course)}
 							control={checkbox}
 							controlStart

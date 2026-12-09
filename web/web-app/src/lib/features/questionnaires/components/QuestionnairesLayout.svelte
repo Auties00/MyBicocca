@@ -11,6 +11,9 @@
 	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
+	import CareerTabs from '#lib/features/careers/CareerTabs.svelte';
+	import ClosedCareerBanner from '#lib/features/careers/ClosedCareerBanner.svelte';
+	import { pendingQuestionnaireCounts } from '#lib/features/careers/counts.svelte.ts';
 	import { pendingLine } from '../format.ts';
 	import { activityHref, questionnairesHref } from '../links.ts';
 	import { Questionnaires, provideQuestionnairesView } from '../questionnaires.svelte.ts';
@@ -32,6 +35,8 @@
 
 	const questionnaires = new Questionnaires();
 	const query = questionnaires.query;
+	const several = $derived((questionnaires.scope?.account.careers.length ?? 0) > 1);
+	const pending = pendingQuestionnaireCounts();
 	let twoPanes = $state<boolean>();
 
 	provideQuestionnairesView({
@@ -62,6 +67,16 @@
 	{#if selected === undefined}<title>{m.questionnaires_title()} · {m.app_name()}</title>{/if}
 </svelte:head>
 
+{#snippet careers()}
+	{#if questionnaires.scope}
+		<CareerTabs
+			career={questionnaires.scope.career}
+			base={questionnairesHref()}
+			counts={pending.counts}
+		/>
+	{/if}
+{/snippet}
+
 {#snippet list()}
 	<div class="list">
 		{#if !loaded || gate.visible}
@@ -69,7 +84,11 @@
 				{#if gate.visible}<ListSkeleton />{/if}
 			</div>
 		{:else}
-			<ActivityList {questionnaires} selected={twoPanes ? selected : undefined} />
+			<ActivityList
+				{questionnaires}
+				selected={twoPanes ? selected : undefined}
+				beside={twoPanes === true}
+			/>
 		{/if}
 	</div>
 {/snippet}
@@ -84,7 +103,16 @@
 				{subtitle}
 				back={{ href: shellHref('services'), label: m.shell_services() }}
 				loading={!loaded && query.status === 'pending' && { eyebrow: false }}
+				meta={several ? careers : undefined}
+				pinMeta
 			/>
+			{#if questionnaires.closed && questionnaires.scope}
+				<ClosedCareerBanner
+					career={questionnaires.scope.career}
+					message={m.common_career_closed_questionnaires()}
+					base={questionnairesHref()}
+				/>
+			{/if}
 			{#if query.error && loaded}
 				<ErrorState
 					variant="stale"
@@ -120,7 +148,7 @@
 				{list}
 				detail={selected === undefined ? undefined : children}
 				placeholder={children}
-				listWidth={300}
+				listWidth={340}
 				detailMin={480}
 				bind:twoPanes
 				listLabel={m.questionnaires_list_label()}

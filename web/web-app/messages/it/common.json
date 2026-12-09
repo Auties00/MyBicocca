@@ -10,6 +10,19 @@
 	"common_refreshing": "Aggiornamento…",
 	"common_loading": "Caricamento…",
 	"common_sign_out": "Esci",
+	"common_career_open": "Attiva",
+	"common_career_closed": "Inattiva",
+	"common_careers_label": "Carriere",
+	"common_career_closed_title": "{name} è inattiva",
+	"common_career_switch": "Passa a {name}",
+	"common_career_closed_action": "Non disponibile: la carriera è inattiva",
+	"common_career_closed_exams": "Qui restano le prenotazioni passate, con i loro esiti. In una carriera inattiva non si prenota.",
+	"common_career_closed_studyplan": "Il piano resta consultabile, ma non si modifica più.",
+	"common_career_closed_attendance": "Le presenze restano consultabili; la rilevazione si fa da una carriera attiva.",
+	"common_career_closed_results": "Gli esiti restano consultabili, ma non se ne accettano né rifiutano altri.",
+	"common_career_closed_questionnaires": "I questionari restano consultabili, ma non se ne compilano altri.",
+	"common_career_closed_enrollments": "Le iscrizioni restano consultabili; il rinnovo riguarda solo le carriere attive.",
+	"common_career_closed_profile": "Medie, esami e crediti sono quelli con cui la carriera si è chiusa.",
 	"common_credits": [
 		{
 			"declarations": ["input count", "input value", "local countPlural = count: plural"],
@@ -75,7 +88,5 @@
 	"auth_error_bad_credentials": "Credenziali non valide. Controlla username e password.",
 	"auth_error_no_connection": "Impossibile raggiungere il server. Controlla la connessione o riprova più tardi.",
 	"auth_error_unknown": "Accesso non riuscito. Riprova tra qualche istante.",
-	"auth_career_title": "Scegli una carriera",
-	"auth_career_instruction": "Seleziona la carriera con cui vuoi iniziare. Potrai cambiarla in qualsiasi momento dal tuo account.",
 	"auth_career_fallback": "Carriera {id}"
 }

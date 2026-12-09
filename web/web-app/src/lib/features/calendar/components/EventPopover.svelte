@@ -53,13 +53,17 @@
 		}
 	});
 
-	/* Light dismiss by hand: a click on another event swaps the details instead of closing them. */
+	/*
+	 * Light dismiss by hand: a click on another event swaps the details instead of closing them.
+	 * Closed, it lets clicks be: the event may be open in a dialog instead.
+	 */
 	function dismiss(element: HTMLElement) {
 		return on(
 			document,
 			'pointerdown',
 			(pointer) => {
-				if (!eventId || !(pointer.target instanceof Node)) return;
+				if (!eventId || !element.matches(':popover-open')) return;
+				if (!(pointer.target instanceof Node)) return;
 				if (element.contains(pointer.target)) return;
 				if (pointer.target instanceof Element && pointer.target.closest('[data-event]')) return;
 				onclose(false);

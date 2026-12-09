@@ -145,6 +145,7 @@ private val PreviewDaySchedules: List<List<PreviewScheduleEvent>> = listOf(
     ),
 )
 
+/** The last screen, whose "Entra" grows the mockup into the app; [addingAccount] words it for an added account. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun CompleteStepPage(
@@ -154,6 +155,7 @@ internal fun CompleteStepPage(
     onPreviewDayChanged: (Int) -> Unit,
     onEnterApp: () -> Unit,
     modifier: Modifier = Modifier,
+    addingAccount: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
     val deviceType = LocalDeviceType.current
@@ -176,7 +178,7 @@ internal fun CompleteStepPage(
         },
         copy = {
             Text(
-                text = stringResource(R.string.onboarding_complete_title),
+                text = stringResource(if (addingAccount) R.string.onboarding_add_complete_title else R.string.onboarding_complete_title),
                 style = MaterialTheme.typography.headlineSmallEmphasized,
                 fontWeight = FontWeight.Bold,
                 color = scheme.onSurface,
@@ -184,7 +186,7 @@ internal fun CompleteStepPage(
             )
             Spacer(Modifier.height(10.dp))
             Text(
-                text = stringResource(R.string.onboarding_complete_feedback_note),
+                text = stringResource(if (addingAccount) R.string.onboarding_add_complete_body else R.string.onboarding_complete_feedback_note),
                 style = MaterialTheme.typography.bodyMedium,
                 color = scheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -203,26 +205,38 @@ internal fun CompleteStepPage(
     )
 }
 
+/**
+ * A device frame growing from [phoneBoundsInRoot] to the whole screen as [zoomProgress] goes from
+ * 0 to 1, its [screen] fading out near the end while the wordmark takes over on a plain surface.
+ * Played backwards it shrinks the app into the frame. Without bounds, only the wordmark is drawn.
+ */
 @Composable
 internal fun PhoneZoomToAppOverlay(
-    phoneBoundsInRoot: Rect,
+    phoneBoundsInRoot: Rect?,
     rootSize: IntSize,
     zoomProgress: Float,
-    previewDayIndex: Int,
     modifier: Modifier = Modifier,
+    screen: @Composable () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val density = LocalDensity.current
     val deviceType = LocalDeviceType.current
     val spec = rememberOnboardingDeviceSpec(deviceType)
 
-    if (phoneBoundsInRoot.width <= 0f || phoneBoundsInRoot.height <= 0f ||
-        rootSize.width <= 0 || rootSize.height <= 0
-    ) {
+    val p = zoomProgress.coerceIn(0f, 1f)
+    val landingAlpha = ((p - 0.70f) / 0.30f).coerceIn(0f, 1f)
+    val hasFrame = phoneBoundsInRoot != null && phoneBoundsInRoot.width > 0f && phoneBoundsInRoot.height > 0f &&
+        rootSize.width > 0 && rootSize.height > 0
+    if (!hasFrame) {
+        Box(
+            modifier = modifier.fillMaxSize().background(scheme.surface),
+            contentAlignment = Alignment.Center,
+        ) {
+            MyBicoccaWordmark(fontSize = 34.sp, fontWeight = FontWeight.Bold, sharedElement = true)
+        }
         return
     }
-
-    val p = zoomProgress.coerceIn(0f, 1f)
+    checkNotNull(phoneBoundsInRoot)
     val curLeft = lerp(phoneBoundsInRoot.left, 0f, p)
     val curTop = lerp(phoneBoundsInRoot.top, 0f, p)
     val curWidthDp = with(density) { lerp(phoneBoundsInRoot.width, rootSize.width.toFloat(), p).toDp() }
@@ -235,7 +249,6 @@ internal fun PhoneZoomToAppOverlay(
     val borderAlpha = (1f - p * 1.6f).coerceIn(0f, 1f)
 
     val contentAlpha = 1f - ((p - 0.62f) / 0.32f).coerceIn(0f, 1f)
-    val landingAlpha = ((p - 0.70f) / 0.30f).coerceIn(0f, 1f)
 
     val outerShape = RoundedCornerShape(outerRadius)
     val innerShape = RoundedCornerShape(innerRadius)
@@ -263,11 +276,7 @@ internal fun PhoneZoomToAppOverlay(
                     .background(scheme.surface),
             ) {
                 Box(modifier = Modifier.fillMaxSize().alpha(contentAlpha)) {
-                    CompleteSkeletonHomeScreen(
-                        deviceType = deviceType,
-                        animateCycle = false,
-                        fixedDayIndex = previewDayIndex,
-                    )
+                    screen()
                 }
             }
         }
@@ -289,6 +298,12 @@ internal fun PhoneZoomToAppOverlay(
             }
         }
     }
+}
+
+/** The Complete mockup, still on [dayIndex], as the zoom into the app draws it. */
+@Composable
+internal fun CompletePreviewScreen(dayIndex: Int) {
+    CompleteSkeletonHomeScreen(deviceType = LocalDeviceType.current, animateCycle = false, fixedDayIndex = dayIndex)
 }
 
 @Composable
@@ -925,8 +940,7 @@ private fun PhoneZoomMidwayPreview() {
             phoneBoundsInRoot = Rect(60f, 160f, 1020f, 1700f),
             rootSize = IntSize(1080, 2340),
             zoomProgress = 0.5f,
-            previewDayIndex = 0,
-        )
+        ) { CompletePreviewScreen(dayIndex = 0) }
     }
 }
 
@@ -938,7 +952,6 @@ private fun PhoneZoomLandedPreview() {
             phoneBoundsInRoot = Rect(60f, 160f, 1020f, 1700f),
             rootSize = IntSize(1080, 2340),
             zoomProgress = 1f,
-            previewDayIndex = 0,
-        )
+        ) { CompletePreviewScreen(dayIndex = 0) }
     }
 }

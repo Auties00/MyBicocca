@@ -15,7 +15,6 @@ import it.attendance100.mybicocca.domain.model.account.Esse3VerificationResult
 import it.attendance100.mybicocca.domain.model.account.SignInResult
 import it.attendance100.mybicocca.domain.model.account.VerifiedElearningSession
 import it.attendance100.mybicocca.domain.model.account.VerifiedEsse3Session
-import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.repository.AccountRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -41,10 +40,14 @@ class DemoAccountRepository @Inject constructor(
 
     override fun observeEvents(): Flow<AccountEvent> = emptyFlow()
 
+    /** The last Esse3 sign-in, which the e-learning one answers as, so adding an account goes all the way. */
+    private var lastEsse3Username: String? = null
+
     override suspend fun verifyEsse3(username: String, password: String): Esse3VerificationResult =
         Esse3VerificationResult.Success(
             VerifiedEsse3Session(
-                username = username.trim().lowercase().let { if ('@' in it) it else "$it@campus.unimib.it" },
+                username = username.trim().lowercase().let { if ('@' in it) it else "$it@campus.unimib.it" }
+                    .also { lastEsse3Username = it },
                 password = password,
                 displayName = account.value.displayName,
                 academic = account.value.academic,
@@ -59,28 +62,20 @@ class DemoAccountRepository @Inject constructor(
         VerifiedElearningSession(
             wsToken = wsToken,
             privateToken = privateToken,
-            learning = account.value.learning,
+            learning = account.value.learning.let { learning ->
+                lastEsse3Username?.let { learning.copy(lmsUsername = it) } ?: learning
+            },
         ),
     )
 
     override suspend fun completeSignIn(
         esse3: VerifiedEsse3Session,
         elearning: VerifiedElearningSession,
-        selectedCareerId: CareerId?,
-    ): SignInResult {
-        selectedCareerId?.let { selectCareer(account.value.id, it) }
-        return SignInResult.Success(account.value, requiresCareerPick = false)
-    }
+    ): SignInResult = SignInResult.Success(account.value)
 
     override suspend fun signOut(accountId: AccountId) = Unit
 
     override suspend fun switchAccount(accountId: AccountId) = Unit
-
-    override suspend fun selectCareer(accountId: AccountId, careerId: CareerId) {
-        val current = account.value
-        if (current.academic.careers.none { it.id == careerId }) return
-        account.value = current.copy(academic = current.academic.copy(selectedCareerId = careerId))
-    }
 
     override suspend fun refreshCareers(accountId: AccountId) = Unit
 

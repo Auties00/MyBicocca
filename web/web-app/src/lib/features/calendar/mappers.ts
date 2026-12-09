@@ -5,6 +5,8 @@ import {
 import type { Esse3ExamSessionEnrollment } from '@mybicocca/data-api/esse3';
 import { esse3Date, esse3DateTime } from '#lib/data/esse3/dates.ts';
 import type { Reservation } from '#lib/features/appointments/reservation.ts';
+import { systemEventIds } from '#lib/features/calendars/model.ts';
+import type { PublicExam } from '#lib/features/calendars/publicExams.ts';
 import type { CourseDeadline } from '#lib/features/elearning/deadlines.ts';
 import { romeWallClock } from '#lib/format/rome.ts';
 import type { Partition, PlanCourse } from '#lib/features/courseSelection/model.ts';
@@ -16,6 +18,7 @@ import type {
 	DeadlineEvent,
 	EventLocation,
 	ExamEvent,
+	ExamListing,
 	LessonEvent,
 	LibraryEvent
 } from './model.ts';
@@ -98,7 +101,7 @@ export function examFromBooking(booking: Esse3ExamSessionEnrollment): ExamEvent 
 	}
 	const start = when.hour * 60 + when.minute;
 	return {
-		id: `exam_${courseOfStudyId}_${activityId}_${callId}`,
+		id: systemEventIds.exam({ courseOfStudyId, activityId, callId }),
 		source: 'exam',
 		date: when.date.toString(),
 		start,
@@ -158,7 +161,7 @@ export function libraryFromReservation(reservation: AffluencesMyReservation): Li
 	const end = romeWallClock(endMs);
 	const title = reservation.siteName?.trim() || reservation.resourceName?.trim() || '';
 	return {
-		id: `library_${reservation.reservationId}`,
+		id: systemEventIds.library(reservation.reservationId),
 		source: 'library',
 		date: start.date,
 		start: start.minutes,
@@ -177,7 +180,7 @@ export function appointmentFromStore(appointment: Reservation): AppointmentEvent
 	const start = romeWallClock(appointment.start);
 	const end = romeWallClock(appointment.end);
 	return {
-		id: `appointment_${appointment.code}`,
+		id: systemEventIds.appointment(appointment.code),
 		source: 'appointment',
 		date: start.date,
 		start: start.minutes,
@@ -189,4 +192,55 @@ export function appointmentFromStore(appointment: Reservation): AppointmentEvent
 		activityCode: null,
 		serviceGroup: appointment.serviceGroup
 	};
+}
+
+/** The minutes of an `HH:mm` time; 0 for none. */
+function minutesOf(time: string | null): number {
+	const match = time === null ? null : /^(\d{1,2}):(\d{2})$/.exec(time);
+	return match ? Number(match[1]) * 60 + Number(match[2]) : 0;
+}
+
+/**
+ * A date of the public exam page, which fills its day: Esse3 tells when it starts, not how
+ * long it lasts, and the student hasn't booked it. Named after the course, which a folder's own
+ * name for it wins over.
+ */
+export function examFromListing(exam: PublicExam, courseName?: string): ExamEvent {
+	const title = courseName?.trim() || exam.name;
+	const start = minutesOf(exam.time);
+	return {
+		id: systemEventIds.examDate(exam),
+		source: 'exam',
+		date: exam.date,
+		start,
+		end: start,
+		title,
+		shortLabel: shortLabelFor(title),
+		location: null,
+		cancelled: false,
+		activityCode: exam.code,
+		examTypeLabel: exam.type,
+		bookingPosition: null,
+		bookedAt: null,
+		cancellableUntil: null,
+		allDay: true,
+		listing: {
+			time: exam.time,
+			enrolFrom: exam.enrolFrom,
+			enrolTo: exam.enrolTo,
+			teachers: exam.teachers,
+			cdsId: exam.cdsId,
+			adId: exam.adId,
+			appId: exam.appId
+		}
+	};
+}
+
+/** The id a booking of the same sitting as an exam date carries, for the booking to win. */
+export function bookingIdOf(listing: Pick<ExamListing, 'cdsId' | 'adId' | 'appId'>): string {
+	return systemEventIds.exam({
+		courseOfStudyId: listing.cdsId,
+		activityId: listing.adId,
+		callId: listing.appId
+	});
 }

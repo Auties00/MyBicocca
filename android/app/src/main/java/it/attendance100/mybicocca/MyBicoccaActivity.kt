@@ -6,7 +6,9 @@ import android.animation.ObjectAnimator.ofFloat
 import android.animation.ObjectAnimator.ofInt
 import android.annotation.SuppressLint
 import android.app.PictureInPictureParams
+import android.content.ContentResolver
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
@@ -23,6 +25,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.animation.doOnEnd
+import androidx.core.content.IntentCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.splashscreen.SplashScreenViewProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -34,12 +37,16 @@ import it.attendance100.mybicocca.core.os.PipController
 import it.attendance100.mybicocca.core.os.PipState
 import it.attendance100.mybicocca.core.os.ProvideHapticManager
 import it.attendance100.mybicocca.core.os.getDeviceType
+import it.attendance100.mybicocca.data.auth.CareerRefresher
+import it.attendance100.mybicocca.data.courseselection.CareerCourseSync
 import it.attendance100.mybicocca.data.auth.ElearningAuthenticator
 import it.attendance100.mybicocca.data.auth.MoodleAuthCallback
 import it.attendance100.mybicocca.data.notification.NotificationRouter
 import it.attendance100.mybicocca.data.update.UpdateChecker
 import it.attendance100.mybicocca.domain.model.library.LibraryActionKind
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarLinkCodec
 import it.attendance100.mybicocca.domain.model.library.LibraryDeepLinkAction
+import it.attendance100.mybicocca.domain.repository.DeepLinkRepository
 import it.attendance100.mybicocca.domain.model.settings.AppTheme
 import it.attendance100.mybicocca.domain.model.settings.ThemeMode
 import it.attendance100.mybicocca.domain.usecase.attendance.SubmitPresenceScanUseCase
@@ -68,7 +75,7 @@ import javax.inject.Inject
  * into the active theme, flagging the window secure while the app lock is enabled and the user
  * opted in, animating the OS splash screen away, picture-in-picture for media playback, and
  * translating externally-opened deep links (mod_attendance QR scans, Affluences reservation
- * email links) into their domain hand-offs.
+ * email links, shared calendar links) into their domain hand-offs.
  *
  * It extends [AppCompatActivity] for two reasons: androidx.biometric's BiometricPrompt requires
  * a FragmentActivity, and AppCompatDelegate.setApplicationLocales only applies in-app locales to
@@ -102,9 +109,18 @@ class MyBicoccaActivity : AppCompatActivity() {
     @Inject
     lateinit var submitNotificationRoute: SubmitNotificationRouteUseCase
 
+    @Inject
+    lateinit var deepLinks: DeepLinkRepository
+
     // Drives the once-a-day update check; started in onCreate.
     @Inject
     lateinit var updateChecker: UpdateChecker
+
+    @Inject
+    lateinit var careerRefresher: CareerRefresher
+
+    @Inject
+    lateinit var careerCourseSync: CareerCourseSync
 
     @Inject
     lateinit var startLibraryCrowdingSync: StartLibraryCrowdingSyncUseCase
@@ -148,9 +164,12 @@ class MyBicoccaActivity : AppCompatActivity() {
             captureLibraryDeepLink(intent)
             captureMoodleAuthCallback(intent)
             captureNotificationRoute(intent)
+            captureCalendarLink(intent)
         }
 
         updateChecker.start()
+        careerRefresher.start()
+        careerCourseSync.start()
         lifecycleScope.launch { runCatching { startLibraryCrowdingSync() } }
 
         splashScreen.setOnExitAnimationListener { provider -> provider.animateExitAndRemove() }
@@ -214,6 +233,17 @@ class MyBicoccaActivity : AppCompatActivity() {
         captureLibraryDeepLink(intent)
         captureMoodleAuthCallback(intent)
         captureNotificationRoute(intent)
+        captureCalendarLink(intent)
+    }
+
+    /**
+     * A shared calendar link opened from outside, or from a QR code read with the phone's camera,
+     * is handed to the calendar, which previews the calendar before adding it.
+     */
+    private fun captureCalendarLink(intent: Intent) {
+        if (intent.action != Intent.ACTION_VIEW) return
+        val link = intent.dataString ?: return
+        if (ExternalCalendarLinkCodec.isCalendarLink(link)) deepLinks.submitCalendarLink(link)
     }
 
     /**

@@ -6,7 +6,6 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.slot
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.core.time.AppClock
@@ -1225,7 +1224,6 @@ class LibraryViewModelTest {
                     status = CareerStatus.ACTIVE,
                 ),
             ),
-            selectedCareerId = CareerId(101L),
         ),
         learning = LearningIdentity(
             lmsUserId = 11,

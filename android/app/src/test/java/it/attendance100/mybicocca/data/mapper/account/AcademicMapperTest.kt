@@ -6,6 +6,7 @@ import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3User
 import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3UserSession
 import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.career.newestOpenOrFirst
 import it.attendance100.mybicocca.domain.model.career.CareerStatus
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -166,33 +167,33 @@ class AcademicMapperTest {
     }
 
     @Test
-    fun `default selection picks the most recent selectable career`() {
+    fun `the newest open career comes first`() {
         val older = esse3Career(studentId = 1L, statusCode = "A", academicYearImm1 = 2019)
         val newer = esse3Career(studentId = 2L, statusCode = "A", academicYearImm1 = 2023)
 
         val identity = buildAcademicIdentity(session(), listOf(older, newer))
 
-        assertThat(identity.selectedCareerId).isEqualTo(CareerId(2L))
+        assertThat(identity.careers.newestOpenOrFirst()?.id).isEqualTo(CareerId(2L))
     }
 
     @Test
-    fun `default selection ignores an ended career when a selectable one exists`() {
+    fun `an open career comes before a newer closed one`() {
         val endedRecent = esse3Career(studentId = 1L, statusCode = "L", academicYearImm1 = 2024)
         val activeOlder = esse3Career(studentId = 2L, statusCode = "A", academicYearImm1 = 2020)
 
         val identity = buildAcademicIdentity(session(), listOf(endedRecent, activeOlder))
 
-        assertThat(identity.selectedCareerId).isEqualTo(CareerId(2L))
+        assertThat(identity.careers.newestOpenOrFirst()?.id).isEqualTo(CareerId(2L))
     }
 
     @Test
-    fun `default selection falls back to the most recent ended career when none is selectable`() {
+    fun `with no open career the newest closed one comes first`() {
         val endedOlder = esse3Career(studentId = 1L, statusCode = "L", academicYearImm1 = 2018)
         val endedNewer = esse3Career(studentId = 2L, statusCode = "L", academicYearImm1 = 2022)
 
         val identity = buildAcademicIdentity(session(), listOf(endedOlder, endedNewer))
 
-        assertThat(identity.selectedCareerId).isEqualTo(CareerId(2L))
+        assertThat(identity.careers.newestOpenOrFirst()?.id).isEqualTo(CareerId(2L))
     }
 
     @Test

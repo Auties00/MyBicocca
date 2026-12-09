@@ -2,8 +2,9 @@
 	import IconCalendarPlus from '~icons/ph/calendar-plus';
 	import IconCheck from '~icons/ph/check-bold';
 	import IconTicket from '~icons/ph/ticket';
+	import { systemEventIds, systemEventUid } from '#lib/features/calendars/model.ts';
 	import { toIsoDate } from '#lib/format/days.ts';
-	import { romeInstant } from '#lib/format/rome.ts';
+	import { formatTime } from '#lib/format/dates.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Outcome from '#lib/ui/Outcome.svelte';
@@ -27,12 +28,12 @@
 		if (!call.date) return;
 		saveCalendarEvent(
 			{
-				uid: `exam-${call.slug}@mybicocca`,
+				uid: systemEventUid(systemEventIds.exam(call.key)),
 				title: course,
-				start: call.timed ? romeInstant(call.date) : toIsoDate(call.date),
+				start: toIsoDate(call.date),
 				description: [
 					callLabel(call.description, call.title),
-					call.timed ? m.exams_ics_duration_unknown() : null
+					call.timed ? m.exams_ics_start({ time: formatTime(call.date) }) : null
 				]
 					.filter(Boolean)
 					.join('\n')

@@ -10,7 +10,9 @@
 	import { now } from '#lib/data/clock.svelte.ts';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
 	import { query } from '#lib/data/query.svelte.ts';
-	import { session } from '#lib/data/session.svelte.ts';
+	import { isOpenCareer } from '#lib/data/careers.ts';
+	import ClosedCareerBanner from '#lib/features/careers/ClosedCareerBanner.svelte';
+	import { flowScope } from '#lib/features/careers/scope.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { toIsoDate } from '#lib/format/days.ts';
@@ -54,8 +56,12 @@
 	/* The calendar's month (300) and agenda (280) side by side, with the gap between them. */
 	const ROOMY = 600;
 
-	const calls = query(() => session.current && examCallsQuery(session.current));
-	const bookings = query(() => session.current && bookingsQuery(session.current));
+	const scopeOf = flowScope();
+	const scope = $derived(scopeOf());
+	/* A closed career keeps its bookings, but Esse3's bookable calls of it are never offered. */
+	const closed = $derived(scope !== undefined && !isOpenCareer(scope.career));
+	const calls = query(() => scope && !closed && examCallsQuery(scope));
+	const bookings = query(() => scope && bookingsQuery(scope));
 
 	let search = $state('');
 	let twoPanes = $state<boolean>();
@@ -97,9 +103,7 @@
 	});
 
 	const call = $derived(slug ? all.find((item) => item.slug === slug) : undefined);
-	const booked = $derived(
-		slug && session.current ? outcomes.booked(session.current, slug) : undefined
-	);
+	const booked = $derived(slug && scope ? outcomes.booked(scope, slug) : undefined);
 	const alreadyBooked = $derived(
 		slug && !call && !booked ? upcoming.find((item) => item.slug === slug) : undefined
 	);
@@ -201,7 +205,13 @@
 		/>
 	{/if}
 
-	{#if calls.status === 'error' && calls.error && !calls.data}
+	{#if closed && scope}
+		<ClosedCareerBanner
+			career={scope.career}
+			message={m.common_career_closed_exams()}
+			base={shellHref('services/exams')}
+		/>
+	{:else if calls.status === 'error' && calls.error && !calls.data}
 		<ErrorState
 			title={m.exams_calls_failed()}
 			message={errorMessage(calls.error)}
@@ -333,7 +343,7 @@
 			<DetailHeader title="" loading />
 			{#if gate.visible}<CallDetailSkeleton />{/if}
 		</div>
-	{:else if headerCall && session.current}
+	{:else if headerCall && scope}
 		<div class="call">
 			<DetailHeader
 				eyebrow={headerCall.code ?? undefined}
@@ -345,7 +355,7 @@
 				<BookedPanel call={booked} level={wide ? 3 : 2} />
 			{:else if call}
 				{#key call.slug}
-					<CallDetail scope={session.current} {call} now={now.current} />
+					<CallDetail {scope} {call} now={now.current} />
 				{/key}
 			{/if}
 		</div>

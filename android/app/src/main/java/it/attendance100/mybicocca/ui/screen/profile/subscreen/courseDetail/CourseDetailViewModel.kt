@@ -7,15 +7,10 @@ import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.transcript.CourseDetail
-import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
 import it.attendance100.mybicocca.domain.usecase.transcript.GetCourseDetailUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -27,18 +22,13 @@ import javax.inject.Inject
  * course is opened and is not cached, so a throwing fetch surfaces as [SyncStatus.Failed].
  * Actions: [load], keyed by activityChoiceId so opening a different course re-fetches
  * while reopening the same one reuses the loaded value, and [retry], which forces the
- * fetch. Responses arriving after another course was requested are discarded.
+ * fetch. Both read the row's own career. Responses arriving after another course was requested
+ * are discarded.
  */
 @HiltViewModel
 class CourseDetailViewModel @Inject constructor(
     private val getCourseDetail: GetCourseDetailUseCase,
-    observeActiveAccount: ObserveActiveAccountUseCase,
 ) : ViewModel() {
-
-    private val activeCareerId: StateFlow<CareerId?> = observeActiveAccount()
-        .map { it?.academic?.selectedCareerId }
-        .distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private var loadedKey: Long? = null
 
@@ -48,21 +38,17 @@ class CourseDetailViewModel @Inject constructor(
     private val _syncStatus = MutableStateFlow<SyncStatus>(SyncStatus.Idle)
     val syncStatus: StateFlow<SyncStatus> = _syncStatus.asStateFlow()
 
-    fun load(activityChoiceId: Long, alreadyPassed: Boolean, force: Boolean = false) {
+    fun load(careerId: CareerId, activityChoiceId: Long, alreadyPassed: Boolean, force: Boolean = false) {
         if (!force && loadedKey == activityChoiceId && _detail.value is Loadable.Loaded) return
         loadedKey = activityChoiceId
         _detail.value = Loadable.NotYetLoaded
-        fetch(activityChoiceId, alreadyPassed)
+        fetch(careerId, activityChoiceId, alreadyPassed)
     }
 
-    fun retry(activityChoiceId: Long, alreadyPassed: Boolean) =
-        load(activityChoiceId, alreadyPassed, force = true)
+    fun retry(careerId: CareerId, activityChoiceId: Long, alreadyPassed: Boolean) =
+        load(careerId, activityChoiceId, alreadyPassed, force = true)
 
-    private fun fetch(activityChoiceId: Long, alreadyPassed: Boolean) {
-        val careerId = activeCareerId.value ?: run {
-            _syncStatus.value = SyncStatus.Failed(IllegalStateException("Nessuna carriera attiva"))
-            return
-        }
+    private fun fetch(careerId: CareerId, activityChoiceId: Long, alreadyPassed: Boolean) {
         viewModelScope.launch {
             _syncStatus.value = SyncStatus.Refreshing
             runCatching { getCourseDetail(careerId, activityChoiceId, alreadyPassed) }.fold(

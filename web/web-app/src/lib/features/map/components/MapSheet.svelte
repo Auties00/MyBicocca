@@ -198,7 +198,7 @@
 		border-radius: var(--r-xl) var(--r-xl) 0 0;
 		background: var(--bg);
 		box-shadow:
-			0 0 0 1px var(--hairline),
+			0 0 0 1px light-dark(var(--hairline), var(--hairline-strong)),
 			0 -8px 32px -12px color-mix(in oklch, var(--shadow-color) 28%, transparent),
 			var(--inner-light);
 		transform: translateY(calc(var(--full) - var(--shown)));

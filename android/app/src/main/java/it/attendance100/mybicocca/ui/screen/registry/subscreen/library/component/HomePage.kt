@@ -185,8 +185,7 @@ internal fun HomePage(
 
     Column(
         modifier = modifier
-            .fillMaxWidth()
-            .heightIn(max = 760.dp)
+            .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp)
             .padding(bottom = 24.dp)

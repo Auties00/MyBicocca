@@ -12,6 +12,7 @@ import {
 	type KalturaApi,
 	type MoodleWebApi
 } from '@mybicocca/data-api/elearning';
+import { createEsse3Api, type Esse3Api } from '@mybicocca/data-api/esse3';
 import { CookieJar } from './cookies.ts';
 import type { Transport } from './transport.ts';
 
@@ -37,6 +38,13 @@ export interface DeviceClients {
 	 * session, so no sign-in ever runs for them.
 	 */
 	moodleWebPublic: MoodleWebApi;
+	/**
+	 * Esse3's REST calls that need no account, such as the public offer of programmes: sent
+	 * without credentials, so they never count against an account's quota.
+	 */
+	esse3Public: Esse3Api;
+	/** Esse3's public pages, such as the list of upcoming exams, read as a visitor. */
+	esse3Pages: typeof fetch;
 }
 
 const built = new WeakMap<Transport, DeviceClients>();
@@ -59,7 +67,9 @@ export function deviceClients(transport: Transport): DeviceClients {
 			compass: createCompassApi({ fetch: send }),
 			moodleWebPublic: createMoodleWebApi({
 				fetch: transport.fetch({ jar: new CookieJar(), redirect: 'follow', timeoutMs: 30_000 })
-			})
+			}),
+			esse3Public: createEsse3Api({ fetch: transport.fetch({ timeoutMs: 60_000 }) }),
+			esse3Pages: transport.fetch({ timeoutMs: 60_000 })
 		};
 		built.set(transport, clients);
 	}

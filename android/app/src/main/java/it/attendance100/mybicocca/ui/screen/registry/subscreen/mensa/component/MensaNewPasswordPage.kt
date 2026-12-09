@@ -3,14 +3,13 @@ package it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Button
@@ -69,55 +68,60 @@ internal fun MensaNewPasswordPage(
 
     Column(
         modifier = modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .imePadding()
+            .fillMaxSize()
             .padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (showTitle) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (showTitle) {
+                Text(
+                    text = stringResource(R.string.mensa_temporary_password_title),
+                    style = MaterialTheme.typography.titleLargeEmphasized,
+                    fontWeight = FontWeight.Bold,
+                    color = scheme.onSurface,
+                )
+            }
             Text(
-                text = stringResource(R.string.mensa_temporary_password_title),
-                style = MaterialTheme.typography.titleLargeEmphasized,
-                fontWeight = FontWeight.Bold,
-                color = scheme.onSurface,
+                text = stringResource(R.string.mensa_temporary_password_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant,
+            )
+            PasswordTextField(
+                value = newPassword,
+                onValueChange = { newPassword = it },
+                enabled = !changing,
+                labelRes = R.string.mensa_account_new_password,
+                leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
+                imeAction = ImeAction.Next,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { contentType = ContentType.NewPassword },
+            )
+            PasswordTextField(
+                value = repeatPassword,
+                onValueChange = { repeatPassword = it },
+                enabled = !changing,
+                labelRes = R.string.mensa_account_repeat_password,
+                leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
+                isError = mismatch || failed,
+                errorText = when {
+                    mismatch -> stringResource(R.string.mensa_account_password_mismatch)
+                    failed -> stringResource(R.string.mensa_temporary_password_failed)
+                    else -> null
+                },
+                imeAction = ImeAction.Done,
+                onImeAction = { if (canChange) onChange(newPassword) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { contentType = ContentType.NewPassword },
             )
         }
-        Text(
-            text = stringResource(R.string.mensa_temporary_password_body),
-            style = MaterialTheme.typography.bodyMedium,
-            color = scheme.onSurfaceVariant,
-        )
-        PasswordTextField(
-            value = newPassword,
-            onValueChange = { newPassword = it },
-            enabled = !changing,
-            labelRes = R.string.mensa_account_new_password,
-            leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
-            imeAction = ImeAction.Next,
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics { contentType = ContentType.NewPassword },
-        )
-        PasswordTextField(
-            value = repeatPassword,
-            onValueChange = { repeatPassword = it },
-            enabled = !changing,
-            labelRes = R.string.mensa_account_repeat_password,
-            leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
-            isError = mismatch || failed,
-            errorText = when {
-                mismatch -> stringResource(R.string.mensa_account_password_mismatch)
-                failed -> stringResource(R.string.mensa_temporary_password_failed)
-                else -> null
-            },
-            imeAction = ImeAction.Done,
-            onImeAction = { if (canChange) onChange(newPassword) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics { contentType = ContentType.NewPassword },
-        )
-        Spacer(Modifier.height(4.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton(
                 onClick = { haptic.tap(); onKeep() },

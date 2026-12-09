@@ -357,7 +357,7 @@
 	}
 
 	text {
-		fill: var(--text-subtle);
+		fill: var(--text-muted);
 		font: 500 11px / 1 var(--font-ui);
 		font-variant-numeric: tabular-nums;
 		dominant-baseline: central;
@@ -370,7 +370,7 @@
 
 	/* Gold is for honours (the 30L dots): the reference line stays neutral. */
 	.average {
-		stroke: var(--text-subtle);
+		stroke: color-mix(in oklch, var(--text-muted) 72%, transparent);
 		stroke-width: 1.25;
 		stroke-dasharray: 4 4;
 	}
@@ -468,6 +468,6 @@
 
 	.swatch {
 		inline-size: 16px;
-		border-block-start: 1.5px dashed var(--text-subtle);
+		border-block-start: 1.5px dashed color-mix(in oklch, var(--text-muted) 72%, transparent);
 	}
 </style>

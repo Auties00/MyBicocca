@@ -2,19 +2,22 @@
 	import type { MoodleEnrolledCourse } from '@mybicocca/data-api/elearning';
 	import IconArmchair from '~icons/ph/armchair';
 	import IconBookOpen from '~icons/ph/book-open';
+	import IconCalendarCheck from '~icons/ph/calendar-check';
 	import IconCalendarX from '~icons/ph/calendar-x';
 	import IconCaretRight from '~icons/ph/caret-right';
 	import IconClock from '~icons/ph/clock';
+	import IconEyeSlash from '~icons/ph/eye-slash';
 	import IconGraduationCap from '~icons/ph/graduation-cap';
 	import IconMapPin from '~icons/ph/map-pin';
 	import IconNavigationArrow from '~icons/ph/navigation-arrow';
 	import IconTicket from '~icons/ph/ticket';
 	import IconUser from '~icons/ph/user';
 	import IconUsers from '~icons/ph/users';
+	import { leadScope } from '#lib/data/careerInView.svelte.ts';
 	import { query } from '#lib/data/query.svelte.ts';
-	import { session } from '#lib/data/session.svelte.ts';
 	import { enrolledCountQuery } from '#lib/features/exams/queries.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import IconChip from '#lib/ui/IconChip.svelte';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
@@ -25,6 +28,7 @@
 	import { dayMonth, detailTime, personName } from '../format.ts';
 	import { campusMapLink, links, mapsLink } from '../links.ts';
 	import { locationLine, type CalendarEvent } from '../model.ts';
+	import { eventVisibility } from '../visibility.ts';
 
 	interface Props {
 		event: CalendarEvent;
@@ -59,10 +63,20 @@
 	const eventCourses = new EventCourses(() => event);
 	const editions = $derived(eventCourses.list);
 
+	/* Opened from a link or from search: the calendar it belongs to is hidden. */
+	const visibility = eventVisibility();
+	const hidden = $derived(visibility?.hidden(event) ?? false);
+
+	function show() {
+		visibility?.show(event);
+	}
+
 	/* The seat count is a slow Esse3 call: made only for an exam on screen. */
 	const enrolled = query(() => {
-		const scope = session.current;
-		if (!scope || event.source !== 'exam' || event.bookingPosition === null) return undefined;
+		const scope = leadScope();
+		if (!scope || event.source !== 'exam' || event.bookingPosition === null || event.listing) {
+			return undefined;
+		}
 		const [courseOfStudyId, activityId, callId] = event.id.split('_').slice(1).map(Number);
 		return enrolledCountQuery(scope, { courseOfStudyId, activityId, callId });
 	});
@@ -88,7 +102,27 @@
 				value: event.teachers.map(personName).join(', ')
 			});
 		}
-		if (event.source === 'exam') {
+		if (event.source === 'exam' && event.listing) {
+			const { listing } = event;
+			list.push({
+				icon: IconCalendarCheck,
+				label: m.calendar_detail_enrolment(),
+				value: m.calendar_detail_enrolment_window({
+					from: dayMonth(listing.enrolFrom),
+					to: dayMonth(listing.enrolTo)
+				})
+			});
+			if (listing.teachers.length > 0) {
+				list.push({
+					icon: listing.teachers.length > 1 ? IconUsers : IconUser,
+					label:
+						listing.teachers.length > 1
+							? m.calendar_detail_teachers()
+							: m.calendar_detail_teacher(),
+					value: listing.teachers.map(personName).join(', ')
+				});
+			}
+		} else if (event.source === 'exam') {
 			const booking = bookingLine(event.bookingPosition, enrolled.data ?? null, event.bookedAt);
 			if (booking)
 				list.push({ icon: IconTicket, label: m.calendar_detail_booking(), value: booking });
@@ -155,6 +189,7 @@
 			case 'lesson':
 				return openCourse ? [maps, openCourse] : [null, maps];
 			case 'exam':
+				if (event.listing) return [null, openCourse];
 				return [
 					openCourse,
 					{ label: m.calendar_action_go_to_booking(), icon: IconTicket, href: links.exam(event) }
@@ -197,6 +232,13 @@
 	</ListGroup>
 {:else}
 	<div class={['detail', { inset }]}>
+		{#if hidden}
+			<Banner tone="neutral" icon={IconEyeSlash} message={m.calendar_detail_hidden()}>
+				{#snippet actions()}
+					<Button variant="ghost" size="sm" onclick={show}>{m.calendar_detail_show()}</Button>
+				{/snippet}
+			</Banner>
+		{/if}
 		<ul class="rows" role="list">
 			{#each rows as row (row.label)}
 				<li class="row">
@@ -221,21 +263,23 @@
 			{/each}
 		</ul>
 		{#if actions[0] || actions[1]}
-			<div class={['actions', { dense }]}>
-				{#each actions as action, index (index)}
-					{#if action}
-						<Button
-							variant={index === 1 ? 'solid' : 'tonal'}
-							size={dense ? 'md' : 'lg'}
-							icon={action.icon}
-							href={action.href}
-							onclick={action.onclick}
-							full
-						>
-							{action.label}
-						</Button>
-					{/if}
-				{/each}
+			<div class="foot">
+				<div class={['actions', { dense }]}>
+					{#each actions as action, index (index)}
+						{#if action}
+							<Button
+								variant={index === 1 ? 'solid' : 'tonal'}
+								size={dense ? 'md' : 'lg'}
+								icon={action.icon}
+								href={action.href}
+								onclick={action.onclick}
+								full
+							>
+								{action.label}
+							</Button>
+						{/if}
+					{/each}
+				</div>
 			</div>
 		{/if}
 	</div>
@@ -343,9 +387,18 @@
 		overflow-wrap: anywhere;
 	}
 
+	/* The menu of the user's events sits after the main action, on the actions' last row. */
+	.foot {
+		display: flex;
+		align-items: flex-end;
+		gap: 6px;
+	}
+
 	/* Side by side while each keeps room to read, one under the other when the panel is narrow. */
 	.actions {
 		--action-min: 10.5rem;
+		flex: 1;
+		min-inline-size: 0;
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--action-min)), 1fr));
 		gap: 6px;

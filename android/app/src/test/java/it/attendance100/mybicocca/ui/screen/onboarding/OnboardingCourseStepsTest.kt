@@ -3,6 +3,7 @@ package it.attendance100.mybicocca.ui.screen.onboarding
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import it.attendance100.mybicocca.data.auth.ElearningAuthenticator
@@ -36,7 +37,17 @@ import it.attendance100.mybicocca.domain.model.courseselection.PublishedLessons
 import it.attendance100.mybicocca.domain.model.courseselection.SelectableCourse
 import it.attendance100.mybicocca.domain.model.courseselection.SelectedCourse
 import it.attendance100.mybicocca.domain.model.courseselection.SplitChoice
+import it.attendance100.mybicocca.domain.model.calendar.CalendarId
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarCourse
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarDefinition
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarInclude
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarKind
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarLinkCodec
+import it.attendance100.mybicocca.domain.repository.OfferedProgramme
+import it.attendance100.mybicocca.domain.repository.ProgrammeOfferRepository
 import it.attendance100.mybicocca.domain.usecase.account.CompleteSignInUseCase
+import it.attendance100.mybicocca.domain.usecase.calendar.ManageExternalCalendarsUseCase
+import it.attendance100.mybicocca.domain.usecase.calendar.UpdateCalendarSettingsUseCase
 import it.attendance100.mybicocca.domain.usecase.account.VerifyElearningSignInUseCase
 import it.attendance100.mybicocca.domain.usecase.account.VerifyEsse3SignInUseCase
 import it.attendance100.mybicocca.domain.usecase.courseselection.GetCourseCatalogUseCase
@@ -64,7 +75,7 @@ import java.time.LocalDate
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
-/** The career, courses and e-learning courses steps of onboarding. */
+/** The careers, courses, e-learning courses and friends' folders steps of onboarding. */
 @OptIn(ExperimentalCoroutinesApi::class, ExperimentalEncodingApi::class)
 class OnboardingCourseStepsTest {
 
@@ -91,7 +102,6 @@ class OnboardingCourseStepsTest {
         personId = 10L,
         fiscalCode = null,
         careers = listOf(bachelor, olderActive, master),
-        selectedCareerId = bachelor.id,
     )
 
     private val learning = LearningIdentity(
@@ -158,6 +168,9 @@ class OnboardingCourseStepsTest {
     private val subscribeToElearningSpace: SubscribeToElearningSpaceUseCase = mockk()
     private val saveCourseSelection: SaveCourseSelectionUseCase = mockk(relaxed = true)
     private val releaseStagedCourseSession: ReleaseStagedCourseSessionUseCase = mockk(relaxed = true)
+    private val programmeOffers: ProgrammeOfferRepository = mockk(relaxed = true)
+    private val manageExternalCalendars: ManageExternalCalendarsUseCase = mockk(relaxed = true)
+    private val calendarSettings: UpdateCalendarSettingsUseCase = mockk(relaxed = true)
     private val callback = MoodleAuthCallback(ElearningAuthenticator())
 
     @Before
@@ -165,7 +178,7 @@ class OnboardingCourseStepsTest {
         Dispatchers.setMain(dispatcher)
         coEvery { verifyEsse3SignIn(any(), any()) } returns Esse3VerificationResult.Success(verifiedEsse3)
         coEvery { verifyElearningSignIn(any(), any()) } returns ElearningVerificationResult.Success(verifiedElearning)
-        coEvery { completeSignIn(any(), any(), any()) } returns SignInResult.Success(account, requiresCareerPick = false)
+        coEvery { completeSignIn(any(), any()) } returns SignInResult.Success(account)
         coEvery { getCourseCatalog(any(), any(), any()) } answers { catalog(secondArg<Career>().id) }
         coEvery { getCourseCatalog.splits(any(), any(), any(), any()) } answers { thirdArg() }
         coEvery { getCourseElearningSpaces(any(), any(), any()) } returns spaces
@@ -198,13 +211,17 @@ class OnboardingCourseStepsTest {
         subscribeToElearningSpace = subscribeToElearningSpace,
         saveCourseSelection = saveCourseSelection,
         releaseStagedCourseSession = releaseStagedCourseSession,
+        programmeOffers = programmeOffers,
+        manageExternalCalendars = manageExternalCalendars,
+        calendarSettings = calendarSettings,
     )
 
-    /** Signs in to Esse3 in the add-account flow, which starts there, and lands on the career step. */
+    /** Signs in to Esse3 in the add-account flow and lands on the career step. */
     private fun TestScope.signedIn(): OnboardingViewModel {
         val vm = viewModel()
         runCurrent()
         vm.configure(OnboardingMode.AddAccount)
+        vm.nextStep()
         vm.setEmail("m.rossi")
         vm.setEsse3Password("secret")
         vm.connectEsse3()
@@ -222,50 +239,89 @@ class OnboardingCourseStepsTest {
     }
 
     @Test
-    fun `the active career with the latest enrolment starts selected`() = runTest(dispatcher) {
+    fun `open careers start followed and the closed ones do not`() = runTest(dispatcher) {
         val vm = signedIn()
 
-        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Career)
-        assertThat(vm.uiState.value.careers).containsExactly(bachelor, olderActive, master).inOrder()
-        assertThat(vm.uiState.value.selectedCareerId).isEqualTo(master.id)
+        val state = vm.uiState.value
+        assertThat(state.currentStep).isEqualTo(OnboardingStep.Career)
+        assertThat(state.careers).containsExactly(bachelor, olderActive, master).inOrder()
+        assertThat(state.followedCareerIds).containsExactly(master.id, olderActive.id)
+        // The careers are listed newest first; the Courses step opens on the first.
+        assertThat(state.followedCareers).containsExactly(master, olderActive).inOrder()
+        assertThat(state.coursesCareerId).isEqualTo(master.id)
     }
 
     @Test
-    fun `an account with no active career starts on its latest one`() {
+    fun `an account with no open career follows its latest one`() {
         val ended = listOf(career(1, CareerStatus.GRADUATED, 2021), career(2, CareerStatus.INTERRUPTED, 2024))
-        assertThat(OnboardingUiState.preselectedCareer(ended)).isEqualTo(CareerId(2))
-        assertThat(OnboardingUiState.preselectedCareer(emptyList())).isNull()
+        assertThat(OnboardingUiState.defaultFollowed(ended)).containsExactly(CareerId(2))
+        assertThat(OnboardingUiState.defaultFollowed(emptyList())).isEmpty()
     }
 
     @Test
-    fun `the courses of the preselected career load while the student is on the career step`() = runTest(dispatcher) {
+    fun `an account with one career skips the careers step`() {
+        val state = OnboardingUiState(mode = OnboardingMode.AddAccount, careers = listOf(master))
+        assertThat(state.steps).doesNotContain(OnboardingStep.Career)
+        assertThat(OnboardingUiState(mode = OnboardingMode.AddAccount, careers = listOf(master, bachelor)).steps)
+            .contains(OnboardingStep.Career)
+    }
+
+    @Test
+    fun `the courses of the career shown load first, the other followed careers after, one at a time`() = runTest(dispatcher) {
         val vm = signedIn()
 
-        val courses = vm.uiState.value.courses
-        assertThat(courses.careerId).isEqualTo(master.id)
-        assertThat(courses.loading).isFalse()
-        assertThat(courses.catalog?.careerId).isEqualTo(master.id)
+        val state = vm.uiState.value
+        assertThat(state.coursesInView.careerId).isEqualTo(master.id)
+        assertThat(state.coursesInView.loading).isFalse()
+        assertThat(state.coursesInView.catalog?.careerId).isEqualTo(master.id)
         // The default checks: not passed, with lessons, started.
-        assertThat(courses.draft.checked).containsExactly("CURRENT", "SPLIT")
+        assertThat(state.coursesInView.draft.checked).containsExactly("CURRENT", "SPLIT")
+        assertThat(state.courses[olderActive.id]?.catalog?.careerId).isEqualTo(olderActive.id)
+        assertThat(state.courses).doesNotContainKey(bachelor.id)
+        coVerifyOrder {
+            getCourseCatalog(any(), master, false)
+            getCourseCatalog(any(), olderActive, false)
+        }
 
         vm.nextStep()
         advanceUntilIdle()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Courses)
-        coVerify(exactly = 1) { getCourseCatalog(any(), any(), any()) }
+        coVerify(exactly = 2) { getCourseCatalog(any(), any(), any()) }
     }
 
     @Test
-    fun `picking another career loads its courses when the step is confirmed`() = runTest(dispatcher) {
+    fun `a closed career ticked is read too, and the last career followed cannot be unticked`() = runTest(dispatcher) {
         val vm = signedIn()
 
-        vm.selectCareer(olderActive.id)
-        vm.selectCareer(CareerId(999))
-        assertThat(vm.uiState.value.selectedCareerId).isEqualTo(olderActive.id)
+        vm.toggleCareer(bachelor.id)
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.followedCareerIds).containsExactly(master.id, olderActive.id, bachelor.id)
+        assertThat(vm.uiState.value.courses[bachelor.id]?.catalog?.careerId).isEqualTo(bachelor.id)
+
+        vm.toggleCareer(bachelor.id)
+        vm.toggleCareer(olderActive.id)
+        vm.toggleCareer(master.id)
+        assertThat(vm.uiState.value.followedCareerIds).containsExactly(master.id)
+        assertThat(vm.uiState.value.followedCareers).containsExactly(master)
+        vm.toggleCareer(CareerId(999))
+        assertThat(vm.uiState.value.followedCareerIds).containsExactly(master.id)
+    }
+
+    @Test
+    fun `each followed career keeps its own picks`() = runTest(dispatcher) {
+        val vm = signedIn()
         vm.nextStep()
         advanceUntilIdle()
 
-        assertThat(vm.uiState.value.courses.catalog?.careerId).isEqualTo(olderActive.id)
-        coVerify { getCourseCatalog(any<CourseSession.Staged>(), olderActive, false) }
+        vm.toggleCourse("CURRENT")
+        vm.showCoursesOf(olderActive.id)
+        assertThat(vm.uiState.value.coursesInView.careerId).isEqualTo(olderActive.id)
+        vm.toggleCourse("PASSED")
+
+        assertThat(vm.uiState.value.selections).containsExactly(
+            master.id, CourseSelection(listOf(SelectedCourse("SPLIT"))),
+            olderActive.id, CourseSelection(listOf(SelectedCourse("CURRENT"), SelectedCourse("PASSED"), SelectedCourse("SPLIT"))),
+        )
     }
 
     @Test
@@ -275,15 +331,15 @@ class OnboardingCourseStepsTest {
         vm.nextStep()
         advanceUntilIdle()
 
-        assertThat(vm.uiState.value.courses.error).isInstanceOf(IOException::class.java)
-        assertThat(vm.uiState.value.courses.catalog).isNull()
-        assertThat(vm.uiState.value.courses.selection).isNull()
+        assertThat(vm.uiState.value.coursesInView.error).isInstanceOf(IOException::class.java)
+        assertThat(vm.uiState.value.coursesInView.catalog).isNull()
+        assertThat(vm.uiState.value.coursesInView.selection).isNull()
 
         vm.retryCourses()
         advanceUntilIdle()
 
-        assertThat(vm.uiState.value.courses.error).isNull()
-        assertThat(vm.uiState.value.courses.catalog).isNotNull()
+        assertThat(vm.uiState.value.coursesInView.error).isNull()
+        assertThat(vm.uiState.value.coursesInView.catalog).isNotNull()
         coVerify { getCourseCatalog(any(), master, true) }
     }
 
@@ -295,7 +351,7 @@ class OnboardingCourseStepsTest {
         vm.toggleCourse("PASSED")
         vm.setCourseSplit("SPLIT", SplitChoice(stream = "T2"))
 
-        assertThat(vm.uiState.value.courses.selection).isEqualTo(
+        assertThat(vm.uiState.value.coursesInView.selection).isEqualTo(
             CourseSelection(listOf(SelectedCourse("PASSED"), SelectedCourse("SPLIT", SplitChoice(stream = "T2")))),
         )
     }
@@ -308,16 +364,16 @@ class OnboardingCourseStepsTest {
         val vm = signedIn()
         advanceUntilIdle()
 
-        assertThat(vm.uiState.value.courses.catalog?.outline).isTrue()
-        assertThat(vm.uiState.value.courses.loading).isTrue()
-        assertThat(vm.uiState.value.courses.selection).isNull()
+        assertThat(vm.uiState.value.coursesInView.catalog?.outline).isTrue()
+        assertThat(vm.uiState.value.coursesInView.loading).isTrue()
+        assertThat(vm.uiState.value.coursesInView.selection).isNull()
 
         full.complete(catalog(master.id))
         advanceUntilIdle()
 
-        assertThat(vm.uiState.value.courses.catalog?.outline).isFalse()
-        assertThat(vm.uiState.value.courses.loading).isFalse()
-        assertThat(vm.uiState.value.courses.selection).isNotNull()
+        assertThat(vm.uiState.value.coursesInView.catalog?.outline).isFalse()
+        assertThat(vm.uiState.value.coursesInView.loading).isFalse()
+        assertThat(vm.uiState.value.coursesInView.selection).isNotNull()
     }
 
     @Test
@@ -327,9 +383,9 @@ class OnboardingCourseStepsTest {
         val vm = signedIn()
         advanceUntilIdle()
 
-        assertThat(vm.uiState.value.courses.loading).isFalse()
-        assertThat(vm.uiState.value.courses.catalog?.pendingSplits).containsExactly("SPLIT")
-        assertThat(vm.uiState.value.courses.selection).isNotNull()
+        assertThat(vm.uiState.value.coursesInView.loading).isFalse()
+        assertThat(vm.uiState.value.coursesInView.catalog?.pendingSplits).containsExactly("SPLIT")
+        assertThat(vm.uiState.value.coursesInView.selection).isNotNull()
         vm.toggleCourse("CURRENT")
 
         val marks = PublishedLessons(anyLessons = true, areaIds = emptySet())
@@ -344,7 +400,7 @@ class OnboardingCourseStepsTest {
         )
         advanceUntilIdle()
 
-        val courses = vm.uiState.value.courses
+        val courses = vm.uiState.value.coursesInView
         assertThat(courses.catalog?.pendingSplits).isEmpty()
         assertThat(courses.catalog?.find("SPLIT")?.editions?.get(2026)?.published).isEqualTo(marks)
         // What the student did meanwhile is kept.
@@ -357,8 +413,8 @@ class OnboardingCourseStepsTest {
         val vm = signedIn()
         advanceUntilIdle()
 
-        assertThat(vm.uiState.value.courses.error).isNull()
-        assertThat(vm.uiState.value.courses.catalog).isEqualTo(catalog(master.id))
+        assertThat(vm.uiState.value.coursesInView.error).isNull()
+        assertThat(vm.uiState.value.coursesInView.catalog).isEqualTo(catalog(master.id))
     }
 
     @Test
@@ -368,8 +424,8 @@ class OnboardingCourseStepsTest {
         val vm = signedIn()
         advanceUntilIdle()
 
-        assertThat(vm.uiState.value.courses.error).isInstanceOf(IOException::class.java)
-        assertThat(vm.uiState.value.courses.catalog).isNull()
+        assertThat(vm.uiState.value.coursesInView.error).isInstanceOf(IOException::class.java)
+        assertThat(vm.uiState.value.coursesInView.catalog).isNull()
     }
 
     @Test
@@ -386,7 +442,7 @@ class OnboardingCourseStepsTest {
         assertThat(vm.searchCourses(2026, "basi")).isEqualTo(found)
         vm.addCourse(offered)
 
-        val courses = vm.uiState.value.courses
+        val courses = vm.uiState.value.coursesInView
         assertThat(courses.catalog?.find("OTHER")?.course?.added).isTrue()
         assertThat(courses.draft.isChecked("OTHER")).isTrue()
         assertThat(courses.selection?.find("OTHER")).isEqualTo(SelectedCourse("OTHER", added = offered.toAdded()))
@@ -407,9 +463,11 @@ class OnboardingCourseStepsTest {
         assertThat(state.elearningCourses.courses).isEqualTo(spaces)
         // The other stream's space is listed and is not one of the student's own.
         assertThat(state.elearningCourses.subscribable).containsExactly(openSpace)
+        // Those of every followed career.
         coVerify(exactly = 1) {
             getCourseElearningSpaces(match { it is CourseSession.Staged && it.elearning == verifiedElearning }, master, any())
         }
+        coVerify(exactly = 1) { getCourseElearningSpaces(any(), olderActive, any()) }
     }
 
     @Test
@@ -477,7 +535,7 @@ class OnboardingCourseStepsTest {
     }
 
     @Test
-    fun `finishing saves the account on the picked career with the picked courses`() = runTest(dispatcher) {
+    fun `finishing saves the picked courses of every followed career`() = runTest(dispatcher) {
         val vm = signedIn()
         vm.toggleCourse("SPLIT")
         vm.nextStep()
@@ -487,9 +545,67 @@ class OnboardingCourseStepsTest {
         vm.finishOnboarding()
         advanceUntilIdle()
 
-        coVerify { completeSignIn(verifiedEsse3, verifiedElearning, master.id) }
+        coVerify { completeSignIn(verifiedEsse3, verifiedElearning) }
         coVerify { saveCourseSelection(account.id, master.id, CourseSelection(listOf(SelectedCourse("CURRENT")))) }
+        coVerify { saveCourseSelection(account.id, olderActive.id, CourseSelection(listOf(SelectedCourse("CURRENT"), SelectedCourse("SPLIT")))) }
+        coVerify(exactly = 0) { saveCourseSelection(any(), bachelor.id, any()) }
+        // Open careers followed and closed ones left out are as the calendar shows them anyway.
+        coVerify(exactly = 0) { calendarSettings.setVisible(any(), any(), any()) }
         coVerify { releaseStagedCourseSession() }
+    }
+
+    @Test
+    fun `an open career left out hides its calendar folder, a closed one followed shows it`() = runTest(dispatcher) {
+        val vm = signedIn()
+        vm.toggleCareer(olderActive.id)
+        vm.toggleCareer(bachelor.id)
+        vm.nextStep()
+        vm.nextStep()
+        signInToElearning(vm)
+
+        vm.finishOnboarding()
+        advanceUntilIdle()
+
+        fun ids(id: CareerId) = listOf("lesson", "exam", "deadline").map { CalendarId("career:${id.value}/$it") }
+        coVerify { calendarSettings.setVisible(account.id, ids(olderActive.id), false) }
+        coVerify { calendarSettings.setVisible(account.id, ids(bachelor.id), true) }
+        coVerify(exactly = 0) { calendarSettings.setVisible(any(), ids(master.id), any()) }
+        coVerify(exactly = 0) { saveCourseSelection(any(), olderActive.id, any()) }
+    }
+
+    @Test
+    fun `a shared calendar link opens a preview, and the calendars kept are added with the account`() = runTest(dispatcher) {
+        val calendar = ExternalCalendarDefinition(
+            name = "Lezioni di Giulia",
+            academicYear = 2026,
+            programmeCode = "E4102B",
+            include = ExternalCalendarInclude(lessons = true, exams = false),
+            courses = listOf(ExternalCalendarCourse("E4102B012", "Statistica computazionale", 2026, 2)),
+        )
+        val programme = OfferedProgramme(20034, "E4102B", "Statistica e data science", "L2", "2952")
+        coEvery { programmeOffers.programme(2026, "E4102B") } returns programme
+        val vm = signedIn()
+
+        vm.openSharedCalendarLink("not a link")
+        assertThat(vm.uiState.value.sharedCalendarPreview?.error).isNotNull()
+        vm.dismissSharedCalendarPreview()
+
+        vm.openSharedCalendarLink(ExternalCalendarLinkCodec.encode(calendar))
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.sharedCalendarPreview?.calendar).isEqualTo(calendar)
+        assertThat(vm.uiState.value.sharedCalendarPreview?.programme).isEqualTo(programme)
+        vm.setSharedCalendarPreviewName("Statistica con Giulia")
+        vm.addSharedCalendarPreview()
+        assertThat(vm.uiState.value.sharedCalendarPreview).isNull()
+        assertThat(vm.uiState.value.sharedCalendars).containsExactly(StagedSharedCalendar(calendar.copy(name = "Statistica con Giulia"), programme))
+
+        vm.nextStep()
+        vm.nextStep()
+        signInToElearning(vm)
+        vm.finishOnboarding()
+        advanceUntilIdle()
+
+        coVerify { manageExternalCalendars.create(account.id, ExternalCalendarKind.IMPORTED, calendar.copy(name = "Statistica con Giulia"), programme) }
     }
 
     @Test
@@ -503,7 +619,7 @@ class OnboardingCourseStepsTest {
         vm.finishOnboarding()
         advanceUntilIdle()
 
-        coVerify { completeSignIn(verifiedEsse3, verifiedElearning, master.id) }
+        coVerify { completeSignIn(verifiedEsse3, verifiedElearning) }
         coVerify(exactly = 0) { saveCourseSelection(any(), any(), any()) }
     }
 }

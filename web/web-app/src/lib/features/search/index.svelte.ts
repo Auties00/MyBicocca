@@ -1,9 +1,11 @@
 import { untrack } from 'svelte';
+import type { Career } from '#lib/data/account.ts';
+import { careerParam, careerShortLabels, openCareers } from '#lib/data/careers.ts';
 import { today } from '#lib/data/clock.svelte.ts';
 import type { DataError } from '#lib/data/errors.ts';
 import { network } from '#lib/data/network.svelte.ts';
 import { cache, policies, type QueryOptions, type QueryPolicy } from '#lib/data/query.svelte.ts';
-import type { SessionScope } from '#lib/data/session.svelte.ts';
+import { careerScope, type CareerScope, type SessionScope } from '#lib/data/session.svelte.ts';
 import { clock } from '#lib/features/calendar/clock.svelte.ts';
 import { lessonsQuery } from '#lib/features/calendar/queries.ts';
 import { toEnrolledCourses } from '#lib/features/elearning/courses.ts';
@@ -12,7 +14,12 @@ import { bookingsQuery, examCallsQuery } from '#lib/features/exams/queries.ts';
 import { roomsCatalogQuery } from '#lib/features/map/queries.ts';
 import { recordBookRowsQuery } from '#lib/features/profile/queries.ts';
 import { recordBookQuestionnairesQuery } from '#lib/features/questionnaires/queries.ts';
-import { buildDeadlines, currentPlanId } from '#lib/features/services/deadlines.ts';
+import {
+	currentPlanId,
+	mergeDeadlines,
+	type CareerSources,
+	type DeadlineCareer
+} from '#lib/features/services/deadlines.ts';
 import {
 	chargesQuery,
 	invoicesQuery,
@@ -48,7 +55,7 @@ const NAMED = 0.75;
  * source with a `label` is what search is mostly for, one request: it is fetched while the palette
  * is open when nothing is kept, and named when that fails.
  */
-class Source<T> {
+class Source<T, S extends SessionScope = SessionScope> {
 	data = $state.raw<T>();
 	/** Being loaded, with nothing to show yet. */
 	waiting = $state(false);
@@ -56,16 +63,16 @@ class Source<T> {
 	error = $state.raw<DataError>();
 	#key: QueryOptions<T>['key'] | undefined;
 	#stop: (() => void) | undefined;
-	/** Bumped by every reset, so a stored copy read for another career is dropped. */
+	/** Bumped by every reset, so a stored copy read for another account is dropped. */
 	#generation = 0;
 
 	constructor(
-		readonly options: (scope: SessionScope) => QueryOptions<T> | undefined,
+		readonly options: (scope: S) => QueryOptions<T> | undefined,
 		readonly label?: () => string
 	) {}
 
 	/** Resolves once whatever was kept has been read. */
-	async open(scope: SessionScope): Promise<void> {
+	async open(scope: S): Promise<void> {
 		const options = this.options(scope);
 		if (options === undefined) return;
 		const cached = cache.peek<T>(options.key).data;
@@ -123,57 +130,116 @@ function listOf(names: readonly string[]): string {
 }
 
 /**
+ * What search reads of one open career: its records, things to do and lessons, each asked with
+ * the career's own ids.
+ */
+class CareerPart {
+	readonly transcript = new Source(recordBookRowsQuery, m.search_part_transcript);
+	readonly questionnaires = new Source(recordBookQuestionnairesQuery, m.search_part_questionnaires);
+	readonly results = new Source(publishedResultsQuery, m.search_part_results);
+	readonly bookings = new Source(bookingsQuery, m.search_part_bookings);
+	readonly calls = new Source(examCallsQuery, m.search_part_calls);
+	readonly charges = new Source(chargesQuery);
+	readonly planHeaders = new Source(planHeadersQuery);
+	readonly plan = new Source((scope: CareerScope) => {
+		const headers = this.planHeaders.data;
+		const planId = headers && currentPlanId(headers);
+		return planId === null || planId === undefined ? undefined : studentPlanQuery(scope, planId);
+	});
+	readonly lessons = [0, 1].map(
+		(offset) =>
+			new Source((scope: CareerScope) =>
+				lessonsQuery(scope, addMonths(monthOf(toIsoDate(today.current)), offset))
+			)
+	);
+	readonly sources: AnySource[] = [
+		this.transcript,
+		this.questionnaires,
+		this.results,
+		this.bookings,
+		this.calls,
+		this.charges,
+		this.planHeaders,
+		this.plan,
+		...this.lessons
+	];
+
+	constructor(readonly career: Career) {}
+
+	async open(scope: SessionScope): Promise<void> {
+		const inCareer = careerScope(scope, this.career);
+		// The study plan is found through its headers.
+		const first = [
+			this.transcript,
+			this.questionnaires,
+			this.results,
+			this.bookings,
+			this.calls,
+			this.charges,
+			this.planHeaders
+		];
+		await Promise.all([
+			...first.map((source) => source.open(inCareer)),
+			...this.lessons.map((source) => source.open(inCareer))
+		]);
+		await this.plan.open(inCareer);
+	}
+}
+
+/** What the index asks of every source, whatever its data. */
+type AnySource = Pick<Source<unknown>, 'waiting' | 'error' | 'label' | 'retry' | 'close' | 'reset'>;
+
+/**
  * The session's search index: what the student can open, as docs folded for the matcher. Built
  * from the features' own queries, read when the palette opens; each part rebuilds only when its
- * data changes.
+ * data changes. The records, things to do and lessons are those of every open career, each read
+ * with its own ids.
  */
 export class SearchIndex {
-	#scope: string | undefined;
+	#account: string | undefined;
 	/** Opens whose stored copies are still being read. */
 	#reading = $state(0);
 	#opened = $state(false);
 
 	readonly #courses = new Source(enrolledCoursesQuery, m.search_part_courses);
 	readonly #assignments = new Source(courseDeadlinesQuery, m.search_part_deadlines);
-	readonly #transcript = new Source(recordBookRowsQuery, m.search_part_transcript);
 	readonly #rooms = new Source(roomsCatalogQuery, m.search_part_rooms);
-	readonly #questionnaires = new Source(
-		recordBookQuestionnairesQuery,
-		m.search_part_questionnaires
-	);
-	readonly #results = new Source(publishedResultsQuery, m.search_part_results);
-	readonly #bookings = new Source(bookingsQuery, m.search_part_bookings);
-	readonly #calls = new Source(examCallsQuery, m.search_part_calls);
 	readonly #invoices = new Source(invoicesQuery);
-	readonly #charges = new Source(chargesQuery);
-	readonly #planHeaders = new Source(planHeadersQuery);
-	readonly #plan = new Source((scope) => {
-		const headers = this.#planHeaders.data;
-		const planId = headers && currentPlanId(headers);
-		return planId === null || planId === undefined ? undefined : studentPlanQuery(scope, planId);
-	});
-	readonly #lessons = [0, 1].map(
-		(offset) =>
-			new Source((scope) =>
-				lessonsQuery(scope, addMonths(monthOf(toIsoDate(today.current)), offset))
-			)
-	);
+	/** One part per open career, in list order; a career that stays keeps what it read. */
+	#careers = $state.raw<CareerPart[]>([]);
+	/** Every career of the account, closed ones too: how links tell them apart. */
+	#all = $state.raw<readonly Career[]>([]);
 
-	readonly #sources = [
+	readonly #sources: AnySource[] = $derived([
 		this.#courses,
 		this.#assignments,
-		this.#transcript,
 		this.#rooms,
-		this.#questionnaires,
-		this.#results,
-		this.#bookings,
-		this.#calls,
 		this.#invoices,
-		this.#charges,
-		this.#planHeaders,
-		this.#plan,
-		...this.#lessons
-	];
+		...this.#careers.flatMap((part): AnySource[] => part.sources)
+	]);
+
+	/**
+	 * How each open career is named where the account has more than one career: its links say
+	 * which, and its rows carry its short name while more than one is open, as in Servizi.
+	 */
+	readonly #tags: ReadonlyMap<number, DeadlineCareer> = $derived.by(() => {
+		const all = this.#all;
+		const labels = careerShortLabels(all);
+		const tagged = this.#careers.length > 1;
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- rebuilt whole by the derived
+		return new Map(
+			all.length < 2
+				? []
+				: this.#careers.map(({ career }) => [
+						career.id,
+						{
+							id: career.id,
+							param: careerParam(career, all),
+							tag: tagged ? (labels.get(career.id) ?? null) : null
+						}
+					])
+		);
+	});
 
 	readonly #catalog = $derived(catalogDocs());
 
@@ -187,19 +253,28 @@ export class SearchIndex {
 		assignmentDocs(this.#assignments.data ?? [], this.#enrolled ?? [], today.current)
 	);
 
-	readonly #careerDocs = $derived(careerDocs(this.#transcript.data ?? []));
+	readonly #careerDocs = $derived(
+		this.#careers.flatMap((part) =>
+			careerDocs(part.transcript.data ?? [], this.#tags.get(part.career.id))
+		)
+	);
 
 	readonly #placeDocs = $derived(placeDocs(this.#rooms.data));
 
 	readonly #deadlines = $derived(
-		buildDeadlines(
+		mergeDeadlines(
+			this.#careers.map((part): CareerSources => ({
+				career: this.#tags.get(part.career.id),
+				sources: {
+					results: part.results.data,
+					bookings: part.bookings.data,
+					calls: part.calls.data,
+					plan: part.plan.data
+				}
+			})),
 			{
-				results: this.#results.data,
 				invoices: this.#invoices.data,
-				charges: this.#charges.data,
-				bookings: this.#bookings.data,
-				calls: this.#calls.data,
-				plan: this.#plan.data
+				charges: this.#careers.flatMap((part) => part.charges.data ?? [])
 			},
 			today.current
 		)
@@ -207,14 +282,16 @@ export class SearchIndex {
 
 	readonly #todoDocs = $derived([
 		...todoDocs(this.#deadlines),
-		...questionnaireDocs(this.#questionnaires.data ?? [])
+		...this.#careers.flatMap((part) =>
+			questionnaireDocs(part.questionnaires.data ?? [], this.#tags.get(part.career.id))
+		)
 	]);
 
 	readonly #examDocs = $derived(examDocs(this.#deadlines));
 
 	readonly #lessonDocs = $derived(
 		lessonDocs(
-			this.#lessons.flatMap((source) => source.data ?? []),
+			this.#careers.flatMap((part) => part.lessons.flatMap((source) => source.data ?? [])),
 			clock.now
 		)
 	);
@@ -262,21 +339,32 @@ export class SearchIndex {
 		};
 	});
 
-	/** Reads the session's data, loading what search needs and nobody loaded. */
+	/** Reads the account's data and its open careers', loading what search needs and nobody loaded. */
 	open(scope: SessionScope): void {
 		untrack(() => {
-			const key = `${scope.account.id}/${scope.career.id}`;
-			if (key !== this.#scope) {
+			if (scope.account.id !== this.#account) {
 				for (const source of this.#sources) source.reset();
-				this.#scope = key;
+				this.#careers = [];
+				this.#account = scope.account.id;
 			}
+			this.#all = scope.account.careers;
+			const open = openCareers(scope.account.careers);
+			const kept = this.#careers.filter((part) =>
+				open.some((career) => career.id === part.career.id)
+			);
+			for (const part of this.#careers) {
+				if (!kept.includes(part)) for (const source of part.sources) source.reset();
+			}
+			this.#careers = open.map(
+				(career) => kept.find((part) => part.career.id === career.id) ?? new CareerPart(career)
+			);
 			this.#opened = true;
 			this.#reading++;
-			// The study plan is found through its headers.
-			const first = this.#sources.filter((source) => source !== this.#plan);
-			void Promise.all(first.map((source) => source.open(scope)))
-				.then(() => this.#plan.open(scope))
-				.finally(() => this.#reading--);
+			const account = [this.#courses, this.#assignments, this.#rooms, this.#invoices];
+			void Promise.all([
+				...account.map((source) => source.open(scope)),
+				...this.#careers.map((part) => part.open(scope))
+			]).finally(() => this.#reading--);
 		});
 	}
 

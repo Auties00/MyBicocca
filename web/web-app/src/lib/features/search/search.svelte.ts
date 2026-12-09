@@ -64,6 +64,7 @@ export function useSearch(): void {
 		if (!shell.paletteOpen && history) history.cleared = undefined;
 	});
 
+	/* Search reads every open career's records, besides what is the account's. */
 	$effect(() => {
 		const scope = session.current;
 		if (index === undefined) return;

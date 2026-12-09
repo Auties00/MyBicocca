@@ -2,7 +2,6 @@ package it.attendance100.mybicocca.ui.screen.registry.subscreen.isee
 
 import android.content.Context
 import android.content.Intent
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,9 +10,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,7 +45,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
@@ -179,31 +177,34 @@ private fun DeclarationsPage(
     val settled = declarations != null && !showLoading
     val showFooter = settled && failure == null && declareYear != null
 
-    val motion = MaterialTheme.motionScheme
-    val sizeSpec = remember(motion) { motion.defaultSpatialSpec<IntSize>() }
-
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .animateContentSize(animationSpec = sizeSpec),
+        modifier = Modifier.fillMaxSize(),
     ) {
         when {
             failure != null && declarations == null -> SheetMessage(
                 icon = Icons.Outlined.CloudOff,
                 title = stringResource(R.string.common_error_title),
                 body = stringResource(failure.cause.taxFriendlyMessage()),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
                 action = {
                     val haptic =
                         rememberHapticManager(); RetryButton(onClick = { haptic.tap(); onRetry() })
                 },
             )
 
-            !settled -> SheetLoadingIndicator(label = stringResource(R.string.isee_loading))
+            !settled -> SheetLoadingIndicator(
+                label = stringResource(R.string.isee_loading),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            )
 
             declarations.isEmpty() -> Box(
                 modifier = Modifier
+                    .weight(1f)
                     .fillMaxWidth()
-                    .height(400.dp)
                     .padding(bottom = if (showFooter) 4.dp else 16.dp),
             ) {
                 EmptyState(
@@ -215,8 +216,8 @@ private fun DeclarationsPage(
 
             else -> LazyColumn(
                 modifier = Modifier
+                    .weight(1f)
                     .fillMaxWidth()
-                    .heightIn(max = 560.dp)
                     .padding(horizontal = 16.dp),
                 contentPadding = PaddingValues(bottom = if (showFooter) 12.dp else 24.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -393,8 +394,7 @@ fun IseeDetailPage(
     val scheme = MaterialTheme.colorScheme
     LazyColumn(
         modifier = modifier
-            .fillMaxWidth()
-            .heightIn(max = 560.dp)
+            .fillMaxSize()
             .padding(horizontal = 16.dp),
         contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),

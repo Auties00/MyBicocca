@@ -45,7 +45,7 @@ class AppNavigatorTest {
 
     @Test
     fun `back never removes the root`() {
-        val nav = navigator(AppRoute.Profile)
+        val nav = navigator(AppRoute.Settings)
         assertThat(nav.back()).isTrue()
         assertThat(nav.back()).isFalse()
         assertThat(nav.back()).isFalse()
@@ -87,7 +87,7 @@ class AppNavigatorTest {
 
     @Test
     fun `popToRoot clears everything above the root`() {
-        val nav = navigator(AppRoute.Profile, SheetRoute.Appelli)
+        val nav = navigator(AppRoute.Settings, SheetRoute.Appelli)
         nav.popToRoot()
         assertThat(nav.routes).containsExactly(AppRoute.TabRoot)
     }

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -194,14 +193,14 @@ private fun ExamsListPage(
         snapAnimationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
     )
 
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxSize()) {
         HorizontalPager(
             state = pagerState,
             flingBehavior = flingBehavior,
             overscrollEffect = null,
             modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 520.dp),
+                .weight(1f)
+                .fillMaxWidth(),
             verticalAlignment = Alignment.Top,
         ) { page ->
             val pageMode = if (page == 0) ExamValueMode.Grade else ExamValueMode.Credits

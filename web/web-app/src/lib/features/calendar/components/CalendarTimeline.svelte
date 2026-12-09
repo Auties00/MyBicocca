@@ -3,6 +3,7 @@
 	import { weekDays, type IsoDate } from '#lib/format/days.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
+	import { expanded } from '#lib/ui/media.ts';
 	import type { CalendarController } from '../controller.svelte.ts';
 	import { shortDate } from '../format.ts';
 	import DayHeads from './DayHeads.svelte';
@@ -18,8 +19,14 @@
 	let { ctl, ondrag }: Props = $props();
 
 	const compact = $derived(ctl.compact);
-	/* Room at the foot for what floats there: the phone's tab bar. */
-	const bottomInset = $derived(compact ? 'calc(var(--shell-inset-bottom) + 10px)' : '0px');
+	/* Room at the foot for what floats there: the phone's tab bar and the floating edit button. */
+	const bottomInset = $derived(
+		compact
+			? 'calc(var(--shell-inset-bottom) + var(--control-h-lg) + 16px)'
+			: !expanded.current
+				? 'calc(var(--control-h-lg) + 20px)'
+				: '0px'
+	);
 </script>
 
 {#snippet weekHeads(page: IsoDate[])}
@@ -59,6 +66,7 @@
 	loading={ctl.loading}
 	empty={freePeriod}
 	selectedId={ctl.nav.eventId}
+	colors={ctl.data.colors}
 	{bottomInset}
 	label={m.calendar_timeline_label({ period: ctl.title })}
 	onopen={ctl.open}

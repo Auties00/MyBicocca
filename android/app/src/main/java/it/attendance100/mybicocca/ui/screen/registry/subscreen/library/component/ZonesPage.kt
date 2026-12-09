@@ -2,8 +2,10 @@ package it.attendance100.mybicocca.ui.screen.registry.subscreen.library.componen
 
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -48,14 +50,8 @@ internal fun ZonesPage(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(max = 760.dp)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp)
-            .padding(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    Box(
+        modifier = modifier.fillMaxSize(),
     ) {
         when (zones) {
             Loadable.NotYetLoaded -> when (zonesStatus) {
@@ -64,9 +60,13 @@ internal fun ZonesPage(
                     title = stringResource(R.string.common_error_title),
                     body = stringResource(R.string.library_zones_loading_failed),
                     action = { RetryButton(onClick = onRetry) },
+                    modifier = Modifier.fillMaxSize(),
                 )
 
-                else -> LibraryLoading(label = stringResource(R.string.library_zones_loading))
+                else -> LibraryLoading(
+                    label = stringResource(R.string.library_zones_loading),
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
 
             is Loadable.Loaded -> {
@@ -75,10 +75,20 @@ internal fun ZonesPage(
                         icon = Icons.Outlined.EventSeat,
                         title = stringResource(R.string.library_no_zones),
                         body = stringResource(R.string.library_no_zones_body),
+                        modifier = Modifier.fillMaxSize(),
                     )
                 } else {
-                    zones.value.forEach { zone ->
-                        ZoneRow(zone = zone, onClick = { onSelectZone(zone) })
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 24.dp)
+                            .padding(bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        zones.value.forEach { zone ->
+                            ZoneRow(zone = zone, onClick = { onSelectZone(zone) })
+                        }
                     }
                 }
             }

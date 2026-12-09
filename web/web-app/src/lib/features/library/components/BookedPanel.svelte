@@ -16,6 +16,7 @@
 <script lang="ts">
 	import IconCalendarPlus from '~icons/ph/calendar-plus';
 	import IconCheck from '~icons/ph/check-bold';
+	import { systemEventIds, systemEventUid } from '#lib/features/calendars/model.ts';
 	import { romeInstant } from '#lib/format/rome.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -33,10 +34,11 @@
 	function addToCalendar() {
 		saveCalendarEvent(
 			{
-				uid:
-					booked.id === null
-						? `library-${booked.start.getTime()}-${booked.seat.replace(/\W+/g, '')}@mybicocca`
-						: `library-${booked.id}@mybicocca`,
+				uid: systemEventUid(
+					systemEventIds.library(
+						booked.id ?? `${booked.start.getTime()}-${booked.seat.replace(/\W+/g, '')}`
+					)
+				),
 				title: `${booked.library} · ${booked.seat}`,
 				start: romeInstant(booked.start),
 				end: romeInstant(booked.end),

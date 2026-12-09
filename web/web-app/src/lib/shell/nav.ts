@@ -19,6 +19,7 @@ const hrefs = {
 	'settings/language': resolve('settings/language'),
 	'settings/security': resolve('settings/security'),
 	'settings/files': resolve('settings/files'),
+	'settings/calendars': resolve('settings/calendars'),
 	'settings/about': resolve('settings/about'),
 	'settings/about/releases': resolve('settings/about/releases'),
 	'settings/licences': resolve('settings/licences'),

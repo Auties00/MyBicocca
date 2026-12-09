@@ -10,8 +10,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -64,7 +64,7 @@ internal fun MensaPlacePickerPage(
     val haptic = rememberHapticManager()
     Column(
         modifier = modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .testTag(MensaTestTags.PLACE_PICKER_PAGE)
             .verticalScroll(rememberScrollState())
             .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
@@ -115,31 +115,31 @@ internal fun MensaMenuPickerPage(
         )
     }
 
-    Column(modifier = modifier.fillMaxWidth().testTag(MensaTestTags.MENU_PICKER_PAGE)) {
+    Column(modifier = modifier.fillMaxSize().testTag(MensaTestTags.MENU_PICKER_PAGE)) {
         when {
             list.isEmpty() && menusStatus is SyncStatus.Failed -> SheetMessage(
                 icon = Icons.Outlined.CloudOff,
                 title = stringResource(R.string.mensa_menus_load_failed),
                 body = stringResource(menusStatus.cause.friendlyMessage()),
                 action = { RetryButton(onClick = onRetryMenus) },
+                modifier = Modifier.fillMaxSize(),
             )
 
-            menus is Loadable.NotYetLoaded && list.isEmpty() -> Box(Modifier.fillMaxWidth().height(260.dp)) {
-                SheetLoadingIndicator(
-                    label = stringResource(R.string.mensa_loading_menus),
-                    modifier = Modifier.align(Alignment.Center),
-                )
-            }
+            menus is Loadable.NotYetLoaded && list.isEmpty() -> SheetLoadingIndicator(
+                label = stringResource(R.string.mensa_loading_menus),
+                modifier = Modifier.fillMaxSize(),
+            )
 
             list.isEmpty() -> EmptyState(
                 icon = Icons.Outlined.Restaurant,
                 title = stringResource(R.string.mensa_no_menus),
                 body = "",
-                modifier = Modifier.padding(24.dp),
+                modifier = Modifier.fillMaxSize().padding(24.dp),
             )
 
             else -> Column(
                 modifier = Modifier
+                    .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),

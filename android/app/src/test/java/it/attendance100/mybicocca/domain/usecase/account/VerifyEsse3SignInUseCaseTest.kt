@@ -12,7 +12,6 @@ import it.attendance100.mybicocca.domain.model.account.Esse3VerificationResult
 import it.attendance100.mybicocca.domain.model.account.LearningIdentity
 import it.attendance100.mybicocca.domain.model.account.SignInFailure
 import it.attendance100.mybicocca.domain.model.account.VerifiedEsse3Session
-import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.repository.AccountRepository
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -30,7 +29,6 @@ class VerifyEsse3SignInUseCaseTest {
             personId = 1L,
             fiscalCode = null,
             careers = emptyList(),
-            selectedCareerId = CareerId(1L),
         ),
         learning = LearningIdentity(
             lmsUserId = 10,

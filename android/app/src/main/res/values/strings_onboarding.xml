@@ -10,6 +10,8 @@
     <string name="onboarding_welcome_headline">La tua vita in Bicocca,\ntutta in un posto.</string>
     <string name="onboarding_welcome_body">Orari, libretto, e-learning, biblioteca e mensa insieme in un\'unica esperienza veloce e pensata per te.</string>
     <string name="onboarding_welcome_cta">Inizia</string>
+    <string name="onboarding_add_welcome_headline">Aggiungi un account</string>
+    <string name="onboarding_add_welcome_body">Accedi con un altro account Bicocca. Ogni account ha i suoi orari, il suo libretto e i suoi corsi, e passi dall\'uno all\'altro toccando la tua foto in alto.</string>
 
     <!-- Theme -->
     <string name="onboarding_theme_title">Scegli il tuo stile</string>
@@ -104,6 +106,8 @@
     <string name="onboarding_complete_title">Configurazione completata</string>
     <string name="onboarding_complete_feedback_note">Se trovi qualche bug o qualcosa che possiamo migliorare, segnalacelo: la qualità dell\'esperienza è la nostra priorità.</string>
     <string name="onboarding_complete_cta">Entra nell\'app</string>
+    <string name="onboarding_add_complete_title">Account aggiunto</string>
+    <string name="onboarding_add_complete_body">Ora sei nel nuovo account. Per tornare all\'altro, tocca la tua foto in alto.</string>
 
     <!-- Leaving add-account after a sign-in -->
     <string name="account_switcher_discard_title">Annullare il nuovo account?</string>
@@ -111,15 +115,27 @@
     <string name="account_switcher_discard_confirm">Annulla account</string>
     <string name="account_switcher_discard_keep">Continua</string>
     <!-- Career, courses and e-learning courses steps -->
-    <string name="onboarding_career_title">Scegli la tua carriera</string>
-    <string name="onboarding_career_body">È il percorso di studi che l\'app usa per calendario, libretto e servizi. Potrai cambiarlo in qualsiasi momento.</string>
+    <string name="onboarding_career_title">Le tue carriere</string>
+    <string name="onboarding_career_body">Scegli le carriere da seguire: ognuna avrà i suoi corsi e i suoi calendari.</string>
     <string name="onboarding_career_open">Carriere aperte</string>
-    <string name="onboarding_career_closed">Carriere chiuse</string>
-    <string name="onboarding_career_single_title">La tua carriera</string>
-    <string name="onboarding_career_single_body">È il percorso di studi che l\'app usa per calendario, libretto e servizi.</string>
+    <string name="onboarding_career_closed">Carriere concluse</string>
+    <string name="onboarding_career_hint">Togliere la spunta nasconde i calendari della carriera senza eliminarli. Libretto, piano e servizi restano disponibili per tutte le carriere.</string>
     <string name="onboarding_courses_title">Scegli i tuoi corsi</string>
     <string name="onboarding_courses_body">Le lezioni dei corsi che scegli vanno nel calendario. Potrai cambiarli quando vuoi.</string>
     <string name="onboarding_courses_skip">Salta</string>
+    <string name="onboarding_shared_calendars_title">Calendari dagli amici</string>
+    <string name="onboarding_shared_calendars_body">Un amico ti ha condiviso il suo calendario? Scansiona il QR o incolla il link per vederlo accanto al tuo. Puoi farlo anche più tardi.</string>
+    <string name="onboarding_shared_calendars_scan">Scansiona QR</string>
+    <string name="onboarding_shared_calendars_link">Link del calendario</string>
+    <string name="onboarding_shared_calendars_paste">Incolla</string>
+    <string name="onboarding_shared_calendars_open">Apri</string>
+    <string name="onboarding_shared_calendars_added">Da aggiungere</string>
+    <string name="onboarding_shared_calendars_remove">Togli %1$s</string>
+    <string name="onboarding_shared_calendars_invalid_qr">Questo QR non contiene un calendario condiviso</string>
+    <plurals name="onboarding_shared_calendars_courses">
+        <item quantity="one">%1$s · %2$d corso</item>
+        <item quantity="other">%1$s · %2$d corsi</item>
+    </plurals>
     <string name="onboarding_elearning_courses_title">I tuoi corsi su E-Learning</string>
     <string name="onboarding_elearning_courses_body">Gli spazi e-learning dei corsi che hai scelto. Iscriviti a quelli che ti mancano.</string>
     <string name="onboarding_elearning_courses_loading">Cerco i tuoi corsi su E-Learning…</string>

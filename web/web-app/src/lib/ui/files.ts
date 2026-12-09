@@ -1,4 +1,4 @@
-import { icsFile, type CalendarEvent } from '#lib/format/ics.ts';
+import { icsFile, type IcsEvent } from '#lib/format/ics.ts';
 
 /** Saves `blob` to the device's downloads as `name`, through a temporary link. */
 export function download(blob: Blob, name: string): void {
@@ -54,7 +54,28 @@ export async function openPdf(
  * Saves `event` as an iCalendar file, which calendar apps open as "add this event". The file is
  * named after `name`, kept to letters and digits.
  */
-export function saveCalendarEvent(event: CalendarEvent, name: string): void {
+export function saveCalendarEvent(event: IcsEvent, name: string): void {
+	saveCalendarFile(icsFile(event), name);
+}
+
+/** Saves iCalendar `text` as `<name>.ics`, the name kept to letters and digits. */
+export function saveCalendarFile(text: string, name: string): void {
 	const base = name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'MyBicocca';
-	download(new Blob([icsFile(event)], { type: 'text/calendar;charset=utf-8' }), `${base}.ics`);
+	download(new Blob([text], { type: 'text/calendar;charset=utf-8' }), `${base}.ics`);
+}
+
+/** Whether the device's share sheet takes `files` (phones, some desktops). */
+export function canShareFiles(files: readonly File[]): boolean {
+	return typeof navigator.canShare === 'function' && navigator.canShare({ files: [...files] });
+}
+
+/** Hands `files` to the share sheet; false when the user closed it without sharing. */
+export async function shareFiles(files: readonly File[]): Promise<boolean> {
+	try {
+		await navigator.share({ files: [...files] });
+		return true;
+	} catch (error) {
+		if (error instanceof DOMException && error.name === 'AbortError') return false;
+		throw error;
+	}
 }

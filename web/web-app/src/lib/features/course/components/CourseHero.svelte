@@ -218,9 +218,21 @@
 
 	.tools {
 		display: flex;
-		gap: 2px;
-		margin-inline-end: -8px;
+		align-items: center;
+		gap: 6px;
 		color: var(--course-ink);
+	}
+
+	.tools :global(.btn.ghost:not(.pressed)) {
+		--bg: color-mix(in oklch, var(--surface) 58%, transparent);
+		--bg-hover: color-mix(in oklch, var(--surface) 82%, transparent);
+		--bg-press: color-mix(in oklch, var(--surface) 92%, transparent);
+		--fg: var(--course-ink);
+	}
+
+	.star.on :global(.btn.pressed) {
+		--bg: color-mix(in oklch, var(--surface) 85%, transparent);
+		--bg-hover: var(--surface);
 	}
 
 	.star-slot {
@@ -292,7 +304,7 @@
 		.cover {
 			--pad-x: 40px;
 			--gap-x: 40px;
-			--side-w: clamp(360px, 40cqi, 500px);
+			--side-w: clamp(400px, 44cqi, 500px);
 			grid-template-areas: 'top' 'text';
 			grid-template-rows: auto 1fr;
 			min-block-size: 304px;

@@ -1,10 +1,37 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { Career } from '#lib/data/account.ts';
+import type { VerifiedEsse3Session } from '#lib/data/session.svelte.ts';
 import {
 	ADD_ACCOUNT_STEPS,
 	FIRST_LAUNCH_STEPS,
 	OnboardingController,
 	isValidUniversityEmail
 } from './onboarding.svelte.ts';
+
+const career = (
+	id: number,
+	status: Career['status'],
+	academicYear: number,
+	level: Career['level']
+): Career => ({
+	id,
+	enrollmentTraitId: id * 10,
+	programId: id * 100,
+	easyStaffProgramCode: `E${id}`,
+	academicYearEnrollmentId: academicYear * 10 + id,
+	studentNumber: '869123',
+	description: 'INFORMATICA',
+	academicYear,
+	status,
+	level
+});
+
+const bachelor = career(1, 'active', 2023, 'bachelor');
+const master = career(2, 'provisional', 2026, 'master');
+const ended = career(3, 'other', 2020, 'bachelor');
+
+const signedIn = (careers: Career[]) =>
+	({ username: 'm.rossi@campus.unimib.it', careers }) as unknown as VerifiedEsse3Session;
 
 describe('isValidUniversityEmail', () => {
 	it('accepts bare university usernames and valid email addresses', () => {
@@ -52,6 +79,7 @@ describe('OnboardingController', () => {
 			'courses',
 			'elearning',
 			'elearning_courses',
+			'friends',
 			'optional_services'
 		]);
 		expect(flow.trackedIndex).toBe(0);
@@ -66,6 +94,7 @@ describe('OnboardingController', () => {
 			'courses',
 			'elearning',
 			'elearning_courses',
+			'friends',
 			'mensa',
 			'affluences',
 			'protection',
@@ -77,38 +106,79 @@ describe('OnboardingController', () => {
 			expect(after('career')).toBe('courses');
 			expect(after('courses')).toBe('elearning');
 			expect(after('elearning')).toBe('elearning_courses');
+			expect(after('elearning_courses')).toBe('friends');
 		}
 	});
 
-	it('waits for a career before leaving the career step', () => {
+	it('picks the open careers and leaves the closed ones out, in list order', () => {
 		const flow = new OnboardingController('add_account');
+		flow.useEsse3(signedIn([master, bachelor, ended]));
+		expect(flow.careers.map(({ id }) => id)).toEqual([2, 1, 3]);
+		expect(flow.pickedCareers.map(({ id }) => id)).toEqual([2, 1]);
+		expect(flow.coursesCareerId).toBe(2);
+		expect(flow.isPicked(3)).toBe(false);
+	});
+
+	it('picks the newest career when none is open', () => {
+		const flow = new OnboardingController('add_account');
+		flow.useEsse3(signedIn([ended, { ...ended, id: 4, academicYear: 2021 }]));
+		expect(flow.pickedCareers.map(({ id }) => id)).toEqual([4]);
+	});
+
+	it('waits for a career before leaving the careers step', () => {
+		const flow = new OnboardingController('add_account');
+		vi.spyOn(flow, 'loadCourses').mockResolvedValue();
+		flow.useEsse3(signedIn([bachelor, ended]));
 		flow.jumpTo('career');
-		flow.confirmCareer();
+		flow.pickCareer(1, false);
+		expect(flow.coursesCareerId).toBeNull();
+		flow.confirmCareers();
 		expect(flow.step).toBe('career');
 
-		flow.careerId = 700001;
-		flow.confirmCareer();
+		flow.pickCareer(3, true);
+		expect(flow.coursesCareerId).toBe(3);
+		flow.confirmCareers();
 		expect(flow.step).toBe('courses');
 		flow.back();
 		expect(flow.step).toBe('career');
 	});
 
-	it("starts loading a career's courses as soon as it is picked, once", () => {
+	it('skips the careers step when there is one career', () => {
+		const flow = new OnboardingController('add_account');
+		flow.useEsse3(signedIn([bachelor]));
+		flow.next();
+		expect(flow.step).toBe('courses');
+		flow.back();
+		expect(flow.step).toBe('esse3');
+	});
+
+	it("starts loading a career's courses as soon as it is picked", () => {
 		const flow = new OnboardingController('add_account');
 		const load = vi.spyOn(flow, 'loadCourses').mockResolvedValue();
-		flow.selectCareer(700001);
-		expect(flow.careerId).toBe(700001);
-		flow.selectCareer(700001);
+		flow.useEsse3(signedIn([bachelor, ended]));
+		flow.pickCareer(1, true);
+		expect(load).not.toHaveBeenCalled();
+		flow.pickCareer(3, true);
 		expect(load).toHaveBeenCalledTimes(1);
-		flow.selectCareer(700002);
-		expect(load).toHaveBeenCalledTimes(2);
+		flow.pickCareer(3, false);
+		expect(load).toHaveBeenCalledTimes(1);
+	});
+
+	it('shows only the courses of a picked career', () => {
+		const flow = new OnboardingController('add_account');
+		vi.spyOn(flow, 'loadCourses').mockResolvedValue();
+		flow.useEsse3(signedIn([master, bachelor, ended]));
+		flow.showCourses(3);
+		expect(flow.coursesCareerId).toBe(2);
+		expect(flow.coursesOf(1)).not.toBe(flow.coursesOf(2));
+		expect(flow.courses).toBe(flow.coursesOf(2));
 	});
 
 	it('skips the e-learning courses when e-learning is not connected, both ways', () => {
 		const flow = new OnboardingController('first_launch');
 		flow.jumpTo('elearning');
 		flow.next();
-		expect(flow.step).toBe('mensa');
+		expect(flow.step).toBe('friends');
 		flow.back();
 		expect(flow.step).toBe('elearning');
 	});
@@ -119,7 +189,7 @@ describe('OnboardingController', () => {
 		flow.jumpTo('elearning');
 		expect(flow.courses.selection).toEqual([]);
 		flow.next();
-		expect(flow.step).toBe('optional_services');
+		expect(flow.step).toBe('friends');
 		flow.back();
 		expect(flow.step).toBe('elearning');
 	});

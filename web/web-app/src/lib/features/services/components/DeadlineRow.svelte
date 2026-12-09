@@ -1,14 +1,13 @@
 <script lang="ts">
+	import IconCalendarCheck from '~icons/ph/calendar-check';
 	import IconCaretRight from '~icons/ph/caret-right';
+	import IconHourglass from '~icons/ph/hourglass-medium';
 	import IconListChecks from '~icons/ph/list-checks';
 	import IconReceipt from '~icons/ph/receipt';
-	import IconCalendarCheck from '~icons/ph/calendar-check';
-	import IconHourglass from '~icons/ph/hourglass-medium';
 	import { formatDate } from '#lib/format/dates.ts';
-	import { dueTone } from '#lib/format/due.ts';
 	import type { Icon } from '#lib/ui/types.ts';
 	import { dayAnchor, isoDay } from '../calendar.ts';
-	import type { Deadline, DeadlineSource } from '../deadlines.ts';
+	import { deadlineUrgency, type Deadline, type DeadlineSource } from '../deadlines.ts';
 	import { deadlineDetail, deadlineKind, deadlineTitle, deadlineWhen } from '../labels.ts';
 	import { deadlineHref } from '../links.ts';
 
@@ -42,13 +41,13 @@
 	};
 
 	const Glyph = $derived(icons[item.source]);
-	const tone = $derived(item.source === 'fee' && item.expired ? 'danger' : dueTone(item.days));
+	const urgency = $derived(deadlineUrgency(item));
 	const month = $derived(formatDate(item.date, 'month').replace('.', ''));
 	const iso = $derived(isoDay(item.date));
 	const detail = $derived(deadlineDetail(item));
 </script>
 
-<li class={['row', tone, { continued, first, last, dense }]}>
+<li class={['row', urgency, { continued, first, last, dense }]}>
 	<!-- The numerals are for the eye: the link names the full date, heard in any list of links. -->
 	<span class="date" aria-hidden="true">
 		{#if !continued}
@@ -60,15 +59,22 @@
 	<a class="card" href={deadlineHref(item)} id={anchor && !continued ? dayAnchor(iso) : undefined}>
 		<time class="sr-only" datetime={iso}>{formatDate(item.date, 'full')}</time>
 		<span class="kicker">
-			<Glyph aria-hidden="true" />
-			<span>{deadlineKind(item)}</span>
-			<span aria-hidden="true">·</span>
-			<span class="when">{deadlineWhen(item)}</span>
+			<span class="kicker-lead">
+				<Glyph aria-hidden="true" />
+				<span class="kind">{deadlineKind(item)}</span>
+				<span class="sep" aria-hidden="true">·</span>
+				<span class="when">{deadlineWhen(item)}</span>
+			</span>
+			{#if item.career?.tag}
+				<span class="career" translate="no">{item.career.tag}</span>
+			{/if}
 		</span>
 		<span class="title" translate={item.title === null ? undefined : 'no'}
 			>{deadlineTitle(item)}</span
 		>
-		{#if detail}<span class="detail">{detail}</span>{/if}
+		{#if detail}
+			<span class="detail">{detail}</span>
+		{/if}
 		<span class="chevron" aria-hidden="true"><IconCaretRight /></span>
 	</a>
 </li>
@@ -77,7 +83,7 @@
 	.row {
 		--date-w: 52px;
 		--rail-w: 24px;
-		--node: var(--g9);
+		--node: var(--border-strong);
 		--ink: var(--text-muted);
 		display: grid;
 		grid-template-columns: var(--date-w) var(--rail-w) minmax(0, 1fr);
@@ -85,12 +91,12 @@
 		padding-block-end: 10px;
 	}
 
-	.warning {
-		--node: var(--warning-graphic);
-		--ink: var(--warning);
+	.urgent {
+		--node: var(--accent);
+		--ink: var(--accent-text);
 	}
 
-	.danger {
+	.overdue {
 		--node: var(--danger);
 		--ink: var(--danger);
 	}
@@ -203,28 +209,48 @@
 
 	.kicker {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 6px;
+		justify-content: space-between;
+		gap: 2px 10px;
 		min-inline-size: 0;
-		overflow: hidden;
-		white-space: nowrap;
 		color: var(--ink);
 		font: 700 0.6875rem / 1.3 var(--font-ui);
 		letter-spacing: 0.07em;
 		text-transform: uppercase;
 	}
 
-	.kicker :global(svg) {
+	.kicker-lead {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-inline-size: 0;
+		white-space: nowrap;
+	}
+
+	.kicker-lead :global(svg) {
 		flex-shrink: 0;
 		inline-size: 14px;
 		block-size: 14px;
 		margin-inline-end: 1px;
 	}
 
+	.kind,
+	.sep,
 	.when {
+		flex-shrink: 0;
+	}
+
+	.career {
 		min-inline-size: 0;
+		max-inline-size: 100%;
 		overflow: hidden;
 		text-overflow: ellipsis;
+		white-space: nowrap;
+		color: var(--text-muted);
+		font-weight: 600;
+		letter-spacing: 0.01em;
+		text-transform: none;
 	}
 
 	.title {

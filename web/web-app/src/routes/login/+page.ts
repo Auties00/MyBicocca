@@ -4,14 +4,15 @@ import { session } from '#lib/data/session.svelte.ts';
 import type { PageLoad } from './$types';
 
 /**
- * An account still owing its career pick finishes that first. The demo build has no sign-in: the
- * session opens the demo account itself.
+ * The demo build has no sign-in: the session opens the demo account itself. `?tour` shows the
+ * first-launch setup all the same, signing into the demo account again at its end.
  */
-export const load: PageLoad = async ({ parent }) => {
+export const load: PageLoad = async ({ parent, url }) => {
 	await parent();
-	if (session.needsCareerPick) redirect(307, resolve('login/career'));
 	if (__DEMO__) {
+		if (url.searchParams.has('tour')) return { tour: true };
 		if (session.active !== undefined) redirect(307, resolve('calendar'));
 		error(503, 'The demo could not be opened');
 	}
+	return { tour: false };
 };

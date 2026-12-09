@@ -1,12 +1,17 @@
 package it.attendance100.mybicocca.ui.component.modal
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Alignment
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Info
@@ -94,14 +99,27 @@ fun SheetResultPage(
     }
     val showRetry = outcome is SheetOutcome.Error && onRetry != null
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        SheetMessage(
-            icon = icon,
-            title = outcome.title,
-            body = body,
-            container = container,
-            onContainer = onContainer,
-        )
+    val fixedHeight = LocalFixedHeightSheet.current
+    Column(modifier = if (fixedHeight) modifier.fillMaxSize() else modifier.fillMaxWidth()) {
+        Box(
+            modifier = if (fixedHeight) {
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+            } else {
+                Modifier.fillMaxWidth()
+            },
+            contentAlignment = Alignment.Center,
+        ) {
+            SheetMessage(
+                icon = icon,
+                title = outcome.title,
+                body = body,
+                container = container,
+                onContainer = onContainer,
+            )
+        }
 
         if (showRetry) {
             Row(

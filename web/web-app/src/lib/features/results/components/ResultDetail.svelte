@@ -1,7 +1,6 @@
 <script lang="ts">
 	import IconArrowRight from '~icons/ph/arrow-right';
 	import IconSealQuestion from '~icons/ph/seal-question-duotone';
-	import { session } from '#lib/data/session.svelte.ts';
 	import { bookingHref } from '#lib/features/exams/links.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { shellHref } from '#lib/shell/nav.ts';
@@ -71,8 +70,8 @@
 	}
 
 	async function confirm(choice: Choice) {
-		const scope = session.current;
-		if (!scope || !asked) return;
+		const scope = view.results.scope;
+		if (!scope || view.results.closed || !asked) return;
 		deciding = true;
 		try {
 			await decide(scope, asked, choice);
@@ -155,7 +154,12 @@
 					{/snippet}
 				</Banner>
 			{/if}
-			<DecisionCard {result} level={headingLevel} onchoose={choose} />
+			<DecisionCard
+				{result}
+				level={headingLevel}
+				onchoose={choose}
+				unavailable={view.results.closed ? m.common_career_closed_action() : undefined}
+			/>
 		{/if}
 
 		{#if result.note}

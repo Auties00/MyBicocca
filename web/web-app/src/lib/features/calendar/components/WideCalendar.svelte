@@ -3,6 +3,7 @@
 	import IconDotsSixVertical from '~icons/ph/dots-six-vertical';
 	import IconMagnifyingGlassMinus from '~icons/ph/magnifying-glass-minus';
 	import IconMagnifyingGlassPlus from '~icons/ph/magnifying-glass-plus';
+	import IconPencilSimple from '~icons/ph/pencil-simple';
 	import { monthOf, monthWeeks, weekDays } from '#lib/format/days.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { CalendarController } from '../controller.svelte.ts';
@@ -10,15 +11,17 @@
 	import { ZOOM_MAX, ZOOM_MIN } from '../layout.ts';
 	import { weekendWeights } from '../weekColumns.ts';
 	import AgendaList from './AgendaList.svelte';
+	import CalendarChips from './CalendarChips.svelte';
+	import CalendarList from './CalendarList.svelte';
 	import CalendarTimeline from './CalendarTimeline.svelte';
 	import CalendarToolbar from './CalendarToolbar.svelte';
 	import DetailPanel from './DetailPanel.svelte';
 	import EventPopover from './EventPopover.svelte';
 	import MiniMonth from './MiniMonth.svelte';
 	import MonthGrid from './MonthGrid.svelte';
-	import SourceLegend from './SourceLegend.svelte';
 	import SyncStatus from './SyncStatus.svelte';
 	import WeekHeads from './WeekHeads.svelte';
+	import Fab from '#lib/ui/Fab.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
 	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
 
@@ -179,7 +182,8 @@
 		onstep={ctl.step}
 		ontoday={() => ctl.goTo(ctl.today)}
 		onzoom={ctl.zoomBy}
-		onmanage={() => (ctl.managing = true)}
+		oncalendars={ctl.calendars.showList}
+		hidden={ctl.anyHidden}
 	/>
 </div>
 <SyncStatus {data} />
@@ -209,7 +213,13 @@
 						byDay={data.byDay}
 						onpick={(day) => ctl.goTo(day)}
 					/>
-					<SourceLegend events={ctl.periodEvents} libraryLinked={data.libraryLinked} />
+					<CalendarList
+						manager={ctl.calendars}
+						variant="side"
+						counts={ctl.periodCounts}
+						libraryLinked={data.libraryLinked}
+						onmanagecourses={ctl.manageCourses}
+					/>
 					<div class="zoom" role="group" aria-label={m.calendar_density()}>
 						<IconButton
 							icon={IconMagnifyingGlassMinus}
@@ -248,15 +258,16 @@
 									variant="wide"
 									heads={monthHeads}
 									loading={ctl.loading}
+									colors={data.colors}
 									onselect={(day) => ctl.goTo(day)}
 									onopen={ctl.openOnDay}
 								/>
 							</div>
 							<div class="legends">
-								<SourceLegend
-									events={ctl.periodEvents}
+								<CalendarChips
+									manager={ctl.calendars}
+									counts={ctl.periodCounts}
 									libraryLinked={data.libraryLinked}
-									variant="inline"
 								/>
 							</div>
 						</div>
@@ -269,6 +280,7 @@
 									events={ctl.dayEvents}
 									loading={ctl.loading}
 									courses={data.courses}
+									colors={data.colors}
 									selectedId={ctl.nav.eventId}
 									heading="medium"
 									onopen={ctl.open}
@@ -321,6 +333,7 @@
 								events={ctl.dayEvents}
 								loading={ctl.loading}
 								courses={data.courses}
+								colors={data.colors}
 								heading="medium"
 								upcoming={ctl.comingUp}
 								onopen={ctl.open}
@@ -334,20 +347,31 @@
 {/if}
 
 {#if ctl.anchored}
+	<!-- An event of a hidden calendar has no card to anchor to: it opens in a dialog instead. -->
 	<EventPopover
 		eventId={ctl.nav.eventId}
-		event={ctl.selected}
+		event={ctl.overlaid ? undefined : ctl.selected}
 		courses={data.courses}
 		onclose={ctl.close}
 	/>
 {/if}
+
+<Fab
+	icon={IconPencilSimple}
+	label={m.calendars_edit()}
+	shortcut="C"
+	flagged={ctl.anyHidden}
+	flaggedHint={ctl.anyHidden ? m.calendars_some_hidden() : undefined}
+	spacer={false}
+	onclick={ctl.calendars.showList}
+/>
 
 <style>
 	/* The header spans the calendar, so it is the same in every view; under it the side column
 	   (day and week, when there is room), the view, and the docked pane. */
 	.bar {
 		flex: none;
-		padding: var(--page-padding-top) var(--gutter) var(--page-gap);
+		padding: var(--page-padding-top) var(--gutter) var(--sp-5);
 	}
 
 	/*
@@ -481,14 +505,17 @@
 	}
 
 	.month.split {
-		grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
+		grid-template-rows: minmax(min-content, 3fr) minmax(180px, 2fr);
 		gap: var(--sp-5);
+		overflow-y: auto;
+		scrollbar-width: thin;
 	}
 
 	@container calendar (width >= 880px) {
 		.month.split {
 			grid-template-rows: none;
 			grid-template-columns: minmax(0, 1fr) 300px;
+			overflow-y: visible;
 		}
 	}
 
@@ -496,25 +523,34 @@
 		display: grid;
 		grid-template-rows: minmax(0, 1fr) auto;
 		gap: var(--sp-3);
+		min-inline-size: 0;
 		min-block-size: 0;
 	}
 
 	.month-grid {
-		min-block-size: 0;
+		min-block-size: 260px;
+	}
+
+	@container calendar (width >= 880px) {
+		.month-grid {
+			min-block-size: 0;
+		}
 	}
 
 	.legends {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--sp-2) var(--sp-6);
+		min-inline-size: 0;
 	}
 
 	.month-agenda {
 		min-block-size: 0;
 		overflow-y: auto;
 		scrollbar-width: thin;
+	}
+
+	@media (width < 1024px) {
+		.month-agenda {
+			padding-block-end: calc(var(--control-h-lg) + 20px);
+		}
 	}
 
 	.resizer {

@@ -420,7 +420,7 @@
 <style>
 	/* The page is the whole viewport (`<Page fill="viewport">`): the map runs under the floating bars. */
 	.view {
-		--panel-w: clamp(360px, 36cqi + 40px, 420px);
+		--panel-w: clamp(368px, 36cqi + 40px, 420px);
 		--detail-w: 420px;
 		/* Below the offline band when it shows. */
 		--top: max(var(--sp-4), calc(var(--shell-band) + var(--sp-2)));
@@ -509,7 +509,14 @@
 		overflow: hidden;
 		border-radius: var(--r-md);
 		background: var(--border);
-		box-shadow: var(--elev-2);
+		box-shadow:
+			0 0 0 1px
+				light-dark(
+					color-mix(in oklch, var(--accent) 16%, transparent),
+					color-mix(in oklch, var(--accent) 32%, var(--hairline-strong))
+				),
+			var(--elev-2),
+			var(--inner-light);
 	}
 
 	.zoom :global(.btn) {
@@ -517,7 +524,14 @@
 	}
 
 	.corner > :global(.btn) {
-		box-shadow: var(--elev-2);
+		box-shadow:
+			0 0 0 1px
+				light-dark(
+					color-mix(in oklch, var(--accent) 16%, transparent),
+					color-mix(in oklch, var(--accent) 32%, var(--hairline-strong))
+				),
+			var(--elev-2),
+			var(--inner-light);
 	}
 
 	.panels {
@@ -551,18 +565,26 @@
 		inset-inline-start: 100%;
 		display: grid;
 		place-items: center;
-		inline-size: 24px;
+		inline-size: 28px;
 		block-size: 48px;
 		border-radius: 0 var(--r-sm) var(--r-sm) 0;
-		background: var(--bg);
-		box-shadow: var(--elev-2);
-		color: var(--text-muted);
+		background: light-dark(var(--surface), var(--surface-raised));
+		box-shadow:
+			0 0 0 1px light-dark(var(--hairline-strong), var(--border)),
+			var(--elev-2),
+			var(--inner-light);
+		color: light-dark(var(--text-muted), var(--text));
 		pointer-events: auto;
+		transition:
+			background-color var(--dur-fast) var(--ease-out),
+			color var(--dur-fast) var(--ease-out);
 	}
 
 	@media (hover: hover) {
 		.collapse:hover {
+			background: var(--surface-hover);
 			color: var(--text);
+			transition-duration: 0s;
 		}
 	}
 

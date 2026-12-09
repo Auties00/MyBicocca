@@ -23,9 +23,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -122,7 +122,7 @@ internal fun AttemptWizard(
     val start = attempt?.timeStart
     val showTimer = limit != null && start != null
 
-    Column(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxSize()) {
         if (showTimer || !showDots) {
             Column(
                 modifier = Modifier.padding(start = 20.dp, top = 2.dp, end = 20.dp, bottom = 8.dp),
@@ -150,6 +150,9 @@ internal fun AttemptWizard(
 
         AnimatedContent(
             targetState = state,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
             contentKey = { it.page.pageIndex },
             transitionSpec = {
                 val forward = targetState.page.pageIndex >= initialState.page.pageIndex
@@ -161,8 +164,7 @@ internal fun AttemptWizard(
         ) { current ->
             LazyColumn(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 480.dp)
+                    .fillMaxSize()
                     .graphicsLayer {
                         val p = backProgress.value
                         val scale = 1f - 0.08f * p

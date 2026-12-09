@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance
 
+import it.attendance100.mybicocca.data.repository.CareerInViewRepositoryImpl
+import it.attendance100.mybicocca.domain.usecase.career.CareerInViewUseCase
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -72,7 +74,7 @@ class AttendancePageTest {
         every { observePendingPresenceScan() } returns MutableStateFlow(null)
         return AttendanceViewModel(
             getPendingCourses, markPresence, parseScan,
-            observePendingPresenceScan, consumePresenceScan, observeActiveAccount,
+            observePendingPresenceScan, consumePresenceScan, CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()),
         )
     }
 
@@ -147,7 +149,6 @@ class AttendancePageTest {
                     status = CareerStatus.ACTIVE,
                 ),
             ),
-            selectedCareerId = careerId,
         ),
         learning = LearningIdentity(
             lmsUserId = 11,

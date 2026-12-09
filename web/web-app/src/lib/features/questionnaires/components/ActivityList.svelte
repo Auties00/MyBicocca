@@ -4,7 +4,7 @@
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
 	import SectionHeader from '#lib/ui/SectionHeader.svelte';
-	import { activityLine } from '../format.ts';
+	import { activityMeta, statusLabel } from '../format.ts';
 	import { activityHref } from '../links.ts';
 	import type { QuestionnaireActivity } from '../model.ts';
 	import type { Questionnaires } from '../questionnaires.svelte.ts';
@@ -14,9 +14,11 @@
 		questionnaires: Questionnaires;
 		/** The activity open beside the list. */
 		selected?: number;
+		/** Beside an open pane: drops the chevron so titles keep the width. */
+		beside?: boolean;
 	}
 
-	let { questionnaires, selected }: Props = $props();
+	let { questionnaires, selected, beside = false }: Props = $props();
 
 	const todoId = $props.id();
 	const doneId = `${todoId}-done`;
@@ -26,11 +28,22 @@
 {#snippet rows(activities: QuestionnaireActivity[])}
 	<ListGroup>
 		{#each activities as activity (activity.id)}
+			{@const meta = activityMeta(activity)}
+			{@const flagged = activity.status === 'partial' || activity.status === 'misconfigured'}
+			{#snippet rowDescription()}
+				<span class="meta">
+					{#if meta}<span>{meta}</span>{/if}
+					{#if flagged}
+						<span class={['status', activity.status]}>{statusLabel(activity.status)}</span>
+					{/if}
+				</span>
+			{/snippet}
 			<ListRow
 				title={activity.name}
-				description={activityLine(activity)}
+				description={meta || flagged ? rowDescription : undefined}
 				href={activityHref(activity.id)}
 				selected={activity.id === selected}
+				chevron={!beside}
 			>
 				{#snippet leading()}<StatusGlyph status={activity.status} />{/snippet}
 			</ListRow>
@@ -110,5 +123,24 @@
 		color: var(--text-muted);
 		font: var(--type-meta);
 		text-wrap: pretty;
+	}
+
+	.meta {
+		display: inline-flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 2px 8px;
+	}
+
+	.status {
+		font-weight: 600;
+	}
+
+	.partial {
+		color: var(--warning);
+	}
+
+	.misconfigured {
+		color: var(--danger);
 	}
 </style>

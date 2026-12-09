@@ -42,6 +42,7 @@ import it.attendance100.mybicocca.ui.navigation.LocalAppNavigator
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.screen.registry.component.RegistryServiceSection
 import it.attendance100.mybicocca.ui.screen.registry.component.ScadenzeHeader
+import it.attendance100.mybicocca.ui.screen.registry.state.DEADLINE_ORDER
 import it.attendance100.mybicocca.ui.screen.registry.state.RegistryDeadline
 import it.attendance100.mybicocca.ui.screen.registry.state.RegistryService
 import it.attendance100.mybicocca.ui.screen.registry.state.RegistryServiceGroup
@@ -280,8 +281,10 @@ internal class RegistryDeadlines(
 
 /**
  * Collapses the bookings, exam calls, invoices and exam results streams into the deadline
- * spine shared by the Scadenze banner and the scadenzario sheet. [RegistryDeadlines.loading]
- * holds until every stream has delivered; [RegistryDeadlines.failure] is the first failed
+ * spine shared by the Scadenze banner and the scadenzario sheet: one list across every open
+ * career, each entry tagged with its career's short name when there are two or more; invoices
+ * follow the career that owns them, and the account's ones go untagged. [RegistryDeadlines.loading] holds until every
+ * stream of the career in view has delivered; [RegistryDeadlines.failure] is the first failed
  * sync's cause and [RegistryDeadlines.retry] re-syncs only the failed streams. The callbacks
  * route each entry to its owning sub-screen.
  */
@@ -305,36 +308,51 @@ internal fun rememberRegistryDeadlines(
     val invoicesSync by taxesViewModel.syncStatus.collectAsStateWithLifecycle()
     val examResultsSync by examResultsViewModel.syncStatus.collectAsStateWithLifecycle()
 
-    val bookingList = bookings.valueOrNull().orEmpty()
-    val examCallList = examCalls.valueOrNull().orEmpty()
-    val invoiceList = invoices.valueOrNull().orEmpty()
-    val resultList = examResults.valueOrNull().orEmpty()
-
-    // In-plan activity codes for the deadline spine's study-plan filter. The plan is
-    // fetched once per career by the shell-scoped StudyPlanViewModel; null (not loaded,
-    // failed, or codeless plan) disables the filter rather than hiding entries.
-    val studyPlan by studyPlanViewModel.plan.collectAsStateWithLifecycle()
-    val studyPlanCodes = remember(studyPlan) {
-        studyPlan.valueOrNull()?.courses
-            ?.mapNotNull { it.code?.trim()?.uppercase() }
-            ?.takeIf { it.isNotEmpty() }
-            ?.toSet()
-    }
+    val view by bookedExamsViewModel.careers.collectAsStateWithLifecycle()
+    val bookingsByCareer by bookedExamsViewModel.bookingsByCareer.collectAsStateWithLifecycle()
+    val callsByCareer by bookableExamsViewModel.examCallsByCareer.collectAsStateWithLifecycle()
+    val resultsByCareer by examResultsViewModel.resultsByCareer.collectAsStateWithLifecycle()
+    // Each career's plan filters its calls; a plan not loaded (or codeless) disables the filter
+    // rather than hiding entries.
+    val plans by studyPlanViewModel.plans.collectAsStateWithLifecycle()
+    val invoiceSplit by taxesViewModel.invoiceSplit.collectAsStateWithLifecycle()
+    val split = invoiceSplit.valueOrNull()
 
     val today = remember { LocalDate.now(AppClock.clock) }
 
-    val deadlines = remember(resultList, invoiceList, bookingList, examCallList, studyPlanCodes) {
-        buildRegistryDeadlines(
+    val deadlines = remember(view, bookingsByCareer, callsByCareer, resultsByCareer, plans, split) {
+        val open = view?.openCareers.orEmpty()
+        // Name the career on each row only when the student has more than one open career.
+        val tagged = open.size > 1
+        val perCareer = open.flatMap { career ->
+            val planCodes = plans[career.id]?.courses
+                ?.mapNotNull { it.code?.trim()?.uppercase() }
+                ?.takeIf { it.isNotEmpty() }
+                ?.toSet()
+            buildRegistryDeadlines(
+                today = today,
+                examResults = resultsByCareer[career.id]?.valueOrNull().orEmpty(),
+                invoices = split?.owned?.get(career.id).orEmpty(),
+                bookings = bookingsByCareer[career.id]?.valueOrNull().orEmpty(),
+                examCalls = callsByCareer[career.id]?.valueOrNull().orEmpty(),
+                onOpenExamResults = { examResultsViewModel.showCareer(career.id); onOpenExamResults() },
+                onOpenTaxes = { taxesViewModel.showCareer(career.id); onOpenTaxes() },
+                onOpenBookedExams = { bookedExamsViewModel.showCareer(career.id); onOpenBookedExams() },
+                studyPlanCodes = planCodes,
+                tag = if (tagged) view?.nameOf(career) else null,
+            )
+        }
+        val personal = buildRegistryDeadlines(
             today = today,
-            examResults = resultList,
-            invoices = invoiceList,
-            bookings = bookingList,
-            examCalls = examCallList,
+            examResults = emptyList(),
+            invoices = split?.accountWide.orEmpty(),
+            bookings = emptyList(),
+            examCalls = emptyList(),
             onOpenExamResults = onOpenExamResults,
             onOpenTaxes = onOpenTaxes,
             onOpenBookedExams = onOpenBookedExams,
-            studyPlanCodes = studyPlanCodes,
         )
+        (perCareer + personal).sortedWith(DEADLINE_ORDER)
     }
 
     return RegistryDeadlines(

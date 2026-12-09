@@ -2,8 +2,8 @@ package it.attendance100.mybicocca.ui.screen.onboarding.component
 
 import android.content.Context
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.assertIsNotSelected
-import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -23,7 +23,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** What the career step shows of each career, and how it groups and selects them. */
+/** What the careers step shows of each career, and how it groups and ticks them. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class CareerStepPageTest {
@@ -57,14 +57,14 @@ class CareerStepPageTest {
 
     private val picked = mutableListOf<CareerId>()
 
-    private fun show(careers: List<Career>, selected: Long? = careers.firstOrNull()?.id?.value) {
+    private fun show(careers: List<Career>, followed: Set<Long> = careers.map { it.id.value }.toSet()) {
         rule.setContent {
             OnboardingPreviewTheme {
                 CareerStepPage(
                     careers = careers,
-                    selectedCareerId = selected?.let(::CareerId),
+                    followed = followed.map(::CareerId).toSet(),
                     applySystemBarPadding = false,
-                    onSelect = { picked += it },
+                    onToggle = { picked += it },
                     onContinue = {},
                 )
             }
@@ -105,12 +105,13 @@ class CareerStepPageTest {
 
     @Test
     fun `open and closed careers get a title each only when the account has both`() {
-        show(listOf(career(1, CareerStatus.GRADUATED), career(2, CareerStatus.ACTIVE), career(3, CareerStatus.SUSPENDED)), selected = 2)
+        show(listOf(career(1, CareerStatus.GRADUATED), career(2, CareerStatus.ACTIVE), career(3, CareerStatus.SUSPENDED)), followed = setOf(2, 3))
 
         rule.onNodeWithText(string(R.string.onboarding_career_title)).assertExists()
         rule.onNodeWithText(string(R.string.onboarding_career_open)).assertExists()
         rule.onNodeWithText(string(R.string.onboarding_career_closed)).assertExists()
-        val tops = listOf(2L, 3L, 1L).map { tile(it).fetchSemanticsNode().positionInRoot.y }
+        // Open careers first; among careers that started the same year, the latest one first.
+        val tops = listOf(3L, 2L, 1L).map { tile(it).fetchSemanticsNode().positionInRoot.y }
         assertThat(tops).isInStrictOrder()
     }
 
@@ -123,21 +124,14 @@ class CareerStepPageTest {
     }
 
     @Test
-    fun `an account with one career is told which it is instead of asked to choose`() {
-        show(listOf(career(1, CareerStatus.ACTIVE)))
+    fun `followed careers are ticked and tapping one ticks or unticks it`() {
+        show(listOf(career(1, CareerStatus.ACTIVE), career(2, CareerStatus.INTERRUPTED)), followed = setOf(1))
 
-        rule.onNodeWithText(string(R.string.onboarding_career_single_title)).assertExists()
-        rule.onNodeWithText(string(R.string.onboarding_career_single_body)).assertExists()
-        rule.onNodeWithText(string(R.string.onboarding_career_title)).assertDoesNotExist()
-    }
-
-    @Test
-    fun `tapping a career picks it and the selected one is marked`() {
-        show(listOf(career(1, CareerStatus.ACTIVE), career(2, CareerStatus.INTERRUPTED)), selected = 1)
-
-        tile(1).assertIsSelected()
-        tile(2).assertIsNotSelected()
+        tile(1).assertIsOn()
+        tile(2).assertIsOff()
         tile(2).performScrollTo().performClick()
-        assertThat(picked).containsExactly(CareerId(2))
+        tile(1).performScrollTo().performClick()
+        assertThat(picked).containsExactly(CareerId(2), CareerId(1)).inOrder()
+        rule.onNodeWithText(string(R.string.onboarding_career_hint)).assertExists()
     }
 }

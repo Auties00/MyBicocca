@@ -38,6 +38,8 @@ function levelLabel(level: CareerLevel | null): string | undefined {
 			return m.auth_career_level_bachelor();
 		case 'master':
 			return m.auth_career_level_master();
+		case 'singleCycle':
+			return m.auth_career_level_single_cycle();
 		case null:
 			return undefined;
 	}

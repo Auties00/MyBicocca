@@ -25,12 +25,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Remove
@@ -70,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
+import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MENSA_MAX_CART_QUANTITY
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -309,66 +313,74 @@ internal fun MensaQuantitySheet(
     var text by remember { mutableStateOf(quantity.toString()) }
     LaunchedEffect(quantity) { if (text.toIntOrNull() != quantity && quantity > 0) text = quantity.toString() }
 
-    PredictiveModalBottomSheet(onDismiss = onDismiss) {
+    PredictiveModalBottomSheet(onDismiss = onDismiss, heightFraction = null) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(
-                text = stringResource(R.string.mensa_quantity_sheet_title, dishName),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            // Pressing a button grows it toward the middle of the row; the box is pushed and shrunk
-            // toward the far side and the opposite button gives up a little room too.
-            val minusSource = remember { MutableInteractionSource() }
-            val plusSource = remember { MutableInteractionSource() }
-            val minusDown by minusSource.collectIsPressedAsState()
-            val plusDown by plusSource.collectIsPressedAsState()
-            val grow = spring<Float>(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
-            val minusWeight by animateFloatAsState(if (minusDown) 1.6f else if (plusDown) 0.8f else 1f, grow, label = "minus weight")
-            val plusWeight by animateFloatAsState(if (plusDown) 1.6f else if (minusDown) 0.8f else 1f, grow, label = "plus weight")
-            val boxWeight by animateFloatAsState(if (minusDown || plusDown) 0.85f else 1.1f, grow, label = "box weight")
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            Column(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
             ) {
-                FilledTonalButton(
-                    onClick = { haptic.tap(); onSetQuantity((quantity - 1).coerceAtLeast(1)) },
-                    enabled = quantity > 1,
-                    shape = LeadingShape,
-                    interactionSource = minusSource,
-                    modifier = Modifier.weight(minusWeight).height(StepHeight),
-                ) {
-                    Icon(Icons.Outlined.Remove, contentDescription = stringResource(R.string.mensa_quantity_decrease))
-                }
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { input ->
-                        val digits = input.filter { it.isDigit() }.take(2)
-                        text = digits
-                        digits.toIntOrNull()?.takeIf { it in 1..MENSA_MAX_QUANTITY }?.let(onSetQuantity)
-                    },
-                    singleLine = true,
-                    shape = MiddleShape,
-                    textStyle = MaterialTheme.typography.titleLarge.copy(textAlign = TextAlign.Center, fontWeight = FontWeight.Bold),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.weight(boxWeight).height(StepHeight),
+                Text(
+                    text = stringResource(R.string.mensa_quantity_sheet_title, dishName),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
                 )
-                FilledTonalButton(
-                    onClick = { haptic.tap(); onSetQuantity((quantity + 1).coerceAtMost(MENSA_MAX_QUANTITY)) },
-                    enabled = quantity < MENSA_MAX_QUANTITY,
-                    shape = TrailingShape,
-                    interactionSource = plusSource,
-                    modifier = Modifier.weight(plusWeight).height(StepHeight),
+                // Pressing a button grows it toward the middle of the row; the box is pushed and shrunk
+                // toward the far side and the opposite button gives up a little room too.
+                val minusSource = remember { MutableInteractionSource() }
+                val plusSource = remember { MutableInteractionSource() }
+                val minusDown by minusSource.collectIsPressedAsState()
+                val plusDown by plusSource.collectIsPressedAsState()
+                val grow = spring<Float>(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
+                val minusWeight by animateFloatAsState(if (minusDown) 1.6f else if (plusDown) 0.8f else 1f, grow, label = "minus weight")
+                val plusWeight by animateFloatAsState(if (plusDown) 1.6f else if (minusDown) 0.8f else 1f, grow, label = "plus weight")
+                val boxWeight by animateFloatAsState(if (minusDown || plusDown) 0.85f else 1.1f, grow, label = "box weight")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Icon(Icons.Outlined.Add, contentDescription = stringResource(R.string.mensa_quantity_increase))
+                    FilledTonalButton(
+                        onClick = { haptic.tap(); onSetQuantity((quantity - 1).coerceAtLeast(1)) },
+                        enabled = quantity > 1,
+                        shape = LeadingShape,
+                        interactionSource = minusSource,
+                        modifier = Modifier.weight(minusWeight).height(StepHeight),
+                    ) {
+                        Icon(Icons.Outlined.Remove, contentDescription = stringResource(R.string.mensa_quantity_decrease))
+                    }
+                    OutlinedTextField(
+                        value = text,
+                        onValueChange = { input ->
+                            val digits = input.filter { it.isDigit() }.take(2)
+                            text = digits
+                            digits.toIntOrNull()?.takeIf { it in 1..MENSA_MAX_QUANTITY }?.let(onSetQuantity)
+                        },
+                        singleLine = true,
+                        shape = MiddleShape,
+                        textStyle = MaterialTheme.typography.titleLarge.copy(textAlign = TextAlign.Center, fontWeight = FontWeight.Bold),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(boxWeight).height(StepHeight),
+                    )
+                    FilledTonalButton(
+                        onClick = { haptic.tap(); onSetQuantity((quantity + 1).coerceAtMost(MENSA_MAX_QUANTITY)) },
+                        enabled = quantity < MENSA_MAX_QUANTITY,
+                        shape = TrailingShape,
+                        interactionSource = plusSource,
+                        modifier = Modifier.weight(plusWeight).height(StepHeight),
+                    ) {
+                        Icon(Icons.Outlined.Add, contentDescription = stringResource(R.string.mensa_quantity_increase))
+                    }
                 }
             }
             Row(

@@ -14,9 +14,11 @@
 		results: Results;
 		/** The result open beside the list. */
 		selected?: string;
+		/** Beside a detail pane: hides trailing chevrons so titles keep the width. */
+		beside?: boolean;
 	}
 
-	let { results, selected }: Props = $props();
+	let { results, selected, beside = false }: Props = $props();
 
 	const split = $derived(results.split);
 	const years = $derived(archiveByYear(results.archive));
@@ -34,7 +36,7 @@
 		{#if split.pending.length > 0}
 			<ul class="cards" role="list">
 				{#each split.pending as result (result.id)}
-					<li><PendingCard {result} selected={result.id === selected} /></li>
+					<li><PendingCard {result} selected={result.id === selected} {beside} /></li>
 				{/each}
 			</ul>
 		{:else}
@@ -56,7 +58,7 @@
 				description={m.results_archive_description()}
 			/>
 			{#if results.absences > 0}
-				<div class="filters" data-sticky-join>
+				<div class="filters">
 					<FilterChip
 						label={m.results_hide_absences()}
 						count={results.absences}
@@ -74,7 +76,7 @@
 					<h3 class="year-label">{label}</h3>
 					<ListGroup {label} level={3}>
 						{#each group.results as result (result.id)}
-							<ArchiveRow {result} selected={result.id === selected} />
+							<ArchiveRow {result} selected={result.id === selected} {beside} />
 						{/each}
 					</ListGroup>
 				</div>
@@ -140,18 +142,6 @@
 		flex-wrap: wrap;
 		gap: var(--sp-2);
 		margin-block-start: calc(-1 * var(--sp-1));
-	}
-
-	/* On phones the archive's filter stays pinned under the top bar while its years scroll. */
-	@media (width < 600px) {
-		.filters {
-			position: sticky;
-			inset-block-start: var(--shell-inset-top);
-			z-index: var(--z-sticky);
-			margin-inline: calc(-1 * var(--gutter));
-			padding: var(--sp-2) var(--gutter);
-			background: var(--bg);
-		}
 	}
 
 	.only-absences {

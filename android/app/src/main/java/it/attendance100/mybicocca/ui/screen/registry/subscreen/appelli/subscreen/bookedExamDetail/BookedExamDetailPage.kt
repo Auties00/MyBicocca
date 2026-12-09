@@ -4,9 +4,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -88,13 +88,17 @@ fun BookedExamDetailPage(
 
     Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(max = 600.dp)
+            .fillMaxSize()
             .padding(horizontal = 24.dp)
-            .padding(bottom = 24.dp)
-            .verticalScroll(rememberScrollState()),
+            .padding(bottom = 24.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             booking.examDateTime?.let { dt ->
                 DetailFactCard(
                     icon = Icons.Outlined.CalendarMonth,
@@ -166,9 +170,10 @@ fun BookedExamDetailPage(
                     value = it,
                 )
             }
+            Spacer(Modifier.height(12.dp))
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(8.dp))
 
         ActionRow(
             isDownloadingSlip = downloadingDocument == ExamDocument.BookingSlip,

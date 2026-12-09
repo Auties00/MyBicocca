@@ -167,7 +167,7 @@
 	/* As many columns as cards wide enough for the place's name fit. */
 	.cards {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
 		gap: var(--sp-3);
 		margin: 0;
 		padding: 0;

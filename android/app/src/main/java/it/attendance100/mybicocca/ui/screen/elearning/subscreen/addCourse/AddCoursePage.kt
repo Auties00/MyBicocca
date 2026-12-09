@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -42,7 +41,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -209,9 +207,6 @@ private fun AddCourseContent(
     val parentLevel = levels.getOrNull(levels.size - 2)
     val searchActive = searchQuery.isNotBlank()
 
-    val configuration = LocalConfiguration.current
-    val pageHeight = configuration.screenHeightDp.dp * 0.60f
-
     val searchSeek = remember { SeekableTransitionState(false) }
     val searchTransition = rememberTransition(searchSeek, label = "searchVsBrowse")
     LaunchedEffect(searchActive) {
@@ -252,7 +247,7 @@ private fun AddCourseContent(
             }
         },
     ) { level ->
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.fillMaxSize()) {
             AddCourseSearchField(
                 query = searchQuery,
                 placeholder = searchPlaceholder(level.depth),
@@ -264,8 +259,8 @@ private fun AddCourseContent(
 
             Box(
                 modifier = Modifier
+                    .weight(1f)
                     .fillMaxWidth()
-                    .height(pageHeight)
                     .padding(horizontal = 16.dp)
                     .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
             ) {
@@ -478,6 +473,13 @@ private fun InsideLevel(
     val courses = level.courses
     val showLabels = children.isNotEmpty() && courses.isNotEmpty()
 
+    if (children.isEmpty() && courses.isEmpty()) {
+        Box(modifier = modifier, contentAlignment = Alignment.Center) {
+            EmptyHint(text = stringResource(R.string.elearning_category_empty))
+        }
+        return
+    }
+
     DismissOnScroll(listState, onUserScroll)
     LazyColumn(
         state = listState,
@@ -485,11 +487,6 @@ private fun InsideLevel(
         contentPadding = PaddingValues(top = 4.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        if (children.isEmpty() && courses.isEmpty()) {
-            item(key = "empty") {
-                EmptyHint(text = stringResource(R.string.elearning_category_empty))
-            }
-        }
 
         if (children.isNotEmpty()) {
             if (showLabels) {

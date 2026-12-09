@@ -7,7 +7,7 @@ import type {
 } from '@mybicocca/data-api/esse3';
 import { accountKey, careerKey } from '#lib/data/keys.ts';
 import { policies, type QueryOptions } from '#lib/data/query.svelte.ts';
-import type { SessionScope } from '#lib/data/session.svelte.ts';
+import type { CareerScope, SessionScope } from '#lib/data/session.svelte.ts';
 
 /*
  * The Esse3 reads the deadlines merge besides the exams feature's bookings and calls, each named
@@ -24,7 +24,7 @@ export const PUBLISHED_RESULTS_FILTER = 'pubblId=gt=0';
  * bookings' key, so invalidating the bookings reloads it too.
  */
 export function publishedResultsQuery(
-	scope: SessionScope
+	scope: CareerScope
 ): QueryOptions<Esse3ExamSessionEnrollment[]> {
 	const matId = scope.career.enrollmentTraitId;
 	return {
@@ -54,7 +54,7 @@ export function invoicesQuery(scope: SessionScope): QueryOptions<Esse3Invoices[]
 const CHARGES_PAGE = 100;
 
 /** The career's charges, every page: they itemise the invoices and name them. */
-export function chargesQuery(scope: SessionScope): QueryOptions<Esse3StudentDebit[]> {
+export function chargesQuery(scope: CareerScope): QueryOptions<Esse3StudentDebit[]> {
 	const studentId = scope.career.id;
 	return {
 		key: careerKey(scope, 'esse3.tuitionFees.getStudentChargesList', studentId),
@@ -75,7 +75,7 @@ export function chargesQuery(scope: SessionScope): QueryOptions<Esse3StudentDebi
 }
 
 /** The career's study plans, one header each, as the calendar reads them. */
-export function planHeadersQuery(scope: SessionScope): QueryOptions<Esse3StudyPlanHeader[]> {
+export function planHeadersQuery(scope: CareerScope): QueryOptions<Esse3StudyPlanHeader[]> {
 	const studentId = scope.career.id;
 	return {
 		key: careerKey(scope, 'esse3.plans.getStudentPlanHeaders', studentId),
@@ -85,10 +85,7 @@ export function planHeadersQuery(scope: SessionScope): QueryOptions<Esse3StudyPl
 }
 
 /** One study plan with all its fields: the default omits `sceltaFlg`, the year and the weight. */
-export function studentPlanQuery(
-	scope: SessionScope,
-	planId: number
-): QueryOptions<Esse3StudyPlan> {
+export function studentPlanQuery(scope: CareerScope, planId: number): QueryOptions<Esse3StudyPlan> {
 	const studentId = scope.career.id;
 	return {
 		key: careerKey(scope, 'esse3.plans.getStudentPlan', studentId, planId),

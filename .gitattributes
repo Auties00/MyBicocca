@@ -16,3 +16,9 @@ gradlew text eol=lf
 *.jar  binary
 *.zip  binary
 *.apk  binary
+
+# Calendar fixtures are compared byte for byte, line endings included.
+common/fixtures/calendar/**/*.ics -text
+
+# The public Esse3 pages are parsed as served.
+common/fixtures/esse3-public/*.html -text

@@ -1,5 +1,5 @@
 import { academicYear } from '#lib/data/academicYear.ts';
-import { DemoCareer } from '../../persona.ts';
+import { DemoCareer, DemoStudent } from '../../persona.ts';
 import { esse3Error, json, route } from '../../router.ts';
 import { demoActivityKey, demoOfferYear } from './courses.state.ts';
 import { demoPlan, demoPlans, planHeader } from './plans.state.ts';
@@ -10,7 +10,15 @@ const nothing = () => esse3Error(404, 'Nessun piano trovato');
 
 /** The career's plans: the Android demo's approved one, or the one the student last submitted. */
 export const routes = [
-	route(`GET ${API}`, () => json(demoPlans().map(planHeader)), { empty: nothing }),
+	/* The closed Fisica career kept no plan. */
+	route(
+		`GET ${API}`,
+		(request) =>
+			Number(request.params.stuId) === DemoStudent.career.id
+				? json(demoPlans().map(planHeader))
+				: nothing(),
+		{ empty: nothing }
+	),
 	route(
 		`GET ${API}/:pianoId`,
 		(request) => {

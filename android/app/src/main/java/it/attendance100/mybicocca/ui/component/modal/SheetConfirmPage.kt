@@ -3,9 +3,12 @@ package it.attendance100.mybicocca.ui.component.modal
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
@@ -48,13 +51,25 @@ fun SheetConfirmPage(
     val (secondaryLabel, onSecondary) = if (confirmIsPrimary) keepLabel to onKeep else confirmLabel to onConfirm
     val (primaryLabel, onPrimary) = if (confirmIsPrimary) confirmLabel to onConfirm else keepLabel to onKeep
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = body,
-            style = MaterialTheme.typography.bodyMedium,
-            color = scheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 24.dp),
-        )
+    val fixedHeight = LocalFixedHeightSheet.current
+    Column(modifier = if (fixedHeight) modifier.fillMaxSize() else modifier.fillMaxWidth()) {
+        Column(
+            modifier = if (fixedHeight) {
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+            } else {
+                Modifier.fillMaxWidth()
+            },
+        ) {
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 24.dp),
+            )
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()

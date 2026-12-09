@@ -60,6 +60,7 @@
 					iconTone={tones[year.status]}
 					{href}
 					selected={href === selected}
+					chevron={!view.wide}
 				/>
 			{/each}
 		</ListGroup>

@@ -33,6 +33,27 @@ object DemoStudent {
         academicYear = 2025,
         status = CareerStatus.ACTIVE,
         level = CourseLevel.Bachelor,
+        courseTypeCode = "L2",
+    )
+
+    /**
+     * A first enrolment the student gave up (Esse3 "X", cessato): closed, so its calendar folder
+     * starts folded away and hidden, and the career controls list it last.
+     */
+    val closedCareerId = CareerId(700000L)
+
+    val closedCareer = Career(
+        id = closedCareerId,
+        enrollmentTraitId = 710000L,
+        programId = 10002L,
+        easyStaffProgramCode = "E3501Q",
+        academicYearEnrollmentId = 720000L,
+        studentNumber = STUDENT_NUMBER,
+        description = "MATEMATICA",
+        academicYear = 2023,
+        status = CareerStatus.OTHER,
+        level = CourseLevel.Bachelor,
+        courseTypeCode = "L2",
     )
 
     val account = Account(
@@ -43,8 +64,7 @@ object DemoStudent {
             recordUserId = "m.rossi99",
             personId = 730001L,
             fiscalCode = FISCAL_CODE,
-            careers = listOf(career),
-            selectedCareerId = careerId,
+            careers = listOf(career, closedCareer),
         ),
         learning = LearningIdentity(
             lmsUserId = 40001,

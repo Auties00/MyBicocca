@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -21,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
@@ -33,6 +35,7 @@ import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.courseselection.CalendarCourseSpace
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
+import it.attendance100.mybicocca.ui.component.modal.LocalFixedHeightSheet
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.screen.courseselection.spaceRoleLabel
 
@@ -64,10 +67,11 @@ fun CourseSpacePickerPage(
     spaces: List<CalendarCourseSpace>,
     onPick: (CourseId) -> Unit,
 ) {
+    val fixedHeight = LocalFixedHeightSheet.current
+    val maxListHeight = LocalConfiguration.current.screenHeightDp.dp * 0.68f
     LazyColumn(
         modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(max = 640.dp)
+            .then(if (fixedHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth().heightIn(max = maxListHeight))
             .padding(horizontal = 20.dp),
         contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),

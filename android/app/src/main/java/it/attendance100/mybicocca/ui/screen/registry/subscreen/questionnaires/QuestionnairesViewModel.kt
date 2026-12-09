@@ -6,54 +6,63 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.career.CareerInView
 import it.attendance100.mybicocca.domain.model.questionnaire.ActivityQuestionnaires
 import it.attendance100.mybicocca.domain.model.questionnaire.QuestionnaireActivity
-import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
+import it.attendance100.mybicocca.domain.model.questionnaire.QuestionnaireActivityStatus
+import it.attendance100.mybicocca.domain.usecase.career.CareerInViewUseCase
 import it.attendance100.mybicocca.domain.usecase.questionnaire.GetActivityQuestionnairesUseCase
 import it.attendance100.mybicocca.domain.usecase.questionnaire.GetQuestionnaireActivitiesUseCase
+import it.attendance100.mybicocca.ui.screen.registry.career.CareerScopedLoads
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 import javax.inject.Inject
 
 /**
- * Backs the "Questionari" sheet: the VAL_DID course-evaluation activities of the active
- * career plus the per-unit questionnaires of the activity being inspected.
+ * Backs the "Questionari" sheet: the VAL_DID course-evaluation activities of the career in view
+ * plus the per-unit questionnaires of the activity being inspected.
  *
- * Streams: [activities] carries the fetched list as a [Loadable] with [syncStatus]
- * tracking its refresh; [selectedActivity], [activityDetail] and [detailStatus] drive
- * the units page for the open activity. A career switch clears the selection and
- * reloads.
- *
- * Actions: [refresh] re-fetches the list; [openActivity] selects an activity and loads
- * its questionnaires; [retryDetail] re-fetches them; [dismissActivity] cancels and
+ * Streams: [activities] carries the fetched list as a [Loadable] with [syncStatus] tracking its
+ * refresh; [selectedActivity], [activityDetail] and [detailStatus] drive the units page for the
+ * open activity. The list is kept per career and the other open careers load after the one in
+ * view, so the career switch can count their questionnaires to fill in ([todo]). A career switch
  * clears the selection.
+ *
+ * Actions: [refresh] re-fetches the list; [openActivity] selects an activity and loads its
+ * questionnaires; [retryDetail] re-fetches them; [dismissActivity] cancels and clears the
+ * selection.
  */
 @HiltViewModel
 class QuestionnairesViewModel @Inject constructor(
     private val getQuestionnaireActivities: GetQuestionnaireActivitiesUseCase,
     private val getActivityQuestionnaires: GetActivityQuestionnairesUseCase,
-    observeActiveAccount: ObserveActiveAccountUseCase,
+    private val careerInView: CareerInViewUseCase,
 ) : ViewModel() {
 
-    private val activeCareerId: StateFlow<CareerId?> = observeActiveAccount()
-        .map { it?.academic?.selectedCareerId }
-        .distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    private val loads = CareerScopedLoads(viewModelScope, careerInView(), prefetchOthers = true) { career ->
+        getQuestionnaireActivities(career.id)
+    }
 
-    private val _activities = MutableStateFlow<Loadable<List<QuestionnaireActivity>>>(Loadable.NotYetLoaded)
-    val activities: StateFlow<Loadable<List<QuestionnaireActivity>>> = _activities.asStateFlow()
+    val careers: StateFlow<CareerInView?> = loads.view
 
-    private val _syncStatus = MutableStateFlow<SyncStatus>(SyncStatus.Idle)
-    val syncStatus: StateFlow<SyncStatus> = _syncStatus.asStateFlow()
+    val activities: StateFlow<Loadable<List<QuestionnaireActivity>>> = loads.data
+
+    val syncStatus: StateFlow<SyncStatus> = loads.status
+
+    val activitiesByCareer: StateFlow<Map<CareerId, Loadable<List<QuestionnaireActivity>>>> = loads.entries
+
+    val statusByCareer: StateFlow<Map<CareerId, SyncStatus>> = loads.statusByCareer
+
+    /** Questionnaires still to fill in, in each other open career. */
+    val todo: StateFlow<Map<CareerId, Int>> = loads.todo { list ->
+        list.count { it.status == QuestionnaireActivityStatus.ToCompile }
+    }
 
     private val _selectedActivity = MutableStateFlow<QuestionnaireActivity?>(null)
 
@@ -66,21 +75,19 @@ class QuestionnairesViewModel @Inject constructor(
     private val _detailStatus = MutableStateFlow<SyncStatus>(SyncStatus.Idle)
     val detailStatus: StateFlow<SyncStatus> = _detailStatus.asStateFlow()
 
-    private val refreshMutex = Mutex()
     private var detailJob: Job? = null
 
     init {
         viewModelScope.launch {
-            activeCareerId.filterNotNull().collect { careerId ->
-                dismissActivity()
-                fetch(careerId)
-            }
+            loads.view.map { it?.id }.distinctUntilChanged().drop(1).collect { dismissActivity() }
         }
     }
 
-    fun refresh() {
-        val careerId = activeCareerId.value ?: return
-        viewModelScope.launch { fetch(careerId) }
+    fun refresh() = loads.refresh()
+
+    fun showCareer(careerId: CareerId) {
+        val view = careers.value ?: return
+        careerInView.show(view.accountId, careerId)
     }
 
     fun openActivity(activity: QuestionnaireActivity) {
@@ -101,7 +108,7 @@ class QuestionnairesViewModel @Inject constructor(
     }
 
     private fun fetchDetail(activity: QuestionnaireActivity) {
-        val careerId = activeCareerId.value ?: return
+        val careerId = loads.careerId ?: return
         detailJob?.cancel()
         _activityDetail.value = Loadable.NotYetLoaded
         detailJob = viewModelScope.launch {
@@ -113,22 +120,6 @@ class QuestionnairesViewModel @Inject constructor(
                 },
                 onFailure = { cause -> _detailStatus.value = SyncStatus.Failed(cause) },
             )
-        }
-    }
-
-    private suspend fun fetch(careerId: CareerId) {
-        if (!refreshMutex.tryLock()) return
-        try {
-            _syncStatus.value = SyncStatus.Refreshing
-            runCatching { getQuestionnaireActivities(careerId) }.fold(
-                onSuccess = { list ->
-                    _activities.value = Loadable.Loaded(list)
-                    _syncStatus.value = SyncStatus.Idle
-                },
-                onFailure = { cause -> _syncStatus.value = SyncStatus.Failed(cause) },
-            )
-        } finally {
-            refreshMutex.unlock()
         }
     }
 }

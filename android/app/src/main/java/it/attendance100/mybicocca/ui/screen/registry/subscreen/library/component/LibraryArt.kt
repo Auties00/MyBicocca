@@ -117,7 +117,7 @@ internal fun LibraryLoading(
             .padding(vertical = 28.dp)
             .semantics { liveRegion = LiveRegionMode.Polite },
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
     ) {
         LibraryLoopingArt(
             drawable = R.drawable.library_art_page_turn,

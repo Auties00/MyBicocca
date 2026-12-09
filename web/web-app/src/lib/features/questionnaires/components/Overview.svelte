@@ -56,6 +56,7 @@
 							variant="solid"
 							trailingIcon={IconArrowRight}
 							href={compileHref(next.id, only.index)}
+							unavailable={view.questionnaires.closed ? m.common_career_closed_action() : undefined}
 							label={m.questionnaires_overview_start_label({ name: unitTitle(only) })}
 						>
 							{m.questionnaires_overview_start()}

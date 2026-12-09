@@ -17,6 +17,12 @@ export const ZOOM_MAX = 1.5;
 export interface TimeSpan {
 	start: number;
 	end: number;
+	/** Shown in the row above the timeline: the engine leaves it out. */
+	allDay?: boolean;
+}
+
+function timed<T extends TimeSpan>(spans: Iterable<T>): T[] {
+	return [...spans].filter((span) => !span.allDay);
 }
 
 /**
@@ -35,7 +41,7 @@ export function paddedRange(span: TimeSpan): TimeSpan {
 export function timelineWindow(events: Iterable<TimeSpan>): TimeSpan {
 	let start = WINDOW_START;
 	let end = WINDOW_END;
-	for (const event of events) {
+	for (const event of timed(events)) {
 		const range = paddedRange(event);
 		if (range.start < start) start = Math.floor(range.start / 60) * 60;
 		if (range.end > end) end = Math.min(DAY_END, Math.ceil(range.end / 60) * 60);
@@ -60,7 +66,7 @@ export interface Placement<T> {
  * so a pair splits it in halves while a lone event spans it whole.
  */
 export function layoutDay<T extends TimeSpan>(events: readonly T[]): Placement<T>[] {
-	const items = events
+	const items = timed(events)
 		.map((item) => ({ item, ...paddedRange(item), lane: 0 }))
 		.sort((a, b) => a.start - b.start || a.end - b.end);
 
@@ -168,7 +174,9 @@ export interface Opening {
  * event (a point in time aside, such as a 23:59 deadline) doesn't reach. A top edge that still
  * cuts a card lands on a whole hour, in line with the grid.
  */
-export function openingMinute({ window, events, today, visible }: Opening): number {
+export function openingMinute({ window, events: all, today: day, visible }: Opening): number {
+	const events = timed(all);
+	const today = day && { now: day.now, events: timed(day.events) };
 	const lowest = Math.max(window.start, window.end - visible);
 	const clamp = (minute: number) => Math.min(lowest, Math.max(window.start, minute));
 	const ranges = events.map(paddedRange);

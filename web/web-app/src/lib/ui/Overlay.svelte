@@ -11,6 +11,8 @@
 		open: boolean;
 		title: string;
 		subtitle?: string;
+		/** Pinned strip between the header and scrolling body (e.g. a career switcher). */
+		subheader?: Snippet;
 		children: Snippet;
 		/** Sticky actions at the bottom. */
 		footer?: Snippet;
@@ -34,6 +36,7 @@
 		open = $bindable(),
 		title,
 		subtitle,
+		subheader,
 		children,
 		footer,
 		actions,
@@ -180,6 +183,7 @@
 			{/if}
 		</div>
 	</header>
+	{#if subheader}<div class="subheader">{@render subheader()}</div>{/if}
 	<div class="body">{@render children()}</div>
 	{#if footer}<footer class="foot">{@render footer()}</footer>{/if}
 </dialog>
@@ -191,7 +195,10 @@
 		margin: 0;
 		background: var(--surface-raised);
 		color: var(--text);
-		box-shadow: var(--elev-overlay), var(--inner-light);
+		box-shadow:
+			0 0 0 1px light-dark(transparent, var(--hairline-strong)),
+			var(--elev-overlay),
+			var(--inner-light);
 		overscroll-behavior: contain;
 	}
 
@@ -279,12 +286,28 @@
 		gap: 4px;
 	}
 
+	.head:has(+ .subheader) {
+		padding-block-end: 8px;
+	}
+
+	.subheader {
+		display: flex;
+		align-items: center;
+		min-inline-size: 0;
+		padding: 2px 24px 14px;
+		box-shadow: 0 1px 0 var(--hairline);
+	}
+
 	.body {
 		flex: 1;
 		min-block-size: 0;
 		overflow: auto;
 		padding: 4px 24px 24px;
 		scrollbar-width: thin;
+	}
+
+	.subheader + .body {
+		padding-block-start: 16px;
 	}
 
 	.foot {
@@ -335,7 +358,7 @@
 
 		.head {
 			padding-block-start: 22px;
-			padding-inline: calc(24px + var(--safe-left)) calc(12px + var(--safe-right));
+			padding-inline: calc(16px + var(--safe-left)) calc(12px + var(--safe-right));
 			touch-action: none;
 			cursor: grab;
 		}
@@ -344,12 +367,20 @@
 			padding-inline-start: calc(12px + var(--safe-left));
 		}
 
+		.subheader {
+			padding: 2px calc(16px + var(--safe-right)) 12px calc(16px + var(--safe-left));
+		}
+
 		.body {
-			padding-inline: calc(24px + var(--safe-left)) calc(24px + var(--safe-right));
+			padding-inline: calc(16px + var(--safe-left)) calc(16px + var(--safe-right));
 		}
 
 		.foot {
-			padding-inline: calc(24px + var(--safe-left)) calc(24px + var(--safe-right));
+			padding-inline: calc(16px + var(--safe-left)) calc(16px + var(--safe-right));
+		}
+
+		.foot > :global(*) {
+			flex: 1 1 auto;
 		}
 
 		.dragging .head {
@@ -431,24 +462,6 @@
 			.wide-side[open] {
 				transform: translateX(calc(100% + 16px));
 			}
-		}
-	}
-
-	@media (width < 600px) {
-		.body {
-			padding-inline: 16px;
-		}
-
-		.head:not(.has-back) {
-			padding-inline-start: 16px;
-		}
-
-		.foot {
-			padding-inline: 16px;
-		}
-
-		.foot > :global(*) {
-			flex: 1 1 auto;
 		}
 	}
 </style>

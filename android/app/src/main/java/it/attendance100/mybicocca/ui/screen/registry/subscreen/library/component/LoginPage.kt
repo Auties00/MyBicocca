@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
@@ -119,7 +120,9 @@ internal fun LoginPage(
 
     AnimatedContent(
         targetState = feedback,
-        modifier = modifier.testTag(LibraryTestTags.LOGIN_PAGE),
+        modifier = modifier
+            .fillMaxSize()
+            .testTag(LibraryTestTags.LOGIN_PAGE),
         transitionSpec = {
             (fadeIn(tween(240)) + scaleIn(tween(360), initialScale = 0.9f)) togetherWith
                 (fadeOut(tween(160)) + scaleOut(tween(240), targetScale = 0.94f))
@@ -166,13 +169,12 @@ private fun LoginForm(
     if (explaining) LoginInfoDialog(onDismiss = { explaining = false })
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(max = 760.dp),
+        modifier = Modifier.fillMaxSize(),
     ) {
         Column(
             modifier = Modifier
-                .weight(1f, fill = false)
+                .weight(1f)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -385,8 +387,8 @@ private fun LoginFeedbackPanel(
 
     Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 320.dp)
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 28.dp, vertical = 40.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,

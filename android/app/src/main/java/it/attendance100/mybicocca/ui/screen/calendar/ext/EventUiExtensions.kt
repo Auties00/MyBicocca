@@ -2,9 +2,15 @@ package it.attendance100.mybicocca.ui.screen.calendar.ext
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.ui.res.stringResource
+import it.attendance100.mybicocca.R
+import it.attendance100.mybicocca.domain.model.calendar.CalendarTree
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
+import it.attendance100.mybicocca.domain.model.calendar.calendarId
+import it.attendance100.mybicocca.domain.model.calendar.isAllDay
 import it.attendance100.mybicocca.ui.screen.calendar.theme.EventColorVariant
 import it.attendance100.mybicocca.ui.screen.calendar.theme.EventPalette
+import it.attendance100.mybicocca.ui.screen.calendar.theme.LocalCalendarTree
 import it.attendance100.mybicocca.ui.screen.calendar.theme.LocalEventPalette
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -15,21 +21,23 @@ import java.time.LocalTime
  * fabricated range.
  */
 val CalendarEvent.isPointInTime: Boolean
-    get() = start == end
+    get() = start == end && !isAllDay
 
-/** True while [now] falls within the event's span on the event's own date. */
+/** True while [now] falls within the event's span on the event's own date; never for all-day events. */
 fun CalendarEvent.isInProgress(now: LocalDateTime): Boolean {
-    if (now.toLocalDate() != date) return false
+    if (isAllDay || now.toLocalDate() != date) return false
     val t = now.toLocalTime()
     return !t.isBefore(start) && t.isBefore(end)
 }
 
-/** Scheduled length in whole minutes, floored at zero. */
+/** Scheduled length in whole minutes, floored at zero; an all-day event takes none. */
 fun CalendarEvent.durationMinutes(): Int {
-    val s = start.hour * 60 + start.minute
-    val e = end.hour * 60 + end.minute
-    return (e - s).coerceAtLeast(0)
+    if (isAllDay) return 0
+    return (end.minuteOfDay() - start.minuteOfDay()).coerceAtLeast(0)
 }
+
+/** Minutes since midnight; [LocalTime.MAX], which ends a day piece of a longer event, counts as 24:00. */
+internal fun LocalTime.minuteOfDay(): Int = if (this == LocalTime.MAX) 24 * 60 else hour * 60 + minute
 
 /**
  * Building and room joined as "U6 · U6-15", a single part when the other is missing, and
@@ -51,9 +59,11 @@ fun CalendarEvent.peopleLine(): String = when (this) {
 fun CalendarEvent.compactLabel(): String =
     shortLabel?.takeIf { it.isNotBlank() } ?: title.take(4).uppercase()
 
-/** Hash key into the lesson color pool: the normalized title, so recurring lessons of one course share a swatch; the id when blank. */
-private fun CalendarEvent.colorVariantKey(): String =
-    title.trim().lowercase().ifBlank { id.value }
+/**
+ * Hash key into the lesson color pool: the normalized title, so recurring lessons of one course
+ * share a swatch; the id when blank.
+ */
+private fun CalendarEvent.colorVariantKey(): String = title.trim().lowercase().ifBlank { id.value }
 
 /** Deterministic pool pick: hashes [key] onto [EventPalette.variants], so equal keys always land on the same swatch. */
 fun EventPalette.colorVariantFor(key: String): EventColorVariant {
@@ -62,28 +72,40 @@ fun EventPalette.colorVariantFor(key: String): EventColorVariant {
 }
 
 /**
- * Resolves the event's swatch for the given clock time. In-progress events take the
- * dedicated in-progress variant; otherwise lessons rotate through the hash pool for
- * variety while every other kind keeps its fixed identity color, recognizable across the
- * whole calendar.
+ * The event's swatch at [now]. In-progress events take the dedicated in-progress variant; then
+ * the colour the student picked for the event's calendar group and source in [tree]; otherwise
+ * lessons rotate through the hash pool for variety while every other kind keeps its fixed identity
+ * color, recognizable across the whole calendar.
  */
-@Composable
-@ReadOnlyComposable
-fun CalendarEvent.colorsFor(now: LocalDateTime): EventColorVariant {
-    val palette = LocalEventPalette.current
-    if (isInProgress(now)) return palette.inProgress
-    return when (this) {
-        is CalendarEvent.Lesson -> palette.colorVariantFor(colorVariantKey())
-        is CalendarEvent.Exam -> palette.exam
-        is CalendarEvent.AssignmentDeadline -> palette.deadline
-        is CalendarEvent.Appointment -> palette.appointment
-        is CalendarEvent.LibraryReservation -> palette.library
+fun EventPalette.colorsOf(event: CalendarEvent, now: LocalDateTime, tree: CalendarTree?): EventColorVariant {
+    if (event.isInProgress(now)) return inProgress
+    tree?.get(event.calendarId)?.colorKey?.let { key -> variants.getOrNull(key.poolIndex)?.let { return it } }
+    return when (event) {
+        is CalendarEvent.Lesson -> colorVariantFor(event.colorVariantKey())
+        is CalendarEvent.Exam, is CalendarEvent.PublicExam -> exam
+        is CalendarEvent.AssignmentDeadline -> deadline
+        is CalendarEvent.Appointment -> appointment
+        is CalendarEvent.LibraryReservation -> library
     }
 }
+
+/** [colorsOf] with the screen's palette and calendar tree. */
+@Composable
+@ReadOnlyComposable
+fun CalendarEvent.colorsFor(now: LocalDateTime): EventColorVariant =
+    LocalEventPalette.current.colorsOf(this, now, LocalCalendarTree.current)
 
 /** "HH:MM–HH:MM", collapsed to a single "HH:MM" for point-in-time events such as deadlines. */
 fun CalendarEvent.formatTimeRange(): String =
     if (isPointInTime) start.formatHm()
     else "%s–%s".format(start.formatHm(), end.formatHm())
 
-private fun LocalTime.formatHm(): String = "%02d:%02d".format(hour, minute)
+/** [formatTimeRange], or "Tutto il giorno" for an event that fills its day. */
+@Composable
+@ReadOnlyComposable
+fun CalendarEvent.timeLabel(): String =
+    if (isAllDay) stringResource(R.string.calendar_all_day) else formatTimeRange()
+
+/** "HH:MM"; the end of a day piece, [LocalTime.MAX], reads as the midnight it runs to. */
+internal fun LocalTime.formatHm(): String =
+    if (this == LocalTime.MAX) "00:00" else "%02d:%02d".format(hour, minute)

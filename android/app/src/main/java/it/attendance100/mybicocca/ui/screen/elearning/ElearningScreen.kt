@@ -167,8 +167,7 @@ fun ElearningScreen(
                 if (initialFetch is InitialFetchState.Settled) {
                     HomeFilterBar(
                         selected = filter,
-                        studyYears = filterOptions.years,
-                        otherCareers = filterOptions.otherCareers,
+                        options = filterOptions,
                         onSelect = {
                             haptic.tap()
                             viewModel.setFilter(it)

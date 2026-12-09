@@ -25,6 +25,11 @@ export function mapsLink(location: EventLocation | null): ExternalHref | null {
 	return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${label} Università di Milano-Bicocca`)}`;
 }
 
+/** Google Maps searching for a place the user typed, as written. */
+export function placeSearchLink(place: string): ExternalHref {
+	return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place.trim())}`;
+}
+
 /**
  * The place on the campus map: the room when there is one, else the building. Null when the
  * building isn't one the map knows (a library seat's site, an appointment's office address).

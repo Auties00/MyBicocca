@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.Composable
@@ -181,7 +182,7 @@ internal fun FormOrError(
         contentKey = { it != null },
         transitionSpec = { fadeIn(tween(220, delayMillis = 60)) togetherWith fadeOut(tween(140)) },
         label = "onboarding_form_or_error",
-        modifier = modifier,
+        modifier = modifier.fillMaxSize(),
     ) { shown ->
         if (shown != null) {
             OnboardingErrorContent(
@@ -190,7 +191,9 @@ internal fun FormOrError(
                 onDismiss = onDismissError,
                 onRetry = onRetry,
                 onSkip = onSkip,
-                modifier = Modifier.navigationBarsPadding(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .navigationBarsPadding(),
             )
         } else {
             holder.SaveableStateProvider("form") { form() }
@@ -210,6 +213,7 @@ internal fun OnboardingErrorModalSheet(
     val scope = rememberCoroutineScope()
     PredictiveModalBottomSheet(
         onDismiss = onDismiss,
+        heightFraction = null,
         controller = controller,
     ) {
         OnboardingErrorContent(

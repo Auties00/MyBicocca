@@ -1,6 +1,5 @@
 package it.attendance100.mybicocca.data.repository
 
-import io.ktor.utils.io.jvm.javaio.toInputStream
 import it.attendance100.mybicocca.core.observability.UnknownValues
 import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.data.auth.SessionManager
@@ -31,10 +30,8 @@ import it.attendance100.mybicocca.domain.model.studyplan.StudyPlanCourse
 import it.attendance100.mybicocca.domain.model.studyplan.StudyPlanType
 import it.attendance100.mybicocca.domain.model.studyplan.StudyYear
 import it.attendance100.mybicocca.domain.repository.StudyPlanRepository
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -207,12 +204,6 @@ class StudyPlanRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun getStudyPlanPrint(careerId: CareerId, planId: Long): ByteArray =
-        withContext(Dispatchers.IO) {
-            sessionManager.esse3().plans.getPlanPrint(careerId.value, planId)
-                .toInputStream()
-                .use { it.readBytes() }
-        }
 
     /**
      * Esse3 returns the whole choice tree; only activities the student actually has in

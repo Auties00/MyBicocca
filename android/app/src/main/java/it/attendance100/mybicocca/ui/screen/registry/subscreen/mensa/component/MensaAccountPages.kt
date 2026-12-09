@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -77,57 +78,63 @@ internal fun MensaAccountPage(
     val haptic = rememberHapticManager()
     Column(
         modifier = modifier
-            .fillMaxWidth()
-            .heightIn(max = 760.dp)
-            .verticalScroll(rememberScrollState())
+            .fillMaxSize()
             .padding(horizontal = 20.dp)
             .padding(bottom = 24.dp)
             .testTag(MensaTestTags.ACCOUNT_PAGE),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Surface(shape = RoundedCornerShape(24.dp), color = scheme.surfaceContainerHigh) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Surface(shape = CircleShape, color = scheme.primaryContainer, modifier = Modifier.size(56.dp)) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.Person, contentDescription = null, tint = scheme.onPrimaryContainer, modifier = Modifier.size(28.dp))
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Surface(shape = RoundedCornerShape(24.dp), color = scheme.surfaceContainerHigh) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Surface(shape = CircleShape, color = scheme.primaryContainer, modifier = Modifier.size(56.dp)) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Outlined.Person, contentDescription = null, tint = scheme.onPrimaryContainer, modifier = Modifier.size(28.dp))
+                        }
                     }
-                }
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = session.userName ?: session.email,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = session.email,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    session.barcode?.let {
-                        Text(text = it, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = session.userName ?: session.email,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = session.email,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        session.barcode?.let {
+                            Text(text = it, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+                        }
                     }
                 }
             }
-        }
 
-        AccountRow(Icons.Outlined.Person, stringResource(R.string.mensa_account_edit_profile), session.phone ?: session.userName.orEmpty()) {
-            onEdit(MensaAccountField.PROFILE)
-        }
-        AccountRow(Icons.Outlined.AlternateEmail, stringResource(R.string.mensa_account_change_email), session.email) {
-            onEdit(MensaAccountField.EMAIL)
-        }
-        AccountRow(Icons.Outlined.Lock, stringResource(R.string.mensa_account_change_password), "••••••••") {
-            onEdit(MensaAccountField.PASSWORD)
+            AccountRow(Icons.Outlined.Person, stringResource(R.string.mensa_account_edit_profile), session.phone ?: session.userName.orEmpty()) {
+                onEdit(MensaAccountField.PROFILE)
+            }
+            AccountRow(Icons.Outlined.AlternateEmail, stringResource(R.string.mensa_account_change_email), session.email) {
+                onEdit(MensaAccountField.EMAIL)
+            }
+            AccountRow(Icons.Outlined.Lock, stringResource(R.string.mensa_account_change_password), "••••••••") {
+                onEdit(MensaAccountField.PASSWORD)
+            }
         }
 
         // Same as the library account page's sign-out, so both services read alike.
@@ -136,7 +143,6 @@ internal fun MensaAccountPage(
             shapes = ButtonDefaults.shapes(),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 8.dp)
                 .heightIn(min = ButtonDefaults.MediumContainerHeight),
             contentPadding = ButtonDefaults.MediumContentPadding,
             colors = ButtonDefaults.filledTonalButtonColors(
@@ -229,10 +235,11 @@ internal fun MensaAccountEditPage(
         MensaAccountField.PASSWORD -> oldPassword.isNotBlank() && newPassword.isNotBlank() && passwordsMatch
     }
 
-    Column(modifier = modifier.fillMaxWidth().heightIn(max = 760.dp)) {
+    Column(modifier = modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
-                .weight(1f, fill = false)
+                .weight(1f)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
