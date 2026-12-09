@@ -111,7 +111,7 @@ export const ORBIT_BADGES: Record<OrbitScene, readonly OrbitBadge[]> = {
 		}
 	],
 	esse3: [
-		{ grade: '30L', x: 12, y: 18, size: 17, delay: 0, duration: 7 },
+		{ grade: '30L', x: 4, y: 8, size: 11, delay: 0, duration: 7 },
 		{ icon: 'graduation', x: 88, y: 14, size: 11, delay: -2, duration: 8 },
 		{ icon: 'calendar', x: 90, y: 70, size: 11, delay: -4, duration: 6.5 }
 	],

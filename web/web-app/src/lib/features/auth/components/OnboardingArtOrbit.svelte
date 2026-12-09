@@ -116,7 +116,7 @@
 	.grade {
 		color: var(--on-accent);
 		font: var(--type-title-s);
-		font-size: clamp(12px, 4.8cqw, 18px);
+		font-size: clamp(12px, 3.8cqw, 15px);
 		font-weight: 700;
 		line-height: 1;
 		white-space: nowrap;
