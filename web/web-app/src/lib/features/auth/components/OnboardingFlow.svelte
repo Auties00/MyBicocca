@@ -1,6 +1,6 @@
 <script lang="ts">
 	import '#lib/features/calendar/swatch.css';
-	import { onDestroy, onMount, untrack } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import IconArrowRight from '~icons/ph/arrow-right';
 	import IconBookOpen from '~icons/ph/book-open-text';
@@ -103,6 +103,50 @@
 	onDestroy(() => flow.dispose());
 
 	let online = $state(typeof navigator === 'undefined' ? true : navigator.onLine);
+
+	/* The mensa copy is only as wide as its one-line buttons need, so the art beside it takes the rest. */
+	let stepShell = $state<HTMLElement>();
+	let copyColumn = $state<number>();
+	function measureCopyColumn() {
+		const copy = stepShell?.querySelector<HTMLElement>('.copy-pane');
+		const row = copy?.querySelector<HTMLElement>('.actions-bar');
+		if (!copy || !row || !stepShell?.classList.contains('is-wide-copy')) {
+			copyColumn = undefined;
+			return;
+		}
+		const rowLeft = row.getBoundingClientRect().left - copy.getBoundingClientRect().left;
+		copyColumn = Math.ceil(rowLeft + naturalRowWidth(row) + 16);
+	}
+	// The width the buttons need on one line, whatever the column currently wraps them to.
+	function naturalRowWidth(row: HTMLElement): number {
+		const items = [...row.children] as HTMLElement[];
+		const saved = items.map((el) => [el.style.width, el.style.flexShrink]);
+		const wrap = row.style.flexWrap;
+		row.style.flexWrap = 'nowrap';
+		for (const el of items) {
+			el.style.width = 'max-content';
+			el.style.flexShrink = '0';
+		}
+		const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+		const width =
+			items.reduce((sum, el) => sum + el.getBoundingClientRect().width, 0) +
+			gap * Math.max(0, items.length - 1);
+		items.forEach((el, i) => {
+			[el.style.width, el.style.flexShrink] = saved[i];
+		});
+		row.style.flexWrap = wrap;
+		return width;
+	}
+	$effect(() => {
+		void flow.step;
+		void tick().then(measureCopyColumn);
+	});
+	$effect(() => {
+		if (!stepShell) return;
+		const observer = new ResizeObserver(measureCopyColumn);
+		observer.observe(stepShell);
+		return () => observer.disconnect();
+	});
 	let handoffActive = $state(false);
 	let expandedOptional = $state<'affluences' | 'mensa' | null>('mensa');
 
@@ -633,6 +677,8 @@
 		{:else}
 			<!-- First-Launch Adaptive Layout: Mobile Flow / Tablet Editorial / Full-Viewport Desktop Split -->
 			<div
+				bind:this={stepShell}
+				style:--copy-col={copyColumn === undefined ? undefined : `${copyColumn}px`}
 				class={[
 					'editorial-step',
 					{
@@ -1484,17 +1530,13 @@
 			block-size: 100%;
 		}
 
-		/* The mensa copy reaches over the art's left side, so its button and link share a line; the art keeps its size. */
-		.onboarding.is-split .editorial-step.is-wide-copy .copy-pane {
-			grid-column: 1 / 3;
-			grid-row: 1;
-			z-index: 1;
-			inline-size: clamp(460px, 42vw, 600px);
+		/* The mensa copy keeps its buttons on one line; the art starts after them and shrinks only as far as that needs. */
+		.onboarding.is-split .editorial-step.is-wide-copy {
+			grid-template-columns: var(--copy-col, clamp(460px, 42vw, 600px)) minmax(0, 1fr);
 		}
 
-		.onboarding.is-split .editorial-step.is-wide-copy .preview-pane {
-			grid-column: 2;
-			grid-row: 1;
+		.onboarding.is-split .editorial-step.is-wide-copy .copy-pane {
+			padding-inline-end: 0;
 		}
 
 		/* The course list gets a wider rail, so its rows and their splits fit on one line. */
