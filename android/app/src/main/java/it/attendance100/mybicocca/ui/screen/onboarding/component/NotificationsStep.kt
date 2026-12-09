@@ -4,8 +4,6 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.res.Configuration
 import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -70,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import it.attendance100.mybicocca.BuildConfig
 import it.attendance100.mybicocca.R
+import it.attendance100.mybicocca.ui.component.permission.rememberPermissionRequest
 import it.attendance100.mybicocca.core.os.DeviceType
 import it.attendance100.mybicocca.core.os.LocalDeviceType
 import it.attendance100.mybicocca.core.os.ProvideHapticManager
@@ -105,7 +104,7 @@ internal fun NotificationsStepPage(
 ) {
     val scheme = MaterialTheme.colorScheme
     val deviceType = LocalDeviceType.current
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+    val notifications = rememberPermissionRequest(listOf(Manifest.permission.POST_NOTIFICATIONS)) {
         // Granted or not, the answer is read live when posting; the step only needs to move on.
         onDone()
     }
@@ -126,12 +125,14 @@ internal fun NotificationsStepPage(
         },
         bottomActions = {
             OnboardingSegmentedActionRow(
-                primaryText = stringResource(R.string.onboarding_notifications_enable),
+                primaryText = stringResource(
+                    if (notifications.blocked) R.string.permission_open_settings else R.string.onboarding_notifications_enable,
+                ),
                 primaryLeadingIcon = Icons.Outlined.NotificationsActive,
                 primaryTestTag = OnboardingTestTags.NOTIFICATIONS_ENABLE,
                 onPrimaryClick = {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        notifications.launch()
                     } else {
                         onDone()
                     }

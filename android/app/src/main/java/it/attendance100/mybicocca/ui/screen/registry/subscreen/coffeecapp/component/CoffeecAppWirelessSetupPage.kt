@@ -3,8 +3,6 @@ package it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.compo
 import android.Manifest
 import android.content.res.Configuration
 import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -110,6 +108,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.attendance100.mybicocca.R
+import it.attendance100.mybicocca.ui.component.permission.rememberPermissionRequest
 import it.attendance100.mybicocca.core.adb.AdbGrantController
 import it.attendance100.mybicocca.core.adb.AdbGrantPhase
 import it.attendance100.mybicocca.core.adb.AdbGrantState
@@ -176,9 +175,7 @@ internal fun CoffeecAppWirelessSetupContent(
         AdbGrantState.refreshPermission(context)
     }
 
-    val notificationLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { allowed ->
+    val notificationRequest = rememberPermissionRequest(listOf(Manifest.permission.POST_NOTIFICATIONS)) { allowed ->
         notificationsGranted = allowed &&
                 notificationPermissions.hasPostPermission() &&
                 notificationPermissions.areNotificationsEnabled()
@@ -192,9 +189,13 @@ internal fun CoffeecAppWirelessSetupContent(
     fun startPairing() {
         notificationsGranted =
             notificationPermissions.hasPostPermission() && notificationPermissions.areNotificationsEnabled()
-        if (!notificationPermissions.hasPostPermission() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        // A blocked permission would only open settings here, so pairing goes ahead without it.
+        if (!notificationPermissions.hasPostPermission() &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !notificationRequest.blocked
+        ) {
             pendingStart = true
-            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            notificationRequest.launch()
         } else {
             AdbGrantController.start(context)
             openDeveloperOptions(context)
@@ -319,15 +320,17 @@ internal fun CoffeecAppWirelessSetupContent(
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     if (!notificationsGranted) {
+                        // Once Android stops asking, the settings link below is the way in.
                         val showAllowButton =
                             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                !notificationRequest.blocked &&
                                 (!notificationPermissions.hasPostPermission() || previewNotificationsGranted == false)
                         if (showAllowButton) {
                             Button(
                                 onClick = {
                                     haptic.tap()
                                     pendingStart = false
-                                    notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    notificationRequest.launch()
                                 },
                                 shapes = ButtonDefaults.shapes(),
                                 modifier = Modifier
