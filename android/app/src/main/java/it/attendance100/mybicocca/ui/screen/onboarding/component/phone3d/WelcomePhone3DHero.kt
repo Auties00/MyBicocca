@@ -19,6 +19,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.center
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -150,6 +154,11 @@ internal fun WelcomePhone3DHero(
      * at the column's edge.
      */
     riseFromBottomEdge: Boolean = false,
+    /**
+     * Where the hero rests when its view is larger than that, in the view's pixels, so the zoom has the whole screen to
+     * grow into. The model and its orbit are sized and placed for this area, and the zoom brings them to the middle.
+     */
+    idleStage: Rect? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val inspection = LocalInspectionMode.current
@@ -385,8 +394,17 @@ internal fun WelcomePhone3DHero(
             .alpha(completeReadyAlpha),
         contentAlignment = Alignment.Center,
     ) {
-        val stageWidthDp = maxWidth.value
-        val stageHeightDp = maxHeight.value
+        val stageWidthDp = idleStage?.let { with(density) { it.width.toDp().value } } ?: maxWidth.value
+        val stageHeightDp = idleStage?.let { with(density) { it.height.toDp().value } } ?: maxHeight.value
+        val viewSize = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
+        // From the view's middle to where the model is right now.
+        val restShift: () -> Offset = {
+            if (idleStage == null) {
+                Offset.Zero
+            } else {
+                (idleStage.center - viewSize.center) * (1f - completeZoomProgressProvider().coerceIn(0f, 1f))
+            }
+        }
         val heroShortDp = minOf(stageWidthDp, stageHeightDp)
         var radiusXDp = (heroShortDp * 0.44f).coerceIn(124f, if (heroShortDp >= 560f) 340f else 168f)
         var radiusYDp = radiusXDp
@@ -408,6 +426,15 @@ internal fun WelcomePhone3DHero(
             val fit = minOf(1f, radiusXDp / (halfWidthDp * ORBIT_SIDE), radiusYDp / (halfHeightDp * ORBIT_REACH))
             modelScale *= fit
             halfModelDp = halfHeightDp * fit
+        }
+
+        // The renderer fits the model to its whole view, which has to be undone for a smaller stage.
+        val viewToStage = if (idleStage == null) {
+            1f
+        } else {
+            val viewFit = drawnRig?.fitScale(landscape, maxWidth / maxHeight, drawnFold) ?: 1f
+            val stageFit = drawnRig?.fitScale(landscape, stageWidthDp / stageHeightDp, drawnFold) ?: 1f
+            stageHeightDp / maxHeight.value * stageFit / viewFit
         }
 
         val entranceX = if (riseFromBottomEdge) 0.1f else 0.44f
@@ -486,6 +513,7 @@ internal fun WelcomePhone3DHero(
                     item = item,
                     levelCompensationDeg = levelCompensationDeg,
                     zOrder = 1f + (item.zNorm + 1f) * 0.5f,
+                    shift = restShift,
                 )
             }
         }
@@ -507,7 +535,7 @@ internal fun WelcomePhone3DHero(
                     val zoom = completeZoomProgressProvider().coerceIn(0f, 1f)
                     val settleScale = 0.85f + 0.15f * gather
                     val invZ = 1f - zoom
-                    val baseScale = 1.06f * settleScale * modelScale
+                    val baseScale = 1.06f * settleScale * modelScale * viewToStage
                     Phone3DPose(
                         pitchDeg = (-20f + swayPitch + motion.tiltY * 12f) * invZ,
                         yawDeg = (-12f + (swayYaw + tiltYaw) * sway) * invZ,
@@ -517,6 +545,8 @@ internal fun WelcomePhone3DHero(
                         offsetY = idleOffsetY * invZ,
                         fullScreenZoomFraction = zoom,
                         screenTransitionProgress = zoom,
+                        shiftX = restShift().x / viewSize.width,
+                        shiftY = restShift().y / viewSize.height,
                     )
                 } else {
                     val lift = liftAnim.value
@@ -552,6 +582,7 @@ internal fun WelcomePhone3DHero(
                     item = item,
                     levelCompensationDeg = levelCompensationDeg,
                     zOrder = 10f + item.zNorm,
+                    shift = restShift,
                 )
             }
         }
@@ -563,6 +594,7 @@ private fun OrbitingGlobeItem(
     item: ProjectedOrbitItem,
     levelCompensationDeg: Float,
     zOrder: Float,
+    shift: () -> Offset,
 ) {
     if (item.localBurst <= 0.01f) return
     val depthFactor = ((item.zNorm + 1f) * 0.5f).coerceIn(0f, 1f) // 0 = far back, 1 = close front
@@ -584,6 +616,8 @@ private fun OrbitingGlobeItem(
                 scaleY = perspectiveScale
                 alpha = depthAlpha
                 rotationZ = levelCompensationDeg
+                translationX = shift().x
+                translationY = shift().y
             },
         contentAlignment = Alignment.Center,
     ) {

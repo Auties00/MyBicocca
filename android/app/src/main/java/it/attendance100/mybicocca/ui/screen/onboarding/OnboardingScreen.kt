@@ -7,14 +7,17 @@ import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
@@ -22,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -32,20 +36,21 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import it.attendance100.mybicocca.BuildConfig
 import it.attendance100.mybicocca.core.os.DeviceType
-import it.attendance100.mybicocca.core.os.LocalDeviceType
 import it.attendance100.mybicocca.core.os.rememberBrowserSignIn
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.data.auth.ElearningAuthenticator
@@ -72,13 +77,16 @@ import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingError
 import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingPreviewTheme
 import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingScreenPreviews
 import it.attendance100.mybicocca.ui.screen.onboarding.component.OnboardingTopBar
-import it.attendance100.mybicocca.ui.screen.onboarding.component.PhoneZoomToAppOverlay
+import it.attendance100.mybicocca.ui.screen.onboarding.component.Phone3DWordmarkLandingOverlay
 import it.attendance100.mybicocca.ui.screen.onboarding.component.LanguageStep
 import it.attendance100.mybicocca.ui.screen.onboarding.component.ThemeStep
+import it.attendance100.mybicocca.ui.screen.onboarding.component.WIDE_3D_HERO_WIDTH_FRACTION
 import it.attendance100.mybicocca.ui.screen.onboarding.component.WelcomeStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.home
+import it.attendance100.mybicocca.ui.screen.onboarding.component.phone3d.WelcomePhone3DHero
 import it.attendance100.mybicocca.ui.screen.onboarding.component.previewStateAt
 import it.attendance100.mybicocca.ui.screen.onboarding.component.rememberStandaloneOnboardingFloatMotion
+import it.attendance100.mybicocca.ui.screen.onboarding.component.wideHeroSlot
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
 import it.attendance100.mybicocca.ui.theme.PreviewBgDark
 import kotlinx.coroutines.Job
@@ -302,7 +310,6 @@ internal fun OnboardingContent(
     onHandoffCancelled: () -> Unit = {},
     header: @Composable () -> Unit = {},
 ) {
-    val deviceType = LocalDeviceType.current
     val isOnline = LocalIsOnline.current
     val haptic = rememberHapticManager()
     val scope = rememberCoroutineScope()
@@ -318,12 +325,10 @@ internal fun OnboardingContent(
     val coffeecAppSheetController = remember { ModalSheetController() }
     val errorSheetController = remember { ModalSheetController() }
 
-    var rootCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    var completePhoneCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    var completePreviewDayIndex by remember { mutableIntStateOf(0) }
-    var zoomStartBounds by remember { mutableStateOf<Rect?>(null) }
-    var zoomRootSize by remember { mutableStateOf(IntSize.Zero) }
+    var rootBounds by remember { mutableStateOf(Rect.Zero) }
+    var stepAreaBounds by remember { mutableStateOf<Rect?>(null) }
     var zoomingToApp by remember { mutableStateOf(false) }
+    val gatherProgress = remember { Animatable(0f) }
     val zoomProgress = remember { Animatable(0f) }
     var handoffJob by remember { mutableStateOf<Job?>(null) }
     val latestReadyToEnter by rememberUpdatedState(readyToEnter)
@@ -336,8 +341,8 @@ internal fun OnboardingContent(
             onHandoffCancelled()
             if (zoomingToApp) {
                 zoomingToApp = false
+                gatherProgress.snapTo(0f)
                 zoomProgress.snapTo(0f)
-                zoomStartBounds = null
             }
         }
     }
@@ -390,66 +395,131 @@ internal fun OnboardingContent(
         }
         if (step != OnboardingStep.Complete && zoomingToApp) {
             zoomingToApp = false
+            gatherProgress.snapTo(0f)
             zoomProgress.snapTo(0f)
-            zoomStartBounds = null
         }
     }
 
-    // Saves the account while the phone zooms into the wordmark, holds the wordmark a beat, then
-    // lets the app in once the save is done; the wordmark then flies into the app bar.
+    // Saves the account while the phone gathers services & zooms into the wordmark, holds the
+    // wordmark a beat, then lets the app in once the save is done; the wordmark then flies into the app bar.
     val startPhoneZoomToApp: () -> Unit = start@{
         if (handoffJob != null || state.committing) return@start
-        val root = rootCoords
-        val phone = completePhoneCoords
-        val canZoom = root != null && phone != null && root.isAttached && phone.isAttached
-        onHandoffStarted()
-        callbacks.onFinish()
+        val debugReplay = BuildConfig.DEBUG && DEBUG_REPLAY_COMPLETE_HANDOFF
+        if (!debugReplay) {
+            onHandoffStarted()
+            callbacks.onFinish()
+        }
         handoffJob = scope.launch {
-            if (canZoom) {
-                zoomStartBounds = root.localBoundingBoxOf(phone, clipBounds = false)
-                zoomRootSize = root.size
-                zoomingToApp = true
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                    haptic.spring()
-                }
+            zoomingToApp = true
+            gatherProgress.snapTo(0f)
+            zoomProgress.snapTo(0f)
+            // Phase 1: gather all 15 orbiting services back into the 3D phone.
+            gatherProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 950, easing = FastOutSlowInEasing),
+            )
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                haptic.spring()
+            }
+            // Phase 2: 1.3s orbital spin of the 5 shapes + staggered fly-out + slow-start 50x
+            // logo fly-through + wordmark grow, simultaneous with 3D phone zoom.
+            zoomProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 4_200, easing = FastOutSlowInEasing),
+            )
+            delay(HANDOFF_HOLD_MS.milliseconds)
+            if (debugReplay) {
+                // Loop back to CompleteStep without committing so the transition can be tested repeatedly.
+                zoomingToApp = false
+                gatherProgress.snapTo(0f)
                 zoomProgress.snapTo(0f)
-                zoomProgress.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(durationMillis = 680, easing = FastOutSlowInEasing),
-                )
-                delay(HANDOFF_HOLD_MS.milliseconds)
+                handoffJob = null
+                return@launch
             }
             snapshotFlow { latestReadyToEnter }.first { it }
             latestOnEnterApp()
         }
     }
 
-    val chromeAlpha = if (zoomingToApp) {
-        (1f - (zoomProgress.value / 0.35f).coerceIn(0f, 1f))
-    } else {
-        1f
+    val chromeAlphaProvider: () -> Float = {
+        if (zoomingToApp) (1f - (zoomProgress.value / 0.35f).coerceIn(0f, 1f)) else 1f
     }
+    val use3DCompleteHandoff = step == OnboardingStep.Complete
+    // Pre-warm the Complete 3D phone one step early (e.g. while on Notifications) parked off-screen
+    // to the right, then slide it in horizontally in exact lockstep with paperSlideTransition (380ms).
+    val prewarm3DComplete = state.mode == OnboardingMode.FirstLaunch &&
+        state.stepIndex >= (state.steps.lastIndex - 1).coerceAtLeast(0)
+    val completeHeroSlideFraction by animateFloatAsState(
+        targetValue = if (use3DCompleteHandoff) 0f else 1f,
+        animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing),
+        label = "complete_3d_hero_slide",
+    )
 
     val sharedFloatMotion = rememberStandaloneOnboardingFloatMotion()
+
+    // Once the opaque wordmark landing overlay reaches alpha = 1f, immediately unmount Filament
+    // and the doodles backdrop so GPU & main thread are 100% idle before MainShell composes and
+    // the shared-element wordmark flies into the app bar. Uses derivedStateOf so OnboardingContent
+    // never recomposes during the 4.2s zoom animation.
+    val landedOnWordmark by remember(zoomingToApp) {
+        derivedStateOf { zoomingToApp && zoomProgress.value >= 1f }
+    }
 
     CompositionLocalProvider(LocalOnboardingFloatMotion provides sharedFloatMotion) {
     Box(
         modifier = modifier
             .fillMaxSize()
-            .onGloballyPositioned { rootCoords = it }
+            .onGloballyPositioned { rootBounds = it.boundsInRoot() }
             .testTag(OnboardingTestTags.ROOT),
     ) {
-        OnboardingDoodlesBackdrop(
-            stepIndex = state.stepIndex,
-            modifier = Modifier
-                .fillMaxSize()
-                .alpha((chromeAlpha + 0.3f).coerceIn(0f, 1f)),
-        )
+        if (!landedOnWordmark) {
+            OnboardingDoodlesBackdrop(
+                stepIndex = state.stepIndex,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val cAlpha = chromeAlphaProvider()
+                        alpha = if (use3DCompleteHandoff) cAlpha else (cAlpha + 0.3f).coerceIn(0f, 1f)
+                    },
+            )
+        }
+        if (prewarm3DComplete && !landedOnWordmark) {
+            // Full-screen edge-to-edge 3D model for CompleteStep: pre-warmed off-screen right one
+            // step early, slides in from the right with paperSlideTransition, then finishes zooming
+            // to 1:1 full screen & exact center by zoomProgress = 0.91 so 0.91..1.00 crossfades still.
+            val zoomPhaseProvider: () -> Float = { (zoomProgress.value / 0.91f).coerceIn(0f, 1f) }
+            // In two columns the phone rests where the Welcome step's does; narrow, a little above the middle.
+            val density = LocalDensity.current
+            val navigationBarPx = if (applySystemBarPadding) WindowInsets.navigationBars.getBottom(density).toFloat() else 0f
+            val slot = stepAreaBounds
+                ?.takeIf { with(density) { it.width.toDp() } >= 600.dp }
+                ?.let { area ->
+                    with(density) {
+                        wideHeroSlot(area.translate(-rootBounds.topLeft), navigationBarPx, WIDE_3D_HERO_WIDTH_FRACTION)
+                    }
+                }
+            WelcomePhone3DHero(
+                reverseForComplete = true,
+                completeGatherProgressProvider = { gatherProgress.value },
+                completeZoomProgressProvider = zoomPhaseProvider,
+                idleScaleFactor = if (slot == null) 0.54f else 1.05f,
+                idleStage = slot,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        translationX = size.width * completeHeroSlideFraction
+                        translationY = if (slot == null) (-76).dp.toPx() * (1f - zoomPhaseProvider()) else 0f
+                        // Keep a tiny non-zero alpha while parked off-screen so HWUI still runs
+                        // TextureView.updateTexImage() and completes shader compilation ahead of time.
+                        alpha = if (completeHeroSlideFraction >= 0.999f) 0.001f else 1f
+                    },
+            )
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .then(if (applySystemBarPadding) Modifier.statusBarsPadding() else Modifier)
-                .alpha(chromeAlpha),
+                .graphicsLayer { alpha = if (use3DCompleteHandoff) 1f else chromeAlphaProvider() },
         ) {
             header()
             OnboardingTopBar(
@@ -460,6 +530,7 @@ internal fun OnboardingContent(
                 totalSteps = state.trackedStepTotal,
                 currentSegmentFill = state.currentSegmentFill,
                 onBack = callbacks.onBack,
+                modifier = Modifier.graphicsLayer { alpha = if (use3DCompleteHandoff) chromeAlphaProvider() else 1f },
             )
 
             AnimatedContent(
@@ -469,7 +540,8 @@ internal fun OnboardingContent(
                 label = "onboarding_paper_sheet",
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .onGloballyPositioned { stepAreaBounds = it.boundsInRoot() },
             ) { currentStep ->
                 when (currentStep) {
                     OnboardingStep.Welcome -> WelcomeStepPage(
@@ -556,23 +628,15 @@ internal fun OnboardingContent(
 
                     OnboardingStep.Complete -> CompleteStepPage(
                         applySystemBarPadding = applySystemBarPadding,
-                        hideInlinePhone = zoomingToApp,
-                        onPhonePositioned = { completePhoneCoords = it },
-                        onPreviewDayChanged = { completePreviewDayIndex = it },
                         onEnterApp = startPhoneZoomToApp,
+                        chromeAlphaProvider = chromeAlphaProvider,
                     )
                 }
             }
         }
 
-        val bounds = zoomStartBounds
-        if (zoomingToApp && bounds != null) {
-            PhoneZoomToAppOverlay(
-                phoneBoundsInRoot = bounds,
-                rootSize = zoomRootSize,
-                zoomProgress = zoomProgress.value,
-                previewDayIndex = completePreviewDayIndex,
-            )
+        if (zoomingToApp) {
+            Phone3DWordmarkLandingOverlay(zoomProgressProvider = { zoomProgress.value })
         }
     }
     }
@@ -703,7 +767,13 @@ private fun <T> rememberHeldWhile(hold: Boolean, value: T): T {
 }
 
 /** How long the wordmark holds after the zoom lands, before the app fades in. */
-private const val HANDOFF_HOLD_MS = 1_000L
+private const val HANDOFF_HOLD_MS = 1_00L
+
+/**
+ * Debug-only switch for polishing the CompleteStep 3D zoom hand-off: when `true`, debug builds replay the
+ * animation and reset back to CompleteStep instead of finishing onboarding.
+ */
+private const val DEBUG_REPLAY_COMPLETE_HANDOFF = false
 
 // Full-width coupled slide so outgoing and incoming steps glide edge-to-edge as one continuous sheet.
 private fun paperSlideTransition(forward: Boolean): ContentTransform {

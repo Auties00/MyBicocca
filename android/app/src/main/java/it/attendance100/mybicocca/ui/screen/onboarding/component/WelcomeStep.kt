@@ -110,7 +110,7 @@ private fun WelcomeStepBody(
     OnboardingUnifiedStepLayout(
         applySystemBarPadding = applySystemBarPadding,
         wideCopyAlignment = Alignment.Start,
-        wideHeroWidthFraction = 5f / 9f,
+        wideHeroWidthFraction = WIDE_3D_HERO_WIDTH_FRACTION,
         hero = { WelcomePhone3DHero(idleScaleFactor = 1.05f, riseFromBottomEdge = true) },
         copy = { WelcomeStepCopy(centered = false) },
         bottomActions = {

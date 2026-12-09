@@ -62,6 +62,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
@@ -72,6 +73,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -224,6 +226,23 @@ internal fun OnboardingHeroCard(
 }
 
 private val WideSidePadding = 28.dp
+private val WideRowPadding = 10.dp
+private val WideHeroBottomPadding = 12.dp
+private const val WIDE_HERO_HEIGHT_FRACTION = 0.86f
+
+/** The two-column layout's share of the width for a 3D hero. */
+internal const val WIDE_3D_HERO_WIDTH_FRACTION = 5f / 9f
+
+/**
+ * Where [OnboardingUnifiedStepLayout] puts its hero in two columns, within a step area at [area], for
+ * a hero drawn outside the layout.
+ */
+internal fun Density.wideHeroSlot(area: Rect, navigationBarPx: Float, widthFraction: Float): Rect {
+    val column = area.height - 2 * WideRowPadding.toPx() - navigationBarPx - WideHeroBottomPadding.toPx()
+    val height = column * WIDE_HERO_HEIGHT_FRACTION
+    val top = area.top + WideRowPadding.toPx() + (column - height) / 2f
+    return Rect(area.left, top, area.left + area.width * widthFraction, top + height)
+}
 
 @Composable
 internal fun OnboardingUnifiedStepLayout(
@@ -245,7 +264,7 @@ internal fun OnboardingUnifiedStepLayout(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = WideSidePadding, vertical = 10.dp),
+                    .padding(horizontal = WideSidePadding, vertical = WideRowPadding),
                 horizontalArrangement = Arrangement.spacedBy(28.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -267,13 +286,13 @@ internal fun OnboardingUnifiedStepLayout(
                         )
                         .fillMaxHeight()
                         .then(if (applySystemBarPadding) Modifier.navigationBarsPadding() else Modifier)
-                        .padding(bottom = 12.dp),
+                        .padding(bottom = WideHeroBottomPadding),
                     contentAlignment = Alignment.Center,
                 ) {
                     OnboardingHeroCard(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .fillMaxHeight(0.86f),
+                            .fillMaxHeight(WIDE_HERO_HEIGHT_FRACTION),
                         content = hero,
                     )
                 }

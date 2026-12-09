@@ -190,6 +190,12 @@ internal data class Phone3DPose(
      * fly-through -> centered wordmark on `scheme.surface`).
      */
     val screenTransitionProgress: Float = 0f,
+    /**
+     * How far right and down to move the whole picture, as fractions of the view's size. Unlike [offsetX] it does not
+     * change the angle the model is seen from, and unlike moving the view it cuts nothing off.
+     */
+    val shiftX: Float = 0f,
+    val shiftY: Float = 0f,
 )
 
 /**
@@ -553,6 +559,7 @@ private class FilamentPhoneController(
                 lastScreenUploadNanos = frameTimeNanos
             }
             applyRootPose(pose)
+            camera.setShift(pose.shiftX.toDouble(), -pose.shiftY.toDouble())
             if (renderer.beginFrame(chain, frameTimeNanos)) {
                 renderer.render(view)
                 renderer.endFrame()
@@ -1146,10 +1153,16 @@ private class FilamentPhoneController(
         val idleWordY = logoCenterY + visibleSquareW * 0.5f + visibleSquareW * 0.18f
         val curWordY = idleWordY + (cyScreen - idleWordY) * wordT
         val idleWordW = visibleSquareW
-        val targetWordW = (34f * fontScale * MYBICOCCA_WORDMARK_HEIGHT_FACTOR * MYBICOCCA_WORDMARK_ASPECT) *
-            (texW / screenWidthDp)
-        val curWordW = idleWordW + (targetWordW - idleWordW) * wordT
         val trueShape = rig.isTablet || rig.fold != null
+        // The zoom fills the view's height with this screen, so that height sets its size, not the window's width.
+        val viewHeightDp = view.viewport.height / context.resources.displayMetrics.density
+        val texPxPerDp = when {
+            viewHeightDp <= 0f -> texW / screenWidthDp
+            trueShape -> texH / viewHeightDp
+            else -> texW / (viewHeightDp * realAspect)
+        }
+        val targetWordW = (34f * fontScale * MYBICOCCA_WORDMARK_HEIGHT_FACTOR * MYBICOCCA_WORDMARK_ASPECT) * texPxPerDp
+        val curWordW = idleWordW + (targetWordW - idleWordW) * wordT
         val verticalAspectScale = if (trueShape) 1f else (texH.toFloat() / texW.toFloat()) * realAspect
         drawMyBicoccaWordmarkOnCanvas(
             canvas = canvas,
