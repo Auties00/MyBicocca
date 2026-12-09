@@ -367,6 +367,8 @@
 	class={['onboarding', { 'is-add': !isTourMode, 'is-split': isDesktopSplit }]}
 	data-page-fill={isTourMode ? 'viewport' : undefined}
 >
+	<div class="doodles" aria-hidden="true" style:--doodle-step={flow.stepIndex}></div>
+
 	{#if !isDesktopSplit}
 		{@render topBar(false)}
 	{/if}
@@ -587,7 +589,11 @@
 			<div class={['editorial-step', { 'is-theme': flow.step === 'theme', 'is-list': isListStep }]}>
 				<div class="preview-pane">
 					<div class="showcase-canvas">
-						<OnboardingPreviewScenes scene={activeScene} timeoutLabel={activeTimeoutLabel} />
+						<OnboardingPreviewScenes
+							scene={activeScene}
+							timeoutLabel={activeTimeoutLabel}
+							orbit={!isListStep}
+						/>
 					</div>
 				</div>
 
@@ -858,6 +864,8 @@
 
 <style>
 	.onboarding {
+		position: relative;
+		isolation: isolate;
 		display: flex;
 		flex-direction: column;
 		block-size: var(--vv-height, 100dvh);
@@ -866,6 +874,47 @@
 		color: var(--text);
 		padding-block-start: var(--safe-top);
 		overflow: hidden;
+	}
+
+	/*
+	 * Android's doodle tile, tinted with the accent and faded out toward the bottom so the copy and the
+	 * actions stay clear. It glides a little for each step, as the Android backdrop does.
+	 */
+	.doodles {
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		pointer-events: none;
+		background-color: color-mix(in oklch, var(--accent) 16%, transparent);
+		mask-image:
+			url('/assets/onboarding/doodles-tile.png'),
+			linear-gradient(to bottom, #000 30%, transparent 85%);
+		mask-size:
+			256px 256px,
+			100% 100%;
+		mask-repeat: repeat, no-repeat;
+		mask-position:
+			calc(var(--doodle-step, 0) * -48px) 0,
+			0 0;
+		mask-composite: intersect;
+		-webkit-mask-image:
+			url('/assets/onboarding/doodles-tile.png'),
+			linear-gradient(to bottom, #000 30%, transparent 85%);
+		-webkit-mask-size:
+			256px 256px,
+			100% 100%;
+		-webkit-mask-repeat: repeat, no-repeat;
+		-webkit-mask-position:
+			calc(var(--doodle-step, 0) * -48px) 0,
+			0 0;
+		-webkit-mask-composite: source-in;
+		transition: mask-position 380ms cubic-bezier(0.4, 0, 0.2, 1);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.doodles {
+			transition: none;
+		}
 	}
 
 	.onboarding.is-add {

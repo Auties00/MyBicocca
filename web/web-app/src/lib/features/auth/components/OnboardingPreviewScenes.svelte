@@ -3,6 +3,7 @@
 	import IconForkKnife from '~icons/ph/fork-knife';
 	import IconGraduationCap from '~icons/ph/graduation-cap';
 	import IconPlayCircle from '~icons/ph/play-circle';
+	import OnboardingArtOrbit from './OnboardingArtOrbit.svelte';
 	import OnboardingDeviceFrame from './OnboardingDeviceFrame.svelte';
 	import CalendarPreviewScene from './preview/CalendarPreviewScene.svelte';
 	import ElearningPreviewScene from './preview/ElearningPreviewScene.svelte';
@@ -27,9 +28,11 @@
 		iconOnly?: boolean;
 		/** Optional live timeout label shown in the protection preview during ask_timeout. */
 		timeoutLabel?: string;
+		/** The floating artwork around the preview: off where a list beside it needs the room. */
+		orbit?: boolean;
 	}
 
-	let { scene, iconOnly = false, timeoutLabel }: Props = $props();
+	let { scene, iconOnly = false, timeoutLabel, orbit = true }: Props = $props();
 
 	let completeHydrated = $state(false);
 
@@ -59,31 +62,47 @@
 		{/if}
 	</div>
 {:else}
-	<OnboardingDeviceFrame>
-		{#snippet children(sizeClass)}
-			{#if scene === 'welcome'}
-				<CalendarPreviewScene {sizeClass} />
-			{:else if scene === 'theme'}
-				<!-- showsToday=false gives the Today button tonal accent tinting so palette switches stand out immediately -->
-				<CalendarPreviewScene {sizeClass} showsToday={false} />
-			{:else if scene === 'esse3'}
-				<ProfilePreviewScene {sizeClass} />
-			{:else if scene === 'elearning'}
-				<ElearningPreviewScene {sizeClass} />
-			{:else if scene === 'affluences'}
-				<LibraryPreviewScene {sizeClass} />
-			{:else if scene === 'mensa'}
-				<MensaPreviewScene {sizeClass} />
-			{:else if scene === 'protection'}
-				<ProtectionPreviewScene {sizeClass} {timeoutLabel} />
-			{:else}
-				<CalendarPreviewScene {sizeClass} loading={!completeHydrated} />
-			{/if}
-		{/snippet}
-	</OnboardingDeviceFrame>
+	<div class="scene">
+		{#if orbit && scene !== 'theme'}
+			<OnboardingArtOrbit {scene} />
+		{/if}
+		<OnboardingDeviceFrame>
+			{#snippet children(sizeClass)}
+				{#if scene === 'welcome'}
+					<CalendarPreviewScene {sizeClass} />
+				{:else if scene === 'theme'}
+					<!-- showsToday=false gives the Today button tonal accent tinting so palette switches stand out immediately -->
+					<CalendarPreviewScene {sizeClass} showsToday={false} />
+				{:else if scene === 'esse3'}
+					<ProfilePreviewScene {sizeClass} />
+				{:else if scene === 'elearning'}
+					<ElearningPreviewScene {sizeClass} />
+				{:else if scene === 'affluences'}
+					<LibraryPreviewScene {sizeClass} />
+				{:else if scene === 'mensa'}
+					<MensaPreviewScene {sizeClass} />
+				{:else if scene === 'protection'}
+					<ProtectionPreviewScene {sizeClass} {timeoutLabel} />
+				{:else}
+					<CalendarPreviewScene {sizeClass} loading={!completeHydrated} />
+				{/if}
+			{/snippet}
+		</OnboardingDeviceFrame>
+	</div>
 {/if}
 
 <style>
+	/* The device preview, with the floating artwork around it: the badges are placed against this box. */
+	.scene {
+		position: relative;
+		display: grid;
+		place-items: center;
+		inline-size: 100%;
+		block-size: 100%;
+		min-inline-size: 0;
+		min-block-size: 0;
+	}
+
 	/* Restrained Carta emblem for AddAccount mode */
 	.carta-emblem {
 		display: grid;
