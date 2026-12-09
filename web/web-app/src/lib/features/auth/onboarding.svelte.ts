@@ -59,6 +59,9 @@ export type ProtectionStage = 'ask_lock' | 'ask_timeout';
 
 export const AFFLUENCES_CHECK_TIMEOUT_MS = 8_000;
 
+/* The shared-calendars step is left out of the flow for now: set this back to true to bring it in. */
+export const SHARED_CALENDARS_STEP = false;
+
 export const FIRST_LAUNCH_STEPS: readonly OnboardingStep[] = [
 	'welcome',
 	'theme',
@@ -201,7 +204,8 @@ export class OnboardingController {
 	constructor(mode: OnboardingMode) {
 		this.mode = mode;
 		this.steps = mode === 'first_launch' ? FIRST_LAUNCH_STEPS : ADD_ACCOUNT_STEPS;
-		this.trackedSteps = mode === 'first_launch' ? this.steps.slice(1) : this.steps;
+		const tracked = mode === 'first_launch' ? this.steps.slice(1) : this.steps;
+		this.trackedSteps = tracked.filter((step) => step !== 'friends' || SHARED_CALENDARS_STEP);
 		/* The demo's tour signs in as the demo student, whose credentials it fills in. */
 		if (__DEMO__) {
 			void import('#lib/demo/tokens.ts').then(({ DEMO_USERNAME, DEMO_PASSWORD }) => {
@@ -283,6 +287,7 @@ export class OnboardingController {
 	 * up.
 	 */
 	#shows(step: OnboardingStep): boolean {
+		if (step === 'friends') return SHARED_CALENDARS_STEP;
 		if (step === 'career') return this.careers.length > 1;
 		if (step !== 'elearning_courses') return true;
 		return (

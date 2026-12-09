@@ -2,6 +2,8 @@
 	import IconArrowClockwise from '~icons/ph/arrow-clockwise';
 	import IconBooks from '~icons/ph/books-duotone';
 	import IconCaretDown from '~icons/ph/caret-down';
+	import IconCheckSquare from '~icons/ph/check-square';
+	import IconMinusSquare from '~icons/ph/minus-square';
 	import IconPlus from '~icons/ph/plus';
 	import { academicYearLabel } from '#lib/data/academicYear.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -10,6 +12,7 @@
 	import Checkbox from '#lib/ui/Checkbox.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
+	import IconButton from '#lib/ui/IconButton.svelte';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
@@ -36,12 +39,13 @@
 		level?: 2 | 3;
 		/** One year at a time, under tabs, rather than every year on one long list. */
 		paged?: boolean;
+		/** The year on screen when paged, by its `courseYear`: the first one while none is chosen. */
+		year?: string;
+		onyear?: (year: string) => void;
 	}
 
-	let { controller, onretry, level = 2, paged = false }: Props = $props();
+	let { controller, onretry, level = 2, paged = false, year, onyear }: Props = $props();
 
-	/** The year on screen when paged: the first one until another tab is chosen. */
-	let openYear = $state<string>();
 	const yearTabs = $derived(
 		controller.groups.map((group) => ({
 			value: String(group.courseYear),
@@ -49,8 +53,19 @@
 		}))
 	);
 	const openGroup = $derived(
-		controller.groups.find((group) => String(group.courseYear) === openYear) ?? controller.groups[0]
+		controller.groups.find((group) => String(group.courseYear) === year) ?? controller.groups[0]
 	);
+
+	/** Every course of a year is checked: the select-all button then clears them instead. */
+	function allChecked(group: CourseYearGroup<CatalogCourse>): boolean {
+		return (
+			group.courses.length > 0 && group.courses.every((course) => controller.isChecked(course.code))
+		);
+	}
+
+	function setAll(group: CourseYearGroup<CatalogCourse>, checked: boolean) {
+		for (const course of group.courses) controller.toggle(course.code, checked);
+	}
 
 	/** The course whose split is being chosen, by `adCod`: its options can narrow while it is open. */
 	let pickingCode = $state<string>();
@@ -84,24 +99,37 @@
 	{:else}
 		{#snippet yearGroup(group: CourseYearGroup<CatalogCourse>)}
 			{@const title = yearGroupTitle(group)}
-			{#snippet add()}
-				<Button
+			{#snippet actions()}
+				{@const checkedAll = allChecked(group)}
+				<IconButton
+					icon={checkedAll ? IconMinusSquare : IconCheckSquare}
+					label={checkedAll
+						? m.courses_deselect_all({ group: title })
+						: m.courses_select_all({ group: title })}
 					variant="ghost"
 					size="sm"
-					icon={IconPlus}
-					label={m.courses_add_to({ group: title })}
-					aria-haspopup="dialog"
-					onclick={() => addTo(group)}
-				>
-					{m.courses_add()}
-				</Button>
+					disabled={group.courses.length === 0}
+					onclick={() => setAll(group, !checkedAll)}
+				/>
+				{#if controller.canAddTo(group)}
+					<Button
+						variant="ghost"
+						size="sm"
+						icon={IconPlus}
+						label={m.courses_add_to({ group: title })}
+						aria-haspopup="dialog"
+						onclick={() => addTo(group)}
+					>
+						{m.courses_add()}
+					</Button>
+				{/if}
 			{/snippet}
 			<ListGroup
 				{title}
 				description={yearGroupSummary(group, controller.checkedIn(group))}
 				size="sm"
 				{level}
-				actions={controller.canAddTo(group) ? add : undefined}
+				{actions}
 			>
 				{#each group.courses as course (course.code)}
 					{@const split = controller.control(course)}
@@ -181,7 +209,7 @@
 					items={yearTabs}
 					value={String(openGroup?.courseYear)}
 					label={m.courses_years_label()}
-					onchange={(value) => (openYear = value)}
+					onchange={(value) => onyear?.(value)}
 					panel={yearPanel}
 				/>
 			</div>

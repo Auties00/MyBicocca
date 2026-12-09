@@ -64,6 +64,7 @@
 	"mensa_save_dish": "Save dish",
 	"mensa_unsave_dish": "Remove saved dish",
 	"mensa_loading": "Loading the canteen menu…",
+	"mensa_signup_loading": "Opening the registration form…",
 	"mensa_load_failed": "Couldn’t load the canteen menu",
 	"mensa_refresh": "Refresh",
 	"mensa_sign_in_required": "Sign in to your canteen account to view orders and save canteens.",

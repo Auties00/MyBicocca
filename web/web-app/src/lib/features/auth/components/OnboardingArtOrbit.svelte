@@ -86,6 +86,7 @@
 
 	/* Size-contained, so a tall piece of art cannot stretch the disc out of round. */
 	.disc {
+		position: relative;
 		display: grid;
 		place-items: center;
 		inline-size: 100%;
@@ -97,7 +98,11 @@
 		animation: drift var(--duration) ease-in-out var(--delay) infinite alternate;
 	}
 
+	/* Centred on its own box: a grid track would size a tall piece of art past the disc. */
 	.disc img {
+		position: absolute;
+		inset: 0;
+		margin: auto;
 		inline-size: 70%;
 		block-size: 70%;
 		object-fit: contain;
@@ -116,7 +121,7 @@
 	.grade {
 		color: var(--on-accent);
 		font: var(--type-title-s);
-		font-size: clamp(12px, 3.8cqw, 15px);
+		font-size: clamp(12px, 24cqw, 60px);
 		font-weight: 700;
 		line-height: 1;
 		white-space: nowrap;
@@ -124,6 +129,11 @@
 
 	.is-grade .disc {
 		background: var(--accent);
+	}
+
+	/* The label grows with its disc, so the number reads at any size of the art. */
+	.is-grade {
+		container-type: inline-size;
 	}
 
 	@keyframes appear {

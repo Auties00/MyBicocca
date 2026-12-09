@@ -64,6 +64,7 @@
 	"mensa_save_dish": "Salva piatto",
 	"mensa_unsave_dish": "Rimuovi piatto salvato",
 	"mensa_loading": "Caricamento del menù…",
+	"mensa_signup_loading": "Apro il modulo di registrazione…",
 	"mensa_load_failed": "Impossibile caricare il menù",
 	"mensa_refresh": "Aggiorna",
 	"mensa_sign_in_required": "Accedi al tuo account mensa per vedere gli ordini e salvare le mense.",

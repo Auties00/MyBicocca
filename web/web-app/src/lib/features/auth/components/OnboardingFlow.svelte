@@ -64,6 +64,19 @@
 
 	const flow = new OnboardingController(untrack(() => mode));
 	const stepNav = syncStepUrl(flow);
+
+	/* The year on screen of each career's courses, by career id (0 for the one list). */
+	let courseYears = $state<Record<number, string>>({});
+	const yearKey = (careerId: number | null) => careerId ?? 0;
+
+	/* Continue moves through the years of the courses, and on to the next step after the last. */
+	function continueCourses() {
+		const key = yearKey(flow.coursesCareerId);
+		const years = flow.courses.groups.map((group) => String(group.courseYear));
+		const index = years.indexOf(courseYears[key] ?? years[0]);
+		if (index !== -1 && index < years.length - 1) courseYears[key] = years[index + 1];
+		else flow.next();
+	}
 	const formId = $props.id();
 	onDestroy(() => flow.dispose());
 
@@ -239,6 +252,8 @@
 {#snippet careerCourses(value: string)}
 	<CourseSelection
 		controller={flow.coursesOf(Number(value))}
+		year={courseYears[Number(value)]}
+		onyear={(year) => (courseYears[Number(value)] = year)}
 		onretry={() => void flow.loadCourses(true)}
 		paged
 	/>
@@ -262,6 +277,8 @@
 		{:else}
 			<CourseSelection
 				controller={flow.courses}
+				year={courseYears[yearKey(flow.coursesCareerId)]}
+				onyear={(year) => (courseYears[yearKey(flow.coursesCareerId)] = year)}
 				onretry={() => void flow.loadCourses(true)}
 				paged
 			/>
@@ -344,7 +361,7 @@
 				primaryLabel: m.onboarding_continue(),
 				primaryTrailingIcon: IconArrowRight,
 				primaryLoading: coursesPending,
-				onprimary: () => flow.next()
+				onprimary: () => continueCourses()
 			}}
 		/>
 	{:else if flow.step === 'friends'}
@@ -593,7 +610,16 @@
 			</section>
 		{:else}
 			<!-- First-Launch Adaptive Layout: Mobile Flow / Tablet Editorial / Full-Viewport Desktop Split -->
-			<div class={['editorial-step', { 'is-theme': flow.step === 'theme', 'is-list': isListStep }]}>
+			<div
+				class={[
+					'editorial-step',
+					{
+						'is-theme': flow.step === 'theme',
+						'is-list': isListStep,
+						'is-wide-copy': flow.step === 'mensa'
+					}
+				]}
+			>
 				<div class="preview-pane">
 					<div class="showcase-canvas">
 						<OnboardingPreviewScenes
@@ -1434,6 +1460,19 @@
 			max-inline-size: none;
 			gap: 0;
 			block-size: 100%;
+		}
+
+		/* The mensa copy reaches over the art's left side, so its button and link share a line; the art keeps its size. */
+		.onboarding.is-split .editorial-step.is-wide-copy .copy-pane {
+			grid-column: 1 / 3;
+			grid-row: 1;
+			z-index: 1;
+			inline-size: clamp(460px, 42vw, 600px);
+		}
+
+		.onboarding.is-split .editorial-step.is-wide-copy .preview-pane {
+			grid-column: 2;
+			grid-row: 1;
 		}
 
 		/* The course list gets a wider rail, so its rows and their splits fit on one line. */
