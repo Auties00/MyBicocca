@@ -192,7 +192,9 @@
 		}
 
 		.thumb {
-			align-self: center;
+			align-self: stretch;
+			aspect-ratio: auto;
+			min-block-size: 112px;
 		}
 	}
 </style>

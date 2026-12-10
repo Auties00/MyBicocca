@@ -14,7 +14,6 @@ object StudyPlanTestTags {
     const val ROOT_EMPTY = "studyPlan:root:empty"
     const val YEAR_LIST = "studyPlan:root:yearList"
     const val EDIT_BUTTON = "studyPlan:root:edit"
-    const val PRINT_BUTTON = "studyPlan:root:print"
 
     const val YEAR_COURSES = "studyPlan:page:yearCourses"
 

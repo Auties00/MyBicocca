@@ -29,7 +29,7 @@ fun SheetLoadingIndicator(
             .fillMaxWidth()
             .padding(vertical = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
     ) {
         ContainedLoadingIndicator(modifier = Modifier.size(64.dp))
         Text(

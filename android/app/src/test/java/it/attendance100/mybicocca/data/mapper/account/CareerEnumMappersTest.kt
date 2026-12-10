@@ -49,16 +49,23 @@ class CareerEnumMappersTest {
         UnknownValues.resetForTest()
         UnknownValues.sink = UnknownValueSink { field, value -> reported += field to value }
         try {
-            mapCareerStatus("X", reasonCode = "TIT")
+            mapCareerStatus("Z", reasonCode = "TIT")
         } finally {
             UnknownValues.sink = null
             UnknownValues.resetForTest()
         }
 
         assertThat(reported).containsExactly(
-            "career_status" to "X",
+            "career_status" to "Z",
             "career_status_reason" to "TIT",
         )
+    }
+
+    @Test
+    fun `a ceased career and an unknown code are closed`() {
+        assertThat(mapCareerStatus("X")).isEqualTo(CareerStatus.OTHER)
+        assertThat(mapCareerStatus("X").isOpen).isFalse()
+        assertThat(mapCareerStatus("Q").isOpen).isFalse()
     }
 
     @Test

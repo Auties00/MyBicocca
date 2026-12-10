@@ -1,5 +1,11 @@
 import { days, esse3Date, esse3DateTime } from '../../dates.ts';
-import { DemoCareer, DemoCourses, DemoStudent, type DemoCourse } from '../../persona.ts';
+import {
+	DemoCareer,
+	DemoCourses,
+	DemoPastCareer,
+	DemoStudent,
+	type DemoCourse
+} from '../../persona.ts';
 import { esse3Error, json, route } from '../../router.ts';
 import { demoState } from '../../state.ts';
 
@@ -181,16 +187,19 @@ function pastRow(
 		note?: string;
 		decideBy?: Date;
 		callId?: number;
+		/** Another career of the student's, booked under its programme. */
+		of?: { id: number; enrollmentTraitId: number; programId: number };
 	} = {}
 ): DemoBookingRow {
 	const callId = options.callId ?? 1;
+	const owner = options.of ?? { ...career, programId: DemoCareer.courseOfStudyId };
 	return {
 		applistaId: 800000 + activity.id * 10 + callId,
-		cdsId: DemoCareer.courseOfStudyId,
+		cdsId: owner.programId,
 		adId: activity.id,
 		appId: callId,
-		stuId: career.id,
-		matId: career.enrollmentTraitId,
+		stuId: owner.id,
+		matId: owner.enrollmentTraitId,
 		adsceId: activity.id,
 		adStuCod: activity.code,
 		adStuDes: activity.name,
@@ -220,6 +229,21 @@ function pastRow(
 		dataRifEsitoStu: options.decideBy ? esse3DateTime(options.decideBy) : null
 	};
 }
+
+/** The closed Fisica career's bookings: its passed exams, each accepted when it was published. */
+const pastCareerBookings = (): DemoBookingRow[] =>
+	DemoPastCareer.activities().flatMap((activity) =>
+		activity.passedOn === null
+			? []
+			: [
+					pastRow(
+						activity,
+						activity.passedOn,
+						{ grade: activity.grade, passed: true, cumLaude: activity.cumLaude },
+						{ of: DemoStudent.pastCareer }
+					)
+				]
+	);
 
 /** `days` days before `date`, at midnight. */
 const before = (date: Date, days: number) =>
@@ -379,11 +403,15 @@ export const routes = [
 	route(
 		`GET ${API}/libretto-service-v2/libretti/:matId/prenotazioni`,
 		(request) => {
-			if (Number(request.params.matId) !== career.enrollmentTraitId) {
+			const matId = Number(request.params.matId);
+			const past = matId === DemoStudent.pastCareer.enrollmentTraitId;
+			if (matId !== career.enrollmentTraitId && !past) {
 				return esse3Error(404, 'Libretto non trovato');
 			}
 			const published = request.url.searchParams.get('filter')?.includes('pubblId=gt=0');
-			const rows = demoBookings().filter((row) => !published || row.pubblId !== null);
+			const rows = (past ? pastCareerBookings() : demoBookings()).filter(
+				(row) => !published || row.pubblId !== null
+			);
 			const dated = (row: DemoBookingRow) => String(row.dataOraTurno ?? '');
 			const time = (row: DemoBookingRow) => {
 				const [d, m, y] = dated(row).slice(0, 10).split('/');
@@ -396,9 +424,10 @@ export const routes = [
 	route(
 		`GET ${API}/libretto-service-v2/libretti/:matId/appelli`,
 		(request) => {
-			if (Number(request.params.matId) !== career.enrollmentTraitId) {
-				return esse3Error(404, 'Libretto non trovato');
-			}
+			const matId = Number(request.params.matId);
+			/* Esse3 lists calls for a closed career too; the app never offers them. */
+			if (matId === DemoStudent.pastCareer.enrollmentTraitId) return json([]);
+			if (matId !== career.enrollmentTraitId) return esse3Error(404, 'Libretto non trovato');
 			return json(bookableCalls().map(callRow));
 		},
 		{ empty: () => esse3Error(404, 'Nessun appello trovato') }

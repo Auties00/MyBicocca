@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,7 +47,7 @@ import it.attendance100.mybicocca.ui.screen.settings.subscreen.language.componen
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.language.component.WavingSelectionWrapper
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.language.component.WorldFlag
 
-private const val LOCALE_SYSTEM = "system"
+internal const val LOCALE_SYSTEM = "system"
 
 /**
  * Pairs a locale with its label and the custom-drawn flag (World / Italy / UK·USA split) shown
@@ -103,6 +105,7 @@ fun LanguagePage() {
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)
             .padding(bottom = 24.dp),
     ) {
@@ -195,7 +198,7 @@ private fun LanguageFlag(
     }
 }
 
-private fun currentAppLanguage(context: Context): String {
+internal fun currentAppLanguage(context: Context): String {
     if (followsSystemLanguage(context)) return LOCALE_SYSTEM
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

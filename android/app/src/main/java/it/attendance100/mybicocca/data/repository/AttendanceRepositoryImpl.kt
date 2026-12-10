@@ -5,6 +5,7 @@ import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.text.UiText
 import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.data.auth.SessionManager
+import it.attendance100.mybicocca.data.courseselection.CourseTeachingSource
 import it.attendance100.mybicocca.data.local.settings.DeviceIdentityStore
 import it.attendance100.mybicocca.data.location.DeviceLocationProvider
 import it.attendance100.mybicocca.data.mapper.attendance.toDomain
@@ -27,8 +28,9 @@ import it.attendance100.mybicocca.domain.model.attendance.PresenceScan
 import it.attendance100.mybicocca.domain.model.attendance.SessionAttendance
 import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.career.isOpen
 import it.attendance100.mybicocca.domain.model.elearning.course.EnrolledCourse
-import it.attendance100.mybicocca.domain.model.studyplan.PlannedCourse
+import it.attendance100.mybicocca.domain.model.courseselection.CourseTeaching
 import it.attendance100.mybicocca.domain.model.studyplan.Semester
 import it.attendance100.mybicocca.domain.model.studyplan.StudyPlan
 import it.attendance100.mybicocca.domain.model.studyplan.StudyYear
@@ -51,8 +53,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Network-only attendance implementation fanning out to three backends: the Esse3 study plan
- * and transcript (which courses are pending), the EasyStaff EasyBadge attendance endpoints
+ * Network-only attendance implementation fanning out to three backends: the Esse3 study plan,
+ * transcript and course partitions (which courses are pending, when and by whom they are
+ * taught), the EasyStaff EasyBadge attendance endpoints
  * (classroom certifications, plus the no-auth GPS-based certify write), and Moodle
  * mod_attendance (session registers and open sessions read from each module's view.php page,
  * take forms and the self-mark write through the tool_mobile_get_content bridge — the
@@ -63,6 +66,7 @@ class AttendanceRepositoryImpl @Inject constructor(
     private val sessionManager: SessionManager,
     private val easyStaffApi: EasyStaffApi,
     private val studyPlanRepository: StudyPlanRepository,
+    private val teachingSource: CourseTeachingSource,
     private val transcriptRepository: TranscriptRepository,
     private val elearningCourseRepository: ElearningCourseRepository,
     private val deviceIdentityStore: DeviceIdentityStore,
@@ -70,11 +74,13 @@ class AttendanceRepositoryImpl @Inject constructor(
 ) : AttendanceRepository {
 
     /**
-     * Attendance modules discovered on the last [getPendingCourses] pass, reused to resolve
-     * which course a scanned QR's session belongs to (the QR carries only sessid).
+     * Attendance modules discovered on the last [getPendingCourses] pass of each career, reused to
+     * resolve which course a scanned QR's session belongs to (the QR carries only sessid).
      */
-    @Volatile
-    private var cachedModules: List<AttendanceModuleRef> = emptyList()
+    private val modulesByCareer = ConcurrentHashMap<CareerId, List<AttendanceModuleRef>>()
+
+    private val cachedModules: List<AttendanceModuleRef>
+        get() = modulesByCareer.values.flatten().distinctBy { it.courseModuleId }
 
     /** The sessions each module's page offered on its last read, by course module id. */
     private val lastReadSessions = ConcurrentHashMap<Int, ReadSessions>()
@@ -93,16 +99,11 @@ class AttendanceRepositoryImpl @Inject constructor(
      */
     override suspend fun getPendingCourses(careerId: CareerId): List<CourseAttendance> = coroutineScope {
         val planDeferred = async { studyPlanRepository.getStudyPlan(careerId) }
-        val plannedDeferred = async {
-            runCatching { studyPlanRepository.getPlannedCoursesForActiveCareer(careerId) }
-                .getOrDefault(emptyList())
-        }
         val transcriptDeferred = async { loadTranscriptRows(careerId) }
         val badgeDeferred = async { loadBadgeRecords(careerId) }
         val enrolledDeferred = async { loadEnrolledCourses() }
 
         val plan = planDeferred.await()
-        val planned = plannedDeferred.await()
         val transcriptRows = transcriptDeferred.await()
 
         val today = LocalDate.now(AppClock.clock)
@@ -115,16 +116,16 @@ class AttendanceRepositoryImpl @Inject constructor(
             .toMap()
         val transcriptByName = transcriptRows.associateBy { normalizeSubjectName(it.activityName) }
 
-        val seeds = baseCourses(plan, planned)
+        val pending = baseCourses(plan, careerId)
             .distinctBy { it.code ?: it.normalizedName }
-            .mapNotNull { seed ->
+            .filter { seed ->
                 val row = seed.code?.let(transcriptByCode::get) ?: transcriptByName[seed.normalizedName]
-                if (row?.state == TranscriptRowState.Passed) return@mapNotNull null
-                if (!isWithinCurrentPosition(seed.year, seed.semester, currentYear, currentSemester)) {
-                    return@mapNotNull null
-                }
-                seed
+                row?.state != TranscriptRowState.Passed
             }
+        val teaching = loadTeaching(careerId, pending.mapNotNullTo(HashSet()) { it.code })
+        val seeds = pending
+            .map { seed -> seed.code?.let(teaching::get)?.let(seed::taught) ?: seed }
+            .filter { isWithinCurrentPosition(it.year, it.semester, currentYear, currentSemester) }
 
         val badgeRecords = badgeDeferred.await()
         val enrolled = enrolledDeferred.await()
@@ -150,13 +151,13 @@ class AttendanceRepositoryImpl @Inject constructor(
             .awaitAll()
             .sortedWith(compareBy({ it.year.value }, { it.semester.ordinal }, { it.name }))
 
-        cachedModules = courses.flatMap { it.attendanceModules }.distinctBy { it.courseModuleId }
+        modulesByCareer[careerId] = courses.flatMap { it.attendanceModules }.distinctBy { it.courseModuleId }
         courses
     }
 
     /**
-     * One pending-course candidate before attendance enrichment. The plan is the primary
-     * source; the EasyStaff-planned list fills in semester and teacher.
+     * One pending-course candidate before attendance enrichment. The plan names the course;
+     * its partitions say the semester and the teacher.
      */
     private data class CourseSeed(
         val name: String,
@@ -166,34 +167,54 @@ class AttendanceRepositoryImpl @Inject constructor(
         val year: StudyYear,
         val semester: Semester,
         val teacherName: String?,
-    )
+    ) {
+        /** A course taught in both semesters counts as of the first; other periods say nothing. */
+        fun taught(teaching: CourseTeaching): CourseSeed = copy(
+            semester = when (teaching.periodCodes.firstOrNull { it == FIRST_SEMESTER || it == SECOND_SEMESTER }) {
+                FIRST_SEMESTER -> Semester.First
+                SECOND_SEMESTER -> Semester.Second
+                else -> Semester.Unknown
+            },
+            teacherName = teaching.lecturers.firstOrNull(),
+        )
+    }
 
     /**
-     * Seeds the candidate list from the Esse3 personal plan; when no plan exists on Esse3 the
-     * EasyStaff-intersected planned list takes its place.
+     * Seeds the candidate list from the Esse3 personal plan; a career with no plan on Esse3 yet
+     * lists the courses of its transcript instead.
      */
-    private fun baseCourses(plan: StudyPlan?, planned: List<PlannedCourse>): List<CourseSeed> {
-        val plannedByName = planned.associateBy { it.normalizedName }
-
-        fun seedOf(name: String, code: String?, credits: Float, year: StudyYear): CourseSeed {
-            val normalizedName = normalizeSubjectName(name)
-            val plannedMatch = plannedByName[normalizedName]
-            return CourseSeed(
-                name = name,
-                code = code,
-                normalizedName = normalizedName,
-                credits = credits,
-                year = year.takeIf { it != StudyYear.Unknown } ?: plannedMatch?.studyYear ?: StudyYear.Unknown,
-                semester = plannedMatch?.semester ?: Semester.Unknown,
-                teacherName = plannedMatch?.teacherName?.takeIf { it.isNotBlank() },
-            )
-        }
+    private suspend fun baseCourses(plan: StudyPlan?, careerId: CareerId): List<CourseSeed> {
+        fun seedOf(name: String, code: String?, credits: Float, year: StudyYear) = CourseSeed(
+            name = name,
+            code = code,
+            normalizedName = normalizeSubjectName(name),
+            credits = credits,
+            year = year,
+            semester = Semester.Unknown,
+            teacherName = null,
+        )
 
         val planCourses = plan?.courses.orEmpty()
         if (planCourses.isNotEmpty()) {
             return planCourses.map { seedOf(it.name, it.code, it.credits, it.year) }
         }
-        return planned.map { seedOf(it.name, null, it.cfu?.toFloat() ?: 0f, it.studyYear) }
+        val career = activeCareer(careerId) ?: return emptyList()
+        return runCatching { teachingSource.planCourses(career) }.getOrDefault(emptyList()).map {
+            seedOf(it.name, it.activityCode, 0f, if (it.courseYear > 0) StudyYear(it.courseYear) else StudyYear.Unknown)
+        }
+    }
+
+    /** Best-effort: without it the courses show with no semester and no teacher. */
+    private suspend fun loadTeaching(careerId: CareerId, activityCodes: Set<String>): Map<String, CourseTeaching> {
+        val account = sessionManager.activeAccount.value ?: return emptyMap()
+        val career = account.academic.careers.firstOrNull { it.id == careerId } ?: return emptyMap()
+        return try {
+            teachingSource.teaching(account.id, career, activityCodes)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyMap()
+        }
     }
 
     /**
@@ -457,8 +478,8 @@ class AttendanceRepositoryImpl @Inject constructor(
 
     private suspend fun resolveModules(): List<AttendanceModuleRef> {
         cachedModules.takeIf { it.isNotEmpty() }?.let { return it }
-        val careerId = sessionManager.activeAccount.value?.academic?.selectedCareerId ?: return emptyList()
-        runCatching { getPendingCourses(careerId) }
+        val careers = sessionManager.activeAccount.value?.academic?.careers.orEmpty().filter { it.status.isOpen }
+        careers.forEach { career -> runCatching { getPendingCourses(career.id) } }
         return cachedModules
     }
 
@@ -499,6 +520,9 @@ class AttendanceRepositoryImpl @Inject constructor(
 
         /** How long a module page's sessions are reused instead of reading the page again. */
         val READ_REUSE_WINDOW: Duration = Duration.ofMinutes(2)
+
+        const val FIRST_SEMESTER = "S1"
+        const val SECOND_SEMESTER = "S2"
 
         fun academicYearOf(today: LocalDate): Int =
             if (today.monthValue >= 9) today.year else today.year - 1

@@ -18,6 +18,7 @@ import androidx.navigation3.scene.OverlayScene
 import androidx.navigation3.scene.Scene
 import androidx.navigation3.scene.SceneStrategy
 import androidx.navigation3.scene.SceneStrategyScope
+import it.attendance100.mybicocca.ui.component.modal.DefaultSheetHeightFraction
 import it.attendance100.mybicocca.ui.component.modal.LocalSheetDismissControl
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
@@ -162,6 +163,7 @@ private fun ModalSheetHost(
         gesturesEnabled = gesturesEnabled,
         dragToDismiss = style?.dragToDismiss ?: true,
         firmDrag = style?.firmDrag ?: false,
+        heightFraction = if (style != null) style.heightFraction else DefaultSheetHeightFraction,
         confirmDismiss = { latestTopControl.confirmDismiss() },
         controller = controller,
         shape = style?.shape ?: BottomSheetDefaults.ExpandedShape,

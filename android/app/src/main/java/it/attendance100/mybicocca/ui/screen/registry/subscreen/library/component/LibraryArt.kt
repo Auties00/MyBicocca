@@ -53,6 +53,8 @@ internal fun LibraryLoopingArt(
     @DrawableRes drawable: Int,
     loopMillis: Long,
     modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Fit,
+    alignment: Alignment = Alignment.Center,
 ) {
     val context = LocalContext.current
     val inspection = LocalInspectionMode.current
@@ -76,7 +78,8 @@ internal fun LibraryLoopingArt(
         Image(
             painter = rememberAnimatedVectorPainter(vector, atEnd = false),
             contentDescription = null,
-            contentScale = ContentScale.Fit,
+            contentScale = contentScale,
+            alignment = alignment,
             modifier = modifier,
         )
         return
@@ -95,7 +98,8 @@ internal fun LibraryLoopingArt(
         Image(
             painter = rememberAnimatedVectorPainter(vector, atEnd),
             contentDescription = null,
-            contentScale = ContentScale.Fit,
+            contentScale = contentScale,
+            alignment = alignment,
             modifier = modifier,
         )
     }
@@ -113,7 +117,7 @@ internal fun LibraryLoading(
             .padding(vertical = 28.dp)
             .semantics { liveRegion = LiveRegionMode.Polite },
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
     ) {
         LibraryLoopingArt(
             drawable = R.drawable.library_art_page_turn,

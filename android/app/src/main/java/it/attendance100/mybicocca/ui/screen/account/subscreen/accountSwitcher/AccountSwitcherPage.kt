@@ -1,31 +1,7 @@
 package it.attendance100.mybicocca.ui.screen.account.subscreen.accountSwitcher
 
 import android.annotation.SuppressLint
-import androidx.activity.compose.PredictiveBackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.SeekableTransitionState
-import androidx.compose.animation.core.rememberTransition
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.Text
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
-import kotlinx.coroutines.launch
-import kotlin.coroutines.cancellation.CancellationException
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterExitState
-import androidx.compose.animation.ExperimentalAnimationApi
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateDp
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -36,10 +12,11 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -50,26 +27,24 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.ProvideHapticManager
 import it.attendance100.mybicocca.core.os.rememberHapticManager
@@ -90,101 +65,47 @@ import it.attendance100.mybicocca.ui.screen.account.subscreen.accountSwitcher.co
 import it.attendance100.mybicocca.ui.screen.account.subscreen.accountSwitcher.component.RemoveSwipeBackground
 import it.attendance100.mybicocca.ui.screen.account.subscreen.accountSwitcher.component.SwipeToRemoveBox
 import it.attendance100.mybicocca.ui.screen.account.subscreen.accountSwitcher.component.UndoRemovalBar
-import it.attendance100.mybicocca.ui.screen.auth.AuthScreenSheetContent
-import it.attendance100.mybicocca.ui.screen.auth.AuthViewModel
 import it.attendance100.mybicocca.ui.theme.BicoccaTheme
 import it.attendance100.mybicocca.ui.theme.PreviewBgLowest
 import java.io.File
 import java.time.Instant
 
 private val CardShape = RoundedCornerShape(28.dp)
-private val PageShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
 private const val ADD_ACCOUNT_KEY = "__add_account__"
 
 /**
  * Container look of the account switcher sheet ([SheetRoute.AccountSwitcher]): larger corners,
- * an invisible handle spacer and no window insets, since the add-account page grows to the full
- * screen height and lays out its own insets.
+ * an invisible handle spacer, and wrap-content height so it sizes tightly to the account roster.
  */
 val AccountSwitcherSheetStyle = SheetContainerStyle(
     shape = RoundedCornerShape(topStart = 40.dp, topEnd = 40.dp),
-    dragHandle = { Box(Modifier.padding(top = AccountSwitcherHandleHeight)) },
-    contentWindowInsets = { WindowInsets(0) },
+    heightFraction = null,
+    dragHandle = { Box(Modifier.padding(top = 16.dp)) },
 )
 
-private val AccountSwitcherHandleHeight = 16.dp
-
 /**
- * The account switcher sheet page: the roster of stored accounts, with the add-account sign-in
- * rising over it and growing the sheet to the full screen height. The roster draws its own title
- * row and the sign-in its own header, so the route declares `sheetHeaderInPage()`.
- *
- * Back is predictive on both levels: on the sign-in page it seeks the sign-in back down to the
- * roster (and rewinds when cancelled); on the roster it falls through to the sheet, which slides
- * down with the gesture. While signing in the sheet cannot be swiped away — a swipe, scrim tap or
- * back press returns to the roster instead, so a half-typed sign-in is never dropped silently;
- * while the sign-in request is in flight none of them has any effect.
+ * The account switcher sheet page: the roster of stored accounts. Tapping the active account's
+ * card opens the Profile page ([onOpenProfile]); the add-account tile leaves the app for the
+ * onboarding of another account ([onAddAccount]). Both close the sheet first. The roster draws its
+ * own title row, so the route declares `sheetHeaderInPage()`.
  */
 @SuppressLint("ConfigurationScreenWidthHeight")
-@OptIn(ExperimentalAnimationApi::class)
 @Composable
 fun AccountSwitcherPage(
     onOpenProfile: () -> Unit,
     onOpenSettings: () -> Unit,
-    onCareerPickRequired: (Account) -> Unit,
+    onAddAccount: () -> Unit,
     viewModel: AccountViewModel = hiltViewModel(),
-    authViewModel: AuthViewModel = hiltViewModel(
-        checkNotNull(
-            LocalViewModelStoreOwner.current
-        ) {
-            "No ViewModelStoreOwner was provided via LocalViewModelStoreOwner"
-        }, null
-    ),
 ) {
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val active by viewModel.activeAccount.collectAsStateWithLifecycle()
     val photos by viewModel.photos.collectAsStateWithLifecycle()
     val pending by viewModel.pendingRemoval.collectAsStateWithLifecycle()
-    val inflight by authViewModel.inflight.collectAsStateWithLifecycle()
 
     val motion = MaterialTheme.motionScheme
     val control = LocalSheetDismissControl.current
 
     LaunchedEffect(viewModel) { viewModel.loadMissingPhotos() }
-
-    var isAddingAccount by rememberSaveable { mutableStateOf(false) }
-
-    SideEffect {
-        control?.gesturesEnabled = !isAddingAccount
-        control?.confirmDismiss = {
-            if (isAddingAccount) {
-                if (!inflight) isAddingAccount = false
-                false
-            } else {
-                true
-            }
-        }
-    }
-
-    val seekableState = remember { SeekableTransitionState(isAddingAccount) }
-    val transition = rememberTransition(seekableState, label = "addAccountTransition")
-    // Also finishes a committed back gesture, from wherever the finger left the seek.
-    LaunchedEffect(isAddingAccount) {
-        if (seekableState.currentState != isAddingAccount || seekableState.targetState != isAddingAccount) {
-            seekableState.animateTo(isAddingAccount, tween(durationMillis = 800, easing = FastOutLinearInEasing))
-        }
-    }
-    // A cancelled gesture cancels the handler's own job, so the rewind must run elsewhere.
-    val rewindScope = rememberCoroutineScope()
-    PredictiveBackHandler(enabled = isAddingAccount && !inflight) { progress ->
-        try {
-            progress.collect { backEvent -> seekableState.seekTo(backEvent.progress, targetState = false) }
-        } catch (cancelled: CancellationException) {
-            rewindScope.launch { seekableState.animateTo(true) }
-            throw cancelled
-        }
-        isAddingAccount = false
-    }
 
     val activeId = active?.id
     val ordered = remember(accounts, activeId) {
@@ -193,92 +114,26 @@ fun AccountSwitcherPage(
     var lastRemovedName by remember { mutableStateOf("") }
     LaunchedEffect(pending) { pending?.let { lastRemovedName = it.displayName } }
 
-    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
-    val maxListHeight = screenHeight * 0.68f
-    val topWindowInset = WindowInsets.safeDrawing.asPaddingValues(LocalDensity.current).calculateTopPadding()
+    val maxListHeight = LocalConfiguration.current.screenHeightDp.dp * 0.68f
 
-    Box(
+    AccountsScene(
         modifier = Modifier
             .padding(horizontal = 16.dp)
-            .clip(PageShape),
-    ) {
-        transition.AnimatedContent(
-            modifier = Modifier.fillMaxWidth(),
-            transitionSpec = { addAccountTransform(forward = targetState) },
-            contentKey = { it },
-        ) { adding ->
-            if (adding) {
-                val animatedCancelPadding by this.transition.animateDp(
-                    transitionSpec = {
-                        tween(
-                            durationMillis = 200,
-                            easing = FastOutSlowInEasing
-                        )
-                    },
-                    label = "cancelPadding"
-                ) { state ->
-                    if (state == EnterExitState.Visible) 32.dp else 0.dp
-                }
-                val animatedCancelOpacity by this.transition.animateFloat(
-                    transitionSpec = { tween(durationMillis = 500) },
-                    label = "cancelOpacity"
-                ) { state ->
-                    if (state == EnterExitState.Visible) 0f else 1f
-                }
-                DisposableEffect(Unit) {
-                    onDispose { authViewModel.reset() }
-                }
-                AuthScreenSheetContent(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(screenHeight - topWindowInset - AccountSwitcherHandleHeight),
-                    onSignedIn = { account, requiresCareerPick ->
-                        isAddingAccount = false
-                        // The app's career picker takes over the whole screen, as after a first sign-in.
-                        if (requiresCareerPick) onCareerPickRequired(account)
-                    },
-                    onCancel = { isAddingAccount = false },
-                    cancelPaddingProvider = { animatedCancelPadding },
-                    cancelOpacityProvider = { animatedCancelOpacity },
-                    viewModel = authViewModel,
-                )
-            } else {
-                AccountsScene(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .wrapContentHeight(),
-                    ordered = ordered,
-                    activeId = activeId,
-                    photos = photos,
-                    pending = pending,
-                    lastRemovedName = lastRemovedName,
-                    maxListHeight = maxListHeight,
-                    motion = motion,
-                    onOpenDetails = { control?.dismiss(); onOpenProfile() },
-                    onOpenSettings = { control?.dismiss(); onOpenSettings() },
-                    onSwitchAccount = { viewModel.switchAccount(it) },
-                    onSelectCareer = { id, careerId ->
-                        viewModel.selectAccountCareer(id, careerId)
-                    },
-                    onRequestRemove = { viewModel.requestRemove(it) },
-                    onUndoRemove = { viewModel.undoRemove() },
-                    onAddAccount = { isAddingAccount = true },
-                )
-            }
-        }
-    }
-}
-
-/** The sign-in rises over the roster (and sinks back), the sheet's height following. */
-private fun addAccountTransform(forward: Boolean): ContentTransform {
-    val enter = slideInVertically(tween(durationMillis = 400)) { h -> if (forward) h else -h } +
-        fadeIn(tween(durationMillis = 400), initialAlpha = 0.2f)
-    val exit = slideOutVertically(tween(durationMillis = 600)) { h -> if (forward) -h else h } +
-        fadeOut(tween(durationMillis = 400), targetAlpha = 0.2f)
-    return ContentTransform(
-        targetContentEnter = enter,
-        initialContentExit = exit,
-        sizeTransform = SizeTransform(clip = true) { _, _ -> tween(durationMillis = 500) },
+            .fillMaxWidth()
+            .wrapContentHeight(),
+        ordered = ordered,
+        activeId = activeId,
+        photos = photos,
+        pending = pending,
+        lastRemovedName = lastRemovedName,
+        maxListHeight = maxListHeight,
+        motion = motion,
+        onOpenDetails = { control?.dismiss(); onOpenProfile() },
+        onOpenSettings = { control?.dismiss(); onOpenSettings() },
+        onSwitchAccount = { viewModel.switchAccount(it) },
+        onRequestRemove = { viewModel.requestRemove(it) },
+        onUndoRemove = { viewModel.undoRemove() },
+        onAddAccount = { control?.dismiss(); onAddAccount() },
     )
 }
 
@@ -311,7 +166,6 @@ internal fun AccountsScene(
     onOpenDetails: () -> Unit,
     onOpenSettings: () -> Unit,
     onSwitchAccount: (AccountId) -> Unit,
-    onSelectCareer: (AccountId, CareerId) -> Unit,
     onRequestRemove: (Account) -> Unit,
     onUndoRemove: () -> Unit,
     onAddAccount: () -> Unit,
@@ -372,7 +226,6 @@ internal fun AccountsScene(
                             photo = photos[account.id],
                             onOpenDetails = onOpenDetails,
                             onSwitchAccount = { onSwitchAccount(account.id) },
-                            onSelectCareer = { careerId -> onSelectCareer(account.id, careerId) },
                             modifier = Modifier.testTag(AccountSwitcherTestTags.account(account.id)),
                         )
                     }
@@ -451,7 +304,6 @@ private fun AccountsScenePreviewContent() {
                     status = CareerStatus.ACTIVE
                 )
             ),
-            selectedCareerId = CareerId(1)
         ),
         learning = LearningIdentity(
             lmsUserId = 1,
@@ -479,7 +331,6 @@ private fun AccountsScenePreviewContent() {
             onOpenDetails = {},
             onOpenSettings = {},
             onSwitchAccount = {},
-            onSelectCareer = { _, _ -> },
             onRequestRemove = {},
             onUndoRemove = {},
             onAddAccount = {}

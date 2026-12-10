@@ -19,13 +19,13 @@ import it.attendance100.mybicocca.domain.usecase.account.ObserveAccountsUseCase
 import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
 import it.attendance100.mybicocca.domain.usecase.account.SignOutUseCase
 import it.attendance100.mybicocca.domain.usecase.account.SwitchAccountUseCase
-import it.attendance100.mybicocca.domain.usecase.career.PickCareerUseCase
-import it.attendance100.mybicocca.domain.usecase.career.SwitchCareerUseCase
 import it.attendance100.mybicocca.testing.MainDispatcherRule
 import it.attendance100.mybicocca.ui.screen.account.state.AccountEvent
+import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -74,7 +74,6 @@ class AccountViewModelTest {
             personId = 7L,
             fiscalCode = null,
             careers = careers,
-            selectedCareerId = selected,
         ),
         learning = LearningIdentity(
             lmsUserId = 11,
@@ -96,8 +95,6 @@ class AccountViewModelTest {
     private val observeActiveAccount: ObserveActiveAccountUseCase = mockk()
     private val observeEvents: ObserveAccountEventsUseCase = mockk()
     private val switchAccountUseCase: SwitchAccountUseCase = mockk(relaxed = true)
-    private val switchCareerUseCase: SwitchCareerUseCase = mockk(relaxed = true)
-    private val pickCareerUseCase: PickCareerUseCase = mockk(relaxed = true)
     private val signOutUseCase: SignOutUseCase = mockk(relaxed = true)
     private val getUserPhotoUseCase: GetUserPhotoUseCase = mockk()
 
@@ -105,29 +102,27 @@ class AccountViewModelTest {
         accounts: List<Account> = listOf(active, other),
         activeAccount: Account? = active,
         domainEvents: kotlinx.coroutines.flow.Flow<DomainAccountEvent> = emptyFlow(),
+        stubPhotos: Boolean = true,
     ): AccountViewModel {
         every { observeAccounts() } returns flowOf(accounts)
         every { observeActiveAccount() } returns flowOf(activeAccount)
         every { observeEvents() } returns domainEvents
-        coEvery { getUserPhotoUseCase(any()) } returns "/tmp/photo.jpg"
+        if (stubPhotos) coEvery { getUserPhotoUseCase(any()) } returns "/tmp/photo.jpg"
         return AccountViewModel(
             observeAccounts,
             observeActiveAccount,
             observeEvents,
             switchAccountUseCase,
-            switchCareerUseCase,
-            pickCareerUseCase,
             signOutUseCase,
             getUserPhotoUseCase,
         )
     }
 
     @Test
-    fun `accounts and careers and selectedCareerId derive from the streams`() = runTest {
+    fun `accounts and careers derive from the streams`() = runTest {
         val vm = viewModel()
 
         assertThat(vm.activeAccount.value).isEqualTo(active)
-        assertThat(vm.selectedCareerId.value).isEqualTo(careerA)
         vm.careers.test {
             assertThat(awaitItem()).hasSize(2)
             cancelAndIgnoreRemainingEvents()
@@ -136,6 +131,23 @@ class AccountViewModelTest {
             assertThat(awaitItem()).containsExactly(active, other)
             cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    @Test
+    fun `a photo that fails at first, as for a just-added account, is retried`() = runTest(mainDispatcherRule.dispatcher) {
+        var otherCalls = 0
+        coEvery { getUserPhotoUseCase(accountId) } returns "/tmp/photo.jpg"
+        coEvery { getUserPhotoUseCase(otherId) } coAnswers {
+            if (otherCalls++ == 0) error("No stored credentials for acc-2.") else "/tmp/other.jpg"
+        }
+        val vm = viewModel(stubPhotos = false)
+
+        vm.photos.test {
+            advanceTimeBy(1_500)
+            assertThat(expectMostRecentItem()[otherId]).isEqualTo(File("/tmp/other.jpg"))
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(otherCalls).isEqualTo(2)
     }
 
     @Test
@@ -150,24 +162,6 @@ class AccountViewModelTest {
             cancelAndIgnoreRemainingEvents()
         }
         coVerify { switchAccountUseCase(accountId) }
-    }
-
-    @Test
-    fun `switchCareer delegates to the use case`() = runTest {
-        val vm = viewModel()
-
-        vm.switchCareer(accountId, careerB)
-
-        coVerify { switchCareerUseCase(accountId, careerB) }
-    }
-
-    @Test
-    fun `pickCareer delegates to the use case`() = runTest {
-        val vm = viewModel()
-
-        vm.pickCareer(accountId, careerA)
-
-        coVerify { pickCareerUseCase(accountId, careerA) }
     }
 
     @Test
@@ -198,53 +192,14 @@ class AccountViewModelTest {
     }
 
     @Test
-    fun `selectAccountCareer activates a non-active account before switching career`() = runTest {
-        val vm = viewModel()
-
-        vm.selectAccountCareer(otherId, careerA)
-
-        coVerify { switchAccountUseCase(otherId) }
-    }
-
-    @Test
-    fun `selectAccountCareer skips the switch when the career already matches the active account`() = runTest {
-        val vm = viewModel()
-
-        vm.selectAccountCareer(accountId, careerA)
-
-        coVerify(exactly = 0) { switchAccountUseCase(any()) }
-        coVerify(exactly = 0) { switchCareerUseCase(any(), any()) }
-    }
-
-    @Test
-    fun `selectAccountCareer switches career when it differs on the active account`() = runTest {
-        val vm = viewModel()
-
-        vm.selectAccountCareer(accountId, careerB)
-
-        coVerify(exactly = 0) { switchAccountUseCase(any()) }
-        coVerify { switchCareerUseCase(accountId, careerB) }
-    }
-
-    @Test
-    fun `selectAccountCareer is a no-op for an unknown account`() = runTest {
-        val vm = viewModel()
-
-        vm.selectAccountCareer(AccountId("ghost"), careerA)
-
-        coVerify(exactly = 0) { switchAccountUseCase(any()) }
-        coVerify(exactly = 0) { switchCareerUseCase(any(), any()) }
-    }
-
-    @Test
     fun `domain reconciliation events are mapped and forwarded`() = runTest {
-        val domainEvent = DomainAccountEvent.SelectedCareerMissing(accountId)
+        val domainEvent = DomainAccountEvent.NewCareerAvailable(accountId, active.academic.careers.first())
         val vm = viewModel(domainEvents = flowOf(domainEvent))
 
         vm.events.test {
             val event = awaitItem()
-            assertThat(event).isInstanceOf(AccountEvent.SelectedCareerMissing::class.java)
-            assertThat((event as AccountEvent.SelectedCareerMissing).accountId).isEqualTo(accountId)
+            assertThat(event).isInstanceOf(AccountEvent.NewCareerAvailable::class.java)
+            assertThat((event as AccountEvent.NewCareerAvailable).accountId).isEqualTo(accountId)
             cancelAndIgnoreRemainingEvents()
         }
     }

@@ -13,6 +13,9 @@ class AffluencesApi(httpClientConfig: HttpClientConfig<*>.() -> Unit = {}) : Aut
     private val settings = AffluencesRuntime.settings()
     private val client = AffluencesRuntime.createHttpClient(json, settings, httpClientConfig)
 
+    /** Build code sent in the x-app-version header; checked against Affluences' allowlist during device check-in. Defaults to `202605190`. */
+    var appVersion: String by settings
+
     val sites = AffluencesSitesApi(client, json)
     val search = AffluencesSearchApi(client, json)
     val reservations = AffluencesReservationsApi(client, json)

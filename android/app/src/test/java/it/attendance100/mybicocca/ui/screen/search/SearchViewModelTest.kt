@@ -75,7 +75,6 @@ class SearchViewModelTest {
                     status = CareerStatus.ACTIVE,
                 ),
             ),
-            selectedCareerId = careerId,
         ),
         learning = LearningIdentity(
             lmsUserId = 11,
@@ -106,7 +105,7 @@ class SearchViewModelTest {
     ): SearchViewModel {
         every { observeActiveAccount() } returns flowOf(activeAccount)
         every { observeSearchHistory(any()) } returns flowOf(history)
-        every { globalSearch(any(), any(), any()) } returns flowOf(results)
+        every { globalSearch(any(), any(), any<List<Career>>()) } returns flowOf(results)
         every { dictate() } returns emptyFlow()
         return SearchViewModel(
             savedState = savedState,

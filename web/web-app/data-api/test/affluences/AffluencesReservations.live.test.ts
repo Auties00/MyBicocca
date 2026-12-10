@@ -3,7 +3,7 @@
 import { describe } from "vitest";
 import { LocalDate } from "../../src/runtime/index.js";
 import { LiveTemplates, isPresent, liveCase } from "../runtime/live.js";
-import { AffluencesLive, reservationsGetAvailableResources, reservationsGetReservationInfo, reservationsGetResourceStatus, writeAffluencesAgreement, writeAffluencesAvailableResource, writeAffluencesIdentityProvider, writeAffluencesResourceEmailPolicy, writeAffluencesResourceForms, writeAffluencesResourceStatus, writeAffluencesResourceTypeFilters } from "./AffluencesLive.js";
+import { AffluencesLive, reservationsGetReservationInfo, reservationsGetResourceEmailPolicy, reservationsGetResourceStatus, writeAffluencesAgreement, writeAffluencesAvailableResource, writeAffluencesIdentityProvider, writeAffluencesResourceEmailPolicy, writeAffluencesResourceForms, writeAffluencesResourceStatus, writeAffluencesResourceTypeFilters } from "./AffluencesLive.js";
 
 // The live tests of the Affluences Reservations module, planned from common/api/affluences/tests.yaml.
 describe("Affluences Reservations", () => {
@@ -82,7 +82,7 @@ describe("Affluences Reservations", () => {
   });
 
   liveCase(AffluencesLive, "Reservations.getResourceStatus#1", {}, async (live) => {
-    const resourceId = live.choose("resourceId", [await reservationsGetAvailableResources(live)].flat().map((it) => it.resourceId).filter(isPresent));
+    const resourceId = live.choose("resourceId", [await reservationsGetResourceEmailPolicy(live)].map((it) => it.filters).filter(isPresent).flat().map((it) => it.resourceId).filter(isPresent));
     const result = await live.call("{\"k\":\"record\",\"n\":\"AffluencesResourceStatus\"}", {}, async () => live.api.reservations.getResourceStatus(resourceId));
     live.fingerprint((f) => writeAffluencesResourceStatus(f, result));
   });

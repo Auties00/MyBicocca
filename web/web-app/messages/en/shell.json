@@ -24,21 +24,26 @@
 			}
 		}
 	],
+	"shell_careers_count": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} career",
+				"countPlural=other": "{count} careers"
+			}
+		}
+	],
+	"shell_open_profile": "Open the profile",
 	"shell_add_account": "Add another account",
 	"shell_sign_out": "Sign out",
 	"shell_sign_out_title": "Sign out of {name}?",
-	"shell_sign_out_message": "Saved data, sign-ins and preferences for this account will be removed from this browser.",
+	"shell_sign_out_message": "Saved data, personal calendars and events, sign-ins and preferences for this account will be removed from this browser.",
 	"shell_switch_account": "Switch to {name}",
-	"shell_career_active": "Active career",
-	"shell_career_details": "Student ID {number} · A.Y. {year}",
 	"shell_career_suspended": "Suspended",
 	"shell_career_provisional": "Provisional",
 	"shell_career_graduated": "Completed",
 	"shell_career_interrupted": "Interrupted",
-	"shell_level_bachelor": "Bachelor’s",
-	"shell_level_bachelor_short": "B",
-	"shell_level_master": "Master’s",
-	"shell_level_master_short": "M",
 	"shell_offline": "You’re offline",
 	"shell_offline_detail": "We’ll refresh once you’re back online",
 	"shell_online": "Back online",
@@ -79,8 +84,6 @@
 	"shell_service_enrollments_desc": "Enrolment history and renewal",
 	"shell_service_degrees": "Degrees",
 	"shell_service_degrees_desc": "Awarded degrees",
-	"shell_service_certificates": "Certificates",
-	"shell_service_certificates_desc": "Self-certifications in PDF",
 	"shell_service_fees": "Fees",
 	"shell_service_fees_desc": "Payments and invoices",
 	"shell_service_isee": "ISEE",
@@ -122,7 +125,6 @@
 	"shell_reauth_required": "Sign in again to keep using {name}.",
 	"shell_new_career": "New career available: {name}",
 	"shell_career_ended": "The career “{name}” has ended",
-	"shell_career_missing": "The selected career is no longer available",
 	"shell_kw_calendar": "timetable, lectures, agenda, week, events, orario, lezioni",
 	"shell_kw_elearning": "moodle, courses, materials, recorded lectures",
 	"shell_kw_map": "map, rooms, buildings, campus, room, floor plan",
@@ -140,7 +142,6 @@
 	"shell_kw_mensa": "canteen, lunch, menu, food, allergens, order, mensa, cafeteria",
 	"shell_kw_enrollments": "enrolment, renewal, matriculation",
 	"shell_kw_degrees": "qualifications, high school diploma, diploma, degree",
-	"shell_kw_certificates": "certificate, self-certification, self-declarations",
 	"shell_kw_fees": "payments, pagopa, payment notices, tuition, invoices, pay, tasse",
 	"shell_kw_isee": "economic situation indicator, income band, income",
 	"shell_kw_refunds": "refund, reimbursement",

@@ -3,6 +3,7 @@ package it.attendance100.mybicocca.ui.screen.registry.subscreen.library
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -13,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -27,6 +29,7 @@ import it.attendance100.mybicocca.domain.model.library.isBookableAt
 import it.attendance100.mybicocca.domain.model.library.isEndedAt
 import it.attendance100.mybicocca.domain.model.library.isInProgressAt
 import it.attendance100.mybicocca.domain.model.library.isUpcomingSoonAt
+import it.attendance100.mybicocca.domain.repository.LibraryNoReservationsException
 import it.attendance100.mybicocca.ui.component.modal.LockSheetWhile
 import it.attendance100.mybicocca.ui.component.modal.SheetConfirmPage
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
@@ -39,8 +42,11 @@ import it.attendance100.mybicocca.ui.navigation.ShellCommand
 import it.attendance100.mybicocca.ui.navigation.ShellCommands
 import it.attendance100.mybicocca.ui.navigation.route.ShellTab
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.subscreen.rilevaPresenza.component.QrScannerScreen
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.ext.libraryBookingOutcome
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.ext.libraryLinkOutcome
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.AccountPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.AddressChooserSheet
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.BookingEmailConfirmPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.BookingsPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.ConfirmPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.DateTimePage
@@ -90,6 +96,7 @@ fun LibraryPage(
     val strLibraryLoginFailed = stringResource(R.string.library_login_failed)
     val strLibraryInvalidCodeBody = stringResource(R.string.library_invalid_code_body)
     val strLibrarySendFailed = stringResource(R.string.library_send_failed)
+    val context = LocalContext.current
     val strLibrarySeatUnavailable = stringResource(R.string.library_seat_unavailable)
     val strLibrarySeatUnavailableBody = stringResource(R.string.library_seat_unavailable_body)
 
@@ -102,6 +109,7 @@ fun LibraryPage(
     run {
         var outcome by remember { mutableStateOf<SheetOutcome?>(null) }
         var outcomeKind by remember { mutableStateOf(LibraryOutcomeKind.Cancellation) }
+        var outcomeRetry by remember { mutableStateOf<(() -> Unit)?>(null) }
         var pendingCancel by remember { mutableStateOf<LibraryReservation?>(null) }
         var pendingLogout by remember { mutableStateOf(false) }
 
@@ -119,6 +127,7 @@ fun LibraryPage(
         val linkedEmail by viewModel.linkedEmail.collectAsStateWithLifecycle()
         val institutionalEmail by viewModel.institutionalEmail.collectAsStateWithLifecycle()
         val bookingEmail by viewModel.bookingEmail.collectAsStateWithLifecycle()
+        val loginEmail by viewModel.loginEmail.collectAsStateWithLifecycle()
         val loginPhase by viewModel.loginPhase.collectAsStateWithLifecycle()
         val loginFeedback by viewModel.loginFeedback.collectAsStateWithLifecycle()
 
@@ -143,6 +152,8 @@ fun LibraryPage(
         val selectedStartTime by viewModel.selectedStartTime.collectAsStateWithLifecycle()
         val selectedSeat by viewModel.selectedSeat.collectAsStateWithLifecycle()
         val note by viewModel.note.collectAsStateWithLifecycle()
+        val phone by viewModel.phone.collectAsStateWithLifecycle()
+        val phoneRequiredByServer by viewModel.phoneRequiredByServer.collectAsStateWithLifecycle()
         val consentAccepted by viewModel.consentAccepted.collectAsStateWithLifecycle()
         val submitting by viewModel.submitting.collectAsStateWithLifecycle()
 
@@ -174,6 +185,7 @@ fun LibraryPage(
 
         LaunchedEffect(Unit) {
             viewModel.events.collect { event ->
+                outcomeRetry = null
                 when (event) {
                     LibraryEvent.ReservationCancelled -> {
                         outcomeKind = LibraryOutcomeKind.Cancellation
@@ -185,7 +197,7 @@ fun LibraryPage(
                     }
                     is LibraryEvent.BookingFailed -> {
                         outcomeKind = LibraryOutcomeKind.Booking
-                        outcome = SheetOutcome.Error(strLibraryBookingFailed, event.cause)
+                        outcome = event.cause.libraryBookingOutcome(context, strLibraryBookingFailed)
                     }
                     LibraryEvent.SeatNoLongerAvailable -> {
                         outcomeKind = LibraryOutcomeKind.Booking
@@ -193,12 +205,25 @@ fun LibraryPage(
                     }
                     is LibraryEvent.LoginEmailSent -> Unit
                     is LibraryEvent.LoginRequestFailed -> {
+                        val afterFirstBooking = (viewModel.backStack.value.lastOrNull() as? LibraryPage.Login)
+                            ?.afterFirstBooking == true
                         outcomeKind = LibraryOutcomeKind.Login
-                        outcome = SheetOutcome.Error(strLibrarySendFailed, event.cause)
+                        outcome = event.cause.libraryLinkOutcome(
+                            context = context,
+                            fallbackTitle = strLibrarySendFailed,
+                            afterFirstBooking = afterFirstBooking,
+                        )
+                        if (afterFirstBooking && event.cause is LibraryNoReservationsException) {
+                            outcomeRetry = {
+                                outcome = null
+                                outcomeRetry = null
+                                viewModel.sendLoginEmail()
+                            }
+                        }
                     }
                     is LibraryEvent.LoginFailed -> {
                         outcomeKind = LibraryOutcomeKind.Login
-                        outcome = SheetOutcome.Error(strLibraryLoginFailed, event.cause)
+                        outcome = event.cause.libraryLinkOutcome(context, strLibraryLoginFailed)
                     }
                     is LibraryEvent.SyncFailed -> {
                         outcomeKind = LibraryOutcomeKind.Sync
@@ -226,7 +251,7 @@ fun LibraryPage(
             if (current is LibraryPage.ReservationDetail && detailReservation == null) viewModel.back()
         }
 
-        val onDonePage = current is LibraryPage.Done
+        val onDonePage = current is LibraryPage.Done || current is LibraryPage.BookingEmailConfirm
         val display: LibraryDisplay = when {
             outcome != null -> LibraryDisplay.Outcome
             pendingCancel != null -> LibraryDisplay.ConfirmCancel
@@ -284,7 +309,7 @@ fun LibraryPage(
             openPageKeys.addAll(keys)
         }
 
-        SharedTransitionLayout {
+        SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
             val sharedScope = this
             SheetPager(
                 page = display,
@@ -292,7 +317,10 @@ fun LibraryPage(
                 backTo = backTo,
                 onBack = {
                     when (display) {
-                        LibraryDisplay.Outcome -> outcome = null
+                        LibraryDisplay.Outcome -> {
+                            outcome = null
+                            outcomeRetry = null
+                        }
                         LibraryDisplay.ConfirmCancel -> pendingCancel = null
                         LibraryDisplay.ConfirmLogout -> pendingLogout = false
                         is LibraryDisplay.Page -> viewModel.back()
@@ -332,6 +360,7 @@ fun LibraryPage(
                                 LibraryPage.Seats -> stringResource(R.string.library_choose_seat)
                                 LibraryPage.Confirm -> stringResource(R.string.common_confirm)
                                 LibraryPage.Done -> stringResource(R.string.library_confirmed)
+                                is LibraryPage.BookingEmailConfirm -> stringResource(R.string.library_booking_confirm_email_header)
                             }
                         },
                         subtitle = when (target) {
@@ -348,7 +377,7 @@ fun LibraryPage(
                             LibraryDisplay.ConfirmLogout -> shownLinkedEmail
                                 ?: stringResource(R.string.library_account)
                             is LibraryDisplay.Page -> when (val page = target.page) {
-                                LibraryPage.Home -> null
+                                LibraryPage.Home -> stringResource(R.string.library_subtitle_home)
                                 LibraryPage.Libraries -> if (preferredCampus != null) {
                                     stringResource(R.string.library_subtitle_your_campus)
                                 } else {
@@ -391,7 +420,7 @@ fun LibraryPage(
                                 LibraryPage.Seats, LibraryPage.Confirm -> slotRecap
                                     ?: shownZone?.name
                                     ?: stringResource(R.string.library_choose_datetime)
-                                LibraryPage.Done -> shownLibrary?.name
+                                LibraryPage.Done, is LibraryPage.BookingEmailConfirm -> shownLibrary?.name
                                     ?: stringResource(R.string.library_booked)
                             }
                         },
@@ -399,7 +428,9 @@ fun LibraryPage(
                             LibraryDisplay.Outcome -> false
                             LibraryDisplay.ConfirmCancel -> true
                             LibraryDisplay.ConfirmLogout -> true
-                            is LibraryDisplay.Page -> !submitting && target.page != LibraryPage.Done
+                            is LibraryDisplay.Page -> !submitting &&
+                                target.page != LibraryPage.Done &&
+                                target.page !is LibraryPage.BookingEmailConfirm
                         },
                         trailing = when (target) {
                             is LibraryDisplay.Page -> when (target.page) {
@@ -427,7 +458,14 @@ fun LibraryPage(
                 CompositionLocalProvider(LocalLibrarySharedTransition provides sharedTransition) {
                     when (shown) {
                         LibraryDisplay.Outcome -> shownOutcome?.let { currentOutcome ->
-                            SheetResultPage(outcome = currentOutcome, onDismiss = { outcome = null })
+                            SheetResultPage(
+                                outcome = currentOutcome,
+                                onDismiss = {
+                                    outcome = null
+                                    outcomeRetry = null
+                                },
+                                onRetry = outcomeRetry,
+                            )
                         }
 
                         LibraryDisplay.ConfirmCancel -> shownCancel?.let { reservation ->
@@ -478,7 +516,7 @@ fun LibraryPage(
                                 )
 
                                 is LibraryPage.Login -> LoginPage(
-                                    email = email,
+                                    email = loginEmail.ifBlank { email },
                                     phase = loginPhase,
                                     feedback = loginFeedback,
                                     onSendEmail = viewModel::sendLoginEmail,
@@ -594,6 +632,9 @@ fun LibraryPage(
                                             loggedIn = linkedEmail != null,
                                             note = note,
                                             onNoteChange = viewModel::setNote,
+                                            phone = phone,
+                                            onPhoneChange = viewModel::setPhone,
+                                            phoneRequired = seat.phoneRequired || phoneRequiredByServer,
                                             agreement = mandatoryAgreement,
                                             consentAccepted = consentAccepted,
                                             onConsentChange = viewModel::setConsent,
@@ -610,6 +651,18 @@ fun LibraryPage(
                                     date = selectedDate,
                                     startTime = selectedStartTime,
                                     durationMinutes = selectedDuration,
+                                    onDone = viewModel::finishBooking,
+                                )
+
+                                is LibraryPage.BookingEmailConfirm -> BookingEmailConfirmPage(
+                                    email = page.email,
+                                    libraryName = shownLibrary?.name.orEmpty(),
+                                    zoneName = shownZone?.name.orEmpty(),
+                                    seatName = selectedSeat?.shortName.orEmpty(),
+                                    date = selectedDate,
+                                    startTime = selectedStartTime,
+                                    durationMinutes = selectedDuration,
+                                    onLinkBookings = { viewModel.startPostBookingLink(page.email) },
                                     onDone = viewModel::finishBooking,
                                 )
                             }
@@ -669,7 +722,7 @@ private fun displayDepth(display: LibraryDisplay): Int = when (display) {
     is LibraryDisplay.Page -> display.page.depth()
     LibraryDisplay.ConfirmLogout -> 2
     LibraryDisplay.ConfirmCancel -> 3
-    LibraryDisplay.Outcome -> 9
+    LibraryDisplay.Outcome -> 10
 }
 
 private fun displayKey(display: LibraryDisplay): String = when (display) {

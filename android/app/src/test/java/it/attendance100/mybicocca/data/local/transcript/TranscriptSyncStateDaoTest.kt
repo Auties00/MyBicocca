@@ -106,7 +106,6 @@ class TranscriptSyncStateDaoTest {
         recordUserId = "rec-$id",
         personId = 7L,
         fiscalCode = null,
-        selectedCareerId = 0L,
         lmsUserId = 11,
         lmsUsername = "mario.rossi",
         lmsLocale = "it",

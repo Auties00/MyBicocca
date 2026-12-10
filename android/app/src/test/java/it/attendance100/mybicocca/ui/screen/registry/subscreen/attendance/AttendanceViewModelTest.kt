@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance
 
+import it.attendance100.mybicocca.data.repository.CareerInViewRepositoryImpl
+import it.attendance100.mybicocca.domain.usecase.career.CareerInViewUseCase
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
@@ -84,7 +86,7 @@ class AttendanceViewModelTest {
             parseScan = parseScan,
             observePendingPresenceScan = observePendingPresenceScan,
             consumePresenceScan = consumePresenceScan,
-            observeActiveAccount = observeActiveAccount,
+            careerInView = CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()),
         )
     }
 
@@ -96,7 +98,7 @@ class AttendanceViewModelTest {
 
         val vm = AttendanceViewModel(
             getPendingCourses, markPresence, parseScan,
-            observePendingPresenceScan, consumePresenceScan, observeActiveAccount,
+            observePendingPresenceScan, consumePresenceScan, CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()),
         )
 
         assertThat(vm.courses.value).isInstanceOf(Loadable.Loaded::class.java)
@@ -113,7 +115,7 @@ class AttendanceViewModelTest {
 
         val vm = AttendanceViewModel(
             getPendingCourses, markPresence, parseScan,
-            observePendingPresenceScan, consumePresenceScan, observeActiveAccount,
+            observePendingPresenceScan, consumePresenceScan, CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()),
         )
 
         assertThat(vm.courses.value).isEqualTo(Loadable.NotYetLoaded)
@@ -232,7 +234,6 @@ class AttendanceViewModelTest {
                     status = CareerStatus.ACTIVE,
                 ),
             ),
-            selectedCareerId = careerId,
         ),
         learning = LearningIdentity(
             lmsUserId = 11,

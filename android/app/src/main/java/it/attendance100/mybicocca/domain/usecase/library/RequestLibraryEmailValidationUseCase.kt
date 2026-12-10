@@ -2,6 +2,7 @@ package it.attendance100.mybicocca.domain.usecase.library
 
 import it.attendance100.mybicocca.domain.repository.LibraryRepository
 import javax.inject.Inject
+import it.attendance100.mybicocca.domain.model.account.ServiceSlot
 
 /**
  * Starts the e-mail link login of the Biblioteca flow: asks Affluences to send a validation
@@ -10,5 +11,6 @@ import javax.inject.Inject
 class RequestLibraryEmailValidationUseCase @Inject constructor(
     private val repository: LibraryRepository,
 ) {
-    suspend operator fun invoke(email: String): String = repository.requestEmailValidation(email)
+    suspend operator fun invoke(email: String, slot: ServiceSlot = ServiceSlot.Active): String =
+        repository.requestEmailValidation(email, slot)
 }

@@ -2,6 +2,7 @@ package it.attendance100.mybicocca.demo.repository
 
 import it.attendance100.mybicocca.demo.DemoActivity
 import it.attendance100.mybicocca.demo.DemoCareer
+import it.attendance100.mybicocca.demo.DemoClosedCareer
 import it.attendance100.mybicocca.demo.DemoClock
 import it.attendance100.mybicocca.demo.DemoCourse
 import it.attendance100.mybicocca.demo.DemoCourses
@@ -116,13 +117,18 @@ class DemoExamRepository @Inject constructor() : ExamRepository {
         return ExamBooking(key, booking.applicationListId, booking.studentId, booking.activityChoiceId)
     }
 
-    override suspend fun getBookings(careerId: CareerId): List<BookedExam> = bookings.sortedBy { it.examDateTime }
+    override suspend fun getBookings(careerId: CareerId): List<BookedExam> =
+        if (careerId == DemoStudent.closedCareerId) emptyList() else bookings.sortedBy { it.examDateTime }
 
     override suspend fun getCallTotalBookings(careerId: CareerId, key: ExamCallKey): Int? =
         calls.firstOrNull { it.key == key }?.enrolled
 
     override suspend fun getExamResults(careerId: CareerId): List<ExamResult> =
-        results.sortedByDescending { it.examDateTime }
+        if (careerId == DemoStudent.closedCareerId) closedResults else results.sortedByDescending { it.examDateTime }
+
+    private val closedResults = DemoClosedCareer.activities.filter { it.passedOn != null && it.grade != null }
+        .sortedByDescending { it.passedOn }
+        .map { result(it.id, it.name, it.grade!!, it.passedOn!!, AcknowledgmentStatus.Accepted, deadline = null) }
 
     override suspend fun acknowledgeExamResult(careerId: CareerId, applicationListId: Long, accept: Boolean) {
         val index = results.indexOfFirst { it.applicationListId == applicationListId }

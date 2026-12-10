@@ -13,8 +13,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,9 +28,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -43,15 +43,15 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -65,21 +65,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
-import it.attendance100.mybicocca.ui.component.modal.LocalSheetBackProgress
 import it.attendance100.mybicocca.domain.model.mensa.MensaDish
+import it.attendance100.mybicocca.ui.component.modal.LocalSheetBackProgress
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaHubTray
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaTestTags
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.artwork.MensaAnimatedArt
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.artwork.mensaDishDrawable
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.artwork.MensaArt
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.artwork.MensaLoopingArt
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.artwork.MensaDishArtwork
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.artwork.MensaLoopingArt
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.artwork.mensaDishDrawable
 import kotlin.math.cos
 import kotlin.math.sin
 
 /** How far the tray rises above the card. */
 private val TrayRise = 32.dp
-private val CardHeight = 176.dp
+private val CardHeight = 196.dp
 private val CardCorner = 28.dp
 private val TrayHeight = 156.dp
 
@@ -90,7 +90,7 @@ private val TrayCorner = 18.dp
 private val TrayShadow = 4.dp
 
 /** Where the tray's top-left corner sits: across the card's width, and down from the top. */
-private const val TRAY_LEFT = 0.6f
+private const val TRAY_LEFT = 0.625f
 private val TrayTop = 2.dp
 private const val TRAY_TILT = 21f
 
@@ -153,7 +153,7 @@ internal fun MensaMenuTrayCard(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = TrayRise),
-            shape = RoundedCornerShape(CardCorner),
+            shape = RoundedCornerShape(topStart = CardCorner, topEnd = CardCorner, bottomStart = 22.dp, bottomEnd = 22.dp),
             color = scheme.primaryContainer,
             contentColor = scheme.onPrimaryContainer,
         ) {
@@ -162,34 +162,35 @@ internal fun MensaMenuTrayCard(
                     modifier = Modifier
                         .fillMaxHeight()
                         .padding(16.dp),
-                    verticalArrangement = Arrangement.Bottom,
+                    verticalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
                         text = stringResource(R.string.mensa_hub_menu_title),
                         style = MaterialTheme.typography.titleLarge,
-                        fontSize = 20.sp,
+                        fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = trayLeft - 52.dp),
+                        modifier = Modifier.widthIn(max = trayLeft - 52.dp).padding(top = 8.dp),
                     )
-                    Spacer(Modifier.height(22.dp))
+                    Spacer(Modifier.height(12.dp))
                     Text(
                         text = stringResource(R.string.mensa_hub_menu_body),
                         style = MaterialTheme.typography.bodySmall,
                         maxLines = 4,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = trayLeft - 56.dp),
+                        modifier = Modifier.widthIn(max = trayLeft - 66.dp),
                     )
                     Spacer(Modifier.height(12.dp))
                     Button(
+                        shape = RoundedCornerShape(12.dp),
                         onClick = open,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = scheme.onPrimaryContainer,
                             contentColor = scheme.primaryContainer,
                         ),
                         contentPadding = PaddingValues(start = 16.dp, end = 12.dp),
-                        modifier = Modifier.height(40.dp),
+                        modifier = Modifier.height(40.dp).width(176.dp),
                     ) {
                         Text(
                             text = stringResource(R.string.mensa_hub_menu_browse),
@@ -238,7 +239,7 @@ private fun Modifier.clipToCardEnd(): Modifier = drawWithCache {
                 top = -size.height,
                 right = size.width,
                 bottom = size.height,
-                bottomRightCornerRadius = CornerRadius(CardCorner.toPx()),
+                bottomRightCornerRadius = CornerRadius(22.dp.toPx()),
             ),
         )
     }
@@ -342,7 +343,7 @@ private fun DrawScope.drawTray() {
     )
 }
 
-@Preview(name = "Menu tray card", widthDp = MENSA_PREVIEW_WIDTH, heightDp = 230)
+@Preview(name = "Menu tray card", widthDp = MENSA_PREVIEW_WIDTH, heightDp = 265)
 @Composable
 private fun MenuTrayCardPreview(@PreviewParameter(MensaPreviewThemeProvider::class) theme: MensaPreviewTheme) {
     MensaPreviewHost(theme) {

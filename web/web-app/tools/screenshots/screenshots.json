@@ -49,7 +49,6 @@
 		{ "name": "Screenshot_EnrollmentDetail", "route": "services/enrollments/2025" },
 		{ "name": "Screenshot_Titles", "route": "services/degrees" },
 		{ "name": "Screenshot_TitleDetail", "route": "services/degrees/sup-1" },
-		{ "name": "Screenshot_Documents", "route": "services/certificates" },
 		{ "name": "Screenshot_Fees", "route": "services/fees" },
 		{ "name": "Screenshot_Isee", "route": "services/isee" },
 		{ "name": "Screenshot_IseeDetail", "route": "services/isee/2025" },
@@ -71,10 +70,34 @@
 		{ "name": "Screenshot_SettingsLanguage", "route": "settings/language" },
 		{ "name": "Screenshot_SettingsSecurity", "route": "settings/security" },
 		{ "name": "Screenshot_SettingsFileAssociation", "route": "settings/files" },
+		{ "name": "Screenshot_SettingsCalendars", "route": "settings/calendars" },
 		{ "name": "Screenshot_SettingsAppInfo", "route": "settings/about" },
 
 		{ "name": "Screenshot_Calendar2", "route": "calendar?view=week" },
-		{ "name": "Screenshot_Calendar3", "route": "calendar?view=month" }
+		{ "name": "Screenshot_Calendar3", "route": "calendar?view=month" },
+		{
+			"name": "Screenshot_Calendars",
+			"route": "calendar?view=week",
+			"steps": [{ "click": "button[aria-keyshortcuts='C']" }]
+		},
+		{
+			"name": "Screenshot_CalendarEditor",
+			"route": "calendar?view=week",
+			"steps": [
+				{ "click": "button[aria-keyshortcuts='C']" },
+				{ "click": "dialog[open] footer button:last-child" }
+			]
+		},
+		{
+			"name": "Screenshot_CalendarImport",
+			"route": "settings/calendars",
+			"steps": [{ "click": "[data-transfer='import']" }]
+		},
+		{
+			"name": "Screenshot_CalendarExport",
+			"route": "settings/calendars",
+			"steps": [{ "click": "[data-transfer='export']" }]
+		}
 	],
 	"exempt": [
 		{

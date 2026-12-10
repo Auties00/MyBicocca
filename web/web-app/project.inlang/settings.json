@@ -12,6 +12,8 @@
 			"./messages/{locale}/auth.json",
 			"./messages/{locale}/search.json",
 			"./messages/{locale}/calendar.json",
+			"./messages/{locale}/calendars.json",
+			"./messages/{locale}/courses.json",
 			"./messages/{locale}/elearning.json",
 			"./messages/{locale}/course.json",
 			"./messages/{locale}/quiz.json",

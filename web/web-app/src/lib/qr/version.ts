@@ -98,6 +98,14 @@ export function functionModules(version: number): BitMatrix {
 	return matrix;
 }
 
+/** How many error correction codewords each block of a symbol has, and how many blocks there are. */
+export function blockLayout(
+	version: number,
+	level: ErrorLevel
+): { eccLength: number; count: number } {
+	return { eccLength: ECC_PER_BLOCK[level][version], count: BLOCKS[level][version] };
+}
+
 export interface Block {
 	/** Data codewords, then error correction ones. */
 	codewords: Uint8Array;

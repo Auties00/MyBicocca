@@ -1,6 +1,8 @@
 package it.attendance100.mybicocca
 
 import android.app.Application
+import android.content.Context
+import android.os.Build
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.work.Configuration
@@ -13,9 +15,11 @@ import it.attendance100.mybicocca.core.os.systemAppLanguage
 import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.data.notification.AppForegroundState
 import it.attendance100.mybicocca.data.notification.NotificationChannelRegistrar
+import it.attendance100.mybicocca.data.notification.UniversityNotificationRefreshScheduler
 import it.attendance100.mybicocca.data.observability.CrashReportingController
 import it.attendance100.mybicocca.data.observability.TelemetryController
 import it.attendance100.mybicocca.data.observability.UnknownValueReporting
+import org.lsposed.hiddenapibypass.HiddenApiBypass
 import java.time.Clock
 import javax.inject.Inject
 
@@ -38,10 +42,23 @@ class MyBicoccaApplication : Application(), Configuration.Provider {
     lateinit var notificationChannelRegistrar: NotificationChannelRegistrar
 
     @Inject
+    lateinit var universityNotificationRefreshScheduler: UniversityNotificationRefreshScheduler
+
+    @Inject
     lateinit var appForegroundState: AppForegroundState
 
     @Inject
     lateinit var clock: Clock
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        // The same-device ADB TLS stack and the OEM NFC extension are hidden APIs; exempt them
+        // early, before any component or library can touch them. Hidden API enforcement starts on
+        // Android 9, and the bypass library itself needs API 26 classes.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            runCatching { HiddenApiBypass.addHiddenApiExemptions("L") }
+        }
+    }
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
@@ -69,6 +86,7 @@ class MyBicoccaApplication : Application(), Configuration.Provider {
         // Channels must exist before anything posts to them, and creating one the user has
         // already customized leaves their settings alone, so the earliest point is the right one.
         notificationChannelRegistrar.register()
+        universityNotificationRefreshScheduler.start()
 
         // Started here rather than from the activity: the run that most needs to know the app is
         // *not* on screen is the one that never creates an activity at all.

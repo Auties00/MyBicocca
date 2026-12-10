@@ -167,7 +167,7 @@
 <style>
 	.toaster {
 		position: fixed;
-		inset: auto 0 calc(var(--toast-offset, 16px) + var(--safe-bottom)) 0;
+		inset: auto 0 calc(var(--toast-offset, 16px) + var(--vv-bottom) + var(--sheet-safe-bottom)) 0;
 		margin: 0 auto;
 		inline-size: min(380px, calc(100vw - 24px));
 		overflow: visible;

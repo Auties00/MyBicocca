@@ -6,6 +6,7 @@
 	"exports": {
 		".": "./src/handler.ts",
 		"./protocol": "./src/protocol.ts",
+		"./browser-protocol": "./src/browser/protocol.ts",
 		"./vite": "./src/vite.ts"
 	},
 	"devDependencies": {

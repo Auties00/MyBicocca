@@ -13,7 +13,7 @@ import androidx.room.PrimaryKey
  * cascading foreign key, so deleting an account removes its careers too. `status` stores the
  * domain CareerStatus enum name and is parsed leniently on read, letting unknown values degrade
  * instead of crashing. `level` stores the domain CourseLevel enum name the same way, and is null
- * for rows written before the column existed.
+ * for rows written before the column existed. `course_type_code` keeps Esse3's tipoCorsoCod as read.
  */
 @Entity(
     tableName = "careers",
@@ -40,4 +40,5 @@ data class CareerEntity(
     @ColumnInfo(name = "academic_year") val academicYear: Int,
     val status: String,
     val level: String? = null,
+    @ColumnInfo(name = "course_type_code") val courseTypeCode: String? = null,
 )

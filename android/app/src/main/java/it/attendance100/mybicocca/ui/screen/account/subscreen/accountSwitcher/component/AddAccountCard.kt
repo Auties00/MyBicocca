@@ -22,7 +22,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import it.attendance100.mybicocca.ui.theme.BicoccaTheme
+import it.attendance100.mybicocca.ui.theme.PreviewBgLowest
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.R
 
@@ -75,4 +78,16 @@ fun AddAccountCard(
             )
         }
     }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun AddAccountCardPreview() {
+    BicoccaTheme(dark = false) { AddAccountCard(onClick = {}) }
+}
+
+@Preview(showBackground = true, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES, backgroundColor = PreviewBgLowest)
+@Composable
+private fun AddAccountCardDarkPreview() {
+    BicoccaTheme(dark = true) { AddAccountCard(onClick = {}) }
 }

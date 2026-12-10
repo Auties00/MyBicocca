@@ -10,6 +10,19 @@
 	"common_refreshing": "Refreshing…",
 	"common_loading": "Loading…",
 	"common_sign_out": "Sign out",
+	"common_career_open": "Active",
+	"common_career_closed": "Inactive",
+	"common_careers_label": "Careers",
+	"common_career_closed_title": "{name} is inactive",
+	"common_career_switch": "Switch to {name}",
+	"common_career_closed_action": "Unavailable: the career is inactive",
+	"common_career_closed_exams": "Your past bookings stay here, with their results. An inactive career takes no bookings.",
+	"common_career_closed_studyplan": "The plan stays here to read, but it can no longer be changed.",
+	"common_career_closed_attendance": "Your attendance stays here to read; check in from an active career.",
+	"common_career_closed_results": "Your results stay here to read, but no more can be accepted or rejected.",
+	"common_career_closed_questionnaires": "Your questionnaires stay here to read, but no more can be filled in.",
+	"common_career_closed_enrollments": "Your enrolments stay here to read; renewing is for active careers only.",
+	"common_career_closed_profile": "Averages, exams and credits are those the career closed with.",
 	"common_credits": [
 		{
 			"declarations": ["input count", "input value", "local countPlural = count: plural"],
@@ -75,8 +88,5 @@
 	"auth_error_bad_credentials": "Invalid credentials. Check your username and password.",
 	"auth_error_no_connection": "Unable to reach the server. Check your connection or try again later.",
 	"auth_error_unknown": "Sign-in failed. Please try again in a moment.",
-	"auth_career_title": "Choose a career",
-	"auth_career_instruction": "Select the career you want to start with. You can switch at any time from your account.",
-	"auth_career_details": "Student ID {number} · A.Y. {year}",
 	"auth_career_fallback": "Career {id}"
 }

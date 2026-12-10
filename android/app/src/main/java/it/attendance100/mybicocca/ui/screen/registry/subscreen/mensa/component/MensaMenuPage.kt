@@ -157,7 +157,12 @@ internal fun MensaMenuPage(
             .testTag(MensaTestTags.MENU_PAGE),
     ) {
         when {
-            scheduleMap.isEmpty() && scheduleStatus is SyncStatus.Failed -> Column(Modifier.verticalScroll(rememberScrollState())) {
+            scheduleMap.isEmpty() && scheduleStatus is SyncStatus.Failed -> Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.Center,
+            ) {
                 SheetMessage(
                     icon = Icons.Outlined.CloudOff,
                     title = stringResource(R.string.mensa_schedule_load_failed),
@@ -166,23 +171,17 @@ internal fun MensaMenuPage(
                 )
             }
 
-            schedule is Loadable.NotYetLoaded -> Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(220.dp),
-            ) {
-                SheetLoadingIndicator(
-                    label = stringResource(R.string.mensa_loading_schedule),
-                    modifier = Modifier.align(Alignment.Center),
-                )
-            }
+            schedule is Loadable.NotYetLoaded -> SheetLoadingIndicator(
+                label = stringResource(R.string.mensa_loading_schedule),
+                modifier = Modifier.fillMaxSize(),
+            )
 
             activeMeal == null || activeMeal.courses.all { it.dishes.isEmpty() } -> EmptyState(
                 icon = Icons.Outlined.Restaurant,
                 title = stringResource(R.string.mensa_no_dishes_for_day),
                 body = "",
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .fillMaxSize()
                     .padding(horizontal = 24.dp, vertical = 24.dp),
             )
 

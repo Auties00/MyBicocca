@@ -1,59 +1,61 @@
 package it.attendance100.mybicocca.domain.repository
 
 import it.attendance100.mybicocca.core.state.Loadable
+import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
-import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendar
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 import java.time.YearMonth
 
 /**
- * Unified calendar over five sources: EasyStaff lessons, Esse3 booked exams, Moodle
- * assignment deadlines, planning-portal appointments and Affluences library seat
- * reservations.
+ * The calendar of an account over every folder it has: each career's lessons, bookings and
+ * deadlines, the account's appointments and library seats, and the lessons and public exam dates
+ * of the folders the student added. Events come with the folder they belong to and hidden ones are
+ * included; which show is up to the student's settings.
  *
- * The `observe*` methods are hot, Room-backed flows — they emit on local writes, never touch
- * the network, and merge all sources into chronologically sorted lists. Lessons and exams are
- * read from the calendar's own store; the remaining sources are merged in at observe time
- * from the stores their owning features maintain. The `refresh*` methods hit the network,
- * write through to Room and throw on failure, leaving callers to translate the exception
- * into a sync status.
+ * The `observe*` methods are hot, Room-backed flows: they emit on local writes and never touch the
+ * network. Lessons and exams are read from the calendar's cache, kept per folder; the other
+ * sources are merged in from the stores their features keep. The `refresh*` methods hit the
+ * network, write through to Room and throw on failure.
  */
 interface CalendarRepository {
-    /** Events of [yearMonth], merged across all sources and sorted by date and start time. */
-    fun observeMonth(careerId: CareerId, yearMonth: YearMonth): Flow<Loadable<List<CalendarEvent>>>
+    /** Events of [yearMonth], sorted by date and start time. */
+    fun observeMonth(accountId: AccountId, yearMonth: YearMonth): Flow<Loadable<List<CalendarEvent>>>
 
-    /** Events of a single [date], merged across all sources and sorted by start time. */
-    fun observeDay(careerId: CareerId, date: LocalDate): Flow<Loadable<List<CalendarEvent>>>
+    /** Events of a single [date], sorted by start time. */
+    fun observeDay(accountId: AccountId, date: LocalDate): Flow<Loadable<List<CalendarEvent>>>
 
-    /** The next [limit] events on or after [from], merged across all sources. */
-    fun observeUpcoming(careerId: CareerId, from: LocalDate, limit: Int): Flow<Loadable<List<CalendarEvent>>>
+    /** The next [limit] events on or after [from]. */
+    fun observeUpcoming(accountId: AccountId, from: LocalDate, limit: Int): Flow<Loadable<List<CalendarEvent>>>
 
-    /**
-     * True once the month has completed at least one successful sync, regardless of how
-     * stale it is now. Drives the first-load indicator: an unhydrated month shows a
-     * loading state instead of an empty grid.
-     */
-    fun observeMonthHydrated(careerId: CareerId, yearMonth: YearMonth): Flow<Boolean>
+    /** Whether any deadline of the account belongs to no career, which "Altre scadenze" then lists. */
+    fun observeHasOtherDeadlines(accountId: AccountId): Flow<Boolean>
 
     /**
-     * True when every network source covering the month is within its TTL — refreshing
-     * would be a no-op, so callers can skip the sync indicator entirely.
+     * True once the month completed at least one sync, however stale now: an unhydrated month
+     * shows a loading state instead of an empty grid.
      */
-    suspend fun isMonthFresh(careerId: CareerId, yearMonth: YearMonth): Boolean
+    fun observeMonthHydrated(accountId: AccountId, yearMonth: YearMonth): Flow<Boolean>
+
+    /** True when every source of [scopes] covering the month is within its TTL. */
+    suspend fun isMonthFresh(accountId: AccountId, yearMonth: YearMonth, scopes: Collection<CalendarScope>): Boolean
 
     /**
-     * Syncs every source covering [yearMonth] and persists the results. Month-scoped sources
-     * fetch just that month, while career-global ones (exam bookings, appointments, library
-     * seats) refresh their whole data set; per-source TTLs make the call cheap when data is
-     * fresh unless [force] bypasses them. Throws when a required source — lessons, exams or
-     * deadlines — fails; appointment and library failures are swallowed as best-effort.
+     * Syncs the sources of [scopes] covering [yearMonth]: a month of lessons, and the sources read
+     * whole (bookings, exam dates, appointments, library seats). Per-source TTLs make the call cheap
+     * when data is fresh unless [force] bypasses them. Throws when a source fails, appointments and
+     * library seats aside, which are best-effort.
      */
-    suspend fun refreshMonth(careerId: CareerId, yearMonth: YearMonth, force: Boolean = false)
+    suspend fun refreshMonth(accountId: AccountId, yearMonth: YearMonth, scopes: Collection<CalendarScope>, force: Boolean = false)
+
+    /** Fire-and-forget refresh of the months beside [yearMonth]. Failures are silent. */
+    suspend fun prefetchAdjacent(accountId: AccountId, yearMonth: YearMonth, scopes: Collection<CalendarScope>)
 
     /**
-     * Fire-and-forget refresh of the months adjacent to [yearMonth], so month swipes land on
-     * warm data. Failures are silent.
+     * The lessons [calendar] would show from [from] to [to], read now and kept nowhere: what an
+     * import preview compares with the student's week. Throws when they cannot be read.
      */
-    suspend fun prefetchAdjacent(careerId: CareerId, yearMonth: YearMonth)
+    suspend fun previewLessons(calendar: ExternalCalendar, from: LocalDate, to: LocalDate): List<CalendarEvent.Lesson>
 }

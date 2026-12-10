@@ -1,6 +1,8 @@
 package it.attendance100.mybicocca.ui.screen.calendar.state
 
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
+import it.attendance100.mybicocca.domain.model.calendar.isAllDay
+import it.attendance100.mybicocca.ui.screen.calendar.ext.minuteOfDay
 
 const val TIMELINE_WINDOW_START_MINUTE = 8 * 60
 const val TIMELINE_WINDOW_END_MINUTE = 22 * 60
@@ -13,7 +15,8 @@ const val TIMELINE_WINDOW_END_MINUTE = 22 * 60
 private const val MIN_BLOCK_MINUTES = 24
 
 /**
- * Arranges one day's events into lanes for a timeline column.
+ * Arranges one day's timed events into lanes for a timeline column; all-day events are left
+ * out, the all-day strip above the timeline shows them.
  *
  * Events are sorted by start and assigned greedily to the first lane free at their start
  * minute (each lane tracks the highest end minute placed on it). Overlapping events are
@@ -32,6 +35,7 @@ fun layoutDay(
     events: List<CalendarEvent>,
     window: IntRange = TIMELINE_WINDOW_START_MINUTE..TIMELINE_WINDOW_END_MINUTE,
 ): DayLayout {
+    val events = events.filterNot { it.isAllDay }
     if (events.isEmpty()) {
         return DayLayout(emptyList(), maxLane = 0, startMinute = window.first, endMinute = window.last)
     }
@@ -126,13 +130,15 @@ fun layoutDay(
  * sit side by side in a pager and share one hour gutter, so the window must not vary per
  * day — it is computed once over everything loaded, which can extend the span for days far
  * from the visible one; a stable frame is worth the occasional extra hour of grid. Bounds
- * are exact minutes: `first` is the top of the grid, `last` the bottom.
+ * are exact minutes: `first` is the top of the grid, `last` the bottom. All-day events take no
+ * hours and leave it alone.
  */
 fun timelineWindowFor(eventsByDay: Collection<List<CalendarEvent>>): IntRange {
     var start = TIMELINE_WINDOW_START_MINUTE
     var end = TIMELINE_WINDOW_END_MINUTE
     eventsByDay.forEach { events ->
         events.forEach { event ->
+            if (event.isAllDay) return@forEach
             val (eventStart, eventEnd) = event.minuteRange()
             if (eventStart < start) start = eventStart / 60 * 60
             if (eventEnd > end) end = ((eventEnd + 59) / 60 * 60).coerceAtMost(24 * 60)
@@ -154,8 +160,8 @@ private data class LaneInfo(
  * minimum readable height.
  */
 private fun CalendarEvent.minuteRange(): Pair<Int, Int> {
-    val s0 = start.hour * 60 + start.minute
-    val e = (end.hour * 60 + end.minute)
+    val s0 = start.minuteOfDay()
+    val e = end.minuteOfDay()
         .coerceAtLeast(s0 + MIN_BLOCK_MINUTES)
         .coerceAtMost(24 * 60)
     val s = minOf(s0, e - MIN_BLOCK_MINUTES).coerceAtLeast(0)

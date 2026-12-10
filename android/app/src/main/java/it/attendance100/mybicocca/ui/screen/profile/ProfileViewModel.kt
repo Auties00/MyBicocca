@@ -6,10 +6,13 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
+import it.attendance100.mybicocca.core.state.map
 import it.attendance100.mybicocca.core.text.UiText
 import it.attendance100.mybicocca.domain.model.account.Account
 import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.career.CareerInView
+import it.attendance100.mybicocca.domain.usecase.career.CareerInViewUseCase
 import it.attendance100.mybicocca.domain.model.settings.BadgeCardTheme
 import it.attendance100.mybicocca.domain.model.transcript.GradeRollup
 import it.attendance100.mybicocca.domain.model.transcript.PrerequisiteStatus
@@ -31,6 +34,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -42,19 +46,22 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
 /**
  * Drives the profile body: the signed-in student's identity plus the transcript-derived
  * career statistics.
  *
- * Identity streams: [account], [activeCareer], [photoFile], and the persisted [badgeCardTheme]
- * finish the identity badge renders in. Data streams, cache-backed and scoped to the active
- * career: [stats], [gradeRollup], [transcriptRows], and the lazily filled [prerequisiteStatuses].
+ * Identity streams: [account], [careers] (the career in view, shared with the Servizi sheets),
+ * [activeCareer], [photoFile], and the persisted [badgeCardTheme] finish the identity badge renders
+ * in. Data streams, cache-backed and scoped to the career in view: [stats], [gradeRollup],
+ * [transcriptRows], and the lazily filled [prerequisiteStatuses]; the libretto and the
+ * hypothetical average opened from the Profile read them too, so they inherit its career.
  * Sync streams: [syncStatus] with the derived [isRefreshing] and [errorMessage]. One-shot stream:
  * [openCalculatorRequests].
  *
- * A non-forced transcript refresh runs whenever the active career changes. Actions:
+ * A non-forced transcript refresh runs whenever the career in view changes. Actions:
  * [refresh] forces a re-sync, [clearError] dismisses the failure message, and
  * [requestHypotheticalCalculator] asks the visible profile body to open the
  * hypothetical-average calculator.
@@ -70,6 +77,7 @@ class ProfileViewModel @Inject constructor(
     private val getPrerequisiteStatus: GetPrerequisiteStatusUseCase,
     private val getUserPhoto: GetUserPhotoUseCase,
     observeBadgeCardTheme: ObserveBadgeCardThemeUseCase,
+    private val careerInView: CareerInViewUseCase,
 ) : ViewModel() {
 
     private val openCalculatorChannel = Channel<Unit>(Channel.BUFFERED)
@@ -94,14 +102,22 @@ class ProfileViewModel @Inject constructor(
     val account: StateFlow<Account?> = observeActiveAccount()
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    val activeCareer: StateFlow<Career?> = account
-        .map { acc -> acc?.academic?.careers?.firstOrNull { it.id == acc.academic.selectedCareerId } }
+    val careers: StateFlow<CareerInView?> = careerInView()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val activeCareer: StateFlow<Career?> = careers
+        .map { it?.career }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(KEEP_ALIVE_MS), null)
 
-    private val activeCareerId: StateFlow<CareerId?> = account
-        .map { it?.academic?.selectedCareerId }
+    private val activeCareerId: StateFlow<CareerId?> = careers
+        .map { it?.id }
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun showCareer(careerId: CareerId) {
+        val view = careers.value ?: return
+        careerInView.show(view.accountId, careerId)
+    }
 
     val photoFile: StateFlow<File?> = account
         .map { it?.id }
@@ -144,6 +160,18 @@ class ProfileViewModel @Inject constructor(
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(KEEP_ALIVE_MS), Loadable.NotYetLoaded)
+
+    private val transcripts = ConcurrentHashMap<CareerId, StateFlow<CareerTranscript>>()
+
+    /**
+     * [careerId]'s statistics and study-plan rows as cached, for its page of the Profile. Reading
+     * them never fetches: a career's transcript syncs once it comes into view.
+     */
+    fun transcriptOf(careerId: CareerId): StateFlow<CareerTranscript> = transcripts.getOrPut(careerId) {
+        combine(observeStats(careerId), observeRows(careerId)) { stats, rows ->
+            CareerTranscript(stats, rows.map { list -> list.filter { it.inStudyPlan } })
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(KEEP_ALIVE_MS), CareerTranscript())
+    }
 
     private val _syncStatus = MutableStateFlow<SyncStatus>(SyncStatus.Idle)
     val syncStatus: StateFlow<SyncStatus> = _syncStatus.asStateFlow()
@@ -219,3 +247,9 @@ class ProfileViewModel @Inject constructor(
         const val KEEP_ALIVE_MS = 5_000L
     }
 }
+
+/** One career's transcript as the Profile shows it; rows are limited to study-plan activities. */
+data class CareerTranscript(
+    val stats: Loadable<TranscriptStats> = Loadable.NotYetLoaded,
+    val rows: Loadable<List<TranscriptRow>> = Loadable.NotYetLoaded,
+)

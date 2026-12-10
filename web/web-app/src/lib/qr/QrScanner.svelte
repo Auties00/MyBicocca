@@ -204,12 +204,12 @@
 	/* Phones: the whole screen is the viewfinder, as on Android. */
 	.scanner {
 		position: fixed;
-		inset: 0;
+		inset: var(--vv-top) 0 var(--vv-bottom);
 		display: flex;
 		flex-direction: column;
 		inline-size: 100vw;
 		max-inline-size: none;
-		block-size: 100dvh;
+		block-size: var(--vv-height, 100dvh);
 		max-block-size: none;
 		margin: 0;
 		padding: 0;
@@ -263,9 +263,9 @@
 	 */
 	@media (width >= 600px) {
 		.scanner {
-			inset: 0;
+			inset: var(--vv-top) 0 var(--vv-bottom);
 			inline-size: min(480px, calc(100vw - 2 * var(--sp-6)));
-			block-size: min(640px, calc(100dvh - 2 * var(--sp-6)));
+			block-size: min(640px, calc(var(--vv-height, 100dvh) - 2 * var(--sp-6)));
 			margin: auto;
 			border-radius: var(--r-xl);
 			box-shadow: var(--elev-3);
@@ -428,7 +428,7 @@
 
 	.hint {
 		position: absolute;
-		inset-block-end: max(32px, calc(var(--safe-bottom) + 16px));
+		inset-block-end: max(32px, calc(var(--safe-bottom) + var(--chrome-bottom) + 16px));
 		inset-inline-start: 50%;
 		translate: -50% 0;
 		margin: 0;

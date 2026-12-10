@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.examResults
 
+import it.attendance100.mybicocca.data.repository.CareerInViewRepositoryImpl
+import it.attendance100.mybicocca.domain.usecase.career.CareerInViewUseCase
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
@@ -54,7 +56,7 @@ class ExamResultsViewModelTest {
 
     private fun viewModel(): ExamResultsViewModel {
         every { observeActiveAccount() } returns flowOf(account(careerId))
-        return ExamResultsViewModel(getExamResults, acceptExamResult, rejectExamResult, observeActiveAccount)
+        return ExamResultsViewModel(getExamResults, acceptExamResult, rejectExamResult, CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()))
     }
 
     @Test
@@ -198,7 +200,6 @@ class ExamResultsViewModelTest {
                         status = CareerStatus.ACTIVE,
                     ),
                 ),
-                selectedCareerId = careerId,
             ),
             learning = LearningIdentity(
                 lmsUserId = 11,

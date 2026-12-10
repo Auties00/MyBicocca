@@ -3,7 +3,6 @@ import type { Outcome, Service as TelemetryService } from './catalog.ts';
 
 const SERVICE_NAMES: Readonly<Record<Service, TelemetryService>> = {
 	esse3: 'esse3',
-	esse3Web: 'esse3_web',
 	moodle: 'moodle',
 	moodleWeb: 'moodle_web',
 	kaltura: 'kaltura',

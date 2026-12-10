@@ -1,0 +1,52 @@
+{
+  "cases": [
+    {
+      "input": "LABORATORIO DI PROGRAMMAZIONE WEB",
+      "expected": "Laboratorio di Programmazione Web"
+    },
+    {
+      "input": "  FISICA I ",
+      "expected": "Fisica I"
+    },
+    {
+      "input": "AFFIDABILITA' DEI SISTEMI",
+      "expected": "Affidabilità dei Sistemi"
+    },
+    {
+      "input": "METODI MATEMATICI PER L'INGEGNERIA",
+      "expected": "Metodi Matematici per l'Ingegneria"
+    },
+    {
+      "input": "L'ARTE DELLA PROGRAMMAZIONE",
+      "expected": "L'Arte della Programmazione"
+    },
+    {
+      "input": "ANALISI MATEMATICA II (MODULO A)",
+      "expected": "Analisi Matematica II (Modulo A)"
+    },
+    {
+      "input": "FERRI PAOLO",
+      "expected": "Ferri Paolo"
+    },
+    {
+      "input": "D'ANGELO MARIA",
+      "expected": "D'Angelo Maria"
+    },
+    {
+      "input": "Basi di Dati",
+      "expected": "Basi di Dati"
+    },
+    {
+      "input": "Mario Rossi",
+      "expected": "Mario Rossi"
+    },
+    {
+      "input": "LINGUA INGLESE B2",
+      "expected": "Lingua Inglese B2"
+    },
+    {
+      "input": "STORIA E  CRITICA",
+      "expected": "Storia e Critica"
+    }
+  ]
+}

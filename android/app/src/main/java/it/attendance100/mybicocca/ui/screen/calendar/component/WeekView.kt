@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
+import it.attendance100.mybicocca.ui.screen.calendar.ext.visibleWeekDays
 import it.attendance100.mybicocca.ui.screen.calendar.ext.weekStartFor
 import it.attendance100.mybicocca.ui.screen.calendar.state.timelineWindowFor
 import kotlinx.coroutines.launch
@@ -38,13 +39,14 @@ private val StripBottomSpacing = 12.dp
 
 /**
  * Week mode of the calendar tab: an hour gutter beside a virtually unbounded horizontal
- * pager of weeks, each page stacking its day strip over the seven-column events layer.
+ * pager of weeks, each page stacking its day strip and the week's all-day events over the
+ * seven-column events layer.
  * The whole stack scrolls vertically as one, and a vertical two-finger pinch rescales the
  * timeline around the gesture's focal point, compensating the scroll offset so the
  * content under the fingers stays anchored.
  *
- * Settling on a new page moves the selection — today when the page is the current week,
- * its Monday otherwise — while external week changes animate the pager into place.
+ * Settling on a new page moves the selection (today when the page is the current week,
+ * its Monday otherwise), while external week changes animate the pager into place.
  *
  * The pinch handler reads zoom through a mutable ref that is rewritten on every
  * composition and synchronously during the gesture, because `pointerInput(Unit)` captures
@@ -86,7 +88,12 @@ fun WeekView(
     val minuteHeight = minuteHeightFor(zoom)
     val window = remember(eventsByDay) { timelineWindowFor(eventsByDay.values) }
     val timelineH = timelineHeightFor(minuteHeight, window)
-    val pageContentHeight = StripRowHeight + StripBottomSpacing + timelineH
+    // Pages keep the selected week's strip, so the hour gutter lines up with every one of them.
+    val allDayLines = remember(eventsByDay, weekStart) {
+        allDayLines(visibleWeekDays(weekStart), eventsByDay)
+    }
+    val allDayH = allDayStripHeight(allDayLines)
+    val pageContentHeight = StripRowHeight + StripBottomSpacing + allDayH + timelineH
     val scroll = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
 
@@ -104,7 +111,7 @@ fun WeekView(
             .padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
     ) {
         Column {
-            Spacer(Modifier.height(StripRowHeight + StripBottomSpacing))
+            Spacer(Modifier.height(StripRowHeight + StripBottomSpacing + allDayH))
             HourGutterColumn(
                 minuteHeight = minuteHeight,
                 window = window,
@@ -130,6 +137,12 @@ fun WeekView(
                     leadingSpacerWidth = 0.dp,
                 )
                 Spacer(Modifier.height(StripBottomSpacing))
+                AllDayStrip(
+                    days = visibleWeekDays(pageWeekStart),
+                    eventsByDay = eventsByDay,
+                    lines = allDayLines,
+                    onEventClick = onEventClick,
+                )
                 WeekEventsLayer(
                     weekStart = pageWeekStart,
                     eventsByDay = eventsByDay,

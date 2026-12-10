@@ -81,7 +81,7 @@
 		align-items: center;
 		gap: 12px;
 		min-block-size: 52px;
-		padding: 6px 10px 6px 6px;
+		padding: 8px 10px 8px 8px;
 		border-radius: var(--r-md);
 		color: var(--text);
 		text-decoration: none;
@@ -99,6 +99,14 @@
 	.item.current {
 		background: var(--container);
 		color: var(--on-container);
+	}
+
+	/* Keep the leading chip readable against the active row's matching accent container fill. */
+	.item.current :global(.chip) {
+		--chip-bg: light-dark(
+			var(--surface),
+			color-mix(in oklch, var(--on-container) 14%, transparent)
+		);
 	}
 
 	.item:focus-visible {
@@ -125,12 +133,14 @@
 	}
 
 	.value {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
 		overflow: hidden;
 		color: var(--text-muted);
 		font: var(--type-meta);
 		letter-spacing: var(--track-meta);
-		text-overflow: ellipsis;
-		white-space: nowrap;
 	}
 
 	.current .value {

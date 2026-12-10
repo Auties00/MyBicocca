@@ -9,7 +9,6 @@ import it.attendance100.mybicocca.domain.model.account.AcademicIdentity
 import it.attendance100.mybicocca.domain.model.account.Account
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.account.LearningIdentity
-import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.security.UnlockResult
 import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
 import it.attendance100.mybicocca.domain.usecase.security.ObserveAppLockUseCase
@@ -49,7 +48,6 @@ class AppLockViewModelTest {
             personId = 7L,
             fiscalCode = null,
             careers = emptyList(),
-            selectedCareerId = CareerId(101L),
         ),
         learning = LearningIdentity(
             lmsUserId = 11,

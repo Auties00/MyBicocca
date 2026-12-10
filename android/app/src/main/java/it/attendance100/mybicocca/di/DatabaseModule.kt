@@ -10,7 +10,6 @@ import dagger.hilt.components.SingletonComponent
 import it.attendance100.mybicocca.data.local.account.AccountDao
 import it.attendance100.mybicocca.data.local.account.MyBicoccaDatabase
 import it.attendance100.mybicocca.data.local.appointment.AppointmentReservationDao
-import it.attendance100.mybicocca.data.local.certificate.CertificateCacheDao
 import it.attendance100.mybicocca.data.local.document.DocumentCacheDao
 import it.attendance100.mybicocca.data.local.enrollment.EnrollmentCacheDao
 import it.attendance100.mybicocca.data.local.exam.ExamCacheDao
@@ -18,6 +17,7 @@ import it.attendance100.mybicocca.data.local.questionnaire.QuestionnaireCacheDao
 import it.attendance100.mybicocca.data.local.tax.TaxCacheDao
 import it.attendance100.mybicocca.data.local.calendar.CalendarDao
 import it.attendance100.mybicocca.data.local.calendar.CalendarSyncStateDao
+import it.attendance100.mybicocca.data.local.calendar.external.ExternalCalendarDao
 import it.attendance100.mybicocca.data.local.elearning.assignment.AssignmentDao
 import it.attendance100.mybicocca.data.local.elearning.badge.BadgeDao
 import it.attendance100.mybicocca.data.local.elearning.course.CourseDao
@@ -29,9 +29,11 @@ import it.attendance100.mybicocca.data.local.elearning.sync.ElearningSyncStateDa
 import it.attendance100.mybicocca.data.local.elearning.video.KalturaEntryDao
 import it.attendance100.mybicocca.data.local.elearning.video.VideoProgressDao
 import it.attendance100.mybicocca.data.local.library.LibraryReservationDao
+import it.attendance100.mybicocca.data.local.notification.NotificationHistoryDao
 import it.attendance100.mybicocca.data.local.map.MapBuildingDao
 import it.attendance100.mybicocca.data.local.map.MapRoomDao
 import it.attendance100.mybicocca.data.local.map.MapRoomSyncStateDao
+import it.attendance100.mybicocca.data.local.careercourse.CareerCourseDao
 import it.attendance100.mybicocca.data.local.transcript.TranscriptDao
 import it.attendance100.mybicocca.data.local.transcript.TranscriptSyncStateDao
 import javax.inject.Singleton
@@ -52,6 +54,7 @@ object DatabaseModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): MyBicoccaDatabase =
         Room.databaseBuilder(context, MyBicoccaDatabase::class.java, DATABASE_NAME)
+            .addMigrations(*MyBicoccaDatabase.MIGRATIONS)
             .build()
 
     @Provides
@@ -62,6 +65,9 @@ object DatabaseModule {
 
     @Provides
     fun provideCalendarSyncStateDao(db: MyBicoccaDatabase): CalendarSyncStateDao = db.calendarSyncStateDao()
+
+    @Provides
+    fun provideExternalCalendarDao(db: MyBicoccaDatabase): ExternalCalendarDao = db.externalCalendarDao()
 
     @Provides
     fun provideElearningCourseDao(db: MyBicoccaDatabase): CourseDao = db.elearningCourseDao()
@@ -102,6 +108,9 @@ object DatabaseModule {
     fun provideTranscriptSyncStateDao(db: MyBicoccaDatabase): TranscriptSyncStateDao = db.transcriptSyncStateDao()
 
     @Provides
+    fun provideCareerCourseDao(db: MyBicoccaDatabase): CareerCourseDao = db.careerCourseDao()
+
+    @Provides
     fun provideMapBuildingDao(db: MyBicoccaDatabase): MapBuildingDao = db.mapBuildingDao()
 
     @Provides
@@ -135,8 +144,7 @@ object DatabaseModule {
     fun provideDocumentCacheDao(db: MyBicoccaDatabase): DocumentCacheDao = db.documentCacheDao()
 
     @Provides
-    fun provideCertificateCacheDao(db: MyBicoccaDatabase): CertificateCacheDao =
-        db.certificateCacheDao()
+    fun provideNotificationHistoryDao(db: MyBicoccaDatabase): NotificationHistoryDao = db.notificationHistoryDao()
 
     private const val DATABASE_NAME = "mybicocca.db"
 }

@@ -20,7 +20,13 @@
 </script>
 
 <span class="thumbnail">
-	<svg class="placeholder" viewBox="0 0 160 100" aria-hidden="true" focusable="false">
+	<svg
+		class="placeholder"
+		viewBox="0 0 160 100"
+		preserveAspectRatio="xMidYMid slice"
+		aria-hidden="true"
+		focusable="false"
+	>
 		<path class="a" d={shapePath(shapes[0])} transform="translate(92 -18) scale(0.9)" />
 		<path class="b" d={shapePath(shapes[1])} transform="translate(-14 52) scale(0.62)" />
 	</svg>

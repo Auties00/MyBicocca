@@ -1,0 +1,94 @@
+package it.attendance100.mybicocca.data.local.credentials
+
+import android.content.SharedPreferences
+import androidx.core.content.edit
+import dagger.Lazy
+import it.attendance100.mybicocca.data.local.settings.ActiveAccountStore
+import it.attendance100.mybicocca.domain.model.account.AccountId
+import it.attendance100.mybicocca.domain.model.account.ServiceSlot
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/**
+ * Names a service's per-account preference keys (`<service>:<owner>:<name>`), the owner being an
+ * account id or the staging slot. Values stored before sign-ins were per account move to the
+ * first active account read, so an upgrade keeps the link.
+ */
+internal class PerAccountKeys(
+    private val service: String,
+    private val names: List<String>,
+    private val prefs: Lazy<SharedPreferences>,
+    private val activeAccountStore: ActiveAccountStore,
+) {
+    private val migration = Mutex()
+
+    @Volatile
+    private var migrated = false
+
+    val activeAccountId: Flow<AccountId?>
+        get() = activeAccountStore.activeAccountId.distinctUntilChanged()
+
+    /** Null for [ServiceSlot.Active] while nobody is signed in: there is no account to keep it under. */
+    suspend fun key(slot: ServiceSlot, name: String): String? {
+        val owner = when (slot) {
+            ServiceSlot.Staged -> STAGED_OWNER
+            ServiceSlot.Active -> activeAccountStore.activeAccountId.first()?.value ?: return null
+        }
+        if (slot == ServiceSlot.Active) migrateLegacy(owner)
+        return keyOf(owner, name)
+    }
+
+    /**
+     * Moves the staged values under [accountId], replacing what it had. With nothing staged the
+     * account keeps its own: a student added again keeps the links they already had.
+     */
+    suspend fun adoptStaged(accountId: AccountId): Unit = withContext(Dispatchers.IO) {
+        val store = prefs.get()
+        if (names.none { store.contains(keyOf(STAGED_OWNER, it)) }) return@withContext
+        store.edit {
+            for (name in names) {
+                val staged = store.getString(keyOf(STAGED_OWNER, name), null)
+                if (staged != null) putString(keyOf(accountId.value, name), staged) else remove(keyOf(accountId.value, name))
+                remove(keyOf(STAGED_OWNER, name))
+            }
+        }
+    }
+
+    suspend fun clearStaged(): Unit = clearOwner(STAGED_OWNER)
+
+    suspend fun clearAccount(accountId: AccountId): Unit = clearOwner(accountId.value)
+
+    private suspend fun clearOwner(owner: String): Unit = withContext(Dispatchers.IO) {
+        prefs.get().edit { names.forEach { remove(keyOf(owner, it)) } }
+    }
+
+    private suspend fun migrateLegacy(owner: String) {
+        if (migrated) return
+        migration.withLock {
+            if (migrated) return
+            withContext(Dispatchers.IO) {
+                val store = prefs.get()
+                store.edit {
+                    for (name in names) {
+                        val legacy = "$service:$name"
+                        val value = store.getString(legacy, null) ?: continue
+                        if (!store.contains(keyOf(owner, name))) putString(keyOf(owner, name), value)
+                        remove(legacy)
+                    }
+                }
+            }
+            migrated = true
+        }
+    }
+
+    private fun keyOf(owner: String, name: String) = "$service:$owner:$name"
+
+    private companion object {
+        const val STAGED_OWNER = "staged"
+    }
+}

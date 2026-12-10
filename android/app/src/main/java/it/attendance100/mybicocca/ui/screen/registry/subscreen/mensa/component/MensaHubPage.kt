@@ -76,7 +76,7 @@ internal fun MensaHubPage(
 ) {
     Column(
         modifier = modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
             .testTag(MensaTestTags.HOME_PAGE),

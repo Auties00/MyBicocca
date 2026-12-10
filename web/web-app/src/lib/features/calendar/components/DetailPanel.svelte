@@ -4,7 +4,7 @@
 	import IconX from '~icons/ph/x';
 	import { m } from '#lib/paraglide/messages.js';
 	import IconButton from '#lib/ui/IconButton.svelte';
-	import { editionsFor } from '../courses.ts';
+	import { EventCourses } from '../eventCourses.svelte.ts';
 	import { detailHeading, editionsLine } from '../format.ts';
 	import type { CalendarEvent } from '../model.ts';
 	import EventDetail from './EventDetail.svelte';
@@ -29,9 +29,8 @@
 	});
 
 	const heading = $derived(event && detailHeading(event));
-	const editions = $derived(
-		event && courses && event.activityCode ? editionsFor(courses, event.activityCode).length : 0
-	);
+	const eventCourses = new EventCourses(() => event);
+	const editions = $derived(eventCourses.list.length);
 </script>
 
 <section class={['panel', { dense }]} aria-labelledby={headingId}>

@@ -3,10 +3,10 @@ package it.attendance100.mybicocca.ui.screen.registry.subscreen.booking
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.exam.BookExamRequest
 import it.attendance100.mybicocca.domain.model.exam.ExamCall
-import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
+import it.attendance100.mybicocca.domain.model.career.CareerInView
+import it.attendance100.mybicocca.domain.usecase.career.CareerInViewUseCase
 import it.attendance100.mybicocca.domain.usecase.exam.BookExamUseCase
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.booking.state.BookingActionState
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.booking.state.BookingSheetEvent
@@ -18,8 +18,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -39,12 +37,10 @@ import javax.inject.Inject
 @HiltViewModel
 class BookingSheetViewModel @Inject constructor(
     private val bookExam: BookExamUseCase,
-    observeActiveAccount: ObserveActiveAccountUseCase,
+    careerInView: CareerInViewUseCase,
 ) : ViewModel() {
 
-    private val activeCareerId: StateFlow<CareerId?> = observeActiveAccount()
-        .map { it?.academic?.selectedCareerId }
-        .distinctUntilChanged()
+    private val careers: StateFlow<CareerInView?> = careerInView()
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val _target = MutableStateFlow<BookingTarget?>(null)
@@ -60,9 +56,12 @@ class BookingSheetViewModel @Inject constructor(
     val events: Flow<BookingSheetEvent> = _events.receiveAsFlow()
 
     fun open(call: ExamCall) {
+        val view = careers.value ?: return
+        if (view.isClosed) return
         _target.value = BookingTarget(
             call = call,
             activityChoiceId = call.activityChoiceId?.takeIf { it > 0 },
+            careerId = view.id,
         )
         _step.value = BookingSheetStep.Info
         _bookingAction.value = BookingActionState.Idle
@@ -83,8 +82,8 @@ class BookingSheetViewModel @Inject constructor(
     }
 
     fun confirmBooking(note: String?) {
-        val careerId = activeCareerId.value ?: return
         val target = _target.value ?: return
+        val careerId = target.careerId
         val adsceId = target.activityChoiceId ?: return
         if (_bookingAction.value is BookingActionState.InProgress) return
         viewModelScope.launch {

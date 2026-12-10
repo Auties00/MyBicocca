@@ -1,6 +1,7 @@
 import type { Esse3EnrollmentForTuition } from '@mybicocca/data-api/esse3';
 import { today } from '#lib/data/clock.svelte.ts';
 import type { DataError } from '#lib/data/errors.ts';
+import { CareersQuery, joined } from '#lib/data/careersQuery.svelte.ts';
 import { query } from '#lib/data/query.svelte.ts';
 import { session } from '#lib/data/session.svelte.ts';
 import { dueAmount, invoicesByYear, splitInvoices, toInvoices, type Invoice } from './invoices.ts';
@@ -25,19 +26,19 @@ export interface Loadable {
 }
 
 /**
- * The career's invoices, itemised by its charges. The charges only name and itemise the
- * invoices, so when they fail the invoices still show, with the failure noted.
+ * The person's invoices, itemised by the charges of every career. Esse3 lists the invoices by
+ * person, once whatever the careers; the charges only name and itemise them, so when they fail
+ * the invoices still show, with the failure noted.
  */
 export class Fees implements Loadable {
 	readonly #invoices = query(() => session.current && invoicesQuery(session.current));
-	readonly #charges = query(() => session.current && chargesQuery(session.current));
+	readonly #charges = new CareersQuery(chargesQuery);
 
 	readonly list: Invoice[] | undefined = $derived.by(() => {
 		const invoices = this.#invoices.data;
-		const charges = this.#charges.data;
-		if (invoices === undefined) return undefined;
-		if (charges === undefined && this.#charges.error === undefined) return undefined;
-		return toInvoices(invoices, charges ?? []);
+		const charges = joined(this.#charges.parts);
+		if (invoices === undefined || charges === undefined) return undefined;
+		return toInvoices(invoices, charges);
 	});
 
 	readonly split = $derived(splitInvoices(this.list ?? []));
@@ -64,11 +65,11 @@ export class Fees implements Loadable {
 	};
 }
 
-/** The years with an ISEE on file, and the one still to declare. */
+/** The years with an ISEE on file, and the one still to declare, from every career's enrolments. */
 export class Isee implements Loadable {
-	readonly #rows = query(() => session.current && iseeQuery(session.current));
+	readonly #rows = new CareersQuery(iseeQuery);
 
-	readonly #data: Esse3EnrollmentForTuition[] | undefined = $derived(this.#rows.data);
+	readonly #data: Esse3EnrollmentForTuition[] | undefined = $derived(joined(this.#rows.parts));
 	readonly list: IseeYear[] | undefined = $derived(
 		this.#data === undefined ? undefined : iseeYears(this.#data)
 	);
@@ -76,9 +77,9 @@ export class Isee implements Loadable {
 		this.#data === undefined ? null : declareYear(this.#data, today.current)
 	);
 
-	readonly loaded = $derived(this.list !== undefined);
+	readonly loaded = $derived(this.list !== undefined && this.#rows.status !== 'error');
 	readonly error = $derived(this.#rows.error);
-	readonly pending = $derived(!this.loaded && this.error === undefined);
+	readonly pending = $derived(this.#rows.status === 'pending');
 	readonly refreshing = $derived(this.#rows.refreshing);
 	readonly updatedAt = $derived(this.#rows.updatedAt);
 	readonly empty = $derived(this.list?.length === 0);

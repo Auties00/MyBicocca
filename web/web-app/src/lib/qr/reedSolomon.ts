@@ -17,6 +17,31 @@ function divide(a: number, b: number): number {
 	return a === 0 ? 0 : EXP[LOG[a] + 255 - LOG[b]];
 }
 
+/**
+ * The error correction codewords of a block: the remainder of the data, read as a polynomial with
+ * its first byte the highest term and shifted by `eccLength`, divided by QR's generator.
+ */
+export function eccCodewords(data: Uint8Array, eccLength: number): Uint8Array {
+	/* The generator ∏ (x − αⁱ) for i < eccLength, highest term first, its leading 1 left out. */
+	let generator = [1];
+	for (let i = 0; i < eccLength; i++) {
+		const next = new Array<number>(generator.length + 1).fill(0);
+		for (const [j, coefficient] of generator.entries()) {
+			next[j] ^= coefficient;
+			next[j + 1] ^= multiply(coefficient, EXP[i]);
+		}
+		generator = next;
+	}
+	const remainder = new Uint8Array(eccLength);
+	for (const byte of data) {
+		const factor = byte ^ remainder[0];
+		remainder.copyWithin(0, 1);
+		remainder[eccLength - 1] = 0;
+		for (let j = 0; j < eccLength; j++) remainder[j] ^= multiply(generator[j + 1], factor);
+	}
+	return remainder;
+}
+
 /** Evaluates a polynomial given lowest degree first. */
 function evaluate(coefficients: readonly number[], x: number): number {
 	let value = 0;

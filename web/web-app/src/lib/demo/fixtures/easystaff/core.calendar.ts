@@ -1,6 +1,6 @@
 import { DemoCareer, DemoStudent } from '../../persona.ts';
 import { route, text } from '../../router.ts';
-import { demoSubjects } from './schedule.calendar.ts';
+import { DATA_SCIENCE, dataScienceSubjects, demoSubjects } from './schedule.calendar.ts';
 
 /**
  * EasyStaff's catalogue of degree programmes (`combo.php?page=corsi`), a script assigning
@@ -74,11 +74,40 @@ function programme() {
 	};
 }
 
+/** Data Science, whose first-year courses the demo's folder of another programme follows. */
+function dataScience() {
+	return {
+		label: 'DATA SCIENCE',
+		tipo: 'Laurea',
+		valore: DATA_SCIENCE,
+		cdl_id: '6301',
+		scuola: 'AreaScientifica-Informatica',
+		pub_type: 'cal',
+		elenco_anni: [1, 2, 3].map((year) => ({
+			label: `${year} - PERCORSO COMUNE`,
+			valore: `GGG|${year}`,
+			elenco_insegnamenti: Object.values(dataScienceSubjects)
+				.filter((subject) => subject.course.year === year)
+				.map((subject, index) => ({
+					label: subject.name,
+					valore: subject.code,
+					id: String(556_000 + year * 100 + index),
+					id_periodo: FIRST_SEMESTER,
+					docente: subject.course.teacher
+				}))
+		})),
+		periodi: [
+			{ label: 'Primo Semestre (S1)', valore: 'S1', id: FIRST_SEMESTER },
+			{ label: 'Secondo Semestre (S2)', valore: 'S2', id: SECOND_SEMESTER }
+		]
+	};
+}
+
 const script = (programmes: unknown[]) =>
 	text(`var elenco_corsi = ${JSON.stringify(programmes)};\n`, 'text/javascript; charset=utf-8');
 
 export const routes = [
-	route(`GET ${AGENDA}/combo.php?sw=ec_&page=corsi`, () => script([programme()]), {
+	route(`GET ${AGENDA}/combo.php?sw=ec_&page=corsi`, () => script([programme(), dataScience()]), {
 		empty: () => script([])
 	})
 ];

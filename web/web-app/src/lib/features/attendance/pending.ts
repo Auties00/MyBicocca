@@ -5,14 +5,14 @@ import type {
 } from '@mybicocca/data-api/easystaff';
 import { EasyStaffAttendanceStatus } from '@mybicocca/data-api/easystaff';
 import type { MoodleEnrolledCourse } from '@mybicocca/data-api/elearning';
-import type { Esse3StudyPlanActivity, Esse3TranscriptRow } from '@mybicocca/data-api/esse3';
+import type { Esse3TranscriptRow } from '@mybicocca/data-api/esse3';
 import { Esse3State } from '@mybicocca/data-api/esse3';
 import { academicYear, academicYearCode } from '#lib/data/academicYear.ts';
-import { normalizeSubjectName, subjectBase } from '#lib/features/calendar/labels.ts';
 import type { PlanCourse } from '#lib/features/studyplan/plan.ts';
 import type { Classroom, ClassroomStatus, CourseAttendance, Semester } from './model.ts';
+import { normalizeSubjectName } from './names.ts';
 
-/** A course of the EasyStaff programme the plan joins to: it knows the semester and the teacher. */
+/** A subject of the EasyStaff programme, which stands in for the plan of a student without one. */
 export interface PlannedCourse {
 	name: string;
 	normalizedName: string;
@@ -20,7 +20,6 @@ export interface PlannedCourse {
 	semester: Semester;
 	/** 0 when unknown. */
 	year: number;
-	credits: number | null;
 }
 
 /** A course to attend, before its attendance is read. */
@@ -40,12 +39,15 @@ export function semesterOf(today: Date): Exclude<Semester, 'unknown'> {
 	return month >= 2 && month <= 8 ? 'second' : 'first';
 }
 
+/** The semester of a teaching period code (`S1`, `S2`); unknown for a whole year (`A1`) or none. */
+export function semesterOfPeriod(period: string | undefined): Semester {
+	const code = period?.toUpperCase();
+	return code === 'S1' ? 'first' : code === 'S2' ? 'second' : 'unknown';
+}
+
 function semesters(program: EasyStaffStudyProgram): Map<string, Semester> {
 	return new Map(
-		program.teachingPeriods.map((period) => {
-			const code = period.code.toUpperCase();
-			return [period.id, code === 'S1' ? 'first' : code === 'S2' ? 'second' : 'unknown'];
-		})
+		program.teachingPeriods.map((period) => [period.id, semesterOfPeriod(period.code)])
 	);
 }
 
@@ -59,75 +61,39 @@ function teacherOf(subject: EasyStaffStudyProgramSubject): string | null {
 }
 
 /**
- * The plan's activities joined to the programme's subjects, by code and then by name, so each
- * course learns its semester and teacher. EasyStaff names a course's variants after it ("… (T1
- * FRONTALE TURNO 1)"), so names are compared without the variant. Without a plan yet, every
- * subject of the student's current year of the programme.
+ * Every subject of the student's current year of the programme, each once: what a student with
+ * no plan yet has to attend, as far as anything tells.
  *
  * @param currentAcademicYear The first calendar year of today's academic year.
  * @param careerStartYear The first calendar year of the career's first academic year.
  */
-export function plannedCourses(
-	activities: readonly Esse3StudyPlanActivity[],
+export function programmeCourses(
 	program: EasyStaffStudyProgram,
 	currentAcademicYear: number,
 	careerStartYear: number
 ): PlannedCourse[] {
+	if (program.years.length === 0) return [];
 	const periods = semesters(program);
-	const semesterOfSubject = (subject: EasyStaffStudyProgramSubject) =>
-		periods.get(subject.periodId) ?? 'unknown';
+	const numbers = program.years.map((year) => yearNumber(year.code));
+	const elapsed = careerStartYear > 0 ? currentAcademicYear - careerStartYear + 1 : 1;
+	const year = Math.min(Math.max(elapsed, Math.min(...numbers)), Math.max(...numbers));
 	const seen = new Set<string>();
 	const distinct = (code: string) => {
 		if (seen.has(code)) return false;
 		seen.add(code);
 		return true;
 	};
-
-	if (activities.length === 0) {
-		if (program.years.length === 0) return [];
-		const numbers = program.years.map((year) => yearNumber(year.code));
-		const elapsed = careerStartYear > 0 ? currentAcademicYear - careerStartYear + 1 : 1;
-		const year = Math.min(Math.max(elapsed, Math.min(...numbers)), Math.max(...numbers));
-		return program.years
-			.filter((entry) => yearNumber(entry.code) === year)
-			.flatMap((entry) => entry.subjects)
-			.filter((subject) => distinct(subject.code))
-			.map((subject) => ({
-				name: subject.name,
-				normalizedName: normalizeSubjectName(subject.name),
-				teacher: teacherOf(subject),
-				semester: semesterOfSubject(subject),
-				year,
-				credits: null
-			}));
-	}
-
-	const subjects = program.years.flatMap((year) => year.subjects);
-	const byCode = new Map(subjects.map((subject) => [subject.code, subject]));
-	const byName = new Map<string, EasyStaffStudyProgramSubject>();
-	for (const subject of subjects) {
-		const name = normalizeSubjectName(subjectBase(subject.name));
-		if (!byName.has(name)) byName.set(name, subject);
-	}
-	return activities.flatMap((activity) => {
-		const name = activity.activityTranscriptDescription;
-		if (name === null) return [];
-		const code = activity.activityTranscriptCode;
-		const subject =
-			(code === null ? undefined : byCode.get(code)) ??
-			byName.get(normalizeSubjectName(subjectBase(name)));
-		if (subject === undefined || !distinct(subject.code)) return [];
-		return [
-			{
-				name,
-				normalizedName: normalizeSubjectName(name),
-				teacher: teacherOf(subject),
-				semester: semesterOfSubject(subject),
-				year: activity.courseYear ?? 0,
-				credits: activity.weight
-			}
-		];
-	});
+	return program.years
+		.filter((entry) => yearNumber(entry.code) === year)
+		.flatMap((entry) => entry.subjects)
+		.filter((subject) => distinct(subject.code))
+		.map((subject) => ({
+			name: subject.name,
+			normalizedName: normalizeSubjectName(subject.name),
+			teacher: teacherOf(subject),
+			semester: periods.get(subject.periodId) ?? 'unknown',
+			year
+		}));
 }
 
 /** The academic year a record book row was attended in: its exam's, else its attendance's. */
@@ -170,39 +136,44 @@ function withinCurrentPosition(
 export interface SeedSources {
 	/** The plan's courses; empty without a plan. */
 	planCourses: readonly PlanCourse[];
+	/** The programme's subjects, for a student whose plan has no courses. */
 	planned: readonly PlannedCourse[];
+	/** The period (`S1`, `S2`, `A1`) Esse3's logistics teach each plan course in, by `adCod`. */
+	periods: ReadonlyMap<string, string>;
 	rows: readonly Esse3TranscriptRow[];
 	today: Date;
 }
 
 /**
  * The courses still to attend: the plan's (the programme's when the plan has none) not yet
- * passed and up to the current semester. The plan is the backbone; the programme only adds the
- * semester, the teacher and, where the plan has none, the year.
+ * passed and up to the current semester. A plan course takes its semester from the logistics, by
+ * its code; its teacher is read once it is known to be shown.
  */
-export function pendingSeeds({ planCourses, planned, rows, today }: SeedSources): Seed[] {
+export function pendingSeeds({ planCourses, planned, periods, rows, today }: SeedSources): Seed[] {
 	const currentAcademicYear = academicYear(today);
 	const currentSemester = semesterOf(today);
 	const currentYear = currentYearOfStudy(rows, planCourses, currentAcademicYear);
 
-	const plannedByName = new Map(planned.map((course) => [course.normalizedName, course]));
-	const seed = (name: string, code: string | null, credits: number, year: number): Seed => {
-		const normalizedName = normalizeSubjectName(name);
-		const match = plannedByName.get(normalizedName);
-		return {
-			name,
-			code,
-			normalizedName,
-			credits,
-			year: year !== 0 ? year : (match?.year ?? 0),
-			semester: match?.semester ?? 'unknown',
-			teacher: match?.teacher ?? null
-		};
-	};
-	const seeds =
+	const seeds: Seed[] =
 		planCourses.length > 0
-			? planCourses.map((course) => seed(course.name, course.code, course.credits, course.year))
-			: planned.map((course) => seed(course.name, null, course.credits ?? 0, course.year));
+			? planCourses.map(({ name, code, credits, year }) => ({
+					name,
+					code,
+					normalizedName: normalizeSubjectName(name),
+					credits,
+					year,
+					semester: semesterOfPeriod(code === null ? undefined : periods.get(code)),
+					teacher: null
+				}))
+			: planned.map(({ name, normalizedName, year, semester, teacher }) => ({
+					name,
+					code: null,
+					normalizedName,
+					credits: 0,
+					year,
+					semester,
+					teacher
+				}));
 
 	const rowsByCode = new Map<string, Esse3TranscriptRow>();
 	const rowsByName = new Map<string, Esse3TranscriptRow>();

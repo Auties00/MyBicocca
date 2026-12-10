@@ -103,6 +103,7 @@
 		border-radius: var(--r-sm);
 		background: var(--accent);
 		color: var(--on-accent);
+		box-shadow: var(--inner-light);
 		transition: transform var(--dur-spring) var(--spring-pop);
 	}
 

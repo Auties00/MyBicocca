@@ -15,5 +15,5 @@ export const load: PageLoad = ({ url, parent }) => {
 	if (course) {
 		redirect(307, `${resolve('services/exams/book')}?course=${encodeURIComponent(course)}`);
 	}
-	return opening({ parent });
+	return opening({ parent, url });
 };

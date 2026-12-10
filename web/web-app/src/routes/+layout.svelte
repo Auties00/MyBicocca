@@ -9,6 +9,7 @@
 	import { telemetry } from '#lib/telemetry/index.ts';
 	import { screenName } from '#lib/telemetry/screens.ts';
 	import { syncThemeColor, theme } from '#lib/ui/theme.svelte.ts';
+	import { trackViewportMetrics } from '#lib/ui/viewport.ts';
 	import ToastHost from '#lib/ui/ToastHost.svelte';
 	import TooltipHost from '#lib/ui/TooltipHost.svelte';
 
@@ -31,7 +32,10 @@
 		return () => cancelAnimationFrame(frame);
 	});
 
-	onMount(registerServiceWorker);
+	onMount(() => {
+		registerServiceWorker();
+		return trackViewportMetrics();
+	});
 
 	/*
 	 * Screens for telemetry, by route id (never the address, which holds ids): a view of each, and

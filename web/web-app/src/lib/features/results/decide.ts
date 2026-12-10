@@ -3,7 +3,7 @@ import { errorMessage } from '#lib/data/errorMessage.ts';
 import { DataFailure, toDataError } from '#lib/data/errors.ts';
 import { careerKey } from '#lib/data/keys.ts';
 import { mutate, setQueryData } from '#lib/data/query.svelte.ts';
-import type { SessionScope } from '#lib/data/session.svelte.ts';
+import type { CareerScope } from '#lib/data/session.svelte.ts';
 import { refusalReason } from '#lib/features/exams/writes.ts';
 import { publishedResultsQuery } from '#lib/features/services/sources.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -18,7 +18,7 @@ const ANSWERS = { accepted: 'A', rejected: 'R' } as const;
  * @throws DataFailure When Esse3 refuses or can't be reached; nothing changed then.
  */
 export async function decide(
-	scope: SessionScope,
+	scope: CareerScope,
 	result: ExamResult,
 	choice: Choice
 ): Promise<void> {

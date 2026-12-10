@@ -1,10 +1,18 @@
 package it.attendance100.mybicocca.data.repository
 
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.jvm.javaio.toInputStream
 import it.attendance100.mybicocca.core.text.StringResolver
 import it.attendance100.mybicocca.data.auth.SessionManager
 import it.attendance100.mybicocca.data.local.tax.TaxCacheDao
+import it.attendance100.mybicocca.data.local.settings.NotificationSettingsStore
+import it.attendance100.mybicocca.data.notification.AcademicPaymentNotifications
+import it.attendance100.mybicocca.data.notification.AppNotifier
+import it.attendance100.mybicocca.data.notification.DeadlineReminderScheduler
+import it.attendance100.mybicocca.data.notification.isReminderWindowOpen
+import it.attendance100.mybicocca.data.notification.reminderOffsetToken
 import it.attendance100.mybicocca.data.mapper.tax.mapInvoices
 import it.attendance100.mybicocca.data.mapper.tax.toChargeItemEntities
 import it.attendance100.mybicocca.data.mapper.tax.toDomain
@@ -22,11 +30,15 @@ import it.attendance100.mybicocca.domain.model.tax.PaymentStatus
 import it.attendance100.mybicocca.domain.model.tax.Refund
 import it.attendance100.mybicocca.domain.model.tax.TaxInvoice
 import it.attendance100.mybicocca.domain.model.tax.TaxSummary
+import it.attendance100.mybicocca.domain.model.tax.TaxStatus
+import it.attendance100.mybicocca.core.time.AppClock
+import it.attendance100.mybicocca.core.notification.NotificationChannelId
 import it.attendance100.mybicocca.domain.repository.TaxRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.firstOrNull
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -47,10 +59,15 @@ import javax.inject.Singleton
  */
 @Singleton
 class TaxRepositoryImpl @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val stringResolver: StringResolver,
     private val sessionManager: SessionManager,
     private val taxCacheDao: TaxCacheDao,
+    private val notifier: AppNotifier,
+    private val notificationSettings: NotificationSettingsStore,
 ) : TaxRepository {
+
+    private val deadlineReminderScheduler = DeadlineReminderScheduler(context)
 
     /**
      * Fetches lista-fatture (by persId) and addebiti-studente (by stuId) concurrently, then
@@ -70,11 +87,38 @@ class TaxRepositoryImpl @Inject constructor(
                 invoicesDef.await() to chargesDef.await()
             }
             val mapped = withContext(Dispatchers.Default) { mapInvoices(invoices, charges) }
+            val previousIds = taxCacheDao.getInvoices(careerId.value).map { it.invoiceId }.toSet()
+            // First successful fetch seeds the account baseline instead of announcing every existing invoice.
+            val hadBaseline = previousIds.isNotEmpty()
             taxCacheDao.replaceInvoices(
                 careerId.value,
                 mapped.mapIndexed { index, invoice -> invoice.toEntity(careerId, index) },
                 mapped.flatMap { invoice -> invoice.toChargeItemEntities(careerId) },
             )
+            AcademicPaymentNotifications.newInvoices(context, mapped.filter { invoice ->
+                hadBaseline && invoice.id.value !in previousIds && invoice.status == TaxStatus.PENDING
+            }).forEach(notifier::post)
+            val reminderOffsets = notificationSettings.reminderOffsetsMinutes(NotificationChannelId.PAYMENT_DEADLINES).firstOrNull().orEmpty()
+            mapped.forEach { invoice ->
+                val dueDate = invoice.expiration
+                if (invoice.status == TaxStatus.PENDING && dueDate != null) {
+                    deadlineReminderScheduler.scheduleChecks(
+                        NotificationChannelId.PAYMENT_DEADLINES,
+                        "${careerId.value}:${invoice.id.value}",
+                        dueDate,
+                        reminderOffsets,
+                    )
+                    if (hadBaseline) reminderOffsets.forEach { offset ->
+                        if (isReminderWindowOpen(dueDate, offset, AppClock.clock.instant()) &&
+                            notificationSettings.claimReminder(
+                                "payment:${invoice.id.value}:$dueDate:${reminderOffsetToken(offset)}",
+                            )
+                        ) {
+                            notifier.post(AcademicPaymentNotifications.paymentDeadline(context, invoice, dueDate, offset))
+                        }
+                    }
+                }
+            }
             mapped
         } catch (e: IOException) {
             val itemsByInvoice = taxCacheDao.getChargeItems(careerId.value)

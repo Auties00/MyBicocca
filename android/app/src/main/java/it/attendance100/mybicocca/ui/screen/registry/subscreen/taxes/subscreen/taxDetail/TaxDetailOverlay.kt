@@ -88,7 +88,8 @@ import java.time.LocalDate
  *
  * The rendered fattura is re-derived live from the invoice list by id, so a background
  * refresh updates the open detail in place (the opening snapshot is the fallback if it gets
- * evicted). pagoPA action outcomes replace the detail with a result page until dismissed.
+ * evicted). pagoPA action outcomes replace the detail with a result page until dismissed. Without
+ * [paymentsEnabled] (a closed career) the pay and notice actions are not offered.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -96,6 +97,7 @@ fun TaxDetailOverlay(
     invoice: TaxInvoice,
     origin: Rect,
     viewModel: TaxesViewModel,
+    paymentsEnabled: Boolean,
     onClose: () -> Unit,
 ) {
     val invoicesState by viewModel.invoices.collectAsStateWithLifecycle()
@@ -218,6 +220,7 @@ fun TaxDetailOverlay(
                             DetailContent(
                                 invoice = live,
                                 actionInProgress = actionInProgress,
+                                paymentsEnabled = paymentsEnabled,
                                 onClose = { dismiss() },
                                 onPay = { viewModel.payInvoice(live.id) },
                                 onPrintNotice = { viewModel.printNotice(live.id) },
@@ -243,6 +246,7 @@ fun TaxDetailOverlay(
 private fun DetailContent(
     invoice: TaxInvoice,
     actionInProgress: Boolean,
+    paymentsEnabled: Boolean,
     onClose: () -> Unit,
     onPay: () -> Unit,
     onPrintNotice: () -> Unit,
@@ -250,7 +254,7 @@ private fun DetailContent(
     onCheckStatus: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val payable = invoice.status == TaxStatus.PENDING || invoice.status == TaxStatus.EXPIRED
+    val payable = paymentsEnabled && (invoice.status == TaxStatus.PENDING || invoice.status == TaxStatus.EXPIRED)
     val isOnline = LocalIsOnline.current
     val haptic = rememberHapticManager()
 

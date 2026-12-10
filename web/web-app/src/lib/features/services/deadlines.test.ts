@@ -10,7 +10,9 @@ import { describe, expect, it } from 'vitest';
 import {
 	buildDeadlines,
 	currentPlanId,
+	deadlineUrgency,
 	invoiceTitle,
+	mergeDeadlines,
 	planCodes,
 	requiresDecision,
 	serviceStatus,
@@ -296,6 +298,50 @@ describe('buildDeadlines', () => {
 	});
 });
 
+describe('mergeDeadlines', () => {
+	const informatica = { id: 1, param: 'e3101q', tag: 'Informatica L' };
+	const fisica = { id: 2, param: 'e3005q', tag: 'Fisica L' };
+
+	it('tags the deadlines of each career and lists the fees of the person once, by date', () => {
+		const merged = mergeDeadlines(
+			[
+				{ career: informatica, sources: { results: [result({})] } },
+				{ career: fisica, sources: { bookings: [booking({ applistaId: 701 })] } }
+			],
+			{ invoices: [invoice({})], charges: [charge({})] },
+			TODAY
+		);
+		expect(merged.map((item) => [item.source, item.career?.id])).toEqual([
+			['result', 1],
+			['exam', 2],
+			['fee', undefined]
+		]);
+		expect(ids(merged)).toEqual(['1:result:900', '2:exam:10/20/1/701', 'fee:6003']);
+	});
+
+	it('keeps the ids of an account with one career', () => {
+		const merged = mergeDeadlines(
+			[{ career: undefined, sources: { results: [result({})] } }],
+			{},
+			TODAY
+		);
+		expect(ids(merged)).toEqual(['result:900']);
+		expect(merged[0].career).toBeUndefined();
+	});
+
+	it('keeps the source order on the same day, whichever career', () => {
+		const merged = mergeDeadlines(
+			[
+				{ career: fisica, sources: { bookings: [booking({ dataOraTurno: at(12, '09:00:00') })] } },
+				{ career: informatica, sources: { results: [result({ dataRifEsitoStu: at(12) })] } }
+			],
+			{ invoices: [invoice({})] },
+			TODAY
+		);
+		expect(merged.map((item) => item.source)).toEqual(['result', 'fee', 'exam']);
+	});
+});
+
 describe('currentPlanId', () => {
 	const header = (pianoId: number, stato: string) =>
 		wire(decodeEsse3StudyPlanHeader, { pianoId, stato });
@@ -388,5 +434,40 @@ describe('summarize and serviceStatus', () => {
 			bookedExams: 0,
 			nextExam: null
 		});
+	});
+});
+
+describe('deadlineUrgency', () => {
+	it('distinguishes overdue, urgent within 7 days, and later deadlines', () => {
+		const [overdueFee] = buildDeadlines(
+			{ invoices: [invoice({ fattId: 1, scadFattura: at(-2), fattScadutaFlg: 1 })] },
+			TODAY
+		);
+		const [expiredFutureFee] = buildDeadlines(
+			{ invoices: [invoice({ fattId: 2, scadFattura: at(5), fattScadutaFlg: 1 })] },
+			TODAY
+		);
+		const [todayExam] = buildDeadlines(
+			{ bookings: [booking({ applistaId: 1, dataOraTurno: at(0, '10:00:00') })] },
+			TODAY
+		);
+		const [tomorrowResult] = buildDeadlines(
+			{ results: [result({ applistaId: 1, dataRifEsitoStu: at(1) })] },
+			TODAY
+		);
+		const [sevenDayResult] = buildDeadlines(
+			{ results: [result({ applistaId: 2, dataRifEsitoStu: at(7) })] },
+			TODAY
+		);
+		const [eightDayResult] = buildDeadlines(
+			{ results: [result({ applistaId: 3, dataRifEsitoStu: at(8) })] },
+			TODAY
+		);
+		expect(deadlineUrgency(overdueFee)).toBe('overdue');
+		expect(deadlineUrgency(expiredFutureFee)).toBe('overdue');
+		expect(deadlineUrgency(todayExam)).toBe('overdue');
+		expect(deadlineUrgency(tomorrowResult)).toBe('urgent');
+		expect(deadlineUrgency(sevenDayResult)).toBe('urgent');
+		expect(deadlineUrgency(eightDayResult)).toBe('later');
 	});
 });

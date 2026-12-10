@@ -3,8 +3,6 @@ package it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -68,6 +66,7 @@ import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import it.attendance100.mybicocca.R
+import it.attendance100.mybicocca.ui.component.permission.rememberPermissionRequest
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.mensa.MensaFavourite
 import it.attendance100.mybicocca.domain.model.mensa.MensaFavouriteSettings
@@ -95,7 +94,7 @@ internal fun MensaPersonalizePage(
     val scope = rememberCoroutineScope()
     val haptic = rememberHapticManager()
     val tab = MensaPersonalizeTab.entries[pagerState.targetPage]
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxSize()) {
         HorizontalPager(
             state = pagerState,
             flingBehavior = PagerDefaults.flingBehavior(
@@ -104,7 +103,7 @@ internal fun MensaPersonalizePage(
             ),
             overscrollEffect = null,
             verticalAlignment = Alignment.Top,
-            modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+            modifier = Modifier.fillMaxWidth().weight(1f),
         ) { page ->
             when (MensaPersonalizeTab.entries[page]) {
                 MensaPersonalizeTab.FAVOURITES -> favourites()
@@ -158,14 +157,15 @@ internal fun MensaFavouritesPage(
     val context = LocalContext.current
     val locale = currentLocale()
     var pickingTime by rememberSaveable { mutableStateOf(false) }
-    // Turning the reminder on asks for the notification permission first, where the system wants one.
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    // Turning the reminder on asks for the notification permission first, where the system wants
+    // one; once Android stops asking, it opens the app's notification settings instead.
+    val permission = rememberPermissionRequest(listOf(Manifest.permission.POST_NOTIFICATIONS)) { granted ->
         if (granted) onNotifyChange(true)
     }
     fun enable() {
         val needsAsk = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        if (needsAsk) permission.launch(Manifest.permission.POST_NOTIFICATIONS) else onNotifyChange(true)
+        if (needsAsk) permission.launch() else onNotifyChange(true)
     }
 
     Column(

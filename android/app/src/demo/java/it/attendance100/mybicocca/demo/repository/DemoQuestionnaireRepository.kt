@@ -3,6 +3,7 @@ package it.attendance100.mybicocca.demo.repository
 import it.attendance100.mybicocca.demo.DemoCareer
 import it.attendance100.mybicocca.demo.DemoCourse
 import it.attendance100.mybicocca.demo.DemoCourses
+import it.attendance100.mybicocca.demo.DemoStudent
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.questionnaire.ActivityQuestionnaires
 import it.attendance100.mybicocca.domain.model.questionnaire.QuestionnaireActivity
@@ -35,7 +36,8 @@ class DemoQuestionnaireRepository @Inject constructor() : QuestionnaireRepositor
     )
     private val answers = mutableMapOf<Long, List<QuestionnaireAnswer>>()
 
-    override suspend fun getActivities(careerId: CareerId): List<QuestionnaireActivity> = DemoCourses.current.map { course ->
+    override suspend fun getActivities(careerId: CareerId): List<QuestionnaireActivity> =
+        if (careerId == DemoStudent.closedCareerId) emptyList() else DemoCourses.current.map { course ->
         val id = DemoCareer.activityId(course)
         QuestionnaireActivity(
             activityChoiceId = id,

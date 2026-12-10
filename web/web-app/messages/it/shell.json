@@ -24,21 +24,26 @@
 			}
 		}
 	],
+	"shell_careers_count": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} carriera",
+				"countPlural=other": "{count} carriere"
+			}
+		}
+	],
+	"shell_open_profile": "Apri il profilo",
 	"shell_add_account": "Aggiungi un altro account",
 	"shell_sign_out": "Esci",
 	"shell_sign_out_title": "Uscire da {name}?",
-	"shell_sign_out_message": "Dati salvati, accessi e preferenze di questo account verranno rimossi da questo browser.",
+	"shell_sign_out_message": "Dati salvati, calendari ed eventi personali, accessi e preferenze di questo account verranno rimossi da questo browser.",
 	"shell_switch_account": "Passa a {name}",
-	"shell_career_active": "Carriera attiva",
-	"shell_career_details": "Matricola {number} · A.A. {year}",
 	"shell_career_suspended": "Sospesa",
 	"shell_career_provisional": "Ipotesi",
 	"shell_career_graduated": "Conclusa",
 	"shell_career_interrupted": "Interrotta",
-	"shell_level_bachelor": "Triennale",
-	"shell_level_bachelor_short": "L",
-	"shell_level_master": "Magistrale",
-	"shell_level_master_short": "LM",
 	"shell_offline": "Sei offline",
 	"shell_offline_detail": "Aggiorniamo appena torni online",
 	"shell_online": "Di nuovo online",
@@ -79,8 +84,6 @@
 	"shell_service_enrollments_desc": "Storico iscrizioni e rinnovo",
 	"shell_service_degrees": "Titoli",
 	"shell_service_degrees_desc": "Titoli di studio conseguiti",
-	"shell_service_certificates": "Certificati",
-	"shell_service_certificates_desc": "Autocertificazioni in PDF",
 	"shell_service_fees": "Tasse",
 	"shell_service_fees_desc": "Pagamenti e fatture",
 	"shell_service_isee": "ISEE",
@@ -122,7 +125,6 @@
 	"shell_reauth_required": "Accedi di nuovo per continuare a usare {name}.",
 	"shell_new_career": "Nuova carriera disponibile: {name}",
 	"shell_career_ended": "La carriera “{name}” è terminata",
-	"shell_career_missing": "La carriera selezionata non è più disponibile",
 	"shell_kw_calendar": "orario, lezioni, agenda, settimana, eventi",
 	"shell_kw_elearning": "moodle, corsi, materiale, lezioni registrate",
 	"shell_kw_map": "mappa, aule, edifici, campus, aula, piantina",
@@ -140,7 +142,6 @@
 	"shell_kw_mensa": "mensa, pranzo, menu, cibo, allergeni, ordine, mensa universitaria",
 	"shell_kw_enrollments": "iscrizione, rinnovo, immatricolazione",
 	"shell_kw_degrees": "titoli di studio, maturità, diploma, laurea",
-	"shell_kw_certificates": "certificato, autocertificazione, autodichiarazioni",
 	"shell_kw_fees": "pagamenti, pagopa, bollettini, rette, fatture, paga",
 	"shell_kw_isee": "indicatore situazione economica, fascia, reddito",
 	"shell_kw_refunds": "rimborso, restituzione",

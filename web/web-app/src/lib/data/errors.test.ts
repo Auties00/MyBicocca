@@ -118,7 +118,7 @@ describe('toDataError', () => {
 			service: 'moodle',
 			status: 0
 		});
-		expect(toDataError(new ReauthRequiredError('esse3Web', 'x'))).toMatchObject({
+		expect(toDataError(new ReauthRequiredError('moodle', 'x'))).toMatchObject({
 			reason: 'reauth_required'
 		});
 		expect(toDataError(new MoodleSessionRenewalError('invalid_token', 'x'))).toEqual({

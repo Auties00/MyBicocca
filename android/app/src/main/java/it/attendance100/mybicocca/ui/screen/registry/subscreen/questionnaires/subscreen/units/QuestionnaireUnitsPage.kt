@@ -7,12 +7,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.rounded.Person
@@ -56,6 +59,7 @@ fun QuestionnaireUnitsPage(
     detailStatus: SyncStatus,
     onCompileUnit: (ActivityQuestionnaires, QuestionnaireUnit) -> Unit,
     onRetry: () -> Unit,
+    compileEnabled: Boolean = true,
 ) {
     when (detail) {
         Loadable.NotYetLoaded -> when (detailStatus) {
@@ -63,15 +67,20 @@ fun QuestionnaireUnitsPage(
                 icon = Icons.Outlined.CloudOff,
                 title = stringResource(R.string.common_error_title),
                 body = stringResource(R.string.questionnaire_units_load_error),
+                modifier = Modifier.fillMaxSize(),
                 action = { RetryButton(onClick = onRetry) },
             )
 
-            else -> SheetLoadingIndicator(label = stringResource(R.string.questionnaire_loading))
+            else -> SheetLoadingIndicator(
+                label = stringResource(R.string.questionnaire_loading),
+                modifier = Modifier.fillMaxSize(),
+            )
         }
 
         is Loadable.Loaded -> UnitsList(
             detail = detail.value,
             onCompileUnit = onCompileUnit,
+            compileEnabled = compileEnabled,
         )
     }
 }
@@ -89,6 +98,7 @@ fun QuestionnaireUnitsPage(
 private fun UnitsList(
     detail: ActivityQuestionnaires,
     onCompileUnit: (ActivityQuestionnaires, QuestionnaireUnit) -> Unit,
+    compileEnabled: Boolean,
 ) {
     val scheme = MaterialTheme.colorScheme
     val dark = LocalDarkTheme.current
@@ -99,7 +109,8 @@ private fun UnitsList(
 
     Column(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
@@ -177,7 +188,7 @@ private fun UnitsList(
                             val haptic = rememberHapticManager()
                             Button(
                                 onClick = { haptic.tap(); onCompileUnit(detail, unit) },
-                                enabled = isOnline,
+                                enabled = isOnline && compileEnabled,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = brandBg,
                                     contentColor = brandFg,

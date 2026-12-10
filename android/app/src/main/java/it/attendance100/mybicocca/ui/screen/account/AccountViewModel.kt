@@ -6,15 +6,12 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import it.attendance100.mybicocca.domain.model.account.Account
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.career.Career
-import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.usecase.account.GetUserPhotoUseCase
 import it.attendance100.mybicocca.domain.usecase.account.ObserveAccountEventsUseCase
 import it.attendance100.mybicocca.domain.usecase.account.ObserveAccountsUseCase
 import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
 import it.attendance100.mybicocca.domain.usecase.account.SignOutUseCase
 import it.attendance100.mybicocca.domain.usecase.account.SwitchAccountUseCase
-import it.attendance100.mybicocca.domain.usecase.career.PickCareerUseCase
-import it.attendance100.mybicocca.domain.usecase.career.SwitchCareerUseCase
 import it.attendance100.mybicocca.ui.screen.account.state.AccountEvent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -50,8 +47,6 @@ class AccountViewModel @Inject constructor(
     observeActiveAccount: ObserveActiveAccountUseCase,
     observeEvents: ObserveAccountEventsUseCase,
     private val switchAccountUseCase: SwitchAccountUseCase,
-    private val switchCareerUseCase: SwitchCareerUseCase,
-    private val pickCareerUseCase: PickCareerUseCase,
     private val signOutUseCase: SignOutUseCase,
     private val getUserPhotoUseCase: GetUserPhotoUseCase,
 ) : ViewModel() {
@@ -66,10 +61,6 @@ class AccountViewModel @Inject constructor(
         .map { it?.academic?.careers.orEmpty() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(KEEP_ALIVE_MS), emptyList())
 
-    val selectedCareerId: StateFlow<CareerId?> = activeAccount
-        .map { it?.academic?.selectedCareerId }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
-
     val userPhoto: StateFlow<File?> = activeAccount
         .map { it?.id }
         .distinctUntilChanged()
@@ -77,9 +68,7 @@ class AccountViewModel @Inject constructor(
             if (id == null) flowOf<File?>(null)
             else flow<File?> {
                 emit(null)
-                runCatching { getUserPhotoUseCase(id) }
-                    .getOrNull()
-                    ?.let { emit(File(it)) }
+                fetchPhoto(id)?.let { emit(it) }
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(KEEP_ALIVE_MS), null)
@@ -111,14 +100,26 @@ class AccountViewModel @Inject constructor(
         if (id in photoCache) return
         photoCache[id] = null
         viewModelScope.launch {
-            val path = runCatching { getUserPhotoUseCase(id) }.getOrNull()
-            if (path == null) {
+            val photo = fetchPhoto(id)
+            if (photo == null) {
                 photoCache.remove(id)
             } else {
-                photoCache[id] = File(path)
+                photoCache[id] = photo
                 _photos.value = photoCache.filterValues { it != null }
             }
         }
+    }
+
+    /**
+     * A just-added account is listed before its credentials are saved, so the first fetch can
+     * fail; it is retried a few times rather than waiting for the switcher to reopen.
+     */
+    private suspend fun fetchPhoto(id: AccountId): File? {
+        PHOTO_RETRY_DELAYS_MS.forEach { wait ->
+            runCatching { getUserPhotoUseCase(id) }.getOrNull()?.let { return File(it) }
+            delay(wait)
+        }
+        return runCatching { getUserPhotoUseCase(id) }.getOrNull()?.let(::File)
     }
 
     private val _ownEvents = Channel<AccountEvent>(Channel.BUFFERED)
@@ -137,14 +138,6 @@ class AccountViewModel @Inject constructor(
         }
     }
 
-    fun switchCareer(accountId: AccountId, careerId: CareerId) {
-        viewModelScope.launch { switchCareerUseCase(accountId, careerId) }
-    }
-
-    fun pickCareer(accountId: AccountId, careerId: CareerId) {
-        viewModelScope.launch { pickCareerUseCase(accountId, careerId) }
-    }
-
     fun signOut(accountId: AccountId) {
         viewModelScope.launch {
             try {
@@ -154,20 +147,6 @@ class AccountViewModel @Inject constructor(
                 throw e
             } catch (e: Exception) {
                 _ownEvents.send(AccountEvent.SignOutFailed(accountId, e))
-            }
-        }
-    }
-
-    // Picks a career and, if it belongs to a non-active account, makes that account active
-    // first. Both steps run in one coroutine so they never race against each other.
-    fun selectAccountCareer(accountId: AccountId, careerId: CareerId) {
-        viewModelScope.launch {
-            val account = accounts.value.firstOrNull { it.id == accountId } ?: return@launch
-            if (activeAccount.value?.id != accountId) {
-                switchAccountUseCase(accountId)
-            }
-            if (account.academic.selectedCareerId != careerId) {
-                switchCareerUseCase(accountId, careerId)
             }
         }
     }
@@ -212,13 +191,12 @@ class AccountViewModel @Inject constructor(
 
     private fun mapDomainEvent(event: DomainAccountEvent): AccountEvent = when (event) {
         is DomainAccountEvent.NewCareerAvailable -> AccountEvent.NewCareerAvailable(event.accountId, event.career)
-        is DomainAccountEvent.SelectedCareerEnded -> AccountEvent.SelectedCareerEnded(event.accountId, event.career)
-        is DomainAccountEvent.SelectedCareerMissing -> AccountEvent.SelectedCareerMissing(event.accountId)
         is DomainAccountEvent.RequireReauth -> AccountEvent.RequireReauth(event.accountId, event.cause)
     }
 
     private companion object {
         const val KEEP_ALIVE_MS = 5_000L
+        val PHOTO_RETRY_DELAYS_MS = listOf(1_000L, 2_000L, 4_000L)
         const val UNDO_WINDOW_MS = 4_500L
     }
 }

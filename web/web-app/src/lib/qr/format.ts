@@ -61,6 +61,16 @@ export interface Format {
 
 const LEVELS: readonly ErrorLevel[] = ['M', 'L', 'H', 'Q'];
 
+/** The 15-bit format word of `level` and `mask`, as a symbol writes it. */
+export function formatWord(level: ErrorLevel, mask: number): number {
+	return FORMAT_WORDS[(LEVELS.indexOf(level) << 3) | mask];
+}
+
+/** The 18-bit version word of a symbol of version 7 or more. */
+export function versionWord(version: number): number {
+	return VERSION_WORDS[version - 7];
+}
+
 /** Reads the format word, written twice: around the top-left finder, and split between the other two. */
 export function readFormat(matrix: BitMatrix): Format | undefined {
 	const size = matrix.width;

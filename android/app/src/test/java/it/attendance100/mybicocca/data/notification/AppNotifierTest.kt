@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import androidx.lifecycle.LifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
+import io.mockk.every
 import io.mockk.mockk
 import it.attendance100.mybicocca.core.notification.ActionIntent
 import it.attendance100.mybicocca.core.notification.Alert
@@ -17,6 +18,11 @@ import it.attendance100.mybicocca.core.notification.NotificationId
 import it.attendance100.mybicocca.core.notification.NotificationRoute
 import it.attendance100.mybicocca.core.notification.NotificationSpec
 import it.attendance100.mybicocca.core.notification.Progress
+import it.attendance100.mybicocca.data.local.notification.NotificationHistoryDao
+import it.attendance100.mybicocca.data.local.settings.NotificationSettingsStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -40,7 +46,17 @@ class AppNotifierTest {
         NotificationChannelRegistrar(app).register()
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         foreground = AppForegroundState()
-        notifier = AppNotifier(app, NotificationPermissions(app), NotificationRouter(app), foreground)
+        val settings = mockk<NotificationSettingsStore>(relaxed = true)
+        every { settings.channelEnabled(any()) } returns true
+        notifier = AppNotifier(
+            app,
+            NotificationPermissions(app),
+            NotificationRouter(app),
+            foreground,
+            settings,
+            mockk<NotificationHistoryDao>(relaxed = true),
+            CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+        )
     }
 
     /**

@@ -1,5 +1,4 @@
-import { subjectBase } from './labels.ts';
-import type { CalendarEvent, EventSource } from './model.ts';
+import type { CalendarEvent, SystemSource } from './model.ts';
 
 /**
  * Event colours. Each swatch is a hue (and a chroma scale for the two greys), rendered with
@@ -39,7 +38,7 @@ export const lessonPool: readonly Swatch[] = [
 	swatch(285, 0.14)
 ];
 
-export const sourceSwatches: Readonly<Record<Exclude<EventSource, 'lesson'>, Swatch>> = {
+export const sourceSwatches: Readonly<Record<Exclude<SystemSource, 'lesson'>, Swatch>> = {
 	exam: swatch(25),
 	deadline: swatch(55),
 	appointment: swatch(276),
@@ -64,14 +63,41 @@ export function lessonSwatchIndex(title: string, id: string): number {
 	return (javaHashCode(key) & 0x7fffffff) % lessonPool.length;
 }
 
+/** The colour the user gave the feed of each event, by event id; events without one are absent. */
+export type CalendarColors = ReadonlyMap<string, Swatch>;
+
+const noColors: CalendarColors = new Map();
+
 /**
- * The swatch of `event`; `inProgress` overrides its own colour. A lesson hashes its course name
- * without EasyStaff's turno or group suffix, so the lectures and the lab of a course match.
+ * The swatch of `event`: in progress first, then its feed's colour. Without one, a lesson hashes
+ * its course's name, so the lectures and the lab of a course match; the other feeds have their own
+ * swatch.
  */
-export function eventSwatch(event: CalendarEvent, inProgress = false): Swatch {
+export function eventSwatch(
+	event: CalendarEvent,
+	inProgress = false,
+	colors: CalendarColors = noColors
+): Swatch {
 	if (inProgress) return inProgressSwatch;
-	if (event.source === 'lesson') {
-		return lessonPool[lessonSwatchIndex(subjectBase(event.title), event.id)];
-	}
-	return sourceSwatches[event.source];
+	const chosen = colors.get(event.id);
+	if (chosen) return chosen;
+	return event.source === 'lesson'
+		? lessonPool[lessonSwatchIndex(event.title, event.id)]
+		: sourceSwatches[event.source];
 }
+
+/**
+ * The accent of `swatch` as a CSS colour, for where one element shows several swatches (a
+ * gradient over the course colours). The same formula as `--sw-accent` in swatch.css.
+ */
+export function swatchAccent({ hue, chroma }: Swatch): string {
+	return `light-dark(oklch(60% ${0.16 * chroma} ${hue}), oklch(74% ${0.14 * chroma} ${hue}))`;
+}
+
+/** Three colours of the pool, standing for the per-course colours of lessons. */
+export const courseSample: readonly Swatch[] = [lessonPool[3], lessonPool[5], lessonPool[0]];
+
+/** A conic gradient over `courseSample`: what an uncoloured calendar of courses looks like. */
+export const courseGradient = `conic-gradient(${courseSample
+	.map((swatch, index) => `${swatchAccent(swatch)} ${index * 120}deg ${(index + 1) * 120}deg`)
+	.join(', ')})`;

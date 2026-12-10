@@ -1,6 +1,7 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component
 
 import android.content.res.Configuration
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.unit.Dp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Accessible
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
@@ -84,6 +87,8 @@ internal fun LibraryDetailPage(
     modifier: Modifier = Modifier,
     today: LocalDate = LocalDate.now(AppClock.clock),
     nowTime: LocalTime = LocalTime.now(AppClock.clock),
+    scrollState: ScrollState = rememberScrollState(),
+    maxHeight: Dp = Dp.Unspecified,
 ) {
     val scheme = MaterialTheme.colorScheme
     val dark = LocalDarkTheme.current
@@ -91,14 +96,15 @@ internal fun LibraryDetailPage(
 
     Column(
         modifier = modifier
-            .fillMaxWidth()
-            .heightIn(max = 760.dp)
+            .fillMaxSize()
+            .then(if (maxHeight != Dp.Unspecified) Modifier.heightIn(max = maxHeight) else Modifier)
             .testTag(LibraryTestTags.DETAIL_PAGE),
     ) {
         Column(
             modifier = Modifier
-                .weight(1f, fill = false)
-                .verticalScroll(rememberScrollState())
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(scrollState)
                 .padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {

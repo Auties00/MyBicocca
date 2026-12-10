@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.data.mapper.calendar
 
+import it.attendance100.mybicocca.core.text.SnapshotText
 import it.attendance100.mybicocca.data.remote.easystaff.dto.EasyStaffBookingStatus
 import it.attendance100.mybicocca.data.remote.easystaff.dto.EasyStaffScheduleCell
 import it.attendance100.mybicocca.data.remote.easystaff.dto.EasyStaffScheduleCellType
@@ -8,7 +9,7 @@ import it.attendance100.mybicocca.domain.model.calendar.CalendarEventId
 import it.attendance100.mybicocca.domain.model.calendar.EventLocation
 import it.attendance100.mybicocca.domain.model.calendar.EventSource
 import it.attendance100.mybicocca.domain.model.calendar.EventStatus
-import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
 
 /**
  * Maps an EasyStaff weekly-grid cell to a calendar lesson, or null for any other kind of cell
@@ -17,15 +18,22 @@ import it.attendance100.mybicocca.domain.model.career.CareerId
  * booking status collapses to confirmed/cancelled, and the curriculum path string becomes the
  * event notes. The activity code is supplied by the caller, which resolves it from the study
  * plan via the cell's EasyStaff subject code; the feed carries no credit information, so cfu
- * stays null.
+ * stays null. The lesson is named [courseName] when the caller knows the course's name, else as
+ * EasyStaff names its subject. The course's name is title-cased when it comes in capitals, as on the
+ * web; EasyStaff's own names are kept, since they carry streams ("TURNO A") that title case would
+ * spoil.
  */
-internal fun EasyStaffScheduleCell.toLesson(careerId: CareerId, activityCode: String?): CalendarEvent.Lesson? {
+internal fun EasyStaffScheduleCell.toLesson(
+    scope: CalendarScope,
+    activityCode: String?,
+    courseName: String? = null,
+): CalendarEvent.Lesson? {
     if (type != EasyStaffScheduleCellType.Lesson) return null
     val id = id ?: return null
-    val name = subjectName ?: return null
+    val name = courseName?.takeIf { it.isNotBlank() }?.let(SnapshotText::name) ?: subjectName ?: return null
     return CalendarEvent.Lesson(
         id = CalendarEventId.of(EventSource.LESSON, id),
-        careerId = careerId,
+        scope = scope,
         date = date ?: return null,
         start = startTime ?: return null,
         end = endTime ?: return null,

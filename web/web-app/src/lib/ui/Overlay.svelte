@@ -11,6 +11,8 @@
 		open: boolean;
 		title: string;
 		subtitle?: string;
+		/** Pinned strip between the header and scrolling body (e.g. a career switcher). */
+		subheader?: Snippet;
 		children: Snippet;
 		/** Sticky actions at the bottom. */
 		footer?: Snippet;
@@ -18,10 +20,12 @@
 		actions?: Snippet;
 		/** Presentation from 600 px up: a centred dialog, or a pane docked to the right edge. */
 		wide?: 'dialog' | 'side';
-		size?: 'sm' | 'md' | 'lg';
+		size?: 'sm' | 'md' | 'lg' | 'xl';
 		/** Shows a back arrow, for a page pushed inside the overlay. */
 		onback?: () => void;
 		dismissible?: boolean;
+		/** Asked when the user dismisses it: false keeps it open, as over unsaved changes. */
+		onbeforeclose?: () => boolean;
 		/** Show the sheet and backdrop immediately when opened. */
 		instantEntrance?: boolean;
 		/** The user dismissed it (close button, Escape, outside click, drag down). */
@@ -32,6 +36,7 @@
 		open = $bindable(),
 		title,
 		subtitle,
+		subheader,
 		children,
 		footer,
 		actions,
@@ -39,6 +44,7 @@
 		size = 'md',
 		onback,
 		dismissible = true,
+		onbeforeclose,
 		instantEntrance = false,
 		onclose
 	}: Props = $props();
@@ -62,6 +68,10 @@
 
 	async function requestDismiss() {
 		if (!open || !dismissible || closing) return;
+		if (onbeforeclose?.() === false) {
+			drag = 0;
+			return;
+		}
 		const dialog = sheet;
 		if (compact.current && dialog?.open) {
 			// Keep the sheet and its content mounted until it slides offscreen.
@@ -153,7 +163,8 @@
 		open: () => open,
 		dismissible: () => dismissible,
 		requestClose: requestDismiss,
-		close: dismiss
+		close: dismiss,
+		bottomAnchored: () => compact.current
 	})}
 >
 	<header class={['head', { 'has-back': !!onback }]} {@attach draggable}>
@@ -172,6 +183,7 @@
 			{/if}
 		</div>
 	</header>
+	{#if subheader}<div class="subheader">{@render subheader()}</div>{/if}
 	<div class="body">{@render children()}</div>
 	{#if footer}<footer class="foot">{@render footer()}</footer>{/if}
 </dialog>
@@ -183,7 +195,10 @@
 		margin: 0;
 		background: var(--surface-raised);
 		color: var(--text);
-		box-shadow: var(--elev-overlay), var(--inner-light);
+		box-shadow:
+			0 0 0 1px light-dark(transparent, var(--hairline-strong)),
+			var(--elev-overlay),
+			var(--inner-light);
 		overscroll-behavior: contain;
 	}
 
@@ -217,6 +232,10 @@
 
 	.lg {
 		--w: 760px;
+	}
+
+	.xl {
+		--w: 980px;
 	}
 
 	.head {
@@ -267,12 +286,28 @@
 		gap: 4px;
 	}
 
+	.head:has(+ .subheader) {
+		padding-block-end: 8px;
+	}
+
+	.subheader {
+		display: flex;
+		align-items: center;
+		min-inline-size: 0;
+		padding: 2px 24px 14px;
+		box-shadow: 0 1px 0 var(--hairline);
+	}
+
 	.body {
 		flex: 1;
 		min-block-size: 0;
 		overflow: auto;
 		padding: 4px 24px 24px;
 		scrollbar-width: thin;
+	}
+
+	.subheader + .body {
+		padding-block-start: 16px;
 	}
 
 	.foot {
@@ -287,10 +322,10 @@
 	/* Compact: a bottom sheet that follows the finger. */
 	@media (width < 600px) {
 		.overlay {
-			inset: auto 0 0;
+			inset: auto 0 var(--dialog-vv-bottom, var(--vv-bottom));
 			inline-size: 100%;
 			max-inline-size: 100%;
-			max-block-size: calc(100dvh - var(--safe-top) - 24px);
+			max-block-size: calc(var(--vv-height, 100dvh) - var(--viewport-inset-top) - 20px);
 			border-radius: var(--r-xl) var(--r-xl) 0 0;
 			transform: translateY(100%);
 			transition:
@@ -323,8 +358,29 @@
 
 		.head {
 			padding-block-start: 22px;
+			padding-inline: calc(16px + var(--safe-left)) calc(12px + var(--safe-right));
 			touch-action: none;
 			cursor: grab;
+		}
+
+		.head.has-back {
+			padding-inline-start: calc(12px + var(--safe-left));
+		}
+
+		.subheader {
+			padding: 2px calc(16px + var(--safe-right)) 12px calc(16px + var(--safe-left));
+		}
+
+		.body {
+			padding-inline: calc(16px + var(--safe-left)) calc(16px + var(--safe-right));
+		}
+
+		.foot {
+			padding-inline: calc(16px + var(--safe-left)) calc(16px + var(--safe-right));
+		}
+
+		.foot > :global(*) {
+			flex: 1 1 auto;
 		}
 
 		.dragging .head {
@@ -337,17 +393,20 @@
 
 		.overlay:not(:has(.foot)) .body,
 		.foot {
-			padding-block-end: calc(16px + var(--safe-bottom));
+			padding-block-end: calc(16px + var(--dialog-safe-bottom, var(--sheet-safe-bottom)));
 		}
 	}
 
 	@media (width >= 600px) {
 		.wide-dialog {
-			inset: 0;
+			inset: var(--vv-top) 0 var(--vv-bottom);
 			margin: auto;
 			inline-size: min(100% - 48px, var(--w));
 			block-size: fit-content;
-			max-block-size: min(100dvh - 48px, 800px);
+			max-block-size: min(
+				var(--vv-height, 100dvh) - 48px - var(--safe-top) - var(--safe-bottom),
+				800px
+			);
 			border-radius: var(--r-xl);
 			opacity: 0;
 			transform: translateY(8px) scale(0.97);
@@ -356,6 +415,10 @@
 				transform 140ms var(--ease-out),
 				overlay var(--dur-slow) allow-discrete,
 				display var(--dur-slow) allow-discrete;
+		}
+
+		.wide-dialog.xl {
+			max-block-size: calc(var(--vv-height, 100dvh) - 40px - var(--safe-top) - var(--safe-bottom));
 		}
 
 		.wide-dialog[open] {
@@ -374,7 +437,8 @@
 
 		.wide-side {
 			--w: 440px;
-			inset: 8px 8px 8px auto;
+			inset: calc(8px + var(--viewport-inset-top)) calc(8px + var(--safe-right))
+				calc(8px + var(--vv-bottom) + var(--sheet-safe-bottom)) auto;
 			inline-size: min(100% - 16px, var(--w));
 			block-size: auto;
 			max-block-size: none;
@@ -398,24 +462,6 @@
 			.wide-side[open] {
 				transform: translateX(calc(100% + 16px));
 			}
-		}
-	}
-
-	@media (width < 600px) {
-		.body {
-			padding-inline: 16px;
-		}
-
-		.head:not(.has-back) {
-			padding-inline-start: 16px;
-		}
-
-		.foot {
-			padding-inline: 16px;
-		}
-
-		.foot > :global(*) {
-			flex: 1 1 auto;
 		}
 	}
 </style>

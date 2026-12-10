@@ -16,6 +16,17 @@ export function decodeEasyStaffLanguage(json: unknown): EasyStaffLanguage | unde
   return decodeWireEnum(json, Object.values(EasyStaffLanguage), { open: true, acceptsWrappedValue: false });
 }
 
+export type EasyStaffScheduleSpan = "0" | "1" | (string & {});
+
+export const EasyStaffScheduleSpan = {
+  Week: "0",
+  AcademicYear: "1",
+} as const;
+
+export function decodeEasyStaffScheduleSpan(json: unknown): EasyStaffScheduleSpan | undefined {
+  return decodeWireEnum(json, Object.values(EasyStaffScheduleSpan), { open: true, acceptsWrappedValue: false });
+}
+
 export type EasyStaffDayOfWeek = "1" | "2" | "3" | "4" | "5" | "6" | "7" | (string & {});
 
 export const EasyStaffDayOfWeek = {

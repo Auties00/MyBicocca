@@ -17,7 +17,13 @@ import it.attendance100.mybicocca.domain.model.elearning.course.EnrolledCourse
 import it.attendance100.mybicocca.domain.model.elearning.course.EnrolledCourseGroup
 import it.attendance100.mybicocca.domain.model.elearning.deadline.Deadline
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizId
-import it.attendance100.mybicocca.domain.model.studyplan.StudyYear
+import it.attendance100.mybicocca.domain.model.career.Career
+import it.attendance100.mybicocca.domain.model.career.CareerCourse
+import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.career.CareerStatus
+import it.attendance100.mybicocca.domain.model.elearning.course.CourseIndex
+import it.attendance100.mybicocca.domain.model.elearning.course.CourseYearChip
+import it.attendance100.mybicocca.domain.usecase.elearning.course.ObserveCourseIndexUseCase
 import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.course.ObserveCourseFilterOptionsUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.course.ObserveCourseFilterUseCase
@@ -38,7 +44,6 @@ import org.junit.Test
 import java.io.IOException
 import java.time.Instant
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseFilterOptions
-import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.account.AcademicIdentity
 
 /**
@@ -52,6 +57,30 @@ class ElearningViewModelTest {
 
     private val accountId = AccountId("acc-1")
 
+    private val career = Career(
+        id = CareerId(1),
+        enrollmentTraitId = 10,
+        programId = 100,
+        easyStaffProgramCode = "E1",
+        academicYearEnrollmentId = 2025,
+        studentNumber = "900",
+        description = "INFORMATICA",
+        academicYear = 2025,
+        status = CareerStatus.ACTIVE,
+        courseTypeCode = "L2",
+    )
+
+    /** The plan says E1111 is a 1st-year course and E9999 a 2nd-year one. */
+    private val index = CourseIndex(
+        careers = listOf(career),
+        courses = listOf(
+            CareerCourse(career.id, "E1111", "One", courseYear = 1, offerYear = 2025),
+            CareerCourse(career.id, "E9999", "Two", courseYear = 2, offerYear = 2026),
+        ),
+    )
+
+    private fun chips(vararg years: Int) = CourseFilterOptions(years.map { CourseYearChip(career.id, it, "Informatica L") })
+
     private val account: Account = mockk(relaxed = true) {
         every { id } returns accountId
         every { academic } returns AcademicIdentity(
@@ -59,7 +88,6 @@ class ElearningViewModelTest {
             personId = 1L,
             fiscalCode = null,
             careers = emptyList(),
-            selectedCareerId = CareerId(1L),
         )
     }
 
@@ -106,9 +134,12 @@ class ElearningViewModelTest {
         mockk { every { this@mockk.invoke(any()) } returns MutableStateFlow(loadable) }
 
     private fun observeCourseFilterOptions(
-        years: List<StudyYear> = emptyList(),
+        options: CourseFilterOptions = CourseFilterOptions.Empty,
     ): ObserveCourseFilterOptionsUseCase =
-        mockk { every { this@mockk.invoke(any()) } returns MutableStateFlow(CourseFilterOptions(years, emptyList())) }
+        mockk { every { this@mockk.invoke(any()) } returns MutableStateFlow(options) }
+
+    private fun observeCourseIndex(): ObserveCourseIndexUseCase =
+        mockk { every { this@mockk.invoke(any()) } returns MutableStateFlow(index) }
 
     private fun build(
         activeAccount: ObserveActiveAccountUseCase = observeActiveAccount(),
@@ -126,6 +157,7 @@ class ElearningViewModelTest {
         observeEnrolledCourses = enrolled,
         observeFilteredCourses = filtered,
         observeCourseFilterOptions = filterOptions,
+        observeCourseIndex = observeCourseIndex(),
         refreshEnrolledCourses = refresh,
         setCourseFilter = setFilter,
         toggleCourseFavourite = toggleFavourite,
@@ -313,8 +345,8 @@ class ElearningViewModelTest {
         val setFilter = mockk<SetCourseFilterUseCase>(relaxed = true)
         val target = course(42, idNumber = "2526-2-E9999")
         val vm = build(
-            courseFilter = observeCourseFilter(CourseFilter.ByYear(StudyYear(1))),
-            filterOptions = observeCourseFilterOptions(listOf(StudyYear(1), StudyYear(2))),
+            courseFilter = observeCourseFilter(CourseFilter.ByYear(career.id, 1)),
+            filterOptions = observeCourseFilterOptions(chips(1, 2)),
             enrolled = observeEnrolledCourses(Loadable.Loaded(listOf(target))),
             setFilter = setFilter,
         )
@@ -331,8 +363,8 @@ class ElearningViewModelTest {
         val setFilter = mockk<SetCourseFilterUseCase>(relaxed = true)
         val target = course(42, idNumber = "2526-1-E1111")
         val vm = build(
-            courseFilter = observeCourseFilter(CourseFilter.ByYear(StudyYear(1))),
-            filterOptions = observeCourseFilterOptions(listOf(StudyYear(1), StudyYear(2))),
+            courseFilter = observeCourseFilter(CourseFilter.ByYear(career.id, 1)),
+            filterOptions = observeCourseFilterOptions(chips(1, 2)),
             enrolled = observeEnrolledCourses(Loadable.Loaded(listOf(target))),
             setFilter = setFilter,
         )
@@ -346,10 +378,9 @@ class ElearningViewModelTest {
 
     @Test
     fun `filterOptions reflects the use case stream`() = runTest {
-        val years = listOf(StudyYear(1), StudyYear(2))
-        val vm = build(filterOptions = observeCourseFilterOptions(years))
+        val vm = build(filterOptions = observeCourseFilterOptions(chips(2, 1)))
         vm.filterOptions.test {
-            assertThat(awaitItem().years).containsExactly(StudyYear(1), StudyYear(2)).inOrder()
+            assertThat(awaitItem().years.map { it.year }).containsExactly(2, 1).inOrder()
             cancelAndIgnoreRemainingEvents()
         }
     }

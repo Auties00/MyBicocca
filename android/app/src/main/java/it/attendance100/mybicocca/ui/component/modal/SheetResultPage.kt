@@ -1,12 +1,17 @@
 package it.attendance100.mybicocca.ui.component.modal
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Alignment
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Info
@@ -45,6 +50,8 @@ import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
  *
  * @param retryInProgress while true the "Riprova" button shows a spinner and both actions
  * disable — the caller is performing (or deliberately holding a loading beat over) the retry.
+ * @param dismissText replaces "Chiudi", e.g. "Indietro" when dismissing returns to a form.
+ * @param retryText replaces "Riprova" when the brand action is something other than a retry.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -54,6 +61,8 @@ fun SheetResultPage(
     modifier: Modifier = Modifier,
     onRetry: (() -> Unit)? = null,
     retryInProgress: Boolean = false,
+    dismissText: String? = null,
+    retryText: String? = null,
 ) {
     val haptic = rememberHapticManager()
     val scheme = MaterialTheme.colorScheme
@@ -90,14 +99,27 @@ fun SheetResultPage(
     }
     val showRetry = outcome is SheetOutcome.Error && onRetry != null
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        SheetMessage(
-            icon = icon,
-            title = outcome.title,
-            body = body,
-            container = container,
-            onContainer = onContainer,
-        )
+    val fixedHeight = LocalFixedHeightSheet.current
+    Column(modifier = if (fixedHeight) modifier.fillMaxSize() else modifier.fillMaxWidth()) {
+        Box(
+            modifier = if (fixedHeight) {
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+            } else {
+                Modifier.fillMaxWidth()
+            },
+            contentAlignment = Alignment.Center,
+        ) {
+            SheetMessage(
+                icon = icon,
+                title = outcome.title,
+                body = body,
+                container = container,
+                onContainer = onContainer,
+            )
+        }
 
         if (showRetry) {
             Row(
@@ -118,7 +140,7 @@ fun SheetResultPage(
                         contentColor = scheme.onSurface,
                     ),
                 ) {
-                    Text(stringResource(R.string.common_close), fontWeight = FontWeight.SemiBold)
+                    Text(dismissText ?: stringResource(R.string.common_close), fontWeight = FontWeight.SemiBold)
                 }
                 Button(
                     onClick = { haptic.tap(); onRetry.invoke() },
@@ -138,7 +160,7 @@ fun SheetResultPage(
                         LoadingIndicator(modifier = Modifier.size(24.dp), color = brandFg)
                     } else {
                         Text(
-                            stringResource(R.string.common_retry),
+                            retryText ?: stringResource(R.string.common_retry),
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -146,7 +168,7 @@ fun SheetResultPage(
             }
         } else {
             PrimaryActionButton(
-                text = if (outcome is SheetOutcome.Error) stringResource(R.string.common_close) else stringResource(
+                text = dismissText ?: if (outcome is SheetOutcome.Error) stringResource(R.string.common_close) else stringResource(
                     R.string.common_done
                 ),
                 onClick = onDismiss,

@@ -20,16 +20,21 @@ private val Context.libraryCrowdingHistoryDataStore: DataStore<Preferences> by p
     name = "library_crowding_history",
 )
 
+private val Context.courseSelectionDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "course_selection",
+)
+
 /**
  * Provides the app's Preferences DataStores: the shared `mybicocca_settings` store and the
- * dedicated `library_crowding_history` store. File-level property delegates enforce DataStore's
- * one-instance-per-file rule at runtime.
+ * dedicated `library_crowding_history` and `course_selection` stores. File-level property
+ * delegates enforce DataStore's one-instance-per-file rule at runtime.
  */
 @Module
 @InstallIn(SingletonComponent::class)
 object DataStoreModule {
 
     const val LIBRARY_CROWDING_HISTORY_DATA_STORE = "library_crowding_history"
+    const val COURSE_SELECTION_DATA_STORE = "course_selection"
 
     @Provides
     @Singleton
@@ -42,4 +47,11 @@ object DataStoreModule {
     fun provideLibraryCrowdingHistoryDataStore(
         @ApplicationContext context: Context,
     ): DataStore<Preferences> = context.libraryCrowdingHistoryDataStore
+
+    @Provides
+    @Singleton
+    @Named(COURSE_SELECTION_DATA_STORE)
+    fun provideCourseSelectionDataStore(
+        @ApplicationContext context: Context,
+    ): DataStore<Preferences> = context.courseSelectionDataStore
 }

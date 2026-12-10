@@ -38,31 +38,40 @@ export interface CourseCaption {
 	status?: { label: string; tone: Tone };
 	/** The rest, already joined. */
 	details: string;
+	/** The ring's percentage for screen readers, avoiding visual duplication beside the ring. */
+	spoken?: string;
 }
 
 /**
- * What a row says under the course, as Android's caption: the classroom standing, else the first
- * register's count, then the percentage its ring shows (which is hidden from screen readers).
+ * What a row says under the course: the classroom standing and count, else the first register's
+ * count. The ring's percentage is carried in `spoken` for screen readers rather than repeated
+ * beside the ring.
  */
 export function courseCaption(course: CourseAttendance): CourseCaption {
 	const { classroom } = course;
 	if (classroom) {
 		return {
 			status: { label: statusLabel[classroom.status](), tone: statusTone[classroom.status] },
-			details: [
-				m.attendance_lessons({ count: classroom.lessonsAttended }),
-				percentText(classroom.percentage)
-			].join(' · ')
+			details: m.attendance_lessons({ count: classroom.lessonsAttended }),
+			spoken: percentText(classroom.percentage)
 		};
 	}
 	const percent = headlinePercent(course);
 	const attended = course.registers.find((item) => item.attended !== null)?.attended;
-	const parts = [
-		attended == null ? undefined : m.attendance_presences({ count: attended }),
-		percent === null ? undefined : m.attendance_recorded_percent({ percent: percentText(percent) })
-	];
+	if (attended != null) {
+		return {
+			details: m.attendance_presences({ count: attended }),
+			spoken:
+				percent === null
+					? undefined
+					: m.attendance_recorded_percent({ percent: percentText(percent) })
+		};
+	}
 	return {
-		details: parts.filter((part) => part !== undefined).join(' · ') || m.attendance_no_records()
+		details:
+			percent === null
+				? m.attendance_no_records()
+				: m.attendance_recorded_percent({ percent: percentText(percent) })
 	};
 }
 

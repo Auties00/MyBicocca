@@ -9,7 +9,6 @@ import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.core.state.map
 import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.core.time.AppClock
-import it.attendance100.mybicocca.domain.model.map.BuildingCategory
 import it.attendance100.mybicocca.domain.model.map.BuildingCode
 import it.attendance100.mybicocca.domain.model.map.MapBuilding
 import it.attendance100.mybicocca.domain.model.map.MapRoom
@@ -38,7 +37,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
@@ -49,8 +47,7 @@ import javax.inject.Inject
  * truth (refreshed once at construction), plus the per-building data the detail sheets fetch
  * on selection.
  *
- * [allBuildings] is the full catalog; [buildings] narrows it by [categoryFilter] for the map
- * pins. Selecting a building drives three dependent streams — [selectedBuilding] resolves the
+ * [allBuildings] is the catalog. Selecting a building drives three dependent streams — [selectedBuilding] resolves the
  * code against the catalog, [rooms] streams its cached room list while a refresh runs, and
  * [daySchedule] fetches today's occupation slots — while opening a room loads [roomDetail].
  * [syncStatus] tracks the room refresh independently of the data, and a failed refresh also
@@ -67,19 +64,10 @@ class MapViewModel @Inject constructor(
     private val loadBuildingSchedule: LoadBuildingScheduleUseCase,
 ) : ViewModel() {
 
-    private val _categoryFilter = MutableStateFlow<Set<BuildingCategory>>(emptySet())
-    val categoryFilter: StateFlow<Set<BuildingCategory>> = _categoryFilter.asStateFlow()
-
-    /** The full, unfiltered catalog, used by the "Visualizza edifici" list. */
+    /** The building catalog: the map's pins and the "Visualizza edifici" list. */
     val allBuildings: StateFlow<Loadable<List<MapBuilding>>> =
         observeBuildings()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STATE_KEEP_ALIVE_MS), Loadable.NotYetLoaded)
-
-    /** Pins to render: [allBuildings] narrowed by [categoryFilter]. */
-    val buildings: StateFlow<Loadable<List<MapBuilding>>> =
-        combine(allBuildings, _categoryFilter) { loadable, categories ->
-            loadable.map { list -> list.filter { it.matches(categories) } }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STATE_KEEP_ALIVE_MS), Loadable.NotYetLoaded)
 
     private val _buildingsListVisible = MutableStateFlow(false)
 
@@ -140,14 +128,6 @@ class MapViewModel @Inject constructor(
 
     init {
         viewModelScope.launch { runCatching { refreshBuildings() } }
-    }
-
-    fun toggleCategory(category: BuildingCategory) {
-        _categoryFilter.update { if (category in it) it - category else it + category }
-    }
-
-    fun clearCategories() {
-        _categoryFilter.value = emptySet()
     }
 
     fun showBuildingsList() {
@@ -220,6 +200,3 @@ class MapViewModel @Inject constructor(
         const val ROOM_LOOKUP_TIMEOUT_MS = 6_000L
     }
 }
-
-private fun MapBuilding.matches(categories: Set<BuildingCategory>): Boolean =
-    categories.isEmpty() || category in categories

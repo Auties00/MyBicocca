@@ -1,17 +1,13 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component
 
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.tooling.preview.PreviewParameter
-import androidx.compose.runtime.Composable
-import it.attendance100.mybicocca.core.state.Loadable
-import it.attendance100.mybicocca.core.state.SyncStatus
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -24,30 +20,37 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.ShoppingBag
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.currentLocale
 import it.attendance100.mybicocca.core.os.rememberHapticManager
+import it.attendance100.mybicocca.core.state.Loadable
+import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.domain.model.mensa.MensaDaySchedule
@@ -55,21 +58,17 @@ import it.attendance100.mybicocca.domain.model.mensa.MensaMenuIdentity
 import it.attendance100.mybicocca.domain.model.mensa.MensaMenuSummary
 import it.attendance100.mybicocca.domain.model.mensa.MensaPlace
 import it.attendance100.mybicocca.domain.model.mensa.identity
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.artwork.MensaMenuCard
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaTestTags
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.artwork.MENSA_MENU_CARD_ASPECT
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.artwork.mensaMenuCardArt
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.ui.res.painterResource
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.artwork.MENSA_MENU_CARD_ASPECT
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.artwork.mensaMenuCardArt
 
 private val DateChipFormatter: DateTimeFormatter
     @Composable
@@ -116,8 +115,7 @@ internal fun MensaMenuSetupPage(
 
     Column(
         modifier = modifier
-            .fillMaxWidth()
-            .heightIn(max = 760.dp)
+            .fillMaxSize()
             .testTag(MensaTestTags.MENU_SETUP_PAGE),
     ) {
         when {
@@ -126,30 +124,26 @@ internal fun MensaMenuSetupPage(
                 title = stringResource(R.string.mensa_menus_load_failed),
                 body = stringResource(menusStatus.cause.friendlyMessage()),
                 action = { RetryButton(onClick = onRetryMenus) },
+                modifier = Modifier.fillMaxSize(),
             )
 
-            menus is Loadable.NotYetLoaded && menuList.isEmpty() -> Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(260.dp),
-            ) {
-                SheetLoadingIndicator(
-                    label = stringResource(R.string.mensa_loading_menus),
-                    modifier = Modifier.align(Alignment.Center),
-                )
-            }
+            menus is Loadable.NotYetLoaded && menuList.isEmpty() -> SheetLoadingIndicator(
+                label = stringResource(R.string.mensa_loading_menus),
+                modifier = Modifier.fillMaxSize(),
+            )
 
             menuList.isEmpty() -> EmptyState(
                 icon = Icons.Outlined.Restaurant,
                 title = stringResource(R.string.mensa_no_menus),
                 body = "",
-                modifier = Modifier.padding(24.dp),
+                modifier = Modifier.fillMaxSize().padding(24.dp),
             )
 
             else -> {
                 Column(
                     modifier = Modifier
-                        .weight(1f, fill = false)
+                        .weight(1f)
+                        .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
                         .padding(bottom = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -198,6 +192,9 @@ internal fun MensaMenuSetupPage(
                     }
                 }
 
+                // A picked menu whose bookable days are still loading: the button waits with a
+                // loading shape in its brand color instead of looking disabled.
+                val scheduleLoading = selectedMenuId != null && schedule is Loadable.NotYetLoaded
                 Button(
                     onClick = { haptic.tap(); onConfirm() },
                     enabled = selectedMenuId != null && selectedDate != null && schedule is Loadable.Loaded,
@@ -207,13 +204,26 @@ internal fun MensaMenuSetupPage(
                         .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp)
                         .heightIn(min = ButtonDefaults.MediumContainerHeight)
                         .testTag(MensaTestTags.MENU_SETUP_CONFIRM),
-                    colors = ButtonDefaults.buttonColors(containerColor = brandBg, contentColor = brandFg),
+                    colors = if (scheduleLoading) {
+                        ButtonDefaults.buttonColors(
+                            containerColor = brandBg,
+                            contentColor = brandFg,
+                            disabledContainerColor = brandBg,
+                            disabledContentColor = brandFg,
+                        )
+                    } else {
+                        ButtonDefaults.buttonColors(containerColor = brandBg, contentColor = brandFg)
+                    },
                 ) {
-                    Text(
-                        text = stringResource(R.string.mensa_setup_confirm),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    if (scheduleLoading) {
+                        LoadingIndicator(modifier = Modifier.size(28.dp), color = brandFg)
+                    } else {
+                        Text(
+                            text = stringResource(R.string.mensa_setup_confirm),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                 }
             }
         }
@@ -384,6 +394,29 @@ private fun MenuSetupPreview(@PreviewParameter(MensaPreviewThemeProvider::class)
             selectedMealTypeId = 3,
             schedule = MensaPreviewData.schedule,
             bookableDates = setOf(MensaPreviewData.today),
+            onChangePlace = {},
+            onChangeMenu = {},
+            onSelectDate = {},
+            onSelectMealType = {},
+            onConfirm = {},
+            onRetryMenus = {},
+        )
+    }
+}
+
+@Preview(name = "Menu setup, days loading", widthDp = MENSA_PREVIEW_WIDTH, heightDp = 640)
+@Composable
+private fun MenuSetupLoadingPreview(@PreviewParameter(MensaPreviewThemeProvider::class) theme: MensaPreviewTheme) {
+    MensaPreviewHost(theme) {
+        MensaMenuSetupPage(
+            menus = Loadable.Loaded(MensaPreviewData.menus),
+            menusStatus = SyncStatus.Idle,
+            selectedPlace = MensaPlace.CANTEEN_U12,
+            selectedMenuId = 400,
+            selectedDate = null,
+            selectedMealTypeId = null,
+            schedule = Loadable.NotYetLoaded,
+            bookableDates = emptySet(),
             onChangePlace = {},
             onChangeMenu = {},
             onSelectDate = {},

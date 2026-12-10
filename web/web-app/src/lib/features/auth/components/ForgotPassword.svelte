@@ -1,5 +1,4 @@
 <script lang="ts">
-	import IconArrowSquareOut from '~icons/ph/arrow-square-out';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** Esse3's "Rigenera password": the university account's own recovery page. */
@@ -8,7 +7,6 @@
 
 <a class="forgot" href={RECOVERY_URL} target="_blank" rel="external noopener noreferrer">
 	{m.auth_forgot_password()}
-	<IconArrowSquareOut aria-hidden="true" />
 </a>
 
 <style>
@@ -16,7 +14,6 @@
 		position: relative;
 		display: inline-flex;
 		align-items: center;
-		gap: 2px;
 		justify-self: end;
 		border-radius: var(--r-2xs);
 		color: var(--accent-text);
@@ -30,11 +27,6 @@
 		content: '';
 		position: absolute;
 		inset: -12px -6px;
-	}
-
-	.forgot :global(svg) {
-		inline-size: 14px;
-		block-size: 14px;
 	}
 
 	@media (hover: hover) {

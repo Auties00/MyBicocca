@@ -254,13 +254,13 @@ describe('Telemetry', () => {
 	describe('handled', () => {
 		it("reports the error's kind and service on the current screen", () => {
 			const { telemetry, entries } = harness({ screen: 'exams' });
-			telemetry.handled({ kind: 'rejected', service: 'esse3Web', status: 422, message: 'No' });
+			telemetry.handled({ kind: 'rejected', service: 'moodleWeb', status: 422, message: 'No' });
 			telemetry.handled({ kind: 'offline' }, 'calendar');
 			expect(entries()).toEqual([
 				{
 					type: 'event',
 					name: 'handled_error',
-					attributes: { outcome: 'rejected', service: 'esse3_web', screen: 'exams' }
+					attributes: { outcome: 'rejected', service: 'moodle_web', screen: 'exams' }
 				},
 				{
 					type: 'event',

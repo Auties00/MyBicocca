@@ -6,12 +6,15 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import io.ktor.client.plugins.HttpTimeout
 import it.attendance100.mybicocca.core.observability.Service
+import it.attendance100.mybicocca.data.courseselection.PublicEsse3
+import it.attendance100.mybicocca.data.easystaff.EasyStaffPlanningPortal
 import it.attendance100.mybicocca.data.observability.HttpMetrics
+import it.attendance100.mybicocca.data.remote.esse3.api.Esse3Api
 import it.attendance100.mybicocca.data.remote.affluences.api.AffluencesApi
+import it.attendance100.mybicocca.data.remote.coffeecapp.CoffeecAppApi
 import it.attendance100.mybicocca.data.remote.compass.api.CompassApi
 import it.attendance100.mybicocca.data.remote.easystaff.api.EasyStaffApi
 import it.attendance100.mybicocca.data.remote.easystaff.api.EasyStaffPlanningApi
-import it.attendance100.mybicocca.data.easystaff.EasyStaffPlanningPortal
 import it.attendance100.mybicocca.data.update.GithubReleaseApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,11 +42,25 @@ object RemoteClientModule {
     fun provideEasyStaffApi(): EasyStaffApi = EasyStaffApi {
         install(HttpTimeout) {
             connectTimeoutMillis = HTTP_TIMEOUT_MS
-            socketTimeoutMillis = HTTP_TIMEOUT_MS
-            requestTimeoutMillis = HTTP_TIMEOUT_MS
+            socketTimeoutMillis = EASYSTAFF_TIMEOUT_MS
+            requestTimeoutMillis = EASYSTAFF_TIMEOUT_MS
         }
         install(HttpMetrics) { service = Service.EASYSTAFF }
     }
+
+    /** Esse3 with no credential, for the public offer and logistics of any programme. */
+    @Provides
+    @Singleton
+    fun providePublicEsse3(): PublicEsse3 = PublicEsse3(
+        Esse3Api {
+            install(HttpTimeout) {
+                connectTimeoutMillis = HTTP_TIMEOUT_MS
+                socketTimeoutMillis = HTTP_TIMEOUT_MS
+                requestTimeoutMillis = HTTP_TIMEOUT_MS
+            }
+            install(HttpMetrics) { service = Service.ESSE3 }
+        },
+    )
 
     /** Portale Planning's information desks, where appointments are booked. */
     @Provides
@@ -71,6 +88,11 @@ object RemoteClientModule {
         install(HttpMetrics) { service = Service.COMPASS }
     }
 
+    /** CoffeecApp: OAuth + vending machines, independent of the university backends. */
+    @Provides
+    @Singleton
+    fun provideCoffeecAppApi(): CoffeecAppApi = CoffeecAppApi()
+
     /**
      * The GitHub Releases client behind the app-update check. Unauthenticated;
      * the repo coordinates are fixed here, and timeout/headers/metrics live inside [GithubReleaseApi].
@@ -82,6 +104,9 @@ object RemoteClientModule {
         GithubReleaseApi(owner = GITHUB_OWNER, repo = GITHUB_REPO)
 
     private const val HTTP_TIMEOUT_MS = 30_000L
+
+    /** The catalog of programmes and a programme's subject list for a whole year are large answers. */
+    private const val EASYSTAFF_TIMEOUT_MS = 60_000L
     private const val GITHUB_OWNER = "Auties00"
     private const val GITHUB_REPO = "MyBicocca"
 }

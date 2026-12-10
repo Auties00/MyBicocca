@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.ui.component.bar
 
+import androidx.compose.runtime.Immutable
+import androidx.annotation.StringRes
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.onConsumedWindowInsetsChanged
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -29,7 +32,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Search
@@ -108,6 +110,10 @@ private fun MorphIcon(
     )
 }
 
+/** A button a tab page puts in the top bar, before the avatar. It shows on the tab page only. */
+@Immutable
+data class TopBarAction(val icon: ImageVector, @StringRes val label: Int, val onClick: () -> Unit)
+
 /**
  * The single morphing top bar for the whole shell. Three modes share one surface — the
  * collapsed search pill on a tab page, the full-width sub-page header, and the open search
@@ -166,7 +172,7 @@ fun MyBicoccaTopBar(
     onNavigateBack: () -> Unit,
     photo: File?,
     modifier: Modifier = Modifier,
-    onFilterToggle: (() -> Unit)? = null,
+    action: TopBarAction? = null,
     filterActive: Boolean = false,
     trailingActions: (@Composable () -> Unit)? = null,
     globalAlpha: Float = 1f,
@@ -301,12 +307,14 @@ fun MyBicoccaTopBar(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxSize(),
+                            .fillMaxSize()
+                            // Makes up for the page action's slot, so the wordmark stays centred in the pill.
+                            .padding(start = if (action != null) lerp(PageActionSlot, 0.dp, p) else 0.dp),
                         contentAlignment = BiasAlignment(horizontalBias = -p, verticalBias = -1f),
                     ) {
                         WordmarkContent(
                             alpha = fadeThroughCollapsed(p),
-                            Modifier.padding(top = 17.dp)
+                            Modifier.padding(top = 20.dp)
                         )
                         when (mode) {
                             BarMode.PAGE -> Unit
@@ -329,13 +337,21 @@ fun MyBicoccaTopBar(
                         }
                     }
 
+                    if (action != null) {
+                        PageActionSlot(
+                            action = action,
+                            p = p,
+                            enabled = mode == BarMode.PAGE,
+                            highlighted = filterActive,
+                            modifier = Modifier.padding(top = 7.dp),
+                        )
+                    }
+
                     TrailingSlot(
                         mode = mode,
                         p = p,
                         photo = photo,
                         onProfileClick = onProfileClick,
-                        onFilterToggle = onFilterToggle,
-                        filterActive = filterActive,
                         trailingActions = trailingActions,
                         searchQueryEmpty = searchState.query.isEmpty(),
                         dictating = searchState.dictating,
@@ -489,12 +505,45 @@ private fun SearchFieldContent(
     }
 }
 
+/** Width the page action takes in the pill: its 40dp button and the row's 8dp gap. */
+private val PageActionSlot = 48.dp
+
+/**
+ * The tab page's own [action], sitting before the avatar. It fades out with the avatar as the bar
+ * expands, giving its width back to the sub-page title or the search field.
+ */
+@Composable
+private fun PageActionSlot(
+    action: TopBarAction,
+    p: Float,
+    enabled: Boolean,
+    highlighted: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val haptic = rememberHapticManager()
+    val scheme = MaterialTheme.colorScheme
+    IconButton(
+        onClick = { haptic.tap(); action.onClick() },
+        enabled = enabled,
+        modifier = modifier
+            .width(lerp(40.dp, 0.dp, p))
+            .height(40.dp),
+    ) {
+        MorphIcon(
+            imageVector = action.icon,
+            contentDescription = stringResource(action.label),
+            tint = if (highlighted) scheme.primary else scheme.onSurface,
+            alpha = fadeThroughCollapsed(p),
+        )
+    }
+}
+
 /**
  * Same fade-through + scale handoff as [LeadingSlot]: the avatar (collapsed/PAGE) is always
  * composed — it reserves the slot's 40dp width and morphs into the expanded action. On a
  * sub-page that is the screen's own [trailingActions] if any (a composable that captures its
- * entry-scoped ViewModel, wrapped so it fades/scales through like the icons), else the filter
- * toggle; on search, per the M3 search view, a mic while the field is empty (the dictation
+ * entry-scoped ViewModel, wrapped so it fades/scales through like the icons); on search, per
+ * the M3 search view, a mic while the field is empty (the dictation
  * entry point) and clear once there's text, sharing one hit target. Only one variant is visible
  * at a time, and only the one matching the current [mode] is clickable so the faded-out one
  * can't intercept taps.
@@ -505,8 +554,6 @@ private fun TrailingSlot(
     p: Float,
     photo: File?,
     onProfileClick: () -> Unit,
-    onFilterToggle: (() -> Unit)?,
-    filterActive: Boolean,
     trailingActions: (@Composable () -> Unit)?,
     searchQueryEmpty: Boolean,
     dictating: Boolean,
@@ -532,18 +579,6 @@ private fun TrailingSlot(
                     },
                 ) {
                     trailingActions()
-                }
-
-                onFilterToggle != null -> IconButton(
-                    onClick = { haptic.tap(); onFilterToggle() },
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    MorphIcon(
-                        imageVector = Icons.Outlined.FilterList,
-                        contentDescription = stringResource(R.string.topbar_filters),
-                        tint = if (filterActive) scheme.primary else scheme.onSurface,
-                        alpha = fadeThroughExpanded(p),
-                    )
                 }
 
                 else -> Unit

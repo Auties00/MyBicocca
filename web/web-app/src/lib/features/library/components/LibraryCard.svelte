@@ -16,13 +16,19 @@
 		library: Library;
 		/** Images above the fold load at once. */
 		eager?: boolean;
+		/** Static onboarding preview: skips live polling and link navigation. */
+		preview?: boolean;
 	}
 
-	let { library, eager = false }: Props = $props();
+	let { library, eager = false, preview = false }: Props = $props();
 
 	/* The listing tells only open or closed; the live data adds when that changes. */
-	const live = query(() => session.current && liveDataQuery(session.current, library.id));
-	refreshWhileVisible(() => live.refresh());
+	const live = query(
+		() => !preview && session.current && liveDataQuery(session.current, library.id)
+	);
+	refreshWhileVisible(() => {
+		if (!preview) live.refresh();
+	});
 	const status = $derived(live.data ? toLiveStatus(live.data) : undefined);
 	const open = $derived(status?.open ?? library.open);
 	const occupancy = $derived(status ? status.occupancy : library.occupancy);
@@ -34,7 +40,7 @@
 	const openLabel = $derived(open === null ? null : open ? m.library_open() : m.library_closed());
 </script>
 
-<Card padding="none" href={libraryHref(library.id)}>
+<Card padding="none" href={preview ? undefined : libraryHref(library.id)}>
 	<div class="photo">
 		{#if library.picture && !broken}
 			<img

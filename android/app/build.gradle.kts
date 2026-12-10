@@ -93,13 +93,22 @@ val nightlyNumber: Int? =
 val nightlyVersionName: String =
     "$nightlyBaseVersionName-nightly" + (nightlyNumber?.let { ".$it" } ?: "")
 
+val buildTaskWords = listOf("assemble", "install", "bundle", "package", "build")
+val buildTaskNames = gradle.startParameter.taskNames.filter { task ->
+    buildTaskWords.any { task.contains(it, ignoreCase = true) }
+}
+
+// Only debug builds asked for, e.g. assembleDebug from the command line or Android Studio's Run.
+// These are for iterating on a device, so they skip what only matters to a published build:
+// the build number bump, which changes the manifest every time, and APKs for other devices.
+val isDebugOnlyInvocation = buildTaskNames.isNotEmpty() && buildTaskNames.all { task ->
+    task.contains("debug", ignoreCase = true) &&
+        listOf("demo", "nightly", "release").none { task.contains(it, ignoreCase = true) }
+}
+
 val buildNumber: Int = run {
     val current = versionProps.getProperty("buildNumber")?.trim()?.toIntOrNull() ?: 0
-    val buildTaskWords = listOf("assemble", "install", "bundle", "package", "build")
-    val isBuildInvocation = gradle.startParameter.taskNames.any { task ->
-        buildTaskWords.any { task.contains(it, ignoreCase = true) }
-    }
-    if (!isBuildInvocation) current
+    if (buildTaskNames.isEmpty() || isDebugOnlyInvocation) current
     else (current + 1).also {
         versionPropsFile.writeText("baseVersion=$appBaseVersionName\nbuildNumber=$it\n")
     }
@@ -228,6 +237,10 @@ android {
             getByName(it).java.srcDir("src/live/java")
             getByName(it).kotlin.srcDir("src/live/java")
         }
+        // The golden fixtures the web app's tests read too, so both implementations are held to the same files.
+        getByName("test").resources.srcDir("$rootDir/../common/fixtures")
+        // The exported Room schemas, so the migration tests can build each older database.
+        getByName("test").resources.srcDir("$projectDir/schemas")
         getByName("demoRelease").apply {
             java.srcDir("src/demo/java")
             kotlin.srcDir("src/demo/java")
@@ -245,10 +258,19 @@ android {
      */
     splits {
         abi {
+            val allAbis = listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
             isEnable = true
             reset()
-            include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
-            isUniversalApk = true
+            if (isDebugOnlyInvocation) {
+                // Android Studio names the ABIs of the device it deploys to; elsewhere, a phone.
+                val deviceAbis = providers.gradleProperty("android.injected.build.abi").orNull
+                    ?.split(',')?.map(String::trim)?.filter { it in allAbis }
+                include(*deviceAbis.orEmpty().ifEmpty { listOf("arm64-v8a") }.toTypedArray())
+                isUniversalApk = false
+            } else {
+                include(*allAbis.toTypedArray())
+                isUniversalApk = true
+            }
         }
     }
 
@@ -513,12 +535,37 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$cameraX")
     implementation("androidx.camera:camera-view:$cameraX")
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
+
+    // Filament 3D engine + glTF loader (onboarding parametric 3D phone rig)
+    val filament = "1.72.1"
+    implementation("com.google.android.filament:filament-android:$filament")
+    implementation("com.google.android.filament:gltfio-android:$filament")
+
+    // Same-device Wireless Debugging -> WRITE_SECURE_SETTINGS (NFC-A UID emulation onboarding).
+    // SPAKE2 pairing, TLS connection and mDNS discovery.
+    implementation("com.github.MuntashirAkon:libadb-android:3.1.1") {
+        // Avoid duplicate BouncyCastle classes from libadb transitive dependencies.
+        exclude(group = "org.bouncycastle")
+    }
+    implementation("org.conscrypt:conscrypt-android:2.5.3")
+    implementation("org.bouncycastle:bcpkix-jdk18on:1.81")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.81")
+    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
+    // QR codes of calendar folder share links
+    implementation("com.google.zxing:core:3.5.3")
 }
 
 // The shared suite already runs against debug; under demo only the demo-specific tests are useful,
 // and the Compose ones would fail there for lack of the debug-only test manifest.
 tasks.withType<Test>().matching { it.name == "testDemoUnitTest" }.configureEach {
     filter.includeTestsMatching("it.attendance100.mybicocca.demo.*")
+}
+
+// conscrypt-android carries Android native libraries; Robolectric's JVM sandbox tries to install
+// it as a security provider and fails loading conscrypt_jni. The ADB stack that needs it is not
+// exercised by JVM tests, so keep the artifact out of unit-test runtime classpaths.
+configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configureEach {
+    exclude(group = "org.conscrypt", module = "conscrypt-android")
 }
 
 // The local check for the demo build: it still assembles (a changed repository interface or a new

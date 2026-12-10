@@ -7,7 +7,7 @@
 	import IconUsers from '~icons/ph/users-three';
 	import { network } from '#lib/data/network.svelte.ts';
 	import { query } from '#lib/data/query.svelte.ts';
-	import type { SessionScope } from '#lib/data/session.svelte.ts';
+	import type { CareerScope } from '#lib/data/session.svelte.ts';
 	import { formatDate } from '#lib/format/dates.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { shellHref } from '#lib/shell/nav.ts';
@@ -32,7 +32,7 @@
 	import { bookCall, mentionsQuestionnaire, refusalReason, writeFailure } from '../writes.ts';
 
 	interface Props {
-		scope: SessionScope;
+		scope: CareerScope;
 		call: ExamCall;
 		now: Date;
 	}

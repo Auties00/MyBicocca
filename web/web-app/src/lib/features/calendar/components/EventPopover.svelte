@@ -53,13 +53,17 @@
 		}
 	});
 
-	/* Light dismiss by hand: a click on another event swaps the details instead of closing them. */
+	/*
+	 * Light dismiss by hand: a click on another event swaps the details instead of closing them.
+	 * Closed, it lets clicks be: the event may be open in a dialog instead.
+	 */
 	function dismiss(element: HTMLElement) {
 		return on(
 			document,
 			'pointerdown',
 			(pointer) => {
-				if (!eventId || !(pointer.target instanceof Node)) return;
+				if (!eventId || !element.matches(':popover-open')) return;
+				if (!(pointer.target instanceof Node)) return;
 				if (element.contains(pointer.target)) return;
 				if (pointer.target instanceof Element && pointer.target.closest('[data-event]')) return;
 				onclose(false);
@@ -132,7 +136,10 @@
 		inset: auto;
 		margin: 8px;
 		inline-size: min(380px, calc(100vw - 32px));
-		max-block-size: min(600px, calc(100dvh - 32px));
+		max-block-size: min(
+			600px,
+			calc(var(--vv-height, 100dvh) - 32px - var(--safe-top) - var(--safe-bottom))
+		);
 		overflow: hidden;
 		flex-direction: column;
 		padding: 0;

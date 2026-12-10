@@ -29,13 +29,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -158,26 +159,34 @@ fun QuestionnaireCompilationPage(
                 seekableState.animateTo(step)
             }
         } else {
-            // we're on the first page, predictive back should just close it without internal seeking
-            onExitAttempt()
+            // On the first page back asks to close, once the gesture is released.
+            try {
+                progress.collect { }
+                onExitAttempt()
+            } catch (_: CancellationException) {
+            }
         }
     }
 
     when (val current = step) {
         QuestionnaireCompilationStep.Starting ->
-            SheetLoadingIndicator(label = stringResource(R.string.questionnaire_starting))
+            SheetLoadingIndicator(
+                label = stringResource(R.string.questionnaire_starting),
+                modifier = Modifier.fillMaxSize(),
+            )
 
         is QuestionnaireCompilationStep.StartFailed -> SheetMessage(
             icon = Icons.Outlined.CloudOff,
             title = stringResource(R.string.questionnaire_start_failed_title),
             body = stringResource(R.string.questionnaire_start_failed_body),
+            modifier = Modifier.fillMaxSize(),
             action = {
                 val haptic =
                     rememberHapticManager(); RetryButton(onClick = { haptic.tap(); viewModel.retryStart() })
             },
         )
 
-        else -> Column(Modifier.fillMaxWidth()) {
+        else -> Column(Modifier.fillMaxSize()) {
             transition.AnimatedContent(
                 transitionSpec = {
                     val forward = (targetState as? QuestionnaireCompilationStep.Page)?.index
@@ -196,8 +205,8 @@ fun QuestionnaireCompilationPage(
                     }
                 },
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 500.dp),
+                    .weight(1f)
+                    .fillMaxWidth(),
             ) { currentStep ->
                 when (currentStep) {
                     is QuestionnaireCompilationStep.Page -> PageContent(
@@ -670,6 +679,7 @@ private fun SummaryContent(complete: Boolean, anonymous: Boolean) {
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,

@@ -203,6 +203,9 @@ internal fun MensaDishPlateCard(
                 .padding(top = PlateOverlap),
             shape = cardShape,
             color = dishCardColor(allergenMatch),
+            // The allergen tints are blends Material can't map to a content color, so the text would
+            // otherwise inherit whatever color surrounds the card.
+            contentColor = MaterialTheme.colorScheme.onSurface,
         ) {
             Column(
                 modifier = Modifier
@@ -331,7 +334,7 @@ internal fun MensaFavouriteButton(
     }
     IconButton(
         onClick = {
-            if (isFavourite) haptic.tap() else haptic.spring()
+            haptic.tap()
             onToggle()
             toggled++
         },

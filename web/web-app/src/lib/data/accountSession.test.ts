@@ -17,7 +17,6 @@ function makeAccount(id = 'acct-1'): Account {
 		personId: 200,
 		fiscalCode: null,
 		careers: [],
-		selectedCareerId: 1,
 		learning: {
 			userId: 77,
 			username: 'm.rossi@campus.unimib.it',
@@ -55,7 +54,7 @@ describe('AccountSession moodleWeb autologin lifecycle', () => {
 
 	beforeEach(() => {
 		storedSecrets = { wsToken: 'a'.repeat(32), privateToken: 'priv_token_1' };
-		storedJars = { esse3Web: [], moodleWeb: [] };
+		storedJars = { moodleWeb: [] };
 
 		vi.spyOn(accountStore, 'secrets').mockImplementation(async () => ({ ...storedSecrets }));
 		vi.spyOn(accountStore, 'updateSecrets').mockImplementation(async (_id, update) => {
@@ -92,8 +91,7 @@ describe('AccountSession moodleWeb autologin lifecycle', () => {
 					});
 				};
 			},
-			autologin: options.autologin ?? (async () => 'minted_session_1'),
-			moodleSignIn: vi.fn(async () => ({ wsToken: 'b'.repeat(32), privateToken: 'priv_2' }))
+			autologin: options.autologin ?? (async () => 'minted_session_1')
 		};
 	}
 
@@ -128,7 +126,6 @@ describe('AccountSession moodleWeb autologin lifecycle', () => {
 		expect(autologin).toHaveBeenCalledTimes(1);
 		// Never bounced off view.php as a guest first.
 		expect(seenCookies).toEqual(['minted_1', 'minted_1']);
-		expect(transport.moodleSignIn).not.toHaveBeenCalled();
 	});
 
 	it('ignores guest Set-Cookie headers on login redirects and renews in place via autologin', async () => {
@@ -157,7 +154,6 @@ describe('AccountSession moodleWeb autologin lifecycle', () => {
 		expect(entryId).toBe('1_renewed');
 		expect(autologin).toHaveBeenCalledTimes(1);
 		expect(storedJars.moodleWeb.map((c) => c.value)).toEqual(['renewed_session']);
-		expect(transport.moodleSignIn).not.toHaveBeenCalled();
 	});
 
 	it('deduplicates concurrent expiry renewals using monotonic version without SAML fallback', async () => {

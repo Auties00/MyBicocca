@@ -21,8 +21,8 @@
 		weekdayNarrow,
 		weekdayShort
 	} from '../format.ts';
-	import { compactLabel, type CalendarEvent } from '../model.ts';
-	import { eventSwatch } from '../palette.ts';
+	import { compactLabel, isAllDay, type CalendarEvent } from '../model.ts';
+	import { eventSwatch, type CalendarColors } from '../palette.ts';
 
 	interface Props {
 		month: YearMonth;
@@ -32,6 +32,8 @@
 		/** compact: Android's heat map of square days; wide: whole weeks with the events listed. */
 		variant: 'compact' | 'wide';
 		loading?: boolean;
+		/** The colours the user gave their calendars. */
+		colors?: CalendarColors;
 		/** Wide: the weekday names above the grid, which the week's head draws and animates. */
 		heads?: Snippet;
 		onselect: (date: IsoDate) => void;
@@ -45,6 +47,7 @@
 		today,
 		variant,
 		loading = false,
+		colors,
 		heads,
 		onselect,
 		onopen
@@ -58,7 +61,7 @@
 	let cellHeight = $state(0);
 
 	/* Lines of events a wide cell has room for, under its day number. */
-	const lines = $derived(Math.max(0, Math.floor((cellHeight - 46) / 22)));
+	const lines = $derived(Math.max(0, Math.floor((cellHeight - 40) / 22)));
 
 	function chunk(cells: (IsoDate | null)[]): (IsoDate | null)[][] {
 		return Array.from({ length: Math.ceil(cells.length / 7) }, (_, index) =>
@@ -242,35 +245,66 @@
 									{:else if list.length > 0 && lines > 0}
 										{@const fits = list.length <= lines ? list.length : lines - 1}
 										<ul class="chips" aria-hidden="true">
-											{#each list.slice(0, fits) as item (item.id)}
-												{@const swatch = eventSwatch(item)}
+											{#if fits > 0}
+												{#each list.slice(0, fits) as item (item.id)}
+													{@const swatch = eventSwatch(item, false, colors)}
+													{@const allDay = isAllDay(item)}
+													<li>
+														<button
+															type="button"
+															class={[
+																'chip',
+																'calendar-swatch',
+																{ cancelled: item.cancelled, 'all-day': allDay }
+															]}
+															style:--sw-h={swatch.hue}
+															style:--sw-c={swatch.chroma}
+															tabindex={-1}
+															data-event={item.id}
+															onclick={(event) => chipClick(event, item)}
+														>
+															<span class="bar"></span>
+															{#if !allDay}<span class="time">{clockTime(item.start)}</span>{/if}
+															<span class="name" lang="it">{displayTitle(item)}</span>
+															<span class="short">{compactLabel(item)}</span>
+														</button>
+													</li>
+												{/each}
+												{#if fits < list.length}
+													<li>
+														<button
+															type="button"
+															class="more"
+															tabindex={-1}
+															aria-label={m.calendar_more_events_label({
+																count: list.length - fits
+															})}
+															onclick={() => onselect(day)}
+														>
+															{m.calendar_more_events({ count: list.length - fits })}
+														</button>
+													</li>
+												{/if}
+											{:else}
 												<li>
 													<button
 														type="button"
-														class={['chip', 'calendar-swatch', { cancelled: item.cancelled }]}
-														style:--sw-h={swatch.hue}
-														style:--sw-c={swatch.chroma}
+														class="summary-dots"
 														tabindex={-1}
-														data-event={item.id}
-														onclick={(event) => chipClick(event, item)}
-													>
-														<span class="bar"></span>
-														<span class="time">{clockTime(item.start)}</span>
-														<span class="name" lang="it">{displayTitle(item)}</span>
-														<span class="short">{compactLabel(item)}</span>
-													</button>
-												</li>
-											{/each}
-											{#if fits < list.length}
-												<li>
-													<button
-														type="button"
-														class="more"
-														tabindex={-1}
-														aria-label={m.calendar_more_events_label({ count: list.length - fits })}
+														aria-label={m.calendar_event_count({ count: list.length })}
 														onclick={() => onselect(day)}
 													>
-														{m.calendar_more_events({ count: list.length - fits })}
+														<span class="dots">
+															{#each list.slice(0, 4) as item (item.id)}
+																{@const swatch = eventSwatch(item, false, colors)}
+																<span
+																	class="dot calendar-swatch"
+																	style:--sw-h={swatch.hue}
+																	style:--sw-c={swatch.chroma}
+																></span>
+															{/each}
+														</span>
+														<span class="dot-count">{list.length}</span>
 													</button>
 												</li>
 											{/if}
@@ -467,19 +501,31 @@
 	}
 
 	.wide .l1 {
-		background: color-mix(in oklch, var(--heat) 6%, var(--surface));
+		background: light-dark(
+			color-mix(in oklch, var(--heat) 6%, var(--surface)),
+			color-mix(in oklch, var(--heat) 10%, var(--surface))
+		);
 	}
 
 	.wide .l2 {
-		background: color-mix(in oklch, var(--heat) 12%, var(--surface));
+		background: light-dark(
+			color-mix(in oklch, var(--heat) 12%, var(--surface)),
+			color-mix(in oklch, var(--heat) 18%, var(--surface))
+		);
 	}
 
 	.wide .l3 {
-		background: color-mix(in oklch, var(--heat) 19%, var(--surface));
+		background: light-dark(
+			color-mix(in oklch, var(--heat) 19%, var(--surface)),
+			color-mix(in oklch, var(--heat) 27%, var(--surface))
+		);
 	}
 
 	.wide .l4 {
-		background: color-mix(in oklch, var(--heat) 27%, var(--surface));
+		background: light-dark(
+			color-mix(in oklch, var(--heat) 27%, var(--surface)),
+			color-mix(in oklch, var(--heat) 37%, var(--surface))
+		);
 	}
 
 	.wide .outside {
@@ -499,13 +545,13 @@
 	.wide .day {
 		justify-self: start;
 		place-items: center;
-		inline-size: 32px;
-		block-size: 32px;
+		inline-size: 28px;
+		block-size: 28px;
 		/* The same inset as the events' colour bars (the cell's 4px and the chip's own 4px). */
-		margin-block-start: 4px;
-		margin-inline-start: 4px;
+		margin-block-start: 2px;
+		margin-inline-start: 2px;
 		border-radius: var(--r-pill);
-		font-size: 1.0625rem;
+		font-size: 0.9375rem;
 	}
 
 	.wide .day::before {
@@ -523,7 +569,7 @@
 		border-radius: calc(var(--r-sm) - 4px);
 		background: var(--accent);
 		color: var(--on-accent);
-		font: 500 1.25rem / 1 var(--font-display);
+		font: 500 1.0625rem / 1 var(--font-display);
 	}
 
 	.wide .today .number {
@@ -612,14 +658,50 @@
 		text-decoration: line-through;
 	}
 
-	.more {
+	/* An all-day event is a filled bar, with no time. */
+	.chip.all-day {
+		background: var(--sw-container);
+		color: var(--sw-ink);
+		font-weight: 600;
+	}
+
+	.more,
+	.summary-dots {
 		color: var(--text-muted);
 		font-weight: 600;
 	}
 
+	.summary-dots {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		inline-size: 100%;
+		min-inline-size: 0;
+		block-size: 20px;
+		padding-inline: 4px 6px;
+		border-radius: var(--r-2xs);
+		font: 600 0.75rem / 1 var(--font-ui);
+		font-variant-numeric: tabular-nums;
+		cursor: pointer;
+	}
+
+	.dots {
+		display: inline-flex;
+		align-items: center;
+		gap: 3px;
+	}
+
+	.dot {
+		inline-size: 6px;
+		block-size: 6px;
+		border-radius: 50%;
+		background: var(--sw-accent);
+	}
+
 	@media (hover: hover) {
 		.chip:hover,
-		.more:hover {
+		.more:hover,
+		.summary-dots:hover {
 			background: var(--state-hover);
 		}
 	}

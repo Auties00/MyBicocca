@@ -6,13 +6,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Dialpad
@@ -58,7 +61,8 @@ fun RilevaChooserPage(
 ) {
     Column(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(start = 24.dp, end = 24.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -143,21 +147,28 @@ fun RilevaCodePage(onSubmit: (String) -> Unit) {
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
     Column(
         modifier = Modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .padding(start = 24.dp, end = 24.dp, bottom = 28.dp),
     ) {
-        OutlinedTextField(
-            value = code,
-            onValueChange = { code = it },
+        Column(
             modifier = Modifier
+                .weight(1f)
                 .fillMaxWidth()
-                .focusRequester(focusRequester),
-            label = { Text(stringResource(R.string.attendance_lesson_code)) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { if (code.isNotBlank()) onSubmit(code.trim()) }),
-        )
-        Spacer(Modifier.height(20.dp))
+                .verticalScroll(rememberScrollState()),
+        ) {
+            OutlinedTextField(
+                value = code,
+                onValueChange = { code = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focusRequester),
+                label = { Text(stringResource(R.string.attendance_lesson_code)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (code.isNotBlank()) onSubmit(code.trim()) }),
+            )
+        }
+        Spacer(Modifier.height(16.dp))
         PrimaryActionButton(
             text = stringResource(R.string.attendance_mark_presence),
             onClick = { haptic.tap(); onSubmit(code.trim()) },

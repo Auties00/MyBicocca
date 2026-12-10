@@ -4,7 +4,7 @@
 	"services_nav_label": "Elenco dei servizi",
 	"services_group_teaching_caption": "Percorso, presenze ed esiti",
 	"services_group_bookings_caption": "Appelli, sportelli e posti studio",
-	"services_group_documents_caption": "Iscrizioni, titoli e certificati",
+	"services_group_documents_caption": "Iscrizioni e titoli",
 	"services_group_fees_caption": "La tua posizione amministrativa",
 	"services_summary_sync_failed": "Sincronizzazione non riuscita",
 	"services_summary_none": "Nessuna scadenza imminente",
@@ -54,7 +54,6 @@
 			}
 		}
 	],
-	"services_deadlines_intro": "Esiti da decidere, tasse da pagare, esami prenotati e iscrizioni agli appelli in chiusura, da una settimana fa ai prossimi 30 giorni.",
 	"services_deadlines_none_title": "Nessuna scadenza imminente.",
 	"services_deadlines_none_body": "Nei prossimi 30 giorni non hai esiti da decidere, tasse da pagare né esami.",
 	"services_deadlines_none_action": "Cerca un appello",
@@ -128,90 +127,6 @@
 			}
 		}
 	],
-	"services_glance_title": "In sintesi",
-	"services_tile_results": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} esito da decidere",
-				"countPlural=other": "{count} esiti da decidere"
-			}
-		}
-	],
-	"services_tile_results_none": "Nessun esito da decidere",
-	"services_tile_results_first": [
-		{
-			"declarations": ["input date", "input day"],
-			"selectors": ["day"],
-			"match": {
-				"day=1": "Il primo rifiutabile fino all’{date}",
-				"day=8": "Il primo rifiutabile fino all’{date}",
-				"day=11": "Il primo rifiutabile fino all’{date}",
-				"day=*": "Il primo rifiutabile fino al {date}"
-			}
-		}
-	],
-	"services_tile_exams": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} esame prenotato",
-				"countPlural=other": "{count} esami prenotati"
-			}
-		}
-	],
-	"services_tile_exams_none": "Nessun esame prenotato",
-	"services_tile_exams_next": "Prossimo: {date}",
-	"services_tile_closing": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} iscrizione in chiusura",
-				"countPlural=other": "{count} iscrizioni in chiusura"
-			}
-		}
-	],
-	"services_tile_fees": "{amount} da pagare",
-	"services_tile_fees_none": "Nessuna tassa da pagare",
-	"services_tile_fees_overdue": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} fattura scaduta",
-				"countPlural=other": "{count} fatture scadute"
-			}
-		}
-	],
-	"services_tile_fees_first": [
-		{
-			"declarations": ["input date", "input day"],
-			"selectors": ["day"],
-			"match": {
-				"day=1": "La prima entro l’{date}",
-				"day=8": "La prima entro l’{date}",
-				"day=11": "La prima entro l’{date}",
-				"day=*": "La prima entro il {date}"
-			}
-		}
-	],
-	"services_tile_due": [
-		{
-			"declarations": ["input date", "input day"],
-			"selectors": ["day"],
-			"match": {
-				"day=1": "Entro l’{date}",
-				"day=8": "Entro l’{date}",
-				"day=11": "Entro l’{date}",
-				"day=*": "Entro il {date}"
-			}
-		}
-	],
-	"services_tile_unavailable": "Non disponibile",
-	"services_tile_unavailable_meta": "Controllo non riuscito",
 	"services_deadlines_subtitle_filtered": [
 		{
 			"declarations": ["input shown", "input count", "local countPlural = count: plural"],
@@ -228,20 +143,7 @@
 	"services_summary_partial": "alcune non caricate",
 	"services_card_partial": "Incomplete",
 	"services_card_stale": "Non aggiornate",
-	"services_tile_closings_unverified": "Chiusure non verificate",
 	"services_stale_line": "Non aggiornate · dati di {time}",
 	"services_stale_line_now": "Aggiornamento non riuscito",
-	"services_refresh": "Aggiorna le scadenze",
-	"services_tile_result_due": [
-		{
-			"declarations": ["input date", "input day"],
-			"selectors": ["day"],
-			"match": {
-				"day=1": "Rifiutabile fino all’{date}",
-				"day=8": "Rifiutabile fino all’{date}",
-				"day=11": "Rifiutabile fino all’{date}",
-				"day=*": "Rifiutabile fino al {date}"
-			}
-		}
-	]
+	"services_refresh": "Aggiorna le scadenze"
 }

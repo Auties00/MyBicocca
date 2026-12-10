@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.questionnaires
 
+import it.attendance100.mybicocca.data.repository.CareerInViewRepositoryImpl
+import it.attendance100.mybicocca.domain.usecase.career.CareerInViewUseCase
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -68,7 +70,7 @@ class QuestionnairesViewModelTest {
     private fun viewModel(): QuestionnairesViewModel {
         every { observeActiveAccount() } returns flowOf(account())
         coEvery { getQuestionnaireActivities(any()) } returns emptyList()
-        return QuestionnairesViewModel(getQuestionnaireActivities, getActivityQuestionnaires, observeActiveAccount)
+        return QuestionnairesViewModel(getQuestionnaireActivities, getActivityQuestionnaires, CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()))
     }
 
     @Test
@@ -76,7 +78,7 @@ class QuestionnairesViewModelTest {
         every { observeActiveAccount() } returns flowOf(account())
         coEvery { getQuestionnaireActivities(careerId) } returns listOf(activity(1L))
 
-        val vm = QuestionnairesViewModel(getQuestionnaireActivities, getActivityQuestionnaires, observeActiveAccount)
+        val vm = QuestionnairesViewModel(getQuestionnaireActivities, getActivityQuestionnaires, CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()))
 
         assertThat((vm.activities.value as Loadable.Loaded).value).hasSize(1)
         assertThat(vm.syncStatus.value).isEqualTo(SyncStatus.Idle)
@@ -88,7 +90,7 @@ class QuestionnairesViewModelTest {
         every { observeActiveAccount() } returns flowOf(account())
         coEvery { getQuestionnaireActivities(careerId) } throws boom
 
-        val vm = QuestionnairesViewModel(getQuestionnaireActivities, getActivityQuestionnaires, observeActiveAccount)
+        val vm = QuestionnairesViewModel(getQuestionnaireActivities, getActivityQuestionnaires, CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()))
 
         assertThat(vm.activities.value).isEqualTo(Loadable.NotYetLoaded)
         assertThat((vm.syncStatus.value as SyncStatus.Failed).cause).isEqualTo(boom)
@@ -159,7 +161,7 @@ class QuestionnairesViewModelTest {
     fun `refresh re-fetches the list and clears a prior failure`() = runTest {
         every { observeActiveAccount() } returns flowOf(account())
         coEvery { getQuestionnaireActivities(careerId) } throws IOException("offline")
-        val vm = QuestionnairesViewModel(getQuestionnaireActivities, getActivityQuestionnaires, observeActiveAccount)
+        val vm = QuestionnairesViewModel(getQuestionnaireActivities, getActivityQuestionnaires, CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()))
 
         coEvery { getQuestionnaireActivities(careerId) } returns listOf(activity(1L))
         vm.refresh()
@@ -189,7 +191,6 @@ class QuestionnairesViewModelTest {
                     status = CareerStatus.ACTIVE,
                 ),
             ),
-            selectedCareerId = careerId,
         ),
         learning = LearningIdentity(
             lmsUserId = 11,

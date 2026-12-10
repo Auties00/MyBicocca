@@ -8,9 +8,7 @@ import io.ktor.serialization.ContentConvertException
 import it.attendance100.mybicocca.core.observability.ErrorInfo
 import it.attendance100.mybicocca.core.observability.Outcome
 import it.attendance100.mybicocca.core.observability.Service
-import it.attendance100.mybicocca.data.auth.ElearningLoginException
 import it.attendance100.mybicocca.data.auth.ElearningSessionRenewalException
-import it.attendance100.mybicocca.data.auth.Esse3WebLoginException
 import it.attendance100.mybicocca.data.remote.affluences.exception.AffluencesException
 import it.attendance100.mybicocca.data.remote.compass.exception.CompassException
 import it.attendance100.mybicocca.data.remote.compass.signup.CompassSignUpUnavailable
@@ -107,14 +105,6 @@ object ErrorClassifier {
 
         is HtmlParsingException, is SerializationException, is ContentConvertException,
         is NoTransformationFoundException -> ErrorInfo(Outcome.DECODE, Service.NONE)
-
-        // A login chain that broke for another reason than the password: the service can't be
-        // signed into right now, which the user can't fix by typing it again (as on the web).
-        is ElearningLoginException ->
-            ErrorInfo(if (error.badCredentials) Outcome.AUTH else Outcome.UNAVAILABLE, Service.MOODLE)
-
-        is Esse3WebLoginException ->
-            ErrorInfo(if (error.badCredentials) Outcome.AUTH else Outcome.UNAVAILABLE, Service.ESSE3_WEB)
 
         is ElearningSessionRenewalException -> fromRenewal(error)
 

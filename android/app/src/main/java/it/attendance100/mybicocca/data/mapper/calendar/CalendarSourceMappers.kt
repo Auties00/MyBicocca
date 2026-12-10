@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.data.mapper.calendar
 
+import it.attendance100.mybicocca.core.text.SnapshotText
+import it.attendance100.mybicocca.data.esse3public.PublicExamRow
 import it.attendance100.mybicocca.data.local.elearning.deadline.DeadlineEntity
 import it.attendance100.mybicocca.domain.model.appointment.AppointmentReservation
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
@@ -7,7 +9,7 @@ import it.attendance100.mybicocca.domain.model.calendar.CalendarEventId
 import it.attendance100.mybicocca.domain.model.calendar.EventLocation
 import it.attendance100.mybicocca.domain.model.calendar.EventSource
 import it.attendance100.mybicocca.domain.model.calendar.EventStatus
-import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
 import it.attendance100.mybicocca.domain.model.exam.BookedExam
 import it.attendance100.mybicocca.domain.model.exam.ExamCallKey
 import it.attendance100.mybicocca.domain.model.exam.ExamCallType
@@ -27,10 +29,8 @@ private const val NOMINAL_EXAM_DURATION_HOURS = 2L
 /**
  * Namespaced calendar id of the exam event mapped from this call identity.
  */
-fun examCalendarEventId(key: ExamCallKey): CalendarEventId = CalendarEventId.of(
-    EventSource.EXAM,
-    "${key.courseOfStudyId}_${key.activityId}_${key.callId}",
-)
+fun examCalendarEventId(key: ExamCallKey): CalendarEventId =
+    CalendarEventId.ofBooking(key.courseOfStudyId.toLong(), key.activityId.toLong(), key.callId.toLong())
 
 /**
  * Maps a booked Esse3 exam call to a calendar event, or null when Esse3 omits the date-time
@@ -38,13 +38,13 @@ fun examCalendarEventId(key: ExamCallKey): CalendarEventId = CalendarEventId.of(
  * the title prefers the activity description over the call description; the end time is the
  * nominal exam block, clamped to 23:59 when it would spill past midnight.
  *
- * Bookings carry course names but no activity codes, so the code is looked up in
- * [activityCodeByNormalizedName] — a normalized-name join against the cached transcript —
- * which is what lets exam events deep-link to their e-learning course.
+ * Bookings carry no activity code, but name the transcript row they were made on (`adsceId`):
+ * the code is looked up in [activityCodeByTranscriptRow], which is what lets exam events
+ * deep-link to their e-learning course.
  */
 internal fun BookedExam.toCalendarEvent(
-    careerId: CareerId,
-    activityCodeByNormalizedName: Map<String, String>,
+    scope: CalendarScope,
+    activityCodeByTranscriptRow: Map<Long, String>,
 ): CalendarEvent.Exam? {
     val startDateTime = examDateTime ?: return null
     val title = activityDescription?.takeIf { it.isNotBlank() }
@@ -60,7 +60,7 @@ internal fun BookedExam.toCalendarEvent(
     } else null
     return CalendarEvent.Exam(
         id = examCalendarEventId(key),
-        careerId = careerId,
+        scope = scope,
         date = startDateTime.toLocalDate(),
         start = start,
         end = end,
@@ -69,7 +69,7 @@ internal fun BookedExam.toCalendarEvent(
         location = location,
         status = EventStatus.CONFIRMED,
         notes = studentNote,
-        activityCode = activityCodeByNormalizedName[normalizeSubjectName(title)],
+        activityCode = activityChoiceId?.let(activityCodeByTranscriptRow::get),
         examTypeLabel = examTypeLabel(),
         bookingPosition = position,
         bookedAt = bookingDate,
@@ -100,12 +100,12 @@ private fun BookedExam.examTypeLabel(): String? {
 private val DeadlineTitleSuffixes = listOf(" è in scadenza", " is due")
 
 /**
- * Maps a cached e-learning deadline to a calendar event, or null for non-assignment kinds —
+ * Maps a cached e-learning deadline to a calendar event of [scope], or null for non-assignment kinds:
  * only assignment deadlines surface on the calendar. The due instant converts to wall-clock
  * time in [zone] and becomes a point-in-time event (start equals end); the Moodle title
  * suffix is stripped unless doing so would leave the title blank.
  */
-internal fun DeadlineEntity.toCalendarEvent(careerId: CareerId, zone: ZoneId): CalendarEvent.AssignmentDeadline? {
+internal fun DeadlineEntity.toCalendarEvent(scope: CalendarScope, zone: ZoneId): CalendarEvent.AssignmentDeadline? {
     if (kind != DeadlineEntity.Kind.ASSIGNMENT) return null
     val dueAt = Instant.ofEpochMilli(dueAtMs).atZone(zone)
     val cleanTitle = DeadlineTitleSuffixes
@@ -113,7 +113,7 @@ internal fun DeadlineEntity.toCalendarEvent(careerId: CareerId, zone: ZoneId): C
         .ifBlank { title }
     return CalendarEvent.AssignmentDeadline(
         id = CalendarEventId.of(EventSource.DEADLINE, eventId.toString()),
-        careerId = careerId,
+        scope = scope,
         date = dueAt.toLocalDate(),
         start = dueAt.toLocalTime(),
         end = dueAt.toLocalTime(),
@@ -127,15 +127,14 @@ internal fun DeadlineEntity.toCalendarEvent(careerId: CareerId, zone: ZoneId): C
 }
 
 /**
- * Maps a planning-portal reservation to a calendar event. The reservation store is
- * device-local rather than career-scoped, so the event is attributed to whichever career is
- * being observed. The office doubles as the location: area name as building, street address
- * as room.
+ * Maps a planning-portal reservation to a calendar event of the account's folder: the
+ * reservation store is device-local, not per career. The office doubles as the location: area
+ * name as building, street address as room.
  */
-internal fun AppointmentReservation.toCalendarEvent(careerId: CareerId): CalendarEvent.Appointment =
+internal fun AppointmentReservation.toCalendarEvent(scope: CalendarScope): CalendarEvent.Appointment =
     CalendarEvent.Appointment(
         id = CalendarEventId.of(EventSource.APPOINTMENT, code),
-        careerId = careerId,
+        scope = scope,
         date = start.toLocalDate(),
         start = start.toLocalTime(),
         end = end.toLocalTime(),
@@ -151,16 +150,15 @@ internal fun AppointmentReservation.toCalendarEvent(careerId: CareerId): Calenda
     )
 
 /**
- * Maps an Affluences seat reservation to a calendar event, or null for cancelled
- * reservations. Like appointments, the store is account-wide rather than career-scoped, so
- * the event is attributed to the observing career. The library doubles as the location:
- * secondary name as building, seat as room.
+ * Maps an Affluences seat reservation to a calendar event of the account's folder, or null for
+ * cancelled reservations. The library doubles as the location: secondary name as building,
+ * seat as room.
  */
-internal fun LibraryReservation.toCalendarEvent(careerId: CareerId): CalendarEvent.LibraryReservation? {
+internal fun LibraryReservation.toCalendarEvent(scope: CalendarScope): CalendarEvent.LibraryReservation? {
     if (state == LibraryReservationState.Cancelled) return null
     return CalendarEvent.LibraryReservation(
         id = CalendarEventId.of(EventSource.LIBRARY, reservationId.toString()),
-        careerId = careerId,
+        scope = scope,
         date = start.toLocalDate(),
         start = start.toLocalTime(),
         end = end.toLocalTime(),
@@ -170,5 +168,31 @@ internal fun LibraryReservation.toCalendarEvent(careerId: CareerId): CalendarEve
         status = EventStatus.CONFIRMED,
         notes = note,
         seatName = seatName,
+    )
+}
+
+/**
+ * An exam date of the public listing as an all-day event of [scope], titled by the folder's own
+ * name for the course when it has one. The notes say the kind of exam and its time, "Scritto · ore
+ * 09:00", as Esse3 words the kind.
+ */
+internal fun PublicExamRow.toCalendarEvent(scope: CalendarScope, courseName: String?): CalendarEvent.PublicExam {
+    val title = courseName?.takeIf { it.isNotBlank() } ?: SnapshotText.name(name)
+    return CalendarEvent.PublicExam(
+        id = CalendarEventId("pubexam_${cdsId}_${adId}_${appId}_$appLogId"),
+        scope = scope,
+        date = date,
+        title = title,
+        shortLabel = shortLabelFor(title),
+        notes = listOfNotNull(type, time?.let { "ore %02d:%02d".format(it.hour, it.minute) }).joinToString(" · ").ifEmpty { null },
+        activityCode = code,
+        programId = cdsId,
+        activityId = adId,
+        callId = appId,
+        time = time,
+        examType = type,
+        enrolFrom = enrolFrom,
+        enrolTo = enrolTo,
+        teachers = teachers.map(SnapshotText::name),
     )
 }

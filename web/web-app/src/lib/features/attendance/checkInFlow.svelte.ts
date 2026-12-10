@@ -1,7 +1,7 @@
 import { untrack } from 'svelte';
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
-import type { SessionScope } from '#lib/data/session.svelte.ts';
+import type { CareerScope } from '#lib/data/session.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { toast, type ToastTone } from '#lib/ui/toast.svelte.ts';
 import type { Tone } from '#lib/ui/types.ts';
@@ -86,7 +86,7 @@ export class CheckInFlow {
 	 * Sends the check-in. The student may go anywhere in the app meanwhile; leaving it (a reload,
 	 * closing the tab) would lose an irreversible request's outcome, so the browser asks first.
 	 */
-	async submit(scope: SessionScope, source: CheckInSource): Promise<void> {
+	async submit(scope: CareerScope, source: CheckInSource): Promise<void> {
 		const raw = source === 'code' ? this.code : this.link;
 		if (this.sending || raw.trim() === '') return;
 		this.phase = { name: 'sending', source };
@@ -119,9 +119,9 @@ export class CheckInFlow {
 
 let current: { owner: string; flow: CheckInFlow } | undefined;
 
-/** The check-in of this account's career; another career or account starts afresh. */
-export function checkInFlow(scope: SessionScope): CheckInFlow {
-	const owner = `${scope.account.id}:${scope.career.id}`;
-	if (current?.owner !== owner) current = { owner, flow: new CheckInFlow() };
+/** The check-in of this account; another account starts afresh. */
+export function checkInFlow(accountId: string | undefined): CheckInFlow | undefined {
+	if (accountId === undefined) return undefined;
+	if (current?.owner !== accountId) current = { owner: accountId, flow: new CheckInFlow() };
 	return current.flow;
 }

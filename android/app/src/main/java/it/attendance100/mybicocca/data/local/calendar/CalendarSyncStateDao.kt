@@ -6,9 +6,8 @@ import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Access to the calendar's per-(career, source, scope) freshness stamps. Stamps gate TTL
- * checks before a refresh; deleting them forces the next refresh to treat the source as
- * stale.
+ * Access to the calendar's per-(folder, source, period) freshness stamps. Stamps gate TTL checks
+ * before a refresh; deleting them forces the next refresh to treat the source as stale.
  */
 @Dao
 interface CalendarSyncStateDao {
@@ -16,37 +15,40 @@ interface CalendarSyncStateDao {
     /** Stamp of one sync unit, or null when the unit has never completed a sync. */
     @Query(
         "SELECT * FROM calendar_sync_state " +
-            "WHERE career_id = :careerId AND source = :source AND year_month = :yearMonth"
+            "WHERE scope = :scope AND source = :source AND year_month = :yearMonth"
     )
-    suspend fun getState(careerId: Long, source: String, yearMonth: String): CalendarSyncStateEntity?
+    suspend fun getState(scope: String, source: String, yearMonth: String): CalendarSyncStateEntity?
 
-    /** Hot stream of one sync unit's stamp; emits null while the unit has never synced. */
+    /** Whether any folder of the account completed a sync of [source] for [yearMonth]. */
     @Query(
-        "SELECT * FROM calendar_sync_state " +
-            "WHERE career_id = :careerId AND source = :source AND year_month = :yearMonth"
+        "SELECT EXISTS(SELECT 1 FROM calendar_sync_state " +
+            "WHERE account_id = :accountId AND source = :source AND year_month = :yearMonth)"
     )
-    fun observeState(careerId: Long, source: String, yearMonth: String): Flow<CalendarSyncStateEntity?>
+    fun observeAnyState(accountId: String, source: String, yearMonth: String): Flow<Boolean>
+
+    /** The periods of one source of a folder that completed a sync: for lessons, the months loaded. */
+    @Query("SELECT year_month FROM calendar_sync_state WHERE scope = :scope AND source = :source")
+    suspend fun getScopesForSource(scope: String, source: String): List<String>
 
     @Upsert
     suspend fun upsertState(state: CalendarSyncStateEntity)
 
-    /**
-     * Drops every stamp of one source across all scopes — the invalidation path: with no
-     * stamp left, the next refresh of that source bypasses its TTL.
-     */
+    /** Drops the stamp of one sync unit, so its next refresh bypasses the TTL. */
     @Query(
         "DELETE FROM calendar_sync_state " +
-            "WHERE career_id = :careerId AND source = :source"
+            "WHERE scope = :scope AND source = :source AND year_month = :yearMonth"
     )
-    suspend fun deleteStatesForSource(careerId: Long, source: String)
+    suspend fun deleteState(scope: String, source: String, yearMonth: String)
 
-    /**
-     * Wipes the stamps of every career belonging to an account, resolving the careers
-     * through the careers table; part of full account removal.
-     */
-    @Query(
-        "DELETE FROM calendar_sync_state WHERE career_id IN " +
-            "(SELECT id FROM careers WHERE account_id = :accountId)"
-    )
+    /** Drops every stamp of one source of a folder: its next refresh bypasses the TTL. */
+    @Query("DELETE FROM calendar_sync_state WHERE scope = :scope AND source = :source")
+    suspend fun deleteStatesForSource(scope: String, source: String)
+
+    /** Drops a folder's stamps, for a folder that is gone. */
+    @Query("DELETE FROM calendar_sync_state WHERE scope = :scope")
+    suspend fun deleteScope(scope: String)
+
+    /** Wipes an account's stamps; part of full account removal. */
+    @Query("DELETE FROM calendar_sync_state WHERE account_id = :accountId")
     suspend fun deleteForAccount(accountId: String)
 }

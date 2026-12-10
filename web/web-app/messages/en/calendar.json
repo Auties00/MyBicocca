@@ -26,7 +26,6 @@
 	"calendar_busy_heavy": "4–6 h",
 	"calendar_busy_full": ">6 h",
 	"calendar_busy_caption": "Scheduled hours per day",
-	"calendar_sources": "Sources",
 	"calendar_source_lesson": "Lectures",
 	"calendar_source_exam": "Exams",
 	"calendar_source_deadline": "Deadlines",
@@ -99,7 +98,6 @@
 	"calendar_action_go_to_booking": "Go to booking",
 	"calendar_action_maps": "Maps",
 	"calendar_course_picker_title": "Open course",
-	"calendar_course_picker_transversal": "Transversal",
 	"calendar_course_picker_hidden": "Hidden",
 	"calendar_back_to_agenda": "Back to the agenda",
 	"calendar_detail_close": "Close the details",
@@ -113,9 +111,6 @@
 	"calendar_today_suffix": "today",
 	"calendar_has_exam": "with an exam",
 	"calendar_type_lesson_with_group": "Lecture · {group}",
-	"calendar_detail_turno": "Your section",
-	"calendar_turno_all": "All",
-	"calendar_turno_hint": "Lessons of the other sections stay hidden on this browser.",
 	"calendar_course_picker_subtitle": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
@@ -127,15 +122,20 @@
 		}
 	],
 	"calendar_library_hint": "Link your library account to see your seats here",
-	"calendar_turno_prompt_title": "{course} is taught in {count} sections",
-	"calendar_turno_prompt_message": "Pick yours to hide the lessons of the others.",
-	"calendar_turno_prompt_label": "Your section of {course}",
-	"calendar_turno_only": "Showing only {turno} of {course}",
 	"calendar_upcoming": "Coming up",
 	"calendar_show_on_map": "Show on the campus map",
 	"calendar_keys_views": "Day, week or month view",
 	"calendar_keys_step_month": "Previous or next month",
 	"calendar_pane_resize": "Resize the details panel",
 	"calendar_keys_step": "Previous or next period",
-	"calendar_keys_zoom": "More or less detail"
+	"calendar_keys_zoom": "More or less detail",
+	"calendar_all_day": "All day",
+	"calendar_detail_hidden": "Hidden calendar",
+	"calendar_detail_show": "Show",
+	"calendar_all_day_label": "All-day events",
+	"calendar_detail_enrolment": "Enrolment",
+	"calendar_detail_enrolment_window": "From {from} to {to}",
+	"calendar_detail_exam_start": "Starts at {time}",
+	"calendar_type_exam_date": "Exam date",
+	"calendar_type_exam_date_with_type": "Exam date · {type}"
 }

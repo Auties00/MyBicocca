@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 import dev.chrisbanes.haze.materials.HazeMaterials
 import it.attendance100.mybicocca.R
@@ -61,12 +62,15 @@ import it.attendance100.mybicocca.domain.model.account.LearningIdentity
 import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.career.CareerStatus
+import it.attendance100.mybicocca.ui.theme.BadgeCardColorDark
+import it.attendance100.mybicocca.ui.theme.BadgeCardColorLight
 import it.attendance100.mybicocca.ui.theme.BadgeSignatureBoxColorRed
 import it.attendance100.mybicocca.ui.theme.BadgeSignatureBoxColorRed2
 import it.attendance100.mybicocca.ui.theme.BadgeSignatureBoxColorWhite
 import it.attendance100.mybicocca.ui.theme.BadgeSignatureBoxColorWhite2
 import it.attendance100.mybicocca.ui.theme.BadgeWhiteDrawableColor
 import it.attendance100.mybicocca.ui.theme.BicoccaTheme
+import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import it.attendance100.mybicocca.ui.theme.OnBackgroundColor
 import it.attendance100.mybicocca.ui.theme.PreviewBgLowest
 import java.io.File
@@ -245,93 +249,107 @@ fun BadgeBack(
             if (whiteBadge) BadgeSignatureBoxColorWhite else BadgeSignatureBoxColorRed
         val signatureBgCol2 =
             if (whiteBadge) BadgeSignatureBoxColorWhite2 else BadgeSignatureBoxColorRed2
+        val cardFill = when {
+            whiteBadge -> Color.White
+            LocalDarkTheme.current -> BadgeCardColorDark
+            else -> BadgeCardColorLight
+        }
 
-        DitheredTexture()
+        // Keep hazeSource on the background art sibling rather than an outer ancestor so off-screen
+        // wave layers record and blur each face's own watermarks without recursive sampling.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(cardFill)
+                .hazeSource(state = hazeState),
+        ) {
+            DitheredTexture()
 
-        Image(
-            painter = painterResource(R.drawable.logo_mono),
-            contentDescription = null,
-            modifier = Modifier
-                .wrapContentSize()
-                .size(200.dp)
-                .rotate(-7.5f)
-                .absoluteOffset(
-                    x = (-50 + (-touchX + 0.5f) * (movementCoeff * 1.5)).dp,
-                    y = (80 + (-touchY + 0.5f) * (movementCoeff * 0.5)).dp
-                )
-                .alpha(0.2f),
-            colorFilter = ColorFilter.lighting(drawableColor, drawableColor),
-        )
-        Image(
-            painter = painterResource(R.drawable.logo_mono),
-            contentDescription = null,
-            modifier = Modifier
-                .wrapContentSize()
-                .size(70.dp)
-                .absoluteOffset(
-                    x = (-10 + (-touchX + 0.5f) * (movementCoeff * 1.9)).dp,
-                    y = (65 + (-touchY + 0.5f) * (movementCoeff * 1)).dp
-                )
-                .rotate(20f)
-                .alpha(0.17f),
-            colorFilter = ColorFilter.lighting(drawableColor, drawableColor),
-        )
-        Image(
-            painter = painterResource(R.drawable.logo_mono),
-            contentDescription = null,
-            modifier = Modifier
-                .wrapContentSize()
-                .size(80.dp)
-                .absoluteOffset(
-                    x = (103 + (-touchX + 0.5f) * (movementCoeff * 2.5)).dp,
-                    y = (135 + (-touchY + 0.5f) * (movementCoeff * 1)).dp
-                )
-                .rotate(20f)
-                .alpha(0.135f),
-            colorFilter = ColorFilter.lighting(drawableColor, drawableColor),
-        )
-        Image(
-            painter = painterResource(R.drawable.logo_mono),
-            contentDescription = null,
-            modifier = Modifier
-                .wrapContentSize()
-                .size(40.dp)
-                .absoluteOffset(
-                    x = (60 + (-touchX + 0.5f) * (movementCoeff * 3)).dp,
-                    y = (95 + (-touchY + 0.5f) * (movementCoeff * 1.6)).dp
-                )
-                .rotate(-20f)
-                .alpha(0.125f),
-            colorFilter = ColorFilter.lighting(drawableColor, drawableColor),
-        )
-        Image(
-            painter = painterResource(R.drawable.logo_mono),
-            contentDescription = null,
-            modifier = Modifier
-                .wrapContentSize()
-                .size(30.dp)
-                .absoluteOffset(
-                    x = (160 + (-touchX + 0.5f) * (movementCoeff * 3)).dp,
-                    y = (200 + (-touchY + 0.5f) * (movementCoeff * 1.5)).dp
-                )
-                .rotate(-20f)
-                .alpha(0.1f),
-            colorFilter = ColorFilter.lighting(drawableColor, drawableColor),
-        )
-        Image(
-            painter = painterResource(R.drawable.logo_mono),
-            contentDescription = null,
-            modifier = Modifier
-                .wrapContentSize()
-                .size(15.dp)
-                .absoluteOffset(
-                    x = (120 + (-touchX + 0.5f) * (movementCoeff * 5)).dp,
-                    y = (115 + (-touchY + 0.5f) * (movementCoeff * 2)).dp
-                )
-                .rotate(40f)
-                .alpha(0.05f),
-            colorFilter = ColorFilter.lighting(drawableColor, drawableColor),
-        )
+            Image(
+                painter = painterResource(R.drawable.logo_mono),
+                contentDescription = null,
+                modifier = Modifier
+                    .wrapContentSize()
+                    .size(200.dp)
+                    .rotate(-7.5f)
+                    .absoluteOffset(
+                        x = (-50 + (-touchX + 0.5f) * (movementCoeff * 1.5)).dp,
+                        y = (80 + (-touchY + 0.5f) * (movementCoeff * 0.5)).dp
+                    )
+                    .alpha(0.2f),
+                colorFilter = ColorFilter.lighting(drawableColor, drawableColor),
+            )
+            Image(
+                painter = painterResource(R.drawable.logo_mono),
+                contentDescription = null,
+                modifier = Modifier
+                    .wrapContentSize()
+                    .size(70.dp)
+                    .absoluteOffset(
+                        x = (-10 + (-touchX + 0.5f) * (movementCoeff * 1.9)).dp,
+                        y = (65 + (-touchY + 0.5f) * (movementCoeff * 1)).dp
+                    )
+                    .rotate(20f)
+                    .alpha(0.17f),
+                colorFilter = ColorFilter.lighting(drawableColor, drawableColor),
+            )
+            Image(
+                painter = painterResource(R.drawable.logo_mono),
+                contentDescription = null,
+                modifier = Modifier
+                    .wrapContentSize()
+                    .size(80.dp)
+                    .absoluteOffset(
+                        x = (103 + (-touchX + 0.5f) * (movementCoeff * 2.5)).dp,
+                        y = (135 + (-touchY + 0.5f) * (movementCoeff * 1)).dp
+                    )
+                    .rotate(20f)
+                    .alpha(0.135f),
+                colorFilter = ColorFilter.lighting(drawableColor, drawableColor),
+            )
+            Image(
+                painter = painterResource(R.drawable.logo_mono),
+                contentDescription = null,
+                modifier = Modifier
+                    .wrapContentSize()
+                    .size(40.dp)
+                    .absoluteOffset(
+                        x = (60 + (-touchX + 0.5f) * (movementCoeff * 3)).dp,
+                        y = (95 + (-touchY + 0.5f) * (movementCoeff * 1.6)).dp
+                    )
+                    .rotate(-20f)
+                    .alpha(0.125f),
+                colorFilter = ColorFilter.lighting(drawableColor, drawableColor),
+            )
+            Image(
+                painter = painterResource(R.drawable.logo_mono),
+                contentDescription = null,
+                modifier = Modifier
+                    .wrapContentSize()
+                    .size(30.dp)
+                    .absoluteOffset(
+                        x = (160 + (-touchX + 0.5f) * (movementCoeff * 3)).dp,
+                        y = (200 + (-touchY + 0.5f) * (movementCoeff * 1.5)).dp
+                    )
+                    .rotate(-20f)
+                    .alpha(0.1f),
+                colorFilter = ColorFilter.lighting(drawableColor, drawableColor),
+            )
+            Image(
+                painter = painterResource(R.drawable.logo_mono),
+                contentDescription = null,
+                modifier = Modifier
+                    .wrapContentSize()
+                    .size(15.dp)
+                    .absoluteOffset(
+                        x = (120 + (-touchX + 0.5f) * (movementCoeff * 5)).dp,
+                        y = (115 + (-touchY + 0.5f) * (movementCoeff * 2)).dp
+                    )
+                    .rotate(40f)
+                    .alpha(0.05f),
+                colorFilter = ColorFilter.lighting(drawableColor, drawableColor),
+            )
+        }
 
         Column(modifier = Modifier.fillMaxSize()) {
             Spacer(modifier = Modifier.height(24.dp))
@@ -510,7 +528,6 @@ private fun BadgeFrontDarkModePreview() {
             personId = 1L,
             fiscalCode = "RSSMRA80A01H501A",
             careers = emptyList(),
-            selectedCareerId = careerId
         ),
         learning = LearningIdentity(
             lmsUserId = 1,
@@ -565,7 +582,6 @@ private fun BadgeBackDarkModePreview() {
             personId = 1L,
             fiscalCode = "RSSMRA80A01H501A",
             careers = emptyList(),
-            selectedCareerId = careerId
         ),
         learning = LearningIdentity(
             lmsUserId = 1,

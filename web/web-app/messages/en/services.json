@@ -4,7 +4,7 @@
 	"services_nav_label": "All services",
 	"services_group_teaching_caption": "Programme, attendance and results",
 	"services_group_bookings_caption": "Exams, offices and study seats",
-	"services_group_documents_caption": "Enrolments, degrees and certificates",
+	"services_group_documents_caption": "Enrolments and degrees",
 	"services_group_fees_caption": "Your administrative standing",
 	"services_summary_sync_failed": "Sync failed",
 	"services_summary_none": "No upcoming deadlines",
@@ -48,7 +48,6 @@
 			}
 		}
 	],
-	"services_deadlines_intro": "Results to decide, fees to pay, booked exams and exam bookings about to close, from a week ago to the next 30 days.",
 	"services_deadlines_none_title": "No deadlines coming up.",
 	"services_deadlines_none_body": "Nothing to decide, pay or sit in the next 30 days.",
 	"services_deadlines_none_action": "Find an exam call",
@@ -116,81 +115,6 @@
 			}
 		}
 	],
-	"services_glance_title": "At a glance",
-	"services_tile_results": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} result to decide",
-				"countPlural=other": "{count} results to decide"
-			}
-		}
-	],
-	"services_tile_results_none": "No results to decide",
-	"services_tile_results_first": [
-		{
-			"declarations": ["input date", "input day"],
-			"selectors": ["day"],
-			"match": {
-				"day=*": "The first can be rejected until {date}"
-			}
-		}
-	],
-	"services_tile_exams": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} exam booked",
-				"countPlural=other": "{count} exams booked"
-			}
-		}
-	],
-	"services_tile_exams_none": "No exams booked",
-	"services_tile_exams_next": "Next: {date}",
-	"services_tile_closing": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} booking closing",
-				"countPlural=other": "{count} bookings closing"
-			}
-		}
-	],
-	"services_tile_fees": "{amount} to pay",
-	"services_tile_fees_none": "Nothing to pay",
-	"services_tile_fees_overdue": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} overdue invoice",
-				"countPlural=other": "{count} overdue invoices"
-			}
-		}
-	],
-	"services_tile_fees_first": [
-		{
-			"declarations": ["input date", "input day"],
-			"selectors": ["day"],
-			"match": {
-				"day=*": "The first by {date}"
-			}
-		}
-	],
-	"services_tile_due": [
-		{
-			"declarations": ["input date", "input day"],
-			"selectors": ["day"],
-			"match": {
-				"day=*": "By {date}"
-			}
-		}
-	],
-	"services_tile_unavailable": "Unavailable",
-	"services_tile_unavailable_meta": "Couldn’t check",
 	"services_deadlines_subtitle_filtered": [
 		{
 			"declarations": ["input shown", "input count", "local countPlural = count: plural"],
@@ -207,17 +131,7 @@
 	"services_summary_partial": "some couldn’t load",
 	"services_card_partial": "Incomplete",
 	"services_card_stale": "Out of date",
-	"services_tile_closings_unverified": "Closings not checked",
 	"services_stale_line": "Out of date · data from {time}",
 	"services_stale_line_now": "Couldn’t refresh",
-	"services_refresh": "Refresh deadlines",
-	"services_tile_result_due": [
-		{
-			"declarations": ["input date", "input day"],
-			"selectors": ["day"],
-			"match": {
-				"day=*": "Can be rejected until {date}"
-			}
-		}
-	]
+	"services_refresh": "Refresh deadlines"
 }

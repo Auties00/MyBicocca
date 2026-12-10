@@ -1,4 +1,5 @@
 import type { Attachment } from 'svelte/attachments';
+import { computeDialogBottomOcclusion, syncViewportMetrics } from './viewport.ts';
 
 interface ModalOptions {
 	open: () => boolean;
@@ -9,6 +10,8 @@ interface ModalOptions {
 	close: () => void;
 	/** Called once the dialog has closed, whatever closed it. */
 	closed?: () => void;
+	/** When true, calibrates top-layer bottom occlusion against `visualViewport` (bottom sheets). */
+	bottomAnchored?: () => boolean;
 }
 
 /**
@@ -20,15 +23,75 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 	return (dialog) => {
 		dialog.tabIndex = -1;
 
+		const clearDialogInset = () => {
+			dialog.style.removeProperty('--dialog-vv-bottom');
+			dialog.style.removeProperty('--dialog-safe-bottom');
+		};
+
+		const syncDialogBottom = () => {
+			syncViewportMetrics();
+			if (!dialog.open || !options.bottomAnchored?.()) {
+				clearDialogInset();
+				return;
+			}
+			const vv = window.visualViewport;
+			if (!vv) return;
+			// Skip measurement mid-slide/drag transform so we never mistake a slide animation for occlusion.
+			const computed = getComputedStyle(dialog);
+			if (computed.transform !== 'none' && computed.transform !== 'matrix(1, 0, 0, 1, 0, 0)') {
+				return;
+			}
+			const appliedBottomOffset = Number.parseFloat(computed.bottom) || 0;
+			const occlusion = computeDialogBottomOcclusion({
+				rectBottom: dialog.getBoundingClientRect().bottom,
+				appliedBottomOffset,
+				vvOffsetTop: vv.offsetTop,
+				vvHeight: vv.height,
+				vvScale: vv.scale
+			});
+			dialog.style.setProperty('--dialog-vv-bottom', `${occlusion}px`);
+			dialog.style.setProperty(
+				'--dialog-safe-bottom',
+				occlusion > 0 ? '0px' : 'env(safe-area-inset-bottom, 0px)'
+			);
+		};
+
 		$effect(() => {
 			const open = options.open();
 			if (open && !dialog.open) {
 				dialog.showModal();
 				const target = dialog.querySelector<HTMLElement>('[autofocus], [data-autofocus]') ?? dialog;
 				target.focus();
+				syncViewportMetrics();
 			} else if (!open && dialog.open) {
 				dialog.close();
+				clearDialogInset();
 			}
+		});
+
+		$effect(() => {
+			if (!options.open()) return;
+			const vv = window.visualViewport;
+			const timers = [
+				setTimeout(syncDialogBottom, 60),
+				setTimeout(syncDialogBottom, 260),
+				setTimeout(syncDialogBottom, 520)
+			];
+			const onTransitionEnd = (ev: TransitionEvent) => {
+				if (ev.target === dialog && ev.propertyName === 'transform') syncDialogBottom();
+			};
+			vv?.addEventListener('resize', syncDialogBottom);
+			vv?.addEventListener('scroll', syncDialogBottom);
+			window.addEventListener('resize', syncDialogBottom);
+			dialog.addEventListener('transitionend', onTransitionEnd);
+			return () => {
+				for (const t of timers) clearTimeout(t);
+				vv?.removeEventListener('resize', syncDialogBottom);
+				vv?.removeEventListener('scroll', syncDialogBottom);
+				window.removeEventListener('resize', syncDialogBottom);
+				dialog.removeEventListener('transitionend', onTransitionEnd);
+				clearDialogInset();
+			};
 		});
 
 		let pressedOutside = false;

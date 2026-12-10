@@ -37,6 +37,7 @@ import it.attendance100.mybicocca.domain.repository.MensaRepository
 import it.attendance100.mybicocca.testing.MainDispatcherRule
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaDeletionCheck
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaDishDetailState
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaAccountField
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaEvent
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaOrderAvailability
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaSubPage
@@ -628,6 +629,97 @@ class MensaViewModelTest {
     }
 
     @Test
+    fun `sign-in offers to save typed credentials but not filled ones`() = runTest {
+        val vm = createViewModel()
+        advanceUntilIdle()
+        coEvery { repository.login("a@b.it", "pw") } returns MensaSession("a@b.it", "A", "U-1", 0.0)
+
+        vm.events.test {
+            vm.login("a@b.it", "pw")
+            advanceUntilIdle()
+            assertThat(awaitItem()).isEqualTo(MensaEvent.LoginSucceeded("a@b.it", "pw", offerSave = true))
+
+            vm.login("a@b.it", "pw", alreadySaved = true)
+            advanceUntilIdle()
+            assertThat(awaitItem()).isEqualTo(MensaEvent.LoginSucceeded("a@b.it", "pw", offerSave = false))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    private fun signInWithTemporaryPassword(): MensaViewModel {
+        coEvery { repository.login("a@b.it", "TempPw1!") } coAnswers {
+            sessionFlow.value = MensaSession("a@b.it", "A", "U-1", 0.0)
+            sessionFlow.value!!
+        }
+        every { repository.consumePendingPasswordReset("a@b.it") } returns true
+        return createViewModel()
+    }
+
+    @Test
+    fun `signing in after a reset opens the replace-password page instead of saving`() = runTest {
+        val vm = signInWithTemporaryPassword()
+        advanceUntilIdle()
+
+        vm.events.test {
+            vm.login("a@b.it", "TempPw1!")
+            advanceUntilIdle()
+            assertThat(awaitItem()).isEqualTo(MensaEvent.LoginSucceeded("a@b.it", "TempPw1!", offerSave = false))
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(vm.backStack.value.last()).isEqualTo(MensaSubPage.ReplaceTemporaryPassword)
+    }
+
+    @Test
+    fun `replacing the temporary password changes it and offers to save the new one`() = runTest {
+        val vm = signInWithTemporaryPassword()
+        advanceUntilIdle()
+        vm.events.test {
+            vm.login("a@b.it", "TempPw1!")
+            advanceUntilIdle()
+            assertThat(awaitItem()).isInstanceOf(MensaEvent.LoginSucceeded::class.java)
+            vm.changeTemporaryPassword("MyNewPw1!")
+            advanceUntilIdle()
+            assertThat(awaitItem()).isEqualTo(MensaEvent.OfferSavePassword("a@b.it", "MyNewPw1!"))
+            cancelAndIgnoreRemainingEvents()
+        }
+        coVerify(exactly = 1) { repository.changePassword("TempPw1!", "MyNewPw1!") }
+        assertThat(vm.backStack.value.last()).isNotEqualTo(MensaSubPage.ReplaceTemporaryPassword)
+    }
+
+    @Test
+    fun `keeping the temporary password offers to save it`() = runTest {
+        val vm = signInWithTemporaryPassword()
+        advanceUntilIdle()
+        vm.events.test {
+            vm.login("a@b.it", "TempPw1!")
+            advanceUntilIdle()
+            assertThat(awaitItem()).isInstanceOf(MensaEvent.LoginSucceeded::class.java)
+            vm.keepTemporaryPassword()
+            advanceUntilIdle()
+            assertThat(awaitItem()).isEqualTo(MensaEvent.OfferSavePassword("a@b.it", "TempPw1!"))
+            cancelAndIgnoreRemainingEvents()
+        }
+        coVerify(exactly = 0) { repository.changePassword(any(), any()) }
+        assertThat(vm.backStack.value.last()).isNotEqualTo(MensaSubPage.ReplaceTemporaryPassword)
+    }
+
+    @Test
+    fun `going back from the replace-password page keeps the temporary password`() = runTest {
+        val vm = signInWithTemporaryPassword()
+        advanceUntilIdle()
+        vm.events.test {
+            vm.login("a@b.it", "TempPw1!")
+            advanceUntilIdle()
+            assertThat(awaitItem()).isInstanceOf(MensaEvent.LoginSucceeded::class.java)
+            vm.back()
+            advanceUntilIdle()
+            assertThat(awaitItem()).isEqualTo(MensaEvent.OfferSavePassword("a@b.it", "TempPw1!"))
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(vm.backStack.value.last()).isNotEqualTo(MensaSubPage.ReplaceTemporaryPassword)
+    }
+
+    @Test
     fun `an operator refusal is shown as the reason`() = runTest {
         coEvery { repository.canDeleteAccount() } throws MensaServerMessageException("Hai ordini attivi")
         val vm = createViewModel(loggedIn = true)
@@ -884,5 +976,28 @@ class MensaViewModelTest {
         assertThat(withTraces.allergenMatch(preferences)).isEqualTo(MensaAllergenMatch.TRACE)
         assertThat(sampleDish.allergenMatch(preferences)).isEqualTo(MensaAllergenMatch.NONE)
         assertThat(withGluten.allergenMatch(MensaAllergenPreferences())).isEqualTo(MensaAllergenMatch.NONE)
+    }
+
+    @Test
+    fun `password reset navigation prefills email and sign-up switch highlights forgot password`() = runTest {
+        val vm = createViewModel()
+        advanceUntilIdle()
+
+        vm.openLogin()
+        vm.openRegister()
+        assertThat(vm.backStack.value.last()).isEqualTo(MensaSubPage.Register)
+
+        vm.switchFromSignUpToLogin("m.rossi@campus.unimib.it")
+        assertThat(vm.backStack.value.last()).isEqualTo(MensaSubPage.Login)
+        assertThat(vm.loginPrefillEmail.value).isEqualTo("m.rossi@campus.unimib.it")
+        assertThat(vm.forgotPasswordHighlightKey.value).isEqualTo(1)
+
+        vm.openPasswordReset("other@campus.unimib.it")
+        assertThat(vm.backStack.value.last()).isEqualTo(MensaSubPage.PasswordReset)
+        assertThat(vm.loginPrefillEmail.value).isEqualTo("other@campus.unimib.it")
+
+        vm.finishPasswordReset("final@campus.unimib.it")
+        assertThat(vm.backStack.value.last()).isEqualTo(MensaSubPage.Login)
+        assertThat(vm.loginPrefillEmail.value).isEqualTo("final@campus.unimib.it")
     }
 }

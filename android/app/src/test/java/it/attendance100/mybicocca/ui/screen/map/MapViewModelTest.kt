@@ -126,66 +126,6 @@ class MapViewModelTest {
     }
 
     @Test
-    fun `buildings with no category filter shows the whole catalog`() = runTest {
-        val vm = viewModel()
-
-        vm.buildings.test {
-            val loaded = awaitItem() as Loadable.Loaded
-            assertThat(loaded.value).containsExactly(teachingBuilding, libraryBuilding)
-            cancelAndIgnoreRemainingEvents()
-        }
-    }
-
-    @Test
-    fun `toggleCategory narrows the pins to the selected category`() = runTest {
-        val vm = viewModel()
-
-        vm.toggleCategory(BuildingCategory.LIBRARY)
-
-        vm.buildings.test {
-            val loaded = awaitItem() as Loadable.Loaded
-            assertThat(loaded.value).containsExactly(libraryBuilding)
-            cancelAndIgnoreRemainingEvents()
-        }
-    }
-
-    @Test
-    fun `toggleCategory twice on the same category clears it`() = runTest {
-        val vm = viewModel()
-
-        vm.toggleCategory(BuildingCategory.LIBRARY)
-        vm.toggleCategory(BuildingCategory.LIBRARY)
-
-        assertThat(vm.categoryFilter.value).isEmpty()
-    }
-
-    @Test
-    fun `toggleCategory accumulates multiple categories`() = runTest {
-        val vm = viewModel()
-
-        vm.toggleCategory(BuildingCategory.LIBRARY)
-        vm.toggleCategory(BuildingCategory.TEACHING)
-
-        assertThat(vm.categoryFilter.value)
-            .containsExactly(BuildingCategory.LIBRARY, BuildingCategory.TEACHING)
-        vm.buildings.test {
-            val loaded = awaitItem() as Loadable.Loaded
-            assertThat(loaded.value).containsExactly(teachingBuilding, libraryBuilding)
-            cancelAndIgnoreRemainingEvents()
-        }
-    }
-
-    @Test
-    fun `clearCategories empties the filter`() = runTest {
-        val vm = viewModel()
-        vm.toggleCategory(BuildingCategory.LIBRARY)
-
-        vm.clearCategories()
-
-        assertThat(vm.categoryFilter.value).isEmpty()
-    }
-
-    @Test
     fun `selectBuilding resolves the catalog entry by code`() = runTest {
         val vm = viewModel()
 

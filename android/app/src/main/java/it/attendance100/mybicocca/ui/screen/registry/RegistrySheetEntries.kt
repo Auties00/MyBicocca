@@ -6,6 +6,7 @@ import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.ui.component.modal.SheetContainerStyle
+import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import it.attendance100.mybicocca.ui.component.modal.SheetPage
 import it.attendance100.mybicocca.ui.component.screen.TrackScreenContent
 import it.attendance100.mybicocca.ui.navigation.PopWhenMissing
@@ -16,16 +17,17 @@ import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.navigation.route.screenName
 import it.attendance100.mybicocca.ui.navigation.sheetHeader
 import it.attendance100.mybicocca.ui.navigation.sheetHeaderInPage
+import it.attendance100.mybicocca.ui.navigation.sheetHeight
 import it.attendance100.mybicocca.ui.navigation.sheetStyle
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.AppelliPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.BookedExamsViewModel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appointments.AppointmentsPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appointments.AppointmentsViewModel
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppViewModel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.AttendancePage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.AttendanceViewModel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.booking.BookableExamsViewModel
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.certificates.CertificatesPage
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.certificates.CertificatesViewModel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.deadlines.DeadlinesPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.deadlines.deadlinesHeader
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.enrollments.EnrollmentsTimelinePage
@@ -51,11 +53,11 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.refunds.RefundsVi
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.refunds.refundDetailHeader
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.refunds.refundKey
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.refunds.refundsHeader
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.refunds.rememberRefundsState
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.studyPlan.StudyPlanPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.studyPlan.StudyPlanViewModel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.TaxesPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.TaxesViewModel
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.taxesHeader
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.titles.TitleDetailPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.titles.TitlesListPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.titles.TitlesViewModel
@@ -78,20 +80,25 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
     studyPlanViewModel: StudyPlanViewModel,
     enrollmentsViewModel: EnrollmentsViewModel,
     titlesViewModel: TitlesViewModel,
-    certificatesViewModel: CertificatesViewModel,
     refundsViewModel: RefundsViewModel,
     attendanceViewModel: AttendanceViewModel,
     questionnairesViewModel: QuestionnairesViewModel,
     appointmentsViewModel: AppointmentsViewModel,
     libraryViewModel: LibraryViewModel,
     mensaViewModel: MensaViewModel,
+    coffeecAppViewModel: CoffeecAppViewModel,
     onShowMensaPickup: (building: String) -> Unit,
 ) {
     entry<SheetRoute.Enrollments>(
         metadata = sheetHeader<SheetRoute.Enrollments> {
             val history by enrollmentsViewModel.history.collectAsStateWithLifecycle()
-            enrollmentsHeader(history.valueOrNull())
-        },
+            val view by enrollmentsViewModel.careers.collectAsStateWithLifecycle()
+            enrollmentsHeader(
+                history.valueOrNull(),
+                closed = view?.isClosed == true,
+                onRenew = enrollmentsViewModel::renew,
+            )
+        } + sheetHeight(SheetHeight.STANDARD),
     ) {
         val navigator = requireAppNavigator()
         TrackScreenContent(
@@ -120,7 +127,7 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
         metadata = sheetHeader<SheetRoute.Titles> {
             val titles by titlesViewModel.titles.collectAsStateWithLifecycle()
             titlesHeader(titles.valueOrNull())
-        },
+        } + sheetHeight(SheetHeight.STANDARD),
     ) {
         val navigator = requireAppNavigator()
         TrackScreenContent(SheetRoute.Titles.screenName, titlesViewModel.titles, titlesViewModel.syncStatus)
@@ -143,14 +150,15 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
 
     entry<SheetRoute.Refunds>(
         metadata = sheetHeader<SheetRoute.Refunds> {
-            val refunds by refundsViewModel.refunds.collectAsStateWithLifecycle()
-            refundsHeader(refunds.valueOrNull())
-        },
+            val state = rememberRefundsState(refundsViewModel, taxesViewModel)
+            refundsHeader(state.refunds, closed = state.view?.isClosed == true)
+        } + sheetHeight(SheetHeight.STANDARD),
     ) {
         val navigator = requireAppNavigator()
         TrackScreenContent(SheetRoute.Refunds.screenName, refundsViewModel.refunds, refundsViewModel.syncStatus)
         RefundsListPage(
             viewModel = refundsViewModel,
+            taxesViewModel = taxesViewModel,
             onOpenDetail = { key -> navigator.navigate(SheetRoute.RefundDetail(key)) },
         )
     }
@@ -172,7 +180,7 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
             iseeHeader(
                 declarations.valueOrNull()?.filter { it.isee != null && it.academicYearEnrollmentId != null },
             )
-        },
+        } + sheetHeight(SheetHeight.STANDARD),
     ) {
         val navigator = requireAppNavigator()
         TrackScreenContent(SheetRoute.Isee.screenName, taxesViewModel.isee, taxesViewModel.syncStatus)
@@ -193,24 +201,11 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
         if (declaration != null) IseeDetailPage(declaration = declaration)
     }
 
-    entry<SheetRoute.Taxes>(
-        metadata = sheetHeader<SheetRoute.Taxes> {
-            val invoices by taxesViewModel.invoices.collectAsStateWithLifecycle()
-            taxesHeader(invoices.valueOrNull())
-        },
-    ) {
+    entry<SheetRoute.Taxes>(metadata = sheetHeaderInPage()) {
         TrackScreenContent(SheetRoute.Taxes.screenName, taxesViewModel.invoices, taxesViewModel.syncStatus)
         TaxesPage(viewModel = taxesViewModel)
     }
 
-    entry<SheetRoute.Certificates>(metadata = sheetHeaderInPage()) {
-        TrackScreenContent(
-            SheetRoute.Certificates.screenName,
-            certificatesViewModel.certificates,
-            certificatesViewModel.syncStatus,
-        )
-        CertificatesPage(viewModel = certificatesViewModel)
-    }
     entry<SheetRoute.ExamResults>(metadata = sheetHeaderInPage()) {
         TrackScreenContent(
             SheetRoute.ExamResults.screenName,
@@ -280,10 +275,14 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
         TrackScreenContent(SheetRoute.Mensa.screenName, mensaViewModel.menus, mensaViewModel.menusStatus)
         MensaPage(viewModel = mensaViewModel, onShowPickupBuilding = onShowMensaPickup)
     }
+    // Tag emulation and dispenser connections are deliberate actions, not swipe-to-dismiss.
+    entry<SheetRoute.CoffeecApp>(metadata = sheetHeaderInPage() + sheetStyle(SheetContainerStyle(firmDrag = true))) {
+        CoffeecAppPage(viewModel = coffeecAppViewModel)
+    }
 
     // The scadenzario reads the same deadline spine as the landing's Scadenze banner. Its header
     // is drawn in the page so the spine is derived once for header and list.
-    entry<SheetRoute.Deadlines>(metadata = sheetHeaderInPage()) {
+    entry<SheetRoute.Deadlines>(metadata = sheetHeaderInPage() + sheetHeight(SheetHeight.STANDARD)) {
         val navigator = requireAppNavigator()
         val state = rememberRegistryDeadlines(
             bookedExamsViewModel = bookedExamsViewModel,

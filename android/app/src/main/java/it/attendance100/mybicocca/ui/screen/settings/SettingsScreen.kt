@@ -12,6 +12,7 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.FileOpen
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material.icons.outlined.Translate
@@ -99,6 +100,12 @@ fun SettingsScreen() {
                         stringResource(R.string.settings_haptic_subtitle),
                         Icons.Outlined.Vibration,
                         onClick = { navigator?.navigate(SheetRoute.SettingsHaptic) }),
+                    SettingsEntry(
+                        "notifications",
+                        stringResource(R.string.notifications_settings_title),
+                        stringResource(R.string.notifications_settings_subtitle),
+                        Icons.Outlined.Notifications,
+                        onClick = { navigator?.navigate(SheetRoute.NotificationSettings) }),
                 ),
             ),
             scheme.primaryContainer, scheme.onPrimaryContainer,
@@ -125,6 +132,14 @@ fun SettingsScreen() {
                                 "Fire one of every notification spec",
                                 Icons.Outlined.Info,
                                 onClick = { navigator?.navigate(SheetRoute.NotificationDebug) })
+                        )
+                        add(
+                            SettingsEntry(
+                                "badge-wave-debug",
+                                "Badge wave tuner",
+                                "Tune student card colour-wave transition",
+                                Icons.Outlined.Palette,
+                                onClick = { navigator?.navigate(SheetRoute.BadgeWaveDebug) })
                         )
                     }
                     add(

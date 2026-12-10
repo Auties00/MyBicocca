@@ -53,10 +53,12 @@ function assert(condition: unknown, message: string): asserts condition {
 async function main(): Promise<void> {
 	console.log(`Smoke-testing ${baseUrl}`);
 
-	// 1. Root HTML shell (retried while freshly uploaded version / DNS propagates across edge PoPs).
-	const { html } = await retry('GET /', async () => {
+	// 1 & 2. Root HTML shell + first referenced immutable JS bundle.
+	// Retried together so an existing preview alias flipping from version N to N+1 across edge PoPs
+	// cannot pair stale HTML from N with asset lookups against N+1.
+	const { bundlePath } = await retry('GET / + immutable JS bundle', async () => {
 		const res = await fetchWithTimeout(`${baseUrl}/`);
-		const body = await res.text();
+		const html = await res.text();
 		assert(res.status === 200, `GET / expected 200, got ${res.status}`);
 		const contentType = res.headers.get('content-type') ?? '';
 		assert(contentType.includes('text/html'), `GET / expected text/html, got "${contentType}"`);
@@ -66,29 +68,28 @@ async function main(): Promise<void> {
 			`GET / expected Cache-Control to include no-cache, got "${cacheControl}"`
 		);
 		assert(
-			body.includes('_app/immutable/'),
+			html.includes('_app/immutable/'),
 			'GET / HTML does not reference any _app/immutable/ bundle'
 		);
-		return { html: body };
+
+		const match = /(?:\.\/|\/)(_app\/immutable\/[^\s"'<>]+\.js)/.exec(html);
+		assert(match?.[1], 'Could not extract an immutable JS asset path from index.html');
+		const path = `/${match[1]}`;
+		const bundleRes = await fetchWithTimeout(`${baseUrl}${path}`);
+		assert(bundleRes.status === 200, `GET ${path} expected 200, got ${bundleRes.status}`);
+		const bundleType = bundleRes.headers.get('content-type') ?? '';
+		assert(
+			bundleType.includes('javascript'),
+			`GET ${path} expected javascript, got "${bundleType}"`
+		);
+		const bundleCache = bundleRes.headers.get('cache-control') ?? '';
+		assert(
+			bundleCache.includes('immutable'),
+			`GET ${path} expected immutable Cache-Control, got "${bundleCache}"`
+		);
+		return { bundlePath: path };
 	});
 	console.log('PASS GET / (200 text/html, no-cache)');
-
-	// 2. First referenced immutable JS bundle.
-	const match = /(?:\.\/|\/)(_app\/immutable\/[^\s"'<>]+\.js)/.exec(html);
-	assert(match?.[1], 'Could not extract an immutable JS asset path from index.html');
-	const bundlePath = `/${match[1]}`;
-	const bundleRes = await fetchWithTimeout(`${baseUrl}${bundlePath}`);
-	assert(bundleRes.status === 200, `GET ${bundlePath} expected 200, got ${bundleRes.status}`);
-	const bundleType = bundleRes.headers.get('content-type') ?? '';
-	assert(
-		bundleType.includes('javascript'),
-		`GET ${bundlePath} expected javascript, got "${bundleType}"`
-	);
-	const bundleCache = bundleRes.headers.get('cache-control') ?? '';
-	assert(
-		bundleCache.includes('immutable'),
-		`GET ${bundlePath} expected immutable Cache-Control, got "${bundleCache}"`
-	);
 	console.log(`PASS GET ${bundlePath} (200 javascript, immutable)`);
 
 	// 3. Service worker entrypoint.

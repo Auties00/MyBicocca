@@ -42,7 +42,6 @@ describe('serviceOf', () => {
 	it("names each service the catalog's way", () => {
 		const expected: Record<Service, string> = {
 			esse3: 'esse3',
-			esse3Web: 'esse3_web',
 			moodle: 'moodle',
 			moodleWeb: 'moodle_web',
 			kaltura: 'kaltura',

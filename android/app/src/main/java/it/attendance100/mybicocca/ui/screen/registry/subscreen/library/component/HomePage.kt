@@ -24,10 +24,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
 import androidx.compose.material.icons.automirrored.outlined.ListAlt
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -73,6 +74,7 @@ import java.time.format.DateTimeFormatter
 private val TimeFormat = DateTimeFormatter.ofPattern("HH:mm")
 private val NonLetterRegex = Regex("[^\\p{L}]+")
 private val HeroCardShape = RoundedCornerShape(28.dp)
+private const val DESK_PAGE_TURN_LOOP_MS = 5_100L
 
 /**
  * Extracts initials from an e-mail's local part (`m.rossi99@…` → `"MR"`, single word → its first
@@ -183,8 +185,7 @@ internal fun HomePage(
 
     Column(
         modifier = modifier
-            .fillMaxWidth()
-            .heightIn(max = 760.dp)
+            .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp)
             .padding(bottom = 24.dp)
@@ -209,6 +210,7 @@ internal fun HomePage(
             !loggedIn -> stringResource(R.string.library_bookings_row_signed_out)
             reservations !is Loadable.Loaded || syncStatus is SyncStatus.Refreshing ->
                 stringResource(R.string.library_syncing)
+
             bookingsCount == 0 -> stringResource(R.string.library_bookings_none_scheduled)
             else -> pluralStringResource(
                 R.plurals.library_bookings_scheduled_count,
@@ -294,37 +296,39 @@ private fun LibrariesWideCard(
 
                 Spacer(Modifier.height(16.dp))
 
-                Surface(
-                    shape = CircleShape,
-                    color = pillBg,
-                    contentColor = pillFg,
+                Button(
+                    shape = RoundedCornerShape(12.dp),
+                    onClick = onClick,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = scheme.onPrimaryContainer,
+                        contentColor = scheme.primaryContainer,
+                    ),
+                    contentPadding = PaddingValues(start = 16.dp, end = 12.dp),
+                    modifier = Modifier
+                        .height(40.dp)
+                        .width(176.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.library_home_see_libraries),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
+                    Text(
+                        text = stringResource(R.string.library_home_see_libraries),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Icon(
+                        Icons.AutoMirrored.Outlined.ArrowForward,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
             }
         }
 
         // Narrower than the scaled drawing, so the desk runs off the card's end edge.
-        Image(
-            painter = painterResource(R.drawable.library_art_desk),
-            contentDescription = null,
+        LibraryLoopingArt(
+            drawable = R.drawable.library_art_desk_page_turn,
+            loopMillis = DESK_PAGE_TURN_LOOP_MS,
             contentScale = ContentScale.FillHeight,
             alignment = Alignment.CenterStart,
             modifier = Modifier
@@ -357,10 +361,9 @@ private fun HomeSplitBoxes(
     ) {
         SplitHeroBox(
             artwork = {
-                Image(
-                    painter = painterResource(R.drawable.library_art_desk),
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
+                LibraryLoopingArt(
+                    drawable = R.drawable.library_art_desk_page_turn,
+                    loopMillis = DESK_PAGE_TURN_LOOP_MS,
                     modifier = Modifier.size(width = 160.dp, height = 120.dp),
                 )
             },
@@ -423,7 +426,11 @@ private fun HomeSplitBoxes(
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                text = "${nextReservation.start.format(TimeFormat)}–${nextReservation.end.format(TimeFormat)}",
+                text = "${nextReservation.start.format(TimeFormat)}–${
+                    nextReservation.end.format(
+                        TimeFormat
+                    )
+                }",
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.Medium,
                 color = scheme.onPrimaryContainer.copy(alpha = 0.9f),
@@ -677,7 +684,10 @@ private fun HomeHeaderActionsLightPreview() {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             HomeHeaderAction(linkedEmail = null, onLogin = {}, onOpenAccount = {})
-            HomeHeaderAction(linkedEmail = LibraryPreviewDefaults.Email, onLogin = {}, onOpenAccount = {})
+            HomeHeaderAction(
+                linkedEmail = LibraryPreviewDefaults.Email,
+                onLogin = {},
+                onOpenAccount = {})
         }
     }
 }
@@ -697,7 +707,10 @@ private fun HomeHeaderActionsDarkPreview() {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             HomeHeaderAction(linkedEmail = null, onLogin = {}, onOpenAccount = {})
-            HomeHeaderAction(linkedEmail = LibraryPreviewDefaults.Email, onLogin = {}, onOpenAccount = {})
+            HomeHeaderAction(
+                linkedEmail = LibraryPreviewDefaults.Email,
+                onLogin = {},
+                onOpenAccount = {})
         }
     }
 }

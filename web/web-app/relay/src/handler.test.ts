@@ -44,6 +44,21 @@ describe('relay', () => {
 		expect(calls[0].init.redirect).toBe('manual');
 	});
 
+	it("hands back Esse3's count of the requests left, and no header it doesn't know", async () => {
+		const { handle } = relayWith(
+			() =>
+				new Response('[]', {
+					headers: { xratelimitremaining: '41', xratelimitreset: '17', 'x-powered-by': 'x' }
+				})
+		);
+		const response = await handle(
+			request('/relay/s3w.si.unimib.it/e3rest/api/logistica-service-v1/logistica')
+		);
+		expect(response.headers.get('xratelimitremaining')).toBe('41');
+		expect(response.headers.get('xratelimitreset')).toBe('17');
+		expect(response.headers.has('x-powered-by')).toBe(false);
+	});
+
 	it('refuses a tunneled header the host may not receive', async () => {
 		const { handle, calls } = relayWith(() => new Response('ok'));
 		const response = await handle(
@@ -62,21 +77,21 @@ describe('relay', () => {
 				new Response(null, {
 					status: 302,
 					headers: [
-						['location', '/idp/profile/SAML2/Redirect/SSO?execution=e1s1'],
-						['set-cookie', 'AWSALB=x; Path=/']
+						['location', '/course/info.php?id=42'],
+						['set-cookie', 'MoodleSession=x; Path=/']
 					]
 				})
 		);
 		const response = await handle(
-			request('/relay/idp-idm.unimib.it/idp/profile/SAML2/Redirect/SSO?SAMLRequest=abc')
+			request('/relay/elearning.unimib.it/mod/attendance/view.php?id=1')
 		);
 		expect(response.status).toBe(200);
 		expect(response.headers.get(RelayHeader.status)).toBe('302');
 		expect(response.headers.get(RelayHeader.location)).toBe(
-			'https://idp-idm.unimib.it/idp/profile/SAML2/Redirect/SSO?execution=e1s1'
+			'https://elearning.unimib.it/course/info.php?id=42'
 		);
 		expect(decodeSetCookies(response.headers.get(RelayHeader.setCookie))).toEqual([
-			'AWSALB=x; Path=/'
+			'MoodleSession=x; Path=/'
 		]);
 	});
 
@@ -84,9 +99,7 @@ describe('relay', () => {
 		const { handle } = relayWith(
 			() => new Response(null, { status: 303, headers: { location: 'moodlemobile://token=YQ==' } })
 		);
-		const response = await handle(
-			request('/relay/elearning.unimib.it/admin/tool/mobile/launch.php?service=moodle_mobile_app')
-		);
+		const response = await handle(request('/relay/elearning.unimib.it/course/info.php?id=1'));
 		expect(response.headers.get(RelayHeader.location)).toBe('moodlemobile://token=YQ==');
 	});
 

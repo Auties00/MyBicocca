@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Common navigation -->
+    <string name="onboarding_back">Indietro</string>
+    <string name="onboarding_close">Chiudi</string>
+    <string name="onboarding_continue">Continua</string>
+    <string name="onboarding_maybe_later">Magari dopo</string>
+
+    <!-- Welcome -->
+    <string name="onboarding_welcome_headline">La tua vita in Bicocca,\ntutta in un posto.</string>
+    <string name="onboarding_welcome_body">Orari, libretto, e-learning, biblioteca e mensa insieme in un\'unica esperienza veloce e pensata per te.</string>
+    <string name="onboarding_welcome_cta">Inizia</string>
+    <string name="onboarding_add_welcome_headline">Aggiungi un account</string>
+    <string name="onboarding_add_welcome_body">Accedi con un altro account Bicocca. Ogni account ha i suoi orari, il suo libretto e i suoi corsi, e passi dall\'uno all\'altro toccando la tua foto in alto.</string>
+
+    <!-- Theme -->
+    <string name="onboarding_language_title">Scegli la lingua</string>
+    <string name="onboarding_language_body">Puoi cambiarla in qualsiasi momento dalle Impostazioni.</string>
+    <string name="onboarding_theme_title">Scegli il tuo stile</string>
+    <string name="onboarding_theme_body">Scegli una palette e la modalità chiara o scura. Puoi cambiarle quando vuoi dalle Impostazioni.</string>
+
+    <!-- Esse3 -->
+    <string name="onboarding_esse3_title">Collega Esse3</string>
+    <string name="onboarding_esse3_body">Tieni sotto controllo media, CFU, appelli d\'esame, tasse e piano di studi con aggiornamenti in tempo reale.</string>
+    <string name="onboarding_esse3_open_cta">Accedi a Esse3</string>
+    <string name="onboarding_esse3_modal_title">Accedi a Esse3</string>
+    <string name="onboarding_esse3_modal_subtitle">Inserisci le credenziali del tuo account di Ateneo.</string>
+    <string name="onboarding_esse3_email_label">Email di Ateneo</string>
+    <string name="onboarding_esse3_email_placeholder">n.cognome</string>
+    <string name="onboarding_esse3_email_error">Inserisci un nome utente o un indirizzo email valido.</string>
+    <string name="onboarding_esse3_password_label">Password Esse3</string>
+    <string name="onboarding_esse3_cta">Connetti Esse3</string>
+
+    <!-- E-Learning -->
+    <string name="onboarding_elearning_title">Collega E-Learning</string>
+    <string name="onboarding_elearning_body">Accedi tramite il tuo browser preferito su UniMiB: puoi usare sessioni già salvate, SPID o CIE senza condividere la password con l\'app.</string>
+    <string name="onboarding_elearning_cta">Accedi con UniMiB</string>
+    <string name="onboarding_elearning_signed_in_as">Hai appena effettuato l\'accesso come</string>
+    <string name="onboarding_elearning_change_account">Cambia account</string>
+    <string name="onboarding_elearning_browser_error">Impossibile aprire il browser. Controlla di avere un browser installato e riprova.</string>
+    <string name="onboarding_elearning_error_invalid">Sessione E-Learning non valida o scaduta. Riprova ad accedere.</string>
+    <!-- Error screens -->
+    <string name="onboarding_error_skip">Salta per ora</string>
+    <string name="onboarding_error_check_again">Controlla di nuovo</string>
+    <string name="onboarding_error_esse3_title">Accesso a Esse3 non riuscito</string>
+    <string name="onboarding_error_esse3_unknown">Esse3 ha risposto in modo inatteso. Potrebbe essere in manutenzione: riprova tra qualche minuto.</string>
+    <string name="onboarding_error_elearning_title">Accesso a E-Learning non riuscito</string>
+    <string name="onboarding_error_elearning_unknown">E-Learning non ha confermato l\'accesso. Riprova; se continua a fallire, il servizio potrebbe non essere disponibile.</string>
+    <string name="onboarding_error_elearning_mismatch_title">Account E-Learning diverso</string>
+    <string name="onboarding_error_elearning_mismatch_body">Hai fatto l\'accesso a E-Learning come %2$s, ma il tuo account Esse3 è %1$s. Accedi a E-Learning con lo stesso account.</string>
+    <string name="onboarding_error_elearning_mismatch_retry">Accedi con un altro account</string>
+    <string name="onboarding_error_browser_title">Nessun browser disponibile</string>
+    <string name="onboarding_error_link_not_opened_body">Apri il link nell\'email di Affluences, poi torna qui e controlla di nuovo.</string>
+    <string name="onboarding_error_mensa_credentials_title">Email o password errate</string>
+    <string name="onboarding_error_mensa_credentials_body">Fresh &amp; Natural non ha riconosciuto queste credenziali. Controllale e riprova.</string>
+    <string name="onboarding_error_commit_title">Impossibile completare la configurazione</string>
+
+    <!-- Affluences (Biblioteca) -->
+    <string name="onboarding_affluences_title">Biblioteche sempre sotto mano</string>
+    <string name="onboarding_affluences_body">Scopri l\'affluenza in tempo reale delle biblioteche Bicocca e prenota il tuo posto studio in un tap.</string>
+    <string name="onboarding_affluences_open_cta">Accedi con Affluences</string>
+    <string name="onboarding_affluences_no_bookings_title">Nessuna prenotazione ancora</string>
+    <string name="onboarding_affluences_no_bookings_body">Non ci sono ancora prenotazioni per %1$s. Prenota il tuo primo posto dalla sezione Biblioteca di MyBicocca, poi collegalo lì.</string>
+    <string name="onboarding_affluences_use_another_email">Usa un\'altra email</string>
+    <string name="onboarding_affluences_nothing_to_link">Per creare un account devi prima fare una prenotazione.</string>
+    <string name="onboarding_affluences_booked_elsewhere">Hai prenotato con un\'altra email?</string>
+
+    <!-- Mensa (Fresh & Natural) -->
+    <string name="onboarding_mensa_title">La mensa senza fila</string>
+    <string name="onboarding_mensa_body">Sfoglia il menù del giorno, filtra gli allergeni e prenota il tuo pasto d\'asporto prima di uscire da lezione.</string>
+    <string name="onboarding_mensa_open_cta">Accedi con Fresh &amp; Natural</string>
+
+    <!-- Account protection (progressive step) -->
+    <string name="onboarding_protection_lock_title">Bloccare MyBicocca?</string>
+    <string name="onboarding_protection_lock_body">Chiedi impronta o volto ogni volta che apri MyBicocca.</string>
+    <string name="onboarding_protection_lock_body_password">Il telefono non ha lo sblocco con impronta o volto, quindi MyBicocca chiederà la password dell\'università ogni volta che la apri.</string>
+    <string name="onboarding_protection_prompt_title">Attiva il blocco app</string>
+    <string name="onboarding_protection_prompt_subtitle">Conferma con impronta o volto</string>
+    <string name="onboarding_protection_lock_enable">Attiva blocco</string>
+    <string name="onboarding_protection_lock_skip">Non ora</string>
+    <string name="onboarding_protection_timeout_title">Dopo quanto tempo bloccare?</string>
+    <string name="onboarding_protection_timeout_body">Scegli quando richiedere nuovamente lo sblocco dopo aver lasciato l\'app.</string>
+    <string name="onboarding_protection_timeout_now_short">Subito</string>
+    <string name="onboarding_protection_timeout_minutes_short">%1$d min</string>
+    <string name="onboarding_protection_private_title">Nascondi nelle app recenti?</string>
+    <string name="onboarding_protection_private_body">Oscura l\'anteprima di MyBicocca nel selettore app e impedisce gli screenshot.</string>
+    <string name="onboarding_protection_private_enable">Attiva</string>
+    <string name="onboarding_protection_private_skip">Lascia visibile</string>
+    <string name="onboarding_protection_private_preview_label">Schermo privato attivo</string>
+
+    <!-- Setup complete -->
+    <!-- Notifications -->
+    <string name="onboarding_notifications_title">Resta aggiornato</string>
+    <string name="onboarding_notifications_body">Esami in arrivo, voti pubblicati, consegne e-learning, piatti preferiti in mensa e aggiornamenti dell\'app. Puoi scegliere quali ricevere dalle impostazioni del telefono.</string>
+    <string name="onboarding_notifications_enable">Attiva notifiche</string>
+    <string name="onboarding_notifications_skip">Non ora</string>
+    <string name="onboarding_notifications_header">MyBicocca · %1$s · ora</string>
+    <string name="onboarding_notifications_exam_source">Esami</string>
+    <string name="onboarding_notifications_exam_title">Esame domani · 09:30</string>
+    <string name="onboarding_notifications_exam_body">Algoritmi e Strutture Dati · Edificio U6, Aula 4</string>
+    <string name="onboarding_notifications_grade_source">Libretto</string>
+    <string name="onboarding_notifications_grade_title">Nuovo voto pubblicato · 29</string>
+    <string name="onboarding_notifications_grade_body">Sistemi Operativi · Tocca per accettare o rifiutare.</string>
+    <string name="onboarding_notifications_assignment_source">E-learning</string>
+    <string name="onboarding_notifications_assignment_title">Consegna in scadenza</string>
+    <string name="onboarding_notifications_assignment_body">Basi di Dati · Progetto ER entro oggi alle 23:59.</string>
+    <string name="onboarding_notifications_mensa_source">Mensa</string>
+    <string name="onboarding_notifications_mensa_title">Pasta al pomodoro è nel menù di oggi</string>
+    <string name="onboarding_notifications_mensa_body">Uno dei tuoi piatti preferiti, a pranzo.</string>
+
+    <string name="onboarding_complete_title">Configurazione completata</string>
+    <string name="onboarding_complete_feedback_note">Se trovi qualche bug o qualcosa che possiamo migliorare, segnalacelo: la qualità dell\'esperienza è la nostra priorità.</string>
+    <string name="onboarding_complete_cta">Entra nell\'app</string>
+    <string name="onboarding_add_complete_title">Account aggiunto</string>
+    <string name="onboarding_add_complete_body">Ora sei nel nuovo account. Per tornare all\'altro, tocca la tua foto in alto.</string>
+
+    <!-- Leaving add-account after a sign-in -->
+    <string name="account_switcher_discard_title">Annullare il nuovo account?</string>
+    <string name="account_switcher_discard_body">Hai già effettuato l\'accesso ad alcuni servizi. Se esci ora, l\'account e quegli accessi non verranno salvati.</string>
+    <string name="account_switcher_discard_confirm">Annulla account</string>
+    <string name="account_switcher_discard_keep">Continua</string>
+    <!-- Career, courses and e-learning courses steps -->
+    <string name="onboarding_career_title">Le tue carriere</string>
+    <string name="onboarding_career_body">Scegli le carriere da seguire: ognuna avrà i suoi corsi e i suoi calendari.</string>
+    <string name="onboarding_career_open">Carriere aperte</string>
+    <string name="onboarding_career_closed">Carriere concluse</string>
+    <string name="onboarding_career_hint">Togliere la spunta nasconde i calendari della carriera senza eliminarli. Libretto, piano e servizi restano disponibili per tutte le carriere.</string>
+    <string name="onboarding_courses_title">Scegli i tuoi corsi</string>
+    <string name="onboarding_courses_body">Le lezioni dei corsi che scegli vanno nel calendario. Potrai cambiarli quando vuoi.</string>
+    <string name="onboarding_courses_skip">Salta</string>
+    <string name="onboarding_shared_calendars_title">Calendari dagli amici</string>
+    <string name="onboarding_shared_calendars_body">Un amico ti ha condiviso il suo calendario? Scansiona il QR o incolla il link per vederlo accanto al tuo. Puoi farlo anche più tardi.</string>
+    <string name="onboarding_shared_calendars_scan">Scansiona QR</string>
+    <string name="onboarding_shared_calendars_link">Link del calendario</string>
+    <string name="onboarding_shared_calendars_paste">Incolla</string>
+    <string name="onboarding_shared_calendars_open">Apri</string>
+    <string name="onboarding_shared_calendars_added">Da aggiungere</string>
+    <string name="onboarding_shared_calendars_remove">Togli %1$s</string>
+    <string name="onboarding_shared_calendars_invalid_qr">Questo QR non contiene un calendario condiviso</string>
+    <plurals name="onboarding_shared_calendars_courses">
+        <item quantity="one">%1$s · %2$d corso</item>
+        <item quantity="other">%1$s · %2$d corsi</item>
+    </plurals>
+    <string name="onboarding_elearning_courses_title">I tuoi corsi su E-Learning</string>
+    <string name="onboarding_elearning_courses_body">Gli spazi e-learning dei corsi che hai scelto. Iscriviti a quelli che ti mancano.</string>
+    <string name="onboarding_elearning_courses_loading">Cerco i tuoi corsi su E-Learning…</string>
+    <string name="onboarding_elearning_courses_error">Impossibile leggere i corsi da E-Learning</string>
+    <string name="onboarding_elearning_courses_empty">Non hai scelto corsi: potrai iscriverti in seguito dalla scheda E-Learning.</string>
+    <string name="onboarding_elearning_courses_all_enrolled">Sei iscritto a tutti i tuoi spazi e-learning.</string>
+    <plurals name="onboarding_elearning_courses_progress">
+        <item quantity="one">Non sei ancora iscritto al tuo spazio e-learning.</item>
+        <item quantity="other">Sei iscritto a %1$d dei tuoi %2$d spazi e-learning.</item>
+    </plurals>
+    <plurals name="onboarding_elearning_courses_subscribe_own">
+        <item quantity="one">Iscriviti al tuo spazio</item>
+        <item quantity="other">Iscriviti ai tuoi %1$d</item>
+    </plurals>
+    <string name="onboarding_elearning_courses_others">Altri turni e gruppi</string>
+    <string name="onboarding_elearning_courses_open">Iscrizione aperta</string>
+    <string name="onboarding_elearning_courses_subscribing">Iscrizione in corso…</string>
+    <string name="onboarding_elearning_courses_failed">Iscrizione non riuscita</string>
+</resources>

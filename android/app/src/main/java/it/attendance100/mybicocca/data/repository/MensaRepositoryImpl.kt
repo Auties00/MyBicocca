@@ -8,6 +8,9 @@ import it.attendance100.mybicocca.data.remote.compass.api.CompassApi
 import it.attendance100.mybicocca.data.remote.compass.dto.CompassBearerAuthAuth
 import it.attendance100.mybicocca.data.remote.compass.dto.CompassFavoriteAction
 import it.attendance100.mybicocca.data.remote.compass.exception.CompassException
+import it.attendance100.mybicocca.data.remote.compass.reset.CompassPasswordResetClient
+import it.attendance100.mybicocca.data.remote.compass.reset.CompassPasswordResetReply
+import it.attendance100.mybicocca.data.remote.compass.reset.CompassPasswordResetUnavailable
 import it.attendance100.mybicocca.di.ApplicationScope
 import it.attendance100.mybicocca.domain.model.mensa.MensaCartPricing
 import it.attendance100.mybicocca.domain.model.mensa.MensaAllergen
@@ -15,6 +18,8 @@ import it.attendance100.mybicocca.domain.model.mensa.MensaDaySchedule
 import it.attendance100.mybicocca.domain.model.mensa.MensaDish
 import it.attendance100.mybicocca.domain.model.mensa.MensaDishDetail
 import it.attendance100.mybicocca.domain.model.mensa.MensaMenuSummary
+import it.attendance100.mybicocca.domain.model.mensa.MensaPasswordResetError
+import it.attendance100.mybicocca.domain.model.mensa.MensaPasswordResetResult
 import it.attendance100.mybicocca.domain.model.mensa.MensaReservation
 import it.attendance100.mybicocca.domain.model.mensa.MensaSession
 import it.attendance100.mybicocca.domain.model.mensa.MensaTakeawayService
@@ -22,7 +27,9 @@ import it.attendance100.mybicocca.domain.repository.MensaInvalidCredentialsExcep
 import it.attendance100.mybicocca.domain.repository.MensaNotLoggedInException
 import it.attendance100.mybicocca.domain.repository.MensaRepository
 import it.attendance100.mybicocca.domain.repository.MensaServerMessageException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -30,12 +37,17 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.io.IOException
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 import javax.inject.Singleton
+import it.attendance100.mybicocca.domain.model.account.AccountId
+import it.attendance100.mybicocca.domain.model.account.ServiceSlot
+import kotlinx.coroutines.flow.first
 
 /**
  * Generated-SDK-backed implementation of [MensaRepository] talking to `unibicocca.compasscloud.it`.
@@ -45,35 +57,58 @@ import javax.inject.Singleton
  * Bearer token stored encrypted in [CompassAccountStore].
  */
 @Singleton
-class MensaRepositoryImpl @Inject constructor(
+class MensaRepositoryImpl internal constructor(
     private val api: CompassApi,
     private val accountStore: CompassAccountStore,
-    @ApplicationScope appScope: CoroutineScope,
+    appScope: CoroutineScope,
+    private val resetClientFactory: () -> CompassPasswordResetClient,
 ) : MensaRepository {
+
+    /** The address a reset was last sent to; in memory only, consumed by its next sign-in. */
+    @Volatile
+    private var pendingResetEmail: String? = null
+
+    @Inject
+    constructor(
+        api: CompassApi,
+        accountStore: CompassAccountStore,
+        @ApplicationScope appScope: CoroutineScope,
+    ) : this(api, accountStore, appScope, { CompassPasswordResetClient() })
 
     private val sessionFlow = MutableStateFlow<MensaSession?>(null)
 
     init {
+        // Each account has its own sign-in, so switching accounts swaps the session.
         appScope.launch {
-            val email = accountStore.email()
-            val token = accountStore.authToken()
-            if (!email.isNullOrBlank() && !token.isNullOrBlank()) {
-                sessionFlow.value = MensaSession(
-                    email = email,
-                    userName = accountStore.userName(),
-                    barcode = accountStore.barcode(),
-                    walletBalance = null,
-                )
-            }
+            accountStore.activeAccountId.collect { sessionFlow.value = storedSession() }
         }
     }
+
+    private suspend fun storedSession(): MensaSession? {
+        val email = accountStore.email()
+        val token = accountStore.authToken()
+        if (email.isNullOrBlank() || token.isNullOrBlank()) return null
+        return MensaSession(
+            email = email,
+            userName = accountStore.userName(),
+            barcode = accountStore.barcode(),
+            walletBalance = null,
+        )
+    }
+
+    override suspend fun adoptStagedSignIn(accountId: AccountId) {
+        accountStore.adoptStaged(accountId)
+        if (accountStore.activeAccountId.first() == accountId) sessionFlow.value = storedSession()
+    }
+
+    override suspend fun discardStagedSignIn() = accountStore.clearStaged()
 
     override fun observeSession(): Flow<MensaSession?> = sessionFlow.asStateFlow()
 
     override suspend fun isLoggedIn(): Boolean =
         !accountStore.authToken().isNullOrBlank() && !accountStore.email().isNullOrBlank()
 
-    override suspend fun login(email: String, password: String): MensaSession {
+    override suspend fun login(email: String, password: String, slot: ServiceSlot): MensaSession {
         val trimmedEmail = email.trim()
         val result = api.account.loginBasic(username = trimmedEmail, password = password)
         val token = result.token?.takeIf { it.isNotBlank() }
@@ -91,13 +126,36 @@ class MensaRepositoryImpl @Inject constructor(
             authToken = token,
             userName = displayName,
             barcode = barcode,
+            slot = slot,
         )
         return MensaSession(
             email = resolvedEmail,
             userName = displayName,
             barcode = barcode,
             walletBalance = balance,
-        ).also { sessionFlow.value = it }
+        ).also { if (slot == ServiceSlot.Active) sessionFlow.value = it }
+    }
+
+    override fun consumePendingPasswordReset(email: String): Boolean {
+        val pending = pendingResetEmail ?: return false
+        if (!pending.equals(email.trim(), ignoreCase = true)) return false
+        pendingResetEmail = null
+        return true
+    }
+
+    override suspend fun requestPasswordReset(email: String): MensaPasswordResetResult = withContext(Dispatchers.IO) {
+        try {
+            val reply = resetClientFactory().use { it.requestPasswordReset(email.trim()) }
+            reply.toDomain().also { if (it is MensaPasswordResetResult.Sent) pendingResetEmail = email.trim() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: CompassPasswordResetUnavailable) {
+            MensaPasswordResetResult.Failed(MensaPasswordResetError.Unavailable(e.message))
+        } catch (_: IOException) {
+            MensaPasswordResetResult.Failed(MensaPasswordResetError.Network)
+        } catch (_: Exception) {
+            MensaPasswordResetResult.Failed(MensaPasswordResetError.Network)
+        }
     }
 
     override suspend fun logout() {
@@ -140,8 +198,8 @@ class MensaRepositoryImpl @Inject constructor(
         refreshAccountInfo()
     }
 
-    override suspend fun changePassword(oldPassword: String, newPassword: String) {
-        withBearerAuth { auth ->
+    override suspend fun changePassword(oldPassword: String, newPassword: String, slot: ServiceSlot) {
+        withBearerAuth(slot) { auth ->
             api.account.updatePassword(
                 oldPassword = oldPassword,
                 newPassword = newPassword,
@@ -268,8 +326,11 @@ class MensaRepositoryImpl @Inject constructor(
         }
     }
 
-    private suspend inline fun <T> withBearerAuth(block: (CompassBearerAuthAuth) -> T): T {
-        val token = accountStore.authToken()?.takeIf { it.isNotBlank() }
+    private suspend inline fun <T> withBearerAuth(
+        slot: ServiceSlot = ServiceSlot.Active,
+        block: (CompassBearerAuthAuth) -> T,
+    ): T {
+        val token = accountStore.authToken(slot)?.takeIf { it.isNotBlank() }
             ?: throw MensaNotLoggedInException()
         return try {
             block(CompassBearerAuthAuth(token))
@@ -278,7 +339,7 @@ class MensaRepositoryImpl @Inject constructor(
             // The booking endpoint answers 401 with a message when a dish is no longer on the menu,
             // which is not about the session: only a bare 401 or 403 means it has expired.
             if ((cause.statusCode == 401 || cause.statusCode == 403) && reason == null) {
-                logout()
+                if (slot == ServiceSlot.Active) logout() else accountStore.clearSession(slot)
                 throw MensaNotLoggedInException()
             }
             throw if (reason != null) MensaServerMessageException(reason, cause) else cause
@@ -291,4 +352,13 @@ class MensaRepositoryImpl @Inject constructor(
     private fun encodeDishQtyMap(dishesQty: Map<Int, Int>): String = buildJsonObject {
         dishesQty.forEach { (id, qty) -> put(id.toString(), qty) }
     }.toString()
+}
+
+internal fun CompassPasswordResetReply.toDomain(): MensaPasswordResetResult = when (this) {
+    is CompassPasswordResetReply.Sent -> MensaPasswordResetResult.Sent(message)
+    is CompassPasswordResetReply.InvalidEmail -> MensaPasswordResetResult.Failed(MensaPasswordResetError.InvalidEmail(message))
+    is CompassPasswordResetReply.UnknownAccount -> MensaPasswordResetResult.Failed(MensaPasswordResetError.UnknownEmail(message))
+    is CompassPasswordResetReply.CaptchaInvalid -> MensaPasswordResetResult.Failed(MensaPasswordResetError.CaptchaInvalid(message))
+    is CompassPasswordResetReply.Disabled -> MensaPasswordResetResult.Failed(MensaPasswordResetError.Unavailable(message))
+    is CompassPasswordResetReply.ServerError -> MensaPasswordResetResult.Failed(MensaPasswordResetError.ServerMessage(message))
 }

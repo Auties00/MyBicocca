@@ -2,8 +2,18 @@ package it.attendance100.mybicocca.data.repository
 
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.jvm.javaio.toInputStream
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
 import it.attendance100.mybicocca.data.auth.SessionManager
 import it.attendance100.mybicocca.data.local.exam.ExamCacheDao
+import it.attendance100.mybicocca.data.local.settings.NotificationSettingsStore
+import it.attendance100.mybicocca.data.notification.AcademicPaymentNotifications
+import it.attendance100.mybicocca.data.notification.AppNotifier
+import it.attendance100.mybicocca.data.notification.DeadlineReminderScheduler
+import it.attendance100.mybicocca.data.notification.isReminderWindowOpen
+import it.attendance100.mybicocca.data.notification.reminderOffsetToken
+import it.attendance100.mybicocca.core.time.AppClock
+import it.attendance100.mybicocca.core.notification.NotificationChannelId
 import it.attendance100.mybicocca.data.mapper.exam.toBookedExam
 import it.attendance100.mybicocca.data.mapper.exam.toDomain
 import it.attendance100.mybicocca.data.mapper.exam.toEntity
@@ -20,8 +30,10 @@ import it.attendance100.mybicocca.domain.model.exam.ExamBooking
 import it.attendance100.mybicocca.domain.model.exam.ExamCall
 import it.attendance100.mybicocca.domain.model.exam.ExamCallKey
 import it.attendance100.mybicocca.domain.model.exam.ExamResult
+import it.attendance100.mybicocca.domain.model.exam.requiresStudentDecision
 import it.attendance100.mybicocca.domain.repository.ExamRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import javax.inject.Inject
@@ -43,10 +55,15 @@ import javax.inject.Singleton
  */
 @Singleton
 class ExamRepositoryImpl @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val sessionManager: SessionManager,
     private val calendarInvalidator: CalendarSyncInvalidator,
     private val examCacheDao: ExamCacheDao,
+    private val notifier: AppNotifier,
+    private val notificationSettings: NotificationSettingsStore,
 ) : ExamRepository {
+
+    private val deadlineReminderScheduler = DeadlineReminderScheduler(context)
 
     /**
      * Loads bookable and future calls in one list request, asking the booking-sheet
@@ -66,10 +83,40 @@ class ExamRepositoryImpl @Inject constructor(
                         "note,presidenteNome,presidenteCognome,presidenteId,tipoGestPrenDes,numIscritti",
             )
             val calls = withContext(Dispatchers.Default) { dtos.mapNotNull { it.toDomain() } }
+            val previous = examCacheDao.getCalls(careerId.value).map { it.toDomain() }.associateBy { it.key }
+            val today = java.time.LocalDate.now(AppClock.clock)
             examCacheDao.replaceCalls(
                 careerId.value,
                 calls.mapIndexed { index, call -> call.toEntity(careerId, index) },
             )
+            AcademicPaymentNotifications.registrationWindows(context, calls.filter { call ->
+                (call.key !in previous && previous.isNotEmpty() && call.enrollmentWindow.opensAt?.let { !it.isAfter(today) } == true ||
+                    previous[call.key]?.enrollmentWindow?.opensAt?.isAfter(today) == true &&
+                    call.enrollmentWindow.opensAt?.let { !it.isAfter(today) } == true) &&
+                    !notificationSettings.shouldIgnoreExamCourse(call.activityCode)
+            }).forEach(notifier::post)
+            val registrationReminders = notificationSettings.reminderOffsetsMinutes(NotificationChannelId.EXAM_REGISTRATION).firstOrNull().orEmpty()
+            val now = AppClock.clock.instant()
+            calls.filterNot { notificationSettings.shouldIgnoreExamCourse(it.activityCode) }.forEach { call ->
+                val closesAt = call.enrollmentWindow.closesAt ?: return@forEach
+                deadlineReminderScheduler.scheduleChecks(
+                    NotificationChannelId.EXAM_REGISTRATION,
+                    "${careerId.value}:${call.key}",
+                    closesAt,
+                    registrationReminders,
+                )
+                if (previous.isNotEmpty()) {
+                    registrationReminders.forEach { offset ->
+                        if (isReminderWindowOpen(closesAt, offset, now) &&
+                            notificationSettings.claimReminder(
+                                "exam-registration:${call.key}:$closesAt:${reminderOffsetToken(offset)}",
+                            )
+                        ) {
+                            notifier.post(AcademicPaymentNotifications.examRegistrationDeadline(context, call, offset))
+                        }
+                    }
+                }
+            }
             calls
         } catch (e: IOException) {
             examCacheDao.getCalls(careerId.value).map { it.toDomain() }.ifEmpty { throw e }
@@ -204,10 +251,44 @@ class ExamRepositoryImpl @Inject constructor(
                 optionalFields = "adStuDes,desAppello,dataOraTurno,notaPubbl,dataRifEsitoStu,pubblId",
             )
             val results = withContext(Dispatchers.Default) { dtos.mapNotNull { it.toExamResult() } }
+            val previous = examCacheDao.getResults(careerId.value).map { it.toDomain() }
+                .mapNotNull { it.applicationListId ?: it.publicationId }.toSet()
+            // First successful fetch is the notification baseline, not a batch of new grades.
+            val hadBaseline = previous.isNotEmpty()
             examCacheDao.replaceResults(
                 careerId.value,
                 results.mapIndexed { index, result -> result.toEntity(careerId, index) },
             )
+            val activityCodes = examCacheDao.getCalls(careerId.value)
+                .associate { it.activityId to it.activityCode }
+            AcademicPaymentNotifications.examResults(context, results.filter { result ->
+                val identity = result.applicationListId ?: result.publicationId
+                hadBaseline && identity != null && identity !in previous &&
+                    !notificationSettings.shouldIgnoreExamCourse(activityCodes[result.key.activityId])
+            }).forEach(notifier::post)
+            val today = java.time.LocalDate.now(AppClock.clock)
+            val resultReminderOffsets = notificationSettings.reminderOffsetsMinutes(NotificationChannelId.EXAM_RESULTS).firstOrNull().orEmpty()
+            results.filter { it.requiresStudentDecision(today) }
+                .filterNot { notificationSettings.shouldIgnoreExamCourse(activityCodes[it.key.activityId]) }
+                .forEach { result ->
+                    val deadline = result.acknowledgmentDeadline ?: return@forEach
+                    val identity = result.applicationListId ?: result.publicationId ?: result.key.toString()
+                    deadlineReminderScheduler.scheduleChecks(
+                        NotificationChannelId.EXAM_RESULTS,
+                        "${careerId.value}:$identity",
+                        deadline,
+                        resultReminderOffsets,
+                    )
+                    if (hadBaseline) resultReminderOffsets.forEach { offset ->
+                        if (isReminderWindowOpen(deadline, offset, AppClock.clock.instant()) &&
+                            notificationSettings.claimReminder(
+                                "exam-result:$identity:$deadline:${reminderOffsetToken(offset)}",
+                            )
+                        ) {
+                            notifier.post(AcademicPaymentNotifications.examResultDeadline(context, result, offset))
+                        }
+                    }
+                }
             results
         } catch (e: IOException) {
             examCacheDao.getResults(careerId.value).map { it.toDomain() }.ifEmpty { throw e }

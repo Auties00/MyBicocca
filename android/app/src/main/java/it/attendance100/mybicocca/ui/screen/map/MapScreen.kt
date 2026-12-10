@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.ui.screen.map
 
+import it.attendance100.mybicocca.ui.component.bar.TopBarAction
 import android.graphics.PointF
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Box
@@ -61,8 +62,6 @@ import it.attendance100.mybicocca.ui.screen.map.component.BuildingPin
 import it.attendance100.mybicocca.ui.screen.map.ext.splitLegacyAlias
 import it.attendance100.mybicocca.ui.screen.map.subscreen.buildingDetail.BuildingDetailSheet
 import it.attendance100.mybicocca.ui.screen.map.subscreen.buildingsList.BuildingsListSheet
-import it.attendance100.mybicocca.ui.navigation.LocalAppNavigator
-import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.screen.map.theme.MapPalette
 import it.attendance100.mybicocca.ui.screen.map.theme.applyBicoccaPalette
 import it.attendance100.mybicocca.ui.screen.map.theme.hidePois
@@ -207,8 +206,8 @@ private val VIEWPORT_PADDING = 16.dp
  * detail modal over the live map — dimming the map would defeat the camera framing the
  * building above the sheet — while tapping bare map clears the selection. The FAB opens the
  * buildings list sheet; selections made inside it stay in that sheet's pager, so the
- * standalone detail modal (and its camera centering) reacts to pin taps only. The shell's
- * filter affordance opens the category filter sheet, registered via [onProvideFilterToggle].
+ * standalone detail modal (and its camera centering) reacts to pin taps only. The tab sets no
+ * top-bar action ([onProvideTopBarAction] clears the previous tab's).
  * Room refresh failures surface as in-sheet error states in the building detail / buildings
  * list sheets (driven by sync status plus a retry action), never as a transient snackbar over
  * the map.
@@ -277,7 +276,7 @@ fun MapScreen(
     modifier: Modifier = Modifier,
     isActive: Boolean = true,
     contentInsets: PaddingValues = PaddingValues(),
-    onProvideFilterToggle: ((() -> Unit)?) -> Unit = {},
+    onProvideTopBarAction: (TopBarAction?) -> Unit = {},
     onOpenMensa: ((MensaPlace) -> Unit)? = null,
     viewModel: MapViewModel = hiltViewModel(
         checkNotNull(LocalViewModelStoreOwner.current) {
@@ -296,7 +295,6 @@ fun MapScreen(
     val viewportPaddingPx = with(density) { VIEWPORT_PADDING.roundToPx() }
     val pinHeadCenterOffsetPx = BuildingPin.selectedHeadCenterOffset(density.density)
 
-    val buildings by viewModel.buildings.collectAsStateWithLifecycle()
     val allBuildings by viewModel.allBuildings.collectAsStateWithLifecycle()
     val selectedBuilding by viewModel.selectedBuilding.collectAsStateWithLifecycle()
     val rooms by viewModel.rooms.collectAsStateWithLifecycle()
@@ -306,10 +304,9 @@ fun MapScreen(
     val syncStatus by viewModel.syncStatus.collectAsStateWithLifecycle()
 
     val haptic = rememberHapticManager()
-    val navigator = LocalAppNavigator.current
     val showBuildingsList by viewModel.buildingsListVisible.collectAsStateWithLifecycle()
     LaunchedEffect(isActive) {
-        if (isActive) onProvideFilterToggle { navigator?.navigate(SheetRoute.MapFilter) }
+        if (isActive) onProvideTopBarAction(null)
     }
 
     val appTheme = LocalAppTheme.current
@@ -423,10 +420,10 @@ fun MapScreen(
 
     LaunchedEffect(palette, mapStyle) { mapStyle?.applyBicoccaPalette(palette) }
 
-    LaunchedEffect(buildings, symbolManager, mapStyle, pinIdleContainer, pinSelContainer, pinBorder) {
+    LaunchedEffect(allBuildings, symbolManager, mapStyle, pinIdleContainer, pinSelContainer, pinBorder) {
         val sm = symbolManager ?: return@LaunchedEffect
         val style = mapStyle ?: return@LaunchedEffect
-        val pins = (buildings as? Loadable.Loaded)?.value.orEmpty()
+        val pins = (allBuildings as? Loadable.Loaded)?.value.orEmpty()
         sm.deleteAll()
         symbols.clear()
         val d = density.density
@@ -530,6 +527,7 @@ fun MapScreen(
         it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet(
             onDismiss = { viewModel.clearSelection() },
             scrimColor = Color.Transparent,
+            heightFraction = it.attendance100.mybicocca.ui.component.modal.SheetHeight.MEDIUM,
             dragHandle = null,
             contentWindowInsets = { WindowInsets(0) },
         ) {
@@ -537,7 +535,7 @@ fun MapScreen(
             key(detailModalBuilding.code) {
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .fillMaxSize()
                         .onSizeChanged { sheetSurfaceHeightPx = it.height },
                 ) {
                     BottomSheetDefaults.DragHandle(modifier = Modifier.align(Alignment.CenterHorizontally))
@@ -550,6 +548,9 @@ fun MapScreen(
                         roomDetail = roomDetail,
                         onRoomClick = viewModel::selectRoom,
                         onCloseRoom = viewModel::clearRoomSelection,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
                         onRetryRooms = viewModel::retryRooms,
                         onOpenMensa = onOpenMensa?.let { open ->
                             { place ->

@@ -3,7 +3,7 @@
 import { describe } from "vitest";
 import { LocalDate } from "../../src/runtime/index.js";
 import { LiveTemplates, isPresent, liveCase } from "../runtime/live.js";
-import { EasyStaffLive, coreGetAcademicYears, coreGetStudyPrograms, coreGetTeachers, writeEasyStaffScheduleCell } from "./EasyStaffLive.js";
+import { EasyStaffLive, coreGetAcademicYears, coreGetStudyPrograms, coreGetTeachers, writeEasyStaffScheduleCell, writeEasyStaffScheduleSlot } from "./EasyStaffLive.js";
 
 // The live tests of the EasyStaff Schedule module, planned from common/api/easystaff-agenda/tests.yaml.
 describe("EasyStaff Schedule", () => {
@@ -21,7 +21,7 @@ describe("EasyStaff Schedule", () => {
     const program = live.choose("program", [await coreGetStudyPrograms(live)].flat().map((it) => it.code).filter(isPresent));
     const years = [live.choose("years", [await coreGetStudyPrograms(live)].flat().map((it) => it.years).filter(isPresent).flat().map((it) => it.code).filter(isPresent))];
     const week = LocalDate.parse(LiveTemplates.resolve("{today}"))!;
-    const result = await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleCell\"}}", { envelope: ["celle"] }, async () => live.api.schedule.getScheduleByProgram(academicYear, program, years, week, { language: "it" }));
+    const result = await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleCell\"}}", { envelope: ["celle"] }, async () => live.api.schedule.getScheduleByProgram(academicYear, program, years, week, { language: "fr" }));
     live.fingerprint((f) => f.list(result, (it) => writeEasyStaffScheduleCell(f, it)));
   });
 
@@ -30,7 +30,7 @@ describe("EasyStaff Schedule", () => {
     const program = live.choose("program", [await coreGetStudyPrograms(live)].flat().map((it) => it.code).filter(isPresent));
     const years = [live.choose("years", [await coreGetStudyPrograms(live)].flat().map((it) => it.years).filter(isPresent).flat().map((it) => it.code).filter(isPresent))];
     const week = LocalDate.parse(LiveTemplates.resolve("{today}"))!;
-    const result = await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleCell\"}}", { envelope: ["celle"] }, async () => live.api.schedule.getScheduleByProgram(academicYear, program, years, week, { language: "en" }));
+    const result = await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleCell\"}}", { envelope: ["celle"] }, async () => live.api.schedule.getScheduleByProgram(academicYear, program, years, week, { span: "1" }));
     live.fingerprint((f) => f.list(result, (it) => writeEasyStaffScheduleCell(f, it)));
   });
 
@@ -39,7 +39,7 @@ describe("EasyStaff Schedule", () => {
     const program = live.choose("program", [await coreGetStudyPrograms(live)].flat().map((it) => it.code).filter(isPresent));
     const years = [live.choose("years", [await coreGetStudyPrograms(live)].flat().map((it) => it.years).filter(isPresent).flat().map((it) => it.code).filter(isPresent))];
     const week = LocalDate.parse(LiveTemplates.resolve("{today}"))!;
-    const result = await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleCell\"}}", { envelope: ["celle"] }, async () => live.api.schedule.getScheduleByProgram(academicYear, program, years, week, { language: "es" }));
+    const result = await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleCell\"}}", { envelope: ["celle"] }, async () => live.api.schedule.getScheduleByProgram(academicYear, program, years, week, { span: "0" }));
     live.fingerprint((f) => f.list(result, (it) => writeEasyStaffScheduleCell(f, it)));
   });
 
@@ -48,7 +48,7 @@ describe("EasyStaff Schedule", () => {
     const program = live.choose("program", [await coreGetStudyPrograms(live)].flat().map((it) => it.code).filter(isPresent));
     const years = [live.choose("years", [await coreGetStudyPrograms(live)].flat().map((it) => it.years).filter(isPresent).flat().map((it) => it.code).filter(isPresent))];
     const week = LocalDate.parse(LiveTemplates.resolve("{today}"))!;
-    const result = await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleCell\"}}", { envelope: ["celle"] }, async () => live.api.schedule.getScheduleByProgram(academicYear, program, years, week, { language: "de" }));
+    const result = await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleCell\"}}", { envelope: ["celle"] }, async () => live.api.schedule.getScheduleByProgram(academicYear, program, years, week, { span: "1", language: "de" }));
     live.fingerprint((f) => f.list(result, (it) => writeEasyStaffScheduleCell(f, it)));
   });
 
@@ -57,8 +57,62 @@ describe("EasyStaff Schedule", () => {
     const program = live.choose("program", [await coreGetStudyPrograms(live)].flat().map((it) => it.code).filter(isPresent));
     const years = [live.choose("years", [await coreGetStudyPrograms(live)].flat().map((it) => it.years).filter(isPresent).flat().map((it) => it.code).filter(isPresent))];
     const week = LocalDate.parse(LiveTemplates.resolve("{today}"))!;
-    const result = await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleCell\"}}", { envelope: ["celle"] }, async () => live.api.schedule.getScheduleByProgram(academicYear, program, years, week, { language: "fr" }));
+    const result = await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleCell\"}}", { envelope: ["celle"] }, async () => live.api.schedule.getScheduleByProgram(academicYear, program, years, week, { language: "es" }));
     live.fingerprint((f) => f.list(result, (it) => writeEasyStaffScheduleCell(f, it)));
+  });
+
+  liveCase(EasyStaffLive, "Schedule.getScheduleSlotsByProgram#1", {}, async (live) => {
+    const academicYear = live.choose("academicYear", [await coreGetAcademicYears(live)].flatMap((it) => Object.values(it)).map((it) => it.startYear).filter(isPresent).map((it) => String(it)));
+    const program = live.choose("program", [await coreGetStudyPrograms(live)].flat().map((it) => it.code).filter(isPresent));
+    const years = [live.choose("years", [await coreGetStudyPrograms(live)].flat().map((it) => it.years).filter(isPresent).flat().map((it) => it.code).filter(isPresent))];
+    const week = LocalDate.parse(LiveTemplates.resolve("{today}"))!;
+    const result = await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleSlot\"}}", { envelope: ["celle"] }, async () => live.api.schedule.getScheduleSlotsByProgram(academicYear, program, years, week));
+    live.fingerprint((f) => f.list(result, (it) => writeEasyStaffScheduleSlot(f, it)));
+  });
+
+  liveCase(EasyStaffLive, "Schedule.getScheduleSlotsByProgram#2", { index: 1 }, async (live) => {
+    const academicYear = live.choose("academicYear", [await coreGetAcademicYears(live)].flatMap((it) => Object.values(it)).map((it) => it.startYear).filter(isPresent).map((it) => String(it)));
+    const program = live.choose("program", [await coreGetStudyPrograms(live)].flat().map((it) => it.code).filter(isPresent));
+    const years = [live.choose("years", [await coreGetStudyPrograms(live)].flat().map((it) => it.years).filter(isPresent).flat().map((it) => it.code).filter(isPresent))];
+    const week = LocalDate.parse(LiveTemplates.resolve("{today}"))!;
+    const result = await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleSlot\"}}", { envelope: ["celle"] }, async () => live.api.schedule.getScheduleSlotsByProgram(academicYear, program, years, week, { language: "it" }));
+    live.fingerprint((f) => f.list(result, (it) => writeEasyStaffScheduleSlot(f, it)));
+  });
+
+  liveCase(EasyStaffLive, "Schedule.getScheduleSlotsByProgram#3", { index: 2 }, async (live) => {
+    const academicYear = live.choose("academicYear", [await coreGetAcademicYears(live)].flatMap((it) => Object.values(it)).map((it) => it.startYear).filter(isPresent).map((it) => String(it)));
+    const program = live.choose("program", [await coreGetStudyPrograms(live)].flat().map((it) => it.code).filter(isPresent));
+    const years = [live.choose("years", [await coreGetStudyPrograms(live)].flat().map((it) => it.years).filter(isPresent).flat().map((it) => it.code).filter(isPresent))];
+    const week = LocalDate.parse(LiveTemplates.resolve("{today}"))!;
+    const result = await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleSlot\"}}", { envelope: ["celle"] }, async () => live.api.schedule.getScheduleSlotsByProgram(academicYear, program, years, week, { language: "en" }));
+    live.fingerprint((f) => f.list(result, (it) => writeEasyStaffScheduleSlot(f, it)));
+  });
+
+  liveCase(EasyStaffLive, "Schedule.getScheduleSlotsByProgram#4", { index: 3 }, async (live) => {
+    const academicYear = live.choose("academicYear", [await coreGetAcademicYears(live)].flatMap((it) => Object.values(it)).map((it) => it.startYear).filter(isPresent).map((it) => String(it)));
+    const program = live.choose("program", [await coreGetStudyPrograms(live)].flat().map((it) => it.code).filter(isPresent));
+    const years = [live.choose("years", [await coreGetStudyPrograms(live)].flat().map((it) => it.years).filter(isPresent).flat().map((it) => it.code).filter(isPresent))];
+    const week = LocalDate.parse(LiveTemplates.resolve("{today}"))!;
+    const result = await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleSlot\"}}", { envelope: ["celle"] }, async () => live.api.schedule.getScheduleSlotsByProgram(academicYear, program, years, week, { language: "es" }));
+    live.fingerprint((f) => f.list(result, (it) => writeEasyStaffScheduleSlot(f, it)));
+  });
+
+  liveCase(EasyStaffLive, "Schedule.getScheduleSlotsByProgram#5", { index: 4 }, async (live) => {
+    const academicYear = live.choose("academicYear", [await coreGetAcademicYears(live)].flatMap((it) => Object.values(it)).map((it) => it.startYear).filter(isPresent).map((it) => String(it)));
+    const program = live.choose("program", [await coreGetStudyPrograms(live)].flat().map((it) => it.code).filter(isPresent));
+    const years = [live.choose("years", [await coreGetStudyPrograms(live)].flat().map((it) => it.years).filter(isPresent).flat().map((it) => it.code).filter(isPresent))];
+    const week = LocalDate.parse(LiveTemplates.resolve("{today}"))!;
+    const result = await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleSlot\"}}", { envelope: ["celle"] }, async () => live.api.schedule.getScheduleSlotsByProgram(academicYear, program, years, week, { language: "de" }));
+    live.fingerprint((f) => f.list(result, (it) => writeEasyStaffScheduleSlot(f, it)));
+  });
+
+  liveCase(EasyStaffLive, "Schedule.getScheduleSlotsByProgram#6", { index: 5 }, async (live) => {
+    const academicYear = live.choose("academicYear", [await coreGetAcademicYears(live)].flatMap((it) => Object.values(it)).map((it) => it.startYear).filter(isPresent).map((it) => String(it)));
+    const program = live.choose("program", [await coreGetStudyPrograms(live)].flat().map((it) => it.code).filter(isPresent));
+    const years = [live.choose("years", [await coreGetStudyPrograms(live)].flat().map((it) => it.years).filter(isPresent).flat().map((it) => it.code).filter(isPresent))];
+    const week = LocalDate.parse(LiveTemplates.resolve("{today}"))!;
+    const result = await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleSlot\"}}", { envelope: ["celle"] }, async () => live.api.schedule.getScheduleSlotsByProgram(academicYear, program, years, week, { language: "fr" }));
+    live.fingerprint((f) => f.list(result, (it) => writeEasyStaffScheduleSlot(f, it)));
   });
 
   liveCase(EasyStaffLive, "Schedule.getScheduleByTeacher#1", {}, async (live) => {

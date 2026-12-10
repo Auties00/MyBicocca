@@ -8,6 +8,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDateTime
 import javax.inject.Inject
+import it.attendance100.mybicocca.domain.model.account.ServiceSlot
 
 /**
  * Single enforcement point for persisted pending-validation and booking-draft validity.
@@ -17,11 +18,11 @@ import javax.inject.Inject
 class GetLibraryPendingStateUseCase @Inject constructor(
     private val repository: LibraryRepository,
 ) {
-    suspend fun pendingValidation(): LibraryPendingValidation? {
-        val pending = repository.pendingValidation() ?: return null
+    suspend fun pendingValidation(slot: ServiceSlot = ServiceSlot.Active): LibraryPendingValidation? {
+        val pending = repository.pendingValidation(slot) ?: return null
         val now = Instant.now(AppClock.clock)
         if (!now.isBefore(pending.createdAt.plus(TTL))) {
-            repository.clearPendingValidation()
+            repository.clearPendingValidation(slot)
             return null
         }
         return pending

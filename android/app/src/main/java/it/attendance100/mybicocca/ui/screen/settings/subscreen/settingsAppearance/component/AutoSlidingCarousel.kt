@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.ui.screen.settings.subscreen.settingsAppearance.component
 
+import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -39,12 +40,25 @@ fun <T> AutoSlidingCarousel(
 ) {
     if (items.isEmpty()) return
 
-    var currentIndex by remember { mutableIntStateOf(0) }
+    var currentIndex by remember(items.size, slideDurationMillis) {
+        mutableIntStateOf(
+            if (slideDurationMillis > 0L) {
+                ((SystemClock.uptimeMillis() / slideDurationMillis) % items.size).toInt()
+            } else {
+                0
+            },
+        )
+    }
 
-    LaunchedEffect(items, slideDurationMillis) {
+    // Sync all carousels sharing the same cadence to the monotonic uptime clock so every theme
+    // card (and its matching nav-pill carousel) advances on the exact same millisecond.
+    LaunchedEffect(items.size, slideDurationMillis) {
+        if (slideDurationMillis <= 0L) return@LaunchedEffect
         while (true) {
-            delay(slideDurationMillis)
-            currentIndex = (currentIndex + 1) % items.size
+            val now = SystemClock.uptimeMillis()
+            currentIndex = ((now / slideDurationMillis) % items.size).toInt()
+            val nextTickDelay = slideDurationMillis - (now % slideDurationMillis)
+            delay(nextTickDelay.coerceAtLeast(16L))
         }
     }
 

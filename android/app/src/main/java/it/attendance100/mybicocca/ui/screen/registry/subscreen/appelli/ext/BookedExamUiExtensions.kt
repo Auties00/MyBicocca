@@ -173,6 +173,8 @@ private val MinorWords = setOf(
 /** Multi-char only: single letters ("i", "v") are far likelier to be words than numerals. */
 private val RomanNumerals = setOf("ii", "iii", "iv", "vi", "vii", "viii", "ix", "xi", "xii")
 
+private val SingleRomanNumerals = setOf("i", "v", "x")
+
 private val ElidedArticles = setOf("l", "un", "d", "dell", "all", "dall", "nell", "sull")
 
 /**
@@ -186,6 +188,8 @@ fun italianTitleCase(raw: String): String {
     return words.mapIndexed { index, word ->
         when {
             word in RomanNumerals -> word.uppercase(Locale.ITALIAN)
+            // A single i, v or x is a numeral only as the last word: "Algebra I", but "Fisica e chimica".
+            index > 0 && index == words.lastIndex && word in SingleRomanNumerals -> word.uppercase(Locale.ITALIAN)
             index > 0 && word in MinorWords -> word
             else -> capitalizeWord(word, isFirst = index == 0)
         }

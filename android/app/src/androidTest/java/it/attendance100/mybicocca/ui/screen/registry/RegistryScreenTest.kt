@@ -1,9 +1,10 @@
 package it.attendance100.mybicocca.ui.screen.registry
 
+import it.attendance100.mybicocca.data.repository.CareerInViewRepositoryImpl
+import it.attendance100.mybicocca.domain.usecase.career.CareerInViewUseCase
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -101,22 +102,22 @@ class RegistryScreenTest {
             cancelBooking = cancelBooking,
             getBookingSlip = getBookingSlip,
             getPresenceCertificate = getPresenceCertificate,
-            observeActiveAccount = observeActiveAccount,
+            careerInView = CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()),
         )
-        val bookableExamsViewModel = BookableExamsViewModel(getExamCalls, observeActiveAccount)
+        val bookableExamsViewModel = BookableExamsViewModel(getExamCalls, CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()))
         val taxesViewModel = TaxesViewModel(
             getTaxInvoices, getIseeDeclarations, startPagoPaPayment,
-            getPagoPaNotice, getPagoPaReceipt, getPaymentStatus, observeActiveAccount,
+            getPagoPaNotice, getPagoPaReceipt, getPaymentStatus,
+            CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()),
         )
         val examResultsViewModel = ExamResultsViewModel(
-            getExamResults, acceptExamResult, rejectExamResult, observeActiveAccount,
+            getExamResults, acceptExamResult, rejectExamResult, CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()),
         )
         val studyPlanViewModel =
             it.attendance100.mybicocca.ui.screen.registry.subscreen.studyPlan.StudyPlanViewModel(
                 mockk(relaxed = true),
                 mockk(relaxed = true),
-                mockk(relaxed = true),
-                mockk(relaxed = true)
+                CareerInViewUseCase(observeActiveAccount, CareerInViewRepositoryImpl()),
             )
 
         compose.setBicoccaContent {
@@ -182,21 +183,6 @@ class RegistryScreenTest {
         compose.runOnIdle { assertEquals(SheetRoute.StudyPlan, navigator.top.route) }
     }
 
-    @Test
-    fun tapping_the_certificates_tile_opens_its_sheet() {
-        setRegistryScreen()
-
-        compose.waitUntil(timeoutMillis = 5000) {
-            compose.onAllNodesWithTag(RegistryTestTags.service("certificates"))
-                .fetchSemanticsNodes().isNotEmpty()
-        }
-
-        compose.onNodeWithTag(RegistryTestTags.service("certificates")).performScrollTo().performClick()
-        compose.waitForIdle()
-
-        compose.runOnIdle { assertEquals(SheetRoute.Certificates, navigator.top.route) }
-    }
-
     private fun account(): Account = Account(
         id = AccountId("acc-1"),
         username = "mario.rossi@campus.unimib.it",
@@ -218,7 +204,6 @@ class RegistryScreenTest {
                     status = CareerStatus.ACTIVE,
                 ),
             ),
-            selectedCareerId = careerId,
         ),
         learning = LearningIdentity(
             lmsUserId = 11,

@@ -18,10 +18,12 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -48,7 +50,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeSource
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.ui.theme.BadgeCardColorDark
 import it.attendance100.mybicocca.ui.theme.BadgeCardColorLight
@@ -107,13 +108,21 @@ fun CreditCard(
     accentColor: Color,
     isChromatic: Boolean = false,
     whiteBadge: Boolean = false,
+    designKey: Any = whiteBadge,
+    isWhiteForKey: (Any) -> Boolean = { key -> (key as? Boolean) ?: whiteBadge },
+    waveSpec: WaveSpec = WaveSpec.Default,
+    waveOriginOverride: Offset? = null,
+    waveReplayToken: Int = 0,
+    previewFromKey: Any? = null,
+    waveProgressOverride: Float? = null,
+    initialBackFace: Boolean = false,
     enabled: Boolean = true,
     sensorsEnabled: Boolean = true,
 ) {
     val localDensity = LocalDensity.current
     val scope = rememberCoroutineScope()
 
-    val rotationY = remember { Animatable(0f) }
+    val rotationY = remember(initialBackFace) { Animatable(if (initialBackFace) 180f else 0f) }
     var rotationX by remember { mutableFloatStateOf(0f) }
 
     var cardWidth by remember { mutableFloatStateOf(0f) }
@@ -156,7 +165,6 @@ fun CreditCard(
     val context = LocalContext.current
     val sensorManager =
         remember { context.getSystemService(Context.SENSOR_SERVICE) as SensorManager }
-    val hazeState = remember { HazeState() }
     var tiltX by remember { mutableFloatStateOf(0f) }
     var tiltY by remember { mutableFloatStateOf(0f) }
 
@@ -337,61 +345,91 @@ fun CreditCard(
             val isBack = angle > 90f && angle < 270f
 
             CardFace(
+                designKey = designKey,
+                isWhiteForKey = isWhiteForKey,
                 modifier = Modifier
                     .wrapContentSize()
                     .run {
                         if (isBack) this.graphicsLayer { this.rotationY = 180f } else this
-                    }
-                    .hazeSource(state = hazeState),
+                    },
                 content = if (isBack) backContent else frontContent,
                 background = accentColor,
                 isChromatic = isChromatic,
-                whiteBadge = whiteBadge,
                 touchX = animatedTouchX + tiltX,
                 touchY = animatedTouchY + tiltY,
-                hazeState = hazeState,
+                waveSpec = waveSpec,
+                waveOriginOverride = waveOriginOverride,
+                waveReplayToken = waveReplayToken,
+                previewFromKey = previewFromKey,
+                waveProgressOverride = waveProgressOverride,
             )
         }
     }
 }
 
 /**
- * One face of the flip card: the content card plus, in the chromatic finish, two
- * multiply-blended iridescent gradients that track the touch point. The chromatic face
- * fills with the dedicated badge red — deep in dark theme, bright in light — rather than
- * the Material primary, so it reads as the physical university ID card in both modes.
+ * One face of the flip card: the content card composited across any active [BadgeWaveTransition]
+ * plus, in the chromatic finish, two multiply-blended iridescent gradients that track the touch
+ * point. The chromatic face fills with the dedicated badge red — deep in dark theme, bright in
+ * light — rather than the Material primary, so it reads as the physical university ID card in both
+ * modes.
  */
 @Composable
-private fun CardFace(
+internal fun CardFace(
+    designKey: Any,
+    isWhiteForKey: (Any) -> Boolean,
     modifier: Modifier = Modifier,
     background: Color = Color.White,
     isChromatic: Boolean = false,
-    whiteBadge: Boolean = false,
     touchX: Float = 0.5f,
     touchY: Float = 0.5f,
-    hazeState: HazeState,
+    waveSpec: WaveSpec = WaveSpec.Default,
+    waveOriginOverride: Offset? = null,
+    waveReplayToken: Int = 0,
+    previewFromKey: Any? = null,
+    waveProgressOverride: Float? = null,
     content: @Composable (touchX: Float, touchY: Float, whiteBadge: Boolean, hazeState: HazeState) -> Unit,
 ) {
-    val primaryColor = when {
-        whiteBadge -> Color.White
-        LocalDarkTheme.current -> BadgeCardColorDark
+    val darkTheme = LocalDarkTheme.current
+    val cardShape = RoundedCornerShape(size = 20.dp)
+
+    fun fillFor(white: Boolean): Color = when {
+        !isChromatic -> background
+        white -> Color.White
+        darkTheme -> BadgeCardColorDark
         else -> BadgeCardColorLight
     }
 
-    Box(modifier = modifier) {
-        Card(
-            modifier = Modifier
-                .clip(shape = RoundedCornerShape(size = 20.dp))
-                .aspectRatio(CreditCardAspectRatio),
-            colors = CardDefaults.cardColors(containerColor = if (isChromatic) primaryColor else background),
-        ) {
-            content(touchX, touchY, whiteBadge, hazeState)
+    Box(
+        modifier = modifier
+            .clip(shape = cardShape)
+            .aspectRatio(CreditCardAspectRatio),
+    ) {
+        BadgeWaveTransition(
+            designKey = designKey,
+            modifier = Modifier.fillMaxSize(),
+            spec = waveSpec,
+            originOverride = waveOriginOverride,
+            replayToken = waveReplayToken,
+            incomingTintColor = { key -> fillFor(isWhiteForKey(key)) },
+            paletteAccentColor = MaterialTheme.colorScheme.primary,
+            previewFromKey = previewFromKey,
+            progressOverride = waveProgressOverride,
+        ) { sliceKey, sliceHaze ->
+            val sliceWhite = isWhiteForKey(sliceKey)
+            Card(
+                modifier = Modifier.fillMaxSize(),
+                shape = cardShape,
+                colors = CardDefaults.cardColors(containerColor = fillFor(sliceWhite)),
+            ) {
+                content(touchX, touchY, sliceWhite, sliceHaze)
+            }
         }
         if (isChromatic) {
             Canvas(
                 modifier = Modifier
                     .matchParentSize()
-                    .clip(shape = RoundedCornerShape(size = 20.dp)),
+                    .clip(shape = cardShape),
             ) {
                 val gradientBrush = Brush.linearGradient(
                     colors = chromaticColors,

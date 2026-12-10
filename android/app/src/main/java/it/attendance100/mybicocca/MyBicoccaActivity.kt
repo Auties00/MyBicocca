@@ -6,7 +6,9 @@ import android.animation.ObjectAnimator.ofFloat
 import android.animation.ObjectAnimator.ofInt
 import android.annotation.SuppressLint
 import android.app.PictureInPictureParams
+import android.content.ContentResolver
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
@@ -23,21 +25,31 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.animation.doOnEnd
+import androidx.core.content.IntentCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.splashscreen.SplashScreenViewProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
+import it.attendance100.mybicocca.core.os.HardwareFinish
 import it.attendance100.mybicocca.core.os.LocalDeviceType
+import it.attendance100.mybicocca.core.os.LocalHardwareFinish
 import it.attendance100.mybicocca.core.os.LocalPipController
 import it.attendance100.mybicocca.core.os.PipController
 import it.attendance100.mybicocca.core.os.PipState
 import it.attendance100.mybicocca.core.os.ProvideHapticManager
+import it.attendance100.mybicocca.core.os.SamsungHardwareColorResolver
 import it.attendance100.mybicocca.core.os.getDeviceType
+import it.attendance100.mybicocca.data.auth.CareerRefresher
+import it.attendance100.mybicocca.data.courseselection.CareerCourseSync
+import it.attendance100.mybicocca.data.auth.ElearningAuthenticator
+import it.attendance100.mybicocca.data.auth.MoodleAuthCallback
 import it.attendance100.mybicocca.data.notification.NotificationRouter
 import it.attendance100.mybicocca.data.update.UpdateChecker
 import it.attendance100.mybicocca.domain.model.library.LibraryActionKind
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarLinkCodec
 import it.attendance100.mybicocca.domain.model.library.LibraryDeepLinkAction
+import it.attendance100.mybicocca.domain.repository.DeepLinkRepository
 import it.attendance100.mybicocca.domain.model.settings.AppTheme
 import it.attendance100.mybicocca.domain.model.settings.ThemeMode
 import it.attendance100.mybicocca.domain.usecase.attendance.SubmitPresenceScanUseCase
@@ -57,6 +69,7 @@ import it.attendance100.mybicocca.ui.theme.ThemeRevealHost
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
 /**
@@ -66,7 +79,7 @@ import javax.inject.Inject
  * into the active theme, flagging the window secure while the app lock is enabled and the user
  * opted in, animating the OS splash screen away, picture-in-picture for media playback, and
  * translating externally-opened deep links (mod_attendance QR scans, Affluences reservation
- * email links) into their domain hand-offs.
+ * email links, shared calendar links) into their domain hand-offs.
  *
  * It extends [AppCompatActivity] for two reasons: androidx.biometric's BiometricPrompt requires
  * a FragmentActivity, and AppCompatDelegate.setApplicationLocales only applies in-app locales to
@@ -100,12 +113,27 @@ class MyBicoccaActivity : AppCompatActivity() {
     @Inject
     lateinit var submitNotificationRoute: SubmitNotificationRouteUseCase
 
+    @Inject
+    lateinit var deepLinks: DeepLinkRepository
+
     // Drives the once-a-day update check; started in onCreate.
     @Inject
     lateinit var updateChecker: UpdateChecker
 
     @Inject
+    lateinit var careerRefresher: CareerRefresher
+
+    @Inject
+    lateinit var careerCourseSync: CareerCourseSync
+
+    @Inject
     lateinit var startLibraryCrowdingSync: StartLibraryCrowdingSyncUseCase
+
+    @Inject
+    lateinit var moodleAuthCallback: MoodleAuthCallback
+
+    private val hardwareReady = AtomicBoolean(false)
+    private val hardwareFinish = mutableStateOf<HardwareFinish?>(null)
 
     private val pipController = object : PipController {
         private var state: PipState? = null
@@ -132,8 +160,14 @@ class MyBicoccaActivity : AppCompatActivity() {
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
+        splashScreen.setKeepOnScreenCondition { !hardwareReady.get() }
 
         super.onCreate(savedInstanceState)
+
+        lifecycleScope.launch {
+            hardwareFinish.value = SamsungHardwareColorResolver.resolve(applicationContext)
+            hardwareReady.set(true)
+        }
 
         // Only on a fresh start. A recreated activity is handed the intent that first launched
         // it, so without this a language change or a restore after process death would replay
@@ -141,10 +175,14 @@ class MyBicoccaActivity : AppCompatActivity() {
         if (savedInstanceState == null) {
             captureAttendanceDeepLink(intent)
             captureLibraryDeepLink(intent)
+            captureMoodleAuthCallback(intent)
             captureNotificationRoute(intent)
+            captureCalendarLink(intent)
         }
 
         updateChecker.start()
+        careerRefresher.start()
+        careerCourseSync.start()
         lifecycleScope.launch { runCatching { startLibraryCrowdingSync() } }
 
         splashScreen.setOnExitAnimationListener { provider -> provider.animateExitAndRemove() }
@@ -182,6 +220,7 @@ class MyBicoccaActivity : AppCompatActivity() {
             BicoccaTheme(dark = dark, appTheme = appTheme) {
                 CompositionLocalProvider(
                     LocalDeviceType provides deviceType,
+                    LocalHardwareFinish provides hardwareFinish.value,
                     LocalAppTheme provides appTheme,
                     LocalDarkTheme provides dark,
                 ) {
@@ -206,7 +245,19 @@ class MyBicoccaActivity : AppCompatActivity() {
         setIntent(intent)
         captureAttendanceDeepLink(intent)
         captureLibraryDeepLink(intent)
+        captureMoodleAuthCallback(intent)
         captureNotificationRoute(intent)
+        captureCalendarLink(intent)
+    }
+
+    /**
+     * A shared calendar link opened from outside, or from a QR code read with the phone's camera,
+     * is handed to the calendar, which previews the calendar before adding it.
+     */
+    private fun captureCalendarLink(intent: Intent) {
+        if (intent.action != Intent.ACTION_VIEW) return
+        val link = intent.dataString ?: return
+        if (ExternalCalendarLinkCodec.isCalendarLink(link)) deepLinks.submitCalendarLink(link)
     }
 
     /**
@@ -241,6 +292,14 @@ class MyBicoccaActivity : AppCompatActivity() {
         val token = uri.getQueryParameter("reservationToken") ?: return
         if (!uri.path.orEmpty().contains("/reservation/cancel")) return
         submitLibraryAction(LibraryDeepLinkAction(LibraryActionKind.Cancel, token))
+    }
+
+    private fun captureMoodleAuthCallback(intent: Intent) {
+        if (intent.action != Intent.ACTION_VIEW) return
+        val uri = intent.data ?: return
+        if (uri.scheme.equals(ElearningAuthenticator.CALLBACK_SCHEME, ignoreCase = true)) {
+            moodleAuthCallback.deliverCallbackUri(uri.toString())
+        }
     }
 
     /** Auto-enters picture-in-picture only for playing media (video/audio), never for static files. */

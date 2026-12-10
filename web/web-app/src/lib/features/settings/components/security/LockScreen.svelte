@@ -166,8 +166,8 @@
 
 	.title {
 		margin-block-start: var(--sp-3);
-		font: var(--type-title-l);
-		letter-spacing: var(--track-title-l);
+		font: 600 1.75rem / 1.2 var(--font-ui);
+		letter-spacing: var(--track-title-m);
 		text-wrap: balance;
 	}
 

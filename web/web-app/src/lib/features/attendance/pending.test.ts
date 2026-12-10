@@ -3,7 +3,7 @@ import {
 	decodeEasyStaffStudyProgram
 } from '@mybicocca/data-api/easystaff';
 import { decodeMoodleEnrolledCourse } from '@mybicocca/data-api/elearning';
-import { decodeEsse3StudyPlanActivity, decodeEsse3TranscriptRow } from '@mybicocca/data-api/esse3';
+import { decodeEsse3TranscriptRow } from '@mybicocca/data-api/esse3';
 import { describe, expect, it } from 'vitest';
 import type { PlanCourse } from '#lib/features/studyplan/plan.ts';
 import type { CourseAttendance } from './model.ts';
@@ -12,7 +12,8 @@ import {
 	compareCourses,
 	editionOf,
 	pendingSeeds,
-	plannedCourses,
+	programmeCourses,
+	semesterOfPeriod,
 	type PlannedCourse
 } from './pending.ts';
 
@@ -65,17 +66,6 @@ const program = decoded(
 	})
 );
 
-const activity = (code: string, name: string, year: number | null, credits = 8) =>
-	decoded(
-		decodeEsse3StudyPlanActivity({
-			sceltaFlg: 1,
-			adLibCod: code,
-			adLibDes: name,
-			annoCorso: year,
-			peso: credits
-		})
-	);
-
 const row = (code: string, name: string, state: 'S' | 'F' | 'P', year: number, attended: number) =>
 	decoded(
 		decodeEsse3TranscriptRow({
@@ -95,49 +85,43 @@ const planCourse = (code: string | null, name: string, year: number): PlanCourse
 	year
 });
 
-describe('plannedCourses', () => {
-	it('joins the plan by code, then by the name without its variants', () => {
-		const planned = plannedCourses(
-			[activity('E3101Q107', 'BASI DI DATI', 2), activity('E3101Q120', 'RETI', 2, 6)],
-			program,
-			2026,
-			2025
-		);
-		expect(planned).toEqual<PlannedCourse[]>([
+describe('programmeCourses', () => {
+	it('lists the current year of the programme, clamped to its years', () => {
+		expect(programmeCourses(program, 2026, 2026)).toEqual<PlannedCourse[]>([
 			{
-				name: 'BASI DI DATI',
-				normalizedName: 'BASI DI DATI',
-				teacher: 'Paolo Ferri',
+				name: 'ANALISI MATEMATICA',
+				normalizedName: 'ANALISI MATEMATICA',
+				teacher: 'Rita Neri',
 				semester: 'first',
-				year: 2,
-				credits: 8
-			},
-			{
-				name: 'RETI',
-				normalizedName: 'RETI',
-				teacher: null,
-				semester: 'second',
-				year: 2,
-				credits: 6
+				year: 1
 			}
 		]);
+		expect(programmeCourses(program, 2026, 2020).map((course) => course.year)).toEqual([2, 2, 2]);
+		expect(programmeCourses(program, 2026, 2025)[2]).toMatchObject({
+			name: 'RETI',
+			teacher: null,
+			semester: 'second'
+		});
 	});
+});
 
-	it('without a plan, lists the current year of the programme, clamped to its years', () => {
-		expect(plannedCourses([], program, 2026, 2026).map((course) => course.name)).toEqual([
-			'ANALISI MATEMATICA'
+describe('semesterOfPeriod', () => {
+	it('reads the two semesters, and nothing of a whole year', () => {
+		expect(['S1', 's2', 'A1', undefined].map(semesterOfPeriod)).toEqual([
+			'first',
+			'second',
+			'unknown',
+			'unknown'
 		]);
-		expect(plannedCourses([], program, 2026, 2020).map((course) => course.year)).toEqual([2, 2, 2]);
 	});
 });
 
 describe('pendingSeeds', () => {
-	const planned = plannedCourses(
-		[activity('E3101Q107', 'BASI DI DATI', 2), activity('E3101Q120', 'RETI', 2)],
-		program,
-		2026,
-		2025
-	);
+	const planned = programmeCourses(program, 2026, 2025);
+	const periods = new Map([
+		['E3101Q107', 'S1'],
+		['E3101Q120', 'S2']
+	]);
 	const planCourses = [
 		planCourse('E3101Q103', 'ANALISI MATEMATICA', 1),
 		planCourse('E3101Q104', 'FISICA', 1),
@@ -153,40 +137,57 @@ describe('pendingSeeds', () => {
 	];
 
 	it('drops passed courses, later years and next semester, once each', () => {
-		const seeds = pendingSeeds({ planCourses, planned, rows, today: AUTUMN });
+		const seeds = pendingSeeds({ planCourses, planned, periods, rows, today: AUTUMN });
 		expect(seeds.map((seed) => seed.name)).toEqual(['FISICA', 'BASI DI DATI']);
-		expect(seeds[1]).toMatchObject({ semester: 'first', teacher: 'Paolo Ferri', year: 2 });
+		expect(seeds[1]).toMatchObject({ semester: 'first', teacher: null, year: 2 });
 	});
 
 	it('keeps the second semester once it starts', () => {
-		const seeds = pendingSeeds({ planCourses, planned, rows, today: SPRING });
+		const seeds = pendingSeeds({ planCourses, planned, periods, rows, today: SPRING });
 		expect(seeds.map((seed) => seed.name)).toEqual(['FISICA', 'BASI DI DATI', 'RETI']);
 	});
 
 	it('matches the record book by name when the code differs', () => {
 		const passed = [...rows, row('X', ' fisica ', 'S', 1, 2025)];
-		const seeds = pendingSeeds({ planCourses, planned, rows: passed, today: AUTUMN });
+		const seeds = pendingSeeds({ planCourses, planned, periods, rows: passed, today: AUTUMN });
 		expect(seeds.map((seed) => seed.name)).toEqual(['BASI DI DATI']);
 	});
 
 	it('falls back to the plan for the current year, and keeps everything when unknown', () => {
-		const noRows = pendingSeeds({ planCourses, planned, rows: [], today: AUTUMN });
+		const noRows = pendingSeeds({ planCourses, planned, periods, rows: [], today: AUTUMN });
 		expect(noRows.map((seed) => seed.name)).toContain('SICUREZZA');
 		const yearless = [planCourse('E3101Q103', 'ANALISI MATEMATICA', 0)];
-		const seeds = pendingSeeds({ planCourses: yearless, planned: [], rows: [], today: AUTUMN });
+		const seeds = pendingSeeds({
+			planCourses: yearless,
+			planned: [],
+			periods,
+			rows: [],
+			today: AUTUMN
+		});
 		expect(seeds.map((seed) => seed.name)).toEqual(['ANALISI MATEMATICA']);
 	});
 
-	it('takes the programme when the plan has no courses, and its year when the plan has none', () => {
-		const fromProgramme = pendingSeeds({ planCourses: [], planned, rows, today: AUTUMN });
-		expect(fromProgramme.map((seed) => [seed.name, seed.code])).toEqual([['BASI DI DATI', null]]);
-		const yearless = pendingSeeds({
-			planCourses: [planCourse('E3101Q120', 'RETI', 0)],
+	it('keeps a course the logistics tell nothing of', () => {
+		const seeds = pendingSeeds({
+			planCourses,
 			planned,
+			periods: new Map(),
 			rows,
 			today: AUTUMN
 		});
-		expect(yearless).toEqual([]);
+		expect(seeds.map((seed) => [seed.name, seed.semester])).toEqual([
+			['FISICA', 'unknown'],
+			['BASI DI DATI', 'unknown'],
+			['RETI', 'unknown']
+		]);
+	});
+
+	it('takes the programme, with its semesters and teachers, when the plan has no courses', () => {
+		const seeds = pendingSeeds({ planCourses: [], planned, periods, rows, today: AUTUMN });
+		expect(seeds.map((seed) => [seed.name, seed.code, seed.teacher])).toEqual([
+			['BASI DI DATI (T1 FRONTALE TURNO 1)', null, 'Paolo Ferri'],
+			['BASI DI DATI (T2 FRONTALE TURNO 2)', null, 'Anna Villa']
+		]);
 	});
 });
 

@@ -6,8 +6,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -97,63 +97,77 @@ private fun TitlesListBody(
     val showLoading = rememberMinDurationLoading(loading = titles == null)
     val settled = titles != null && !showLoading
 
-    Box(modifier = Modifier.testTag(TitlesTestTags.ROOT)) {
-    when {
-        failure != null && titles == null -> Box(modifier = Modifier.testTag(TitlesTestTags.STATE_ERROR)) {
-            val haptic = rememberHapticManager()
-            SheetMessage(
-                icon = Icons.Outlined.CloudOff,
-                title = stringResource(R.string.common_load_failed),
-                body = stringResource(R.string.titles_load_failed_body),
-                action = { RetryButton(onClick = { haptic.tap(); onRetry() }) },
-            )
-        }
-
-        !settled -> Box(modifier = Modifier.testTag(TitlesTestTags.STATE_LOADING)) {
-            SheetLoadingIndicator(label = stringResource(R.string.titles_loading))
-        }
-
-        titles.isEmpty() -> Box(modifier = Modifier.testTag(TitlesTestTags.STATE_EMPTY)) {
-            SheetMessage(
-                icon = Icons.Outlined.School,
-                title = stringResource(R.string.titles_empty_title),
-                body = stringResource(R.string.titles_empty_body),
-            )
-        }
-
-        else -> {
-            val grouped = remember(titles) {
-                titles.groupBy { it.category }
-                    .toSortedMap(compareBy { it.ordinal })
-            }
-            LazyColumn(
+    Box(modifier = Modifier.fillMaxSize().testTag(TitlesTestTags.ROOT)) {
+        when {
+            failure != null && titles == null -> Box(
                 modifier = Modifier
-                    .testTag(TitlesTestTags.STATE_CONTENT)
-                    .fillMaxWidth()
-                    .heightIn(max = 560.dp)
-                    .padding(horizontal = 16.dp),
-                contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                    .fillMaxSize()
+                    .testTag(TitlesTestTags.STATE_ERROR),
+                contentAlignment = Alignment.Center,
             ) {
-                grouped.forEach { (category, items) ->
-                    item(key = "header_${category.name}") {
-                        CategoryHeader(category = category)
-                    }
-                    items.forEachIndexed { index, title ->
-                        item(key = title.id) {
-                            TitleRow(
-                                title = title,
-                                isFirst = index == 0,
-                                isLast = index == items.lastIndex,
-                                onClick = { onTitleClick(title) },
-                                modifier = Modifier.testTag(TitlesTestTags.row(title.id)),
-                            )
+                val haptic = rememberHapticManager()
+                SheetMessage(
+                    icon = Icons.Outlined.CloudOff,
+                    title = stringResource(R.string.common_load_failed),
+                    body = stringResource(R.string.titles_load_failed_body),
+                    action = { RetryButton(onClick = { haptic.tap(); onRetry() }) },
+                )
+            }
+
+            !settled -> Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(TitlesTestTags.STATE_LOADING),
+                contentAlignment = Alignment.Center,
+            ) {
+                SheetLoadingIndicator(label = stringResource(R.string.titles_loading))
+            }
+
+            titles.isEmpty() -> Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(TitlesTestTags.STATE_EMPTY),
+                contentAlignment = Alignment.Center,
+            ) {
+                SheetMessage(
+                    icon = Icons.Outlined.School,
+                    title = stringResource(R.string.titles_empty_title),
+                    body = stringResource(R.string.titles_empty_body),
+                )
+            }
+
+            else -> {
+                val grouped = remember(titles) {
+                    titles.groupBy { it.category }
+                        .toSortedMap(compareBy { it.ordinal })
+                }
+                LazyColumn(
+                    modifier = Modifier
+                        .testTag(TitlesTestTags.STATE_CONTENT)
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    grouped.forEach { (category, items) ->
+                        item(key = "header_${category.name}") {
+                            CategoryHeader(category = category)
+                        }
+                        items.forEachIndexed { index, title ->
+                            item(key = title.id) {
+                                TitleRow(
+                                    title = title,
+                                    isFirst = index == 0,
+                                    isLast = index == items.lastIndex,
+                                    onClick = { onTitleClick(title) },
+                                    modifier = Modifier.testTag(TitlesTestTags.row(title.id)),
+                                )
+                            }
                         }
                     }
                 }
             }
         }
-    }
     }
 }
 

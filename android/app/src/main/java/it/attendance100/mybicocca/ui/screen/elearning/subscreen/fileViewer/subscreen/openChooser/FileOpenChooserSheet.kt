@@ -6,11 +6,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.OpenInFull
@@ -44,6 +47,7 @@ import it.attendance100.mybicocca.domain.model.settings.FileOpenChoice
 import it.attendance100.mybicocca.ui.component.file.FileKind
 import it.attendance100.mybicocca.ui.component.file.openChooserIcon
 import it.attendance100.mybicocca.ui.component.file.openChooserLabel
+import it.attendance100.mybicocca.ui.component.modal.LocalFixedHeightSheet
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.navigation.route.AppRoute
 import java.util.Locale
@@ -85,14 +89,24 @@ fun FileOpenChooserContent(
 ) {
     var rememberChoice by remember { mutableStateOf(false) }
 
-    Column(modifier = Modifier
-        .fillMaxWidth()
-        .padding(bottom = 16.dp)) {
+    val fixedHeight = LocalFixedHeightSheet.current
+    Column(
+        modifier = Modifier
+            .then(if (fixedHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
+            .padding(bottom = 16.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(1f, fill = fixedHeight)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            contentAlignment = Alignment.Center,
+        ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 24.dp, end = 24.dp, top = 8.dp),
+                    .padding(horizontal = 24.dp, vertical = 16.dp),
             ) {
                 Box(
                     modifier = Modifier
@@ -137,8 +151,9 @@ fun FileOpenChooserContent(
                     }
                 }
             }
+        }
 
-            Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(16.dp))
 
             Row(
                 modifier = Modifier

@@ -7,7 +7,8 @@ import it.attendance100.mybicocca.domain.model.studyplan.StudyYear
  * where the leading 4-digit XXYY segment encodes the academic year as two two-digit
  * halves, the next segment N is the year of study (annoCorso), and an optional trailing
  * "-T&lt;stream&gt;" segment marks a lecture stream (Italian "turno"). Powers offline year
- * grouping/filtering of the course list and the calendar-to-elearning course match.
+ * grouping/filtering of the e-learning course list. Which spaces belong to a course of the
+ * study plan is not decided here: see MoodleSpaces in the course selection.
  *
  * The year of study comes straight from the idNumber on purpose: it agrees with the
  * Esse3 plan's annoCorso on every verified course while covering strictly more courses

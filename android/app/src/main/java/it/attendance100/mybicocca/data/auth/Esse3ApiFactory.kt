@@ -14,13 +14,26 @@ import javax.inject.Singleton
 /**
  * Builds authenticated Esse3 REST clients: every request carries the account's HTTP Basic
  * credentials, the AuthRetry plugin re-establishes the session once on a 401 through the
- * supplied callbacks, and HTTP timings are recorded.
+ * supplied callbacks, HTTP timings are recorded, and the request count Esse3 reports on its
+ * answers feeds the credential's [Esse3Budget].
  */
 @Singleton
-class Esse3ApiFactory @Inject constructor() {
+class Esse3ApiFactory @Inject constructor(
+    private val rateLimits: Esse3RateLimits,
+) {
 
     fun create(
         credentials: AccountCredentials,
+        refresh: suspend () -> Unit,
+        onReauthRequired: (Throwable) -> Unit,
+    ): Esse3Api {
+        val budget = rateLimits.budget(credentials.username)
+        return build(credentials, budget, refresh, onReauthRequired).also { rateLimits.bind(it, budget) }
+    }
+
+    private fun build(
+        credentials: AccountCredentials,
+        budget: Esse3Budget,
         refresh: suspend () -> Unit,
         onReauthRequired: (Throwable) -> Unit,
     ): Esse3Api = Esse3Api {
@@ -40,6 +53,7 @@ class Esse3ApiFactory @Inject constructor() {
             this.onReauthRequired = onReauthRequired
         }
         install(HttpMetrics) { service = Service.ESSE3 }
+        observeRateLimit(budget)
     }
 
     private companion object {

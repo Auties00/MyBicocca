@@ -100,9 +100,11 @@ class MensaSignUpViewModel @Inject constructor(
 
     private var emailCheckJob: Job? = null
     private var started = false
+    private var initialEmailHint: String? = null
 
     /** Opens the sign-up the first time the page shows; a sign-up in progress is kept as it is. */
-    fun ensureStarted() {
+    fun ensureStarted(initialEmail: String? = null) {
+        if (!initialEmail.isNullOrBlank()) initialEmailHint = initialEmail
         if (!started) start()
     }
 
@@ -125,7 +127,10 @@ class MensaSignUpViewModel @Inject constructor(
      */
     private suspend fun prefillUniversityEmail() {
         if (_state.value.email.isNotBlank()) return
-        val university = observeActiveAccount().first()?.username?.asMensaLoginEmail().orEmpty()
+        val university = (initialEmailHint?.takeIf { it.isNotBlank() }
+            ?: observeActiveAccount().first()?.username)
+            ?.asMensaLoginEmail()
+            .orEmpty()
         if (university.isEmpty()) return
         _state.update { it.copy(universityEmail = university) }
         setEmail(university)

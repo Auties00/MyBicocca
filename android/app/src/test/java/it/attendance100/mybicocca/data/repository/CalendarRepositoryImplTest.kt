@@ -1,36 +1,54 @@
 package it.attendance100.mybicocca.data.repository
 
+import android.content.Context
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.time.StalePolicy
 import it.attendance100.mybicocca.data.auth.SessionManager
+import it.attendance100.mybicocca.data.courseselection.CourseLessonSource
+import it.attendance100.mybicocca.data.esse3public.PublicExamListing
+import it.attendance100.mybicocca.data.esse3public.PublicExamRow
+import it.attendance100.mybicocca.data.esse3public.PublicExamSource
 import it.attendance100.mybicocca.data.local.calendar.CalendarDao
 import it.attendance100.mybicocca.data.local.calendar.CalendarEventDiscriminator
 import it.attendance100.mybicocca.data.local.calendar.CalendarEventEntity
 import it.attendance100.mybicocca.data.local.calendar.CalendarSyncStateDao
+import it.attendance100.mybicocca.data.local.settings.NotificationSettingsStore
+import it.attendance100.mybicocca.data.notification.AppNotifier
+import it.attendance100.mybicocca.data.notification.LectureReminderScheduler
 import it.attendance100.mybicocca.data.local.elearning.deadline.DeadlineDao
 import it.attendance100.mybicocca.data.local.elearning.deadline.DeadlineEntity
-import it.attendance100.mybicocca.data.remote.easystaff.api.EasyStaffApi
 import it.attendance100.mybicocca.domain.model.account.AcademicIdentity
 import it.attendance100.mybicocca.domain.model.account.Account
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.account.LearningIdentity
-import it.attendance100.mybicocca.domain.model.appointment.AppointmentReservation
+import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
 import it.attendance100.mybicocca.domain.model.calendar.EventSource
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendar
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarCourse
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarDefinition
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarInclude
+import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarKind
 import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.career.CareerStatus
+import it.attendance100.mybicocca.domain.model.courseselection.CourseSelection
+import it.attendance100.mybicocca.domain.model.courseselection.SelectedCourse
+import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
+import it.attendance100.mybicocca.domain.model.elearning.course.EnrolledCourse
 import it.attendance100.mybicocca.domain.repository.AppointmentRepository
+import it.attendance100.mybicocca.domain.repository.CourseSelectionRepository
 import it.attendance100.mybicocca.domain.repository.ElearningCourseRepository
 import it.attendance100.mybicocca.domain.repository.ExamRepository
-import it.attendance100.mybicocca.domain.repository.LibraryNotLoggedInException
+import it.attendance100.mybicocca.domain.repository.ExternalCalendarRepository
 import it.attendance100.mybicocca.domain.repository.LibraryRepository
-import it.attendance100.mybicocca.domain.repository.StudyPlanRepository
+import it.attendance100.mybicocca.domain.repository.ProgrammeOfferRepository
 import it.attendance100.mybicocca.domain.repository.TranscriptRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -42,19 +60,15 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.io.IOException
 import java.time.Instant
+import java.time.LocalDate
 import java.time.YearMonth
+import java.time.ZoneId
 
 /**
- * Behaviour coverage for the unified calendar repository. The five sources are mocked at their
- * boundaries (session, EasyStaff, the two DAOs, the collaborating feature repos) so the tests
- * can assert the aggregation contract independently of any real network or Room:
- *
- * - `observeRange` merges the materialized rows with the live deadline / appointment / library
- *   streams and yields one chronologically sorted list.
- * - `refreshMonth` awaits every per-source job, propagates the first required-source failure
- *   (lessons / exams / deadlines), and swallows the best-effort appointment and library
- *   failures — including the normal "no linked library account" signal.
- * - A bus invalidation drops the affected source's sync stamps.
+ * [CalendarRepositoryImpl] over mocked stores: events of every folder merged and sorted,
+ * deadlines given to the career that has their course, each folder refreshed with the sources it
+ * shows, a folder's exam dates kept by course code, and failures sorted into required and
+ * best-effort.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class CalendarRepositoryImplTest {
@@ -79,89 +93,107 @@ class CalendarRepositoryImplTest {
         id = accountId,
         username = "mario.rossi@campus.unimib.it",
         displayName = "Mario Rossi",
-        academic = AcademicIdentity(
-            recordUserId = "user-1",
-            personId = 999L,
-            fiscalCode = null,
-            careers = listOf(career),
-            selectedCareerId = careerId,
-        ),
-        learning = LearningIdentity(
-            lmsUserId = 1,
-            lmsUsername = "mario.rossi@campus.unimib.it",
-            locale = "it",
-            isSiteAdmin = false,
-            maxUploadFileSizeBytes = 0L,
-            storageQuotaBytes = 0L,
-        ),
+        academic = AcademicIdentity("user-1", 999L, null, listOf(career)),
+        learning = LearningIdentity(1, "mario.rossi@campus.unimib.it", "it", false, 0L, 0L),
         createdAt = Instant.EPOCH,
         lastUsedAt = Instant.EPOCH,
         lastSyncedAt = Instant.EPOCH,
     )
 
+    private val externalCalendar = ExternalCalendar(
+        accountId = accountId,
+        id = "f1",
+        kind = ExternalCalendarKind.PROGRAMME,
+        definition = ExternalCalendarDefinition(
+            name = "Fisica",
+            academicYear = 2026,
+            programmeCode = "E3001Q",
+            include = ExternalCalendarInclude(lessons = true, exams = true),
+            courses = listOf(ExternalCalendarCourse("E3001Q012", "Fisica I", 2026, 1)),
+        ),
+        programId = 10500L,
+        departmentCode = "2951",
+        programmeName = "Fisica",
+        sortOrder = 0,
+        createdAt = Instant.EPOCH,
+        updatedAt = Instant.EPOCH,
+    )
+
     private val sessionManager = mockk<SessionManager>(relaxed = true)
-    private val easyStaffApi = mockk<EasyStaffApi>(relaxed = true)
+    private val lessonSource = mockk<CourseLessonSource>(relaxed = true)
     private val dao = mockk<CalendarDao>(relaxed = true)
+    private val context = mockk<Context>(relaxed = true)
+    private val notifier = mockk<AppNotifier>(relaxed = true)
+    private val notificationSettings = mockk<NotificationSettingsStore>(relaxed = true)
+    private val lectureReminderScheduler = mockk<LectureReminderScheduler>(relaxed = true)
     private val syncStateDao = mockk<CalendarSyncStateDao>(relaxed = true)
     private val deadlineDao = mockk<DeadlineDao>(relaxed = true)
-    private val studyPlanRepository = mockk<StudyPlanRepository>(relaxed = true)
     private val transcriptRepository = mockk<TranscriptRepository>(relaxed = true)
     private val examRepository = mockk<ExamRepository>(relaxed = true)
     private val elearningCourseRepository = mockk<ElearningCourseRepository>(relaxed = true)
     private val appointmentRepository = mockk<AppointmentRepository>(relaxed = true)
     private val libraryRepository = mockk<LibraryRepository>(relaxed = true)
+    private val externalCalendarRepository = mockk<ExternalCalendarRepository>(relaxed = true)
+    private val courseSelectionRepository = mockk<CourseSelectionRepository>(relaxed = true)
+    private val programmes = mockk<ProgrammeOfferRepository>(relaxed = true)
+    private val publicExams = mockk<PublicExamSource>(relaxed = true)
     private val invalidator = CalendarSyncInvalidator()
     private val stalePolicy = StalePolicy(defaultTtlMs = 60_000L)
 
-    /**
-     * Wires every collaborator to its inert default and returns the repository under test on the
-     * supplied scope. With `getState` null every source reads stale, so refreshes run their full
-     * path; with an empty study plan the lesson job clears the slice without ever touching
-     * EasyStaff; and the merge-at-observe streams start empty.
-     */
     private fun newRepository(scope: CoroutineScope): CalendarRepositoryImpl {
         every { sessionManager.activeAccount } returns MutableStateFlow(account)
+        every { notificationSettings.reminderDays(any()) } returns flowOf(setOf(7, 1, 0))
+        every { notificationSettings.reminderOffsetsMinutes(any()) } returns flowOf(emptySet())
+        coEvery { notificationSettings.claimReminder(any()) } returns true
         coEvery { syncStateDao.getState(any(), any(), any()) } returns null
         every { dao.observeInRange(any(), any(), any()) } returns flowOf(emptyList())
         every { deadlineDao.observeForAccount(any()) } returns flowOf(emptyList())
         every { appointmentRepository.observeReservations() } returns flowOf(emptyList())
         every { libraryRepository.observeReservations() } returns flowOf(emptyList())
-        coEvery { studyPlanRepository.getPlannedCoursesForActiveCareer(any()) } returns emptyList()
-        coEvery { transcriptRepository.getPassedCourseNames(any()) } returns emptySet()
+        every { externalCalendarRepository.observeCalendars(any()) } returns flowOf(listOf(externalCalendar))
+        every { elearningCourseRepository.observeEnrolledCourses(any()) } returns flowOf(Loadable.Loaded(emptyList()))
+        every { courseSelectionRepository.observeSelection(any(), any()) } returns flowOf(null)
+        every { courseSelectionRepository.observeEditions(any()) } returns flowOf(emptyMap())
+        coEvery { lessonSource.lessons(any(), any(), any(), any()) } returns emptyList()
+        coEvery { lessonSource.externalLessons(any(), any(), any()) } returns emptyList()
         every { transcriptRepository.observeRows(any()) } returns flowOf(Loadable.Loaded(emptyList()))
         coEvery { examRepository.getBookings(any()) } returns emptyList()
         return CalendarRepositoryImpl(
+            context = context,
             sessionManager = sessionManager,
-            easyStaffApi = easyStaffApi,
+            lessonSource = lessonSource,
             dao = dao,
+            notifier = notifier,
+            notificationSettings = notificationSettings,
+            lectureReminderScheduler = lectureReminderScheduler,
             syncStateDao = syncStateDao,
             deadlineDao = deadlineDao,
-            studyPlanRepository = studyPlanRepository,
             transcriptRepository = transcriptRepository,
             examRepository = examRepository,
             elearningCourseRepository = elearningCourseRepository,
             appointmentRepository = appointmentRepository,
             libraryRepository = libraryRepository,
+            externalCalendarRepository = externalCalendarRepository,
+            courseSelectionRepository = courseSelectionRepository,
+            programmes = programmes,
+            publicExams = publicExams,
             invalidator = invalidator,
             stalePolicy = stalePolicy,
             applicationScope = scope,
         )
     }
 
-    private fun lessonRow(
-        id: String,
-        date: String,
-        startTime: String,
-    ): CalendarEventEntity = CalendarEventEntity(
+    private fun row(id: String, scope: String, date: String, start: String) = CalendarEventEntity(
         id = id,
-        careerId = careerId.value,
+        accountId = accountId.value,
+        scope = scope,
         source = EventSource.LESSON.code,
         discriminator = CalendarEventDiscriminator.LESSON,
         date = date,
-        startTime = startTime,
-        endTime = "11:00",
+        startTime = start,
+        endTime = "18:00",
         title = "Algoritmi",
-        shortLabel = "ALG",
+        shortLabel = null,
         room = null,
         building = null,
         mapsUrl = null,
@@ -177,193 +209,129 @@ class CalendarRepositoryImplTest {
         cancellableUntil = null,
     )
 
-    private fun appointmentReservation(start: String): AppointmentReservation {
-        val startAt = java.time.LocalDateTime.parse("2026-06-15T$start")
-        return AppointmentReservation(
-            code = "APT-$start",
-            email = "mario.rossi@campus.unimib.it",
-            entryId = 1,
-            serviceId = 10,
-            serviceName = "Sportello",
-            serviceGroup = "Carriere Studenti",
-            areaName = null,
-            areaAddress = null,
-            start = startAt,
-            end = startAt.plusMinutes(30),
-            qrCodeDataUrl = null,
-            webConferenceUrl = null,
-        )
+    private fun deadline(eventId: Int, courseId: Int) = DeadlineEntity(
+        accountId = accountId.value,
+        eventId = eventId,
+        courseId = courseId,
+        kind = DeadlineEntity.Kind.ASSIGNMENT,
+        instanceId = eventId,
+        title = "Consegna",
+        dueAtMs = LocalDate.of(2026, 6, 12).atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+    )
+
+    private fun course(id: Int, idNumber: String) = mockk<EnrolledCourse> {
+        every { this@mockk.id } returns CourseId(id)
+        every { this@mockk.idNumber } returns idNumber
+        every { shortName } returns idNumber
     }
 
     @Test
-    fun `observeRange merges the stored and live sources sorted by date then start time`() = runTest {
-        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
-        val repository = newRepository(scope)
+    fun `every folder's rows come merged and sorted, unreadable ones dropped`() = runTest {
+        val repository = newRepository(CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler)))
         every { dao.observeInRange(any(), any(), any()) } returns flowOf(
             listOf(
-                lessonRow(id = "lesson_b", date = "2026-06-20", startTime = "09:00"),
-                lessonRow(id = "lesson_a", date = "2026-06-10", startTime = "14:00"),
-            ),
-        )
-        every { appointmentRepository.observeReservations() } returns flowOf(
-            listOf(appointmentReservation(start = "08:00")),
-        )
-
-        repository.observeMonth(careerId, month).test {
-            val loaded = awaitItem()
-            assertThat(loaded).isInstanceOf(Loadable.Loaded::class.java)
-            val events = (loaded as Loadable.Loaded).value
-            assertThat(events.map { it.id.value }).containsExactly(
-                "lesson_a",
-                "appointment_APT-08:00",
-                "lesson_b",
-            ).inOrder()
-            cancelAndIgnoreRemainingEvents()
-        }
-    }
-
-    @Test
-    fun `observeRange drops materialized rows that fail to rehydrate`() = runTest {
-        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
-        val repository = newRepository(scope)
-        every { dao.observeInRange(any(), any(), any()) } returns flowOf(
-            listOf(
-                lessonRow(id = "lesson_good", date = "2026-06-10", startTime = "09:00"),
-                lessonRow(id = "lesson_bad", date = "not-a-date", startTime = "09:00"),
+                row("lesson_b", "career:7", "2026-06-20", "09:00"),
+                row("lesson_a", "folder:f1", "2026-06-10", "14:00"),
+                row("lesson_bad", "career:7", "not-a-date", "09:00"),
+                row("lesson_gone", "nowhere", "2026-06-11", "09:00"),
             ),
         )
 
-        repository.observeMonth(careerId, month).test {
+        repository.observeMonth(accountId, month).test {
             val events = (awaitItem() as Loadable.Loaded).value
-            assertThat(events.map { it.id.value }).containsExactly("lesson_good")
+            assertThat(events.map { it.id.value }).containsExactly("lesson_a", "lesson_b").inOrder()
+            assertThat(events.first().scope).isEqualTo(CalendarScope.External("f1"))
             cancelAndIgnoreRemainingEvents()
         }
     }
 
     @Test
-    fun `observeUpcoming caps the merged result to the requested limit`() = runTest {
-        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
-        val repository = newRepository(scope)
-        every { dao.observeInRange(any(), any(), any()) } returns flowOf(
-            listOf(
-                lessonRow(id = "lesson_1", date = "2026-06-10", startTime = "09:00"),
-                lessonRow(id = "lesson_2", date = "2026-06-11", startTime = "09:00"),
-                lessonRow(id = "lesson_3", date = "2026-06-12", startTime = "09:00"),
-            ),
-        )
+    fun `a deadline goes to the career with its course, else to the account`() = runTest {
+        val repository = newRepository(CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler)))
+        every { deadlineDao.observeForAccount(any()) } returns flowOf(listOf(deadline(1, courseId = 10), deadline(2, courseId = 11)))
+        every { elearningCourseRepository.observeEnrolledCourses(any()) } returns
+            flowOf(Loadable.Loaded(listOf(course(10, "2526-2-E3101Q109"), course(11, "2526-1-ZZZ"))))
+        every { courseSelectionRepository.observeSelection(accountId, careerId) } returns
+            flowOf(CourseSelection(listOf(SelectedCourse("E3101Q109"))))
 
-        repository.observeUpcoming(careerId, java.time.LocalDate.of(2026, 6, 1), limit = 2).test {
+        repository.observeMonth(accountId, month).test {
             val events = (awaitItem() as Loadable.Loaded).value
-            assertThat(events.map { it.id.value }).containsExactly("lesson_1", "lesson_2").inOrder()
+            assertThat(events.associate { it.id.value to it.scope }).containsExactly(
+                "deadline_1", CalendarScope.Career(careerId),
+                "deadline_2", CalendarScope.Account,
+            )
+            cancelAndIgnoreRemainingEvents()
+        }
+        repository.observeHasOtherDeadlines(accountId).test {
+            assertThat(awaitItem()).isTrue()
             cancelAndIgnoreRemainingEvents()
         }
     }
 
     @Test
-    fun `observeDeadlineEvents falls back to empty when the career is not on the active account`() = runTest {
-        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
-        every { deadlineDao.observeForAccount(any()) } returns flowOf(
-            listOf(
-                DeadlineEntity(
-                    accountId = accountId.value,
-                    eventId = 1,
-                    courseId = 5,
-                    kind = DeadlineEntity.Kind.ASSIGNMENT,
-                    instanceId = 9,
-                    title = "Compito",
-                    dueAtMs = java.time.LocalDateTime.of(2026, 6, 15, 10, 0)
-                        .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(),
-                ),
-            ),
+    fun `refreshMonth reads only the sources of the folders asked for`() = runTest {
+        val repository = newRepository(CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler)))
+
+        repository.refreshMonth(accountId, month, listOf(CalendarScope.Career(careerId)))
+
+        coVerify { lessonSource.lessons(accountId, career, month, any()) }
+        coVerify { examRepository.getBookings(careerId) }
+        coVerify(exactly = 0) { lessonSource.externalLessons(any(), any(), any()) }
+        coVerify(exactly = 0) { appointmentRepository.refreshReservations() }
+    }
+
+    @Test
+    fun `an external calendar's exam dates are its courses' calls on the public page, whatever programme ids they carry`() = runTest {
+        val repository = newRepository(CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler)))
+        coEvery { publicExams.departmentId("2951", any()) } returns 10034L
+        coEvery { publicExams.listing(10034L, 10500L, any()) } returns PublicExamListing(
+            programmes = emptyList(),
+            exams = listOf(call("E3001Q012", cdsId = 10865, appId = 8), call("E3001Q099", cdsId = 10500, appId = 9)),
         )
-        val repository = newRepository(scope)
+        val rows = slot<List<CalendarEventEntity>>()
+        coEvery { dao.replaceSourceAll("folder:f1", "exam", capture(rows)) } returns Unit
 
-        repository.observeMonth(CareerId(999L), month).test {
-            val events = (awaitItem() as Loadable.Loaded).value
-            assertThat(events).isEmpty()
-            cancelAndIgnoreRemainingEvents()
-        }
+        repository.refreshMonth(accountId, month, listOf(externalCalendar.scope))
+
+        assertThat(rows.captured.map { it.id }).containsExactly("pubexam_10865_50172_8_1")
+        assertThat(rows.captured.single().title).isEqualTo("Fisica I")
+        coVerify { lessonSource.externalLessons(externalCalendar, month, any()) }
     }
 
     @Test
-    fun `refreshMonth returns early when the career is not on the active account`() = runTest {
-        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
-        val repository = newRepository(scope)
+    fun `a failing required source fails the refresh, a failing appointment one does not`() = runTest {
+        val repository = newRepository(CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler)))
+        coEvery { appointmentRepository.refreshReservations() } throws IOException("down")
 
-        repository.refreshMonth(CareerId(404L), month, force = true)
+        repository.refreshMonth(accountId, month, listOf(CalendarScope.Account))
 
-        coVerify(exactly = 0) { examRepository.getBookings(any()) }
+        coEvery { examRepository.getBookings(any()) } throws IOException("offline")
+        val failure = runCatching { repository.refreshMonth(accountId, month, listOf(CalendarScope.Career(careerId))) }
+        assertThat(failure.exceptionOrNull()).isInstanceOf(IOException::class.java)
     }
 
     @Test
-    fun `refreshMonth propagates a required exam-source failure`() = runTest {
-        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
-        val repository = newRepository(scope)
-        coEvery { examRepository.getBookings(careerId) } throws IOException("offline")
+    fun `an invalidation drops the stamps of the folder's source`() = runTest {
+        newRepository(CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler)))
 
-        val thrown = runCatching {
-            repository.refreshMonth(careerId, month, force = true)
-        }.exceptionOrNull()
+        invalidator.invalidate(careerId, EventSource.APPOINTMENT)
 
-        assertThat(thrown).isInstanceOf(IOException::class.java)
-        assertThat(thrown).hasMessageThat().contains("offline")
+        coVerify { syncStateDao.deleteStatesForSource("career:7", "appointment") }
     }
 
-    @Test
-    fun `refreshMonth swallows an appointment auxiliary failure`() = runTest {
-        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
-        coEvery { appointmentRepository.refreshReservations() } throws IOException("appt down")
-        val repository = newRepository(scope)
-
-        repository.refreshMonth(careerId, month, force = true)
-
-        coVerify { appointmentRepository.refreshReservations() }
-    }
-
-    @Test
-    fun `refreshMonth swallows a generic library auxiliary failure`() = runTest {
-        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
-        coEvery { libraryRepository.refreshReservations() } throws IOException("library down")
-        val repository = newRepository(scope)
-
-        repository.refreshMonth(careerId, month, force = true)
-
-        coVerify { libraryRepository.refreshReservations() }
-    }
-
-    @Test
-    fun `refreshMonth swallows a LibraryNotLoggedInException`() = runTest {
-        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
-        coEvery { libraryRepository.refreshReservations() } throws LibraryNotLoggedInException()
-        val repository = newRepository(scope)
-
-        repository.refreshMonth(careerId, month, force = true)
-
-        coVerify { libraryRepository.refreshReservations() }
-    }
-
-    @Test
-    fun `refreshMonth stamps the library sync only after a successful refresh`() = runTest {
-        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
-        coEvery { libraryRepository.refreshReservations() } throws LibraryNotLoggedInException()
-        val repository = newRepository(scope)
-
-        repository.refreshMonth(careerId, month, force = true)
-
-        coVerify(exactly = 0) {
-            syncStateDao.upsertState(match { it.source == EventSource.LIBRARY.code })
-        }
-    }
-
-    @Test
-    fun `bus invalidation drops the affected source sync stamps`() = runTest {
-        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
-        newRepository(scope)
-
-        invalidator.invalidate(careerId, EventSource.LESSON)
-
-        coVerify {
-            syncStateDao.deleteStatesForSource(careerId.value, EventSource.LESSON.code)
-        }
-    }
+    private fun call(code: String, cdsId: Long, appId: Long) = PublicExamRow(
+        code = code,
+        name = "FISICA I",
+        enrolFrom = LocalDate.of(2026, 12, 20),
+        enrolTo = LocalDate.of(2027, 1, 16),
+        date = LocalDate.of(2027, 1, 19),
+        time = java.time.LocalTime.of(9, 0),
+        type = "Scritto",
+        teachers = listOf("ROSSI ANNA"),
+        enrolled = 0,
+        adId = 50172,
+        cdsId = cdsId,
+        appId = appId,
+        appLogId = 1,
+    )
 }

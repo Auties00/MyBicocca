@@ -168,6 +168,46 @@ private fun CatalogGrid(
 ) {
     val dishes = catalog.valueOrNull().orEmpty()
 
+    if (eligibility == null) {
+        when {
+            dishes.isEmpty() && status is SyncStatus.Failed -> {
+                SheetMessage(
+                    icon = Icons.Outlined.CloudOff,
+                    title = stringResource(R.string.mensa_schedule_load_failed),
+                    body = stringResource(status.cause.friendlyMessage()),
+                    action = { RetryButton(onClick = onRetry) },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag(MensaTestTags.FOOD_CATALOG_PAGE),
+                )
+                return
+            }
+
+            catalog is Loadable.NotYetLoaded -> {
+                SheetLoadingIndicator(
+                    label = stringResource(R.string.mensa_loading_schedule),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag(MensaTestTags.FOOD_CATALOG_PAGE),
+                )
+                return
+            }
+
+            dishes.isEmpty() -> {
+                EmptyState(
+                    icon = Icons.Outlined.Restaurant,
+                    title = stringResource(R.string.mensa_no_dishes_for_day),
+                    body = "",
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp)
+                        .testTag(MensaTestTags.FOOD_CATALOG_PAGE),
+                )
+                return
+            }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()

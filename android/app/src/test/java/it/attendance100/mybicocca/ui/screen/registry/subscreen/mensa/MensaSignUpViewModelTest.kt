@@ -10,9 +10,11 @@ import io.mockk.every
 import io.mockk.coVerify
 import io.mockk.mockk
 import it.attendance100.mybicocca.domain.model.mensa.MensaActivationResult
+import it.attendance100.mybicocca.domain.model.mensa.MensaEmailCheck
 import it.attendance100.mybicocca.domain.model.mensa.MensaPasswordRule
 import it.attendance100.mybicocca.domain.model.mensa.MensaSignUpResult
 import it.attendance100.mybicocca.domain.model.mensa.MensaSignUpUnavailableException
+import it.attendance100.mybicocca.domain.model.mensa.isEmailAlreadyUsedMessage
 import it.attendance100.mybicocca.domain.repository.MensaSignUpRepository
 import it.attendance100.mybicocca.testing.MainDispatcherRule
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MensaNewAccount
@@ -130,5 +132,15 @@ class MensaSignUpViewModelTest {
         )
         assertThat(MensaPasswordRule.broken("Mensà2026!")).containsExactly(MensaPasswordRule.ALLOWED_CHARACTERS)
         assertThat(MensaPasswordRule.broken("Mensa2026#")).containsExactly(MensaPasswordRule.SPECIAL, MensaPasswordRule.ALLOWED_CHARACTERS)
+    }
+
+    @Test
+    fun `already-used email refusal is distinguished from format errors`() {
+        val taken = MensaEmailCheck.Refused("La mail specificata è già stata utilizzata per registrare un altro account.")
+        val invalid = MensaEmailCheck.Refused("La mail inserita non è valida.")
+
+        assertThat(taken.isAlreadyUsed).isTrue()
+        assertThat(invalid.isAlreadyUsed).isFalse()
+        assertThat(isEmailAlreadyUsedMessage("Email already in use")).isTrue()
     }
 }

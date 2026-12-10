@@ -13,6 +13,8 @@ object CalendarTestTags {
     const val ROOT = "calendar:root"
     const val STATE_CONTENT = "calendar:state:content"
     const val STATE_ERROR = "calendar:state:error"
+    const val ALL_DAY_STRIP = "calendar:allDay"
+    const val CALENDARS_FAB = "calendar:calendarsFab"
 
     /** Tag of the Day/Week/Month segment for [mode], used to drive the view switch. */
     fun segment(mode: CalendarViewMode): String = "calendar:segment:${mode.name}"
@@ -20,4 +22,6 @@ object CalendarTestTags {
     const val EVENT_CONTENT = "calendar:event:content"
     const val EVENT_PRIMARY_ACTION = "calendar:event:primaryAction"
     const val EVENT_SECONDARY_ACTION = "calendar:event:secondaryAction"
+    const val EVENT_HIDDEN_CALENDAR = "calendar:event:hiddenCalendar"
+    const val EVENT_MORE_ACTIONS = "calendar:event:moreActions"
 }

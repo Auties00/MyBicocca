@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.data.repository
 
+import android.content.Context
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -10,6 +11,8 @@ import io.mockk.verify
 import it.attendance100.mybicocca.data.auth.SessionManager
 import it.attendance100.mybicocca.data.local.exam.BookedExamEntity
 import it.attendance100.mybicocca.data.local.exam.ExamCacheDao
+import it.attendance100.mybicocca.data.local.settings.NotificationSettingsStore
+import it.attendance100.mybicocca.data.notification.AppNotifier
 import it.attendance100.mybicocca.data.local.exam.ExamCallEntity
 import it.attendance100.mybicocca.data.local.exam.ExamResultEntity
 import it.attendance100.mybicocca.data.mapper.exam.toEntity
@@ -29,6 +32,7 @@ import it.attendance100.mybicocca.domain.model.exam.ExamGrade
 import it.attendance100.mybicocca.domain.model.exam.ExamResult
 import it.attendance100.mybicocca.domain.model.exam.ExamType
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
 import org.junit.Test
@@ -45,6 +49,9 @@ class ExamRepositoryImplTest {
     private val sessionManager: SessionManager = mockk(relaxed = true)
     private val calendarInvalidator: CalendarSyncInvalidator = mockk(relaxed = true)
     private val examCacheDao: ExamCacheDao = mockk(relaxed = true)
+    private val context: Context = mockk(relaxed = true)
+    private val notifier: AppNotifier = mockk(relaxed = true)
+    private val notificationSettings: NotificationSettingsStore = mockk(relaxed = true)
     private val esse3Api: Esse3Api = mockk(relaxed = true)
 
     private val careerId = RepositoryTestFixtures.careerId
@@ -55,8 +62,11 @@ class ExamRepositoryImplTest {
     @Before
     fun setUp() {
         every { sessionManager.activeAccount } returns MutableStateFlow(RepositoryTestFixtures.account())
+        every { notificationSettings.reminderDays(any()) } returns flowOf(setOf(7, 1, 0))
+        every { notificationSettings.reminderOffsetsMinutes(any()) } returns flowOf(emptySet())
+        coEvery { notificationSettings.claimReminder(any()) } returns true
         coEvery { sessionManager.esse3() } returns esse3Api
-        repository = ExamRepositoryImpl(sessionManager, calendarInvalidator, examCacheDao)
+        repository = ExamRepositoryImpl(context, sessionManager, calendarInvalidator, examCacheDao, notifier, notificationSettings)
     }
 
     private fun transcriptDto() = Esse3ExamSessionTranscript(

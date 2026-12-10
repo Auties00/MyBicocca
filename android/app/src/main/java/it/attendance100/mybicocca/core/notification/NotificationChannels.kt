@@ -19,6 +19,10 @@ enum class NotificationChannelGroupId(
     UPDATES("updates", R.string.notification_group_updates),
     MEDIA("media", R.string.notification_group_media),
     MENSA("mensa", R.string.notification_group_mensa),
+    ACADEMIC("academic", R.string.notification_group_academic),
+    CALENDAR("calendar", R.string.notification_group_calendar),
+    PAYMENTS("payments", R.string.notification_group_payments),
+    SERVICES("services", R.string.notification_group_services),
 }
 
 /**
@@ -75,6 +79,66 @@ enum class NotificationChannelId(
         importance = NotificationImportance.DEFAULT,
         nameRes = R.string.notification_channel_mensa_favourites_name,
         descriptionRes = R.string.notification_channel_mensa_favourites_desc,
+    ),
+
+    EXAM_RESULTS(
+        id = "exam_results_v1",
+        group = NotificationChannelGroupId.ACADEMIC,
+        importance = NotificationImportance.DEFAULT,
+        nameRes = R.string.notification_channel_exam_results_name,
+        descriptionRes = R.string.notification_channel_exam_results_desc,
+    ),
+
+    EXAM_REGISTRATION(
+        id = "exam_registration_v1",
+        group = NotificationChannelGroupId.ACADEMIC,
+        importance = NotificationImportance.DEFAULT,
+        nameRes = R.string.notification_channel_exam_registration_name,
+        descriptionRes = R.string.notification_channel_exam_registration_desc,
+    ),
+
+    LECTURE_REMINDERS(
+        id = "lecture_reminders_v1",
+        group = NotificationChannelGroupId.CALENDAR,
+        importance = NotificationImportance.DEFAULT,
+        nameRes = R.string.notification_channel_lecture_reminders_name,
+        descriptionRes = R.string.notification_channel_lecture_reminders_desc,
+    ),
+
+    TIMETABLE_CHANGES(
+        id = "timetable_changes_v1",
+        group = NotificationChannelGroupId.CALENDAR,
+        importance = NotificationImportance.DEFAULT,
+        nameRes = R.string.notification_channel_timetable_changes_name,
+        descriptionRes = R.string.notification_channel_timetable_changes_desc,
+    ),
+
+    EXAM_CALENDAR(
+        id = "exam_calendar_v1",
+        group = NotificationChannelGroupId.CALENDAR,
+        importance = NotificationImportance.DEFAULT,
+        nameRes = R.string.notification_channel_exam_calendar_name,
+        descriptionRes = R.string.notification_channel_exam_calendar_desc,
+    ),
+
+    PAYMENT_DEADLINES(
+        id = "payment_deadlines_v1",
+        group = NotificationChannelGroupId.PAYMENTS,
+        importance = NotificationImportance.DEFAULT,
+        nameRes = R.string.notification_channel_payment_deadlines_name,
+        descriptionRes = R.string.notification_channel_payment_deadlines_desc,
+    ),
+
+    /**
+     * The one-time Wireless Debugging pairing code, typed straight into the notification while
+     * Settings stays in front. High importance so the reply action is hard to miss.
+     */
+    COFFEECAPP_PAIRING(
+        id = "coffeecapp_pairing_v1",
+        group = NotificationChannelGroupId.SERVICES,
+        importance = NotificationImportance.HIGH,
+        nameRes = R.string.notification_channel_coffeecapp_pairing_name,
+        descriptionRes = R.string.notification_channel_coffeecapp_pairing_desc,
     ),
 }
 

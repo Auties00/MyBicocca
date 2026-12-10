@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.ui.navigation
 
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.tween
@@ -15,33 +17,36 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
 import it.attendance100.mybicocca.core.observability.Journey
 import it.attendance100.mybicocca.core.observability.Outcome
 import it.attendance100.mybicocca.core.observability.Telemetry
-import it.attendance100.mybicocca.domain.model.account.Account
+import kotlinx.coroutines.flow.first
 import it.attendance100.mybicocca.ui.component.bar.ConnectivityBannerHost
 import it.attendance100.mybicocca.ui.navigation.route.RootPhase
 import it.attendance100.mybicocca.ui.navigation.route.RootScreenNames
 import it.attendance100.mybicocca.ui.navigation.route.RootRoute
 import it.attendance100.mybicocca.ui.navigation.route.toRootRoute
 import it.attendance100.mybicocca.ui.navigation.transitions.LocalRootSharedTransitionScope
-import it.attendance100.mybicocca.ui.screen.account.CareerPickerScreen
-import it.attendance100.mybicocca.ui.screen.auth.AuthScreen
 import it.attendance100.mybicocca.ui.screen.lock.AppLockScreen
 import it.attendance100.mybicocca.ui.screen.lock.AppLockViewModel
+import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingMode
+import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingScreen
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
 
 /**
- * Root composable of the whole UI: a top-level NavDisplay that cross-fades between login, career
- * pick and the main shell as [RootViewModel] resolves the session phase. Driving the journey
- * through a NavDisplay (rather than a plain AnimatedContent) is what lets the MyBicocca wordmark
+ * Root composable of the whole UI: a top-level NavDisplay that cross-fades between login, the
+ * main shell and the onboarding of an added account as [RootViewModel] resolves the session
+ * phase. Driving the journey through a NavDisplay (rather than a plain AnimatedContent) is what lets the MyBicocca wordmark
  * morph as a native Nav3 shared element (via LocalNavAnimatedContentScope) from the login header
  * into the main app bar; [MainShell] keeps its own inner NavDisplay + SharedTransitionLayout for
  * list-to-detail morphs, and the two shared-transition scopes are deliberately independent
@@ -79,31 +84,47 @@ fun AppRoot(
                 RootNavDisplay(phase = phase, viewModel = viewModel)
             }
         }
-        if (locked && phase is RootPhase.SignedIn) {
+        if (locked && (phase is RootPhase.SignedIn || phase == RootPhase.AddingAccount)) {
             AppLockScreen(viewModel = lockViewModel)
         }
     }
 }
 
+private const val PHASE_FADE_MS = 500
+private const val ONBOARDING_FADE_MS = 1_000
+
 /**
  * The phase-driven NavDisplay behind [AppRoot], composed only once the phase has resolved. The
  * first non-loading phase seeds the single-entry back stack (the elvis fallback is unreachable);
- * later phase changes replace that entry, each swap playing as a symmetric cross-fade. The
- * career-pick account is retained past the phase change because the cast on [RootPhase] would
- * turn null the moment the phase advances and blank the still-exiting career-pick entry.
+ * later phase changes replace that entry, each swap playing as a symmetric cross-fade. Adding an
+ * account pushes its onboarding over the shell instead and pops back to it, so the shell's saved
+ * state (tab, pages) is still there when the onboarding hands back.
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun RootNavDisplay(phase: RootPhase, viewModel: RootViewModel) {
     val backStack = rememberNavBackStack(phase.toRootRoute() ?: RootRoute.Login)
-    var careerPickAccount by remember { mutableStateOf<Account?>(null) }
+    // Going between onboarding and the app fades slower, giving the wordmark time to fly between
+    // the onboarding and the app bar.
+    var wordmarkFlight by remember { mutableStateOf(false) }
     LaunchedEffect(phase) {
-        (phase as? RootPhase.NeedsCareerPick)?.let { careerPickAccount = it.account }
         val target = phase.toRootRoute() ?: return@LaunchedEffect
-        if (backStack.lastOrNull() != target) {
-            backStack.clear()
-            backStack.add(target)
+        val current = backStack.lastOrNull()
+        if (current == target) return@LaunchedEffect
+        wordmarkFlight = current == RootRoute.Login || current == RootRoute.AddAccount || target == RootRoute.AddAccount
+        val below = backStack.indexOf(target)
+        when {
+            target == RootRoute.AddAccount && current == RootRoute.Main -> backStack.add(target)
+            below >= 0 -> backStack.subList(below + 1, backStack.size).clear()
+            else -> {
+                backStack.clear()
+                backStack.add(target)
+            }
         }
+    }
+    val fade: () -> ContentTransform = {
+        val duration = if (wordmarkFlight) ONBOARDING_FADE_MS else PHASE_FADE_MS
+        fadeIn(tween(duration)) togetherWith fadeOut(tween(duration))
     }
     // Screen views of the phases outside the shell, keyed on the route so a phase that only
     // refreshes its account does not count twice. The sign-in screen is the first useful screen
@@ -115,7 +136,7 @@ private fun RootNavDisplay(phase: RootPhase, viewModel: RootViewModel) {
                 Telemetry.screen(RootScreenNames.LOGIN)
                 Telemetry.finish(Journey.APP_START, Outcome.OK)
             }
-            RootRoute.CareerPick -> Telemetry.screen(RootScreenNames.CAREER_PICK)
+            RootRoute.AddAccount -> Telemetry.screen(RootScreenNames.LOGIN)
             // The shell reports its own screens.
             RootRoute.Main, null -> Unit
         }
@@ -126,32 +147,30 @@ private fun RootNavDisplay(phase: RootPhase, viewModel: RootViewModel) {
             NavDisplay(
                 backStack = backStack,
                 onBack = {},
-                entryDecorators = emptyList(),
-                transitionSpec = { fadeIn(tween(500)) togetherWith fadeOut(tween(500)) },
-                popTransitionSpec = { fadeIn(tween(500)) togetherWith fadeOut(tween(500)) },
-                predictivePopTransitionSpec = { fadeIn(tween(500)) togetherWith fadeOut(tween(500)) },
+                entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
+                transitionSpec = { fade() },
+                popTransitionSpec = { fade() },
+                predictivePopTransitionSpec = { fade() },
                 entryProvider = entryProvider {
                     entry<RootRoute.Login> {
-                        AuthScreen(
-                            onSignedIn = { account, requiresPick ->
-                                viewModel.onSignedIn(account.id, requiresPick)
+                        OnboardingScreen(
+                            onFinished = { viewModel.onSignedIn() },
+                            onHandoffStarted = viewModel::holdForOnboardingHandoff,
+                            onHandoffCancelled = viewModel::releaseHandoffHold,
+                        )
+                    }
+                    entry<RootRoute.Main> { MainShell(onAddAccount = viewModel::startAddingAccount) }
+                    entry<RootRoute.AddAccount> {
+                        val entrance = LocalNavAnimatedContentScope.current.transition
+                        OnboardingScreen(
+                            mode = OnboardingMode.AddAccount,
+                            onFinished = { viewModel.finishAddingAccount() },
+                            onCancel = viewModel::finishAddingAccount,
+                            awaitEntered = {
+                                snapshotFlow { entrance.currentState == EnterExitState.Visible }.first { it }
                             },
                         )
                     }
-                    entry<RootRoute.CareerPick> {
-                        careerPickAccount?.let { account ->
-                            CareerPickerScreen(
-                                account = account,
-                                onPicked = { careerId ->
-                                    viewModel.onCareerPicked(
-                                        account.id,
-                                        careerId
-                                    )
-                                },
-                            )
-                        }
-                    }
-                    entry<RootRoute.Main> { MainShell() }
                 },
             )
         }

@@ -12,6 +12,7 @@ import it.attendance100.mybicocca.domain.model.library.LibraryActionKind
 import it.attendance100.mybicocca.domain.model.library.LibraryAgreement
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingConstraints
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingDraft
+import it.attendance100.mybicocca.domain.model.library.LibraryBookingOutcome
 import it.attendance100.mybicocca.domain.model.library.LibraryCampus
 import it.attendance100.mybicocca.domain.model.library.LibraryCatalog
 import it.attendance100.mybicocca.domain.model.library.LibraryDeepLinkAction
@@ -27,7 +28,9 @@ import it.attendance100.mybicocca.domain.model.library.LibraryZone
 import it.attendance100.mybicocca.domain.model.library.buildWeeklyCrowdingChart
 import it.attendance100.mybicocca.domain.model.library.isBookableAt
 import it.attendance100.mybicocca.domain.model.library.isEndedAt
+import it.attendance100.mybicocca.domain.repository.LibraryEmailNotAllowedException
 import it.attendance100.mybicocca.domain.repository.LibraryNotLoggedInException
+import it.attendance100.mybicocca.domain.repository.LibraryPhoneRequiredException
 import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
 import it.attendance100.mybicocca.domain.usecase.library.BookLibrarySeatUseCase
 import it.attendance100.mybicocca.domain.usecase.library.CancelLibraryBookingByTokenUseCase
@@ -221,6 +224,15 @@ class LibraryViewModel @Inject constructor(
                 ?: institutional?.trim()?.takeIf { it.isNotEmpty() }
         }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    private val _postBookingLinkEmail = MutableStateFlow<String?>(null)
+
+    /** Target email shown on Login (prefers the booked email when linking right after a first booking). */
+    val loginEmail: StateFlow<String> =
+        combine(_postBookingLinkEmail, institutionalEmail) { booked, institutional ->
+            booked?.trim()?.takeIf { it.isNotEmpty() }
+                ?: institutional?.trim().orEmpty()
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, "")
+
     private val _loginPhase = MutableStateFlow(LibraryLoginPhase.EnterEmail)
     val loginPhase: StateFlow<LibraryLoginPhase> = _loginPhase.asStateFlow()
 
@@ -321,6 +333,12 @@ class LibraryViewModel @Inject constructor(
 
     private val _note = MutableStateFlow("")
     val note: StateFlow<String> = _note.asStateFlow()
+
+    private val _phone = MutableStateFlow("")
+    val phone: StateFlow<String> = _phone.asStateFlow()
+
+    private val _phoneRequiredByServer = MutableStateFlow(false)
+    val phoneRequiredByServer: StateFlow<Boolean> = _phoneRequiredByServer.asStateFlow()
 
     private val _consentAccepted = MutableStateFlow(false)
     val consentAccepted: StateFlow<Boolean> = _consentAccepted.asStateFlow()
@@ -445,6 +463,7 @@ class LibraryViewModel @Inject constructor(
         _bookingsTab.value = LibraryBookingsTab.Upcoming
         _addressChooser.value = null
         _detailLibraryId.value = null
+        _postBookingLinkEmail.value = null
         clearBookingSession()
         _liveStatus.value = Loadable.NotYetLoaded
         _weekHours.value = Loadable.NotYetLoaded
@@ -502,6 +521,7 @@ class LibraryViewModel @Inject constructor(
     fun openLogin(fromBooking: Boolean = false) {
         silentCheckJob?.cancel()
         silentCheckJob = null
+        _postBookingLinkEmail.value = null
         _loginPhase.value = LibraryLoginPhase.EnterEmail
         _loginFeedback.value = null
         requestUuid = null
@@ -525,8 +545,27 @@ class LibraryViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Opens the sign-in link page right after an unlinked first booking and immediately requests
+     * the link for [email]. If Affluences still answers `not_found` because the student hasn't
+     * confirmed the booking email yet, the UI explains that and lets them retry.
+     */
+    fun startPostBookingLink(email: String) {
+        // TODO(live-test): Report Live Test #1 — confirm whether POST /myreservations/token succeeds
+        // immediately after an unconfirmed booking or only after the confirmation email is clicked.
+        silentCheckJob?.cancel()
+        silentCheckJob = null
+        _postBookingLinkEmail.value = email.trim().takeIf { it.isNotEmpty() }
+        _loginPhase.value = LibraryLoginPhase.EnterEmail
+        _loginFeedback.value = null
+        requestUuid = null
+        pendingEmail = null
+        push(LibraryPage.Login(fromBooking = false, afterFirstBooking = true))
+        sendLoginEmail()
+    }
+
     fun sendLoginEmail() {
-        val email = institutionalEmail.value?.trim().orEmpty()
+        val email = (_postBookingLinkEmail.value ?: institutionalEmail.value)?.trim().orEmpty()
         if (email.isBlank()) return
         if (_loginPhase.value == LibraryLoginPhase.Sending || _loginPhase.value == LibraryLoginPhase.Verifying) return
         val previousUuid = requestUuid
@@ -565,7 +604,7 @@ class LibraryViewModel @Inject constructor(
      * [dismissLoginFeedback].
      */
     fun verifyLogin() {
-        val email = (pendingEmail ?: institutionalEmail.value)?.trim().orEmpty()
+        val email = (pendingEmail ?: _postBookingLinkEmail.value ?: institutionalEmail.value)?.trim().orEmpty()
         val uuid = requestUuid ?: return
         if (email.isBlank()) return
         if (_loginPhase.value == LibraryLoginPhase.Verifying || _loginPhase.value == LibraryLoginPhase.Sending) return
@@ -601,7 +640,7 @@ class LibraryViewModel @Inject constructor(
         if (_loginPhase.value != LibraryLoginPhase.AwaitingClick) return
         if (_loginFeedback.value != null) return
         if (silentCheckJob?.isActive == true) return
-        val email = (pendingEmail ?: institutionalEmail.value)?.trim().orEmpty()
+        val email = (pendingEmail ?: _postBookingLinkEmail.value ?: institutionalEmail.value)?.trim().orEmpty()
         val uuid = requestUuid ?: return
         if (email.isBlank()) return
         silentCheckJob = viewModelScope.launch {
@@ -624,16 +663,23 @@ class LibraryViewModel @Inject constructor(
     /**
      * Called by the login page once its in-content feedback animation has played: a warning
      * reverts to the form, a success pops the login page and re-checks seat availability if the
-     * login started from Confirm.
+     * login started from Confirm, or lands on Bookings after linking a first booking.
      */
     fun dismissLoginFeedback() {
         val feedback = _loginFeedback.value ?: return
         _loginFeedback.value = null
         val loginPage = _backStack.value.lastOrNull() as? LibraryPage.Login ?: return
         if (feedback == LibraryLoginFeedback.LoggedIn) {
-            _backStack.value = _backStack.value.dropLast(1)
-            if (loginPage.fromBooking) {
-                viewModelScope.launch { onReturnedFromBookingLogin() }
+            _postBookingLinkEmail.value = null
+            if (loginPage.afterFirstBooking) {
+                clearBookingSession()
+                _backStack.value = listOf(LibraryPage.Home, LibraryPage.Bookings)
+                viewModelScope.launch { runCatching { clearBookingDraft() } }
+            } else {
+                _backStack.value = _backStack.value.dropLast(1)
+                if (loginPage.fromBooking) {
+                    viewModelScope.launch { onReturnedFromBookingLogin() }
+                }
             }
         }
     }
@@ -740,6 +786,7 @@ class LibraryViewModel @Inject constructor(
                 _selectedStartTime.value = draft.startTime
                 _selectedSeat.value = seat
                 _note.value = draft.note
+                _phone.value = draft.phone
                 _consentAccepted.value = draft.consentAccepted
                 requestUuid = pending.requestUuid
                 pendingEmail = pending.email
@@ -1013,6 +1060,7 @@ class LibraryViewModel @Inject constructor(
         _selectedDuration.value = null
         _selectedStartTime.value = null
         _selectedSeat.value = null
+        _phoneRequiredByServer.value = false
         _seats.value = Loadable.NotYetLoaded
         push(LibraryPage.DateTime)
         loadConstraints(zone)
@@ -1092,12 +1140,14 @@ class LibraryViewModel @Inject constructor(
 
     fun selectSeat(seat: LibrarySeat) {
         _selectedSeat.value = seat
+        _phoneRequiredByServer.value = false
         push(LibraryPage.Confirm)
     }
 
     fun autoSelectSeat() { seatsAtSelectedTime.firstOrNull()?.let(::selectSeat) }
 
     fun setNote(value: String) { _note.value = value }
+    fun setPhone(value: String) { _phone.value = value }
     fun setConsent(value: Boolean) { _consentAccepted.value = value }
 
     fun submit() {
@@ -1111,29 +1161,49 @@ class LibraryViewModel @Inject constructor(
         val email = bookingEmail.value?.trim().orEmpty()
         if (email.isBlank()) return
 
-        if (linkedEmail.value == null) {
-            saveDraftAndOpenLogin(library, zone, seat, date, startTime, duration)
-            return
-        }
-
+        if (seat.noteRequired && _note.value.isBlank()) return
+        val needsPhone = seat.phoneRequired || _phoneRequiredByServer.value
+        if (needsPhone && _phone.value.isBlank()) return
         if (requiresConsent && !_consentAccepted.value) return
 
         _submitting.value = true
         viewModelScope.launch {
             runCatching {
-                bookSeat(library, zone, seat, date, startTime, duration, email, _note.value.trim().takeIf { it.isNotBlank() })
+                bookSeat(
+                    library = library,
+                    zone = zone,
+                    seat = seat,
+                    date = date,
+                    startTime = startTime,
+                    durationMinutes = duration,
+                    email = email,
+                    note = _note.value.trim().takeIf { it.isNotBlank() },
+                    phone = _phone.value.trim().takeIf { it.isNotBlank() },
+                )
             }.fold(
-                onSuccess = {
+                onSuccess = { outcome ->
                     runCatching { clearBookingDraft() }
                     rememberLastUsed(library.id)
-                    push(LibraryPage.Done)
+                    when (outcome) {
+                        is LibraryBookingOutcome.Confirmed -> push(LibraryPage.Done)
+                        is LibraryBookingOutcome.AwaitingEmailConfirmation ->
+                            push(LibraryPage.BookingEmailConfirm(outcome.email))
+                    }
                 },
                 onFailure = { cause ->
-                    if (cause is LibraryNotLoggedInException) {
-                        saveDraftAndOpenLogin(library, zone, seat, date, startTime, duration)
-                    } else {
-                        _events.send(LibraryEvent.BookingFailed(cause))
-                        maybeLoadSeats()
+                    when (cause) {
+                        is LibraryNotLoggedInException ->
+                            saveDraftAndOpenLogin(library, zone, seat, date, startTime, duration)
+                        is LibraryPhoneRequiredException -> {
+                            _phoneRequiredByServer.value = true
+                            _events.send(LibraryEvent.BookingFailed(cause))
+                        }
+                        is LibraryEmailNotAllowedException ->
+                            _events.send(LibraryEvent.BookingFailed(cause))
+                        else -> {
+                            _events.send(LibraryEvent.BookingFailed(cause))
+                            maybeLoadSeats()
+                        }
                     }
                 },
             )
@@ -1161,6 +1231,7 @@ class LibraryViewModel @Inject constructor(
             note = _note.value,
             consentAccepted = _consentAccepted.value,
             savedAt = Instant.now(AppClock.clock),
+            phone = _phone.value,
         )
         saveDraftJob = viewModelScope.launch {
             try {
@@ -1195,6 +1266,8 @@ class LibraryViewModel @Inject constructor(
         _selectedStartTime.value = null
         _selectedSeat.value = null
         _note.value = ""
+        _phone.value = ""
+        _phoneRequiredByServer.value = false
         _consentAccepted.value = false
         _submitting.value = false
     }

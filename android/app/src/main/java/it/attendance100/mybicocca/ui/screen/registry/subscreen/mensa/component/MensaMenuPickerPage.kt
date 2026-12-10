@@ -1,16 +1,17 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.material3.ripple
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -22,11 +23,13 @@ import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -40,7 +43,6 @@ import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.domain.model.mensa.MensaMenuIdentity
-import it.attendance100.mybicocca.domain.model.mensa.MensaMenuKind
 import it.attendance100.mybicocca.domain.model.mensa.MensaMenuSummary
 import it.attendance100.mybicocca.domain.model.mensa.MensaPlace
 import it.attendance100.mybicocca.domain.model.mensa.identity
@@ -50,11 +52,6 @@ import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaTestTags
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.artwork.MENSA_MENU_ART_STYLE
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.artwork.MensaMenuCard
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.ui.res.painterResource
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.artwork.MENSA_MENU_CARD_ASPECT
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.artwork.mensaMenuCardArt
 
@@ -67,7 +64,7 @@ internal fun MensaPlacePickerPage(
     val haptic = rememberHapticManager()
     Column(
         modifier = modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .testTag(MensaTestTags.PLACE_PICKER_PAGE)
             .verticalScroll(rememberScrollState())
             .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
@@ -118,31 +115,31 @@ internal fun MensaMenuPickerPage(
         )
     }
 
-    Column(modifier = modifier.fillMaxWidth().testTag(MensaTestTags.MENU_PICKER_PAGE)) {
+    Column(modifier = modifier.fillMaxSize().testTag(MensaTestTags.MENU_PICKER_PAGE)) {
         when {
             list.isEmpty() && menusStatus is SyncStatus.Failed -> SheetMessage(
                 icon = Icons.Outlined.CloudOff,
                 title = stringResource(R.string.mensa_menus_load_failed),
                 body = stringResource(menusStatus.cause.friendlyMessage()),
                 action = { RetryButton(onClick = onRetryMenus) },
+                modifier = Modifier.fillMaxSize(),
             )
 
-            menus is Loadable.NotYetLoaded && list.isEmpty() -> Box(Modifier.fillMaxWidth().height(260.dp)) {
-                SheetLoadingIndicator(
-                    label = stringResource(R.string.mensa_loading_menus),
-                    modifier = Modifier.align(Alignment.Center),
-                )
-            }
+            menus is Loadable.NotYetLoaded && list.isEmpty() -> SheetLoadingIndicator(
+                label = stringResource(R.string.mensa_loading_menus),
+                modifier = Modifier.fillMaxSize(),
+            )
 
             list.isEmpty() -> EmptyState(
                 icon = Icons.Outlined.Restaurant,
                 title = stringResource(R.string.mensa_no_menus),
                 body = "",
-                modifier = Modifier.padding(24.dp),
+                modifier = Modifier.fillMaxSize().padding(24.dp),
             )
 
             else -> Column(
                 modifier = Modifier
+                    .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),

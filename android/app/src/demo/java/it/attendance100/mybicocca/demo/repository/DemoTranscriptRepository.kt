@@ -3,6 +3,7 @@ package it.attendance100.mybicocca.demo.repository
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.demo.DemoActivity
 import it.attendance100.mybicocca.demo.DemoCareer
+import it.attendance100.mybicocca.demo.DemoStudent
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.transcript.AttemptOutcome
 import it.attendance100.mybicocca.domain.model.transcript.CourseAttempt
@@ -18,17 +19,19 @@ import kotlinx.coroutines.flow.flowOf
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** The transcript and its averages, derived from [DemoCareer.activities]. */
+/** The transcript and its averages, derived from each career's [DemoCareer.activitiesOf]. */
 @Singleton
 class DemoTranscriptRepository @Inject constructor() : TranscriptRepository {
 
-    private val graded = DemoCareer.activities.filter { it.passed && it.grade != null }
+    private fun graded(careerId: CareerId) = DemoCareer.activitiesOf(careerId).filter { it.passed && it.grade != null }
 
     override fun observeRows(careerId: CareerId): Flow<Loadable<List<TranscriptRow>>> =
-        flowOf(Loadable.Loaded(DemoCareer.activities.map { it.toRow(careerId) }))
+        flowOf(Loadable.Loaded(DemoCareer.activitiesOf(careerId).map { it.toRow(careerId) }))
 
     override fun observeStats(careerId: CareerId): Flow<Loadable<TranscriptStats>> {
-        val passed = DemoCareer.activities.filter { it.passed }
+        val activities = DemoCareer.activitiesOf(careerId)
+        val graded = graded(careerId)
+        val passed = activities.filter { it.passed }
         val weighted = graded.sumOf { it.grade!! * it.credits.toDouble() } / graded.sumOf { it.credits.toDouble() }
         return flowOf(
             Loadable.Loaded(
@@ -39,7 +42,7 @@ class DemoTranscriptRepository @Inject constructor() : TranscriptRepository {
                     arithmeticAverage = graded.map { it.grade!! }.average().toFloat(),
                     weightedAverage = weighted.toFloat(),
                     passedExamCount = passed.size,
-                    plannedExamCount = DemoCareer.activities.size,
+                    plannedExamCount = activities.size,
                     maxGrade = 30,
                     cumLaudeAvailable = true,
                 ),
@@ -47,7 +50,8 @@ class DemoTranscriptRepository @Inject constructor() : TranscriptRepository {
         )
     }
 
-    override fun observeGradeRollup(careerId: CareerId): Flow<Loadable<GradeRollup>> = flowOf(
+    override fun observeGradeRollup(careerId: CareerId): Flow<Loadable<GradeRollup>> = graded(careerId).let { graded ->
+        flowOf(
         Loadable.Loaded(
             GradeRollup(
                 gradedExamCount = graded.size,
@@ -56,12 +60,13 @@ class DemoTranscriptRepository @Inject constructor() : TranscriptRepository {
                 gradedCreditsSum = graded.sumOf { it.credits.toDouble() }.toFloat(),
             ),
         ),
-    )
+        )
+    }
 
     override suspend fun refresh(careerId: CareerId, force: Boolean) = Unit
 
     override suspend fun getCourseDetail(careerId: CareerId, activityChoiceId: Long, alreadyPassed: Boolean): CourseDetail {
-        val activity = DemoCareer.activities.firstOrNull { it.id == activityChoiceId }
+        val activity = DemoCareer.activitiesOf(careerId).firstOrNull { it.id == activityChoiceId }
         return CourseDetail(
             attempts = listOfNotNull(activity?.takeIf { it.passed }?.toAttempt()),
             prerequisites = PrerequisiteStatus.Satisfied,
@@ -71,9 +76,6 @@ class DemoTranscriptRepository @Inject constructor() : TranscriptRepository {
 
     override suspend fun getPrerequisiteStatus(careerId: CareerId, activityChoiceId: Long): PrerequisiteStatus =
         PrerequisiteStatus.Satisfied
-
-    override suspend fun getPassedCourseNames(careerId: CareerId): Set<String> =
-        DemoCareer.activities.filter { it.passed }.map { it.name }.toSet()
 
     private fun DemoActivity.toRow(careerId: CareerId) = TranscriptRow(
         id = id,
@@ -90,7 +92,7 @@ class DemoTranscriptRepository @Inject constructor() : TranscriptRepository {
         grade = grade,
         cumLaude = cumLaude,
         examDate = passedOn,
-        academicYear = 2023 + year,
+        academicYear = (if (careerId == DemoStudent.closedCareerId) 2022 else 2023) + year,
         inStudyPlan = true,
         examType = if (grade == null && passed) "Idoneità" else "Voto",
         bookableCallsCount = if (attending) 2 else 0,

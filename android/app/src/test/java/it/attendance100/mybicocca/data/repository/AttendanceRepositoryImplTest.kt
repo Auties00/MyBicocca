@@ -60,6 +60,7 @@ class AttendanceRepositoryImplTest {
             sessionManager = sessionManager,
             easyStaffApi = easyStaffApi,
             studyPlanRepository = studyPlanRepository,
+            teachingSource = mockk(relaxed = true),
             transcriptRepository = transcriptRepository,
             elearningCourseRepository = elearningCourseRepository,
             deviceIdentityStore = deviceIdentityStore,

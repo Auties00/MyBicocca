@@ -10,7 +10,7 @@
 		level?: 2 | 3 | 4;
 		/** sm: a smaller title, for dense lists and lists inside a pane. */
 		size?: 'md' | 'sm';
-		/** Right side of the header (a link, a count, a badge), centred on the title's first line. */
+		/** Right side of the header (a link, a count, a badge), centred on the heading. */
 		actions?: Snippet;
 		/** Accessible name when there is no visible title. */
 		label?: string;
@@ -55,8 +55,6 @@
 	.group {
 		--outer: var(--r-lg);
 		--inner: var(--r-2xs);
-		/* The title's line box (its font's size × line height), for the actions to centre on. */
-		--title-line: calc(1.25rem * 1.3);
 		display: grid;
 		gap: 2px;
 		container-type: inline-size;
@@ -64,22 +62,18 @@
 
 	.head {
 		display: flex;
-		align-items: flex-start;
+		align-items: center;
 		justify-content: space-between;
 		gap: 12px;
 		padding: 18px 16px 14px;
 		border-radius: var(--outer) var(--outer) var(--inner) var(--inner);
-		background: var(--surface);
+		background: var(--row-fill, var(--surface));
 		box-shadow: var(--inner-light);
 	}
 
 	.title {
 		font: var(--type-title-m);
 		letter-spacing: var(--track-title-m);
-	}
-
-	.sm {
-		--title-line: calc(1.0625rem * 1.35);
 	}
 
 	.sm .head {
@@ -102,7 +96,6 @@
 		align-items: center;
 		flex: none;
 		gap: 8px;
-		block-size: var(--title-line);
 	}
 
 	.rows {

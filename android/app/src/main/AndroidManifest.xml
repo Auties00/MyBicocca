@@ -8,6 +8,7 @@
   <uses-permission android:name="android.permission.VIBRATE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
   <!-- Live Updates (Android 16+): without it the download notification is never promoted
        to the status-bar chip, silently — it just stays an ordinary progress notification. -->
   <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
@@ -19,6 +20,20 @@
   <!-- EasyBadge presence certification attaches the device's coordinates. -->
   <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
   <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+  <!-- Reading a CoffeecApp key fob, and emulating its NFC-A UID on supported OEM builds. -->
+  <uses-permission android:name="android.permission.NFC" />
+  <!-- Offline vending-machine connect (CoffeecApp): BLE scan/connect. -->
+  <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+  <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+  <uses-permission
+          android:name="android.permission.BLUETOOTH_SCAN"
+          android:usesPermissionFlags="neverForLocation" />
+  <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+  <!-- Granted by the app to itself through the user's own Wireless Debugging session, so NFC-A
+       UID emulation can reach the OEM NFC extension. Never granted by the user directly. -->
+  <uses-permission
+          android:name="android.permission.WRITE_SECURE_SETTINGS"
+          tools:ignore="ProtectedPermissions" />
   <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
   <uses-permission
           android:name="android.permission.WRITE_EXTERNAL_STORAGE"
@@ -26,8 +41,14 @@
 
   <uses-feature android:name="android.hardware.camera.any" android:required="false" />
   <uses-feature android:name="android.hardware.location" android:required="false" />
+  <uses-feature android:name="android.hardware.nfc" android:required="false" />
+  <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
 
   <queries>
+    <!-- Custom Tabs browsers, to find one that can open a private tab -->
+    <intent>
+      <action android:name="android.support.customtabs.action.CustomTabsService" />
+    </intent>
     <intent>
       <action android:name="android.speech.RecognitionService" />
     </intent>
@@ -39,6 +60,7 @@
     <package android:name="com.microsoft.office.excel" />
     <package android:name="com.microsoft.office.powerpoint" />
     <package android:name="com.ristocloudgroup.freshandnatural" />
+    <package android:name="com.yourvoice.ccApp" />
   </queries>
 
   <uses-sdk tools:overrideLibrary="com.google.mlkit.genai.speechrecognition,com.google.mlkit.genai.common" />
@@ -54,6 +76,9 @@
       android:supportsRtl="true"
       android:theme="@style/Theme.MyBicocca.AnimatedSplash"
       tools:targetApi="33">
+    <receiver
+        android:name=".data.notification.LectureReminderReceiver"
+        android:exported="false" />
     <!-- Ties the app to mybicocca.it, so password managers file its sign-ins under the site's
          name and icon rather than the package id. The site lists this app in
          /.well-known/assetlinks.json. -->
@@ -101,6 +126,22 @@
         <data android:scheme="https" android:host="affluences.com"
             android:pathPrefix="/it/reservation/cancel" />
       </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="mybicocca" />
+      </intent-filter>
+      <!-- A shared calendar link, from a chat or a QR code read with the camera: the calendar
+           previews the shared calendar before adding it. The payload is in the fragment. Both the
+           current /calendario path and the legacy /cartella path are accepted. -->
+      <intent-filter android:autoVerify="true">
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="https" android:host="web.mybicocca.it" android:path="/calendario" />
+        <data android:scheme="https" android:host="web.mybicocca.it" android:path="/cartella" />
+      </intent-filter>
     </activity>
 
     <!-- Crash screen host, launched by GlobalExceptionHandler on an uncaught exception. Its own
@@ -143,6 +184,9 @@
         <action android:name="it.attendance100.mybicocca.action.CANCEL_DOWNLOAD" />
       </intent-filter>
     </receiver>
+        <receiver
+            android:name=".data.notification.DeadlineReminderReceiver"
+            android:exported="false" />
 
     <provider
         android:name="androidx.core.content.FileProvider"
@@ -162,6 +206,14 @@
           android:name="autoStoreLocales"
           android:value="true" />
     </service>
+
+    <!-- Pairs with this device's own Wireless Debugging service and runs
+         `pm grant <this package> WRITE_SECURE_SETTINGS`. The one-time pairing code arrives
+         through an inline-reply notification, because Settings must stay in front. -->
+    <service
+        android:name=".core.adb.AdbGrantService"
+        android:exported="false"
+        android:foregroundServiceType="shortService" />
 
     <activity
         android:name="com.google.android.gms.oss.licenses.OssLicensesMenuActivity"

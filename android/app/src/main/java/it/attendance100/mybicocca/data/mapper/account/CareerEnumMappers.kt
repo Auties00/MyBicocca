@@ -12,7 +12,9 @@ import it.attendance100.mybicocca.domain.model.elearning.course.CourseLevel
  * ("T"/"TRA") and withdrawn ("R"/"RIN") careers are unconfirmed guesses, kept until real data
  * says otherwise.
  *
- * Unrecognized and missing codes are reported and degrade to OTHER. The status reason
+ * "X" (cessato) ends a career for any reason, a graduation included, so it maps to OTHER: closed,
+ * with nothing more specific to say. Unrecognized and missing codes are reported and degrade to
+ * OTHER too. The status reason
  * (`motStastuCod`) is reported with them: an ended career may carry one status code for every way
  * of ending, with only the reason telling a graduation from a withdrawal.
  */
@@ -23,6 +25,7 @@ internal fun mapCareerStatus(code: String?, reasonCode: String? = null): CareerS
         "I" -> CareerStatus.PROVISIONAL
         "L", "LAU", "LAUREATO", "LAUREATA" -> CareerStatus.GRADUATED
         "INT", "T", "TRA", "R", "RIN" -> CareerStatus.INTERRUPTED
+        "X" -> CareerStatus.OTHER
         else -> {
             UnknownValues.report("career_status", code, reportMissing = true)
             UnknownValues.report("career_status_reason", reasonCode)

@@ -2,13 +2,11 @@ package it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -115,8 +113,7 @@ internal fun MensaTakeawayPage(
 
     Column(
         modifier = modifier
-            .fillMaxWidth()
-            .heightIn(max = 760.dp)
+            .fillMaxSize()
             .testTag(MensaTestTags.TAKEAWAY_ORDER_PAGE),
     ) {
         when {
@@ -125,23 +122,19 @@ internal fun MensaTakeawayPage(
                 title = stringResource(R.string.mensa_services_load_failed),
                 body = stringResource(servicesStatus.cause.friendlyMessage()),
                 action = { RetryButton(onClick = onRetry) },
+                modifier = Modifier.fillMaxSize(),
             )
 
-            services !is Loadable.Loaded && serviceList.isEmpty() -> Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(340.dp),
-            ) {
-                SheetLoadingIndicator(
-                    label = stringResource(R.string.mensa_loading_services),
-                    modifier = Modifier.align(Alignment.Center),
-                )
-            }
+            services !is Loadable.Loaded && serviceList.isEmpty() -> SheetLoadingIndicator(
+                label = stringResource(R.string.mensa_loading_services),
+                modifier = Modifier.fillMaxSize(),
+            )
 
             else -> {
                 Column(
                     modifier = Modifier
-                        .weight(1f, fill = false)
+                        .weight(1f)
+                        .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
                         .padding(bottom = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),

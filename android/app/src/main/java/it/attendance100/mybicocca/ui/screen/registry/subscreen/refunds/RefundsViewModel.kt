@@ -6,8 +6,11 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.domain.model.career.CareerId
+import it.attendance100.mybicocca.domain.model.career.CareerInView
+import it.attendance100.mybicocca.domain.model.career.newestOpenOrFirst
+import it.attendance100.mybicocca.domain.model.tax.InvoiceId
 import it.attendance100.mybicocca.domain.model.tax.Refund
-import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
+import it.attendance100.mybicocca.domain.usecase.career.CareerInViewUseCase
 import it.attendance100.mybicocca.domain.usecase.tax.GetRefundsUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -22,18 +25,23 @@ import kotlinx.coroutines.sync.Mutex
 import javax.inject.Inject
 
 /**
- * Backs the Rimborsi sheet: the active career's reimbursements fetched live from Esse3 (no
- * local cache), sorted newest academic year first. [refunds] is the list as a [Loadable]
- * snapshot, [syncStatus] tracks the fetch, and [refresh] re-fetches on demand.
+ * Backs the Rimborsi sheet: the student's reimbursements fetched live from Esse3, sorted newest
+ * academic year first. Esse3 lists them per person, so they are read once, through the newest open
+ * career, and split by career on screen ([forCareer]). [refunds] is the whole list as a [Loadable]
+ * snapshot, [careers] the career in view, [syncStatus] tracks the fetch, and [refresh] re-fetches
+ * on demand.
  */
 @HiltViewModel
 class RefundsViewModel @Inject constructor(
     private val getRefunds: GetRefundsUseCase,
-    observeActiveAccount: ObserveActiveAccountUseCase,
+    private val careerInView: CareerInViewUseCase,
 ) : ViewModel() {
 
-    private val activeCareerId: StateFlow<CareerId?> = observeActiveAccount()
-        .map { it?.academic?.selectedCareerId }
+    val careers: StateFlow<CareerInView?> = careerInView()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val readCareerId: StateFlow<CareerId?> = careers
+        .map { it?.careers?.newestOpenOrFirst()?.id }
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
@@ -47,13 +55,18 @@ class RefundsViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            activeCareerId.filterNotNull().collect { fetch(it) }
+            readCareerId.filterNotNull().collect { fetch(it) }
         }
     }
 
     fun refresh() {
-        val careerId = activeCareerId.value ?: return
+        val careerId = readCareerId.value ?: return
         viewModelScope.launch { fetch(careerId) }
+    }
+
+    fun showCareer(careerId: CareerId) {
+        val view = careers.value ?: return
+        careerInView.show(view.accountId, careerId)
     }
 
     private suspend fun fetch(careerId: CareerId) {
@@ -71,4 +84,28 @@ class RefundsViewModel @Inject constructor(
             refreshMutex.unlock()
         }
     }
+}
+
+/** What the Rimborsi sheet lists for one career: its own refunds, then the account's. */
+data class CareerRefunds(
+    val own: List<Refund>,
+    val accountWide: List<Refund>,
+) {
+    /** Both, newest academic year first. */
+    val all: List<Refund>
+        get() = (own + accountWide).sortedWith(
+            compareByDescending<Refund> { it.academicYear ?: 0 }.thenByDescending { it.issueDate },
+        )
+}
+
+/**
+ * A refund has no career of its own: it belongs to the career that owns its invoice ([owners]).
+ * One without an invoice, or whose invoice no career owns, is the account's.
+ */
+fun List<Refund>.forCareer(careerId: CareerId, owners: Map<InvoiceId, CareerId>): CareerRefunds {
+    val owner = { refund: Refund -> refund.invoiceId?.let { owners[InvoiceId(it)] } }
+    return CareerRefunds(
+        own = filter { owner(it) == careerId },
+        accountWide = filter { owner(it) == null },
+    )
 }

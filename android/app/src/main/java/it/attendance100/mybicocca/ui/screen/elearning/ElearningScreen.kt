@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.ui.screen.elearning
 
+import it.attendance100.mybicocca.ui.component.bar.TopBarAction
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -106,7 +107,7 @@ import kotlin.time.Duration.Companion.milliseconds
 fun ElearningScreen(
     modifier: Modifier = Modifier,
     isActive: Boolean = true,
-    onProvideFilterToggle: ((() -> Unit)?) -> Unit = {},
+    onProvideTopBarAction: (TopBarAction?) -> Unit = {},
     onOpenCourse: (CourseId) -> Unit = {},
     onOpenAssignment: (CourseId, AssignmentId) -> Unit = { _, _ -> },
     onOpenQuiz: (CourseId, QuizId) -> Unit = { _, _ -> },
@@ -127,7 +128,7 @@ fun ElearningScreen(
 
     val navigator = LocalAppNavigator.current
 
-    LaunchedEffect(isActive) { if (isActive) onProvideFilterToggle(null) }
+    LaunchedEffect(isActive) { if (isActive) onProvideTopBarAction(null) }
 
     // Content timing while e-learning is the tab on screen: its courses come from Room, which
     // reads empty until the first sync, so content means the initial fetch settled.
@@ -180,8 +181,7 @@ fun ElearningScreen(
                 if (initialFetch is InitialFetchState.Settled) {
                     HomeFilterBar(
                         selected = filter,
-                        studyYears = filterOptions.years,
-                        otherCareers = filterOptions.otherCareers,
+                        options = filterOptions,
                         onSelect = {
                             haptic.tap()
                             viewModel.setFilter(it)

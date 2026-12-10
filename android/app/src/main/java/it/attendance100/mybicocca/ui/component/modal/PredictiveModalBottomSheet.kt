@@ -6,6 +6,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -15,6 +16,7 @@ import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -40,6 +42,7 @@ import androidx.compose.ui.unit.Velocity
 import it.attendance100.mybicocca.ui.component.feedback.SnackbarScope
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import it.attendance100.mybicocca.ui.theme.LocalThemeReveal
+import it.attendance100.mybicocca.ui.theme.ProvideThemedResources
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
@@ -132,6 +135,16 @@ class ModalSheetController {
  */
 val LocalSheetBackProgress = staticCompositionLocalOf<() -> Float> { { 0f } }
 
+/**
+ * True while composed inside [PredictiveModalBottomSheet]'s fixed-height container, so shared
+ * sheet primitives ([SheetPager], [SheetConfirmPage], [SheetResultPage]) fill the sheet and pin
+ * their footers to the bottom without resizing across nested pages or segmented sections.
+ */
+val LocalFixedHeightSheet = staticCompositionLocalOf { false }
+
+/** Default fraction of the screen height occupied by a modal bottom sheet's body. */
+const val DefaultSheetHeightFraction = SheetHeight.TALL
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PredictiveModalBottomSheet(
@@ -143,6 +156,7 @@ fun PredictiveModalBottomSheet(
     gesturesEnabled: Boolean = true,
     dragToDismiss: Boolean = true,
     firmDrag: Boolean = false,
+    heightFraction: Float? = DefaultSheetHeightFraction,
     controller: ModalSheetController? = null,
     contentWindowInsets: @Composable () -> WindowInsets = { BottomSheetDefaults.modalWindowInsets },
     dragHandle: @Composable (() -> Unit)? = { SheetDragHandle(gesturesEnabled && dragToDismiss) },
@@ -246,15 +260,40 @@ fun PredictiveModalBottomSheet(
         }
         val bodyScroll = remember { SheetBodyScrollConnection() }
         val backProgress = remember(sheetController) { { sheetController.backProgress.value } }
+        val targetHeightPx = heightFraction?.let { fraction ->
+            with(density) { (LocalConfiguration.current.screenHeightDp.dp * fraction).roundToPx() }
+        }
+        val fixedHeight = targetHeightPx != null
         Box(
             Modifier
                 .nestedScroll(bodyScroll)
-                .backSlide(sheetController, backProgress),
+                .backSlide(sheetController, backProgress)
+                .then(if (targetHeightPx != null) Modifier.fixedSheetHeight(targetHeightPx) else Modifier),
         ) {
-            CompositionLocalProvider(LocalSheetBackProgress provides backProgress) {
-                SnackbarScope { content() }
+            CompositionLocalProvider(
+                LocalSheetBackProgress provides backProgress,
+                LocalFixedHeightSheet provides fixedHeight,
+            ) {
+                // The sheet is its own window, whose Compose root provides the system's resources
+                // again: re-apply the in-app Light/Dark choice for -night drawables.
+                ProvideThemedResources(dark = LocalDarkTheme.current) {
+                    SnackbarScope(modifier = if (fixedHeight) Modifier.fillMaxSize() else Modifier) { content() }
+                }
             }
         }
+    }
+}
+
+/**
+ * Pins the sheet body to [targetPx] (clamped to incoming constraints, e.g. when the IME shrinks
+ * the viewport or during a predictive back slide) so nested pages and section switches never resize
+ * the modal.
+ */
+private fun Modifier.fixedSheetHeight(targetPx: Int): Modifier = layout { measurable, constraints ->
+    val height = targetPx.coerceIn(constraints.minHeight, constraints.maxHeight)
+    val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
+    layout(placeable.width, placeable.height) {
+        placeable.place(0, 0)
     }
 }
 

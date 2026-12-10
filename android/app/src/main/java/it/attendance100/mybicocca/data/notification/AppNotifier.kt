@@ -14,6 +14,13 @@ import it.attendance100.mybicocca.core.notification.NotificationImportance
 import it.attendance100.mybicocca.core.notification.NotificationSpec
 import it.attendance100.mybicocca.core.notification.Progress
 import it.attendance100.mybicocca.core.notification.ProgressThrottle
+import it.attendance100.mybicocca.data.local.notification.NotificationHistoryDao
+import it.attendance100.mybicocca.data.local.notification.NotificationHistoryEntity
+import it.attendance100.mybicocca.data.local.settings.NotificationSettingsStore
+import it.attendance100.mybicocca.di.ApplicationScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -33,6 +40,9 @@ class AppNotifier @Inject constructor(
     private val permissions: NotificationPermissions,
     private val router: NotificationRouter,
     private val foreground: AppForegroundState,
+    private val notificationSettings: NotificationSettingsStore,
+    private val historyDao: NotificationHistoryDao,
+    @ApplicationScope private val scope: CoroutineScope,
 ) {
 
     private val manager = NotificationManagerCompat.from(context)
@@ -46,15 +56,37 @@ class AppNotifier @Inject constructor(
 
     /**
      * Posts [spec], or doesn't. Returns whether it reached the tray, which callers may log but
-     * should not act on: a false means the user won't see this, never that the work behind it
-     * failed.
+     * should not act on: a false never means the work behind it failed. An entry can still be
+     * recorded in the in-app history when Android's permission or system channel is disabled.
      */
     fun post(spec: NotificationSpec): Boolean {
-        if (!permissions.canNotify(spec.channel)) return false
+        if (!notificationSettings.channelEnabled(spec.channel)) return false
 
         synchronized(throttle) {
             if (!throttle.shouldPost(spec, SystemClock.elapsedRealtime())) return false
         }
+
+        // Keep the in-app history useful even when Android permission or a system channel is
+        // disabled. The category toggle above is the user's in-app decision to suppress it.
+        if (spec.progress == null && !spec.ongoing) {
+            scope.launch(Dispatchers.IO) {
+                runCatching {
+                    historyDao.insert(
+                        NotificationHistoryEntity(
+                            channelId = spec.channel.id,
+                            notificationId = spec.id.value,
+                            title = spec.title,
+                            text = spec.text,
+                            bigText = spec.bigText,
+                            routeKey = spec.route?.let { route -> NotificationHistoryRoutes.keyOf(route) },
+                            createdAtMs = System.currentTimeMillis(),
+                        )
+                    )
+                }
+            }
+        }
+
+        if (!permissions.canNotify(spec.channel)) return false
 
         manager.notify(spec.id.value, build(spec))
         spec.group?.let { postSummary(spec) }

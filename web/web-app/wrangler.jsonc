@@ -19,5 +19,67 @@
 	},
 	// Where POST /relay/x/telemetry writes the web app's usage and performance data, one data point
 	// per catalog-checked entry, indexed by the diagnostic id (see common/telemetry/catalog.json).
-	"analytics_engine_datasets": [{ "binding": "TELEMETRY", "dataset": "mybicocca_telemetry" }]
+	"analytics_engine_datasets": [{ "binding": "TELEMETRY", "dataset": "mybicocca_telemetry" }],
+	"containers": [
+		{
+			"class_name": "MoodleBrowserWorker",
+			"image": "./relay/container/Dockerfile",
+			"image_build_context": "./relay",
+			"instance_type": "standard-2",
+			"max_instances": 215
+		}
+	],
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "MOODLE_POOL",
+				"class_name": "MoodlePoolCoordinator"
+			},
+			{
+				"name": "MOODLE_BROWSER",
+				"class_name": "MoodleBrowserWorker"
+			}
+		]
+	},
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": ["MoodlePoolCoordinator", "MoodleBrowserWorker"]
+		}
+	],
+	"vars": {
+		"MOODLE_MAX_BROWSERS": "215",
+		"MOODLE_MAX_CONTEXTS_PER_BROWSER": "48",
+		"MOODLE_IDLE_BROWSER_CLOSE_MS": "60000",
+		"MOODLE_SESSION_TTL_MS": "240000"
+	},
+	"previews": {
+		"containers": [
+			{
+				"class_name": "MoodleBrowserWorker",
+				"image": "./relay/container/Dockerfile",
+				"image_build_context": "./relay",
+				"instance_type": "standard-2",
+				"max_instances": 10
+			}
+		],
+		"durable_objects": {
+			"bindings": [
+				{
+					"name": "MOODLE_POOL",
+					"class_name": "MoodlePoolCoordinator"
+				},
+				{
+					"name": "MOODLE_BROWSER",
+					"class_name": "MoodleBrowserWorker"
+				}
+			]
+		},
+		"vars": {
+			"MOODLE_MAX_BROWSERS": "10",
+			"MOODLE_MAX_CONTEXTS_PER_BROWSER": "48",
+			"MOODLE_IDLE_BROWSER_CLOSE_MS": "60000",
+			"MOODLE_SESSION_TTL_MS": "240000"
+		}
+	}
 }

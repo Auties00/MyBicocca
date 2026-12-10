@@ -13,9 +13,7 @@ import io.mockk.mockk
 import it.attendance100.mybicocca.core.observability.ErrorInfo
 import it.attendance100.mybicocca.core.observability.Outcome
 import it.attendance100.mybicocca.core.observability.Service
-import it.attendance100.mybicocca.data.auth.ElearningLoginException
 import it.attendance100.mybicocca.data.auth.ElearningSessionRenewalException
-import it.attendance100.mybicocca.data.auth.Esse3WebLoginException
 import it.attendance100.mybicocca.data.remote.affluences.exception.AffluencesException
 import it.attendance100.mybicocca.data.remote.compass.exception.CompassException
 import it.attendance100.mybicocca.data.remote.compass.signup.CompassSignUpUnavailable
@@ -206,18 +204,6 @@ class ErrorClassifierTest {
     }
 
     // Sign-in and sessions
-
-    @Test
-    fun `a login with wrong credentials is auth, a broken one unavailable`() {
-        assertThat(classify(ElearningLoginException("x", badCredentials = true)))
-            .isEqualTo(info(Outcome.AUTH, Service.MOODLE))
-        assertThat(classify(ElearningLoginException("x")))
-            .isEqualTo(info(Outcome.UNAVAILABLE, Service.MOODLE))
-        assertThat(classify(Esse3WebLoginException("x", badCredentials = true)))
-            .isEqualTo(info(Outcome.AUTH, Service.ESSE3_WEB))
-        assertThat(classify(Esse3WebLoginException("x")))
-            .isEqualTo(info(Outcome.UNAVAILABLE, Service.ESSE3_WEB))
-    }
 
     @Test
     fun `session renewal failures map like the web's MoodleSessionRenewalError`() {
