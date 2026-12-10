@@ -4,7 +4,7 @@ import { describe } from "vitest";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { Esse3Live, careersGetCareers, personalDataGetCareers, personalDataGetMinimalCareersData, personalDataGetPhdCareersData, writeEsse3AnnualEnrollment, writeEsse3Career, writeEsse3CareerGDPR, writeEsse3CareerMinimalData, writeEsse3CompensatoryMeasures, writeEsse3Person, writeEsse3PersonCompensatoryMeasures, writeEsse3PersonTitles, writeEsse3PhDProgramCareer, writeEsse3ValidationFlag } from "./Esse3Live.js";
 
-// The live tests of the Esse3 PersonalData module, planned from common/specs/esse3/tests.yaml.
+// The live tests of the Esse3 PersonalData module, planned from common/api/esse3/tests.yaml.
 describe("Esse3 PersonalData", () => {
   liveCase(Esse3Live, "PersonalData.getCareers#1", {}, async (live) => {
     const result = await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"Esse3Career\"}}", {}, async () => live.api.personalData.getCareers());

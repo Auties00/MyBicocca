@@ -5,7 +5,7 @@ import { MoodleTokenAuth } from "../../src/elearning/models/index.js";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { MoodleLive, calendarGetCalendarUpcomingView, glossaryGetGlossariesByCourses, tokenCredentials, workshopGetSubmission, writeMoodleGlossaryGetAuthorsResponse, writeMoodleGlossaryGetCategoriesResponse, writeMoodleGlossaryGetEntriesByAuthorResponse, writeMoodleGlossaryGetEntriesByCategoryResponse, writeMoodleGlossaryGetEntryByIdResponse, writeMoodleGlossaryGetGlossariesByCoursesResponse } from "./MoodleLive.js";
 
-// The live tests of the Moodle Glossary module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle Glossary module, planned from common/api/moodle/tests.yaml.
 describe("Moodle Glossary", () => {
   liveCase(MoodleLive, "Glossary.getAuthors#1", {}, async (live) => {
     const id = live.choose("id", [await glossaryGetGlossariesByCourses(live)].map((it) => it.glossaries).filter(isPresent).flat().map((it) => it.id).filter(isPresent));

@@ -5,7 +5,7 @@ import { MoodleTokenAuth } from "../../src/elearning/models/index.js";
 import { liveCase } from "../runtime/live.js";
 import { MoodleLive, tokenCredentials, writeMoodleBlogGetAccessInformationResponse, writeMoodleBlogGetEntriesResponse } from "./MoodleLive.js";
 
-// The live tests of the Moodle Blog module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle Blog module, planned from common/api/moodle/tests.yaml.
 describe("Moodle Blog", () => {
   liveCase(MoodleLive, "Blog.getAccessInformation#1", {}, async (live) => {
     const auth = await tokenCredentials(live);

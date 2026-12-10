@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle Notes module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle Notes module, planned from `common/api/moodle/tests.yaml`.
 final class MoodleNotesLiveTests: XCTestCase {
     func test_getCourseNotes1() async throws {
         try await liveCase(MoodleLive.api, "Notes.getCourseNotes#1") { live in

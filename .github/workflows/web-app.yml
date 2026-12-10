@@ -6,6 +6,7 @@ on:
     paths:
       - 'web/web-app/**'
       - 'android/app/src/main/assets/map/**'
+      - 'common/telemetry/**'
       - '.github/workflows/web-app.yml'
   # Every PR, whatever its base: stacked PRs (based on another feature branch) need CI too.
   pull_request:
@@ -13,6 +14,7 @@ on:
     paths:
       - 'web/web-app/**'
       - 'android/app/src/main/assets/map/**'
+      - 'common/telemetry/**'
       - '.github/workflows/web-app.yml'
   workflow_dispatch:
 
@@ -64,6 +66,11 @@ jobs:
         working-directory: web/web-app
         run: npm run build
 
+      - name: Build demo bundle
+        if: github.event_name == 'pull_request'
+        working-directory: web/web-app
+        run: npm run build:demo
+
       - name: Verify Wrangler bundle
         working-directory: web/web-app
         run: npx wrangler versions upload --dry-run
@@ -77,8 +84,17 @@ jobs:
           include-hidden-files: true
           retention-days: 1
 
+      - name: Upload built demo app
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-app-demo-build
+          path: web/web-app/build-demo
+          include-hidden-files: true
+          retention-days: 1
+
   preview:
-    name: Deploy & verify PR preview
+    name: Deploy & verify PR previews
     needs: check
     if: github.event_name == 'pull_request' && github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
@@ -110,8 +126,14 @@ jobs:
           name: web-app-build
           path: web/web-app/build
 
-      - name: Deploy isolated Worker Preview
-        id: preview
+      - name: Download built demo app
+        uses: actions/download-artifact@v4
+        with:
+          name: web-app-demo-build
+          path: web/web-app/build-demo
+
+      - name: Deploy isolated live Worker Preview
+        id: preview_live
         working-directory: web/web-app
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -122,7 +144,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           SHORT_SHA="${HEAD_SHA::7}"
-          OUTPUT_FILE="$RUNNER_TEMP/wrangler-preview.ndjson"
+          OUTPUT_FILE="$RUNNER_TEMP/wrangler-preview-live.ndjson"
           SECRETS_FILE="$RUNNER_TEMP/wrangler-preview-secrets.json"
           trap 'rm -f "$SECRETS_FILE"' EXIT
           rm -f "$OUTPUT_FILE" "$SECRETS_FILE"
@@ -156,16 +178,50 @@ jobs:
             fs.appendFileSync(out, `deployment_url=${deploymentUrl}\n`);
           ' "$OUTPUT_FILE"
 
-      - name: Smoke-test live preview
+      - name: Deploy isolated demo Worker Preview
+        id: preview_demo
         working-directory: web/web-app
         env:
-          SMOKE_URL: ${{ steps.preview.outputs.preview_url || steps.preview.outputs.deployment_url }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          if [ -z "$SMOKE_URL" ]; then
+          SHORT_SHA="${HEAD_SHA::7}"
+          rm -rf build
+          mv build-demo build
+          OUTPUT_FILE="$RUNNER_TEMP/wrangler-preview-demo.ndjson"
+          rm -f "$OUTPUT_FILE"
+          WRANGLER_OUTPUT_FILE_PATH="$OUTPUT_FILE" npx wrangler preview \
+            --name "pr-${PR_NUMBER}-demo" \
+            --tag "pr-${PR_NUMBER}-demo-${SHORT_SHA}" \
+            --message "PR #${PR_NUMBER} demo (${SHORT_SHA})" \
+            --ignore-base-config
+          node -e '
+            const fs = require("node:fs");
+            const lines = fs.readFileSync(process.argv[1], "utf8").trim().split(/\r?\n/).filter(Boolean);
+            const entry = lines.map((line) => JSON.parse(line)).find((item) => item.type === "preview");
+            if (!entry?.deployment_id) throw new Error("Missing preview deployment_id in Wrangler output");
+            const previewUrl = entry.preview_urls?.[0] ?? entry.deployment_urls?.[0] ?? "";
+            const deploymentUrl = entry.deployment_urls?.[0] ?? "";
+            const out = process.env.GITHUB_OUTPUT;
+            fs.appendFileSync(out, `deployment_id=${entry.deployment_id}\n`);
+            fs.appendFileSync(out, `preview_url=${previewUrl}\n`);
+            fs.appendFileSync(out, `deployment_url=${deploymentUrl}\n`);
+          ' "$OUTPUT_FILE"
+
+      - name: Smoke-test live & demo previews
+        working-directory: web/web-app
+        env:
+          LIVE_URL: ${{ steps.preview_live.outputs.preview_url || steps.preview_live.outputs.deployment_url }}
+          DEMO_URL: ${{ steps.preview_demo.outputs.preview_url || steps.preview_demo.outputs.deployment_url }}
+        run: |
+          if [ -z "$LIVE_URL" ] || [ -z "$DEMO_URL" ]; then
             echo "Preview URL unavailable. Claim a workers.dev subdomain in Cloudflare Dashboard to enable live PR previews."
             exit 1
           fi
-          node scripts/smoke.ts "$SMOKE_URL"
+          node scripts/smoke.ts "$LIVE_URL"
+          node scripts/smoke.ts "$DEMO_URL"
 
       - name: Post or update PR preview comment
         env:
@@ -173,24 +229,22 @@ jobs:
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          DEPLOYMENT_ID: ${{ steps.preview.outputs.deployment_id }}
-          PREVIEW_URL: ${{ steps.preview.outputs.preview_url }}
-          DEPLOYMENT_URL: ${{ steps.preview.outputs.deployment_url }}
+          LIVE_URL: ${{ steps.preview_live.outputs.preview_url || steps.preview_live.outputs.deployment_url }}
+          DEMO_URL: ${{ steps.preview_demo.outputs.preview_url || steps.preview_demo.outputs.deployment_url }}
         run: |
           MARKER="<!-- mybicocca-web-preview -->"
           SHORT_SHA="${HEAD_SHA::7}"
           BODY=$(cat <<EOF
           ${MARKER}
-          ### Web App Preview Ready
+          ### Web App Previews Ready
 
           | | |
           | --- | --- |
-          | **Preview URL** | ${PREVIEW_URL} |
-          | **Deployment URL** | ${DEPLOYMENT_URL:-$PREVIEW_URL} |
-          | **Deployment ID** | \`${DEPLOYMENT_ID}\` |
+          | **Live Preview** | ${LIVE_URL} |
+          | **Demo Preview** | ${DEMO_URL} |
           | **Commit** | \`${SHORT_SHA}\` |
 
-          Smoke checks passed against the isolated Cloudflare Worker Preview (HTML shell, immutable JS chunk, service worker, SPA fallback, and \`/relay/*\` worker with isolated Durable Objects & Chromium Containers).
+          Smoke checks passed against both isolated Cloudflare Worker Previews (HTML shell, immutable JS chunk, service worker, SPA fallback, and \`/relay/*\` worker with isolated Durable Objects & Chromium Containers).
           EOF
           )
           COMMENT_ID=$(gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" --paginate --jq ".[] | select(.body | contains(\"${MARKER}\")) | .id" | head -n 1 || true)
@@ -201,7 +255,7 @@ jobs:
           fi
 
   cleanup-preview:
-    name: Delete PR preview
+    name: Delete PR previews
     if: github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -220,13 +274,15 @@ jobs:
         working-directory: web/web-app
         run: npm ci
 
-      - name: Delete Worker Preview
+      - name: Delete Worker Previews
         working-directory: web/web-app
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: npx wrangler preview delete --name "pr-${PR_NUMBER}" --skip-confirmation || true
+        run: |
+          npx wrangler preview delete --name "pr-${PR_NUMBER}" --skip-confirmation || true
+          npx wrangler preview delete --name "pr-${PR_NUMBER}-demo" --skip-confirmation || true
 
   release:
     name: Deploy & verify web.mybicocca.it

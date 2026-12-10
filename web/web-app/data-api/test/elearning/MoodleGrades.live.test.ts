@@ -5,7 +5,7 @@ import { MoodleTokenAuth } from "../../src/elearning/models/index.js";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { MoodleLive, blockRecentlyaccesseditemsGetRecentItems, blogGetEntries, courseGetUsersCourses, tokenCredentials, writeMoodleGradesGetEnrolledUsersForSelectorResponse, writeMoodleGradesGetGradeitemsResponse, writeMoodleGradesGetGroupsForSearchWidgetResponse } from "./MoodleLive.js";
 
-// The live tests of the Moodle Grades module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle Grades module, planned from common/api/moodle/tests.yaml.
 describe("Moodle Grades", () => {
   liveCase(MoodleLive, "Grades.getEnrolledUsersForSelector#1", {}, async (live) => {
     const courseId = live.choose("courseId", [await courseGetUsersCourses(live)].flat().map((it) => it.id).filter(isPresent));

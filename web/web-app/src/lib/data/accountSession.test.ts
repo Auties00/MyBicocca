@@ -3,6 +3,7 @@ import { AUTOLOGIN_COOLDOWN_MS, MoodleSessionRenewalError } from '#lib/api/auth/
 import type { Cookie } from '#lib/api/cookies.ts';
 import type { AuthService } from '#lib/api/errors.ts';
 import type { Transport } from '#lib/api/transport.ts';
+import { telemetry } from '#lib/telemetry/index.ts';
 import type { Account } from './account.ts';
 import { AccountSession } from './accountSession.ts';
 import { accountStore, type JarName, type Secrets } from './accountStore.ts';
@@ -224,6 +225,33 @@ describe('AccountSession moodleWeb autologin lifecycle', () => {
 		);
 		expect(entryId).toBe('1_after_cd');
 		expect(autologin).toHaveBeenCalledTimes(2);
+	});
+
+	it('times each autologin as a session renewal, but not one the cooldown skips', async () => {
+		const renewals: string[] = [];
+		vi.spyOn(telemetry, 'start').mockImplementation((journey, attributes = {}) => ({
+			journey,
+			stop: (outcome) => void renewals.push(`${journey} ${attributes.service} ${outcome}`),
+			fail: () => void renewals.push(`${journey} ${attributes.service} failed`)
+		}));
+		const now = 1_000_000;
+		const transport = createTransport({
+			autologin: async () => 'session_1',
+			onKalvidres: () => ({ html: kalvidresHtml(null) })
+		});
+		const session = await AccountSession.open({
+			transport,
+			account: () => makeAccount('acct-timed'),
+			now: () => now,
+			onReauthRequired: vi.fn(),
+			onLearning: vi.fn()
+		});
+
+		// The first mint is timed; the retry the cooldown refuses at once is not a renewal.
+		await expect(
+			session.moodleWeb((web) => web.media.getKalturaPlayer(5).then((p) => p.entryId))
+		).rejects.toMatchObject({ kind: 'rate_limited' });
+		expect(renewals).toEqual(['session_renew moodle_web ok']);
 	});
 
 	it('arms local cooldown on server rate_limited and emits reauth_required on missing/invalid tokens', async () => {

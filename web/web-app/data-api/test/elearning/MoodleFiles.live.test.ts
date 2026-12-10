@@ -4,7 +4,7 @@ import { describe } from "vitest";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { MoodleLive, calendarGetCalendarExportToken, courseGetCategories } from "./MoodleLive.js";
 
-// The live tests of the Moodle Files module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle Files module, planned from common/api/moodle/tests.yaml.
 describe("Moodle Files", () => {
   liveCase(MoodleLive, "Files.downloadFile#1", {}, async (live) => {
     const path = live.choose("path", [await courseGetCategories(live)].flat().map((it) => it.path).filter(isPresent));

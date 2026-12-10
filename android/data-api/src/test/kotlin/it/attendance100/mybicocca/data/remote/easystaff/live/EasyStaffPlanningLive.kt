@@ -30,7 +30,7 @@ import it.attendance100.mybicocca.data.remote.runtime.live.LiveCase
 import it.attendance100.mybicocca.data.remote.runtime.live.LiveFingerprint
 import it.attendance100.mybicocca.data.remote.runtime.live.LiveTemplates
 
-/** The live tests of EasyStaffPlanning: see `common/specs/easystaff-planning/tests.yaml`. */
+/** The live tests of EasyStaffPlanning: see `common/api/easystaff-planning/tests.yaml`. */
 internal object EasyStaffPlanningLive : LiveApi<EasyStaffPlanningApi>(
     id = "easystaff-planning",
     env = listOf(),

@@ -6,7 +6,7 @@ import com.example.runtime.live.LiveTest
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
-/** The live tests of the Demo Shared module, planned from `common/specs/demo/tests.yaml`. */
+/** The live tests of the Demo Shared module, planned from `common/api/demo/tests.yaml`. */
 class DemoSharedLiveTest : LiveTest<DemoApi>(DemoLive) {
     @Test
     @DisplayName("Shared.ping#1")

@@ -77,7 +77,7 @@ def main() -> int:
             print(
                 f"Affluences rejected x-app-version {version!r} with error_invalid_version "
                 f"(HTTP {exc.code}). Update the x-app-version default in "
-                "common/specs/affluences/affluences.yaml to a current 9-digit build code "
+                "common/api/affluences/affluences.yaml to a current 9-digit build code "
                 "(latestBuild + '0') and regenerate."
             )
         else:
@@ -110,9 +110,9 @@ def main() -> int:
             name for name, active in (("buildOutdated", build_outdated), ("buildExpired", build_expired)) if active
         )
         suggestion = (
-            f"Update x-app-version in common/specs/affluences/affluences.yaml to {suggested} and regenerate."
+            f"Update x-app-version in common/api/affluences/affluences.yaml to {suggested} and regenerate."
             if suggested
-            else "Update x-app-version in common/specs/affluences/affluences.yaml and regenerate."
+            else "Update x-app-version in common/api/affluences/affluences.yaml and regenerate."
         )
         print(
             f"Affluences x-app-version {version!r} is flagged {flags} "

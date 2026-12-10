@@ -18,7 +18,7 @@ import io.ktor.client.HttpClientConfig
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.header
 
-/** The live tests of Demo: see `common/specs/demo/tests.yaml`. */
+/** The live tests of Demo: see `common/api/demo/tests.yaml`. */
 internal object DemoLive : LiveApi<DemoApi>(
     id = "demo",
     env = listOf("DEMO_TOKEN"),

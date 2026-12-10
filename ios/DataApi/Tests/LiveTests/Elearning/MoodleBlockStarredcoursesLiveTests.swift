@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle BlockStarredcourses module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle BlockStarredcourses module, planned from `common/api/moodle/tests.yaml`.
 final class MoodleBlockStarredcoursesLiveTests: XCTestCase {
     func test_getStarredCourses1() async throws {
         try await liveCase(MoodleLive.api, "BlockStarredcourses.getStarredCourses#1") { live in

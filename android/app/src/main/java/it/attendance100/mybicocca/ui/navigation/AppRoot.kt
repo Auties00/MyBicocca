@@ -27,9 +27,13 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
+import it.attendance100.mybicocca.core.observability.Journey
+import it.attendance100.mybicocca.core.observability.Outcome
+import it.attendance100.mybicocca.core.observability.Telemetry
 import kotlinx.coroutines.flow.first
 import it.attendance100.mybicocca.ui.component.bar.ConnectivityBannerHost
 import it.attendance100.mybicocca.ui.navigation.route.RootPhase
+import it.attendance100.mybicocca.ui.navigation.route.RootScreenNames
 import it.attendance100.mybicocca.ui.navigation.route.RootRoute
 import it.attendance100.mybicocca.ui.navigation.route.toRootRoute
 import it.attendance100.mybicocca.ui.navigation.transitions.LocalRootSharedTransitionScope
@@ -121,6 +125,21 @@ private fun RootNavDisplay(phase: RootPhase, viewModel: RootViewModel) {
     val fade: () -> ContentTransform = {
         val duration = if (wordmarkFlight) ONBOARDING_FADE_MS else PHASE_FADE_MS
         fadeIn(tween(duration)) togetherWith fadeOut(tween(duration))
+    }
+    // Screen views of the phases outside the shell, keyed on the route so a phase that only
+    // refreshes its account does not count twice. The sign-in screen is the first useful screen
+    // of a signed-out start, so it ends app start there (later visits find it already ended).
+    val rootRoute = phase.toRootRoute()
+    LaunchedEffect(rootRoute) {
+        when (rootRoute) {
+            RootRoute.Login -> {
+                Telemetry.screen(RootScreenNames.LOGIN)
+                Telemetry.finish(Journey.APP_START, Outcome.OK)
+            }
+            RootRoute.AddAccount -> Telemetry.screen(RootScreenNames.LOGIN)
+            // The shell reports its own screens.
+            RootRoute.Main, null -> Unit
+        }
     }
 
     SharedTransitionLayout {

@@ -5,8 +5,9 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import io.ktor.client.plugins.HttpTimeout
-import it.attendance100.mybicocca.data.easystaff.EasyStaffPlanningPortal
+import it.attendance100.mybicocca.core.observability.Service
 import it.attendance100.mybicocca.data.courseselection.PublicEsse3
+import it.attendance100.mybicocca.data.easystaff.EasyStaffPlanningPortal
 import it.attendance100.mybicocca.data.observability.HttpMetrics
 import it.attendance100.mybicocca.data.remote.esse3.api.Esse3Api
 import it.attendance100.mybicocca.data.remote.affluences.api.AffluencesApi
@@ -44,7 +45,7 @@ object RemoteClientModule {
             socketTimeoutMillis = EASYSTAFF_TIMEOUT_MS
             requestTimeoutMillis = EASYSTAFF_TIMEOUT_MS
         }
-        install(HttpMetrics)
+        install(HttpMetrics) { service = Service.EASYSTAFF }
     }
 
     /** Esse3 with no credential, for the public offer and logistics of any programme. */
@@ -57,7 +58,7 @@ object RemoteClientModule {
                 socketTimeoutMillis = HTTP_TIMEOUT_MS
                 requestTimeoutMillis = HTTP_TIMEOUT_MS
             }
-            install(HttpMetrics)
+            install(HttpMetrics) { service = Service.ESSE3 }
         },
     )
 
@@ -70,21 +71,21 @@ object RemoteClientModule {
             socketTimeoutMillis = HTTP_TIMEOUT_MS
             requestTimeoutMillis = HTTP_TIMEOUT_MS
         }
-        install(HttpMetrics)
+        install(HttpMetrics) { service = Service.PLANNING }
     }
 
     /** The browser-like User-Agent the Affluences API requires is set inside [AffluencesApi] itself. */
     @Provides
     @Singleton
     fun provideAffluencesApi(): AffluencesApi = AffluencesApi {
-        install(HttpMetrics)
+        install(HttpMetrics) { service = Service.AFFLUENCES }
     }
 
     /** Fresh & Natural / RistoCloud API client for Bicocca canteens. */
     @Provides
     @Singleton
     fun provideCompassApi(): CompassApi = CompassApi {
-        install(HttpMetrics)
+        install(HttpMetrics) { service = Service.COMPASS }
     }
 
     /** CoffeecApp: OAuth + vending machines, independent of the university backends. */

@@ -4,7 +4,7 @@ import { describe } from "vitest";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { Esse3Live, countriesGetMunicipalities, countriesGetNations, countriesGetPostalCode, servicesGetLanguages, structureGetExternalEntities, writeEsse3Country, writeEsse3Municipality, writeEsse3PostalCode, writeEsse3Province } from "./Esse3Live.js";
 
-// The live tests of the Esse3 Countries module, planned from common/specs/esse3/tests.yaml.
+// The live tests of the Esse3 Countries module, planned from common/api/esse3/tests.yaml.
 describe("Esse3 Countries", () => {
   liveCase(Esse3Live, "Countries.getNations#1", {}, async (live) => {
     const result = await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"Esse3Country\"}}", {}, async () => live.api.countries.getNations());

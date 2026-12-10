@@ -55,6 +55,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
+import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEventId
@@ -62,6 +63,7 @@ import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
+import it.attendance100.mybicocca.ui.component.screen.TrackScreenContent
 import it.attendance100.mybicocca.ui.screen.calendar.component.CalendarSegmentedControl
 import it.attendance100.mybicocca.ui.screen.calendar.component.CalendarsFab
 import it.attendance100.mybicocca.ui.screen.calendar.component.DayView
@@ -72,6 +74,8 @@ import it.attendance100.mybicocca.ui.screen.calendar.state.CalendarOneShotEvent
 import it.attendance100.mybicocca.ui.screen.calendar.state.CalendarViewMode
 import it.attendance100.mybicocca.ui.navigation.LocalAppNavigator
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
+import it.attendance100.mybicocca.ui.navigation.route.ShellTab
+import it.attendance100.mybicocca.ui.navigation.route.tabScreenName
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.monthAgenda.MonthAgendaSheet
 import it.attendance100.mybicocca.ui.screen.calendar.theme.ProvideEventPalette
 import java.time.Instant
@@ -150,14 +154,26 @@ fun CalendarScreen(
     // shown, so a tapped event opens with its data instead of an empty first frame.
     viewModel.allEvents.collectAsStateWithLifecycle()
     viewModel.allDayEvents.collectAsStateWithLifecycle()
+    val events by viewModel.events.collectAsStateWithLifecycle()
     val tree by viewModel.tree.collectAsStateWithLifecycle()
     val selectedEventId by viewModel.selectedEventId.collectAsStateWithLifecycle()
     val courseSpaces by viewModel.courseSpaces.collectAsStateWithLifecycle()
+    val monthContentReady by viewModel.monthContentReady.collectAsStateWithLifecycle()
 
     LaunchedEffect(isActive) {
         if (isActive) {
             onProvideTopBarAction(null)
         }
+    }
+
+    // Content timing while the calendar is the tab on screen; Room-backed, so late content is cache.
+    if (isActive) {
+        TrackScreenContent(
+            screen = tabScreenName(ShellTab.Calendar),
+            loaded = monthContentReady && events is Loadable.Loaded,
+            sync = syncStatus,
+            cached = true,
+        )
     }
 
     LaunchedEffect(Unit) {

@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle Files module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle Files module, planned from `common/api/moodle/tests.yaml`.
 final class MoodleFilesLiveTests: XCTestCase {
     func test_downloadFile1() async throws {
         try await liveCase(MoodleLive.api, "Files.downloadFile#1") { live in

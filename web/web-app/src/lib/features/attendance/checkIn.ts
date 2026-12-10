@@ -7,6 +7,7 @@ import { scrape } from '@mybicocca/data-api/runtime';
 import { toDataError } from '#lib/data/errors.ts';
 import { invalidate } from '#lib/data/query.svelte.ts';
 import type { CareerScope } from '#lib/data/session.svelte.ts';
+import { telemetry, type Outcome } from '#lib/telemetry/index.ts';
 import { deviceToken, knownPosition } from './device.ts';
 import type { AttendanceModule } from './model.ts';
 import { certifyOutcome, markOutcome, type CheckInOutcome } from './outcome.ts';
@@ -128,6 +129,7 @@ async function certifyLesson(scope: CareerScope, lessonCode: string): Promise<Ch
 export async function checkIn(scope: CareerScope, scan: PresenceScan): Promise<CheckInOutcome> {
 	if (scan.kind === 'unrecognized')
 		return { kind: 'failed', reason: 'unrecognized', message: null };
+	const span = telemetry.start('presence_mark');
 	let outcome: CheckInOutcome;
 	try {
 		outcome =
@@ -135,8 +137,22 @@ export async function checkIn(scope: CareerScope, scan: PresenceScan): Promise<C
 				? await certifyLesson(scope, scan.code)
 				: await markSession(scope, scan.sessionId, scan.password);
 	} catch (error) {
-		return { kind: 'failed', reason: 'generic', message: null, error: toDataError(error) };
+		outcome = { kind: 'failed', reason: 'generic', message: null, error: toDataError(error) };
 	}
+	span.stop(presenceOutcome(outcome));
 	if (outcome.kind === 'recorded') invalidate(attendancePrefix(scope));
 	return outcome;
+}
+
+/** The journey outcome of a check-in: recorded, refused by the register, or the failure's kind. */
+function presenceOutcome(outcome: CheckInOutcome): Outcome {
+	switch (outcome.kind) {
+		case 'recorded':
+		case 'already-recorded':
+			return 'ok';
+		case 'failed':
+			return outcome.error?.kind ?? 'rejected';
+		default:
+			return 'rejected';
+	}
 }

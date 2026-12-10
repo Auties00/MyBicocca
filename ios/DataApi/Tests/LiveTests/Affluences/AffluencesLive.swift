@@ -4,7 +4,7 @@ import Affluences
 import DataApiRuntime
 import Foundation
 
-/// The live tests of Affluences: see `common/specs/affluences/tests.yaml`.
+/// The live tests of Affluences: see `common/api/affluences/tests.yaml`.
 enum AffluencesLive {
     static let api = LiveApi<AffluencesApi>(
         id: "affluences",

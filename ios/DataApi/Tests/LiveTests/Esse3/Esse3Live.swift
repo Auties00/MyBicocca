@@ -4,7 +4,7 @@ import DataApiRuntime
 import Esse3
 import Foundation
 
-/// The live tests of Esse3: see `common/specs/esse3/tests.yaml`.
+/// The live tests of Esse3: see `common/api/esse3/tests.yaml`.
 enum Esse3Live {
     static let api = LiveApi<Esse3Api>(
         id: "esse3",

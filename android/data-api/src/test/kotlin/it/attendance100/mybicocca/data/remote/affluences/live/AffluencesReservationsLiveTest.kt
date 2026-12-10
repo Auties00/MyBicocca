@@ -8,7 +8,7 @@ import java.time.LocalDate
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
-/** The live tests of the Affluences Reservations module, planned from `common/specs/affluences/tests.yaml`. */
+/** The live tests of the Affluences Reservations module, planned from `common/api/affluences/tests.yaml`. */
 class AffluencesReservationsLiveTest : LiveTest<AffluencesApi>(AffluencesLive) {
     @Test
     @DisplayName("Reservations.getReservationInfo#1")

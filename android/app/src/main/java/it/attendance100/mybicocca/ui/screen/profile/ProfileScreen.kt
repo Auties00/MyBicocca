@@ -17,6 +17,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.attendance100.mybicocca.ui.component.career.CareerSwitch
 import it.attendance100.mybicocca.ui.component.career.rememberCareerPagerState
+import it.attendance100.mybicocca.ui.component.screen.TrackScreenContent
+import it.attendance100.mybicocca.ui.navigation.route.AppRoute
+import it.attendance100.mybicocca.ui.navigation.route.screenName
 
 /**
  * The Profile page: the badge, statistics and trend of each career, one page per career swiped
@@ -32,6 +35,7 @@ fun ProfileScreen(
     val view by viewModel.careers.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val pager = view?.let { rememberCareerPagerState(it, viewModel::showCareer) }
+    TrackScreenContent(AppRoute.Profile.screenName, viewModel.stats, viewModel.syncStatus, cached = true)
 
     Column(modifier) {
         PullToRefreshBox(

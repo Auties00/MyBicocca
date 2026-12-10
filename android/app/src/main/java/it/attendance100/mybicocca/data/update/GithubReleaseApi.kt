@@ -11,6 +11,7 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
+import it.attendance100.mybicocca.core.observability.Service
 import it.attendance100.mybicocca.data.observability.HttpMetrics
 import it.attendance100.mybicocca.data.update.GithubReleaseApi.Companion.PAGE_SIZE
 import kotlinx.serialization.json.Json
@@ -36,7 +37,7 @@ class GithubReleaseApi(
             socketTimeoutMillis = TIMEOUT_MS
             requestTimeoutMillis = TIMEOUT_MS
         }
-        install(HttpMetrics)
+        install(HttpMetrics) { service = Service.GITHUB }
         defaultRequest {
             // GitHub rejects requests with no `User-Agent`, so one is always sent, along with the
             // documented `Accept` and API-version * headers.

@@ -4,7 +4,7 @@ import DataApiRuntime
 import EasyStaff
 import Foundation
 
-/// The live tests of EasyStaff: see `common/specs/easystaff-agenda/tests.yaml`.
+/// The live tests of EasyStaff: see `common/api/easystaff-agenda/tests.yaml`.
 enum EasyStaffLive {
     static let api = LiveApi<EasyStaffApi>(
         id: "easystaff-agenda",

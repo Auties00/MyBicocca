@@ -4,7 +4,7 @@ import { describe } from "vitest";
 import { liveCase } from "../runtime/live.js";
 import { KalturaLive } from "./KalturaLive.js";
 
-// The live tests of the Kaltura Playback module, planned from common/specs/kaltura/tests.yaml.
+// The live tests of the Kaltura Playback module, planned from common/api/kaltura/tests.yaml.
 describe("Kaltura Playback", () => {
   liveCase(KalturaLive, "Playback.getHlsPlaylist#1", {}, async (live) => {
     await live.call(undefined, { errors: ["404"] }, async () => live.api.playback.getHlsPlaylist(2351962, "0_missing0"));

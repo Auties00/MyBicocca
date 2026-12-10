@@ -27,9 +27,11 @@
 	<div class="summary">
 		<div class="head">
 			<Stat
-				label={m.studyplan_total_label()}
-				value={total}
-				unit={m.studyplanedit_unit_credits()}
+				label={earned === undefined ? m.studyplan_total_label() : m.studyplan_earned_label()}
+				value={earned === undefined ? total : Math.trunc(earned)}
+				unit={earned === undefined
+					? m.studyplanedit_unit_credits()
+					: m.studyplan_earned_of({ total: formatNumber(total) })}
 				caption={m.studyplan_total_caption({
 					activities: m.studyplan_activities_count({ count: plan.courses.length }),
 					years: m.studyplan_years_count({ count: Math.max(1, numbered) })
@@ -52,6 +54,7 @@
 				value={Math.min(earned, total)}
 				max={total}
 				label={m.studyplan_earned_label()}
+				hideLabel
 				valueText={m.studyplan_earned_value({
 					earned: formatNumber(Math.trunc(earned)),
 					total: formatNumber(total)

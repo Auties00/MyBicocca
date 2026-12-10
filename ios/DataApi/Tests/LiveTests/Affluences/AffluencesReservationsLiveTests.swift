@@ -5,7 +5,7 @@ import DataApiRuntime
 import Foundation
 import XCTest
 
-/// The live tests of the Affluences Reservations module, planned from `common/specs/affluences/tests.yaml`.
+/// The live tests of the Affluences Reservations module, planned from `common/api/affluences/tests.yaml`.
 final class AffluencesReservationsLiveTests: XCTestCase {
     func test_getReservationInfo1() async throws {
         try await liveCase(AffluencesLive.api, "Reservations.getReservationInfo#1") { live in

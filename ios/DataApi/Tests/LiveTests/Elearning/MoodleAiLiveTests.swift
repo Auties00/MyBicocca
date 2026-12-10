@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle Ai module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle Ai module, planned from `common/api/moodle/tests.yaml`.
 final class MoodleAiLiveTests: XCTestCase {
     func test_getPolicyStatus1() async throws {
         try await liveCase(MoodleLive.api, "Ai.getPolicyStatus#1") { live in

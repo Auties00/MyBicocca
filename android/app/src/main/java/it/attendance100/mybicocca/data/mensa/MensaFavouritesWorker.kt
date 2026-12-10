@@ -17,6 +17,7 @@ import it.attendance100.mybicocca.core.notification.NotificationChannelId
 import it.attendance100.mybicocca.core.notification.NotificationId
 import it.attendance100.mybicocca.core.notification.NotificationRoute
 import it.attendance100.mybicocca.core.notification.NotificationSpec
+import it.attendance100.mybicocca.core.observability.breadcrumb
 import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.data.notification.AppNotifier
 import it.attendance100.mybicocca.domain.model.mensa.MensaFavouriteHit
@@ -49,7 +50,10 @@ class MensaFavouritesWorker @AssistedInject constructor(
     private val notifier: AppNotifier,
 ) : CoroutineWorker(context, params) {
 
-    override suspend fun doWork(): Result {
+    override suspend fun doWork(): Result = checkFavourites().breadcrumb("mensa_favourites")
+
+    /** One run: posts the favourite dishes on the menus ahead that were not announced yet. */
+    private suspend fun checkFavourites(): Result {
         val settings = favourites.observeSettings().first()
         val list = favourites.observeFavourites().first()
         if (!settings.notify || list.isEmpty()) return Result.success()

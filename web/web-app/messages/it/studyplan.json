@@ -37,6 +37,7 @@
 	"studyplan_total_caption": "{activities} in {years}",
 	"studyplan_earned_label": "Crediti conseguiti",
 	"studyplan_earned_value": "{earned} di {total} CFU conseguiti",
+	"studyplan_earned_of": "/ {total} CFU",
 	"studyplan_year_complete": "Completato",
 	"studyplan_year_earned": "{earned}/{total} CFU",
 	"studyplan_activity_passed": "Superato, voto {grade}",

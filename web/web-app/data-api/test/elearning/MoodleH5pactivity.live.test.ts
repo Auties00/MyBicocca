@@ -5,7 +5,7 @@ import { MoodleTokenAuth } from "../../src/elearning/models/index.js";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { MoodleLive, h5pactivityGetH5pactivitiesByCourses, tokenCredentials, writeMoodleH5pactivityGetAttemptsResponse, writeMoodleH5pactivityGetH5pactivitiesByCoursesResponse, writeMoodleH5pactivityGetH5pactivityAccessInformationResponse, writeMoodleH5pactivityGetResultsResponse } from "./MoodleLive.js";
 
-// The live tests of the Moodle H5pactivity module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle H5pactivity module, planned from common/api/moodle/tests.yaml.
 describe("Moodle H5pactivity", () => {
   liveCase(MoodleLive, "H5pactivity.getAttempts#1", {}, async (live) => {
     const h5pactivityid = live.choose("h5pactivityid", [await h5pactivityGetH5pactivitiesByCourses(live)].map((it) => it.h5pactivities).filter(isPresent).flat().map((it) => it.id).filter(isPresent));

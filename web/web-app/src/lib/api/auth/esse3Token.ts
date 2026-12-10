@@ -33,6 +33,11 @@ export interface Esse3TokenOptions {
 	lock?: <T>(run: () => Promise<T>) => Promise<T>;
 	/** Told when only the user can restore access: no password, or a refused one. */
 	onReauthRequired?: (error: Error) => void;
+	/**
+	 * Wraps each real mint (not the adoption of a token another tab stored), so telemetry can time
+	 * the renewal; it must return what `run` returns and rethrow what it throws.
+	 */
+	trace?: <T>(run: () => Promise<T>) => Promise<T>;
 	now?: () => number;
 }
 
@@ -85,6 +90,12 @@ export class Esse3Token {
 			this.#adopt(stored);
 			if (this.#expiresAt - this.#now() > RENEW_MARGIN_MS) return stored.jwt;
 		}
+		const trace = this.#options.trace ?? ((run) => run());
+		return trace(() => this.#mintFresh(refused));
+	}
+
+	/** Mints from the token in use while it still can, else from the password. */
+	async #mintFresh(refused: boolean): Promise<string> {
 		if (!refused && this.#jwt !== undefined && this.#expiresAt - this.#now() > CHAIN_MARGIN_MS) {
 			try {
 				return await this.#keep(await this.#request(`Bearer ${this.#jwt}`));

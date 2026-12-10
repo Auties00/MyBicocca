@@ -7,6 +7,9 @@ on:
       - 'common/**'
       - 'android/data-api/**'
       - 'ios/DataApi/**'
+      # The telemetry types generated from common/telemetry/catalog.json (ios/DataApi holds Swift's).
+      - 'android/app/src/main/java/it/attendance100/mybicocca/core/observability/TelemetryCatalog.kt'
+      - 'web/web-app/src/lib/telemetry/catalog.ts'
       - 'web/web-app/data-api/**'
       - 'web/web-app/package.json'
       - 'web/web-app/package-lock.json'
@@ -18,6 +21,9 @@ on:
       - 'common/**'
       - 'android/data-api/**'
       - 'ios/DataApi/**'
+      # The telemetry types generated from common/telemetry/catalog.json (ios/DataApi holds Swift's).
+      - 'android/app/src/main/java/it/attendance100/mybicocca/core/observability/TelemetryCatalog.kt'
+      - 'web/web-app/src/lib/telemetry/catalog.ts'
       - 'web/web-app/data-api/**'
       - 'web/web-app/package.json'
       - 'web/web-app/package-lock.json'
@@ -59,7 +65,7 @@ jobs:
         working-directory: common/codegen
         run: ../../android/gradlew build --stacktrace
 
-      - name: Check that all generated SDKs are up to date
+      - name: Check that all generated SDKs and telemetry types are up to date
         working-directory: common/codegen
         run: ../../android/gradlew :cli:run --args="--check" --stacktrace
 

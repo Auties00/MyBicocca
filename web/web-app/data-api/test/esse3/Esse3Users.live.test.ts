@@ -4,7 +4,7 @@ import { describe } from "vitest";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { Esse3Live, careersGetCareers, personalDataGetCareers, writeEsse3CareerPortion, writeEsse3ExtendedCareerPortion } from "./Esse3Live.js";
 
-// The live tests of the Esse3 Users module, planned from common/specs/esse3/tests.yaml.
+// The live tests of the Esse3 Users module, planned from common/api/esse3/tests.yaml.
 describe("Esse3 Users", () => {
   liveCase(Esse3Live, "Users.getExtendedCareer#1", {}, async (live) => {
     const userId = live.choose("userId", [await personalDataGetCareers(live)].flat().map((it) => it.userId).filter(isPresent));

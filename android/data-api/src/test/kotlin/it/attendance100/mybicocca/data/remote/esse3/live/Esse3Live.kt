@@ -199,7 +199,7 @@ import it.attendance100.mybicocca.data.remote.runtime.live.LiveCase
 import it.attendance100.mybicocca.data.remote.runtime.live.LiveFingerprint
 import it.attendance100.mybicocca.data.remote.runtime.live.LiveTemplates
 
-/** The live tests of Esse3: see `common/specs/esse3/tests.yaml`. */
+/** The live tests of Esse3: see `common/api/esse3/tests.yaml`. */
 internal object Esse3Live : LiveApi<Esse3Api>(
     id = "esse3",
     env = listOf("ESSE3_USERNAME", "ESSE3_PASSWORD"),

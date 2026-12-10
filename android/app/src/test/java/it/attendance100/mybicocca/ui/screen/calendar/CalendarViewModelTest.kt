@@ -8,6 +8,12 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import it.attendance100.mybicocca.core.observability.Attr
+import it.attendance100.mybicocca.core.observability.ErrorInfo
+import it.attendance100.mybicocca.core.observability.Journey
+import it.attendance100.mybicocca.core.observability.Outcome
+import it.attendance100.mybicocca.core.observability.Service
+import it.attendance100.mybicocca.core.observability.Telemetry
 import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
@@ -38,6 +44,7 @@ import it.attendance100.mybicocca.domain.usecase.calendar.UpdateCalendarSettings
 import it.attendance100.mybicocca.domain.model.courseselection.CalendarCourseSpaces
 import it.attendance100.mybicocca.domain.usecase.courseselection.ObserveCalendarCourseSpacesUseCase
 import it.attendance100.mybicocca.testing.MainDispatcherRule
+import it.attendance100.mybicocca.testing.RecordingTelemetrySink
 import it.attendance100.mybicocca.ui.screen.calendar.state.BusyLevel
 import it.attendance100.mybicocca.ui.screen.calendar.state.CalendarOneShotEvent
 import it.attendance100.mybicocca.ui.screen.calendar.state.CalendarViewMode
@@ -49,6 +56,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
@@ -63,7 +71,8 @@ import java.time.temporal.TemporalAdjusters
  * State-machine coverage for the calendar tab ViewModel: the reference VM. Asserts the
  * NotYetLoaded -> Loaded data transition without an empty flash, the independent
  * Refreshing/Idle/Failed sync status, the fire-exactly-once RefreshFailed one-shot, and the
- * month-aligning selection actions.
+ * month-aligning selection actions. Also how the calendar, the initial tab, ends the app-start
+ * and first-content journeys: from the cache, from the network, or with its refresh's failure.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class CalendarViewModelTest {
@@ -147,11 +156,12 @@ class CalendarViewModelTest {
 
     private fun viewModel(
         savedState: SavedStateHandle = SavedStateHandle(),
+        hydrated: Boolean = true,
     ): CalendarViewModel {
         every { observeActiveAccount() } returns flowOf(account)
         every { observeMonthEvents(any(), any()) } returns flowOf(Loadable.Loaded(emptyList()))
         every { observeDayEvents(any(), any()) } returns flowOf(Loadable.Loaded(emptyList()))
-        every { observeMonthHydrated(any(), any()) } returns flowOf(true)
+        every { observeMonthHydrated(any(), any()) } returns flowOf(hydrated)
         every { observeCalendarCourseSpaces(any(), any()) } returns flowOf(CalendarCourseSpaces.Empty)
         coEvery { isMonthFresh(any(), any(), any()) } returns true
         return CalendarViewModel(
@@ -244,6 +254,72 @@ class CalendarViewModelTest {
             assertThat(loaded.value).isNotEmpty()
             cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    @After
+    fun resetTelemetry() {
+        Telemetry.resetForTest()
+    }
+
+    /** Installs a recording sink and opens the journeys a cold start after a sign-in has open. */
+    private fun awaitingFirstContent(): RecordingTelemetrySink {
+        Telemetry.resetForTest()
+        return RecordingTelemetrySink(ErrorInfo(Outcome.OFFLINE, Service.EASYSTAFF)).also {
+            Telemetry.sink = it
+            Telemetry.begin(Journey.APP_START)
+            Telemetry.begin(Journey.FIRST_CONTENT)
+        }
+    }
+
+    @Test
+    fun `a month synced before ends app start and first content from the cache`() = runTest {
+        val telemetry = awaitingFirstContent()
+
+        viewModel(hydrated = true)
+
+        val appStart = telemetry.journeys(Journey.APP_START.id).single()
+        assertThat(appStart.attributes).containsEntry(Attr.SOURCE, "cache")
+        assertThat(appStart.attributes).containsEntry(Attr.OUTCOME, "ok")
+        assertThat(telemetry.journeys(Journey.FIRST_CONTENT.id).single().attributes)
+            .containsEntry(Attr.OUTCOME, "ok")
+        assertThat(Telemetry.isOpen(Journey.APP_START)).isFalse()
+        assertThat(Telemetry.isOpen(Journey.FIRST_CONTENT)).isFalse()
+    }
+
+    @Test
+    fun `a month never synced ends app start from the network once its refresh lands`() = runTest {
+        val telemetry = awaitingFirstContent()
+
+        viewModel(hydrated = false)
+
+        coVerify { refreshMonth(accountId, YearMonth.from(LocalDate.now(AppClock.clock)), any(), false) }
+        assertThat(telemetry.journeys(Journey.APP_START.id).single().attributes)
+            .containsEntry(Attr.SOURCE, "network")
+        assertThat(Telemetry.isOpen(Journey.FIRST_CONTENT)).isFalse()
+    }
+
+    @Test
+    fun `a failed first refresh with nothing cached ends both journeys with its outcome`() = runTest {
+        val telemetry = awaitingFirstContent()
+        coEvery { refreshMonth(any(), any(), any(), any()) } throws IOException("offline")
+
+        viewModel(hydrated = false)
+
+        val appStart = telemetry.journeys(Journey.APP_START.id).single()
+        assertThat(appStart.attributes).containsEntry(Attr.OUTCOME, "offline")
+        assertThat(appStart.attributes).doesNotContainKey(Attr.SOURCE)
+        assertThat(telemetry.journeys(Journey.FIRST_CONTENT.id).single().attributes)
+            .containsEntry(Attr.OUTCOME, "offline")
+    }
+
+    @Test
+    fun `later months leave the journeys alone once they ended`() = runTest {
+        val telemetry = awaitingFirstContent()
+        val vm = viewModel(hydrated = true)
+
+        vm.shiftSelectedMonth(1)
+
+        assertThat(telemetry.journeys(Journey.APP_START.id)).hasSize(1)
     }
 
     @Test

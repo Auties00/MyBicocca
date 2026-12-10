@@ -1,6 +1,10 @@
 package it.attendance100.mybicocca.data.auth
 
 import io.ktor.utils.io.ByteReadChannel
+import it.attendance100.mybicocca.core.observability.Attr
+import it.attendance100.mybicocca.core.observability.Journey
+import it.attendance100.mybicocca.core.observability.Service
+import it.attendance100.mybicocca.core.observability.Telemetry
 import it.attendance100.mybicocca.data.elearning.ElearningApi
 import it.attendance100.mybicocca.data.local.account.AccountDao
 import it.attendance100.mybicocca.data.local.account.AccountWithCareers
@@ -384,6 +388,10 @@ class SessionManager @Inject constructor(
         throw error
     }
 
+    /**
+     * Builds and caches the REST client on first use; Esse3 server-side caching is enabled in
+     * the background as a best-effort optimization.
+     */
     private suspend fun esse3ForAccount(accountId: AccountId): Esse3Api = esse3Mutex.withLock {
         esse3Apis[accountId]?.let { return@withLock it }
         val creds = credentialsStore.read(accountId)
@@ -409,12 +417,15 @@ class SessionManager @Inject constructor(
             credentials = credentials,
             refresh = {
                 accountIdDeferred.takeIfCompleted()?.let { accountId ->
-                    val session = api.auth.login()
-                    sessionCache.update(accountId) { copy(jwt = session.jwt) }
+                    renewal(Service.ESSE3) {
+                        val session = api.auth.login()
+                        sessionCache.update(accountId) { copy(jwt = session.jwt) }
+                    }
                 }
             },
             onReauthRequired = { cause ->
                 accountIdDeferred.takeIfCompleted()?.let { accountId ->
+                    Telemetry.breadcrumb("require_reauth ${Service.ESSE3.id}")
                     _events.trySend(AccountEvent.RequireReauth(accountId, cause))
                 }
             },
@@ -424,6 +435,18 @@ class SessionManager @Inject constructor(
 
     private fun <T> Deferred<T>.takeIfCompleted(): T? = if (isCompleted) getCompleted() else null
 
+    /**
+     * Times [block] as a session renewal of [service]: ok when it returns, the outcome of its
+     * error when it throws (the error is rethrown untouched).
+     */
+    private inline fun <T> renewal(service: Service, block: () -> T): T =
+        Telemetry.trace(Journey.SESSION_RENEW, Attr.SERVICE to service.id, block = block)
+
+    /**
+     * Mints a fresh `MoodleSession` via mobile autologin while holding `authMutexes` for
+     * [account]. Updates the cached cookie and swaps it in place on [elearningApi] without
+     * closing concurrent clients.
+     */
     private suspend fun mintMoodleSessionLocked(
         account: Account,
         wsToken: String,
@@ -433,6 +456,7 @@ class SessionManager @Inject constructor(
             val error = ElearningSessionRenewalException.MissingPrivateToken(
                 "No Moodle private token cached for ${account.id.value}.",
             )
+            Telemetry.breadcrumb("require_reauth ${Service.MOODLE_WEB.id}")
             _events.trySend(AccountEvent.RequireReauth(account.id, error))
             throw error
         }
@@ -447,6 +471,16 @@ class SessionManager @Inject constructor(
             )
         }
 
+        // Timed from here: the checks above fail fast without asking Moodle anything.
+        return renewal(Service.MOODLE_WEB) { renewMoodleSessionLocked(account, wsToken, privateToken) }
+    }
+
+    /** The network half of [mintMoodleSessionLocked]: the autologin and the cookie swap. */
+    private suspend fun renewMoodleSessionLocked(
+        account: Account,
+        wsToken: String,
+        privateToken: String,
+    ): ElearningSession {
         val cookie = try {
             elearningAuthenticator.renewSession(wsToken, privateToken, account.learning.lmsUserId)
         } catch (e: CancellationException) {
@@ -456,6 +490,7 @@ class SessionManager @Inject constructor(
             elearningApiMutex.withLock { elearningAutologinCooldownUntil[account.id] = lockoutUntil }
             throw e
         } catch (e: ElearningSessionRenewalException.InvalidToken) {
+            Telemetry.breadcrumb("require_reauth ${Service.MOODLE_WEB.id}")
             _events.trySend(AccountEvent.RequireReauth(account.id, e))
             throw e
         }

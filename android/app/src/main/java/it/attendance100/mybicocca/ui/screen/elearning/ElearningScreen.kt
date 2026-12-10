@@ -57,8 +57,11 @@ import it.attendance100.mybicocca.domain.model.elearning.course.courseCode
 import it.attendance100.mybicocca.domain.model.elearning.deadline.Deadline
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizId
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
+import it.attendance100.mybicocca.ui.component.screen.TrackScreenContent
 import it.attendance100.mybicocca.ui.navigation.LocalAppNavigator
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
+import it.attendance100.mybicocca.ui.navigation.route.ShellTab
+import it.attendance100.mybicocca.ui.navigation.route.tabScreenName
 import it.attendance100.mybicocca.ui.screen.elearning.component.CardEdition
 import it.attendance100.mybicocca.ui.screen.elearning.component.HomeFilterBar
 import it.attendance100.mybicocca.ui.screen.elearning.component.NotebookCard
@@ -126,6 +129,17 @@ fun ElearningScreen(
     val navigator = LocalAppNavigator.current
 
     LaunchedEffect(isActive) { if (isActive) onProvideTopBarAction(null) }
+
+    // Content timing while e-learning is the tab on screen: its courses come from Room, which
+    // reads empty until the first sync, so content means the initial fetch settled.
+    if (isActive) {
+        TrackScreenContent(
+            screen = tabScreenName(ShellTab.Elearning),
+            loaded = initialFetch is InitialFetchState.Settled,
+            sync = syncStatus,
+            cached = true,
+        )
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.oneShotEvents.collectLatest { event ->

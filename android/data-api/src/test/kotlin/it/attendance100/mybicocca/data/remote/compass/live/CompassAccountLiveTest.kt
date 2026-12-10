@@ -6,7 +6,7 @@ import it.attendance100.mybicocca.data.remote.runtime.live.LiveTest
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
-/** The live tests of the Compass Account module, planned from `common/specs/compass/tests.yaml`. */
+/** The live tests of the Compass Account module, planned from `common/api/compass/tests.yaml`. */
 class CompassAccountLiveTest : LiveTest<CompassApi>(CompassLive) {
     @Test
     @DisplayName("Account.isAuthenticated#1")

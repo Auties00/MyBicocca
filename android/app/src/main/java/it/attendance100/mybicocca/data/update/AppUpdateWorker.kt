@@ -6,6 +6,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import it.attendance100.mybicocca.core.observability.breadcrumb
 import it.attendance100.mybicocca.domain.repository.UpdateRepository
 
 @HiltWorker
@@ -23,14 +24,15 @@ class AppUpdateWorker @AssistedInject constructor(
     // check ran and a download was scheduled", not "an update was downloaded" — nothing reads it
     // but WorkManager's retry logic, which is the right meaning for it anyway.
     override suspend fun doWork(): Result {
-        try {
+        val result = try {
             repository.checkForUpdates(force = true, announce = true)
 
             repository.scheduleAutoDownload()
 
-            return Result.success()
+            Result.success()
         } catch (e: Exception) {
-            return Result.failure()
+            Result.failure()
         }
+        return result.breadcrumb("app_update")
     }
 }

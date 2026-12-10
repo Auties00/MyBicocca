@@ -5,7 +5,7 @@ import Esse3
 import Foundation
 import XCTest
 
-/// The live tests of the Esse3 Users module, planned from `common/specs/esse3/tests.yaml`.
+/// The live tests of the Esse3 Users module, planned from `common/api/esse3/tests.yaml`.
 final class Esse3UsersLiveTests: XCTestCase {
     func test_getExtendedCareer1() async throws {
         try await liveCase(Esse3Live.api, "Users.getExtendedCareer#1") { live in

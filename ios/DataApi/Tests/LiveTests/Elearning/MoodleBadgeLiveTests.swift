@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle Badge module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle Badge module, planned from `common/api/moodle/tests.yaml`.
 final class MoodleBadgeLiveTests: XCTestCase {
     func test_getBadge1() async throws {
         try await liveCase(MoodleLive.api, "Badge.getBadge#1") { live in

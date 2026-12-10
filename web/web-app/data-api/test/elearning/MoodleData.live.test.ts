@@ -5,7 +5,7 @@ import { MoodleTokenAuth } from "../../src/elearning/models/index.js";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { MoodleLive, blogGetEntries, dataGetDatabasesByCourses, tokenCredentials, writeMoodleDataGetDataAccessInformationResponse, writeMoodleDataGetDatabasesByCoursesResponse, writeMoodleDataGetEntriesResponse, writeMoodleDataGetEntryResponse, writeMoodleDataGetFieldsResponse, writeMoodleDataSearchEntriesResponse } from "./MoodleLive.js";
 
-// The live tests of the Moodle Data module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle Data module, planned from common/api/moodle/tests.yaml.
 describe("Moodle Data", () => {
   liveCase(MoodleLive, "Data.getDataAccessInformation#1", {}, async (live) => {
     const databaseid = live.choose("databaseid", [await dataGetDatabasesByCourses(live)].map((it) => it.databases).filter(isPresent).flat().map((it) => it.id).filter(isPresent));

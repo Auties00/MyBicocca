@@ -5,7 +5,7 @@ import { MoodleTokenAuth } from "../../src/elearning/models/index.js";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { MoodleLive, blockRecentlyaccesseditemsGetRecentItems, competencyListCourseCompetencies, courseGetUsersCourses, lpDataForPlanPage, lpDataForUserCompetencySummary, siteGetSiteInfo, tokenCredentials, writeMoodleCompetencyGetScaleValuesItem, writeMoodleCompetencyListCourseCompetenciesItem } from "./MoodleLive.js";
 
-// The live tests of the Moodle Competency module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle Competency module, planned from common/api/moodle/tests.yaml.
 describe("Moodle Competency", () => {
   liveCase(MoodleLive, "Competency.competencyViewed#1", {}, async (live) => {
     const id = live.choose("id", [await blockRecentlyaccesseditemsGetRecentItems(live)].flat().map((it) => it.id).filter(isPresent));

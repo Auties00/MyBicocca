@@ -2,7 +2,7 @@ name: Affluences app version
 
 # Affluences' device check-in checks x-app-version against a server-side allowlist and flags
 # codes as buildOutdated / buildExpired before rejecting them with error_invalid_version. Once a
-# week this verifies that the built-in default in common/specs/affluences/affluences.yaml is still
+# week this verifies that the built-in default in common/api/affluences/affluences.yaml is still
 # accepted and current: see android/tools/affluences/check_app_version.py.
 on:
   schedule:

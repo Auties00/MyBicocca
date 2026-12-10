@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle Tag module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle Tag module, planned from `common/api/moodle/tests.yaml`.
 final class MoodleTagLiveTests: XCTestCase {
     func test_getTagAreas1() async throws {
         try await liveCase(MoodleLive.api, "Tag.getTagAreas#1") { live in

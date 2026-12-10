@@ -4,7 +4,7 @@ import { describe } from "vitest";
 import { liveCase } from "../runtime/live.js";
 import { DemoLive, tokenCredentials, writeDemoItem } from "./DemoLive.js";
 
-// The live tests of the Demo Search module, planned from common/specs/demo/tests.yaml.
+// The live tests of the Demo Search module, planned from common/api/demo/tests.yaml.
 describe("Demo Search", () => {
   liveCase(DemoLive, "Search.searchItems#1", {}, async (live) => {
     const auth = await tokenCredentials(live);

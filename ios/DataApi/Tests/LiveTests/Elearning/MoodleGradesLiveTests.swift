@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle Grades module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle Grades module, planned from `common/api/moodle/tests.yaml`.
 final class MoodleGradesLiveTests: XCTestCase {
     func test_getEnrolledUsersForSelector1() async throws {
         try await liveCase(MoodleLive.api, "Grades.getEnrolledUsersForSelector#1") { live in

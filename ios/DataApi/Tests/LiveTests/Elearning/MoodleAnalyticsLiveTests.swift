@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle Analytics module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle Analytics module, planned from `common/api/moodle/tests.yaml`.
 final class MoodleAnalyticsLiveTests: XCTestCase {
     func test_potentialContexts1() async throws {
         try await liveCase(MoodleLive.api, "Analytics.potentialContexts#1") { live in

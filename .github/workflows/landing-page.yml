@@ -53,13 +53,105 @@ jobs:
         run: npx wrangler deploy --dry-run
 
       - name: Upload built site
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@v4
         with:
           name: landing-page-dist
           path: web/landing-page/dist
           include-hidden-files: true
           retention-days: 1
+
+  preview:
+    name: Upload & verify PR preview
+    needs: check
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/landing-page/package-lock.json
+
+      - name: Install dependencies
+        working-directory: web/landing-page
+        run: npm ci
+
+      - name: Download built site
+        uses: actions/download-artifact@v4
+        with:
+          name: landing-page-dist
+          path: web/landing-page/dist
+
+      - name: Upload preview version
+        id: upload
+        working-directory: web/landing-page
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          SHORT_SHA="${HEAD_SHA::7}"
+          OUTPUT_FILE="$RUNNER_TEMP/wrangler-upload.ndjson"
+          rm -f "$OUTPUT_FILE"
+          WRANGLER_OUTPUT_FILE_PATH="$OUTPUT_FILE" npx wrangler versions upload \
+            --preview-alias "pr-${PR_NUMBER}" \
+            --tag "pr-${PR_NUMBER}-${SHORT_SHA}" \
+            --message "PR #${PR_NUMBER} (${SHORT_SHA})"
+          node -e '
+            const fs = require("node:fs");
+            const lines = fs.readFileSync(process.argv[1], "utf8").trim().split(/\r?\n/).filter(Boolean);
+            const entry = lines.map((line) => JSON.parse(line)).find((item) => item.type === "version-upload");
+            if (!entry?.version_id) throw new Error("Missing version_id in Wrangler output");
+            const url = entry.preview_alias_url || entry.preview_url || "";
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `preview_url=${url}\n`);
+          ' "$OUTPUT_FILE"
+
+      - name: Verify live preview
+        env:
+          PREVIEW_URL: ${{ steps.upload.outputs.preview_url }}
+        run: |
+          if [ -z "$PREVIEW_URL" ]; then
+            echo "Preview URL unavailable. Claim a workers.dev subdomain in Cloudflare Dashboard to enable live PR previews."
+            exit 1
+          fi
+          curl -fsSL --retry 8 --retry-delay 3 "$PREVIEW_URL" >/dev/null
+
+      - name: Post or update PR preview comment
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PREVIEW_URL: ${{ steps.upload.outputs.preview_url }}
+        run: |
+          MARKER="<!-- mybicocca-landing-preview -->"
+          SHORT_SHA="${HEAD_SHA::7}"
+          BODY=$(cat <<EOF
+          ${MARKER}
+          ### Landing Page Preview Ready
+
+          | | |
+          | --- | --- |
+          | **Preview URL** | ${PREVIEW_URL} |
+          | **Commit** | \`${SHORT_SHA}\` |
+          EOF
+          )
+          COMMENT_ID=$(gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" --paginate --jq ".[] | select(.body | contains(\"${MARKER}\")) | .id" | head -n 1 || true)
+          if [ -n "$COMMENT_ID" ]; then
+            gh api -X PATCH "repos/${REPO}/issues/comments/${COMMENT_ID}" -f body="$BODY" >/dev/null
+          else
+            gh api -X POST "repos/${REPO}/issues/${PR_NUMBER}/comments" -f body="$BODY" >/dev/null
+          fi
 
   deploy:
     name: Deploy to mybicocca.it

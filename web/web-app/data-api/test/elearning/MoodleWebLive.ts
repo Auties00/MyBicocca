@@ -6,7 +6,7 @@ import { type LiveApi } from "../runtime/live.js";
 /** What the responses of MoodleWeb look like, for the runtime to check real ones against. */
 const SHAPES = "{\"records\":{\"MoodleWebCourseInfo\":[[\"id\",{\"k\":\"int\"},true],[\"name\",{\"k\":\"string\"},true],[\"code\",{\"k\":\"string\"},true],[\"viewUrl\",{\"k\":\"string\"},true],[\"syllabus\",{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"MoodleWebSyllabus\"}},true],[\"staff\",{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"MoodleWebStaffGroup\"}},true],[\"enrolmentMethods\",{\"k\":\"list\",\"e\":{\"k\":\"string\"}},true],[\"studentOpinionUrl\",{\"k\":\"string\"},true],[\"bibliographyUrl\",{\"k\":\"string\"},true]],\"MoodleWebStaffGroup\":[[\"role\",{\"k\":\"string\"},false],[\"members\",{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"MoodleWebStaffMember\"}},true]],\"MoodleWebStaffMember\":[[\"name\",{\"k\":\"string\"},true],[\"profileUrl\",{\"k\":\"string\"},true],[\"userId\",{\"k\":\"int\"},true],[\"initials\",{\"k\":\"string\"},true],[\"email\",{\"k\":\"string\"},true]],\"MoodleWebSyllabus\":[[\"language\",{\"k\":\"string\"},true],[\"exportPdfUrl\",{\"k\":\"string\"},true],[\"fields\",{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"MoodleWebSyllabusField\"}},true]],\"MoodleWebSyllabusField\":[[\"title\",{\"k\":\"string\"},true],[\"htmlContent\",{\"k\":\"string\"},true]]},\"enums\":{}}";
 
-/** The live tests of MoodleWeb: see `common/specs/moodle-web/tests.yaml`. */
+/** The live tests of MoodleWeb: see `common/api/moodle-web/tests.yaml`. */
 export const MoodleWebLive: LiveApi<MoodleWebApi> = {
   id: "moodle-web",
   env: [],

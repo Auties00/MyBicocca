@@ -61,12 +61,14 @@ import kotlin.time.Duration.Companion.milliseconds
  * none of that machinery is up, and the less it depends on, the less can fail here. Shows the
  * truncated stack trace in a selectable monospace box between a "save crash log" action (share
  * sheet via [CrashLogBuilder]) and the restart button wired by the host activity.
+ * [supportCode], when the crashed process knew it, goes into the saved log's header.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalAnimationGraphicsApi::class)
 @Composable
 fun CrashScreen(
     stackTrace: String?,
     onRestart: () -> Unit,
+    supportCode: String? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -164,7 +166,7 @@ fun CrashScreen(
                 if (!dumping) {
                     dumping = true
                     scope.launch {
-                        crashLogBuilder.dumpAndShare(stackTrace).onFailure {
+                        crashLogBuilder.dumpAndShare(stackTrace, supportCode).onFailure {
                             Toast.makeText(context, saveFailedMessage, Toast.LENGTH_SHORT).show()
                         }
                         dumping = false

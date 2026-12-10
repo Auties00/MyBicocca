@@ -4,7 +4,7 @@ import { describe } from "vitest";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { Esse3Live, careersGetCareers, examsCalendarGetExamCallTypes, examsCalendarGetSessions, personalDataGetCareers, recordsFindMinutes, structureGetDidacticStructures, transcriptGetBookingsByMatId, writeEsse3ActivitiesPerExamSession, writeEsse3ExamSession, writeEsse3ExamSessionEnrollment, writeEsse3ExamSessionWithDetails, writeEsse3ExamType, writeEsse3Session } from "./Esse3Live.js";
 
-// The live tests of the Esse3 ExamsCalendar module, planned from common/specs/esse3/tests.yaml.
+// The live tests of the Esse3 ExamsCalendar module, planned from common/api/esse3/tests.yaml.
 describe("Esse3 ExamsCalendar", () => {
   liveCase(Esse3Live, "ExamsCalendar.getActivitiesForExamCalls#1", {}, async (live) => {
     const result = await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"Esse3ActivitiesPerExamSession\"}}", {}, async () => live.api.examsCalendar.getActivitiesForExamCalls());

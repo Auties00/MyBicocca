@@ -4,7 +4,7 @@ import {
 	MoodlePoolCoordinator,
 	handleMoodleBrowserWorker
 } from './browser/durableObjects.ts';
-import { relay } from './handler.ts';
+import { relay, type Env } from './handler.ts';
 import { MOODLE_BROWSER_PREFIX } from './protocol.ts';
 
 export { MoodleBrowserWorker, MoodlePoolCoordinator };
@@ -14,11 +14,11 @@ export { MoodleBrowserWorker, MoodlePoolCoordinator };
  * static SvelteKit app is served from the same origin as its assets.
  */
 export default {
-	fetch(request: Request, env: WorkerEnv, ctx?: CfExecutionContext): Promise<Response> {
+	fetch(request: Request, env: WorkerEnv & Env, ctx?: CfExecutionContext): Promise<Response> {
 		const pathname = new URL(request.url).pathname;
 		if (pathname.startsWith(`${MOODLE_BROWSER_PREFIX}/`)) {
 			return handleMoodleBrowserWorker(request, env, ctx);
 		}
-		return relay(request);
+		return relay(request, env);
 	}
 };

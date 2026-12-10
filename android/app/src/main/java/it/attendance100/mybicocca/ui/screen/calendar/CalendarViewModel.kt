@@ -5,6 +5,9 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import it.attendance100.mybicocca.core.observability.Journey
+import it.attendance100.mybicocca.core.observability.Source
+import it.attendance100.mybicocca.core.observability.Telemetry
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.core.state.map
@@ -87,6 +90,10 @@ class CalendarCourseSpacesByCareer(private val byCareer: Map<CareerId, CalendarC
  * hidden source never flashes. [allEvents] and [allDayEvents] keep everything, so [liveEvent] still
  * finds an event of a hidden source opened from search. Only the groups with something shown are
  * synced.
+ *
+ * Being the initial tab, the calendar also ends the app-start and first-content journeys
+ * ([Telemetry.firstContent]): from the cache when the month synced before, else from the network
+ * once its first refresh lands (or with that refresh's outcome when it fails).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -95,7 +102,7 @@ class CalendarViewModel @Inject constructor(
     observeActiveAccount: ObserveActiveAccountUseCase,
     private val observeMonthEvents: ObserveMonthEventsUseCase,
     private val observeDayEvents: ObserveDayEventsUseCase,
-    observeMonthHydrated: ObserveMonthHydratedUseCase,
+    private val observeMonthHydrated: ObserveMonthHydratedUseCase,
     private val isMonthFresh: IsCalendarMonthFreshUseCase,
     private val refreshMonth: RefreshCalendarMonthUseCase,
     private val prefetchAdjacent: PrefetchAdjacentMonthsUseCase,
@@ -235,6 +242,19 @@ class CalendarViewModel @Inject constructor(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STATE_KEEP_ALIVE_MS), true)
 
     /**
+     * Whether the visible month has synced before, so the events Room shows for it are its content
+     * rather than a cold, empty cache. Unlike [monthHydrated] it starts false, so the screen's
+     * content timing never mistakes the initial value for a cached month.
+     */
+    val monthContentReady: StateFlow<Boolean> =
+        combine(activeAccountId, selectedMonth) { a, ym -> a to ym }
+            .flatMapLatest { (a, ym) ->
+                if (a == null) flowOf(false)
+                else observeMonthHydrated(a, ym)
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STATE_KEEP_ALIVE_MS), false)
+
+    /**
      * True until the visible month completes its first-ever sync: the screen keeps the
      * pull-to-refresh indicator pinned over the still-empty calendar.
      */
@@ -251,7 +271,11 @@ class CalendarViewModel @Inject constructor(
             combine(activeAccountId.filterNotNull(), selectedMonth, shownScopes) { a, ym, scopes -> Triple(a, ym, scopes) }
                 .distinctUntilChanged()
                 .collect { (a, ym, scopes) ->
-                    runRefresh(a, ym, scopes, force = false)
+                    val awaitingFirstContent = awaitsFirstContent()
+                    val cached = awaitingFirstContent && monthIsCached(a, ym)
+                    if (cached) Telemetry.firstContent(Source.CACHE)
+                    val failure = runRefresh(a, ym, scopes, force = false)
+                    if (awaitingFirstContent && !cached) reportFirstRefresh(failure)
                     launch { runCatching { prefetchAdjacent(a, ym, scopes) } }
                 }
         }
@@ -321,16 +345,47 @@ class CalendarViewModel @Inject constructor(
      * sync indicator only when network work is actually expected: swiping across already-fresh
      * months must not flash the spinner.
      */
-    private suspend fun runRefresh(accountId: AccountId, yearMonth: YearMonth, scopes: Set<CalendarScope>, force: Boolean) {
+    private suspend fun runRefresh(
+        accountId: AccountId,
+        yearMonth: YearMonth,
+        scopes: Set<CalendarScope>,
+        force: Boolean,
+    ): Throwable? {
         val showIndicator = force || runCatching { !isMonthFresh(accountId, yearMonth, scopes) }.getOrDefault(true)
         if (showIndicator) _syncStatus.value = SyncStatus.Refreshing
-        runCatching { refreshMonth(accountId, yearMonth, scopes, force) }
+        return runCatching { refreshMonth(accountId, yearMonth, scopes, force) }
             .onSuccess { _syncStatus.value = SyncStatus.Idle }
             .onFailure {
                 Log.w(TAG, "Calendar refresh of $yearMonth failed", it)
                 _syncStatus.value = SyncStatus.Failed(it)
                 oneShotChannel.trySend(CalendarOneShotEvent.RefreshFailed(it))
             }
+            .exceptionOrNull()
+    }
+
+    /**
+     * Whether the app start or a new account's first-content journey is still waiting for the
+     * calendar, the initial tab: only then is it worth asking the cache whether content is there.
+     */
+    private fun awaitsFirstContent(): Boolean =
+        Telemetry.isOpen(Journey.APP_START) || Telemetry.isOpen(Journey.FIRST_CONTENT)
+
+    /** Whether [yearMonth] synced before, so Room shows its events before any refresh ends. */
+    private suspend fun monthIsCached(accountId: AccountId, yearMonth: YearMonth): Boolean =
+        runCatching { observeMonthHydrated(accountId, yearMonth).first() }.getOrDefault(false)
+
+    /**
+     * Ends the first-content journeys after the first refresh of a month with nothing cached:
+     * its events came from the network, or, when it failed, the journeys end with its outcome.
+     */
+    private fun reportFirstRefresh(failure: Throwable?) {
+        if (failure == null) {
+            Telemetry.firstContent(Source.NETWORK)
+        } else {
+            val outcome = Telemetry.outcomeOf(failure)
+            Telemetry.finish(Journey.APP_START, outcome)
+            Telemetry.finish(Journey.FIRST_CONTENT, outcome)
+        }
     }
 
     private companion object {

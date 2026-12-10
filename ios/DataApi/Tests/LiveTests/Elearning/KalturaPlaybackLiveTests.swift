@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Kaltura Playback module, planned from `common/specs/kaltura/tests.yaml`.
+/// The live tests of the Kaltura Playback module, planned from `common/api/kaltura/tests.yaml`.
 final class KalturaPlaybackLiveTests: XCTestCase {
     func test_getHlsPlaylist1() async throws {
         try await liveCase(KalturaLive.api, "Playback.getHlsPlaylist#1") { live in

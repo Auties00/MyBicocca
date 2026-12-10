@@ -17,16 +17,21 @@ import java.time.ZoneId
 /**
  * Assembles the shareable crash log.
  * The file lands in `cacheDir/crash_logs/` and goes out through the system share sheet.
+ * Its header names the support code when the crashed process knew it, so a log attached to a bug
+ * report leads to the same install's crash reports and traces.
  */
 class CrashLogBuilder(private val context: Context) {
 
-    suspend fun dumpAndShare(stackTrace: String?): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun dumpAndShare(
+        stackTrace: String?,
+        supportCode: String? = null,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val dir = File(context.cacheDir, "crash_logs").apply { mkdirs() }
             val file = File(dir, "mybicocca_crash_log.txt")
 
             file.writeText(
-                debugHeader() + "\n\n" + (stackTrace
+                debugHeader(supportCode) + "\n\n" + (stackTrace
                     ?: context.getString(R.string.crash_log_no_stack_trace)) + "\n\n"
             )
             // `logcat -f` appends to the existing file, preserving the header written above.
@@ -49,7 +54,7 @@ class CrashLogBuilder(private val context: Context) {
         }
     }
 
-    private fun debugHeader(): String = """
+    private fun debugHeader(supportCode: String?): String = """
         App ID:                 ${BuildConfig.APPLICATION_ID}
         App version:            ${BuildConfig.VERSION_NAME} (build ${buildNumber(context)}, code ${BuildConfig.VERSION_CODE})
         Android version:        ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}; build ${Build.DISPLAY})
@@ -58,5 +63,5 @@ class CrashLogBuilder(private val context: Context) {
         Device name:            ${Build.DEVICE} (${Build.PRODUCT})
         Device model:           ${Build.MODEL}
         Current time:           ${OffsetDateTime.now(ZoneId.systemDefault())}
-    """.trimIndent()
+    """.trimIndent() + (supportCode?.let { "\nSupport code:           $it" } ?: "")
 }

@@ -38,7 +38,7 @@ export async function decide(
 					id,
 					answer
 				),
-			{ invalidate }
+			{ invalidate, name: choice === 'accepted' ? 'exam_result_accept' : 'exam_result_reject' }
 		);
 	} catch (error) {
 		// A success whose body doesn't read as a booking still recorded the answer: telling the

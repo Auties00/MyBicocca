@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.domain.usecase.library
 
+import it.attendance100.mybicocca.core.observability.Journey
+import it.attendance100.mybicocca.core.observability.Telemetry
 import it.attendance100.mybicocca.domain.model.library.Library
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingOutcome
 import it.attendance100.mybicocca.domain.model.library.LibrarySeat
@@ -27,6 +29,7 @@ class BookLibrarySeatUseCase @Inject constructor(
         email: String,
         note: String?,
         phone: String? = null,
-    ): LibraryBookingOutcome =
+    ): LibraryBookingOutcome = Telemetry.trace(Journey.LIBRARY_BOOK) {
         repository.bookSeat(library, zone, seat, date, startTime, durationMinutes, email, note, phone)
+    }
 }

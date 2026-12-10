@@ -1,8 +1,13 @@
 <script lang="ts">
 	import '#lib/styles/index.css';
 	import { onMount, type Snippet } from 'svelte';
+	import { afterNavigate, beforeNavigate, onNavigate } from '$app/navigation';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { registerServiceWorker } from '#lib/data/serviceWorker.ts';
+	import { currentScreen, screenContent } from '#lib/telemetry/install.ts';
+	import { firstScreen } from '#lib/telemetry/loads.ts';
+	import { telemetry } from '#lib/telemetry/index.ts';
+	import { screenName } from '#lib/telemetry/screens.ts';
 	import { syncThemeColor, theme } from '#lib/ui/theme.svelte.ts';
 	import { trackViewportMetrics } from '#lib/ui/viewport.ts';
 	import ToastHost from '#lib/ui/ToastHost.svelte';
@@ -30,6 +35,26 @@
 	onMount(() => {
 		registerServiceWorker();
 		return trackViewportMetrics();
+	});
+
+	/*
+	 * Screens for telemetry, by route id (never the address, which holds ids): a view of each, and
+	 * how long its content takes from the navigation starting. A navigation within one screen,
+	 * such as a changed query, starts no new one. `onNavigate` runs only for a navigation that goes
+	 * ahead, which a leave guard's `beforeNavigate` may still cancel.
+	 */
+	beforeNavigate(({ to, from, willUnload }) => {
+		if (!willUnload && to?.route.id !== from?.route.id) screenContent.navigating();
+	});
+	onNavigate(({ to, from }) => {
+		if (to?.route.id !== from?.route.id) screenContent.rendering();
+	});
+	afterNavigate(({ from, to }) => {
+		if (from !== null && from.route.id === to?.route.id) return;
+		const name = screenName(to?.route.id);
+		currentScreen.name = name;
+		screenContent.shown(name);
+		if (from === null) firstScreen(telemetry, name);
 	});
 </script>
 

@@ -21,51 +21,53 @@ the **web** (SvelteKit & Carta), with an **iOS** app on the way.
 
 ---
 
-## ⚖️ Disclaimer
+#### Disclaimer
 
-MyBicocca is an **unofficial** application and is **not affiliated with the University of
+> MyBicocca is an **unofficial** application and is **not affiliated with the University of
 Milano‑Bicocca**. It consumes publicly available APIs and web services of the platforms
 it integrates. Please use it responsibly and in accordance with university policies.
 
 ---
 
-## ✨ What is MyBicocca?
+## What is **MyBicocca**?
 
 Bicocca students juggle a handful of disconnected web portals to get through the day:
 one site to book an exam, another to read a lecture's slides, a third to check the
-timetable, a fourth to reserve a seat in the library. **MyBicocca makes all of that a
-single tab swipe away**, with a coherent design, a unified search, and data that's
-cached on‑device so it's there even when the network isn't.
-It is an **unofficial, student‑built** app. It speaks directly to the same services the
-university already exposes, and consolidates them behind one coherent experience across
-Android and the web.
+timetable, a fourth to reserve a seat in the library.
+
+**MyBicocca makes all of that a single tab swipe away**, with a coherent design, a
+unified search, and data that's cached on‑device so it's there even when the network isn't.
+It is an **unofficial, student‑built** app. <br>
+It speaks directly to the same services the university already exposes, and consolidates
+them behind one coherent experience across Android and the web.
 
 ---
 
-## 🔐 Privacy & security
+## Privacy & security
 
 **Your data stays yours.** MyBicocca talks to the university on your behalf and keeps the
 results on your device, nowhere else.
 
-- 🔑 &nbsp;**Credentials encrypted on‑device**, never sent anywhere but the platforms they belong to
-- 🔒 &nbsp;**HTTPS everywhere**, every request and every response
-- 🙅 &nbsp;**Your university data is never shared**: no ads, nothing sold
-- 🌐 &nbsp;**Stateless web relay**: on the web app, cross‑origin university requests pass through a stateless relay that returns cookies to your browser and stores nothing; the web app sends no Firebase telemetry
-- 🩺 &nbsp;**Anonymous crash reports (Android)** go to Firebase Crashlytics to help fix bugs; turn them off in Settings › Security
-- 📈 &nbsp;**Anonymous usage and speed statistics (Android)** go to Firebase Analytics and Performance Monitoring; request timings carry only the address's host and path, never your tokens or what you asked for
+- <img src="https://api.iconify.design/material-symbols/key.svg?color=%23e61953" width="21" height="21" align="absmiddle" />&nbsp;**Credentials encrypted on-device**, never sent anywhere but the platforms they belong to;
+- <img src="https://api.iconify.design/material-symbols/lock.svg?color=%23e61953" width="21" height="21" align="absmiddle" />&nbsp;**HTTPS everywhere**, every request and every response;
+- <img src="https://api.iconify.design/material-symbols/privacy-tip.svg?color=%23e61953" width="21" height="21" align="absmiddle" />&nbsp;**Your university data is never shared**: no ads, nothing sold;
+- <img src="https://api.iconify.design/material-symbols/language.svg?color=%23e61953" width="21" height="21" align="absmiddle" />&nbsp;**Stateless web relay**: on the web app, cross-origin university requests pass through a stateless relay that returns cookies to your browser and stores nothing of those requests;
+- <img src="https://api.iconify.design/material-symbols/analytics.svg?color=%23e61953" width="21" height="21" align="absmiddle" />&nbsp;**Anonymous usage and speed statistics** (screens viewed, how long actions such as booking an exam, loading a screen or a request to a university service take, kinds of errors and, on the web, where in the app's code unexpected ones happened and Web Vitals; never the content you see or type, nor any address or token) go only to MyBicocca's own relay, hosted on Cloudflare like the web app, from the web and Android alike, never to Firebase or any other analytics service; they are on by default, and you can turn them off in Settings > Security;
+- <img src="https://api.iconify.design/material-symbols/bug-report.svg?color=%23e61953" width="21" height="21" align="absmiddle" />&nbsp;**Anonymous crash reports (Android)** go to Firebase Crashlytics to help fix bugs, with breadcrumbs of what led up to a crash (screen names, which actions and background tasks ran, how long they took and how they ended, never their content) and reports of unexpected errors the app recovered from (their kind and where they happened, never their message); turn them off in Settings > Security;
+- <img src="https://api.iconify.design/material-symbols/sell.svg?color=%23e61953" width="21" height="21" align="absmiddle" />&nbsp;**Support code**: a random code that groups the reports one install sends, shown in Settings > Security so you can quote it in a bug report; it isn't linked to your identity, and turning usage data off replaces it.
 
 ---
 
-## 📦 Installation
+## Installation
 
-- **Android**: Install from Google Play or download the latest signed APK from [**GitHub Releases**](https://github.com/Auties00/MyBicocca/releases/latest).
-- **Web**: Open [**web.mybicocca.it**](https://web.mybicocca.it) on desktop (installable as a PWA) or mobile, or run it locally from [`web/web-app`](web/web-app).
-- **iOS**: Coming soon on the App Store. In the meantime, you can use the web app in the browser on iPhone and iPad.
+- <img src="https://upload.wikimedia.org/wikipedia/commons/3/31/Android_robot_head.svg" height="13">&nbsp;**Android**: Download the latest signed APK from [**GitHub Releases**](https://github.com/Auties00/MyBicocca/releases/latest). Coming soon to the Google Play Store!
+- <img src="https://api.iconify.design/material-symbols/language.svg?color=%23fff" width="24" height="24" align="absbottom">&nbsp;**Web**: Open [**web.mybicocca.it**](https://web.mybicocca.it) on desktop *(installable as a PWA)* or mobile, or run it locally from [`web/web-app`](web/web-app).
+- &nbsp;<img src="https://upload.wikimedia.org/wikipedia/commons/3/31/Apple_logo_white.svg" height="20" align="top"> &nbsp;**iOS**: Coming soon to the App Store. In the meantime, you can use the web app in the browser on iPhone and iPad.
 
 
 ---
 
-## 📅 Calendar
+## Calendar
 
 Your whole week at a glance. Lessons from EasyStaff, exams you've booked on Esse3,
 Moodle assignment deadlines, Esse3 appointments and library reservations all
@@ -537,7 +539,7 @@ Read the brief, upload your files and submit, then track submission status, teac
 Lecture recordings stream in‑app (Kaltura / HLS), alongside grades and module deadlines.
 
 ---
-## 🗺️ Maps
+## Maps
 
 The whole campus, offline. Buildings and rooms render from a bundled Protomaps vector
 tileset on a MapLibre engine (**no Google Maps key, no network needed**) and the map
@@ -658,7 +660,7 @@ Drill into rooms and their details, with live EasyBadge occupancy schedules.
 </table>
 
 ---
-## 🗂️ Services
+## Services
 
 The registry tab fans out into the full Esse3 toolbox: every student service you'd
 otherwise hunt for online, grouped into Teaching, Bookings, Documents and Payments.
@@ -1282,7 +1284,7 @@ What the university has paid back, and for each refund its reason, mandate and c
 And the rest of the registry too: MAV and PagoPA payments, study‑plan editing and more.
 
 ---
-## 👤 Profile & career
+## Profile & career
 
 A live dashboard of your academic standing: a flippable student card, your headline
 stats, a grade‑trend chart, and a simulator that answers _"what grade do I need?"_.
@@ -1566,7 +1568,7 @@ Use the app in Italian or English, or follow the system, and choose whether it v
 
 #### Security
 
-Lock the app behind your fingerprint or device password (or a PIN/passkey on the web), and choose whether anonymous crash reports are sent on Android.
+Lock the app behind your fingerprint or device password (or a PIN/passkey on the web), choose whether anonymous crash reports (Android) and usage & performance data (Android and web) are sent, and find the support code to quote in a bug report.
 
 </td>
 </tr>
@@ -1673,19 +1675,21 @@ The app's version, what's new in it, its updates, including beta releases, and t
 </table>
 
 ---
-## 🙏 Acknowledgments
+## Acknowledgments
 
 - [University of Milano‑Bicocca](https://www.unimib.it/) for the digital services
 - [CINECA](https://www.cineca.it/) for the Esse3 platform
-- [Moodle](https://moodle.org/) for the e‑learning platform
+- [Moodle](https://moodle.org/) for the E‑Learning platform
 - [EasyStaff](https://www.easystaff.it/) for the scheduling system
 - [Affluences](https://www.affluences.com/) for library seat booking
+- [Ristocloud Group](https://www.ristocloudgroup.com/en/) for the canteen menus and booking
+- [N-and](https://www.n-andgroup.com/) for the water dispensers system
 
 ---
 
-## 📄 License
+## License
 
-© 2025 Alessandro Autiero, Lorenzo Angelo Lupi, Federico Giarrusso, Alessandro Ferrari Pagini.
+© 2025-2026 Alessandro Autiero, Lorenzo Angelo Lupi, Federico Giarrusso, Alessandro Ferrari Pagini.
 
 MyBicocca is free software under the [GNU Affero General Public License v3.0](LICENSE): anyone
 who distributes it, changes it or offers it as a service must publish their complete source
@@ -1694,6 +1698,6 @@ holders grant commercial licenses. Contributions are accepted under the
 [Contributor License Agreement](CLA.md). See [`LICENSING.md`](LICENSING.md) for the details.
 
 <div align="center">
-<br />
+<br/>
 <sub>Made with ❤️ by Bicocca students, for Bicocca students.</sub>
 </div>

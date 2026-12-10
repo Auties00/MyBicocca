@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle Bigbluebuttonbn module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle Bigbluebuttonbn module, planned from `common/api/moodle/tests.yaml`.
 final class MoodleBigbluebuttonbnLiveTests: XCTestCase {
     func test_canJoin1() async throws {
         try await liveCase(MoodleLive.api, "Bigbluebuttonbn.canJoin#1") { live in

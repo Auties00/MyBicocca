@@ -5,7 +5,7 @@ import Esse3
 import Foundation
 import XCTest
 
-/// The live tests of the Esse3 Countries module, planned from `common/specs/esse3/tests.yaml`.
+/// The live tests of the Esse3 Countries module, planned from `common/api/esse3/tests.yaml`.
 final class Esse3CountriesLiveTests: XCTestCase {
     func test_getNations1() async throws {
         try await liveCase(Esse3Live.api, "Countries.getNations#1") { live in

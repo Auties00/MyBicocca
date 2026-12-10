@@ -4,7 +4,7 @@ import { describe } from "vitest";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { Esse3Live, careersGetCareers, personalDataGetCareers, tuitionFeesGetInvoicesList, tuitionFeesGetPagoPATransactions, tuitionFeesGetPersonChargesList, tuitionFeesGetStudentChargesList, writeEsse3EnrollmentForTuition, writeEsse3Invoices, writeEsse3PersonDebit, writeEsse3Refunds, writeEsse3StudentDebit, writeEsse3TrafficLight, writeEsse3Transaction } from "./Esse3Live.js";
 
-// The live tests of the Esse3 TuitionFees module, planned from common/specs/esse3/tests.yaml.
+// The live tests of the Esse3 TuitionFees module, planned from common/api/esse3/tests.yaml.
 describe("Esse3 TuitionFees", () => {
   liveCase(Esse3Live, "TuitionFees.getPersonChargesList#1", {}, async (live) => {
     const personId = live.choose("personId", [await careersGetCareers(live)].flat().map((it) => it.personId).filter(isPresent));

@@ -5,7 +5,7 @@ import { MoodleTokenAuth } from "../../src/elearning/models/index.js";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { MoodleLive, badgeGetUserBadges, courseGetUsersCourses, siteGetSiteInfo, tokenCredentials, writeMoodleBadgesGetBadgeResponse, writeMoodleUserBadgesResponse } from "./MoodleLive.js";
 
-// The live tests of the Moodle Badge module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle Badge module, planned from common/api/moodle/tests.yaml.
 describe("Moodle Badge", () => {
   liveCase(MoodleLive, "Badge.getBadge#1", {}, async (live) => {
     const id = live.choose("id", [await badgeGetUserBadges(live)].map((it) => it.badges).filter(isPresent).flat().map((it) => it.id).filter(isPresent));

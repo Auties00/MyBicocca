@@ -8,10 +8,13 @@ import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.ui.component.modal.SheetContainerStyle
 import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import it.attendance100.mybicocca.ui.component.modal.SheetPage
+import it.attendance100.mybicocca.ui.component.screen.TrackScreenContent
 import it.attendance100.mybicocca.ui.navigation.PopWhenMissing
 import it.attendance100.mybicocca.ui.navigation.requireAppNavigator
 import it.attendance100.mybicocca.ui.navigation.route.AppRoute
+import it.attendance100.mybicocca.ui.navigation.route.ContentScreenNames
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
+import it.attendance100.mybicocca.ui.navigation.route.screenName
 import it.attendance100.mybicocca.ui.navigation.sheetHeader
 import it.attendance100.mybicocca.ui.navigation.sheetHeaderInPage
 import it.attendance100.mybicocca.ui.navigation.sheetHeight
@@ -98,6 +101,11 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
         } + sheetHeight(SheetHeight.STANDARD),
     ) {
         val navigator = requireAppNavigator()
+        TrackScreenContent(
+            SheetRoute.Enrollments.screenName,
+            enrollmentsViewModel.history,
+            enrollmentsViewModel.syncStatus,
+        )
         EnrollmentsTimelinePage(
             viewModel = enrollmentsViewModel,
             onOpenDetail = { id -> navigator.navigate(SheetRoute.EnrollmentDetail(id.value)) },
@@ -122,6 +130,7 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
         } + sheetHeight(SheetHeight.STANDARD),
     ) {
         val navigator = requireAppNavigator()
+        TrackScreenContent(SheetRoute.Titles.screenName, titlesViewModel.titles, titlesViewModel.syncStatus)
         TitlesListPage(
             viewModel = titlesViewModel,
             onOpenDetail = { id -> navigator.navigate(SheetRoute.TitleDetail(id)) },
@@ -146,6 +155,7 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
         } + sheetHeight(SheetHeight.STANDARD),
     ) {
         val navigator = requireAppNavigator()
+        TrackScreenContent(SheetRoute.Refunds.screenName, refundsViewModel.refunds, refundsViewModel.syncStatus)
         RefundsListPage(
             viewModel = refundsViewModel,
             taxesViewModel = taxesViewModel,
@@ -173,6 +183,7 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
         } + sheetHeight(SheetHeight.STANDARD),
     ) {
         val navigator = requireAppNavigator()
+        TrackScreenContent(SheetRoute.Isee.screenName, taxesViewModel.isee, taxesViewModel.syncStatus)
         IseeDeclarationsPage(
             viewModel = taxesViewModel,
             onOpenDetail = { year -> navigator.navigate(SheetRoute.IseeDetail(year)) },
@@ -191,26 +202,59 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
     }
 
     entry<SheetRoute.Taxes>(metadata = sheetHeaderInPage()) {
+        TrackScreenContent(SheetRoute.Taxes.screenName, taxesViewModel.invoices, taxesViewModel.syncStatus)
         TaxesPage(viewModel = taxesViewModel)
     }
 
     entry<SheetRoute.ExamResults>(metadata = sheetHeaderInPage()) {
+        TrackScreenContent(
+            SheetRoute.ExamResults.screenName,
+            examResultsViewModel.results,
+            examResultsViewModel.syncStatus,
+        )
         ExamResultsPage(viewModel = examResultsViewModel)
     }
     entry<SheetRoute.Attendance>(metadata = sheetHeaderInPage()) {
+        TrackScreenContent(
+            SheetRoute.Attendance.screenName,
+            attendanceViewModel.courses,
+            attendanceViewModel.syncStatus,
+        )
         AttendancePage(viewModel = attendanceViewModel)
     }
     entry<SheetRoute.Appelli>(metadata = sheetHeaderInPage()) {
+        // One page, two sources: the bookings and the calls open for booking load apart.
+        TrackScreenContent(
+            SheetRoute.Appelli.screenName,
+            bookedExamsViewModel.bookings,
+            bookedExamsViewModel.syncStatus,
+        )
+        TrackScreenContent(
+            ContentScreenNames.BOOKABLE_EXAMS,
+            bookableExamsViewModel.examCalls,
+            bookableExamsViewModel.syncStatus,
+        )
         AppelliPage(bookableViewModel = bookableExamsViewModel, viewModel = bookedExamsViewModel)
     }
     entry<SheetRoute.StudyPlan>(metadata = sheetHeaderInPage()) {
+        TrackScreenContent(SheetRoute.StudyPlan.screenName, studyPlanViewModel.plan, studyPlanViewModel.syncStatus)
         StudyPlanPage(viewModel = studyPlanViewModel)
     }
     entry<SheetRoute.Questionnaires>(metadata = sheetHeaderInPage()) {
+        TrackScreenContent(
+            SheetRoute.Questionnaires.screenName,
+            questionnairesViewModel.activities,
+            questionnairesViewModel.syncStatus,
+        )
         QuestionnairesPage(viewModel = questionnairesViewModel)
     }
     entry<SheetRoute.Appointments>(metadata = sheetHeaderInPage()) {
         val navigator = requireAppNavigator()
+        TrackScreenContent(
+            SheetRoute.Appointments.screenName,
+            appointmentsViewModel.services,
+            appointmentsViewModel.syncStatus,
+        )
         AppointmentsPage(
             viewModel = appointmentsViewModel,
             onOpenPdf = { path, name ->
@@ -219,10 +263,16 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
         )
     }
     entry<SheetRoute.Library>(metadata = sheetHeaderInPage()) {
+        TrackScreenContent(
+            SheetRoute.Library.screenName,
+            libraryViewModel.libraries,
+            libraryViewModel.librariesStatus,
+        )
         LibraryPage(viewModel = libraryViewModel)
     }
     // Mensa is a long flow (menu, carousel, order): a swipe down while scrolling must not drop it.
     entry<SheetRoute.Mensa>(metadata = sheetHeaderInPage() + sheetStyle(SheetContainerStyle(firmDrag = true))) {
+        TrackScreenContent(SheetRoute.Mensa.screenName, mensaViewModel.menus, mensaViewModel.menusStatus)
         MensaPage(viewModel = mensaViewModel, onShowPickupBuilding = onShowMensaPickup)
     }
     // Tag emulation and dispenser connections are deliberate actions, not swipe-to-dismiss.

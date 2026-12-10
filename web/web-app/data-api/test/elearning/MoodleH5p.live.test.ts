@@ -5,7 +5,7 @@ import { MoodleTokenAuth } from "../../src/elearning/models/index.js";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { MoodleLive, calendarGetActionEventsByTimesort, tokenCredentials, writeMoodleH5pGetTrustedH5pFileResponse } from "./MoodleLive.js";
 
-// The live tests of the Moodle H5p module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle H5p module, planned from common/api/moodle/tests.yaml.
 describe("Moodle H5p", () => {
   liveCase(MoodleLive, "H5p.getTrustedH5pFile#1", {}, async (live) => {
     const url = live.choose("url", [await calendarGetActionEventsByTimesort(live)].map((it) => it.events).filter(isPresent).flat().map((it) => it.url).filter(isPresent));

@@ -118,7 +118,7 @@ export const en = {
 	privacy: {
 		title1: 'Your data stays',
 		title2: 'on your device.',
-		lead: 'MyBicocca communicates exclusively with official university services. No central database, no data brokering, and every line of code open under AGPL-3.0.',
+		lead: 'MyBicocca fetches your university data straight from the official university services, and keeps it on your device. No central database, no data brokering, and every line of code open under AGPL-3.0.',
 		diagram: {
 			clientCaption: 'Your device',
 			serversCaption: 'Official Milano-Bicocca servers',
@@ -134,12 +134,12 @@ export const en = {
 			{
 				icon: 'lock' as const,
 				title: 'No third party servers',
-				body: 'Your keys stay encrypted on your device and are sent exclusively to the official university services they belong to. Your data never flows through any third party servers.'
+				body: 'Your keys stay encrypted on your device and are sent exclusively to the official university services they belong to. Your credentials and university data never flow through any third party servers.'
 			},
 			{
 				icon: 'shield' as const,
-				title: 'Zero tracking',
-				body: 'No personal telemetry, analytics cookies or hidden trackers anywhere in the web app. On Android, anonymous crash reports can be turned off in Settings.'
+				title: 'No ads, no trackers',
+				body: 'No ads, tracking cookies or hidden trackers. Anonymous usage and performance data goes only to the MyBicocca server, from the web and Android alike. On Android, crash reports go to Firebase Crashlytics. Turn any of them off in Settings.'
 			},
 			{
 				icon: 'code' as const,

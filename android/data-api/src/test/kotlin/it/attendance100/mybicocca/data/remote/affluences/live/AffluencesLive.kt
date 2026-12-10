@@ -52,7 +52,7 @@ import it.attendance100.mybicocca.data.remote.runtime.live.LiveFingerprint
 import it.attendance100.mybicocca.data.remote.runtime.live.LiveTemplates
 import java.time.LocalDate
 
-/** The live tests of Affluences: see `common/specs/affluences/tests.yaml`. */
+/** The live tests of Affluences: see `common/api/affluences/tests.yaml`. */
 internal object AffluencesLive : LiveApi<AffluencesApi>(
     id = "affluences",
     env = listOf(),

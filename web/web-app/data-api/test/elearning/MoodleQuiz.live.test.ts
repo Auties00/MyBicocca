@@ -5,7 +5,7 @@ import { MoodleTokenAuth } from "../../src/elearning/models/index.js";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { MoodleLive, h5pactivityGetResults, quizGetQuizzesByCourses, siteGetSiteInfo, tokenCredentials, writeMoodleQuizAccessInformation, writeMoodleQuizGetCombinedReviewOptionsResponse, writeMoodleQuizGetQuizRequiredQtypesResponse, writeMoodleQuizzesResponse, writeMoodleUserAttemptsResponse, writeMoodleUserBestGradeResponse } from "./MoodleLive.js";
 
-// The live tests of the Moodle Quiz module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle Quiz module, planned from common/api/moodle/tests.yaml.
 describe("Moodle Quiz", () => {
   liveCase(MoodleLive, "Quiz.getAttemptReview#1", {}, async (live) => {
     const attemptId = live.choose("attemptId", [await h5pactivityGetResults(live)].map((it) => it.attempts).filter(isPresent).flat().map((it) => it.results).filter(isPresent).flat().map((it) => it.attemptId).filter(isPresent));

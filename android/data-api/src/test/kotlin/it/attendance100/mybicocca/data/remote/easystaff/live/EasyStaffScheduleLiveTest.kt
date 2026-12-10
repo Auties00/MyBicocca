@@ -10,7 +10,7 @@ import java.time.LocalDate
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
-/** The live tests of the EasyStaff Schedule module, planned from `common/specs/easystaff-agenda/tests.yaml`. */
+/** The live tests of the EasyStaff Schedule module, planned from `common/api/easystaff-agenda/tests.yaml`. */
 class EasyStaffScheduleLiveTest : LiveTest<EasyStaffApi>(EasyStaffLive) {
     @Test
     @DisplayName("Schedule.getScheduleByProgram#1")

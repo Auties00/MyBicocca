@@ -155,6 +155,9 @@ android {
             ?: git("rev-parse", "--short=7", "HEAD") ?: ""
         buildConfigField("String", "NIGHTLY_IDENTIFIER", "\"$nightlyIdentifier\"")
         buildConfigField("String", "COMMIT_SHA", "\"$commitSha\"")
+        // Where usage and performance data goes: the web app's relay. Empty in debug and demo
+        // builds, which only log what they would send.
+        buildConfigField("String", "TELEMETRY_URL", "\"\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -168,6 +171,7 @@ android {
     }
 
     buildTypes {
+        val telemetryUrl = "https://web.mybicocca.it/relay/x/telemetry"
         // Empty otherwise, but the oss-licenses-plugin's per-variant task wiring appears to need
         // this block to exist explicitly (removing it broke nightlyOssLicensesTask with an
         // unrelated-looking "addDebugLicense()" Groovy error) -- isDebuggable is already AGP's
@@ -175,6 +179,7 @@ android {
         debug {
         }
         release {
+            buildConfigField("String", "TELEMETRY_URL", "\"$telemetryUrl\"")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -190,12 +195,34 @@ android {
             versionNameSuffix = "-demo"
             matchingFallbacks += listOf("debug")
         }
+        // Release-mode demo build (R8 minified, resource-shrunk, non-debuggable) for PR previews
+        // and realistic performance testing without university credentials.
+        create("demoRelease") {
+            initWith(getByName("release"))
+            versionNameSuffix = "-demo"
+            buildConfigField("String", "TELEMETRY_URL", "\"\"")
+            matchingFallbacks += listOf("release")
+            signingConfig = signingConfigs.getByName("release").takeIf { it.storeFile != null }
+                ?: signingConfigs.getByName("debug")
+        }
+        // Release-mode dev build (R8 minified, resource-shrunk, non-debuggable) backed by src/live
+        // for PR previews against the real backends without sending telemetry or needing the
+        // production release keystore.
+        create("devRelease") {
+            initWith(getByName("release"))
+            versionNameSuffix = "-dev"
+            buildConfigField("String", "TELEMETRY_URL", "\"\"")
+            matchingFallbacks += listOf("release")
+            signingConfig = signingConfigs.getByName("release").takeIf { it.storeFile != null }
+                ?: signingConfigs.getByName("debug")
+        }
         create("nightly") {
             initWith(getByName("release"))
             // Not debuggable, like release: nightlies are published for users, and a debuggable
             // APK exposes its private data to anyone with adb. The cost is that Android Studio's
             // debugger and App Inspection can't attach to one.
             versionNameSuffix = "-nightly"
+            buildConfigField("String", "TELEMETRY_URL", "\"$telemetryUrl\"")
             matchingFallbacks += listOf("release")
             signingConfig = signingConfigs.getByName("release").takeIf { it.storeFile != null }
                 ?: signingConfigs.getByName("debug")
@@ -205,7 +232,7 @@ android {
     // src/live holds the bindings to the real backends, src/demo (the demo build type's own
     // source set) their fake counterparts, so no demo code is compiled into a shipped build.
     sourceSets {
-        listOf("debug", "release", "nightly").forEach {
+        listOf("debug", "release", "nightly", "devRelease").forEach {
             // Both: KSP reads the java directories, the built-in Kotlin compiler only the kotlin ones.
             getByName(it).java.srcDir("src/live/java")
             getByName(it).kotlin.srcDir("src/live/java")
@@ -214,6 +241,12 @@ android {
         getByName("test").resources.srcDir("$rootDir/../common/fixtures")
         // The exported Room schemas, so the migration tests can build each older database.
         getByName("test").resources.srcDir("$projectDir/schemas")
+        getByName("demoRelease").apply {
+            java.srcDir("src/demo/java")
+            kotlin.srcDir("src/demo/java")
+            assets.srcDir("src/demo/assets")
+            manifest.srcFile("src/demo/AndroidManifest.xml")
+        }
     }
 
     /**
@@ -390,6 +423,7 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
     testImplementation("io.mockk:mockk:1.14.2")
+    testImplementation("io.ktor:ktor-client-mock:3.3.3")
     testImplementation("app.cash.turbine:turbine:1.2.0")
     testImplementation("com.google.truth:truth:1.4.4")
 
@@ -455,13 +489,10 @@ dependencies {
     implementation("io.ktor:ktor-client-content-negotiation:3.3.3")
     implementation("io.ktor:ktor-serialization-kotlinx-json:3.3.3")
 
-    // Firebase
+    // Firebase: Crashlytics for crashes, breadcrumbs and handled errors, and Remote Config. Usage
+    // and performance data goes to MyBicocca's relay instead (see common/telemetry).
     implementation(platform("com.google.firebase:firebase-bom:34.16.0"))
-    // Performance Monitoring
-    implementation("com.google.firebase:firebase-perf")
-    // Crashlytics and Analytics
     implementation("com.google.firebase:firebase-crashlytics")
-    implementation("com.google.firebase:firebase-analytics")
     implementation("com.google.firebase:firebase-config")
 
     // Coroutines

@@ -5,7 +5,7 @@ import { MoodleTokenAuth } from "../../src/elearning/models/index.js";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { MoodleLive, courseGetUsersCourses, tokenCredentials, writeMoodleGradereportSingleviewGetGradeItemsForSearchWidgetResponse } from "./MoodleLive.js";
 
-// The live tests of the Moodle GradereportSingleview module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle GradereportSingleview module, planned from common/api/moodle/tests.yaml.
 describe("Moodle GradereportSingleview", () => {
   liveCase(MoodleLive, "GradereportSingleview.getGradeItemsForSearchWidget#1", {}, async (live) => {
     const courseId = live.choose("courseId", [await courseGetUsersCourses(live)].flat().map((it) => it.id).filter(isPresent));

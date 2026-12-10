@@ -5,7 +5,7 @@ import Demo
 import Foundation
 import XCTest
 
-/// The live tests of the Demo Calendar module, planned from `common/specs/demo/tests.yaml`.
+/// The live tests of the Demo Calendar module, planned from `common/api/demo/tests.yaml`.
 final class DemoCalendarLiveTests: XCTestCase {
     func test_getCalendar1() async throws {
         try await liveCase(DemoLive.api, "Calendar.getCalendar#1") { live in

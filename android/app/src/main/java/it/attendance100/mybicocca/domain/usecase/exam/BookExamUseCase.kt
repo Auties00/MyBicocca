@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.domain.usecase.exam
 
+import it.attendance100.mybicocca.core.observability.Journey
+import it.attendance100.mybicocca.core.observability.Telemetry
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.exam.BookExamRequest
 import it.attendance100.mybicocca.domain.model.exam.ExamBooking
@@ -20,5 +22,5 @@ class BookExamUseCase @Inject constructor(
         careerId: CareerId,
         key: ExamCallKey,
         request: BookExamRequest,
-    ): ExamBooking = repository.bookExam(careerId, key, request)
+    ): ExamBooking = Telemetry.trace(Journey.EXAM_BOOK) { repository.bookExam(careerId, key, request) }
 }

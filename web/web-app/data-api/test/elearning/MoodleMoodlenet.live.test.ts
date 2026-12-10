@@ -5,7 +5,7 @@ import { MoodleTokenAuth } from "../../src/elearning/models/index.js";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { MoodleLive, bigbluebuttonbnGetBigbluebuttonbnsByCourses, forumGetForumsByCourses, reportbuilderListReports, tokenCredentials, writeMoodleMoodlenetVerifyWebfingerResponse } from "./MoodleLive.js";
 
-// The live tests of the Moodle Moodlenet module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle Moodlenet module, planned from common/api/moodle/tests.yaml.
 describe("Moodle Moodlenet", () => {
   liveCase(MoodleLive, "Moodlenet.verifyWebfinger#1", {}, async (live) => {
     const profileUrl = live.choose("profileUrl", [await reportbuilderListReports(live)].map((it) => it.reports).filter(isPresent).flat().map((it) => it.modifiedby).filter(isPresent).map((it) => it.profileUrl).filter(isPresent));

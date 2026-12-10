@@ -5,7 +5,7 @@ import Elearning
 import Foundation
 import XCTest
 
-/// The live tests of the Moodle Data module, planned from `common/specs/moodle/tests.yaml`.
+/// The live tests of the Moodle Data module, planned from `common/api/moodle/tests.yaml`.
 final class MoodleDataLiveTests: XCTestCase {
     func test_getDataAccessInformation1() async throws {
         try await liveCase(MoodleLive.api, "Data.getDataAccessInformation#1") { live in

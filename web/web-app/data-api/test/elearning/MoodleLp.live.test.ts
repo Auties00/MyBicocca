@@ -5,7 +5,7 @@ import { MoodleTokenAuth } from "../../src/elearning/models/index.js";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { MoodleLive, blockRecentlyaccesseditemsGetRecentItems, courseGetUsersCourses, lpDataForCourseCompetenciesPage, lpDataForPlanPage, lpDataForUserCompetencySummary, siteGetSiteInfo, tokenCredentials, writeMoodleLpDataForCourseCompetenciesPageResponse, writeMoodleLpDataForPlanPageResponse, writeMoodleLpDataForPlansPageResponse, writeMoodleLpDataForUserCompetencySummaryInCourseResponse, writeMoodleLpDataForUserCompetencySummaryInPlanResponse, writeMoodleLpDataForUserCompetencySummaryResponse, writeMoodleLpDataForUserEvidenceListPageResponse, writeMoodleLpDataForUserEvidencePageResponse } from "./MoodleLive.js";
 
-// The live tests of the Moodle Lp module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle Lp module, planned from common/api/moodle/tests.yaml.
 describe("Moodle Lp", () => {
   liveCase(MoodleLive, "Lp.dataForCourseCompetenciesPage#1", {}, async (live) => {
     const courseId = live.choose("courseId", [await courseGetUsersCourses(live)].flat().map((it) => it.id).filter(isPresent));

@@ -8,7 +8,7 @@ import java.time.LocalDate
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
-/** The live tests of the EasyStaffPlanning Availability module, planned from `common/specs/easystaff-planning/tests.yaml`. */
+/** The live tests of the EasyStaffPlanning Availability module, planned from `common/api/easystaff-planning/tests.yaml`. */
 class EasyStaffPlanningAvailabilityLiveTest : LiveTest<EasyStaffPlanningApi>(EasyStaffPlanningLive) {
     @Test
     @DisplayName("Availability.getMonthSchedule#1")

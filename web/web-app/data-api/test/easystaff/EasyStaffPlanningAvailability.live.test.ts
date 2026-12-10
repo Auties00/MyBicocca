@@ -5,7 +5,7 @@ import { LocalDate } from "../../src/runtime/index.js";
 import { LiveTemplates, isPresent, liveCase } from "../runtime/live.js";
 import { EasyStaffPlanningLive, catalogGetAreaGroups, catalogGetServices, portalsGetPrimaryField, writeEasyStaffPlanningDaySchedule, writeEasyStaffPlanningMonthSchedule, writeEasyStaffPlanningResourceAvailability, writeEasyStaffPlanningResult } from "./EasyStaffPlanningLive.js";
 
-// The live tests of the EasyStaffPlanning Availability module, planned from common/specs/easystaff-planning/tests.yaml.
+// The live tests of the EasyStaffPlanning Availability module, planned from common/api/easystaff-planning/tests.yaml.
 describe("EasyStaffPlanning Availability", () => {
   liveCase(EasyStaffPlanningLive, "Availability.getMonthSchedule#1", {}, async (live) => {
     const serviceId = live.choose("serviceId", [await portalsGetPrimaryField(live)].map((it) => it.serviceId).filter(isPresent));

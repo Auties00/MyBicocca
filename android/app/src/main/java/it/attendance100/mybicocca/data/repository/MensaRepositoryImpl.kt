@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.data.repository
 
+import it.attendance100.mybicocca.core.observability.Journey
+import it.attendance100.mybicocca.core.observability.Telemetry
 import it.attendance100.mybicocca.data.local.credentials.CompassAccountStore
 import it.attendance100.mybicocca.data.mapper.mensa.toDomain
 import it.attendance100.mybicocca.data.remote.compass.api.CompassApi
@@ -283,24 +285,26 @@ class MensaRepositoryImpl internal constructor(
         placeId: Int?,
         dishesQty: Map<Int, Int>,
         userNote: String?,
-    ): Pair<Int?, String?> = withBearerAuth { auth ->
-        val filtered = dishesQty.filterValues { it > 0 }
-        require(filtered.isNotEmpty()) { "At least one dish is required" }
-        val result = api.takeaway.submitTakeawayOrder(
-            turnId = turnId,
-            reservationDate = date.format(DateTimeFormatter.ISO_LOCAL_DATE),
-            menuId = menuId,
-            dishesQtyJson = encodeDishQtyMap(filtered),
-            mealTypeId = mealTypeId,
-            serviceId = serviceId,
-            placeId = placeId,
-            userNote = userNote?.trim()?.takeIf { it.isNotEmpty() },
-            auth = auth,
-        )
-        if (!result.status.equals("success", ignoreCase = true) && result.reservationId == null) {
-            error(result.messaggio ?: "Order submission failed (${result.status})")
+    ): Pair<Int?, String?> = Telemetry.trace(Journey.MENSA_ORDER) {
+        withBearerAuth { auth ->
+            val filtered = dishesQty.filterValues { it > 0 }
+            require(filtered.isNotEmpty()) { "At least one dish is required" }
+            val result = api.takeaway.submitTakeawayOrder(
+                turnId = turnId,
+                reservationDate = date.format(DateTimeFormatter.ISO_LOCAL_DATE),
+                menuId = menuId,
+                dishesQtyJson = encodeDishQtyMap(filtered),
+                mealTypeId = mealTypeId,
+                serviceId = serviceId,
+                placeId = placeId,
+                userNote = userNote?.trim()?.takeIf { it.isNotEmpty() },
+                auth = auth,
+            )
+            if (!result.status.equals("success", ignoreCase = true) && result.reservationId == null) {
+                error(result.messaggio ?: "Order submission failed (${result.status})")
+            }
+            result.reservationId to result.reservationCode
         }
-        result.reservationId to result.reservationCode
     }
 
     override suspend fun getTakeawayReservations(): List<MensaReservation> = withBearerAuth { auth ->
@@ -308,14 +312,16 @@ class MensaRepositoryImpl internal constructor(
     }
 
     override suspend fun cancelTakeawayReservation(reservationId: Int, motivation: String?) {
-        withBearerAuth { auth ->
-            val res = api.takeaway.cancelTakeawayOrder(
-                reservationId = reservationId,
-                cancellationMotivation = motivation?.trim()?.takeIf { it.isNotEmpty() },
-                auth = auth,
-            )
-            if (res.status != null && !res.status.equals("success", ignoreCase = true)) {
-                error(res.message ?: "Cancellation failed (${res.status})")
+        Telemetry.trace(Journey.MENSA_CANCEL) {
+            withBearerAuth { auth ->
+                val res = api.takeaway.cancelTakeawayOrder(
+                    reservationId = reservationId,
+                    cancellationMotivation = motivation?.trim()?.takeIf { it.isNotEmpty() },
+                    auth = auth,
+                )
+                if (res.status != null && !res.status.equals("success", ignoreCase = true)) {
+                    error(res.message ?: "Cancellation failed (${res.status})")
+                }
             }
         }
     }

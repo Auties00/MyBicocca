@@ -4,7 +4,7 @@ import { describe } from "vitest";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { Esse3Live, careersGetCareers, personalDataGetCareers, plansGetStudentPlanHeaders, recordsFindMinutes, writeEsse3CareerPortion, writeEsse3StudyPlan, writeEsse3StudyPlanHeader } from "./Esse3Live.js";
 
-// The live tests of the Esse3 Plans module, planned from common/specs/esse3/tests.yaml.
+// The live tests of the Esse3 Plans module, planned from common/api/esse3/tests.yaml.
 describe("Esse3 Plans", () => {
   liveCase(Esse3Live, "Plans.getCareerSegments#1", {}, async (live) => {
     const result = await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"Esse3CareerPortion\"}}", {}, async () => live.api.plans.getCareerSegments());

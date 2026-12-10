@@ -3,6 +3,7 @@ package it.attendance100.mybicocca.data.auth
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.header
+import it.attendance100.mybicocca.core.observability.Service
 import it.attendance100.mybicocca.data.local.credentials.AccountCredentials
 import it.attendance100.mybicocca.data.observability.HttpMetrics
 import it.attendance100.mybicocca.data.remote.esse3.api.Esse3Api
@@ -51,7 +52,7 @@ class Esse3ApiFactory @Inject constructor(
             this.refresh = refresh
             this.onReauthRequired = onReauthRequired
         }
-        install(HttpMetrics)
+        install(HttpMetrics) { service = Service.ESSE3 }
         observeRateLimit(budget)
     }
 

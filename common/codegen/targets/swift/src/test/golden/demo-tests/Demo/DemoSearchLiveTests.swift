@@ -5,7 +5,7 @@ import Demo
 import Foundation
 import XCTest
 
-/// The live tests of the Demo Search module, planned from `common/specs/demo/tests.yaml`.
+/// The live tests of the Demo Search module, planned from `common/api/demo/tests.yaml`.
 final class DemoSearchLiveTests: XCTestCase {
     func test_searchItems1() async throws {
         try await liveCase(DemoLive.api, "Search.searchItems#1") { live in

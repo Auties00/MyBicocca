@@ -5,7 +5,7 @@ import { MoodleTokenAuth } from "../../src/elearning/models/index.js";
 import { liveCase } from "../runtime/live.js";
 import { MoodleLive, tokenCredentials, writeMoodleBlockRecentlyaccesseditemsGetRecentItemsItem } from "./MoodleLive.js";
 
-// The live tests of the Moodle BlockRecentlyaccesseditems module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle BlockRecentlyaccesseditems module, planned from common/api/moodle/tests.yaml.
 describe("Moodle BlockRecentlyaccesseditems", () => {
   liveCase(MoodleLive, "BlockRecentlyaccesseditems.getRecentItems#1", {}, async (live) => {
     const auth = await tokenCredentials(live);

@@ -994,7 +994,7 @@
     <string name="settings_theme_mode_light">Light</string>
     <string name="settings_theme_mode_dark">Dark</string>
     <string name="settings_security_sheet_title">Security</string>
-    <string name="settings_security_sheet_subtitle">App lock</string>
+    <string name="settings_security_sheet_subtitle">App lock and privacy</string>
     <string name="settings_security_timeout_immediately">Immediately</string>
     <string name="settings_security_timeout_1hour">1 hour</string>
     <string name="settings_security_timeout_4hours">4 hours</string>
@@ -1003,6 +1003,12 @@
     <string name="settings_security_private_screen_subtitle">Hide the app in previews and block screenshots</string>
     <string name="settings_security_crash_reporting_title">Crash reporting</string>
     <string name="settings_security_crash_reporting_subtitle">Send anonymous crash reports to help improve the app</string>
+    <string name="settings_security_usage_data_title">Usage &amp; performance data</string>
+    <string name="settings_security_usage_data_subtitle">Send anonymous loading times and screens visited, to find the parts that are slow or broken. No personal data</string>
+    <string name="settings_security_support_code_title">Support code</string>
+    <string name="settings_security_support_code_subtitle">Quote it when you report a problem, so we can find the reports this app sent</string>
+    <string name="settings_security_support_code_copy">Copy the support code</string>
+    <string name="settings_security_support_code_copied">Support code copied</string>
 
     <!-- Crash screen -->
     <string-array name="crash_screen_titles">
@@ -2099,6 +2105,10 @@
     <string name="search_dest_settings_security_alias_3">lock</string>
     <string name="search_dest_settings_security_alias_4">unlock</string>
     <string name="search_dest_settings_security_alias_5">face unlock</string>
+    <string name="search_dest_settings_security_alias_6">privacy</string>
+    <string name="search_dest_settings_security_alias_7">usage data</string>
+    <string name="search_dest_settings_security_alias_8">support code</string>
+    <string name="search_dest_settings_security_alias_9">crash reports</string>
     <string name="search_dest_settings_language_title">Language</string>
     <string name="search_dest_settings_language_subtitle">Settings</string>
     <string name="search_dest_settings_language_alias_1">language</string>

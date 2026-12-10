@@ -5,7 +5,7 @@ import { LocalDate, decodeList, decodeString } from "../../src/runtime/index.js"
 import { LiveTemplates, liveCase } from "../runtime/live.js";
 import { DemoLive, writeDemoLesson, writeDemoOwner, writeDemoRoom } from "./DemoLive.js";
 
-// The live tests of the Demo Pages module, planned from common/specs/demo/tests.yaml.
+// The live tests of the Demo Pages module, planned from common/api/demo/tests.yaml.
 describe("Demo Pages", () => {
   liveCase(DemoLive, "Pages.getRooms#1", {}, async (live) => {
     const day = LocalDate.parse(LiveTemplates.resolve("{today}"))!;

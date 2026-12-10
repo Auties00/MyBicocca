@@ -5,7 +5,7 @@ import { MoodleTokenAuth } from "../../src/elearning/models/index.js";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { MoodleLive, courseGetUsersCourses, siteGetSiteInfo, tokenCredentials, writeMoodleBlockGetCourseBlocksResponse } from "./MoodleLive.js";
 
-// The live tests of the Moodle Block module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle Block module, planned from common/api/moodle/tests.yaml.
 describe("Moodle Block", () => {
   liveCase(MoodleLive, "Block.getCourseBlocks#1", {}, async (live) => {
     const courseId = live.choose("courseId", [await courseGetUsersCourses(live)].flat().map((it) => it.id).filter(isPresent));

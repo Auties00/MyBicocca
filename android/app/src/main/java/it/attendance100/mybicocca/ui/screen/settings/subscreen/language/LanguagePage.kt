@@ -190,13 +190,9 @@ private fun LanguageFlag(
     modifier: Modifier = Modifier,
 ) {
     Box(modifier) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            FlagFrame { option.flag() }
-        } else {
-            WavingSelectionWrapper(isSelected = selected) { isWaving ->
-                DeformingFlagBox(isWaving = isWaving) {
-                    FlagFrame { option.flag() }
-                }
+        WavingSelectionWrapper(isSelected = selected) { isWaving ->
+            DeformingFlagBox(isWaving = isWaving) {
+                FlagFrame { option.flag() }
             }
         }
     }

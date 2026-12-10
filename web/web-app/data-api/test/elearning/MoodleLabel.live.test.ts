@@ -5,7 +5,7 @@ import { MoodleTokenAuth } from "../../src/elearning/models/index.js";
 import { liveCase } from "../runtime/live.js";
 import { MoodleLive, tokenCredentials, writeMoodleLabelGetLabelsByCoursesResponse } from "./MoodleLive.js";
 
-// The live tests of the Moodle Label module, planned from common/specs/moodle/tests.yaml.
+// The live tests of the Moodle Label module, planned from common/api/moodle/tests.yaml.
 describe("Moodle Label", () => {
   liveCase(MoodleLive, "Label.getLabelsByCourses#1", {}, async (live) => {
     const auth = await tokenCredentials(live);

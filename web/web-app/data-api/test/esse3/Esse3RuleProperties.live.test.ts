@@ -4,7 +4,7 @@ import { describe } from "vitest";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { Esse3Live, careersGetCareers, personalDataGetCareers, personalDataGetPhdCareersData, rulePropertiesGetPropaedeuticityRegulationWithDetails, rulePropertiesGetPropaedeuticityRegulations, structureGetDidacticStructures, writeEsse3PrerequisiteConstraint, writeEsse3PrerequisitesRegulation, writeEsse3PrerequisitesRegulationWithConstraints } from "./Esse3Live.js";
 
-// The live tests of the Esse3 RuleProperties module, planned from common/specs/esse3/tests.yaml.
+// The live tests of the Esse3 RuleProperties module, planned from common/api/esse3/tests.yaml.
 describe("Esse3 RuleProperties", () => {
   liveCase(Esse3Live, "RuleProperties.getPropaedeuticityRegulations#1", {}, async (live) => {
     const courseOfStudyId = live.choose("courseOfStudyId", [await careersGetCareers(live)].flat().map((it) => it.courseOfStudyId).filter(isPresent));

@@ -4,7 +4,7 @@ import { describe } from "vitest";
 import { liveCase } from "../runtime/live.js";
 import { Esse3Live, writeEsse3CacheInfo, writeEsse3JWKModel, writeEsse3SessionLanguage } from "./Esse3Live.js";
 
-// The live tests of the Esse3 Auth module, planned from common/specs/esse3/tests.yaml.
+// The live tests of the Esse3 Auth module, planned from common/api/esse3/tests.yaml.
 describe("Esse3 Auth", () => {
   liveCase(Esse3Live, "Auth.checkLogon#1", { effect: "benign" }, async (live) => {
     await live.call("{\"k\":\"record\",\"n\":\"Esse3CheckLoginResult\"}", {}, async () => live.api.auth.checkLogon());

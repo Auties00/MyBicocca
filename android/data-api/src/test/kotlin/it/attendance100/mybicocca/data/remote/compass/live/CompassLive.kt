@@ -58,7 +58,7 @@ import it.attendance100.mybicocca.data.remote.runtime.live.LiveCase
 import it.attendance100.mybicocca.data.remote.runtime.live.LiveFingerprint
 import it.attendance100.mybicocca.data.remote.runtime.live.LiveTemplates
 
-/** The live tests of Compass: see `common/specs/compass/tests.yaml`. */
+/** The live tests of Compass: see `common/api/compass/tests.yaml`. */
 internal object CompassLive : LiveApi<CompassApi>(
     id = "compass",
     env = listOf(),

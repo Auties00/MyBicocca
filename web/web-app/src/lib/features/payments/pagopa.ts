@@ -69,8 +69,10 @@ export async function startPayment(
 	}
 	let url: string;
 	try {
-		const answer = await mutate(() =>
-			scope.api.esse3.tuitionFees.postInitPagoPaTransaction({ invoiceId, returnURL: RETURN_URL })
+		const answer = await mutate(
+			() =>
+				scope.api.esse3.tuitionFees.postInitPagoPaTransaction({ invoiceId, returnURL: RETURN_URL }),
+			{ name: 'payment_start' }
 		);
 		url = checkoutUrl(answer.pagopaRedirectUrl);
 	} catch (error) {

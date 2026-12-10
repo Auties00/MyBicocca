@@ -4,7 +4,7 @@ import { describe } from "vitest";
 import { isPresent, liveCase } from "../runtime/live.js";
 import { Esse3Live, badgeGetNewBadges, careersGetCareers, writeEsse3BadgeData } from "./Esse3Live.js";
 
-// The live tests of the Esse3 Badge module, planned from common/specs/esse3/tests.yaml.
+// The live tests of the Esse3 Badge module, planned from common/api/esse3/tests.yaml.
 describe("Esse3 Badge", () => {
   liveCase(Esse3Live, "Badge.getNewBadges#1", {}, async (live) => {
     const studentId = live.choose("studentId", [await careersGetCareers(live)].flat().map((it) => it.studentId).filter(isPresent));

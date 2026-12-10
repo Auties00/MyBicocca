@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.domain.usecase.questionnaire
 
+import it.attendance100.mybicocca.core.observability.Journey
+import it.attendance100.mybicocca.core.observability.Telemetry
 import it.attendance100.mybicocca.domain.model.questionnaire.QuestionnaireSession
 import it.attendance100.mybicocca.domain.repository.QuestionnaireRepository
 import javax.inject.Inject
@@ -12,5 +14,6 @@ import javax.inject.Inject
 class ConfirmQuestionnaireUseCase @Inject constructor(
     private val repository: QuestionnaireRepository,
 ) {
-    suspend operator fun invoke(session: QuestionnaireSession) = repository.confirm(session)
+    suspend operator fun invoke(session: QuestionnaireSession) =
+        Telemetry.trace(Journey.QUESTIONNAIRE_CONFIRM) { repository.confirm(session) }
 }

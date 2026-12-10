@@ -5,7 +5,7 @@ import Esse3
 import Foundation
 import XCTest
 
-/// The live tests of the Esse3 Logging module, planned from `common/specs/esse3/tests.yaml`.
+/// The live tests of the Esse3 Logging module, planned from `common/api/esse3/tests.yaml`.
 final class Esse3LoggingLiveTests: XCTestCase {
     func test_getTlogSessions1() async throws {
         try await liveCase(Esse3Live.api, "Logging.getTlogSessions#1") { live in
