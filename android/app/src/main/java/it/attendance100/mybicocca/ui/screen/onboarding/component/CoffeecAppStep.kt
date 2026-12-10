@@ -21,60 +21,41 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.attendance100.mybicocca.R
-import it.attendance100.mybicocca.core.adb.AdbGrantState
 import it.attendance100.mybicocca.core.os.DeviceType
 import it.attendance100.mybicocca.core.os.LocalDeviceType
+import it.attendance100.mybicocca.ui.component.credentials.SavePasswordPromptEffect
+import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
+import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
+import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
+import it.attendance100.mybicocca.ui.component.modal.SheetPage
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppAdbSetupSheet
+import it.attendance100.mybicocca.ui.screen.onboarding.ServiceConnectionState
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppLoginError
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppLoginPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppForgotPasswordHeaderAction
 
 /**
- * Coffee cApp onboarding step: a normal service page with a Setup / Not now choice. The technical
- * Wireless Debugging instructions live in [CoffeecAppAdbSetupSheet], opened only after Setup.
+ * Connects the CoffeecApp account; the sign-in form is the registry's, in [CoffeecAppLoginModalSheet].
+ * Once signed in, the flow goes on to the tag emulation setup in [CoffeecAppNfcStepPage].
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun CoffeecAppStepPage(
     applySystemBarPadding: Boolean,
     showTourMedia: Boolean,
+    connected: Boolean,
+    onSignIn: () -> Unit,
     onContinue: () -> Unit,
     onSkip: () -> Unit,
     modifier: Modifier = Modifier,
-    grantedOverride: Boolean? = null,
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val grantState by AdbGrantState.state.collectAsStateWithLifecycle()
-    var showSetup by remember { mutableStateOf(false) }
-    val granted = grantedOverride
-        ?: (grantState.isPermissionGranted || AdbGrantState.isPermissionGranted(context))
-
-    LaunchedEffect(Unit) { AdbGrantState.refreshPermission(context) }
-    DisposableEffect(lifecycle) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) AdbGrantState.refreshPermission(context)
-        }
-        lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer) }
-    }
-
     OnboardingUnifiedStepLayout(
         applySystemBarPadding = applySystemBarPadding,
         modifier = modifier,
@@ -82,51 +63,113 @@ internal fun CoffeecAppStepPage(
             if (showTourMedia) {
                 CoffeecAppPreviewScene(deviceType = LocalDeviceType.current)
             } else {
-                ServiceIconHero(
-                    icon = if (granted) Icons.Outlined.CheckCircle else Icons.Outlined.Nfc,
-                    shape = MaterialShapes.Sunny.toShape(),
-                )
+                ServiceIconHero(icon = Icons.Outlined.Coffee, shape = MaterialShapes.Sunny.toShape())
             }
         },
         copy = {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                CenteredServiceStepCopy(
-                    title = stringResource(R.string.coffeecapp_onboarding_title),
-                    body = stringResource(R.string.coffeecapp_onboarding_body),
-                )
-                if (granted) {
-                    Text(
-                        text = stringResource(R.string.coffeecapp_onboarding_ready),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
-        },
-        bottomActions = {
-            OnboardingSegmentedActionRow(
-                primaryText = stringResource(
-                    if (granted) R.string.coffeecapp_onboarding_continue
-                    else R.string.coffeecapp_onboarding_setup,
-                ),
-                primaryLeadingIcon = if (granted) Icons.Outlined.CheckCircle else Icons.Outlined.Nfc,
-                primaryTestTag = OnboardingTestTags.COFFEECAPP_SETUP,
-                onPrimaryClick = {
-                    if (granted) onContinue() else showSetup = true
-                },
-                secondaryText = stringResource(R.string.coffeecapp_onboarding_later),
-                onSecondaryClick = onSkip,
-                secondaryTestTag = OnboardingTestTags.COFFEECAPP_SKIP,
+            CenteredServiceStepCopy(
+                title = stringResource(R.string.coffeecapp_onboarding_title),
+                body = stringResource(R.string.coffeecapp_onboarding_body),
             )
         },
+        bottomActions = {
+            // Back on this step after signing in: the sign-in is kept, so only going on is offered.
+            if (connected) {
+                OnboardingSegmentedActionRow(
+                    primaryText = stringResource(R.string.coffeecapp_onboarding_continue),
+                    primaryLeadingIcon = Icons.Outlined.CheckCircle,
+                    onPrimaryClick = onContinue,
+                )
+            } else {
+                OnboardingSegmentedActionRow(
+                    primaryText = stringResource(R.string.coffeecapp_onboarding_sign_in),
+                    primaryLeadingIcon = Icons.Outlined.Coffee,
+                    primaryTestTag = OnboardingTestTags.COFFEECAPP_SIGN_IN,
+                    onPrimaryClick = onSignIn,
+                    secondaryText = stringResource(R.string.onboarding_maybe_later),
+                    onSecondaryClick = onSkip,
+                    secondaryTestTag = OnboardingTestTags.COFFEECAPP_SIGN_IN_SKIP,
+                )
+            }
+        },
     )
+}
 
-    if (showSetup) {
-        CoffeecAppAdbSetupSheet(onDismiss = { showSetup = false })
+/** The registry's CoffeecApp sign-in form; on success it offers to save the credentials. */
+@Composable
+internal fun CoffeecAppLoginModalSheet(
+    phone: String,
+    region: String?,
+    password: String,
+    connectionState: ServiceConnectionState,
+    error: CoffeecAppLoginError?,
+    awaitingSave: Boolean,
+    controller: ModalSheetController,
+    onPhoneChange: (String) -> Unit,
+    onRegionChange: (String) -> Unit,
+    onPasswordChange: (String) -> Unit,
+    onLogin: () -> Unit,
+    onSaveHandled: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val locked = connectionState == ServiceConnectionState.Loading || awaitingSave
+    PredictiveModalBottomSheet(
+        onDismiss = onDismiss,
+        controller = controller,
+        gesturesEnabled = !locked,
+        confirmDismiss = { !locked },
+    ) {
+        SavePasswordPromptEffect(
+            awaitingSave = awaitingSave,
+            id = phone.trim(),
+            password = password,
+            onHandled = onSaveHandled,
+        )
+        CoffeecAppLoginSheetBody(
+            phone = phone,
+            region = region,
+            password = password,
+            submitting = locked,
+            error = error,
+            onPhoneChange = onPhoneChange,
+            onRegionChange = onRegionChange,
+            onPasswordChange = onPasswordChange,
+            onLogin = onLogin,
+        )
+    }
+}
+
+/** The registry sheet's sign-in page, under the same pinned header, so both look the same. */
+@Composable
+private fun CoffeecAppLoginSheetBody(
+    phone: String,
+    region: String?,
+    password: String,
+    submitting: Boolean,
+    error: CoffeecAppLoginError?,
+    onPhoneChange: (String) -> Unit,
+    onRegionChange: (String) -> Unit,
+    onPasswordChange: (String) -> Unit,
+    onLogin: () -> Unit,
+) {
+    SheetPage(
+        header = SheetHeaderSpec(
+            title = stringResource(R.string.coffeecapp_title),
+            subtitle = stringResource(R.string.coffeecapp_login_subtitle),
+            trailing = { CoffeecAppForgotPasswordHeaderAction(enabled = !submitting) },
+        ),
+    ) {
+        CoffeecAppLoginPage(
+            phone = phone,
+            region = region,
+            password = password,
+            submitting = submitting,
+            error = error,
+            onPhoneChange = onPhoneChange,
+            onRegionChange = onRegionChange,
+            onPasswordChange = onPasswordChange,
+            onLogin = onLogin,
+        )
     }
 }
 
@@ -247,6 +290,22 @@ private fun CoffeecAppPreviewScene(
     }
 }
 
+@OnboardingPartPreviews
+@Composable
+private fun CoffeecAppSheetPreview() = OnboardingSheetPreview {
+    CoffeecAppLoginSheetBody(
+        phone = "333 123 4567",
+        region = "IT",
+        password = "",
+        submitting = false,
+        error = null,
+        onPhoneChange = {},
+        onRegionChange = {},
+        onPasswordChange = {},
+        onLogin = {},
+    )
+}
+
 @OnboardingScreenPreviews
 @Composable
 private fun CoffeecAppStepPreview() {
@@ -254,23 +313,26 @@ private fun CoffeecAppStepPreview() {
         CoffeecAppStepPage(
             applySystemBarPadding = false,
             showTourMedia = true,
+            connected = false,
+            onSignIn = {},
             onContinue = {},
             onSkip = {},
-            grantedOverride = false,
         )
     }
 }
 
+/** The add-account flow shows the service icon instead of the tour mockup. */
 @OnboardingScreenPreviews
 @Composable
-private fun CoffeecAppStepReadyPreview() {
+private fun CoffeecAppStepAddAccountPreview() {
     OnboardingPreviewTheme {
         CoffeecAppStepPage(
             applySystemBarPadding = false,
-            showTourMedia = true,
+            showTourMedia = false,
+            connected = false,
+            onSignIn = {},
             onContinue = {},
             onSkip = {},
-            grantedOverride = true,
         )
     }
 }

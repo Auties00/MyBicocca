@@ -1,21 +1,25 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component
 
 import android.Manifest
+import android.content.res.Configuration
 import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,7 +28,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -40,25 +43,27 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Nfc
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -69,50 +74,71 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.attendance100.mybicocca.R
+import it.attendance100.mybicocca.ui.component.permission.rememberPermissionRequest
 import it.attendance100.mybicocca.core.adb.AdbGrantController
 import it.attendance100.mybicocca.core.adb.AdbGrantPhase
 import it.attendance100.mybicocca.core.adb.AdbGrantState
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.data.notification.NotificationPermissions
+import it.attendance100.mybicocca.ui.component.brand.anyPainterResource
 import it.attendance100.mybicocca.ui.component.modal.LocalSheetPageMaxHeight
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppTestTags
+import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
+import kotlinx.coroutines.delay
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.random.Random
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun CoffeecAppWirelessSetupContent(
-    onDone: () -> Unit,
     previewDevelopmentEnabled: Boolean? = null,
     previewNotificationsGranted: Boolean? = null,
     previewWirelessEnabled: Boolean? = null,
-    previewGranted: Boolean? = null,
     previewPhase: AdbGrantPhase? = null,
     previewDiscoveredPort: Int? = null,
-    previewMessage: String? = null,
+    previewCodeRejected: Boolean? = null,
 ) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
     val haptic = rememberHapticManager()
     val grantState by AdbGrantState.state.collectAsStateWithLifecycle()
     val phase = previewPhase ?: grantState.phase
-    val granted = previewGranted
-        ?: (grantState.isPermissionGranted || AdbGrantState.isPermissionGranted(context))
     val notificationPermissions = remember(context) { NotificationPermissions(context) }
     var developmentEnabled by remember {
         mutableStateOf(previewDevelopmentEnabled ?: developmentOptionsEnabled(context))
@@ -137,7 +163,6 @@ internal fun CoffeecAppWirelessSetupContent(
     val isPreview = previewDevelopmentEnabled != null ||
             previewNotificationsGranted != null ||
             previewWirelessEnabled != null ||
-            previewGranted != null ||
             previewPhase != null
 
     fun refreshDeviceState() {
@@ -150,9 +175,7 @@ internal fun CoffeecAppWirelessSetupContent(
         AdbGrantState.refreshPermission(context)
     }
 
-    val notificationLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { allowed ->
+    val notificationRequest = rememberPermissionRequest(listOf(Manifest.permission.POST_NOTIFICATIONS)) { allowed ->
         notificationsGranted = allowed &&
                 notificationPermissions.hasPostPermission() &&
                 notificationPermissions.areNotificationsEnabled()
@@ -166,9 +189,13 @@ internal fun CoffeecAppWirelessSetupContent(
     fun startPairing() {
         notificationsGranted =
             notificationPermissions.hasPostPermission() && notificationPermissions.areNotificationsEnabled()
-        if (!notificationPermissions.hasPostPermission() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        // A blocked permission would only open settings here, so pairing goes ahead without it.
+        if (!notificationPermissions.hasPostPermission() &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !notificationRequest.blocked
+        ) {
             pendingStart = true
-            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            notificationRequest.launch()
         } else {
             AdbGrantController.start(context)
             openDeveloperOptions(context)
@@ -212,60 +239,40 @@ internal fun CoffeecAppWirelessSetupContent(
         }
     }
 
-    if (granted) {
-        CoffeecAppSetupSuccessBody(
-            onDone = onDone,
-            modifier = Modifier
-                .fillMaxSize()
-                .navigationBarsPadding(),
-        )
-    } else {
-        val pageHeight = LocalSheetPageMaxHeight.current
+    val pageHeight = LocalSheetPageMaxHeight.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (pageHeight != null) Modifier.requiredHeight(pageHeight)
+                else Modifier.fillMaxHeight(),
+            )
+            .navigationBarsPadding(),
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(
-                    if (pageHeight != null) Modifier.requiredHeight(pageHeight)
-                    else Modifier.fillMaxHeight(),
-                )
-                .navigationBarsPadding(),
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.coffeecapp_setup_wizard_intro),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.onSurfaceVariant,
-                )
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = scheme.tertiaryContainer,
-                    contentColor = scheme.onTertiaryContainer,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            Icons.Outlined.Shield,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Text(
-                            text = stringResource(R.string.coffeecapp_setup_warning),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                }
+            Text(
+                text = stringResource(R.string.coffeecapp_setup_wizard_intro),
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant,
+            )
+            SetupIllustrationCard(
+                painter = anyPainterResource(R.drawable.wireless_debugging_wide_logo),
+                imageWidthFraction = 0.8f,
+            )
+            SetupNote(
+                icon = Icons.Outlined.Shield,
+                text = stringResource(R.string.coffeecapp_setup_warning),
+            )
 
+            // The four steps read as one connected group, like a settings list.
+            Column(verticalArrangement = Arrangement.spacedBy(SETUP_STEP_GAP)) {
                 SetupStepCard(
                     number = 1,
                     title = stringResource(R.string.coffeecapp_setup_step_dev_title),
@@ -273,6 +280,7 @@ internal fun CoffeecAppWirelessSetupContent(
                     summary = stringResource(R.string.coffeecapp_setup_step_dev_done),
                     expanded = developmentExpanded,
                     onToggle = { developmentExpanded = !developmentExpanded },
+                    shape = setupStepShape(index = 0, count = 4),
                 ) {
                     Text(
                         text = stringResource(R.string.coffeecapp_setup_step_dev_body),
@@ -282,9 +290,7 @@ internal fun CoffeecAppWirelessSetupContent(
                     Button(
                         onClick = {
                             haptic.tap()
-                            if (developmentEnabled) openDeveloperOptions(context) else openAboutPhone(
-                                context
-                            )
+                            if (developmentEnabled) openDeveloperOptions(context) else openAboutPhone(context)
                         },
                         shapes = ButtonDefaults.shapes(),
                         modifier = Modifier
@@ -307,21 +313,24 @@ internal fun CoffeecAppWirelessSetupContent(
                     summary = stringResource(R.string.coffeecapp_setup_step_notifications_done),
                     expanded = notificationsExpanded,
                     onToggle = { notificationsExpanded = !notificationsExpanded },
+                    shape = setupStepShape(index = 1, count = 4),
                 ) {
                     Text(
                         text = stringResource(R.string.coffeecapp_setup_step_notifications_body),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     if (!notificationsGranted) {
+                        // Once Android stops asking, the settings link below is the way in.
                         val showAllowButton =
                             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                    (!notificationPermissions.hasPostPermission() || previewNotificationsGranted == false)
+                                !notificationRequest.blocked &&
+                                (!notificationPermissions.hasPostPermission() || previewNotificationsGranted == false)
                         if (showAllowButton) {
                             Button(
                                 onClick = {
                                     haptic.tap()
                                     pendingStart = false
-                                    notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    notificationRequest.launch()
                                 },
                                 shapes = ButtonDefaults.shapes(),
                                 modifier = Modifier
@@ -344,6 +353,7 @@ internal fun CoffeecAppWirelessSetupContent(
                     summary = stringResource(R.string.coffeecapp_setup_step_wireless_done),
                     expanded = wirelessExpanded,
                     onToggle = { wirelessExpanded = !wirelessExpanded },
+                    shape = setupStepShape(index = 2, count = 4),
                 ) {
                     Text(
                         text = stringResource(R.string.coffeecapp_setup_step_wireless_body),
@@ -365,7 +375,7 @@ internal fun CoffeecAppWirelessSetupContent(
                         Icon(
                             Icons.AutoMirrored.Outlined.OpenInNew,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(18.dp),
                         )
                         Text(
                             text = stringResource(R.string.coffeecapp_setup_guide),
@@ -381,11 +391,13 @@ internal fun CoffeecAppWirelessSetupContent(
                     summary = "",
                     expanded = pairingExpanded,
                     onToggle = { pairingExpanded = !pairingExpanded },
+                    shape = setupStepShape(index = 3, count = 4),
                 ) {
                     PairingStepBody(
                         phase = phase,
-                        message = previewMessage ?: grantState.message,
                         discoveredPort = previewDiscoveredPort ?: grantState.discoveredPort,
+                        message = grantState.message,
+                        codeRejected = previewCodeRejected ?: grantState.codeRejected,
                         notificationsGranted = notificationsGranted,
                         onStart = { haptic.tap(); startPairing() },
                         onManualCode = { showManualCode = true },
@@ -401,12 +413,23 @@ internal fun CoffeecAppWirelessSetupContent(
                 }
             }
 
-            Text(
-                text = stringResource(R.string.coffeecapp_setup_nfc_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = scheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
-            )
+            Row(
+                modifier = Modifier.padding(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Outlined.Nfc,
+                    contentDescription = null,
+                    tint = scheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = stringResource(R.string.coffeecapp_setup_nfc_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                )
+            }
         }
     }
 
@@ -427,8 +450,9 @@ internal fun CoffeecAppWirelessSetupContent(
 @Composable
 private fun PairingStepBody(
     phase: AdbGrantPhase,
-    message: String,
     discoveredPort: Int?,
+    message: String,
+    codeRejected: Boolean,
     notificationsGranted: Boolean,
     onStart: () -> Unit,
     onManualCode: () -> Unit,
@@ -440,36 +464,33 @@ private fun PairingStepBody(
         text = stringResource(R.string.coffeecapp_setup_step_pairing_body),
         style = MaterialTheme.typography.bodyMedium,
     )
-    PairingBullet(1, stringResource(R.string.coffeecapp_setup_pairing_bullet_1))
-    PairingBullet(2, stringResource(R.string.coffeecapp_setup_pairing_bullet_2))
-    PairingBullet(3, stringResource(R.string.coffeecapp_setup_pairing_bullet_3))
-
-    if (!notificationsGranted) {
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = scheme.errorContainer,
-            contentColor = scheme.onErrorContainer,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(
-                modifier = Modifier.padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    Icons.Outlined.Notifications,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Text(
-                    text = stringResource(R.string.coffeecapp_setup_notifications_needed_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-        }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PairingBullet(1, stringResource(R.string.coffeecapp_setup_pairing_bullet_1))
+        PairingBullet(2, stringResource(R.string.coffeecapp_setup_pairing_bullet_2))
+        PairingBullet(3, stringResource(R.string.coffeecapp_setup_pairing_bullet_3))
     }
 
     when (phase) {
         AdbGrantPhase.IDLE -> {
+            // A prerequisite, not a failure: Start pairing asks for the permission itself.
+            if (!notificationsGranted) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Outlined.Notifications,
+                        contentDescription = null,
+                        tint = scheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.coffeecapp_setup_notifications_needed_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                    )
+                }
+            }
             Button(
                 onClick = onStart,
                 shapes = ButtonDefaults.shapes(),
@@ -481,59 +502,69 @@ private fun PairingStepBody(
         }
 
         AdbGrantPhase.SEARCHING, AdbGrantPhase.PORT_FOUND -> {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+            PairingStatus(
+                text = if (phase == AdbGrantPhase.SEARCHING) {
+                    stringResource(R.string.coffeecapp_setup_pairing_waiting)
+                } else {
+                    stringResource(R.string.coffeecapp_setup_pairing_found, discoveredPort ?: 0)
+                },
+            )
+            if (codeRejected) {
                 Text(
-                    text = if (phase == AdbGrantPhase.SEARCHING) {
-                        stringResource(R.string.coffeecapp_setup_pairing_waiting)
-                    } else {
-                        stringResource(R.string.coffeecapp_setup_pairing_found, discoveredPort ?: 0)
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = stringResource(R.string.coffeecapp_adb_invalid_code),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.error,
+                    modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
-            TextButton(onClick = onOpenDeveloperOptions) {
+            FilledTonalButton(
+                onClick = onOpenDeveloperOptions,
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = ButtonDefaults.MediumContainerHeight),
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Outlined.OpenInNew,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.size(8.dp))
                 Text(stringResource(R.string.coffeecapp_setup_open_dev))
             }
-            if (phase == AdbGrantPhase.PORT_FOUND) {
-                TextButton(onClick = onManualCode) {
-                    Text(stringResource(R.string.coffeecapp_setup_enter_code))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                if (phase == AdbGrantPhase.PORT_FOUND) {
+                    TextButton(onClick = onManualCode) {
+                        Text(stringResource(R.string.coffeecapp_setup_enter_code))
+                    }
+                } else {
+                    Spacer(Modifier)
                 }
+                TextButton(onClick = onCancel) { Text(stringResource(R.string.coffeecapp_setup_stop)) }
             }
-            TextButton(onClick = onCancel) { Text(stringResource(R.string.coffeecapp_setup_stop)) }
         }
 
-        AdbGrantPhase.PAIRING -> {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                Text(
-                    text = stringResource(R.string.coffeecapp_setup_pairing_active),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-        }
+        AdbGrantPhase.PAIRING -> PairingStatus(text = stringResource(R.string.coffeecapp_setup_pairing_active))
 
         AdbGrantPhase.ERROR -> {
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(20.dp),
                 color = scheme.errorContainer,
                 contentColor = scheme.onErrorContainer,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
-                    modifier = Modifier.padding(14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
                         Icons.Outlined.ErrorOutline,
                         contentDescription = null,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(20.dp),
                     )
                     Text(
                         text = message.ifBlank { stringResource(R.string.coffeecapp_setup_failed) },
@@ -548,14 +579,34 @@ private fun PairingStepBody(
                     .fillMaxWidth()
                     .heightIn(min = ButtonDefaults.MediumContainerHeight),
             ) { Text(stringResource(R.string.coffeecapp_setup_retry)) }
-            if (discoveredPort != null) {
-                TextButton(onClick = onManualCode) {
-                    Text(stringResource(R.string.coffeecapp_setup_enter_code))
-                }
-            }
         }
 
         AdbGrantPhase.GRANTED -> Unit
+    }
+}
+
+/** What the pairing attempt is doing right now, with the expressive loading indicator. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PairingStatus(text: String) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = scheme.surfaceContainerHighest,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LoadingIndicator(modifier = Modifier.size(40.dp))
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 
@@ -581,6 +632,59 @@ private fun PairingBullet(number: Int, text: String) {
     }
 }
 
+/** A tonal note above the steps (the own-phone warning). */
+@Composable
+private fun SetupNote(icon: ImageVector, text: String) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = scheme.tertiaryContainer,
+        contentColor = scheme.onTertiaryContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+            Text(text = text, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+/**
+ * The illustration at the top of a setup page, on a card like the step list below it.
+ * [imageWidthFraction] keeps compact art from growing as large as the wide USB scene.
+ */
+@Composable
+internal fun SetupIllustrationCard(painter: Painter, imageWidthFraction: Float = 1f) {
+    Surface(
+        shape = RoundedCornerShape(SETUP_STEP_OUTER_CORNER),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Box(modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp), contentAlignment = Alignment.Center) {
+            Image(
+                painter = painter,
+                contentDescription = null,
+                modifier = Modifier.fillMaxWidth(imageWidthFraction),
+            )
+        }
+    }
+}
+
+private val SETUP_STEP_GAP = 3.dp
+private val SETUP_STEP_OUTER_CORNER = 28.dp
+private val SETUP_STEP_INNER_CORNER = 8.dp
+
+/** Large corners only on the group's outside edges, so the steps read as one list. */
+private fun setupStepShape(index: Int, count: Int): Shape {
+    val top = if (index == 0) SETUP_STEP_OUTER_CORNER else SETUP_STEP_INNER_CORNER
+    val bottom = if (index == count - 1) SETUP_STEP_OUTER_CORNER else SETUP_STEP_INNER_CORNER
+    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SetupStepCard(
@@ -590,13 +694,30 @@ private fun SetupStepCard(
     summary: String,
     expanded: Boolean,
     onToggle: () -> Unit,
+    shape: Shape,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
+    // A finished step takes a light tint of the primary colour, so the list shows at a glance
+    // what is left while staying in the palette's own hue.
+    val container by animateColorAsState(
+        targetValue = if (completed) {
+            scheme.primary.copy(alpha = 0.16f).compositeOver(scheme.surfaceContainerHigh)
+        } else {
+            scheme.surfaceContainerHigh
+        },
+        label = "setup-step-container",
+    )
+    val onContainer = scheme.onSurface
+    val chevronTurn by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        label = "setup-step-chevron",
+    )
 
     Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = if (completed) scheme.surfaceContainerLow else scheme.surfaceContainerHigh,
+        shape = shape,
+        color = container,
+        contentColor = onContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column {
@@ -604,31 +725,11 @@ private fun SetupStepCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(onClick = onToggle)
-                    .padding(16.dp),
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = if (completed) scheme.tertiaryContainer else scheme.primaryContainer,
-                    contentColor = if (completed) scheme.onTertiaryContainer else scheme.onPrimaryContainer,
-                ) {
-                    Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
-                        if (completed) {
-                            Icon(
-                                Icons.Outlined.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        } else {
-                            Text(
-                                text = number.toString(),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                    }
-                }
+                SetupStepBadge(number = number, completed = completed)
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = title,
@@ -637,20 +738,21 @@ private fun SetupStepCard(
                     )
                     AnimatedVisibility(
                         visible = completed,
-                        enter = fadeIn() + slideInVertically(),
-                        exit = fadeOut() + slideOutVertically(),
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically(),
                     ) {
                         Text(
                             text = summary,
                             style = MaterialTheme.typography.bodySmall,
-                            color = scheme.primary,
+                            color = LocalContentColor.current.copy(alpha = 0.78f),
                         )
                     }
                 }
                 Icon(
-                    imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                    imageVector = Icons.Outlined.ExpandMore,
                     contentDescription = null,
-                    tint = scheme.onSurfaceVariant,
+                    tint = LocalContentColor.current.copy(alpha = 0.7f),
+                    modifier = Modifier.rotate(chevronTurn),
                 )
             }
             AnimatedVisibility(visible = expanded) {
@@ -664,64 +766,30 @@ private fun SetupStepCard(
     }
 }
 
+/** The step number, turning into a check on an expressive cookie shape once the step is done. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun BuildNumberHint() {
+private fun SetupStepBadge(number: Int, completed: Boolean) {
     val scheme = MaterialTheme.colorScheme
-    val transition = rememberInfiniteTransition(label = "build-number")
-    val pulse by transition.animateFloat(
-        initialValue = 0.55f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(900, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "build-number-pulse",
-    )
+    val doneShape = MaterialShapes.Cookie9Sided.toShape()
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = scheme.surface,
-        border = BorderStroke(1.dp, scheme.primary.copy(alpha = 0.35f + 0.35f * pulse)),
-        modifier = Modifier
-            .fillMaxWidth()
-            .graphicsLayer {
-                scaleX = 0.99f + 0.01f * pulse
-                scaleY = 0.99f + 0.01f * pulse
-            },
+        shape = if (completed) doneShape else CircleShape,
+        color = if (completed) scheme.primary else scheme.primaryContainer,
+        contentColor = if (completed) scheme.onPrimary else scheme.onPrimaryContainer,
     ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = scheme.primary.copy(alpha = 0.14f),
-            ) {
-                Icon(
-                    Icons.Outlined.Build,
-                    contentDescription = null,
-                    tint = scheme.primary,
-                    modifier = Modifier
-                        .padding(9.dp)
-                        .size(20.dp),
-                )
-            }
-            Text(
-                text = stringResource(R.string.coffeecapp_setup_build_number_hint),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
-            )
-            Surface(
-                shape = CircleShape,
-                color = scheme.primary.copy(alpha = 0.12f + 0.2f * pulse),
-            ) {
-                Box(modifier = Modifier.size(26.dp), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+            AnimatedContent(targetState = completed, label = "setup-step-badge") { done ->
+                if (done) {
+                    Icon(
+                        Icons.Outlined.Check,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                    )
+                } else {
                     Text(
-                        text = "7",
+                        text = number.toString(),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        color = scheme.primary,
                     )
                 }
             }
@@ -729,6 +797,128 @@ private fun BuildNumberHint() {
     }
 }
 
+/**
+ * The Build number row of Samsung's Settings > About phone > Software information, cropped between
+ * the kernel version above and SE for Android below, so it looks like what the user has to tap.
+ * Every five seconds it plays seven quick presses, one per tap Android wants, then rests.
+ */
+@Composable
+private fun BuildNumberHint() {
+    val colors = if (LocalDarkTheme.current) SamsungRowColors.Dark else SamsungRowColors.Light
+    val buildNumber = remember { fakeBuildNumber() }
+    val kernelVersion = remember { fakeKernelVersion() }
+    val press = remember { Animatable(0f) }
+    val inspection = LocalInspectionMode.current
+    LaunchedEffect(Unit) {
+        // Previews show the row at rest, as in the screenshot it copies.
+        while (!inspection) {
+            repeat(BUILD_NUMBER_TAPS) {
+                press.animateTo(1f, tween(140, easing = FastOutSlowInEasing))
+                press.animateTo(0f, tween(290, easing = FastOutSlowInEasing))
+            }
+            delay(2_000)
+        }
+    }
+    // Positions are the screenshot's, measured at 3.5 px per dp.
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(117.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.card),
+    ) {
+        SamsungDivider(y = 26.6.dp, color = colors.divider)
+        SamsungDivider(y = 92.3.dp, color = colors.divider)
+        SamsungRowText(kernelVersion, colors.summary, 12.sp, baseline = 10.6.dp)
+        SamsungRowText(stringResource(R.string.coffeecapp_setup_build_number_next), colors.title, 18.sp, baseline = 122.5.dp)
+        // Only the Build number row is pressed: its band between the dividers turns grey and its
+        // text shrinks toward the row's centre.
+        Box(
+            modifier = Modifier
+                .padding(top = BUILD_NUMBER_ROW_TOP)
+                .fillMaxWidth()
+                .height(BUILD_NUMBER_ROW_HEIGHT)
+                .drawBehind { drawRect(colors.pressed.copy(alpha = press.value)) }
+                .graphicsLayer {
+                    val scale = 1f - 0.03f * press.value
+                    scaleX = scale
+                    scaleY = scale
+                },
+        ) {
+            SamsungRowText(
+                text = stringResource(R.string.coffeecapp_setup_build_number_hint),
+                color = colors.title,
+                size = 18.sp,
+                baseline = 56.9.dp - BUILD_NUMBER_ROW_TOP,
+            )
+            SamsungRowText(buildNumber, colors.summary, 12.sp, baseline = 76.dp - BUILD_NUMBER_ROW_TOP)
+        }
+    }
+}
+
+/** The Build number row's band between its two dividers. */
+private val BUILD_NUMBER_ROW_TOP = 27.6.dp
+private val BUILD_NUMBER_ROW_HEIGHT = 64.7.dp
+
+private const val BUILD_NUMBER_TAPS = 7
+
+private enum class SamsungRowColors(val card: Color, val pressed: Color, val title: Color, val summary: Color, val divider: Color) {
+    Dark(Color(0xFF1B1B1B), Color(0xFF38383B), Color(0xFFFCFCFF), Color(0xFFA3A3A7), Color(0xFF3A3A3D)),
+    Light(Color(0xFFFCFCFC), Color(0xFFE0E0E3), Color(0xFF0A0A0A), Color(0xFF737377), Color(0xFFE4E4E7)),
+}
+
+/** One line of the row, with its first baseline at [baseline] from the tile's top. */
+@Composable
+private fun SamsungRowText(text: String, color: Color, size: TextUnit, baseline: Dp) {
+    Text(
+        text = text,
+        color = color,
+        // The platform's own typeface, so it renders in One UI's font on a Samsung phone.
+        style = TextStyle(fontFamily = FontFamily.Default, fontSize = size),
+        maxLines = 1,
+        softWrap = false,
+        modifier = Modifier
+            .padding(start = 18.dp)
+            .layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+                layout(placeable.width, 0) {
+                    placeable.place(0, baseline.roundToPx() - placeable[FirstBaseline])
+                }
+            },
+    )
+}
+
+@Composable
+private fun SamsungDivider(y: Dp, color: Color) {
+    Box(
+        modifier = Modifier
+            .padding(start = 16.dp, top = y, end = 16.dp)
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(color),
+    )
+}
+
+/** A build number shaped like a Galaxy S firmware's, made up so no real device's shows. */
+private fun fakeBuildNumber(random: Random = Random.Default): String {
+    fun letter() = ('A'..'Z').random(random)
+    fun number(range: IntRange, width: Int) = range.random(random).toString().padStart(width, '0')
+    val date = "2" + number(4..6, 1) + number(1..12, 2) + number(1..28, 2)
+    val firmware = "S9" + number(10..29, 2) + "BXX" + listOf('S', 'U').random(random) +
+        number(1..9, 1) + letter() + letter() + letter() + number(1..9, 1)
+    return "${letter()}P${number(1..3, 1)}A.$date.0${number(0..29, 2)}.$firmware"
+}
+
+/** The tail of the kernel version row above: a build date, made up like the build number. */
+private fun fakeKernelVersion(random: Random = Random.Default): String {
+    val date = LocalDateTime.of(2025, 6, 1, 0, 0).plusSeconds(random.nextLong(0, 365L * 24 * 3600))
+    return "#1 " + date.format(DateTimeFormatter.ofPattern("EEE MMM ppd HH:mm:ss 'UTC' yyyy", Locale.US))
+}
+
+/**
+ * The end of the setup: sized to its content, so the sheet shrinks back from the full-height
+ * steps to a normal height.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun CoffeecAppSetupSuccessBody(
@@ -737,56 +927,48 @@ internal fun CoffeecAppSetupSuccessBody(
 ) {
     val scheme = MaterialTheme.colorScheme
     val transition = rememberInfiniteTransition(label = "ready")
-    val pulse by transition.animateFloat(
-        initialValue = 0.94f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1_200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "ready-pulse",
+    val turn by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(16_000, easing = LinearEasing)),
+        label = "ready-turn",
     )
+    val cookie = MaterialShapes.Cookie9Sided.toShape()
     Column(
         modifier = modifier
-            .fillMaxSize()
-            .padding(28.dp),
+            .fillMaxWidth()
+            .padding(start = 24.dp, end = 24.dp, top = 32.dp, bottom = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
     ) {
-        Surface(
-            shape = CircleShape,
-            color = scheme.tertiaryContainer,
-            contentColor = scheme.onTertiaryContainer,
-            modifier = Modifier
-                .size(112.dp)
-                .graphicsLayer {
-                    scaleX = pulse
-                    scaleY = pulse
-                },
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    Icons.Outlined.CheckCircle,
-                    contentDescription = null,
-                    modifier = Modifier.size(60.dp)
-                )
-            }
+        Box(modifier = Modifier.size(104.dp), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer { rotationZ = turn }
+                    .clip(cookie)
+                    .background(scheme.primaryContainer),
+            )
+            Icon(
+                Icons.Outlined.Check,
+                contentDescription = null,
+                tint = scheme.onPrimaryContainer,
+                modifier = Modifier.size(52.dp),
+            )
         }
-        Spacer(Modifier.height(26.dp))
+        Spacer(Modifier.height(24.dp))
         Text(
             text = stringResource(R.string.coffeecapp_setup_wizard_ready_title),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.headlineSmallEmphasized,
             textAlign = TextAlign.Center,
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
         Text(
             text = stringResource(R.string.coffeecapp_setup_wizard_ready_body),
             style = MaterialTheme.typography.bodyMedium,
             color = scheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
-        Spacer(Modifier.height(32.dp))
+        Spacer(Modifier.height(28.dp))
         Button(
             onClick = onDone,
             shapes = ButtonDefaults.shapes(),
@@ -846,56 +1028,68 @@ private fun PairingCodeDialog(
     )
 }
 
-@Preview(name = "Coffee cApp wireless setup", widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 770)
+@Preview(
+    name = "CoffeecApp wireless setup",
+    widthDp = COFFEECAPP_PREVIEW_WIDTH,
+    heightDp = 855,
+    uiMode = Configuration.UI_MODE_NIGHT_YES or Configuration.UI_MODE_TYPE_NORMAL,
+)
 @Composable
 private fun CoffeecAppWirelessSetupPreview() {
-    CoffeecAppPreviewHost {
+    CoffeecAppPreviewHost(dark = true) {
         CoffeecAppWirelessSetupContent(
-            onDone = {},
             previewDevelopmentEnabled = false,
             previewNotificationsGranted = false,
             previewWirelessEnabled = false,
-            previewGranted = false,
             previewPhase = AdbGrantPhase.IDLE,
         )
     }
 }
 
 @Preview(
-    name = "Coffee cApp wireless setup, pairing",
+    name = "CoffeecApp wireless setup, pairing",
     widthDp = COFFEECAPP_PREVIEW_WIDTH,
-    heightDp = 1105
+    heightDp = 975,
+    uiMode = Configuration.UI_MODE_NIGHT_YES or Configuration.UI_MODE_TYPE_NORMAL,
 )
 @Composable
 private fun CoffeecAppWirelessSetupPairingPreview() {
-    CoffeecAppPreviewHost {
+    CoffeecAppPreviewHost(dark = true) {
         CoffeecAppWirelessSetupContent(
-            onDone = {},
             previewDevelopmentEnabled = true,
             previewNotificationsGranted = true,
             previewWirelessEnabled = true,
-            previewGranted = false,
             previewPhase = AdbGrantPhase.PORT_FOUND,
             previewDiscoveredPort = 37_123,
         )
     }
 }
 
-@Preview(
-    name = "Coffee cApp wireless setup, ready",
-    widthDp = COFFEECAPP_PREVIEW_WIDTH,
-    heightDp = 780
-)
+@Preview(name = "CoffeecApp wireless setup, wrong code", widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 995)
 @Composable
-private fun CoffeecAppWirelessSetupReadyPreview() {
+private fun CoffeecAppWirelessSetupWrongCodePreview() {
     CoffeecAppPreviewHost {
         CoffeecAppWirelessSetupContent(
-            onDone = {},
             previewDevelopmentEnabled = true,
             previewNotificationsGranted = true,
-            previewWirelessEnabled = true,
-            previewGranted = true,
-            previewPhase = AdbGrantPhase.GRANTED,
+            previewWirelessEnabled = false,
+            previewPhase = AdbGrantPhase.PORT_FOUND,
+            previewDiscoveredPort = 37_123,
+            previewCodeRejected = true,
         )
+    }
+}
+
+@Preview(
+    name = "CoffeecApp setup ready",
+    widthDp = COFFEECAPP_PREVIEW_WIDTH,
+    uiMode = Configuration.UI_MODE_NIGHT_YES or Configuration.UI_MODE_TYPE_NORMAL,
+)
+@Composable
+private fun CoffeecAppSetupSuccessPreview() {
+    CoffeecAppPreviewHost(dark = true) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            CoffeecAppSetupSuccessBody(onDone = {})
+        }
     }
 }

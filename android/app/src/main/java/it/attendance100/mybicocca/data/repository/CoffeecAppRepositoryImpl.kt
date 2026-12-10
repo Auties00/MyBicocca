@@ -33,9 +33,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
+import it.attendance100.mybicocca.domain.model.account.AccountId
+import it.attendance100.mybicocca.domain.model.account.ServiceSlot
+import kotlinx.coroutines.flow.first
 
 /**
- * Coffee cApp state for the active MyBicocca account. Tokens are refreshed before they expire and
+ * CoffeecApp state for the active MyBicocca account. Tokens are refreshed before they expire and
  * once more on a 401, so a long-lived session survives token rotation without the tile noticing.
  */
 @Singleton
@@ -59,7 +62,7 @@ class CoffeecAppRepositoryImpl @Inject constructor(
 
     override suspend fun isLoggedIn(): Boolean = store.snapshot().toAuth() != null
 
-    override suspend fun login(phone: String, password: String): CoffeecAppSession {
+    override suspend fun login(phone: String, password: String, slot: ServiceSlot): CoffeecAppSession {
         val normalizedPhone = normalizeCoffeecAppPhone(phone)
             ?: throw CoffeecAppInvalidCredentialsException()
         val owner = store.activeOwnerId()
@@ -71,6 +74,12 @@ class CoffeecAppRepositoryImpl @Inject constructor(
             throw error
         }
         val auth = api.exchangeCode(verifier, code)
+        if (slot == ServiceSlot.Staged) {
+            // The account being set up has no id yet: keep only the tokens, and leave the active
+            // account's session alone. Wallet and tag load once the sign-in is adopted.
+            store.saveAuth(auth, normalizedPhone, ServiceSlot.Staged)
+            return CoffeecAppSession(phone = normalizedPhone, uid = auth.uid, wallet = CoffeecAppWallet(0), tag = null)
+        }
         // Do not attach these tokens to a different MyBicocca account chosen mid-sign-in.
         if (store.activeOwnerId() != owner) throw CoffeecAppNotLoggedInException()
         store.saveAuth(auth, normalizedPhone)
@@ -92,6 +101,16 @@ class CoffeecAppRepositoryImpl @Inject constructor(
         sessionFlow.value = session
         return session
     }
+
+    override suspend fun adoptStagedSignIn(accountId: AccountId) {
+        store.adoptStaged(accountId)
+        if (store.activeAccountId.first() == accountId) {
+            sessionFlow.value = storedSession()
+            appScope.launch { refresh() }
+        }
+    }
+
+    override suspend fun discardStagedSignIn() = store.clearStaged()
 
     override suspend fun logout() {
         val auth = store.snapshot().toAuth()
@@ -286,6 +305,12 @@ class CoffeecAppRepositoryImpl @Inject constructor(
             uid = auth.uid,
             wallet = wallet,
             tag = tag,
+            name = info.displayName,
+            firstName = info.firstName,
+            lastName = info.lastName,
+            email = info.email,
+            birthDate = info.birthDate,
+            sex = info.sex,
         )
         sessionFlow.value = session
         return session

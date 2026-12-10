@@ -83,9 +83,11 @@ class AdbGrantService : Service() {
                             subtitle = getString(R.string.coffeecapp_adb_invalid_code),
                         ),
                     )
+                    // A mistyped code must not end the attempt: discovery and the reply
+                    // notification stay up, so the user can simply enter it again.
                     AdbGrantState.update {
                         it.copy(
-                            phase = AdbGrantPhase.ERROR,
+                            codeRejected = true,
                             message = getString(R.string.coffeecapp_adb_invalid_code),
                         )
                     }
@@ -101,6 +103,7 @@ class AdbGrantService : Service() {
                 AdbGrantState.update {
                     it.copy(
                         phase = AdbGrantPhase.PAIRING,
+                        codeRejected = false,
                         discoveredPort = port,
                         message = getString(R.string.coffeecapp_adb_pairing_message, port),
                     )

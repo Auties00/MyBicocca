@@ -15,6 +15,7 @@ import it.attendance100.mybicocca.ui.navigation.sheetHeader
 import it.attendance100.mybicocca.ui.navigation.sheetHeaderInPage
 import it.attendance100.mybicocca.ui.navigation.staticSheetHeader
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.appInfo.AppInfoPage
+import it.attendance100.mybicocca.ui.screen.settings.subscreen.badgeWaveDebug.BadgeWaveDebugPage
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.fileAssociations.FileAssociationChooserPage
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.fileAssociations.fileAssociationChooserHeader
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.fileAssociations.FileAssociationsPage
@@ -117,4 +118,12 @@ fun EntryProviderScope<NavKey>.settingsSheetEntries(
             )
         },
     ) { NotificationDebugPage() }
+    entry<SheetRoute.BadgeWaveDebug>(
+        metadata = sheetHeader<SheetRoute.BadgeWaveDebug> {
+            SheetHeaderSpec(
+                title = "Badge wave tuner",
+                subtitle = "Live-tune tiling, crest, contour and timing",
+            )
+        },
+    ) { BadgeWaveDebugPage() }
 }

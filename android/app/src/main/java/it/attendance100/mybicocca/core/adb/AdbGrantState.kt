@@ -22,6 +22,8 @@ data class AdbGrantUiState(
     val phase: AdbGrantPhase = AdbGrantPhase.IDLE,
     val discoveredPort: Int? = null,
     val message: String = "",
+    /** The last code typed for this attempt was not 6 digits; the attempt itself goes on. */
+    val codeRejected: Boolean = false,
 )
 
 /**

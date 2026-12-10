@@ -17,6 +17,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
@@ -74,11 +75,10 @@ class HapticManager(
     }
 
     /** Error/warning: rapid heavy thuds; devices without the thud primitive get a double buzz. */
-    @RequiresApi(Build.VERSION_CODES.S)
     fun error(force: Boolean = false) = ifEnabled(force) {
         if (!hasVibrator()) return@ifEnabled
 
-        if (arePrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_THUD)) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && arePrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_THUD)) {
             val effect = VibrationEffect.startComposition()
                 .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 1.0f)
                 .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 1.0f, 100)
@@ -144,6 +144,90 @@ class HapticManager(
     }
 
     /**
+     * A faint swell that grows over about [durationMillis], for something rising into place: an
+     * intensity envelope where the hardware can shape one, else the slow-rise primitive, else an
+     * amplitude ramp, else a run of low ticks growing stronger. Anything less stays still, as a
+     * buzz would not swell.
+     */
+    fun rise(durationMillis: Long = 500, force: Boolean = false) = ifEnabled(force) {
+        if (!hasVibrator()) return@ifEnabled
+        when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA && vibrator.areEnvelopeEffectsSupported() ->
+                vibrator.vibrate(riseEnvelope(durationMillis))
+
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                arePrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_SLOW_RISE) ->
+                vibrator.vibrate(
+                    VibrationEffect.startComposition()
+                        .addPrimitive(VibrationEffect.Composition.PRIMITIVE_SLOW_RISE, RISE_PEAK_AMPLITUDE / 255f)
+                        .compose(),
+                )
+
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && vibrator.hasAmplitudeControl() ->
+                vibrator.vibrate(riseRamp(durationMillis))
+
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                arePrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_LOW_TICK) -> {
+                val ticks = 6
+                val gap = (durationMillis / ticks).toInt()
+                val composition = VibrationEffect.startComposition()
+                repeat(ticks) { i ->
+                    composition.addPrimitive(
+                        VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
+                        0.1f + 0.35f * i / (ticks - 1),
+                        if (i == 0) 0 else gap,
+                    )
+                }
+                vibrator.vibrate(composition.compose())
+            }
+        }
+    }
+
+    /** Amplitude steps along an ease-in curve, gentle enough that the start is still felt. */
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun riseRamp(durationMillis: Long): VibrationEffect {
+        val steps = (durationMillis / RISE_STEP_MILLIS).toInt().coerceAtLeast(2)
+        val timings = LongArray(steps) { RISE_STEP_MILLIS }
+        val amplitudes = IntArray(steps) { i ->
+            val t = i / (steps - 1f)
+            (1 + (RISE_PEAK_AMPLITUDE - 1) * t.pow(RISE_CURVE)).roundToInt()
+        }
+        return VibrationEffect.createWaveform(timings, amplitudes, -1)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.BAKLAVA)
+    private fun riseEnvelope(durationMillis: Long): VibrationEffect {
+        val step = (durationMillis / 3).coerceAtLeast(20)
+        // Intensity grows while the feel sharpens; the envelope has to end at rest.
+        return VibrationEffect.BasicEnvelopeBuilder()
+            .setInitialSharpness(0.2f)
+            .addControlPoint(0.08f, 0.3f, step)
+            .addControlPoint(0.2f, 0.45f, step)
+            .addControlPoint(0.38f, 0.6f, step)
+            .addControlPoint(0f, 0.6f, 20)
+            .build()
+    }
+
+    /** Something landing in place: a firm click, or the standard tap where clicks cannot be composed. */
+    fun land(force: Boolean = false) = ifEnabled(force) {
+        if (!hasVibrator()) return@ifEnabled
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && arePrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_CLICK)) {
+            vibrator.vibrate(
+                VibrationEffect.startComposition()
+                    .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.8f)
+                    .compose(),
+            )
+        } else {
+            view?.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+        }
+    }
+
+    /** Cuts short whatever is still vibrating, such as a [rise] whose motion was abandoned. */
+    fun stop() {
+        if (hasVibrator()) vibrator.cancel()
+    }
+
+    /**
      * One-shot vibration with [intensity] clamped to 0..1 and mapped onto the platform amplitude
      * range; devices without amplitude control vibrate at their default strength.
      */
@@ -197,6 +281,12 @@ class HapticManager(
         }
     }
 }
+
+private const val RISE_STEP_MILLIS = 20L
+/** Of the platform's 255; the slow rise plays at the same share. */
+private const val RISE_PEAK_AMPLITUDE = 90
+/** Above 1 the ramp holds back at the start; at 2.4 only its last steps could be felt. */
+private const val RISE_CURVE = 1.6f
 
 val LocalHapticManager = staticCompositionLocalOf<HapticManager> {
     error("No HapticManager provided")
