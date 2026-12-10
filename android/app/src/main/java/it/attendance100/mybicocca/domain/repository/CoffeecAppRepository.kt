@@ -12,10 +12,10 @@ import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.account.ServiceSlot
 
 /**
- * Coffee cApp account, tag and dispenser state for the active MyBicocca account.
+ * CoffeecApp account, tag and dispenser state for the active MyBicocca account.
  *
  * The account is independent of the university accounts: switching the MyBicocca account swaps
- * the entire Coffee cApp session and linked tag, exactly like the canteen account does.
+ * the entire CoffeecApp session and linked tag, exactly like the canteen account does.
  */
 interface CoffeecAppRepository {
 
@@ -57,10 +57,10 @@ interface CoffeecAppRepository {
     ): OfflineDispenseResult
 }
 
-class CoffeecAppNotLoggedInException : Exception("Not signed in to Coffee cApp")
+class CoffeecAppNotLoggedInException : Exception("Not signed in to CoffeecApp")
 
 class CoffeecAppInvalidCredentialsException(cause: Throwable? = null) :
-    Exception("Coffee cApp rejected the phone number or password", cause)
+    Exception("CoffeecApp rejected the phone number or password", cause)
 
 /** The machine is not a sticker, is disabled, or another machine-level rejection. */
 class CoffeecAppDispenserException(

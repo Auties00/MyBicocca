@@ -55,6 +55,7 @@ import it.attendance100.mybicocca.domain.repository.CoffeecAppRepository
 import it.attendance100.mybicocca.domain.model.coffeecapp.normalizeCoffeecAppPhone
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppLoginError
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.coffeecAppLoginErrorFor
+import it.attendance100.mybicocca.domain.model.phone.DialRegions
 
 sealed interface OnboardingError {
     /** An Esse3 failure the user can't fix by retyping; wrong credentials stay inline. */
@@ -801,6 +802,10 @@ class OnboardingViewModel @Inject constructor(
         _uiState.update { it.copy(coffeecAppPhone = value, coffeecAppLoginError = null) }
     }
 
+    fun setCoffeecAppRegion(iso: String) {
+        _uiState.update { it.copy(coffeecAppRegion = iso, coffeecAppLoginError = null) }
+    }
+
     fun setCoffeecAppPassword(value: String) {
         _uiState.update { it.copy(coffeecAppPassword = value, coffeecAppLoginError = null) }
     }
@@ -812,7 +817,8 @@ class OnboardingViewModel @Inject constructor(
     fun connectCoffeecApp() {
         val state = _uiState.value
         if (state.coffeecAppState == ServiceConnectionState.Loading || state.coffeecAppAwaitingSave) return
-        val phone = normalizeCoffeecAppPhone(state.coffeecAppPhone)
+        val dialCode = DialRegions.byIso(state.coffeecAppRegion)?.dialCode ?: DialRegions.Italy.dialCode
+        val phone = normalizeCoffeecAppPhone(state.coffeecAppPhone, dialCode)
         if (phone == null) {
             _uiState.update { it.copy(coffeecAppLoginError = CoffeecAppLoginError.InvalidPhone) }
             return

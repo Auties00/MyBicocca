@@ -2,14 +2,11 @@ package it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.compo
 
 import android.content.Intent
 import android.provider.Settings
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -18,9 +15,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Coffee
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -34,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.R
+import it.attendance100.mybicocca.ui.component.permission.rememberPermissionRequest
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppTransactionStatus
 import it.attendance100.mybicocca.domain.model.coffeecapp.OfflineDispensePhase
@@ -71,19 +68,32 @@ internal fun CoffeecAppDispenserPage(
     onBluetoothPermissionMissing: () -> Unit,
     onBluetoothDisabled: () -> Unit,
     modifier: Modifier = Modifier,
+    scanOnOpen: Boolean = false,
+    onScanOpened: () -> Unit = {},
+    onLeave: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
     val haptic = rememberHapticManager()
     var showQr by remember { mutableStateOf(false) }
+    // Opened from the home's QR card: the camera comes up at once, and closing it without a scan
+    // goes back home rather than leaving an empty page.
+    var scannerFromHome by remember { mutableStateOf(false) }
+    LaunchedEffect(scanOnOpen) {
+        if (!scanOnOpen) return@LaunchedEffect
+        onScanOpened()
+        if (state.dispenser == CoffeecAppDispenserState.Idle) {
+            showQr = true
+            scannerFromHome = true
+        }
+    }
     var pendingOfflineCode by remember { mutableStateOf<String?>(null) }
 
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions(),
-    ) { result ->
+    val bluetoothPermissions = remember { requiredBluetoothPermissions() }
+    val bluetooth = rememberPermissionRequest(bluetoothPermissions) { granted ->
         val pending = pendingOfflineCode
         pendingOfflineCode = null
-        if (result.values.all { it }) {
+        if (granted) {
             if (pending != null) {
                 if (isBluetoothEnabled()) onCode(pending) else onBluetoothDisabled()
             } else {
@@ -100,7 +110,7 @@ internal fun CoffeecAppDispenserPage(
         val offline = OfflineDispenserQr.parse(trimmed) != null
         if (offline && !hasBluetoothPermissions()) {
             pendingOfflineCode = trimmed
-            permissionLauncher.launch(requiredBluetoothPermissions().toTypedArray())
+            bluetooth.launch()
             return
         }
         if (offline && !isBluetoothEnabled()) {
@@ -194,9 +204,8 @@ internal fun CoffeecAppDispenserPage(
                     error = dispenser,
                     onScan = { showQr = true },
                     onRetry = onRetry,
-                    onGrantBluetooth = {
-                        permissionLauncher.launch(requiredBluetoothPermissions().toTypedArray())
-                    },
+                    bluetoothBlocked = bluetooth.blocked,
+                    onGrantBluetooth = bluetooth::launch,
                 )
             }
         }
@@ -207,9 +216,14 @@ internal fun CoffeecAppDispenserPage(
         QrScannerScreen(
             onResult = { raw ->
                 showQr = false
+                scannerFromHome = false
                 handleScan(raw)
             },
-            onClose = { showQr = false },
+            onClose = {
+                showQr = false
+                if (scannerFromHome && state.dispenser == CoffeecAppDispenserState.Idle) onLeave()
+                scannerFromHome = false
+            },
             hint = stringResource(R.string.coffeecapp_dispenser_scan_hint),
             manualDescription = stringResource(R.string.coffeecapp_dispenser_body),
             manualLabel = stringResource(R.string.coffeecapp_dispenser_title),
@@ -332,6 +346,7 @@ private fun DispenserError(
     error: CoffeecAppDispenserState.Error,
     onScan: () -> Unit,
     onRetry: () -> Unit,
+    bluetoothBlocked: Boolean,
     onGrantBluetooth: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -382,7 +397,7 @@ private fun DispenserError(
                         onClick = onGrantBluetooth,
                         colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current),
                     ) {
-                        Text(stringResource(R.string.coffeecapp_grant_permission))
+                        Text(stringResource(if (bluetoothBlocked) R.string.permission_open_settings else R.string.coffeecapp_grant_permission))
                     }
 
                     CoffeecAppDispenserError.BluetoothOff -> TextButton(
@@ -431,7 +446,7 @@ private fun DispenserWarning(text: String) {
     }
 }
 
-@Preview(name = "Coffee cApp dispenser", widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 640)
+@Preview(name = "CoffeecApp dispenser", widthDp = COFFEECAPP_PREVIEW_WIDTH, heightDp = 640)
 @Composable
 private fun CoffeecAppDispenserPreview() {
     CoffeecAppPreviewHost {

@@ -133,6 +133,14 @@ fun SettingsScreen() {
                                 Icons.Outlined.Info,
                                 onClick = { navigator?.navigate(SheetRoute.NotificationDebug) })
                         )
+                        add(
+                            SettingsEntry(
+                                "badge-wave-debug",
+                                "Badge wave tuner",
+                                "Tune student card colour-wave transition",
+                                Icons.Outlined.Palette,
+                                onClick = { navigator?.navigate(SheetRoute.BadgeWaveDebug) })
+                        )
                     }
                     add(
                         SettingsEntry(

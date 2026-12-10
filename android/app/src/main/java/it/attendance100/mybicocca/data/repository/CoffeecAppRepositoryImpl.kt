@@ -38,7 +38,7 @@ import it.attendance100.mybicocca.domain.model.account.ServiceSlot
 import kotlinx.coroutines.flow.first
 
 /**
- * Coffee cApp state for the active MyBicocca account. Tokens are refreshed before they expire and
+ * CoffeecApp state for the active MyBicocca account. Tokens are refreshed before they expire and
  * once more on a 401, so a long-lived session survives token rotation without the tile noticing.
  */
 @Singleton
@@ -305,6 +305,12 @@ class CoffeecAppRepositoryImpl @Inject constructor(
             uid = auth.uid,
             wallet = wallet,
             tag = tag,
+            name = info.displayName,
+            firstName = info.firstName,
+            lastName = info.lastName,
+            email = info.email,
+            birthDate = info.birthDate,
+            sex = info.sex,
         )
         sessionFlow.value = session
         return session

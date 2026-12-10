@@ -20,7 +20,7 @@ import javax.inject.Singleton
 
 /**
  * Deletes every account-scoped cached row (calendar, elearning content, transcript, and their
- * sync state) and its Library, Fresh & Natural and Coffee cApp sign-ins when an account is
+ * sync state) and its Library, Fresh & Natural and CoffeecApp sign-ins when an account is
  * removed. Each table wipe is independent and best-effort, so a single failing DAO cannot keep
  * the rest of the data from being cleared.
  */
