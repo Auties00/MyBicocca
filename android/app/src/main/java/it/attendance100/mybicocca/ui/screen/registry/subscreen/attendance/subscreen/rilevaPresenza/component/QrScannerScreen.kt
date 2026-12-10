@@ -3,8 +3,6 @@ package it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.subsc
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
@@ -55,6 +53,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
@@ -79,6 +78,7 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.R
+import it.attendance100.mybicocca.ui.component.permission.rememberPermissionRequest
 
 /**
  * Full-screen QR scanner shown above the "Rileva presenza" sheet: an edge-to-edge black
@@ -108,13 +108,16 @@ fun QrScannerScreen(
         var consumed by remember { mutableStateOf(false) }
         var showCodeDialog by remember { mutableStateOf(false) }
 
-        val permissionLauncher = rememberLauncherForActivityResult(
-            ActivityResultContracts.RequestPermission(),
-        ) { granted -> hasPermission = granted }
+        val camera = rememberPermissionRequest(listOf(Manifest.permission.CAMERA)) { granted -> hasPermission = granted }
 
+        // Asks on open, unless the system has stopped asking: then the page offers settings instead.
         DisposableEffect(Unit) {
-            if (!hasPermission) permissionLauncher.launch(Manifest.permission.CAMERA)
+            if (!hasPermission && !camera.blocked) camera.launch()
             onDispose {}
+        }
+        LifecycleResumeEffect(Unit) {
+            hasPermission = context.hasCameraPermission()
+            onPauseOrDispose { }
         }
 
         val controller = remember(hasPermission) {
@@ -158,7 +161,7 @@ fun QrScannerScreen(
                 ScannerReticle()
                 ScannerHint(hint ?: stringResource(R.string.attendance_qr_hint))
             } else {
-                PermissionDenied(onRequest = { permissionLauncher.launch(Manifest.permission.CAMERA) })
+                PermissionDenied(blocked = camera.blocked, onRequest = camera::launch)
             }
 
             ScannerTopBar(
@@ -373,7 +376,7 @@ private fun ScannerTopBar(
 }
 
 @Composable
-private fun PermissionDenied(onRequest: () -> Unit) {
+private fun PermissionDenied(blocked: Boolean, onRequest: () -> Unit) {
     val haptic = rememberHapticManager()
     Column(
         modifier = Modifier
@@ -390,13 +393,15 @@ private fun PermissionDenied(onRequest: () -> Unit) {
         )
         Spacer(Modifier.height(16.dp))
         Text(
-            text = stringResource(R.string.attendance_camera_permission_needed),
+            text = stringResource(R.string.qr_scanner_camera_needed),
             color = Color.White,
             style = MaterialTheme.typography.bodyLarge,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(20.dp))
-        Button(onClick = { haptic.tap(); onRequest() }) { Text(stringResource(R.string.attendance_allow_camera)) }
+        Button(onClick = { haptic.tap(); onRequest() }) {
+            Text(stringResource(if (blocked) R.string.permission_open_settings else R.string.qr_scanner_allow_camera))
+        }
     }
 }
 
