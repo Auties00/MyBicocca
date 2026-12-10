@@ -242,7 +242,7 @@
 		{/if}
 
 		{#if step === 'loading'}
-			<p class="muted">{m.mensa_loading()}</p>
+			<p class="muted">{m.mensa_signup_loading()}</p>
 		{:else if step === 'form'}
 			<form id="mensa-signup-form" class="signup-form" onsubmit={submitForm}>
 				<div class="name-grid">

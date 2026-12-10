@@ -59,6 +59,9 @@ export type ProtectionStage = 'ask_lock' | 'ask_timeout';
 
 export const AFFLUENCES_CHECK_TIMEOUT_MS = 8_000;
 
+/* The shared-calendars step is left out of the flow for now: set this back to true to bring it in. */
+export const SHARED_CALENDARS_STEP = false;
+
 export const FIRST_LAUNCH_STEPS: readonly OnboardingStep[] = [
 	'welcome',
 	'theme',
@@ -201,7 +204,8 @@ export class OnboardingController {
 	constructor(mode: OnboardingMode) {
 		this.mode = mode;
 		this.steps = mode === 'first_launch' ? FIRST_LAUNCH_STEPS : ADD_ACCOUNT_STEPS;
-		this.trackedSteps = mode === 'first_launch' ? this.steps.slice(1) : this.steps;
+		const tracked = mode === 'first_launch' ? this.steps.slice(1) : this.steps;
+		this.trackedSteps = tracked.filter((step) => step !== 'friends' || SHARED_CALENDARS_STEP);
 		/* The demo's tour signs in as the demo student, whose credentials it fills in. */
 		if (__DEMO__) {
 			void import('#lib/demo/tokens.ts').then(({ DEMO_USERNAME, DEMO_PASSWORD }) => {
@@ -283,6 +287,7 @@ export class OnboardingController {
 	 * up.
 	 */
 	#shows(step: OnboardingStep): boolean {
+		if (step === 'friends') return SHARED_CALENDARS_STEP;
 		if (step === 'career') return this.careers.length > 1;
 		if (step !== 'elearning_courses') return true;
 		return (
@@ -605,10 +610,15 @@ export class OnboardingController {
 		this.affluencesModalOpen = true;
 	}
 
+	/** Opens the Affluences sign-in and asks for its link: the e-mail goes out only on this click. */
+	signInWithAffluences(): void {
+		this.openAffluencesModal(false);
+		void this.checkAffluencesBookings();
+	}
+
 	/**
-	 * Asks Affluences for the sign-in link as the Library step opens, once per address. Most
-	 * students have never booked, so the step learns up front whether there is anything to link,
-	 * and those who have booked find the link already in their inbox.
+	 * Asks Affluences for the sign-in link once per address. Those with bookings find the link in
+	 * their inbox; for the rest, the modal says there is nothing to link.
 	 */
 	async checkAffluencesBookings(): Promise<void> {
 		if (this.step !== 'affluences') return;
@@ -623,6 +633,7 @@ export class OnboardingController {
 
 		this.affluencesBookings = 'checking';
 		this.affluencesCheckedEmail = email;
+		this.affluencesStatus = 'loading';
 
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		try {
@@ -642,12 +653,12 @@ export class OnboardingController {
 			]);
 			this.affluencesUuid = res.requestUuid;
 			this.affluencesBookings = 'link_sent';
-			if (this.affluencesStatus === 'idle') {
-				this.affluencesStatus = 'awaiting_action';
-			}
+			this.affluencesStatus = 'awaiting_action';
 		} catch (err) {
+			this.affluencesStatus = 'idle';
 			if (err instanceof AffluencesError && err.code === AffluencesError.NotFound) {
 				this.affluencesBookings = 'none';
+				this.affluencesNoBookingsEmail = email;
 			} else {
 				this.affluencesBookings = 'unknown';
 			}

@@ -79,7 +79,6 @@ describe('OnboardingController', () => {
 			'courses',
 			'elearning',
 			'elearning_courses',
-			'friends',
 			'optional_services'
 		]);
 		expect(flow.trackedIndex).toBe(0);
@@ -178,7 +177,7 @@ describe('OnboardingController', () => {
 		const flow = new OnboardingController('first_launch');
 		flow.jumpTo('elearning');
 		flow.next();
-		expect(flow.step).toBe('friends');
+		expect(flow.step).toBe('mensa');
 		flow.back();
 		expect(flow.step).toBe('elearning');
 	});
@@ -189,7 +188,7 @@ describe('OnboardingController', () => {
 		flow.jumpTo('elearning');
 		expect(flow.courses.selection).toEqual([]);
 		flow.next();
-		expect(flow.step).toBe('friends');
+		expect(flow.step).toBe('optional_services');
 		flow.back();
 		expect(flow.step).toBe('elearning');
 	});

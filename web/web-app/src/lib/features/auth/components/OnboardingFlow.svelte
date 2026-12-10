@@ -1,6 +1,6 @@
 <script lang="ts">
 	import '#lib/features/calendar/swatch.css';
-	import { onDestroy, onMount, untrack } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import IconArrowRight from '~icons/ph/arrow-right';
 	import IconBookOpen from '~icons/ph/book-open-text';
@@ -49,6 +49,7 @@
 		type OnboardingMode,
 		type OnboardingStep
 	} from '../onboarding.svelte.ts';
+	import { syncStepUrl } from '../stepUrl.svelte.ts';
 	import CareerList from './CareerList.svelte';
 	import OnboardingChrome from './OnboardingChrome.svelte';
 	import OnboardingModals from './OnboardingModals.svelte';
@@ -62,10 +63,90 @@
 	let { mode, onclose }: Props = $props();
 
 	const flow = new OnboardingController(untrack(() => mode));
+
+	/* The year on screen of each career's courses, by career id (0 for the one list). */
+	let courseYears = $state<Record<number, string>>({});
+	const yearKey = (careerId: number | null) => careerId ?? 0;
+
+	/* The courses on screen: the chosen career's while several careers are picked, otherwise the only list. */
+	function activeCourses() {
+		return careerTabs.length > 1 && flow.coursesCareerId !== null
+			? flow.coursesOf(flow.coursesCareerId)
+			: flow.courses;
+	}
+
+	function yearOnScreen(): string | undefined {
+		const first = activeCourses().groups[0];
+		return courseYears[yearKey(flow.coursesCareerId)] ?? (first && String(first.courseYear));
+	}
+
+	function chooseYear(year: string) {
+		if (activeCourses().groups.some((group) => String(group.courseYear) === year))
+			courseYears[yearKey(flow.coursesCareerId)] = year;
+	}
+
+	/* Each year of the courses has its own address, so the browser's back and forward move between them. */
+	const stepNav = syncStepUrl(flow, {
+		shown: () => (flow.step === 'courses' ? yearOnScreen() : undefined),
+		choose: chooseYear
+	});
+
+	/* Continue moves through the years of the courses, and on to the next step after the last. */
+	function continueCourses() {
+		const key = yearKey(flow.coursesCareerId);
+		const years = activeCourses().groups.map((group) => String(group.courseYear));
+		const index = years.indexOf(courseYears[key] ?? years[0]);
+		if (index !== -1 && index < years.length - 1) courseYears[key] = years[index + 1];
+		else flow.next();
+	}
 	const formId = $props.id();
 	onDestroy(() => flow.dispose());
 
 	let online = $state(typeof navigator === 'undefined' ? true : navigator.onLine);
+
+	/* The mensa copy is only as wide as its one-line buttons need, so the art beside it takes the rest. */
+	let stepShell = $state<HTMLElement>();
+	let copyColumn = $state<number>();
+	function measureCopyColumn() {
+		const copy = stepShell?.querySelector<HTMLElement>('.copy-pane');
+		const row = copy?.querySelector<HTMLElement>('.actions-bar');
+		if (!copy || !row || !stepShell?.classList.contains('is-wide-copy')) {
+			copyColumn = undefined;
+			return;
+		}
+		const rowLeft = row.getBoundingClientRect().left - copy.getBoundingClientRect().left;
+		copyColumn = Math.ceil(rowLeft + naturalRowWidth(row) + 16);
+	}
+	// The width the buttons need on one line, whatever the column currently wraps them to.
+	function naturalRowWidth(row: HTMLElement): number {
+		const items = [...row.children] as HTMLElement[];
+		const saved = items.map((el) => [el.style.width, el.style.flexShrink]);
+		const wrap = row.style.flexWrap;
+		row.style.flexWrap = 'nowrap';
+		for (const el of items) {
+			el.style.width = 'max-content';
+			el.style.flexShrink = '0';
+		}
+		const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+		const width =
+			items.reduce((sum, el) => sum + el.getBoundingClientRect().width, 0) +
+			gap * Math.max(0, items.length - 1);
+		items.forEach((el, i) => {
+			[el.style.width, el.style.flexShrink] = saved[i];
+		});
+		row.style.flexWrap = wrap;
+		return width;
+	}
+	$effect(() => {
+		void flow.step;
+		void tick().then(measureCopyColumn);
+	});
+	$effect(() => {
+		if (!stepShell) return;
+		const observer = new ResizeObserver(measureCopyColumn);
+		observer.observe(stepShell);
+		return () => observer.disconnect();
+	});
 	let handoffActive = $state(false);
 	let expandedOptional = $state<'affluences' | 'mensa' | null>('mensa');
 
@@ -94,13 +175,6 @@
 				flow.step === 'elearning');
 		if (online && needsElearning && !__DEMO__) {
 			prewarmRemoteMoodleBrowser();
-		}
-	});
-
-	// Ask Affluences for bookings as the Library step opens (once per address).
-	$effect(() => {
-		if (flow.step === 'affluences' && flow.affluencesBookings === 'unchecked' && online) {
-			void flow.checkAffluencesBookings();
 		}
 	});
 
@@ -212,7 +286,7 @@
 			disabled: flow.hasInFlightWork || handoffActive,
 			embedded,
 			narrow: !isTourMode,
-			onback: () => flow.back(),
+			onback: () => stepNav.back(),
 			onclose
 		}}
 	/>
@@ -237,7 +311,10 @@
 {#snippet careerCourses(value: string)}
 	<CourseSelection
 		controller={flow.coursesOf(Number(value))}
+		year={courseYears[Number(value)]}
+		onyear={(year) => (courseYears[Number(value)] = year)}
 		onretry={() => void flow.loadCourses(true)}
+		paged
 	/>
 {/snippet}
 
@@ -257,7 +334,13 @@
 				/>
 			</div>
 		{:else}
-			<CourseSelection controller={flow.courses} onretry={() => void flow.loadCourses(true)} />
+			<CourseSelection
+				controller={flow.courses}
+				year={courseYears[yearKey(flow.coursesCareerId)]}
+				onyear={(year) => (courseYears[yearKey(flow.coursesCareerId)] = year)}
+				onretry={() => void flow.loadCourses(true)}
+				paged
+			/>
 		{/if}
 	</div>
 {/snippet}
@@ -337,7 +420,7 @@
 				primaryLabel: m.onboarding_continue(),
 				primaryTrailingIcon: IconArrowRight,
 				primaryLoading: coursesPending,
-				onprimary: () => flow.next()
+				onprimary: () => continueCourses()
 			}}
 		/>
 	{:else if flow.step === 'friends'}
@@ -367,6 +450,8 @@
 	class={['onboarding', { 'is-add': !isTourMode, 'is-split': isDesktopSplit }]}
 	data-page-fill={isTourMode ? 'viewport' : undefined}
 >
+	<div class="doodles" aria-hidden="true" style:--doodle-step={flow.stepIndex}></div>
+
 	{#if !isDesktopSplit}
 		{@render topBar(false)}
 	{/if}
@@ -584,10 +669,25 @@
 			</section>
 		{:else}
 			<!-- First-Launch Adaptive Layout: Mobile Flow / Tablet Editorial / Full-Viewport Desktop Split -->
-			<div class={['editorial-step', { 'is-theme': flow.step === 'theme', 'is-list': isListStep }]}>
+			<div
+				bind:this={stepShell}
+				style:--copy-col={copyColumn === undefined ? undefined : `${copyColumn}px`}
+				class={[
+					'editorial-step',
+					{
+						'is-theme': flow.step === 'theme',
+						'is-list': isListStep,
+						'is-wide-copy': flow.step === 'mensa'
+					}
+				]}
+			>
 				<div class="preview-pane">
 					<div class="showcase-canvas">
-						<OnboardingPreviewScenes scene={activeScene} timeoutLabel={activeTimeoutLabel} />
+						<OnboardingPreviewScenes
+							scene={activeScene}
+							timeoutLabel={activeTimeoutLabel}
+							orbit={!isListStep}
+						/>
 					</div>
 				</div>
 
@@ -777,7 +877,7 @@
 										primaryTrailingIcon: nothingToLink ? IconArrowRight : undefined,
 										primaryLoading: flow.affluencesBookings === 'checking',
 										onprimary: () =>
-											nothingToLink ? flow.skipAffluences() : flow.openAffluencesModal(false),
+											nothingToLink ? flow.skipAffluences() : flow.signInWithAffluences(),
 										secondaryLabel: nothingToLink ? undefined : m.onboarding_maybe_later(),
 										onsecondary: nothingToLink ? undefined : () => flow.skipAffluences()
 									}}
@@ -858,14 +958,82 @@
 
 <style>
 	.onboarding {
+		position: relative;
+		isolation: isolate;
 		display: flex;
 		flex-direction: column;
 		block-size: var(--vv-height, 100dvh);
 		min-block-size: var(--vv-height, 100dvh);
-		background: var(--bg);
+		background: var(--doodle-surface);
 		color: var(--text);
 		padding-block-start: var(--safe-top);
 		overflow: hidden;
+	}
+
+	/*
+	 * The Android onboarding backdrop: its surface, and its doodle tile tinted with the palette's primary
+	 * blended into its on-surface colour (75% primary light, 65% dark) at 25% or 35% alpha.
+	 */
+	.onboarding {
+		--doodle-surface: light-dark(#fffbfb, #0b0808);
+		--doodle-tint: light-dark(
+			color-mix(in srgb, color-mix(in srgb, #211a1b 25%, #d81648) 25%, transparent),
+			color-mix(in srgb, color-mix(in srgb, #f3e7e9 35%, #d81648) 35%, transparent)
+		);
+	}
+
+	:global([data-palette='oceano']) .onboarding {
+		--doodle-surface: light-dark(#f9f9ff, #111318);
+		--doodle-tint: light-dark(
+			color-mix(in srgb, color-mix(in srgb, #191c20 25%, #415f91) 25%, transparent),
+			color-mix(in srgb, color-mix(in srgb, #e2e2e9 35%, #aac7ff) 35%, transparent)
+		);
+	}
+
+	:global([data-palette='bosco']) .onboarding {
+		--doodle-surface: light-dark(#f7fbf1, #111511);
+		--doodle-tint: light-dark(
+			color-mix(in srgb, color-mix(in srgb, #191d16 25%, #386a20) 25%, transparent),
+			color-mix(in srgb, color-mix(in srgb, #e0e4da 35%, #9cd67d) 35%, transparent)
+		);
+	}
+
+	/* Faded out over the bottom quarter, so the copy and the actions stay clear. It glides a little per step. */
+	.doodles {
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		pointer-events: none;
+		background-color: var(--doodle-tint);
+		mask-image:
+			url('/assets/onboarding/doodles-tile.png'),
+			linear-gradient(to bottom, #000 75%, transparent 100%);
+		mask-size:
+			256px 256px,
+			100% 100%;
+		mask-repeat: repeat, no-repeat;
+		mask-position:
+			calc(var(--doodle-step, 0) * -48px) 0,
+			0 0;
+		mask-composite: intersect;
+		-webkit-mask-image:
+			url('/assets/onboarding/doodles-tile.png'),
+			linear-gradient(to bottom, #000 75%, transparent 100%);
+		-webkit-mask-size:
+			256px 256px,
+			100% 100%;
+		-webkit-mask-repeat: repeat, no-repeat;
+		-webkit-mask-position:
+			calc(var(--doodle-step, 0) * -48px) 0,
+			0 0;
+		-webkit-mask-composite: source-in;
+		transition: mask-position 380ms cubic-bezier(0.4, 0, 0.2, 1);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.doodles {
+			transition: none;
+		}
 	}
 
 	.onboarding.is-add {
@@ -913,15 +1081,6 @@
 		min-inline-size: 0;
 		min-block-size: 0;
 		padding: 12px;
-		border-radius: var(--r-xl);
-		background:
-			radial-gradient(
-				85% 65% at 50% 0%,
-				color-mix(in oklch, var(--container) 50%, transparent),
-				transparent 72%
-			),
-			var(--surface-sunken);
-		box-shadow: inset 0 0 0 1px var(--hairline);
 	}
 
 	.copy-pane {
@@ -1364,6 +1523,20 @@
 			block-size: 100%;
 		}
 
+		/* The mensa copy keeps its buttons on one line; the art starts after them and shrinks only as far as that needs. */
+		.onboarding.is-split .editorial-step.is-wide-copy {
+			grid-template-columns: var(--copy-col, clamp(460px, 42vw, 600px)) minmax(0, 1fr);
+		}
+
+		.onboarding.is-split .editorial-step.is-wide-copy .copy-pane {
+			padding-inline-end: 0;
+		}
+
+		/* The course list gets a wider rail, so its rows and their splits fit on one line. */
+		.onboarding.is-split .editorial-step.is-list {
+			grid-template-columns: clamp(460px, 42vw, 620px) minmax(0, 1fr);
+		}
+
 		.onboarding.is-split .copy-pane {
 			order: 1;
 			block-size: 100%;
@@ -1450,14 +1623,6 @@
 
 		.onboarding.is-split .showcase-canvas {
 			padding: clamp(16px, 2vw, 28px);
-			border-radius: 24px;
-			background:
-				radial-gradient(
-					75% 55% at 50% 0%,
-					color-mix(in oklch, var(--container) 62%, transparent),
-					transparent 72%
-				),
-				var(--surface-sunken);
 		}
 	}
 

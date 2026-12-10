@@ -103,7 +103,10 @@
 
 	/* Keep the leading chip readable against the active row's matching accent container fill. */
 	.item.current :global(.chip) {
-		--chip-bg: light-dark(var(--surface), color-mix(in oklch, var(--on-container) 14%, transparent));
+		--chip-bg: light-dark(
+			var(--surface),
+			color-mix(in oklch, var(--on-container) 14%, transparent)
+		);
 	}
 
 	.item:focus-visible {

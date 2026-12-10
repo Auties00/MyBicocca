@@ -18,6 +18,7 @@ OUTPUTS = {
     "mensa_art_": WEB_ROOT / "static/assets/mensa/art",
     "mensa_dish_": WEB_ROOT / "static/assets/mensa/dishes",
     "mensa_menu_card_": WEB_ROOT / "static/assets/mensa/menus",
+    "library_art_": WEB_ROOT / "static/assets/library/art",
 }
 DRAWINGS_SOURCE = "android/app/src/main/java/it/attendance100/mybicocca/ui/screen/registry/subscreen/mensa/artwork/MensaDishDrawings.kt"
 DRAWINGS_TARGET = WEB_ROOT / "src/lib/features/mensa/androidDishDrawings.ts"
