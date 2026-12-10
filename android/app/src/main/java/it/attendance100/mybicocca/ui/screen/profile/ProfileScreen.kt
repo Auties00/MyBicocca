@@ -13,14 +13,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Calculate
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -28,9 +33,12 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import it.attendance100.mybicocca.BuildConfig
 import it.attendance100.mybicocca.R
+import it.attendance100.mybicocca.core.os.LocalIsTestEnvironment
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.valueOrNull
+import it.attendance100.mybicocca.domain.model.settings.BadgeCardTheme
 import it.attendance100.mybicocca.domain.model.transcript.TranscriptStats
 import it.attendance100.mybicocca.ui.component.feedback.ErrorBanner
 import it.attendance100.mybicocca.ui.component.text.SectionHeader
@@ -42,6 +50,7 @@ import it.attendance100.mybicocca.ui.screen.profile.component.SkeletonProfileCon
 import it.attendance100.mybicocca.ui.screen.profile.component.StatCard
 import it.attendance100.mybicocca.ui.screen.profile.component.StudentCard
 import it.attendance100.mybicocca.ui.screen.profile.subscreen.examsByYear.ExamValueMode
+import it.attendance100.mybicocca.ui.screen.settings.subscreen.badgeWaveDebug.BadgeWaveDebugViewModel
 import java.util.Locale
 
 /**
@@ -154,6 +163,13 @@ fun ProfileContent(
                                 .testTag(ProfileTestTags.STUDENT_CARD),
                             theme = badgeCardTheme,
                         )
+                        if (BuildConfig.BUILD_TYPE == "debug" && !LocalIsTestEnvironment.current) {
+                            ProfileBadgeWaveDebugBar(
+                                currentTheme = badgeCardTheme,
+                                onOpenTuner = { navigator?.navigate(SheetRoute.BadgeWaveDebug) },
+                                modifier = Modifier.padding(top = 10.dp),
+                            )
+                        }
                     }
                 }
 
@@ -292,6 +308,39 @@ private fun StatisticsGrid(
                 progressbar = true,
                 onClick = onShowCredits,
             )
+        }
+    }
+}
+
+@Composable
+private fun ProfileBadgeWaveDebugBar(
+    currentTheme: BadgeCardTheme,
+    onOpenTuner: () -> Unit,
+    modifier: Modifier = Modifier,
+    debugViewModel: BadgeWaveDebugViewModel = hiltViewModel(),
+) {
+    val isWaveRunning by debugViewModel.isWaveRunning.collectAsStateWithLifecycle()
+    val nextLabel = if (currentTheme == BadgeCardTheme.Default) "White" else "Standard"
+
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FilledTonalButton(
+            onClick = debugViewModel::toggleFinish,
+            enabled = !isWaveRunning,
+            modifier = Modifier.weight(1f),
+        ) {
+            Text(if (isWaveRunning) "Sweeping…" else "Wave → $nextLabel")
+        }
+        OutlinedButton(onClick = onOpenTuner) {
+            Icon(
+                imageVector = Icons.Outlined.Tune,
+                contentDescription = null,
+                modifier = Modifier.padding(end = 6.dp),
+            )
+            Text("Tune")
         }
     }
 }

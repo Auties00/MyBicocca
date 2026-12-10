@@ -3,8 +3,6 @@ package it.attendance100.mybicocca.ui.screen.elearning.subscreen.fileViewer
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.attendance100.mybicocca.R
+import it.attendance100.mybicocca.ui.component.permission.rememberPermissionRequest
 import it.attendance100.mybicocca.core.os.LocalPipController
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
@@ -233,9 +232,8 @@ private fun FileContent(
 
     val storageDeniedMessage = stringResource(R.string.elearning_file_storage_denied)
     var pendingSave by remember { mutableStateOf<(() -> Unit)?>(null) }
-    val storagePermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
+    // Only Android 9 and older need it; once Android stops asking, saving opens the app's settings.
+    val storagePermission = rememberPermissionRequest(listOf(Manifest.permission.WRITE_EXTERNAL_STORAGE)) { granted ->
         val save = pendingSave
         pendingSave = null
         if (granted) save?.invoke()
@@ -252,7 +250,7 @@ private fun FileContent(
             save()
         } else {
             pendingSave = save
-            storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            storagePermission.launch()
         }
     }
 

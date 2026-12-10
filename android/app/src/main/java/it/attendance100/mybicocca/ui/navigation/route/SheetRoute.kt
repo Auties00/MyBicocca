@@ -213,4 +213,8 @@ sealed interface SheetRoute : Route {
     /** Debug builds only: fires one of every notification spec. */
     @Serializable
     data object NotificationDebug : SheetRoute
+
+    /** Debug builds only: interactive tuner for the student badge colour-wave transition. */
+    @Serializable
+    data object BadgeWaveDebug : SheetRoute
 }

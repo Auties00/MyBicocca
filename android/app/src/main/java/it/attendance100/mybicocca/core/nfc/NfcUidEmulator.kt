@@ -58,7 +58,7 @@ data class EmulatedNfcTag(
  * It performs anti-collision only: it does not emulate sectors, NDEF data or application
  * protocols, and it must not be used on cards or systems the user is not authorised to test.
  */
-class NfcUidEmulator(context: Context) {
+class NfcUidEmulator(context: Context) : NfcTagEmulator {
 
     private val appContext = context.applicationContext
     private val adapter: NfcAdapter? = NfcAdapter.getDefaultAdapter(appContext)
@@ -69,11 +69,14 @@ class NfcUidEmulator(context: Context) {
     var activeTag: EmulatedNfcTag? = null
         private set
 
-    fun isNfcAvailable(): Boolean = adapter != null
+    override fun isNfcAvailable(): Boolean = adapter != null
 
-    fun isNfcEnabled(): Boolean = adapter?.isEnabled == true
+    override fun isNfcEnabled(): Boolean = adapter?.isEnabled == true
 
-    fun isSupported(): Boolean = probe() != null
+    override fun isSupported(): Boolean = probe() != null
+
+    override fun hasPermission(): Boolean =
+        appContext.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
 
     fun unsupportedReason(): String = when {
         adapter == null -> "This device has no NFC hardware."
@@ -82,7 +85,7 @@ class NfcUidEmulator(context: Context) {
         else -> "Unsupported."
     }
 
-    suspend fun start(tag: EmulatedNfcTag): Unit = withContext(Dispatchers.IO) {
+    override suspend fun start(tag: EmulatedNfcTag): Unit = withContext(Dispatchers.IO) {
         if (appContext.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) != PackageManager.PERMISSION_GRANTED) {
             throw SecurityException("WRITE_SECURE_SETTINGS is required for NFC-A UID emulation.")
         }
@@ -111,7 +114,7 @@ class NfcUidEmulator(context: Context) {
         }
     }
 
-    suspend fun stop(): Unit = withContext(Dispatchers.IO) {
+    override suspend fun stop(): Unit = withContext(Dispatchers.IO) {
         mutex.withLock { disableLocked() }
     }
 
