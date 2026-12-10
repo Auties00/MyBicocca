@@ -610,10 +610,15 @@ export class OnboardingController {
 		this.affluencesModalOpen = true;
 	}
 
+	/** Opens the Affluences sign-in and asks for its link: the e-mail goes out only on this click. */
+	signInWithAffluences(): void {
+		this.openAffluencesModal(false);
+		void this.checkAffluencesBookings();
+	}
+
 	/**
-	 * Asks Affluences for the sign-in link as the Library step opens, once per address. Most
-	 * students have never booked, so the step learns up front whether there is anything to link,
-	 * and those who have booked find the link already in their inbox.
+	 * Asks Affluences for the sign-in link once per address. Those with bookings find the link in
+	 * their inbox; for the rest, the modal says there is nothing to link.
 	 */
 	async checkAffluencesBookings(): Promise<void> {
 		if (this.step !== 'affluences') return;
@@ -628,6 +633,7 @@ export class OnboardingController {
 
 		this.affluencesBookings = 'checking';
 		this.affluencesCheckedEmail = email;
+		this.affluencesStatus = 'loading';
 
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		try {
@@ -647,12 +653,12 @@ export class OnboardingController {
 			]);
 			this.affluencesUuid = res.requestUuid;
 			this.affluencesBookings = 'link_sent';
-			if (this.affluencesStatus === 'idle') {
-				this.affluencesStatus = 'awaiting_action';
-			}
+			this.affluencesStatus = 'awaiting_action';
 		} catch (err) {
+			this.affluencesStatus = 'idle';
 			if (err instanceof AffluencesError && err.code === AffluencesError.NotFound) {
 				this.affluencesBookings = 'none';
+				this.affluencesNoBookingsEmail = email;
 			} else {
 				this.affluencesBookings = 'unknown';
 			}
