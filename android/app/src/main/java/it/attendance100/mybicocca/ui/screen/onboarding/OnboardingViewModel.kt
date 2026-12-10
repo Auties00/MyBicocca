@@ -7,6 +7,7 @@ import it.attendance100.mybicocca.data.auth.ElearningAuthenticator
 import it.attendance100.mybicocca.data.auth.ElearningLogin
 import it.attendance100.mybicocca.data.auth.MoodleAuthCallback
 import it.attendance100.mybicocca.data.local.settings.NotificationSettingsStore
+import it.attendance100.mybicocca.data.local.settings.OnboardingProgressStore
 import it.attendance100.mybicocca.data.notification.NotificationPermissions
 import it.attendance100.mybicocca.domain.model.account.Account
 import it.attendance100.mybicocca.domain.model.account.ElearningVerificationResult
@@ -42,11 +43,19 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import javax.inject.Inject
+import it.attendance100.mybicocca.domain.repository.CoffeecAppRepository
+import it.attendance100.mybicocca.domain.model.coffeecapp.normalizeCoffeecAppPhone
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppLoginError
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.coffeecAppLoginErrorFor
+import it.attendance100.mybicocca.domain.model.phone.DialRegions
 
 sealed interface OnboardingError {
     /** An Esse3 failure the user can't fix by retyping; wrong credentials stay inline. */
@@ -83,12 +92,14 @@ class OnboardingViewModel @Inject constructor(
     private val getLibraryPendingState: GetLibraryPendingStateUseCase,
     private val libraryRepository: LibraryRepository,
     private val mensaRepository: MensaRepository,
+    private val coffeecAppRepository: CoffeecAppRepository,
     private val setAppLockEnabled: SetAppLockEnabledUseCase,
     private val setLockTimeoutMinutes: SetLockTimeoutUseCase,
     private val setSecureScreenEnabled: SetSecureScreenUseCase,
     private val unlockApp: UnlockAppUseCase,
     private val notificationPermissions: NotificationPermissions,
     private val notificationSettings: NotificationSettingsStore,
+    private val onboardingProgress: OnboardingProgressStore,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(freshState(OnboardingMode.FirstLaunch))
@@ -109,6 +120,27 @@ class OnboardingViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
+            restoreProgress()
+            _uiState
+                .map {
+                    OnboardingProgressSnapshot(
+                        mode = it.mode,
+                        step = it.currentStep,
+                        email = it.emailInput.trim(),
+                        completed = it.completed,
+                    )
+                }
+                .distinctUntilChanged()
+                .collect { progress ->
+                    if (progress.mode != OnboardingMode.FirstLaunch) return@collect
+                    if (progress.completed) {
+                        onboardingProgress.clear()
+                    } else {
+                        onboardingProgress.save(progress.mode.name, progress.step.name, progress.email)
+                    }
+                }
+        }
+        viewModelScope.launch {
             moodleAuthCallback.results.collect { login ->
                 val state = _uiState.value
                 if (state.currentStep == OnboardingStep.Elearning &&
@@ -118,6 +150,27 @@ class OnboardingViewModel @Inject constructor(
                     verifyElearningCallback(login)
                 }
             }
+        }
+    }
+
+    /**
+     * Continues where the first-launch flow was left. Only the step and address are restored:
+     * verified sessions and passwords live in memory, and every step after Esse3 ends in a save
+     * that needs them, so a flow left past Esse3 resumes at Esse3 with the address filled in.
+     */
+    private suspend fun restoreProgress() {
+        // The restored state starts signed out of CoffeecApp, so tokens staged before the restart
+        // would otherwise be adopted without the user seeing them.
+        runCatching { coffeecAppRepository.discardStagedSignIn() }
+        val saved = onboardingProgress.progress.first() ?: return
+        if (saved.mode != OnboardingMode.FirstLaunch.name) return
+        val step = runCatching { OnboardingStep.valueOf(saved.step) }.getOrNull() ?: return
+        _uiState.update { state ->
+            if (state.mode != OnboardingMode.FirstLaunch) return@update state
+            val index = state.steps.indexOf(step)
+            if (index < 0) return@update state
+            val resumeAt = minOf(index, state.steps.indexOf(OnboardingStep.Esse3).takeIf { it >= 0 } ?: index)
+            state.copy(stepIndex = resumeAt, emailInput = saved.email)
         }
     }
 
@@ -134,6 +187,8 @@ class OnboardingViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching { libraryRepository.discardStagedSignIn() }
             runCatching { mensaRepository.discardStagedSignIn() }
+            runCatching { coffeecAppRepository.discardStagedSignIn() }
+            if (mode == OnboardingMode.FirstLaunch) onboardingProgress.clear()
         }
         _uiState.value = freshState(mode)
     }
@@ -743,6 +798,80 @@ class OnboardingViewModel @Inject constructor(
         }
     }
 
+    fun setCoffeecAppPhone(value: String) {
+        _uiState.update { it.copy(coffeecAppPhone = value, coffeecAppLoginError = null) }
+    }
+
+    fun setCoffeecAppRegion(iso: String) {
+        _uiState.update { it.copy(coffeecAppRegion = iso, coffeecAppLoginError = null) }
+    }
+
+    fun setCoffeecAppPassword(value: String) {
+        _uiState.update { it.copy(coffeecAppPassword = value, coffeecAppLoginError = null) }
+    }
+
+    /**
+     * Signs in to CoffeecApp into the staging slot, adopted when the account is saved. The sheet
+     * then offers to save the credentials before [finishCoffeecAppSignIn] moves the flow on.
+     */
+    fun connectCoffeecApp() {
+        val state = _uiState.value
+        if (state.coffeecAppState == ServiceConnectionState.Loading || state.coffeecAppAwaitingSave) return
+        val dialCode = DialRegions.byIso(state.coffeecAppRegion)?.dialCode ?: DialRegions.Italy.dialCode
+        val phone = normalizeCoffeecAppPhone(state.coffeecAppPhone, dialCode)
+        if (phone == null) {
+            _uiState.update { it.copy(coffeecAppLoginError = CoffeecAppLoginError.InvalidPhone) }
+            return
+        }
+        if (state.coffeecAppPassword.isBlank()) return
+        val password = state.coffeecAppPassword
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(coffeecAppState = ServiceConnectionState.Loading, coffeecAppLoginError = null)
+            }
+            try {
+                coffeecAppRepository.login(phone, password, ServiceSlot.Staged)
+                _uiState.update { current ->
+                    current.copy(
+                        coffeecAppState = ServiceConnectionState.Connected,
+                        coffeecAppAwaitingSave = current.currentStep == OnboardingStep.CoffeecApp,
+                        coffeecAppPassword = if (current.currentStep == OnboardingStep.CoffeecApp) password else "",
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                _uiState.update {
+                    it.copy(coffeecAppState = ServiceConnectionState.Idle, coffeecAppLoginError = coffeecAppLoginErrorFor(e))
+                }
+            }
+        }
+    }
+
+    /** Clears the CoffeecApp password and moves on to the tag setup once the save prompt closes. */
+    fun finishCoffeecAppSignIn() {
+        _uiState.update { current ->
+            if (!current.coffeecAppAwaitingSave) return@update current
+            val updated = current.copy(coffeecAppAwaitingSave = false, coffeecAppPassword = "")
+            if (updated.currentStep == OnboardingStep.CoffeecApp) advanceStep(updated) else updated
+        }
+        finishIfLastStep(OnboardingStep.CoffeecApp)
+    }
+
+    fun skipCoffeecApp() {
+        // A sign-in made before going back and skipping must not be adopted behind the user's back.
+        viewModelScope.launch { runCatching { coffeecAppRepository.discardStagedSignIn() } }
+        _uiState.update { current ->
+            val skipped = current.copy(
+                coffeecAppState = ServiceConnectionState.Skipped,
+                coffeecAppPassword = "",
+                coffeecAppLoginError = null,
+            )
+            if (skipped.currentStep == OnboardingStep.CoffeecApp) advanceStep(skipped) else skipped
+        }
+        finishIfLastStep(OnboardingStep.CoffeecApp)
+    }
+
     /** Replaces the temporary password with [newPassword], then offers to save the new one. */
     fun changeMensaPassword(newPassword: String) {
         val state = _uiState.value
@@ -869,7 +998,9 @@ class OnboardingViewModel @Inject constructor(
                         // The Library and Fresh & Natural sign-ins made during setup become the account's own.
                         runCatching { libraryRepository.adoptStagedSignIn(result.account.id) }
                         runCatching { mensaRepository.adoptStagedSignIn(result.account.id) }
+                        runCatching { coffeecAppRepository.adoptStagedSignIn(result.account.id) }
                         clearStagedState()
+                        onboardingProgress.clear()
                         _uiState.update { it.copy(committing = false, completed = true) }
                         _events.send(OnboardingEvent.Completed(result.account, result.requiresCareerPick))
                     }
@@ -931,3 +1062,11 @@ class OnboardingViewModel @Inject constructor(
         }
     }
 }
+
+/** The parts of the onboarding state worth writing to disk; includes the step's email, not secrets. */
+private data class OnboardingProgressSnapshot(
+    val mode: OnboardingMode,
+    val step: OnboardingStep,
+    val email: String,
+    val completed: Boolean,
+)

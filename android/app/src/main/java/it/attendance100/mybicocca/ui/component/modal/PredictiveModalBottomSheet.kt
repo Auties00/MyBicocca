@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.Velocity
 import it.attendance100.mybicocca.ui.component.feedback.SnackbarScope
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import it.attendance100.mybicocca.ui.theme.LocalThemeReveal
+import it.attendance100.mybicocca.ui.theme.ProvideThemedResources
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
@@ -252,7 +253,11 @@ fun PredictiveModalBottomSheet(
                 .backSlide(sheetController, backProgress),
         ) {
             CompositionLocalProvider(LocalSheetBackProgress provides backProgress) {
-                SnackbarScope { content() }
+                // The sheet is its own window, whose Compose root provides the system's resources
+                // again: re-apply the in-app Light/Dark choice for -night drawables.
+                ProvideThemedResources(dark = LocalDarkTheme.current) {
+                    SnackbarScope { content() }
+                }
             }
         }
     }

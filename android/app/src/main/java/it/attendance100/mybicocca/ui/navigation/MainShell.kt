@@ -6,8 +6,6 @@ import android.content.Intent
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterExitState
@@ -64,6 +62,7 @@ import coil.imageLoader
 import coil.request.ImageRequest
 import coil.size.Size
 import it.attendance100.mybicocca.R
+import it.attendance100.mybicocca.ui.component.permission.rememberPermissionRequest
 import it.attendance100.mybicocca.core.notification.NotificationRoute
 import it.attendance100.mybicocca.domain.model.map.BuildingCode
 import it.attendance100.mybicocca.domain.model.update.AppRelease
@@ -123,6 +122,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.BookedExa
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appointments.AppointmentsViewModel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.AttendanceViewModel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.booking.BookableExamsViewModel
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppViewModel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.enrollments.EnrollmentsViewModel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.examResults.ExamResultsViewModel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryViewModel
@@ -313,6 +313,7 @@ fun MainShell(
     val appointmentsViewModel: AppointmentsViewModel = hiltViewModel()
     val libraryViewModel: LibraryViewModel = hiltViewModel()
     val mensaViewModel: MensaViewModel = hiltViewModel()
+    val coffeecAppViewModel: CoffeecAppViewModel = hiltViewModel()
 
     /**
      * Seat totals per exam event, merged off the main thread from the bookable calls, the
@@ -510,9 +511,11 @@ fun MainShell(
      * Dictation starts on mic tap once RECORD_AUDIO is granted; the system prompt fires on first
      * use and starts listening immediately on grant.
      */
-    val recordAudioLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted -> if (granted) searchViewModel.startDictation() }
+    val snackbarController = rememberAppSnackbarController()
+    val microphone = rememberPermissionRequest(listOf(Manifest.permission.RECORD_AUDIO)) { granted ->
+        if (granted) searchViewModel.startDictation()
+    }
+    val strMicrophoneBlocked = stringResource(R.string.permission_microphone_blocked)
 
     val shellKeyboardController = LocalSoftwareKeyboardController.current
 
@@ -536,7 +539,12 @@ fun MainShell(
                 ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
                         PackageManager.PERMISSION_GRANTED -> searchViewModel.startDictation()
 
-                else -> recordAudioLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                // Once Android stops asking, the tap explains and offers the settings page.
+                microphone.blocked -> scope.launch {
+                    snackbarController.showInfo(strMicrophoneBlocked) { microphone.launch() }
+                }
+
+                else -> microphone.launch()
             }
         },
         onSubmit = searchViewModel::submit,
@@ -546,8 +554,6 @@ fun MainShell(
     val bottomBarItems = remember(tabLabels) {
         ShellTab.entries.mapIndexed { index, tab -> BottomBarItem(key = tab, label = tabLabels[index], icon = tab.icon) }
     }
-
-    val snackbarController = rememberAppSnackbarController()
 
     it.attendance100.mybicocca.ui.component.permission.NotificationPermissionPrompt()
 
@@ -1052,6 +1058,7 @@ fun MainShell(
                                     appointmentsViewModel = appointmentsViewModel,
                                     libraryViewModel = libraryViewModel,
                                     mensaViewModel = mensaViewModel,
+                                    coffeecAppViewModel = coffeecAppViewModel,
                                     onShowMensaPickup = showMensaPickup,
                                 )
                                 calendarSheetEntries(

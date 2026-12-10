@@ -38,7 +38,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -98,7 +98,7 @@ class TaxRepositoryImpl @Inject constructor(
             AcademicPaymentNotifications.newInvoices(context, mapped.filter { invoice ->
                 hadBaseline && invoice.id.value !in previousIds && invoice.status == TaxStatus.PENDING
             }).forEach(notifier::post)
-            val reminderOffsets = notificationSettings.reminderOffsetsMinutes(NotificationChannelId.PAYMENT_DEADLINES).first()
+            val reminderOffsets = notificationSettings.reminderOffsetsMinutes(NotificationChannelId.PAYMENT_DEADLINES).firstOrNull().orEmpty()
             mapped.forEach { invoice ->
                 val dueDate = invoice.expiration
                 if (invoice.status == TaxStatus.PENDING && dueDate != null) {

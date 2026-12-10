@@ -124,6 +124,10 @@ sealed interface SheetRoute : Route {
     @Serializable
     data object Mensa : SheetRoute
 
+    /** CoffeecApp: account, NFC tag emulation and vending-machine connections. */
+    @Serializable
+    data object CoffeecApp : SheetRoute
+
     /**
      * In-app/external chooser for a tapped file: pushed while a sheet is open it renders as a page
      * INSIDE that sheet; pushed from a full screen it becomes its own standalone sheet.
@@ -209,4 +213,8 @@ sealed interface SheetRoute : Route {
     /** Debug builds only: fires one of every notification spec. */
     @Serializable
     data object NotificationDebug : SheetRoute
+
+    /** Debug builds only: interactive tuner for the student badge colour-wave transition. */
+    @Serializable
+    data object BadgeWaveDebug : SheetRoute
 }

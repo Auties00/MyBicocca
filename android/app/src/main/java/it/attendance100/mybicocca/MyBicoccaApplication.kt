@@ -1,6 +1,8 @@
 package it.attendance100.mybicocca
 
 import android.app.Application
+import android.content.Context
+import android.os.Build
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import dagger.hilt.android.HiltAndroidApp
@@ -15,6 +17,7 @@ import it.attendance100.mybicocca.data.notification.NotificationChannelRegistrar
 import it.attendance100.mybicocca.data.notification.UniversityNotificationRefreshScheduler
 import it.attendance100.mybicocca.data.observability.CrashReportingController
 import it.attendance100.mybicocca.data.observability.UnknownValueReporting
+import org.lsposed.hiddenapibypass.HiddenApiBypass
 import java.time.Clock
 import javax.inject.Inject
 
@@ -41,6 +44,16 @@ class MyBicoccaApplication : Application(), Configuration.Provider {
 
     @Inject
     lateinit var clock: Clock
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        // The same-device ADB TLS stack and the OEM NFC extension are hidden APIs; exempt them
+        // early, before any component or library can touch them. Hidden API enforcement starts on
+        // Android 9, and the bypass library itself needs API 26 classes.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            runCatching { HiddenApiBypass.addHiddenApiExemptions("L") }
+        }
+    }
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()

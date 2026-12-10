@@ -8,6 +8,8 @@ import io.mockk.mockk
 import it.attendance100.mybicocca.data.auth.ElearningAuthenticator
 import it.attendance100.mybicocca.data.auth.MoodleAuthCallback
 import it.attendance100.mybicocca.data.local.settings.NotificationSettingsStore
+import it.attendance100.mybicocca.data.local.settings.OnboardingProgress
+import it.attendance100.mybicocca.data.local.settings.OnboardingProgressStore
 import it.attendance100.mybicocca.data.notification.NotificationPermissions
 import it.attendance100.mybicocca.domain.model.account.AcademicIdentity
 import it.attendance100.mybicocca.domain.model.account.Account
@@ -42,6 +44,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.Lib
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.advanceTimeBy
@@ -56,6 +59,11 @@ import org.junit.Test
 import java.io.IOException
 import java.time.Instant
 import kotlin.io.encoding.Base64
+import it.attendance100.mybicocca.domain.repository.CoffeecAppRepository
+import it.attendance100.mybicocca.domain.repository.CoffeecAppInvalidCredentialsException
+import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppSession
+import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppWallet
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppLoginError
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class OnboardingViewModelTest {
@@ -111,12 +119,14 @@ class OnboardingViewModelTest {
     private lateinit var confirmLibraryEmailValidation: ConfirmLibraryEmailValidationUseCase
     private lateinit var getLibraryPendingState: GetLibraryPendingStateUseCase
     private lateinit var mensaRepository: MensaRepository
+    private lateinit var coffeecAppRepository: CoffeecAppRepository
     private lateinit var setAppLockEnabled: SetAppLockEnabledUseCase
     private lateinit var setLockTimeoutMinutes: SetLockTimeoutUseCase
     private lateinit var setSecureScreenEnabled: SetSecureScreenUseCase
     private lateinit var unlockApp: UnlockAppUseCase
     private lateinit var notificationPermissions: NotificationPermissions
     private lateinit var notificationSettings: NotificationSettingsStore
+    private lateinit var onboardingProgress: OnboardingProgressStore
     private val libraryRepository: LibraryRepository = mockk(relaxed = true)
 
     @Before
@@ -134,12 +144,18 @@ class OnboardingViewModelTest {
         every { mensaRepository.consumePendingPasswordReset(any()) } returns false
         coEvery { mensaRepository.adoptStagedSignIn(any()) } returns Unit
         coEvery { mensaRepository.discardStagedSignIn() } returns Unit
+        coffeecAppRepository = mockk()
+        coEvery { coffeecAppRepository.adoptStagedSignIn(any()) } returns Unit
+        coEvery { coffeecAppRepository.discardStagedSignIn() } returns Unit
         setAppLockEnabled = mockk(relaxed = true)
         setLockTimeoutMinutes = mockk(relaxed = true)
         setSecureScreenEnabled = mockk(relaxed = true)
         unlockApp = mockk(relaxed = true)
         notificationPermissions = mockk { every { needsPermissionRequest() } returns true }
         notificationSettings = mockk(relaxed = true)
+        onboardingProgress = mockk(relaxed = true) {
+            every { progress } returns flowOf(null)
+        }
 
         coEvery { verifyEsse3SignIn("m.rossi@campus.unimib.it", "secret") } returns
             Esse3VerificationResult.Success(verifiedEsse3)
@@ -169,12 +185,14 @@ class OnboardingViewModelTest {
             getLibraryPendingState = getLibraryPendingState,
             libraryRepository = libraryRepository,
             mensaRepository = mensaRepository,
+            coffeecAppRepository = coffeecAppRepository,
             setAppLockEnabled = setAppLockEnabled,
             setLockTimeoutMinutes = setLockTimeoutMinutes,
             setSecureScreenEnabled = setSecureScreenEnabled,
             unlockApp = unlockApp,
             notificationPermissions = notificationPermissions,
             notificationSettings = notificationSettings,
+            onboardingProgress = onboardingProgress,
         )
         return vm to callback
     }
@@ -183,8 +201,9 @@ class OnboardingViewModelTest {
         Base64.encode("sig:::$ws:::$priv".encodeToByteArray())
 
     @Test
-    fun `first launch flow follows welcome, theme, esse3, elearning, mensa, affluences, protection, complete order`() = runTest(dispatcher) {
+    fun `first launch flow follows welcome, theme, esse3, elearning, mensa, affluences, coffeecapp, protection, complete order`() = runTest(dispatcher) {
         val (vm, _) = createViewModel()
+        // The tag emulation setup only joins once CoffeecApp is signed in.
         assertThat(vm.uiState.value.steps).containsExactly(
             OnboardingStep.Welcome,
             OnboardingStep.Theme,
@@ -192,12 +211,13 @@ class OnboardingViewModelTest {
             OnboardingStep.Elearning,
             OnboardingStep.Mensa,
             OnboardingStep.Affluences,
+            OnboardingStep.CoffeecApp,
             OnboardingStep.AccountProtection,
             OnboardingStep.Notifications,
             OnboardingStep.Complete,
         ).inOrder()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Welcome)
-        assertThat(vm.uiState.value.trackedStepTotal).isEqualTo(8)
+        assertThat(vm.uiState.value.trackedStepTotal).isEqualTo(9)
     }
 
     @Test
@@ -456,7 +476,7 @@ class OnboardingViewModelTest {
         assertThat(vm.uiState.value.affluencesFeedback).isEqualTo(LibraryLoginFeedback.LoggedIn)
 
         vm.dismissAffluencesFeedback()
-        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.AccountProtection)
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.CoffeecApp)
     }
 
     @Test
@@ -581,6 +601,7 @@ class OnboardingViewModelTest {
 
         vm.skipMensa()
         vm.skipAffluences()
+        vm.skipCoffeecApp()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.AccountProtection)
 
         vm.enableProtection()
@@ -626,6 +647,7 @@ class OnboardingViewModelTest {
             OnboardingStep.Elearning,
             OnboardingStep.Mensa,
             OnboardingStep.Affluences,
+            OnboardingStep.CoffeecApp,
         ).inOrder()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Esse3)
 
@@ -644,8 +666,11 @@ class OnboardingViewModelTest {
         vm.skipMensa()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Affluences)
 
-        // Leaving the last step saves the account.
         vm.skipAffluences()
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.CoffeecApp)
+
+        // Leaving the last step saves the account.
+        vm.skipCoffeecApp()
         advanceUntilIdle()
 
         coVerify(exactly = 0) { setAppLockEnabled(any()) }
@@ -656,6 +681,7 @@ class OnboardingViewModelTest {
         // Sign-ins made during setup become the new account's own.
         coVerify(exactly = 1) { libraryRepository.adoptStagedSignIn(sampleAccount.id) }
         coVerify(exactly = 1) { mensaRepository.adoptStagedSignIn(sampleAccount.id) }
+        coVerify(exactly = 1) { coffeecAppRepository.adoptStagedSignIn(sampleAccount.id) }
 
         assertThat(vm.events.first()).isEqualTo(
             OnboardingEvent.Completed(sampleAccount, requiresCareerPick = false),
@@ -893,7 +919,7 @@ class OnboardingViewModelTest {
         coVerify(exactly = 1) { requestLibraryEmailValidation(any(), any()) }
 
         vm.skipAffluences()
-        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.AccountProtection)
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.CoffeecApp)
     }
 
     @Test
@@ -987,5 +1013,117 @@ class OnboardingViewModelTest {
         advanceUntilIdle()
         assertThat(vm.uiState.value.error).isNull()
         assertThat(vm.uiState.value.esse3State).isEqualTo(ServiceConnectionState.Connected)
+    }
+
+    @Test
+    fun `first launch resumes at the saved step and email`() = runTest(dispatcher) {
+        every { onboardingProgress.progress } returns flowOf(
+            OnboardingProgress(
+                mode = OnboardingMode.FirstLaunch.name,
+                step = OnboardingStep.Esse3.name,
+                email = "m.rossi@campus.unimib.it",
+            ),
+        )
+
+        val (vm, _) = createViewModel()
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Esse3)
+        assertThat(vm.uiState.value.emailInput).isEqualTo("m.rossi@campus.unimib.it")
+    }
+
+    @Test
+    fun `a flow left past Esse3 resumes at Esse3, since the sign-ins did not survive`() = runTest(dispatcher) {
+        every { onboardingProgress.progress } returns flowOf(
+            OnboardingProgress(
+                mode = OnboardingMode.FirstLaunch.name,
+                step = OnboardingStep.CoffeecApp.name,
+                email = "m.rossi@campus.unimib.it",
+            ),
+        )
+
+        val (vm, _) = createViewModel()
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Esse3)
+        assertThat(vm.uiState.value.emailInput).isEqualTo("m.rossi@campus.unimib.it")
+    }
+
+    private fun kotlinx.coroutines.test.TestScope.reachCoffeecAppStep(vm: OnboardingViewModel, callback: MoodleAuthCallback) {
+        reachLibraryStep(vm, callback)
+        vm.skipAffluences()
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.CoffeecApp)
+    }
+
+    @Test
+    fun `coffeecapp sign-in is staged, offers to save, then opens the tag setup`() = runTest(dispatcher) {
+        coEvery { coffeecAppRepository.login("+393331234567", "goodpass", ServiceSlot.Staged) } returns
+            CoffeecAppSession(phone = "+393331234567", uid = "u-1", wallet = CoffeecAppWallet(), tag = null)
+        val (vm, callback) = createViewModel()
+        reachCoffeecAppStep(vm, callback)
+        assertThat(vm.uiState.value.steps).doesNotContain(OnboardingStep.CoffeecAppNfc)
+
+        vm.setCoffeecAppPhone("333 123 4567")
+        vm.setCoffeecAppPassword("goodpass")
+        vm.connectCoffeecApp()
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.coffeecAppState).isEqualTo(ServiceConnectionState.Connected)
+        assertThat(vm.uiState.value.coffeecAppAwaitingSave).isTrue()
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.CoffeecApp)
+        assertThat(vm.uiState.value.steps).contains(OnboardingStep.CoffeecAppNfc)
+
+        vm.finishCoffeecAppSignIn()
+        assertThat(vm.uiState.value.coffeecAppPassword).isEmpty()
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.CoffeecAppNfc)
+        vm.nextStep()
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.AccountProtection)
+    }
+
+    @Test
+    fun `wrong coffeecapp credentials stay on the sheet with an inline error`() = runTest(dispatcher) {
+        coEvery { coffeecAppRepository.login(any(), "wrong", ServiceSlot.Staged) } throws CoffeecAppInvalidCredentialsException()
+        val (vm, callback) = createViewModel()
+        reachCoffeecAppStep(vm, callback)
+
+        vm.setCoffeecAppPhone("333 123 4567")
+        vm.setCoffeecAppPassword("wrong")
+        vm.connectCoffeecApp()
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.coffeecAppState).isEqualTo(ServiceConnectionState.Idle)
+        assertThat(vm.uiState.value.coffeecAppLoginError).isEqualTo(CoffeecAppLoginError.InvalidCredentials)
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.CoffeecApp)
+
+        // Typing again clears the error.
+        vm.setCoffeecAppPassword("other")
+        assertThat(vm.uiState.value.coffeecAppLoginError).isNull()
+    }
+
+    @Test
+    fun `an invalid coffeecapp phone number never reaches the server`() = runTest(dispatcher) {
+        val (vm, callback) = createViewModel()
+        reachCoffeecAppStep(vm, callback)
+
+        vm.setCoffeecAppPhone("12")
+        vm.setCoffeecAppPassword("goodpass")
+        vm.connectCoffeecApp()
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.coffeecAppLoginError).isEqualTo(CoffeecAppLoginError.InvalidPhone)
+        coVerify(exactly = 0) { coffeecAppRepository.login(any(), any(), any()) }
+    }
+
+    @Test
+    fun `skipping coffeecapp skips the tag setup and drops anything staged`() = runTest(dispatcher) {
+        val (vm, callback) = createViewModel()
+        reachCoffeecAppStep(vm, callback)
+
+        vm.skipCoffeecApp()
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.AccountProtection)
+        assertThat(vm.uiState.value.steps).doesNotContain(OnboardingStep.CoffeecAppNfc)
+        coVerify { coffeecAppRepository.discardStagedSignIn() }
     }
 }

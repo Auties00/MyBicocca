@@ -33,7 +33,7 @@ import it.attendance100.mybicocca.domain.model.exam.ExamResult
 import it.attendance100.mybicocca.domain.model.exam.requiresStudentDecision
 import it.attendance100.mybicocca.domain.repository.ExamRepository
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import javax.inject.Inject
@@ -95,7 +95,7 @@ class ExamRepositoryImpl @Inject constructor(
                     call.enrollmentWindow.opensAt?.let { !it.isAfter(today) } == true) &&
                     !notificationSettings.shouldIgnoreExamCourse(call.activityCode)
             }).forEach(notifier::post)
-            val registrationReminders = notificationSettings.reminderOffsetsMinutes(NotificationChannelId.EXAM_REGISTRATION).first()
+            val registrationReminders = notificationSettings.reminderOffsetsMinutes(NotificationChannelId.EXAM_REGISTRATION).firstOrNull().orEmpty()
             val now = AppClock.clock.instant()
             calls.filterNot { notificationSettings.shouldIgnoreExamCourse(it.activityCode) }.forEach { call ->
                 val closesAt = call.enrollmentWindow.closesAt ?: return@forEach
@@ -267,7 +267,7 @@ class ExamRepositoryImpl @Inject constructor(
                     !notificationSettings.shouldIgnoreExamCourse(activityCodes[result.key.activityId])
             }).forEach(notifier::post)
             val today = java.time.LocalDate.now(AppClock.clock)
-            val resultReminderOffsets = notificationSettings.reminderOffsetsMinutes(NotificationChannelId.EXAM_RESULTS).first()
+            val resultReminderOffsets = notificationSettings.reminderOffsetsMinutes(NotificationChannelId.EXAM_RESULTS).firstOrNull().orEmpty()
             results.filter { it.requiresStudentDecision(today) }
                 .filterNot { notificationSettings.shouldIgnoreExamCourse(activityCodes[it.key.activityId]) }
                 .forEach { result ->

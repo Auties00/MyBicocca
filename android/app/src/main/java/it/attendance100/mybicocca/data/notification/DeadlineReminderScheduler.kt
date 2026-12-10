@@ -21,7 +21,10 @@ import javax.inject.Singleton
 class DeadlineReminderScheduler @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
-    private val alarms = context.getSystemService(AlarmManager::class.java)
+    // A missing or stubbed AlarmManager must not break repositories that construct the scheduler.
+    private val alarms: AlarmManager? = runCatching {
+        context.getSystemService(AlarmManager::class.java)
+    }.getOrNull()
 
     fun scheduleChecks(
         channel: NotificationChannelId,
@@ -29,14 +32,15 @@ class DeadlineReminderScheduler @Inject constructor(
         deadline: LocalDate,
         offsetsMinutes: Set<Int>,
     ) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarms.canScheduleExactAlarms()) return
+        val manager = alarms ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !manager.canScheduleExactAlarms()) return
         val now = System.currentTimeMillis()
         offsetsMinutes.forEach { offset ->
             if (offset !in 0..MAX_OFFSET_MINUTES) return@forEach
             val reminderAt = reminderTime(deadline, offset).toInstant().toEpochMilli()
             if (reminderAt <= now) return@forEach
             runCatching {
-                alarms.setExactAndAllowWhileIdle(
+                manager.setExactAndAllowWhileIdle(
                     AlarmManager.RTC_WAKEUP,
                     reminderAt,
                     pendingIntent(channel, entityKey, offset),

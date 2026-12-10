@@ -127,6 +127,7 @@ internal fun Esse3StepCopy(
 internal fun Esse3PreviewScene(
     modifier: Modifier = Modifier,
     deviceType: DeviceType = LocalDeviceType.current,
+    badgeTheme: BadgeCardTheme = BadgeCardTheme.Default,
 ) {
     val scheme = MaterialTheme.colorScheme
     val wide = deviceType != DeviceType.Phone
@@ -166,7 +167,7 @@ internal fun Esse3PreviewScene(
                             career = OnboardingDemoFixtures.demoCareer,
                             photoFile = null,
                             enabled = false,
-                            theme = BadgeCardTheme.Default,
+                            theme = badgeTheme,
                             modifier = Modifier.fillMaxWidth(0.68f),
                         )
                         Row(
@@ -207,7 +208,7 @@ internal fun Esse3PreviewScene(
                             career = OnboardingDemoFixtures.demoCareer,
                             photoFile = null,
                             enabled = false,
-                            theme = BadgeCardTheme.Default,
+                            theme = badgeTheme,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         RealProfileStatsSection()
