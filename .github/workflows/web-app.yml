@@ -64,6 +64,11 @@ jobs:
         working-directory: web/web-app
         run: npm run build
 
+      - name: Build demo bundle
+        if: github.event_name == 'pull_request'
+        working-directory: web/web-app
+        run: npm run build:demo
+
       - name: Verify Wrangler bundle
         working-directory: web/web-app
         run: npx wrangler versions upload --dry-run
@@ -77,8 +82,17 @@ jobs:
           include-hidden-files: true
           retention-days: 1
 
+      - name: Upload built demo app
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-app-demo-build
+          path: web/web-app/build-demo
+          include-hidden-files: true
+          retention-days: 1
+
   preview:
-    name: Upload & verify PR preview
+    name: Upload & verify PR previews
     needs: check
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
@@ -107,8 +121,14 @@ jobs:
           name: web-app-build
           path: web/web-app/build
 
-      - name: Upload immutable preview version
-        id: upload
+      - name: Download built demo app
+        uses: actions/download-artifact@v4
+        with:
+          name: web-app-demo-build
+          path: web/web-app/build-demo
+
+      - name: Upload live preview
+        id: upload_live
         working-directory: web/web-app
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -117,7 +137,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           SHORT_SHA="${HEAD_SHA::7}"
-          OUTPUT_FILE="$RUNNER_TEMP/wrangler-upload.ndjson"
+          OUTPUT_FILE="$RUNNER_TEMP/wrangler-upload-live.ndjson"
           rm -f "$OUTPUT_FILE"
           WRANGLER_OUTPUT_FILE_PATH="$OUTPUT_FILE" npx wrangler versions upload \
             --preview-alias "pr-${PR_NUMBER}" \
@@ -128,22 +148,49 @@ jobs:
             const lines = fs.readFileSync(process.argv[1], "utf8").trim().split(/\r?\n/).filter(Boolean);
             const entry = lines.map((line) => JSON.parse(line)).find((item) => item.type === "version-upload");
             if (!entry?.version_id) throw new Error("Missing version_id in Wrangler output");
-            const out = process.env.GITHUB_OUTPUT;
-            fs.appendFileSync(out, `version_id=${entry.version_id}\n`);
-            fs.appendFileSync(out, `preview_url=${entry.preview_url ?? ""}\n`);
-            fs.appendFileSync(out, `preview_alias_url=${entry.preview_alias_url ?? ""}\n`);
+            const url = entry.preview_alias_url || entry.preview_url || "";
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `preview_url=${url}\n`);
           ' "$OUTPUT_FILE"
 
-      - name: Smoke-test live preview
+      - name: Upload demo preview
+        id: upload_demo
         working-directory: web/web-app
         env:
-          SMOKE_URL: ${{ steps.upload.outputs.preview_alias_url || steps.upload.outputs.preview_url }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          if [ -z "$SMOKE_URL" ]; then
+          SHORT_SHA="${HEAD_SHA::7}"
+          rm -rf build
+          mv build-demo build
+          OUTPUT_FILE="$RUNNER_TEMP/wrangler-upload-demo.ndjson"
+          rm -f "$OUTPUT_FILE"
+          WRANGLER_OUTPUT_FILE_PATH="$OUTPUT_FILE" npx wrangler versions upload \
+            --preview-alias "pr-${PR_NUMBER}-demo" \
+            --tag "pr-${PR_NUMBER}-demo-${SHORT_SHA}" \
+            --message "PR #${PR_NUMBER} demo (${SHORT_SHA})"
+          node -e '
+            const fs = require("node:fs");
+            const lines = fs.readFileSync(process.argv[1], "utf8").trim().split(/\r?\n/).filter(Boolean);
+            const entry = lines.map((line) => JSON.parse(line)).find((item) => item.type === "version-upload");
+            if (!entry?.version_id) throw new Error("Missing version_id in Wrangler output");
+            const url = entry.preview_alias_url || entry.preview_url || "";
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `preview_url=${url}\n`);
+          ' "$OUTPUT_FILE"
+
+      - name: Smoke-test live & demo previews
+        working-directory: web/web-app
+        env:
+          LIVE_URL: ${{ steps.upload_live.outputs.preview_url }}
+          DEMO_URL: ${{ steps.upload_demo.outputs.preview_url }}
+        run: |
+          if [ -z "$LIVE_URL" ] || [ -z "$DEMO_URL" ]; then
             echo "Preview URL unavailable. Claim a workers.dev subdomain in Cloudflare Dashboard to enable live PR previews."
             exit 1
           fi
-          node scripts/smoke.ts "$SMOKE_URL"
+          node scripts/smoke.ts "$LIVE_URL"
+          node scripts/smoke.ts "$DEMO_URL"
 
       - name: Post or update PR preview comment
         env:
@@ -151,24 +198,22 @@ jobs:
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          VERSION_ID: ${{ steps.upload.outputs.version_id }}
-          PREVIEW_URL: ${{ steps.upload.outputs.preview_url }}
-          PREVIEW_ALIAS_URL: ${{ steps.upload.outputs.preview_alias_url }}
+          LIVE_URL: ${{ steps.upload_live.outputs.preview_url }}
+          DEMO_URL: ${{ steps.upload_demo.outputs.preview_url }}
         run: |
           MARKER="<!-- mybicocca-web-preview -->"
           SHORT_SHA="${HEAD_SHA::7}"
           BODY=$(cat <<EOF
           ${MARKER}
-          ### Web App Preview Ready
+          ### Web App Previews Ready
 
           | | |
           | --- | --- |
-          | **Preview URL** | ${PREVIEW_ALIAS_URL:-$PREVIEW_URL} |
-          | **Immutable Version URL** | ${PREVIEW_URL} |
-          | **Version ID** | \`${VERSION_ID}\` |
+          | **Live Preview** | ${LIVE_URL} |
+          | **Demo Preview** | ${DEMO_URL} |
           | **Commit** | \`${SHORT_SHA}\` |
 
-          Smoke checks passed against the live Cloudflare Workers preview (HTML shell, immutable JS chunk, service worker, SPA fallback, and \`/relay/*\` worker).
+          Smoke checks passed against both Cloudflare Workers previews (HTML shell, immutable JS chunk, service worker, SPA fallback, and \`/relay/*\` worker).
           EOF
           )
           COMMENT_ID=$(gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" --paginate --jq ".[] | select(.body | contains(\"${MARKER}\")) | .id" | head -n 1 || true)

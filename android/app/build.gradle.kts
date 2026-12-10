@@ -186,6 +186,27 @@ android {
             versionNameSuffix = "-demo"
             matchingFallbacks += listOf("debug")
         }
+        // Release-mode demo build (R8 minified, resource-shrunk, non-debuggable) for PR previews
+        // and realistic performance testing without university credentials.
+        create("demoRelease") {
+            initWith(getByName("release"))
+            versionNameSuffix = "-demo"
+            buildConfigField("String", "TELEMETRY_URL", "\"\"")
+            matchingFallbacks += listOf("release")
+            signingConfig = signingConfigs.getByName("release").takeIf { it.storeFile != null }
+                ?: signingConfigs.getByName("debug")
+        }
+        // Release-mode dev build (R8 minified, resource-shrunk, non-debuggable) backed by src/live
+        // for PR previews against the real backends without sending telemetry or needing the
+        // production release keystore.
+        create("devRelease") {
+            initWith(getByName("release"))
+            versionNameSuffix = "-dev"
+            buildConfigField("String", "TELEMETRY_URL", "\"\"")
+            matchingFallbacks += listOf("release")
+            signingConfig = signingConfigs.getByName("release").takeIf { it.storeFile != null }
+                ?: signingConfigs.getByName("debug")
+        }
         create("nightly") {
             initWith(getByName("release"))
             // Not debuggable, like release: nightlies are published for users, and a debuggable
@@ -202,10 +223,16 @@ android {
     // src/live holds the bindings to the real backends, src/demo (the demo build type's own
     // source set) their fake counterparts, so no demo code is compiled into a shipped build.
     sourceSets {
-        listOf("debug", "release", "nightly").forEach {
+        listOf("debug", "release", "nightly", "devRelease").forEach {
             // Both: KSP reads the java directories, the built-in Kotlin compiler only the kotlin ones.
             getByName(it).java.srcDir("src/live/java")
             getByName(it).kotlin.srcDir("src/live/java")
+        }
+        getByName("demoRelease").apply {
+            java.srcDir("src/demo/java")
+            kotlin.srcDir("src/demo/java")
+            assets.srcDir("src/demo/assets")
+            manifest.srcFile("src/demo/AndroidManifest.xml")
         }
     }
 
