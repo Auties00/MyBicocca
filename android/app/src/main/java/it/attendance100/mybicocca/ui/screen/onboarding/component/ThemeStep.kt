@@ -208,7 +208,7 @@ private fun ThemeStepPreview() {
     OnboardingPreviewTheme {
         ThemeStepPage(
             appTheme = AppTheme.Default,
-            themeMode = ThemeMode.System,
+            themeMode = ThemeMode.Dark,
             applySystemBarPadding = false,
             onSelectTheme = {},
             onSelectMode = {},
