@@ -178,13 +178,6 @@
 		}
 	});
 
-	// Ask Affluences for bookings as the Library step opens (once per address).
-	$effect(() => {
-		if (flow.step === 'affluences' && flow.affluencesBookings === 'unchecked' && online) {
-			void flow.checkAffluencesBookings();
-		}
-	});
-
 	const splitMedia = new MediaQuery(
 		'(width >= 1024px), ((width >= 760px) and (orientation: landscape) and (height < 760px))',
 		false
@@ -884,7 +877,7 @@
 										primaryTrailingIcon: nothingToLink ? IconArrowRight : undefined,
 										primaryLoading: flow.affluencesBookings === 'checking',
 										onprimary: () =>
-											nothingToLink ? flow.skipAffluences() : flow.openAffluencesModal(false),
+											nothingToLink ? flow.skipAffluences() : flow.signInWithAffluences(),
 										secondaryLabel: nothingToLink ? undefined : m.onboarding_maybe_later(),
 										onsecondary: nothingToLink ? undefined : () => flow.skipAffluences()
 									}}
