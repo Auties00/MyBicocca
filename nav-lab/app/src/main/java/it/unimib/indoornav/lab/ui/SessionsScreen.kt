@@ -55,6 +55,27 @@ import it.unimib.indoornav.lab.data.SessionRepository
 import it.unimib.indoornav.lab.format.QuickLookStatus
 import it.unimib.indoornav.lab.ui.theme.LabStatusColors
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import it.unimib.indoornav.lab.format.CapabilitiesInfo
+import it.unimib.indoornav.lab.format.ClockInfo
+import it.unimib.indoornav.lab.format.ExperimentTemplate
+import it.unimib.indoornav.lab.format.PhoneInfo
+import it.unimib.indoornav.lab.format.SessionHealthReport
+import it.unimib.indoornav.lab.format.SessionManifest
+import it.unimib.indoornav.lab.format.SetupManifestInfo
+import it.unimib.indoornav.lab.format.StreamStats
+import it.unimib.indoornav.lab.format.TestIdCodec
+import it.unimib.indoornav.lab.ui.theme.LabTheme
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlin.math.roundToLong
 import java.io.File
 import java.util.Locale
 
@@ -178,20 +199,23 @@ fun SessionsScreen(repository: SessionRepository) {
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            items(sessions, key = { it.folderName }) { item ->
-                SessionCard(
-                    item = item,
-                    selection = if (selecting) item.folderName in selected else null,
-                    onToggleSelected = {
-                        selected = if (item.folderName in selected) selected - item.folderName else selected + item.folderName
-                    },
-                    onShareZip = {
-                        scope.launch {
-                            shareZip(repository.zipSession(item.dir), "Share ${item.folderName}.zip")
-                        }
-                    },
-                    onDelete = { pendingDeleteSession = item },
-                )
+            sessions.groupBy { it.day }.forEach { (day, dayItems) ->
+                item(key = "day-$day") { DayHeader(day) }
+                items(dayItems, key = { it.folderName }) { item ->
+                    SessionCard(
+                        item = item,
+                        selection = if (selecting) item.folderName in selected else null,
+                        onToggleSelected = {
+                            selected = if (item.folderName in selected) selected - item.folderName else selected + item.folderName
+                        },
+                        onShareZip = {
+                            scope.launch {
+                                shareZip(repository.zipSession(item.dir), "Share ${item.folderName}.zip")
+                            }
+                        },
+                        onDelete = { pendingDeleteSession = item },
+                    )
+                }
             }
 
             if (surveyFiles.isNotEmpty()) {
@@ -278,6 +302,7 @@ fun SessionsScreen(repository: SessionRepository) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SessionCard(
     item: SessionItem,
@@ -292,82 +317,178 @@ private fun SessionCard(
         QuickLookStatus.AMBER -> LabStatusColors.Amber
         QuickLookStatus.RED -> LabStatusColors.Red
     }
+    val setup = item.manifest?.setup
+    val parsed = setup?.test_id?.let { TestIdCodec.parse(it) }
+    val code = parsed?.prefix ?: setup?.test_id?.substringBefore('-')?.ifBlank { null }
+    val template = code?.let { ExperimentTemplate.fromCode(it) }
+    val title = template?.title?.substringAfter(" - ")?.substringBefore(" (") ?: setup?.test_id ?: item.folderName
+    val fields = parsed?.fields?.takeIf { it.isNotEmpty() } ?: setup?.template_fields.orEmpty()
+    val marks = item.manifest?.streams?.get("marks")?.rows ?: 0L
+    val subtitle = listOfNotNull(
+        timeFormatter.format(Instant.ofEpochMilli(item.startedAtMs).atZone(ZoneId.systemDefault())),
+        formatDuration(item.health.durationSec),
+        item.manifest?.phone?.label,
+        setup?.recording_mode,
+        setup?.carry_mode?.takeIf { it.isNotBlank() && it != fields["mode"] },
+    ).joinToString(" · ")
 
     ElevatedCard(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (selection != null) Modifier.clickable(onClick = onToggleSelected) else Modifier),
     ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(statusColor.copy(alpha = 0.18f)),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(14.dp)
-                            .clip(CircleShape)
-                            .background(statusColor),
+                    Text(
+                        code ?: "?",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = statusColor,
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        item.folderName,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
+                        subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 if (selection != null) {
                     Checkbox(checked = selection, onCheckedChange = { onToggleSelected() })
                 } else {
-                    Row {
-                        IconButton(onClick = onShareZip) {
-                            Icon(Icons.Default.Share, contentDescription = "Share zip")
-                        }
-                        IconButton(onClick = onDelete) {
-                            Icon(Icons.Default.Delete, contentDescription = "Delete session")
-                        }
+                    IconButton(onClick = onShareZip) {
+                        Icon(Icons.Default.Share, contentDescription = "Share zip")
+                    }
+                    IconButton(onClick = onDelete) {
+                        Icon(Icons.Default.Delete, contentDescription = "Delete session")
                     }
                 }
             }
 
-            val mode = item.manifest?.setup?.recording_mode ?: "unknown"
-            val carry = item.manifest?.setup?.carry_mode ?: "?"
-            Text(
-                "Mode: $mode ($carry) • Duration: %.1fs • Size: ${formatSize(item.health.sizeBytes)}".format(
-                    Locale.US,
-                    item.health.durationSec,
-                ),
-                style = MaterialTheme.typography.bodySmall,
-            )
-
-            val summaryStreams = item.health.streamRows.entries
-                .take(6)
-                .joinToString("  ") { "${it.key}:${it.value}" }
-            if (summaryStreams.isNotEmpty()) {
-                Text(summaryStreams, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+            val place = setup?.building?.let { b -> "$b · floor ${setup.floor}" }
+            val chips = fields.map { (k, v) -> "$k $v" } + listOfNotNull(place)
+            if (chips.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    chips.forEach { SessionTag(it) }
+                }
             }
 
-            if (item.health.findings.isNotEmpty() || item.health.streamRows.size > 6) {
+            setup?.notes?.takeIf { it.isNotBlank() }?.let { notes ->
+                Text(
+                    notes,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontStyle = FontStyle.Italic,
+                    maxLines = if (expanded) Int.MAX_VALUE else 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val notices = item.health.findings.size
+                Text(
+                    listOfNotNull(
+                        "$marks mark${if (marks == 1L) "" else "s"}",
+                        formatSize(item.health.sizeBytes),
+                        if (notices > 0) "$notices notice${if (notices == 1) "" else "s"}" else null,
+                    ).joinToString(" · "),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (notices > 0) statusColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 TextButton(onClick = { expanded = !expanded }) {
-                    Text(if (expanded) "Hide details" else "Details (${item.health.findings.size} notice(s))")
+                    Text(if (expanded) "Less" else "Details")
                 }
             }
 
             if (expanded) {
-                item.health.streamRows.entries.forEach { (k, v) ->
-                    Text("$k: $v rows", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
-                }
                 item.health.findings.forEach { finding ->
                     Text("• $finding", style = MaterialTheme.typography.bodySmall, color = statusColor)
                 }
+                Text(
+                    item.folderName,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    item.health.streamRows.entries.joinToString("  ") { "${it.key}:${it.value}" },
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun SessionTag(text: String) {
+    Text(
+        text,
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(MaterialTheme.colorScheme.secondaryContainer)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSecondaryContainer,
+    )
+}
+
+@Composable
+private fun DayHeader(day: LocalDate) {
+    val today = LocalDate.now()
+    val label = when (day) {
+        today -> "Today"
+        today.minusDays(1) -> "Yesterday"
+        else -> dayFormatter.format(day)
+    }
+    Text(
+        label,
+        modifier = Modifier.padding(top = 6.dp, start = 4.dp),
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary,
+    )
+}
+
+private val SessionItem.startedAtMs: Long
+    get() = manifest?.clock?.wall_ms?.takeIf { it > 0 } ?: lastModifiedMs
+
+private val SessionItem.day: LocalDate
+    get() = Instant.ofEpochMilli(startedAtMs).atZone(ZoneId.systemDefault()).toLocalDate()
+
+private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.UK)
+private val dayFormatter = DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.UK)
+
+private fun formatDuration(sec: Double): String {
+    val s = sec.roundToLong()
+    return when {
+        s < 60 -> "$s s"
+        s < 3600 -> "${s / 60} min ${s % 60} s"
+        else -> "${s / 3600} h ${(s % 3600) / 60} min"
     }
 }
 
@@ -376,5 +497,74 @@ private fun formatSize(bytes: Long): String {
         bytes < 1024L -> "$bytes B"
         bytes < 1024L * 1024L -> "%.1f KB".format(Locale.US, bytes / 1024.0)
         else -> "%.2f MB".format(Locale.US, bytes / (1024.0 * 1024.0))
+    }
+}
+
+private fun previewSession(
+    testId: String,
+    fields: Map<String, String>,
+    notes: String,
+    status: QuickLookStatus,
+    findings: List<String> = emptyList(),
+) = SessionItem(
+    dir = File("preview"),
+    folderName = "20261211-210231_A1_$testId",
+    manifest = SessionManifest(
+        app_version = "0.1.0",
+        phone = PhoneInfo("A1", "SM-S928B", "17", "samsung"),
+        capabilities = CapabilitiesInfo(barometer = true, gyroscope = true, wifi_rtt = true, arcore = true),
+        setup = SetupManifestInfo(
+            operator = "walker",
+            marker = "walker",
+            building = "Home",
+            floor = 0,
+            test_id = testId,
+            carry_mode = "hand-low",
+            recording_mode = "guided",
+            template_fields = fields,
+            notes = notes,
+        ),
+        clock = ClockInfo(wall_ms = 1797023000000L, elapsed_ns = 0L),
+        streams = mapOf("marks" to StreamStats(2, 0, 0)),
+    ),
+    health = SessionHealthReport(
+        status = status,
+        durationSec = 42.3,
+        sizeBytes = 2_400_000L,
+        streamRows = mapOf("acc" to 8400L, "baro" to 1050L, "ble" to 31L, "marks" to 2L),
+        findings = findings,
+    ),
+    lastModifiedMs = 0L,
+)
+
+@Preview(name = "Session cards", showBackground = true)
+@Composable
+private fun SessionCardPreview() {
+    LabTheme {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            DayHeader(LocalDate.of(2026, 12, 11))
+            SessionCard(
+                item = previewSession(
+                    "E8-route=S1-mode=stairs",
+                    mapOf("route" to "S1", "mode" to "stairs"),
+                    "home, stairs up, 15 steps (6+7+2), 2.5m, run 1",
+                    QuickLookStatus.GREEN,
+                ),
+                onShareZip = {},
+                onDelete = {},
+            )
+            SessionCard(
+                item = previewSession(
+                    "E5-route=R1-dir=out-pace=normal-mode=pocket-layout=1",
+                    mapOf("route" to "R1", "dir" to "out", "pace" to "normal", "mode" to "pocket", "layout" to "1"),
+                    "",
+                    QuickLookStatus.AMBER,
+                    listOf("BLE rate below 1 packet/s"),
+                ),
+                onShareZip = {},
+                onDelete = {},
+                selection = true,
+            )
+        }
     }
 }
