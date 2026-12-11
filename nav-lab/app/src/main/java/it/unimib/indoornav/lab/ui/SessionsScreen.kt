@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -84,7 +85,9 @@ fun SessionsScreen(repository: SessionRepository) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var sessions by remember { mutableStateOf<List<SessionItem>>(emptyList()) }
+    val cachedSessions by repository.sessions.collectAsState()
+    val sessions = cachedSessions.orEmpty()
+    var refreshing by remember { mutableStateOf(false) }
     var surveyFiles by remember { mutableStateOf<List<File>>(emptyList()) }
     var pendingDeleteSession by remember { mutableStateOf<SessionItem?>(null) }
     var pendingDeleteSurvey by remember { mutableStateOf<File?>(null) }
@@ -94,9 +97,14 @@ fun SessionsScreen(repository: SessionRepository) {
 
     fun reload() {
         scope.launch {
-            sessions = repository.listSessions()
+            refreshing = true
+            try {
+                val fresh = repository.refresh()
+                selected = selected intersect fresh.map { it.folderName }.toSet()
+            } finally {
+                refreshing = false
+            }
             surveyFiles = repository.listSurveyFiles()
-            selected = selected intersect sessions.map { it.folderName }.toSet()
         }
     }
 
@@ -131,7 +139,7 @@ fun SessionsScreen(repository: SessionRepository) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "Recorded Sessions (${sessions.size})",
+                if (cachedSessions == null) "Recorded Sessions" else "Recorded Sessions (${sessions.size})",
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
@@ -141,8 +149,12 @@ fun SessionsScreen(repository: SessionRepository) {
                     OutlinedButton(onClick = { selecting = true }, enabled = sessions.isNotEmpty()) {
                         Text("Select")
                     }
-                    OutlinedButton(onClick = { reload() }) {
-                        Icon(Icons.Default.Refresh, contentDescription = null)
+                    OutlinedButton(onClick = { reload() }, enabled = !refreshing) {
+                        if (refreshing) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Default.Refresh, contentDescription = null)
+                        }
                         Spacer(Modifier.width(4.dp))
                         Text("Refresh")
                     }
