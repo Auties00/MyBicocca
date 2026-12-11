@@ -33,7 +33,12 @@ pub struct FilterConfig {
     pub roughen_xy: f64,
     pub roughen_phi: f64,
     pub roughen_s: f64,
-    pub bias_rate: f64,
+    /// Spread of the signal offset a new particle starts with, dB: phones and carry modes differ by
+    /// 10-15 dB, and a pocket can't be told from distance by one reading.
+    pub bias_prior_sd: f64,
+    /// Random walk of each particle's offset per beacon window, dB.
+    pub bias_walk: f64,
+    pub roughen_bias: f64,
     /// Share of particles redrawn from the beacon proposal every window.
     pub reinject_share: f64,
     /// Share redrawn when the fit has been poor for 5 windows.
@@ -71,7 +76,9 @@ impl Default for FilterConfig {
             roughen_xy: 0.1,
             roughen_phi: deg(2.0),
             roughen_s: 0.01,
-            bias_rate: 0.02,
+            bias_prior_sd: 6.0,
+            bias_walk: 0.2,
+            roughen_bias: 0.3,
             reinject_share: 0.02,
             recovery_share: 0.2,
             recovery_drop: 0.7,
@@ -88,6 +95,8 @@ struct Particle {
     floor: i32,
     phi: f64,
     s: f64,
+    /// Signal offset of this phone and carry mode, dB, added to every predicted reading.
+    b: f64,
     logw: f64,
 }
 
@@ -143,11 +152,11 @@ impl ParticleFilter {
         !self.ps.is_empty()
     }
 
-    fn predicted(&self, venue: &Venue, j: usize, floor: i32, x: f64, y: f64) -> f64 {
+    fn predicted(&self, venue: &Venue, j: usize, floor: i32, x: f64, y: f64, bias: f64) -> f64 {
         let b = &venue.beacons[j];
         let dz = self.cfg.phone_height - b.z + 3.5 * (floor - b.floor) as f64;
         let d = libm::sqrt((x - b.x) * (x - b.x) + (y - b.y) * (y - b.y) + dz * dz).max(0.5);
-        b.p1m - 10.0 * b.n * libm::log10(d) + self.bias_db
+        b.p1m - 10.0 * b.n * libm::log10(d) + bias
     }
 
     /// A point drawn evenly over the walkable areas of `floor`; None when the floor has none.
@@ -188,7 +197,8 @@ impl ParticleFilter {
             if i < n_uniform {
                 let floor = venue.beacons[heard[0].0].floor;
                 if let Some((x, y)) = self.uniform_walkable(venue, floor) {
-                    let p = self.fresh_particle(x, y, floor);
+                    let bias = self.draw_bias();
+                    let p = self.fresh_particle(x, y, floor, bias);
                     ps.push(p);
                     continue;
                 }
@@ -200,7 +210,8 @@ impl ParticleFilter {
             };
             let (j, r) = heard[pick];
             let b = &venue.beacons[j];
-            let d_est = libm::pow(10.0, (b.p1m + self.bias_db - r) / (10.0 * b.n));
+            let bias = self.draw_bias();
+            let d_est = libm::pow(10.0, (b.p1m + bias - r) / (10.0 * b.n));
             let radius = d_est.clamp(1.0, 8.0) + 2.0;
             let mut placed = None;
             for _ in 0..200 {
@@ -214,13 +225,18 @@ impl ParticleFilter {
             }
             let (x, y) = placed.unwrap_or_else(|| venue.nearest_walkable(b.floor, b.x, b.y));
             let floor = b.floor;
-            let p = self.fresh_particle(x, y, floor);
+            let p = self.fresh_particle(x, y, floor, bias);
             ps.push(p);
         }
         ps
     }
 
-    fn fresh_particle(&mut self, x: f64, y: f64, floor: i32) -> Particle {
+    /// A starting offset around the cloud's current one.
+    fn draw_bias(&mut self) -> f64 {
+        (self.bias_db + self.cfg.bias_prior_sd * normal(&mut self.rng)).clamp(-25.0, 25.0)
+    }
+
+    fn fresh_particle(&mut self, x: f64, y: f64, floor: i32, b: f64) -> Particle {
         let s = (self.cfg.step_len_mean + self.cfg.step_len_sd * normal(&mut self.rng))
             .clamp(self.cfg.step_len_min, self.cfg.step_len_max);
         Particle {
@@ -229,6 +245,7 @@ impl ParticleFilter {
             floor,
             phi: TAU * uniform(&mut self.rng),
             s,
+            b,
             logw: 0.0,
         }
     }
@@ -344,13 +361,13 @@ impl ParticleFilter {
             .collect();
         let mut fit_terms = Vec::with_capacity(self.ps.len());
         for i in 0..self.ps.len() {
-            let (floor, x, y) = (self.ps[i].floor, self.ps[i].x, self.ps[i].y);
+            let (floor, x, y, pb) = (self.ps[i].floor, self.ps[i].x, self.ps[i].y, self.ps[i].b);
             let mut ll_heard = 0.0;
             for (j, (r, _)) in &w.readings {
                 if (venue.beacons[*j].floor - floor).abs() > 1 {
                     continue;
                 }
-                let e = r - self.predicted(venue, *j, floor, x, y);
+                let e = r - self.predicted(venue, *j, floor, x, y, pb);
                 let sg = if e > 0.0 { c.sigma_high } else { c.sigma_low };
                 let pdf = norm * libm::exp(-0.5 * e * e / (sg * sg));
                 ll_heard += libm::log((1.0 - c.outlier_weight) * pdf + c.outlier_weight / 60.0);
@@ -360,7 +377,7 @@ impl ParticleFilter {
                 if venue.beacons[*j].floor != floor {
                     continue;
                 }
-                let mu = self.predicted(venue, *j, floor, x, y);
+                let mu = self.predicted(venue, *j, floor, x, y, pb);
                 if mu > -70.0 {
                     ll_missed += libm::log(c.miss_l_strong);
                 } else if mu > -80.0 {
@@ -377,10 +394,8 @@ impl ParticleFilter {
             / (w.readings.len().max(1) as f64);
         self.normalise();
         self.reinject(venue, w, fit);
+        self.update_bias();
         let est = self.estimate(venue, w.t_ns);
-        if let Some(e) = &est {
-            self.update_bias(venue, w, e);
-        }
         self.maybe_resample(venue);
         est
     }
@@ -432,6 +447,7 @@ impl ParticleFilter {
             p.logw = lw;
             p.phi = wrap_angle(p.phi + c.roughen_phi * normal(&mut self.rng));
             p.s = (p.s + c.roughen_s * normal(&mut self.rng)).clamp(c.step_len_min, c.step_len_max);
+            p.b = (p.b + c.roughen_bias * normal(&mut self.rng)).clamp(-25.0, 25.0);
             let (nx, ny) = (
                 p.x + c.roughen_xy * normal(&mut self.rng),
                 p.y + c.roughen_xy * normal(&mut self.rng),
@@ -537,24 +553,15 @@ impl ParticleFilter {
         })
     }
 
-    /// Per-phone bias: nudged toward the median residual only while the fix is good.
-    fn update_bias(&mut self, venue: &Venue, w: &BeaconWindow, e: &Estimate) {
-        if e.radius68 >= 2.0 || e.confidence <= 0.8 || w.readings.is_empty() {
-            return;
+    /// Each particle's offset takes a small random walk; the reported offset is the cloud's mean.
+    fn update_bias(&mut self) {
+        let c = &self.cfg;
+        let mut mean = 0.0;
+        for p in self.ps.iter_mut() {
+            mean += libm::exp(p.logw) * p.b;
+            p.b = (p.b + c.bias_walk * normal(&mut self.rng)).clamp(-25.0, 25.0);
         }
-        let mut res: Vec<f64> = w
-            .readings
-            .iter()
-            .filter(|(j, _)| venue.beacons[**j].floor == e.floor)
-            .map(|(j, (r, _))| r - (self.predicted(venue, *j, e.floor, e.x, e.y) - self.bias_db))
-            .collect();
-        if res.is_empty() {
-            return;
-        }
-        res.sort_by(|a, b| a.total_cmp(b));
-        let med = res[res.len() / 2];
-        self.bias_db =
-            (self.bias_db + self.cfg.bias_rate * (med - self.bias_db)).clamp(-15.0, 15.0);
+        self.bias_db = mean;
     }
 }
 
