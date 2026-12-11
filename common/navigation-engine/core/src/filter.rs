@@ -40,6 +40,11 @@ pub struct FilterConfig {
     pub recovery_share: f64,
     /// How far (nats per heard beacon) the short-term fit must fall below the long-term one.
     pub recovery_drop: f64,
+    /// Share of the starting cloud spread evenly over the walkable floor rather than around the
+    /// beacons heard: one weak first packet says little about where the phone is.
+    pub init_uniform_share: f64,
+    /// The same for particles redrawn by recovery and reinjection.
+    pub reinject_uniform_share: f64,
 }
 
 impl Default for FilterConfig {
@@ -70,6 +75,8 @@ impl Default for FilterConfig {
             reinject_share: 0.02,
             recovery_share: 0.2,
             recovery_drop: 0.7,
+            init_uniform_share: 0.5,
+            reinject_uniform_share: 0.25,
         }
     }
 }
@@ -143,12 +150,49 @@ impl ParticleFilter {
         b.p1m - 10.0 * b.n * libm::log10(d) + self.bias_db
     }
 
-    /// Beacon proposal: 80% around the strongest beacon, 20% around the next two.
-    fn propose(&mut self, venue: &Venue, w: &BeaconWindow, n: usize) -> Vec<Particle> {
+    /// A point drawn evenly over the walkable areas of `floor`; None when the floor has none.
+    fn uniform_walkable(&mut self, venue: &Venue, floor: i32) -> Option<(f64, f64)> {
+        let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+        for a in venue.walkable.iter().filter(|a| a.floor == floor) {
+            for &(x, y) in &a.vertices {
+                (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+            }
+        }
+        if x0 > x1 {
+            return None;
+        }
+        for _ in 0..1000 {
+            let x = x0 + (x1 - x0) * uniform(&mut self.rng);
+            let y = y0 + (y1 - y0) * uniform(&mut self.rng);
+            if venue.is_walkable(floor, x, y) {
+                return Some((x, y));
+            }
+        }
+        None
+    }
+
+    /// Beacon proposal: a `uniform_share` of particles spread over the strongest beacon's floor,
+    /// the rest 80% around the strongest beacon and 20% around the next two.
+    fn propose(
+        &mut self,
+        venue: &Venue,
+        w: &BeaconWindow,
+        n: usize,
+        uniform_share: f64,
+    ) -> Vec<Particle> {
         let mut heard: Vec<(usize, f64)> = w.readings.iter().map(|(k, v)| (*k, v.0)).collect();
         heard.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+        let n_uniform = ((n as f64) * uniform_share) as usize;
         let mut ps = Vec::with_capacity(n);
         for i in 0..n {
+            if i < n_uniform {
+                let floor = venue.beacons[heard[0].0].floor;
+                if let Some((x, y)) = self.uniform_walkable(venue, floor) {
+                    let p = self.fresh_particle(x, y, floor);
+                    ps.push(p);
+                    continue;
+                }
+            }
             let pick = if i < n * 8 / 10 || heard.len() == 1 {
                 0
             } else {
@@ -169,23 +213,29 @@ impl ParticleFilter {
                 }
             }
             let (x, y) = placed.unwrap_or_else(|| venue.nearest_walkable(b.floor, b.x, b.y));
-            let s = (self.cfg.step_len_mean + self.cfg.step_len_sd * normal(&mut self.rng))
-                .clamp(self.cfg.step_len_min, self.cfg.step_len_max);
-            ps.push(Particle {
-                x,
-                y,
-                floor: b.floor,
-                phi: TAU * uniform(&mut self.rng),
-                s,
-                logw: 0.0,
-            });
+            let floor = b.floor;
+            let p = self.fresh_particle(x, y, floor);
+            ps.push(p);
         }
         ps
     }
 
+    fn fresh_particle(&mut self, x: f64, y: f64, floor: i32) -> Particle {
+        let s = (self.cfg.step_len_mean + self.cfg.step_len_sd * normal(&mut self.rng))
+            .clamp(self.cfg.step_len_min, self.cfg.step_len_max);
+        Particle {
+            x,
+            y,
+            floor,
+            phi: TAU * uniform(&mut self.rng),
+            s,
+            logw: 0.0,
+        }
+    }
+
     fn initialise(&mut self, venue: &Venue, w: &BeaconWindow) {
         let n = self.cfg.particles;
-        self.ps = self.propose(venue, w, n);
+        self.ps = self.propose(venue, w, n, self.cfg.init_uniform_share);
         self.last_motion_ns = w.t_ns;
     }
 
@@ -214,7 +264,7 @@ impl ParticleFilter {
             return;
         }
         let mean_lw = libm::log(1.0 / self.ps.len() as f64);
-        let fresh = self.propose(venue, w, n);
+        let fresh = self.propose(venue, w, n, self.cfg.reinject_uniform_share);
         for mut p in fresh {
             let i = (uniform(&mut self.rng) * self.ps.len() as f64) as usize % self.ps.len();
             p.logw = mean_lw;
@@ -591,7 +641,11 @@ mod tests {
         // push the cloud away from B1.
         let mut venue = corridor();
         venue = Venue::new(venue.beacons[5..7].to_vec(), venue.walkable.clone());
-        let mut pf = ParticleFilter::new(FilterConfig::default(), ChaCha8Rng::seed_from_u64(1));
+        let cfg = FilterConfig {
+            init_uniform_share: 0.0,
+            ..FilterConfig::default()
+        };
+        let mut pf = ParticleFilter::new(cfg, ChaCha8Rng::seed_from_u64(1));
         let mut readings = BTreeMap::new();
         readings.insert(0, (-62.0, 1));
         let e = pf
