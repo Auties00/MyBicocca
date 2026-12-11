@@ -1,4 +1,4 @@
-//! Particle filter (engine spec §4): steps move particles, beacon windows weigh them.
+//! Particle filter: steps move particles, beacon windows weigh them.
 
 use std::collections::BTreeMap;
 
@@ -103,6 +103,8 @@ pub struct ParticleFilter {
     rng: ChaCha8Rng,
     /// Per beacon index: last time it was heard.
     last_heard: BTreeMap<usize, i64>,
+    /// End of the first window seen: the miss clock of beacons never heard starts here.
+    first_window_ns: Option<i64>,
     last_motion_ns: i64,
     yaw_now: f64,
     pub bias_db: f64,
@@ -119,6 +121,7 @@ impl ParticleFilter {
             ps: Vec::new(),
             rng,
             last_heard: BTreeMap::new(),
+            first_window_ns: None,
             last_motion_ns: 0,
             yaw_now: 0.0,
             bias_db: 0.0,
@@ -140,10 +143,10 @@ impl ParticleFilter {
         b.p1m - 10.0 * b.n * libm::log10(d) + self.bias_db
     }
 
-    /// Beacon proposal (§4.3): 80% around the strongest beacon, 20% around the next two.
+    /// Beacon proposal: 80% around the strongest beacon, 20% around the next two.
     fn propose(&mut self, venue: &Venue, w: &BeaconWindow, n: usize) -> Vec<Particle> {
         let mut heard: Vec<(usize, f64)> = w.readings.iter().map(|(k, v)| (*k, v.0)).collect();
-        heard.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap().then(a.0.cmp(&b.0)));
+        heard.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
         let mut ps = Vec::with_capacity(n);
         for i in 0..n {
             let pick = if i < n * 8 / 10 || heard.len() == 1 {
@@ -186,7 +189,7 @@ impl ParticleFilter {
         self.last_motion_ns = w.t_ns;
     }
 
-    /// Recovery (§4.9): replace a few random particles with fresh draws from the beacon proposal
+    /// Recovery: replace a few random particles with fresh draws from the beacon proposal
     /// every window, and many more while the fit has stayed poor. They join at the mean weight, so
     /// they only take over if the beacons keep preferring them.
     fn reinject(&mut self, venue: &Venue, w: &BeaconWindow, fit: f64) {
@@ -252,6 +255,7 @@ impl ParticleFilter {
         for k in w.readings.keys() {
             self.last_heard.insert(*k, w.t_ns);
         }
+        let first_window_ns = *self.first_window_ns.get_or_insert(w.t_ns);
         if self.ps.is_empty() {
             if w.readings.is_empty() {
                 return None;
@@ -283,13 +287,15 @@ impl ParticleFilter {
             .filter(|j| {
                 self.last_heard
                     .get(j)
-                    .map_or(true, |t| w.t_ns - t >= miss_ns)
+                    .map_or(w.t_ns - first_window_ns >= miss_ns, |t| {
+                        w.t_ns - t >= miss_ns
+                    })
             })
             .collect();
         let mut fit_terms = Vec::with_capacity(self.ps.len());
         for i in 0..self.ps.len() {
             let (floor, x, y) = (self.ps[i].floor, self.ps[i].x, self.ps[i].y);
-            let mut ll = 0.0;
+            let mut ll_heard = 0.0;
             for (j, (r, _)) in &w.readings {
                 if (venue.beacons[*j].floor - floor).abs() > 1 {
                     continue;
@@ -297,21 +303,23 @@ impl ParticleFilter {
                 let e = r - self.predicted(venue, *j, floor, x, y);
                 let sg = if e > 0.0 { c.sigma_high } else { c.sigma_low };
                 let pdf = norm * libm::exp(-0.5 * e * e / (sg * sg));
-                ll += libm::log((1.0 - c.outlier_weight) * pdf + c.outlier_weight / 60.0);
+                ll_heard += libm::log((1.0 - c.outlier_weight) * pdf + c.outlier_weight / 60.0);
             }
+            let mut ll_missed = 0.0;
             for j in &missing {
                 if venue.beacons[*j].floor != floor {
                     continue;
                 }
                 let mu = self.predicted(venue, *j, floor, x, y);
                 if mu > -70.0 {
-                    ll += libm::log(c.miss_l_strong);
+                    ll_missed += libm::log(c.miss_l_strong);
                 } else if mu > -80.0 {
-                    ll += libm::log(c.miss_l_medium);
+                    ll_missed += libm::log(c.miss_l_medium);
                 }
             }
-            fit_terms.push(self.ps[i].logw + ll);
-            self.ps[i].logw += ll / c.kappa_beacon;
+            // The fit covers heard readings only, so fewer packets alone don't look like a poor fit.
+            fit_terms.push(self.ps[i].logw + ll_heard);
+            self.ps[i].logw += (ll_heard + ll_missed) / c.kappa_beacon;
         }
         // Weighted mean likelihood of the readings, per reading: how well the cloud explains them.
         let m = fit_terms.iter().copied().fold(f64::NEG_INFINITY, f64::max);
@@ -386,7 +394,7 @@ impl ParticleFilter {
         self.ps = out;
     }
 
-    /// Heaviest cluster of 2 m cells (§4.10).
+    /// Heaviest cluster of 2 m cells.
     pub fn estimate(&self, venue: &Venue, t_ns: i64) -> Option<Estimate> {
         if self.ps.is_empty() {
             return None;
@@ -432,7 +440,7 @@ impl ParticleFilter {
         let (cw, idx) = clusters
             .iter()
             .enumerate()
-            .max_by(|a, b| a.1 .0.partial_cmp(&b.1 .0).unwrap().then(b.0.cmp(&a.0)))
+            .max_by(|a, b| a.1 .0.total_cmp(&b.1 .0).then(b.0.cmp(&a.0)))
             .map(|(_, c)| c)?;
         let (mut mx, mut my) = (0.0, 0.0);
         for &i in idx {
@@ -479,7 +487,7 @@ impl ParticleFilter {
         })
     }
 
-    /// Per-phone bias (§5): nudged toward the median residual only while the fix is good.
+    /// Per-phone bias: nudged toward the median residual only while the fix is good.
     fn update_bias(&mut self, venue: &Venue, w: &BeaconWindow, e: &Estimate) {
         if e.radius68 >= 2.0 || e.confidence <= 0.8 || w.readings.is_empty() {
             return;
@@ -493,9 +501,108 @@ impl ParticleFilter {
         if res.is_empty() {
             return;
         }
-        res.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        res.sort_by(|a, b| a.total_cmp(b));
         let med = res[res.len() / 2];
         self.bias_db =
             (self.bias_db + self.cfg.bias_rate * (med - self.bias_db)).clamp(-15.0, 15.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::venue::{Beacon, WalkableArea};
+    use rand_core::SeedableRng;
+
+    fn corridor() -> Venue {
+        let beacons = (0..25)
+            .map(|i| Beacon {
+                label: format!("B{i}"),
+                ids: vec![format!("id{i}")],
+                floor: 1,
+                x: 2.0 + 4.0 * i as f64,
+                y: 7.0,
+                z: 2.5,
+                p1m: -60.0,
+                n: 2.0,
+            })
+            .collect();
+        let walkable = vec![WalkableArea {
+            floor: 1,
+            vertices: vec![(0.0, 5.9), (100.0, 5.9), (100.0, 8.1), (0.0, 8.1)],
+        }];
+        Venue::new(beacons, walkable)
+    }
+
+    /// A walker going +x at 1.3 m/s from x = 10 for 40 s, with yaw reported as 0 and beacons heard
+    /// 75% of the time with 4 dB noise. Returns the last estimate and the true x at that moment.
+    fn walk(seed: u64) -> (Vec<Estimate>, f64) {
+        let venue = corridor();
+        let mut pf = ParticleFilter::new(FilterConfig::default(), ChaCha8Rng::seed_from_u64(seed));
+        let mut sim = ChaCha8Rng::seed_from_u64(99);
+        let mut out = vec![];
+        let mut x = 10.0;
+        for k in 1..=80 {
+            let t = k as i64 * 500_000_000;
+            if k > 4 {
+                x += 0.65;
+                pf.on_step(
+                    &venue,
+                    &Step {
+                        t_ns: t,
+                        yaw: 0.0,
+                        amplitude: 1.0,
+                    },
+                );
+            }
+            if k % 2 == 0 {
+                let mut readings = BTreeMap::new();
+                for (j, b) in venue.beacons.iter().enumerate() {
+                    let d = libm::sqrt((x - b.x) * (x - b.x) + 1.5 * 1.5);
+                    let mu = b.p1m - 10.0 * b.n * libm::log10(d);
+                    if d < 20.0 && uniform(&mut sim) < 0.75 {
+                        readings.insert(j, (mu + 4.0 * normal(&mut sim), 1));
+                    }
+                }
+                if let Some(e) = pf.on_window(&venue, &BeaconWindow { t_ns: t, readings }) {
+                    out.push(e);
+                }
+            }
+        }
+        (out, x)
+    }
+
+    #[test]
+    fn tracks_a_corridor_walk() {
+        let (est, x) = walk(1);
+        let last = est.last().expect("estimates");
+        assert!((last.x - x).abs() < 3.0, "x = {}, true {x}", last.x);
+        assert!((5.9..=8.1).contains(&last.y), "y = {}", last.y);
+    }
+
+    #[test]
+    fn same_seed_same_answers() {
+        assert_eq!(walk(7).0, walk(7).0);
+    }
+
+    #[test]
+    fn unheard_beacons_get_a_grace_period() {
+        // B0 heard, B1 4 m to its right not heard yet. Within the first 3 s that silence must not
+        // push the cloud away from B1.
+        let mut venue = corridor();
+        venue = Venue::new(venue.beacons[5..7].to_vec(), venue.walkable.clone());
+        let mut pf = ParticleFilter::new(FilterConfig::default(), ChaCha8Rng::seed_from_u64(1));
+        let mut readings = BTreeMap::new();
+        readings.insert(0, (-62.0, 1));
+        let e = pf
+            .on_window(
+                &venue,
+                &BeaconWindow {
+                    t_ns: 1_000_000_000,
+                    readings,
+                },
+            )
+            .unwrap();
+        assert!((e.x - venue.beacons[0].x).abs() < 0.15, "x = {}", e.x);
     }
 }

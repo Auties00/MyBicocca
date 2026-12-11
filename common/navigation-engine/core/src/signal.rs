@@ -1,4 +1,4 @@
-//! Front end: raw rows in, `Step` and `BeaconWindow` events out (engine spec §3).
+//! Front end: raw rows in, `Step` and `BeaconWindow` events out.
 
 use std::collections::{BTreeMap, VecDeque};
 
@@ -19,6 +19,10 @@ pub struct BeaconWindow {
 }
 
 const NS: f64 = 1e9;
+/// Game rotation older than this counts as stopped.
+const GAME_ROTATION_STALE_NS: i64 = 500_000_000;
+/// After a longer jump in time, the windows in between are skipped instead of emitted one by one.
+const MAX_CATCH_UP_WINDOWS: i64 = 5;
 
 /// Up vector from the low-passed accelerometer, and yaw as the integral of the rotation rate
 /// about it, with the gyro bias re-estimated whenever the phone lies still.
@@ -33,6 +37,7 @@ pub struct YawTracker {
     last_step_ns: i64,
     up_tau_s: f64,
     last_q: Option<[f64; 4]>,
+    last_q_ns: Option<i64>,
 }
 
 impl YawTracker {
@@ -47,6 +52,7 @@ impl YawTracker {
             last_step_ns: i64::MIN / 2,
             up_tau_s: 0.5,
             last_q: None,
+            last_q_ns: None,
         }
     }
 
@@ -71,7 +77,8 @@ impl YawTracker {
     }
 
     pub fn on_gyro(&mut self, t: i64, w: [f64; 3]) {
-        if self.last_q.is_some() {
+        if self.game_rotation_live(t) {
+            self.last_gyro_ns = Some(t);
             return;
         }
         let Some(u) = self.up else { return };
@@ -91,10 +98,11 @@ impl YawTracker {
     }
 
     /// Yaw from the platform's game rotation vector: the twist about world up between consecutive
-    /// orientations, accumulated, so it works whatever way the phone is held. Once this arrives,
-    /// the gyro integration stops.
-    pub fn on_game_rotation(&mut self, q: [f64; 4]) {
-        if let Some(p) = self.last_q {
+    /// orientations, accumulated, so it works whatever way the phone is held. While it keeps
+    /// arriving the gyro integration pauses; after a gap the gyro takes over again.
+    pub fn on_game_rotation(&mut self, t: i64, q: [f64; 4]) {
+        let fresh = self.game_rotation_live(t);
+        if let (true, Some(p)) = (fresh, self.last_q) {
             // delta = q * conj(p), expressed in the world frame; its twist about z is the yaw change.
             let (x1, y1, z1, w1) = (q[0], q[1], q[2], q[3]);
             let (x2, y2, z2, w2) = (-p[0], -p[1], -p[2], p[3]);
@@ -104,6 +112,12 @@ impl YawTracker {
             self.yaw += crate::maths::wrap_angle(d);
         }
         self.last_q = Some(q);
+        self.last_q_ns = Some(t);
+    }
+
+    fn game_rotation_live(&self, t: i64) -> bool {
+        self.last_q_ns
+            .is_some_and(|tq| t - tq <= GAME_ROTATION_STALE_NS)
     }
 
     pub fn note_step(&mut self, t: i64) {
@@ -190,7 +204,7 @@ impl Biquad {
     }
 }
 
-/// Peak detector on the band-limited acceleration magnitude (engine spec §3.2).
+/// Peak detector on the band-limited acceleration magnitude.
 pub struct StepDetector {
     fs: Option<f64>,
     warmup: Vec<i64>,
@@ -300,7 +314,7 @@ impl StepDetector {
                     / n,
             );
             let thr = self.min_threshold.max(0.5 * sd);
-            let gap_ok = self.last_step_ns.map_or(true, |ls| t1 - ls >= 300_000_000);
+            let gap_ok = self.last_step_ns.is_none_or(|ls| t1 - ls >= 300_000_000);
             if v1 > thr && gap_ok {
                 self.pending = Some((t1, v1, thr));
                 self.pending_min = f;
@@ -388,6 +402,15 @@ impl BeaconAggregator {
             }
         };
         let mut e = end;
+        if t - e >= MAX_CATCH_UP_WINDOWS * 1_000_000_000 {
+            // A jump in time: close the open window, then resume at the window holding `t`.
+            let readings = core::mem::take(&mut self.acc)
+                .into_iter()
+                .map(|(k, (sum, n))| (k, (sum / n as f64, n)))
+                .collect();
+            out.push(BeaconWindow { t_ns: e, readings });
+            e = (t / 1_000_000_000) * 1_000_000_000;
+        }
         while t >= e {
             let readings = core::mem::take(&mut self.acc)
                 .into_iter()
@@ -401,6 +424,9 @@ impl BeaconAggregator {
     }
 
     pub fn on_packet(&mut self, beacon: usize, rssi: f64) {
+        if !rssi.is_finite() {
+            return;
+        }
         let e = self.acc.entry(beacon).or_insert((0.0, 0));
         e.0 += rssi;
         e.1 += 1;
@@ -453,5 +479,37 @@ mod tests {
         assert_eq!(w.len(), 1);
         assert_eq!(w[0].t_ns, 2_000_000_000);
         assert_eq!(w[0].readings[&3], (-65.0, 2));
+    }
+}
+
+#[cfg(test)]
+mod fix_tests {
+    use super::*;
+
+    #[test]
+    fn gyro_takes_over_when_game_rotation_stops() {
+        let mut y = YawTracker::new();
+        y.on_accel(0, [0.0, 0.0, 9.81]);
+        y.on_game_rotation(0, [0.0, 0.0, 0.0, 1.0]);
+        y.on_gyro(100_000_000, [0.0, 0.0, 1.0]);
+        assert_eq!(y.yaw, 0.0, "gyro ignored while game rotation is live");
+        for i in 0..100 {
+            let t = 1_000_000_000 + i as i64 * 10_000_000;
+            y.on_accel(t, [0.0, 0.0, 9.81]);
+            y.on_gyro(t, [0.0, 0.0, 1.0]);
+        }
+        assert!(y.yaw > 0.9, "yaw = {}", y.yaw);
+    }
+
+    #[test]
+    fn a_jump_in_time_skips_the_empty_windows() {
+        let mut a = BeaconAggregator::new();
+        a.advance(1_200_000_000);
+        a.on_packet(1, -60.0);
+        a.on_packet(1, f64::NAN);
+        let w = a.advance(3_600_000_000_000);
+        assert_eq!(w.len(), 2);
+        assert_eq!(w[0].readings[&1], (-60.0, 1));
+        assert_eq!(w[1].t_ns, 3_600_000_000_000);
     }
 }

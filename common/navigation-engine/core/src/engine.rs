@@ -69,8 +69,8 @@ impl Engine {
                     self.beacons.on_packet(j, *rssi);
                 }
             }
-            SensorEvent::GameRotation { x, y, z, w, .. } => {
-                self.yaw.on_game_rotation([*x, *y, *z, *w]);
+            SensorEvent::GameRotation { t_ns, x, y, z, w } => {
+                self.yaw.on_game_rotation(*t_ns, [*x, *y, *z, *w]);
                 self.pf.on_yaw(self.yaw.yaw);
             }
             SensorEvent::Pressure { .. } => {}

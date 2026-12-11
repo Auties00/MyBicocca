@@ -7,22 +7,39 @@ use serde::Deserialize;
 
 type Res<T> = Result<T, String>;
 
-/// Parses a CSV with a header row into (header, rows); no quoting support.
+/// Splits one CSV line; fields in double quotes may hold commas, and `""` inside them is a quote.
+fn split_csv_line(line: &str) -> Vec<String> {
+    let mut out = vec![];
+    let mut cur = String::new();
+    let mut quoted = false;
+    let mut chars = line.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' if quoted && chars.peek() == Some(&'"') => {
+                cur.push('"');
+                chars.next();
+            }
+            '"' => quoted = !quoted,
+            ',' if !quoted => out.push(core::mem::take(&mut cur).trim().to_string()),
+            _ => cur.push(c),
+        }
+    }
+    out.push(cur.trim().to_string());
+    out
+}
+
+/// Parses a CSV with a header row into (header, rows). Quoted fields can't span lines.
 fn read_csv(path: &Path) -> Res<(Vec<String>, Vec<Vec<String>>)> {
     let text =
         fs::read_to_string(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     let mut lines = text.lines();
-    let header: Vec<String> = match lines.next() {
-        Some(h) => h
-            .trim_start_matches('\u{feff}')
-            .split(',')
-            .map(|s| s.trim().to_string())
-            .collect(),
+    let header = match lines.next() {
+        Some(h) => split_csv_line(h.trim_start_matches('\u{feff}')),
         None => return Ok((vec![], vec![])),
     };
     let rows = lines
         .filter(|l| !l.trim().is_empty())
-        .map(|l| l.split(',').map(|s| s.trim().to_string()).collect())
+        .map(split_csv_line)
         .collect();
     Ok((header, rows))
 }
@@ -197,6 +214,19 @@ pub fn keep_every(mut beacons: Vec<Beacon>, k: usize) -> Vec<Beacon> {
         .collect()
 }
 
+#[cfg(test)]
+mod csv_tests {
+    use super::split_csv_line;
+
+    #[test]
+    fn quoted_fields_keep_their_commas() {
+        assert_eq!(
+            split_csv_line(r#"1,"a, b",-60,"say ""hi""""#),
+            vec!["1", "a, b", "-60", r#"say "hi""#]
+        );
+    }
+}
+
 #[derive(Deserialize)]
 struct WalkableFile {
     areas: Vec<AreaJson>,
@@ -330,23 +360,39 @@ pub fn run(a: &Args) -> Res<()> {
         .filter(|p| p.join("manifest.json").is_file())
         .collect();
     dirs.sort();
+    let mut failed = 0;
     for dir in dirs {
-        if !read_test_id(&dir)?.starts_with(&a.filter) {
-            continue;
-        }
         let name = dir.file_name().unwrap().to_string_lossy().to_string();
-        let events = read_session(&dir)?;
-        let out = replay(venue.clone(), &events, a.seed);
-        write_estimates(
-            &Path::new(&a.out).join(&name).join("est.csv"),
-            &out.estimates,
-        )?;
-        println!(
-            "{name}: events={} steps={} estimates={}",
-            out.events,
-            out.steps,
-            out.estimates.len()
-        );
+        match replay_one(a, &venue, &dir, &name) {
+            Ok(None) => {}
+            Ok(Some(out)) => println!(
+                "{name}: events={} steps={} estimates={}",
+                out.events,
+                out.steps,
+                out.estimates.len()
+            ),
+            Err(e) => {
+                failed += 1;
+                eprintln!("{name}: skipped, {e}");
+            }
+        }
+    }
+    if failed > 0 {
+        return Err(format!("{failed} session(s) could not be replayed"));
     }
     Ok(())
+}
+
+/// Replays one session folder; `None` when its test doesn't match `--filter`.
+fn replay_one(a: &Args, venue: &Venue, dir: &Path, name: &str) -> Res<Option<Outcome>> {
+    if !read_test_id(dir)?.starts_with(&a.filter) {
+        return Ok(None);
+    }
+    let events = read_session(dir)?;
+    let out = replay(venue.clone(), &events, a.seed);
+    write_estimates(
+        &Path::new(&a.out).join(name).join("est.csv"),
+        &out.estimates,
+    )?;
+    Ok(Some(out))
 }
