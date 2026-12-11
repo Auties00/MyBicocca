@@ -1,0 +1,501 @@
+//! Particle filter (engine spec §4): steps move particles, beacon windows weigh them.
+
+use std::collections::BTreeMap;
+
+use rand_chacha::ChaCha8Rng;
+
+use crate::maths::{deg, normal, uniform, wrap_angle, TAU};
+use crate::signal::{BeaconWindow, Step};
+use crate::venue::Venue;
+
+#[derive(Clone, Debug)]
+pub struct FilterConfig {
+    pub particles: usize,
+    pub heading_noise: f64,
+    pub phi_walk: f64,
+    pub step_len_mean: f64,
+    pub step_len_sd: f64,
+    pub step_len_walk: f64,
+    pub step_len_min: f64,
+    pub step_len_max: f64,
+    pub wall_penalty: f64,
+    /// Beacon residual σ when the reading is stronger / weaker than predicted, dB.
+    pub sigma_high: f64,
+    pub sigma_low: f64,
+    pub outlier_weight: f64,
+    pub kappa_beacon: f64,
+    /// Not heard for this long counts as "not heard".
+    pub miss_after_s: f64,
+    pub miss_l_strong: f64,
+    pub miss_l_medium: f64,
+    pub phone_height: f64,
+    pub idle_diffusion: f64,
+    pub roughen_xy: f64,
+    pub roughen_phi: f64,
+    pub roughen_s: f64,
+    pub bias_rate: f64,
+    /// Share of particles redrawn from the beacon proposal every window.
+    pub reinject_share: f64,
+    /// Share redrawn when the fit has been poor for 5 windows.
+    pub recovery_share: f64,
+    /// How far (nats per heard beacon) the short-term fit must fall below the long-term one.
+    pub recovery_drop: f64,
+}
+
+impl Default for FilterConfig {
+    fn default() -> Self {
+        FilterConfig {
+            particles: 1000,
+            heading_noise: deg(4.0),
+            phi_walk: deg(0.5),
+            step_len_mean: 0.65,
+            step_len_sd: 0.15,
+            step_len_walk: 0.005,
+            step_len_min: 0.3,
+            step_len_max: 1.1,
+            wall_penalty: 0.01,
+            sigma_high: 6.0,
+            sigma_low: 7.0,
+            outlier_weight: 0.1,
+            kappa_beacon: 1.5,
+            miss_after_s: 3.0,
+            miss_l_strong: 0.2,
+            miss_l_medium: 0.5,
+            phone_height: 1.0,
+            idle_diffusion: 0.05,
+            roughen_xy: 0.1,
+            roughen_phi: deg(2.0),
+            roughen_s: 0.01,
+            bias_rate: 0.02,
+            reinject_share: 0.02,
+            recovery_share: 0.2,
+            recovery_drop: 0.7,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+struct Particle {
+    x: f64,
+    y: f64,
+    floor: i32,
+    phi: f64,
+    s: f64,
+    logw: f64,
+}
+
+/// The filter's answer at one moment.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Estimate {
+    pub t_ns: i64,
+    pub x: f64,
+    pub y: f64,
+    pub floor: i32,
+    pub heading: Option<f64>,
+    pub radius68: f64,
+    pub confidence: f64,
+    pub bias_db: f64,
+}
+
+pub struct ParticleFilter {
+    cfg: FilterConfig,
+    ps: Vec<Particle>,
+    rng: ChaCha8Rng,
+    /// Per beacon index: last time it was heard.
+    last_heard: BTreeMap<usize, i64>,
+    last_motion_ns: i64,
+    yaw_now: f64,
+    pub bias_db: f64,
+    fit_short: Option<f64>,
+    fit_long: Option<f64>,
+    poor_windows: u32,
+    pub recoveries: u32,
+}
+
+impl ParticleFilter {
+    pub fn new(cfg: FilterConfig, rng: ChaCha8Rng) -> Self {
+        ParticleFilter {
+            cfg,
+            ps: Vec::new(),
+            rng,
+            last_heard: BTreeMap::new(),
+            last_motion_ns: 0,
+            yaw_now: 0.0,
+            bias_db: 0.0,
+            fit_short: None,
+            fit_long: None,
+            poor_windows: 0,
+            recoveries: 0,
+        }
+    }
+
+    pub fn initialised(&self) -> bool {
+        !self.ps.is_empty()
+    }
+
+    fn predicted(&self, venue: &Venue, j: usize, floor: i32, x: f64, y: f64) -> f64 {
+        let b = &venue.beacons[j];
+        let dz = self.cfg.phone_height - b.z + 3.5 * (floor - b.floor) as f64;
+        let d = libm::sqrt((x - b.x) * (x - b.x) + (y - b.y) * (y - b.y) + dz * dz).max(0.5);
+        b.p1m - 10.0 * b.n * libm::log10(d) + self.bias_db
+    }
+
+    /// Beacon proposal (§4.3): 80% around the strongest beacon, 20% around the next two.
+    fn propose(&mut self, venue: &Venue, w: &BeaconWindow, n: usize) -> Vec<Particle> {
+        let mut heard: Vec<(usize, f64)> = w.readings.iter().map(|(k, v)| (*k, v.0)).collect();
+        heard.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap().then(a.0.cmp(&b.0)));
+        let mut ps = Vec::with_capacity(n);
+        for i in 0..n {
+            let pick = if i < n * 8 / 10 || heard.len() == 1 {
+                0
+            } else {
+                1 + (i % 2).min(heard.len() - 2)
+            };
+            let (j, r) = heard[pick];
+            let b = &venue.beacons[j];
+            let d_est = libm::pow(10.0, (b.p1m + self.bias_db - r) / (10.0 * b.n));
+            let radius = d_est.clamp(1.0, 8.0) + 2.0;
+            let mut placed = None;
+            for _ in 0..200 {
+                let rr = radius * libm::sqrt(uniform(&mut self.rng));
+                let a = TAU * uniform(&mut self.rng);
+                let (x, y) = (b.x + rr * libm::cos(a), b.y + rr * libm::sin(a));
+                if venue.is_walkable(b.floor, x, y) {
+                    placed = Some((x, y));
+                    break;
+                }
+            }
+            let (x, y) = placed.unwrap_or_else(|| venue.nearest_walkable(b.floor, b.x, b.y));
+            let s = (self.cfg.step_len_mean + self.cfg.step_len_sd * normal(&mut self.rng))
+                .clamp(self.cfg.step_len_min, self.cfg.step_len_max);
+            ps.push(Particle {
+                x,
+                y,
+                floor: b.floor,
+                phi: TAU * uniform(&mut self.rng),
+                s,
+                logw: 0.0,
+            });
+        }
+        ps
+    }
+
+    fn initialise(&mut self, venue: &Venue, w: &BeaconWindow) {
+        let n = self.cfg.particles;
+        self.ps = self.propose(venue, w, n);
+        self.last_motion_ns = w.t_ns;
+    }
+
+    /// Recovery (§4.9): replace a few random particles with fresh draws from the beacon proposal
+    /// every window, and many more while the fit has stayed poor. They join at the mean weight, so
+    /// they only take over if the beacons keep preferring them.
+    fn reinject(&mut self, venue: &Venue, w: &BeaconWindow, fit: f64) {
+        if w.readings.is_empty() {
+            return;
+        }
+        let a_short = 1.0 / 3.0;
+        let a_long = 1.0 / 30.0;
+        self.fit_short = Some(self.fit_short.map_or(fit, |v| v + a_short * (fit - v)));
+        self.fit_long = Some(self.fit_long.map_or(fit, |v| v + a_long * (fit - v)));
+        let poor = self.fit_short.unwrap() < self.fit_long.unwrap() - self.cfg.recovery_drop;
+        self.poor_windows = if poor { self.poor_windows + 1 } else { 0 };
+        let share = if self.poor_windows >= 5 {
+            self.poor_windows = 0;
+            self.recoveries += 1;
+            self.cfg.recovery_share
+        } else {
+            self.cfg.reinject_share
+        };
+        let n = ((self.ps.len() as f64) * share) as usize;
+        if n == 0 {
+            return;
+        }
+        let mean_lw = libm::log(1.0 / self.ps.len() as f64);
+        let fresh = self.propose(venue, w, n);
+        for mut p in fresh {
+            let i = (uniform(&mut self.rng) * self.ps.len() as f64) as usize % self.ps.len();
+            p.logw = mean_lw;
+            self.ps[i] = p;
+        }
+        self.normalise();
+    }
+
+    pub fn on_yaw(&mut self, yaw: f64) {
+        self.yaw_now = yaw;
+    }
+
+    pub fn on_step(&mut self, venue: &Venue, st: &Step) {
+        self.last_motion_ns = st.t_ns;
+        if self.ps.is_empty() {
+            return;
+        }
+        let c = &self.cfg;
+        for p in self.ps.iter_mut() {
+            let th = st.yaw + p.phi + c.heading_noise * normal(&mut self.rng);
+            let d = p.s * (1.0 + 0.05 * normal(&mut self.rng));
+            let (nx, ny) = (p.x + d * libm::cos(th), p.y + d * libm::sin(th));
+            if venue.move_is_walkable(p.floor, p.x, p.y, nx, ny) {
+                p.x = nx;
+                p.y = ny;
+            } else {
+                p.logw += libm::log(c.wall_penalty);
+            }
+            p.phi = wrap_angle(p.phi + c.phi_walk * normal(&mut self.rng));
+            p.s = (p.s + c.step_len_walk * normal(&mut self.rng))
+                .clamp(c.step_len_min, c.step_len_max);
+        }
+    }
+
+    /// Weighs particles on one beacon window; initialises on the first window that hears anything.
+    /// Returns the estimate after the update.
+    pub fn on_window(&mut self, venue: &Venue, w: &BeaconWindow) -> Option<Estimate> {
+        for k in w.readings.keys() {
+            self.last_heard.insert(*k, w.t_ns);
+        }
+        if self.ps.is_empty() {
+            if w.readings.is_empty() {
+                return None;
+            }
+            self.initialise(venue, w);
+        }
+
+        // Idle diffusion for shuffling and missed steps.
+        let idle_s = ((w.t_ns - self.last_motion_ns) as f64 / 1e9).min(1.0);
+        if idle_s > 0.5 {
+            let sd = self.cfg.idle_diffusion * libm::sqrt(idle_s);
+            for p in self.ps.iter_mut() {
+                let (nx, ny) = (
+                    p.x + sd * normal(&mut self.rng),
+                    p.y + sd * normal(&mut self.rng),
+                );
+                if venue.is_walkable(p.floor, nx, ny) {
+                    p.x = nx;
+                    p.y = ny;
+                }
+            }
+        }
+
+        let c = self.cfg.clone();
+        let norm = 2.0 / (libm::sqrt(TAU) * (c.sigma_low + c.sigma_high));
+        let miss_ns = (c.miss_after_s * 1e9) as i64;
+        let missing: Vec<usize> = (0..venue.beacons.len())
+            .filter(|j| !w.readings.contains_key(j))
+            .filter(|j| {
+                self.last_heard
+                    .get(j)
+                    .map_or(true, |t| w.t_ns - t >= miss_ns)
+            })
+            .collect();
+        let mut fit_terms = Vec::with_capacity(self.ps.len());
+        for i in 0..self.ps.len() {
+            let (floor, x, y) = (self.ps[i].floor, self.ps[i].x, self.ps[i].y);
+            let mut ll = 0.0;
+            for (j, (r, _)) in &w.readings {
+                if (venue.beacons[*j].floor - floor).abs() > 1 {
+                    continue;
+                }
+                let e = r - self.predicted(venue, *j, floor, x, y);
+                let sg = if e > 0.0 { c.sigma_high } else { c.sigma_low };
+                let pdf = norm * libm::exp(-0.5 * e * e / (sg * sg));
+                ll += libm::log((1.0 - c.outlier_weight) * pdf + c.outlier_weight / 60.0);
+            }
+            for j in &missing {
+                if venue.beacons[*j].floor != floor {
+                    continue;
+                }
+                let mu = self.predicted(venue, *j, floor, x, y);
+                if mu > -70.0 {
+                    ll += libm::log(c.miss_l_strong);
+                } else if mu > -80.0 {
+                    ll += libm::log(c.miss_l_medium);
+                }
+            }
+            fit_terms.push(self.ps[i].logw + ll);
+            self.ps[i].logw += ll / c.kappa_beacon;
+        }
+        // Weighted mean likelihood of the readings, per reading: how well the cloud explains them.
+        let m = fit_terms.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        let fit = (m + libm::log(fit_terms.iter().map(|v| libm::exp(v - m)).sum::<f64>()))
+            / (w.readings.len().max(1) as f64);
+        self.normalise();
+        self.reinject(venue, w, fit);
+        let est = self.estimate(venue, w.t_ns);
+        if let Some(e) = &est {
+            self.update_bias(venue, w, e);
+        }
+        self.maybe_resample(venue);
+        est
+    }
+
+    fn normalise(&mut self) {
+        let m = self
+            .ps
+            .iter()
+            .map(|p| p.logw)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let mut sum = 0.0;
+        for p in self.ps.iter_mut() {
+            p.logw = if m.is_finite() { p.logw - m } else { 0.0 };
+            sum += libm::exp(p.logw);
+        }
+        let ls = libm::log(sum);
+        for p in self.ps.iter_mut() {
+            p.logw -= ls;
+        }
+    }
+
+    fn weights(&self) -> Vec<f64> {
+        self.ps.iter().map(|p| libm::exp(p.logw)).collect()
+    }
+
+    fn maybe_resample(&mut self, venue: &Venue) {
+        let w = self.weights();
+        let n = self.ps.len();
+        let neff = 1.0 / w.iter().map(|v| v * v).sum::<f64>();
+        if neff >= n as f64 / 2.0 {
+            return;
+        }
+        let step = 1.0 / n as f64;
+        let mut u = uniform(&mut self.rng) * step;
+        let mut cum = w[0];
+        let mut i = 0;
+        let mut out = Vec::with_capacity(n);
+        for _ in 0..n {
+            while u > cum && i + 1 < n {
+                i += 1;
+                cum += w[i];
+            }
+            out.push(self.ps[i].clone());
+            u += step;
+        }
+        let c = &self.cfg;
+        let lw = -libm::log(n as f64);
+        for p in out.iter_mut() {
+            p.logw = lw;
+            p.phi = wrap_angle(p.phi + c.roughen_phi * normal(&mut self.rng));
+            p.s = (p.s + c.roughen_s * normal(&mut self.rng)).clamp(c.step_len_min, c.step_len_max);
+            let (nx, ny) = (
+                p.x + c.roughen_xy * normal(&mut self.rng),
+                p.y + c.roughen_xy * normal(&mut self.rng),
+            );
+            if venue.is_walkable(p.floor, nx, ny) {
+                p.x = nx;
+                p.y = ny;
+            }
+        }
+        self.ps = out;
+    }
+
+    /// Heaviest cluster of 2 m cells (§4.10).
+    pub fn estimate(&self, venue: &Venue, t_ns: i64) -> Option<Estimate> {
+        if self.ps.is_empty() {
+            return None;
+        }
+        let w = self.weights();
+        let mut cells: BTreeMap<(i32, i64, i64), (f64, Vec<usize>)> = BTreeMap::new();
+        for (i, p) in self.ps.iter().enumerate() {
+            let key = (
+                p.floor,
+                libm::floor(p.x / 2.0) as i64,
+                libm::floor(p.y / 2.0) as i64,
+            );
+            let e = cells.entry(key).or_insert((0.0, Vec::new()));
+            e.0 += w[i];
+            e.1.push(i);
+        }
+        let mut cluster_of: BTreeMap<(i32, i64, i64), usize> = BTreeMap::new();
+        let mut clusters: Vec<(f64, Vec<usize>)> = Vec::new();
+        let keys: Vec<_> = cells.keys().copied().collect();
+        for k in keys {
+            if cluster_of.contains_key(&k) {
+                continue;
+            }
+            let id = clusters.len();
+            clusters.push((0.0, Vec::new()));
+            let mut stack = vec![k];
+            cluster_of.insert(k, id);
+            while let Some(c) = stack.pop() {
+                let (cw, idx) = &cells[&c];
+                clusters[id].0 += cw;
+                clusters[id].1.extend(idx.iter().copied());
+                for dx in -1..=1 {
+                    for dy in -1..=1 {
+                        let nk = (c.0, c.1 + dx, c.2 + dy);
+                        if cells.contains_key(&nk) && !cluster_of.contains_key(&nk) {
+                            cluster_of.insert(nk, id);
+                            stack.push(nk);
+                        }
+                    }
+                }
+            }
+        }
+        let (cw, idx) = clusters
+            .iter()
+            .enumerate()
+            .max_by(|a, b| a.1 .0.partial_cmp(&b.1 .0).unwrap().then(b.0.cmp(&a.0)))
+            .map(|(_, c)| c)?;
+        let (mut mx, mut my) = (0.0, 0.0);
+        for &i in idx {
+            mx += w[i] * self.ps[i].x;
+            my += w[i] * self.ps[i].y;
+        }
+        mx /= cw;
+        my /= cw;
+        let (mut sxx, mut syy, mut sxy) = (0.0, 0.0, 0.0);
+        let (mut hs, mut hc) = (0.0, 0.0);
+        for &i in idx {
+            let (dx, dy) = (self.ps[i].x - mx, self.ps[i].y - my);
+            sxx += w[i] * dx * dx;
+            syy += w[i] * dy * dy;
+            sxy += w[i] * dx * dy;
+            let h = self.yaw_now + self.ps[i].phi;
+            hs += w[i] * libm::sin(h);
+            hc += w[i] * libm::cos(h);
+        }
+        sxx /= cw;
+        syy /= cw;
+        sxy /= cw;
+        let tr = sxx + syy;
+        let det = sxx * syy - sxy * sxy;
+        let l1 = tr / 2.0 + libm::sqrt((tr * tr / 4.0 - det).max(0.0));
+        let floor = self.ps[idx[0]].floor;
+        let (x, y) = venue.nearest_walkable(floor, mx, my);
+        // Mean resultant length above cos(30°)-ish spread means the heading has locked.
+        let rlen = libm::sqrt(hs * hs + hc * hc) / cw;
+        let heading = if rlen > 0.87 {
+            Some(wrap_angle(libm::atan2(hs, hc)))
+        } else {
+            None
+        };
+        Some(Estimate {
+            t_ns,
+            x,
+            y,
+            floor,
+            heading,
+            radius68: 1.52 * libm::sqrt(l1),
+            confidence: *cw,
+            bias_db: self.bias_db,
+        })
+    }
+
+    /// Per-phone bias (§5): nudged toward the median residual only while the fix is good.
+    fn update_bias(&mut self, venue: &Venue, w: &BeaconWindow, e: &Estimate) {
+        if e.radius68 >= 2.0 || e.confidence <= 0.8 || w.readings.is_empty() {
+            return;
+        }
+        let mut res: Vec<f64> = w
+            .readings
+            .iter()
+            .filter(|(j, _)| venue.beacons[**j].floor == e.floor)
+            .map(|(j, (r, _))| r - (self.predicted(venue, *j, e.floor, e.x, e.y) - self.bias_db))
+            .collect();
+        if res.is_empty() {
+            return;
+        }
+        res.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        let med = res[res.len() / 2];
+        self.bias_db =
+            (self.bias_db + self.cfg.bias_rate * (med - self.bias_db)).clamp(-15.0, 15.0);
+    }
+}
