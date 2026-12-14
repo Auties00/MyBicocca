@@ -45,7 +45,8 @@ dependencyResolutionManagement {
 
 rootProject.name = "MyBicocca"
 include(
-    ":app",
+    ":apps:consumer",
+    ":apps:admin",
     ":core:resources",
     ":core:common",
     ":core:database",

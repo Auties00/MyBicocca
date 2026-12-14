@@ -17,7 +17,7 @@ import java.io.File
  */
 class FoldableRigTest {
     private val presets = Json.parseToJsonElement(
-        File("../feature/onboarding/src/main/assets/models/foldable_presets.json").readText(),
+        File("../../feature/onboarding/src/main/assets/models/foldable_presets.json").readText(),
     )
         .jsonArray
         .map { it.jsonObject }
