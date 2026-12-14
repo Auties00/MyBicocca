@@ -1,0 +1,13 @@
+plugins {
+    alias(libs.plugins.mybicocca.android.feature)
+}
+
+android {
+    namespace = "it.attendance100.mybicocca.feature.auth"
+}
+
+dependencies {
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.biometric)
+    implementation(libs.coil.compose)
+}

@@ -1,7 +1,13 @@
 pluginManagement {
+  includeBuild("build-logic")
   repositories {
-    google()
-    mavenLocal()
+    google {
+      content {
+        includeGroupByRegex("com\\.android.*")
+        includeGroupByRegex("com\\.google.*")
+        includeGroupByRegex("androidx.*")
+      }
+    }
     mavenCentral()
     gradlePluginPortal()
   }
@@ -19,13 +25,48 @@ plugins {
 dependencyResolutionManagement {
   repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
   repositories {
-    google()
+    google {
+      content {
+        includeGroupByRegex("com\\.android.*")
+        includeGroupByRegex("com\\.google.*")
+        includeGroupByRegex("androidx.*")
+      }
+    }
     mavenCentral()
     // Same-device Wireless Debugging pairing (libadb-android) and its ADB stack.
-    maven { url = uri("https://jitpack.io") }
+    maven {
+      url = uri("https://jitpack.io")
+      content {
+        includeGroupAndSubgroups("com.github.MuntashirAkon")
+      }
+    }
   }
 }
 
 rootProject.name = "MyBicocca"
-include(":app")
+include(
+    ":apps:consumer",
+    ":apps:admin",
+    ":core:resources",
+    ":core:common",
+    ":core:database",
+    ":core:ui",
+    ":domain",
+    ":data",
+    ":data-demo",
+    ":feature:qr",
+    ":feature:courseselection",
+    ":feature:auth",
+    ":feature:search",
+    ":feature:attendance",
+    ":feature:library",
+    ":feature:map",
+    ":feature:profile",
+    ":feature:mensa",
+    ":feature:calendar",
+    ":feature:elearning",
+    ":feature:career",
+    ":feature:settings",
+    ":feature:onboarding",
+)
 includeBuild("data-api")

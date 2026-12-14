@@ -25,7 +25,7 @@ interface Variant {
 
 const PLATFORMS: Record<Platform, { source: string; variants: Variant[] }> = {
 	web: {
-		source: 'web/web-app/tools/screenshots',
+		source: 'web/apps/consumer/tools/screenshots',
 		variants: [
 			{ size: 'desktop', width: 1680 },
 			{ size: 'tablet', width: 920 },

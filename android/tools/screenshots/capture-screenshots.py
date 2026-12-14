@@ -30,10 +30,10 @@ from pathlib import Path
 
 ANDROID = Path(__file__).resolve().parents[2]
 REPO = ANDROID.parent
-CATALOG = ANDROID / "app/src/demo/assets/screenshots.json"
-APK_DIR = ANDROID / "app/build/outputs/apk/demo"
-RES = ANDROID / "app/src/main/res"
-SCREEN_DIR = "android/app/src/main/java/it/attendance100/mybicocca/ui/screen/"
+CATALOG = ANDROID / "apps/consumer/src/demo/assets/screenshots.json"
+APK_DIR = ANDROID / "apps/consumer/build/outputs/apk/demo"
+RES = ANDROID / "core/resources/src/main/res"
+SCREEN_DIR = "android/feature/"
 PACKAGE = "it.attendance100.mybicocca"
 RECEIVER = f"{PACKAGE}/.demo.capture.DemoCaptureReceiver"
 STATUS_BAR_TIME = "1030"
@@ -142,7 +142,7 @@ def pick_emulator(requested):
 def build():
     wrapper = str(ANDROID / "gradlew.bat") if sys.platform == "win32" else "./gradlew"
     print("Building the demo APK...")
-    if subprocess.run([wrapper, ":app:assembleDemo", "-q"], cwd=ANDROID).returncode != 0:
+    if subprocess.run([wrapper, ":apps:consumer:assembleDemo", "-q"], cwd=ANDROID).returncode != 0:
         sys.exit("The demo build failed.")
 
 

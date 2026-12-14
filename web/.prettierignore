@@ -1,0 +1,28 @@
+# Package Managers
+package-lock.json
+pnpm-lock.yaml
+yarn.lock
+bun.lock
+bun.lockb
+
+# Build outputs
+**/.svelte-kit/
+**/build/
+**/build-demo/
+**/.wrangler/
+**/node_modules/
+
+# Miscellaneous
+**/static/
+landing-page/
+
+# Generated code
+packages/data-api/
+packages/telemetry/src/catalog.ts
+packages/relay/src/browser/phantomStreamCaptureBundle.ts
+apps/consumer/src/lib/paraglide/
+
+# Written by the inlang tooling
+apps/consumer/project.inlang/.lix/
+apps/consumer/project.inlang/.meta.json
+apps/consumer/project.inlang/README.md
