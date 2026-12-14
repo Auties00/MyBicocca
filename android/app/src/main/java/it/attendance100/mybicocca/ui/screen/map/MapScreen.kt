@@ -527,7 +527,6 @@ fun MapScreen(
         it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet(
             onDismiss = { viewModel.clearSelection() },
             scrimColor = Color.Transparent,
-            heightFraction = it.attendance100.mybicocca.ui.component.modal.SheetHeight.MEDIUM,
             dragHandle = null,
             contentWindowInsets = { WindowInsets(0) },
         ) {

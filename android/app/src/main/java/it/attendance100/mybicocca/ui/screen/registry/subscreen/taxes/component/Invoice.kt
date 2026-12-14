@@ -185,7 +185,12 @@ private fun TicketHeader(invoice: InvoiceData) {
             )
         }
 
-        Column(horizontalAlignment = Alignment.End) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 16.dp),
+            horizontalAlignment = Alignment.End,
+        ) {
             Text(
                 text = if (invoice.paymentDate != null) {
                     stringResource(
@@ -198,17 +203,20 @@ private fun TicketHeader(invoice: InvoiceData) {
                 } else {
                     stringResource(R.string.taxes_unpaid)
                 },
-                fontSize = if (invoice.paymentDate != null) 12.sp else 40.sp,
+                fontSize = if (invoice.paymentDate != null) 12.sp else 28.sp,
+                lineHeight = if (invoice.paymentDate != null) 16.sp else 32.sp,
                 color = if (invoice.paymentDate != null) Color.Unspecified else MaterialTheme.colorScheme.primary,
                 textAlign = TextAlign.End,
                 fontWeight = if (invoice.paymentDate != null) FontWeight.Normal else FontWeight.Black,
+                maxLines = 2,
             )
-            Spacer(modifier = Modifier.height(32.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
             Text(
                 text = stringResource(R.string.taxes_invoice_label, invoice.invoiceNumber),
                 fontWeight = FontWeight.Bold,
                 fontSize = 20.sp,
+                textAlign = TextAlign.End,
             )
         }
     }

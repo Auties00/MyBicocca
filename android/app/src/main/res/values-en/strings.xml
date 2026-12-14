@@ -509,6 +509,12 @@
     <string name="attendance_manual_code_entry">Enter code manually</string>
     <string name="qr_scanner_camera_needed">Camera access is needed to scan QR codes.</string>
     <string name="qr_scanner_allow_camera">Allow camera</string>
+    <string name="calendar_qr_hint">Frame the calendar\'s QR code</string>
+    <string name="calendar_qr_manual_title">Enter calendar link</string>
+    <string name="calendar_qr_manual_description">Paste the calendar link shared by a friend.</string>
+    <string name="library_qr_manual_title">Enter seat code</string>
+    <string name="library_qr_manual_description">Type the code shown on the library seat\'s QR label.</string>
+    <string name="library_qr_manual_label">Seat code</string>
     <string name="attendance_status_attending">Attending</string>
     <string name="attendance_status_in_progress">In progress</string>
     <string name="attendance_status_not_attending">Not attending</string>
@@ -680,9 +686,12 @@
     <string name="isee_no_declarations_body">No ISEE declarations found for your career.</string>
     <string name="isee_declare_message">You can still submit an ISEE declaration for academic year %1$s through the INPS service.</string>
     <string name="isee_guide">Guide</string>
+    <string name="isee_guide_full">ISEE guide</string>
     <string name="isee_declare">Submit ISEE</string>
     <string name="isee_indicator">ISEE INDICATOR</string>
     <string name="isee_threshold">Benefits threshold</string>
+    <string name="isee_within_threshold">Within threshold</string>
+    <string name="isee_above_threshold">Above threshold</string>
     <string name="isee_course">Course</string>
     <string name="isee_exemption">Exemption</string>
 
@@ -918,6 +927,14 @@
     <string name="refunds_academic_year">Academic year %s</string>
     <string name="refunds_status_refunded">Refunded</string>
     <string name="refunds_status_processing">Processing</string>
+    <string name="refunds_filter_processing">Processing</string>
+    <string name="refunds_filter_refunded">Refunded</string>
+    <string name="refunds_empty_processing_title">No pending refunds</string>
+    <string name="refunds_empty_processing_body">You have no refunds currently being processed.</string>
+    <string name="refunds_empty_refunded_title">No completed refunds</string>
+    <string name="refunds_empty_refunded_body">Completed refunds will appear here.</string>
+    <string name="refunds_section_timeline">Timeline</string>
+    <string name="refunds_status_pending_step">Pending</string>
     <string name="refunds_amount_label">REFUND AMOUNT</string>
     <string name="refunds_section_status">Status</string>
     <string name="refunds_credit_date">Credit date</string>
@@ -1207,6 +1224,8 @@
     <!-- Taxes -->
     <string name="taxes_transaction_outcome">Transaction Outcome</string>
     <string name="taxes_payment_success">The payment was completed successfully for the entire amount due</string>
+    <string name="taxes_pagopa_payment_title">pagoPA Payment</string>
+    <string name="taxes_pagopa_payment_subtitle">Pay online right away or download the payment notice.</string>
     <string name="taxes_date_label">"Date "</string>
     <string name="taxes_deadline">Deadline</string>
     <string name="taxes_total_amount">Total Amount</string>
@@ -1568,6 +1587,18 @@
     <string name="titles_category_high_school">High school diploma</string>
     <string name="titles_category_italian">Italian qualifications</string>
     <string name="titles_category_foreign">Foreign qualifications</string>
+    <string name="titles_tab_high_school">Diploma</string>
+    <string name="titles_tab_italian">Italian</string>
+    <string name="titles_tab_foreign">Foreign</string>
+    <string name="titles_empty_high_school_title">No diploma</string>
+    <string name="titles_empty_high_school_body">No high school diploma is registered.</string>
+    <string name="titles_empty_italian_title">No Italian degrees</string>
+    <string name="titles_empty_italian_body">No Italian university qualifications are registered.</string>
+    <string name="titles_empty_foreign_title">No foreign degrees</string>
+    <string name="titles_empty_foreign_body">No foreign qualifications are registered.</string>
+    <string name="titles_laude_short">Honours</string>
+    <string name="enrollments_band_value">Band %1$d</string>
+    <string name="enrollments_duration_years">%1$d yrs</string>
     <string name="titles_section_achievement">Award</string>
     <string name="titles_section_evaluation">Evaluation</string>
     <string name="titles_section_institution">Institution</string>

@@ -27,6 +27,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.compon
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Nfc
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -129,6 +130,7 @@ internal fun CoffeecAppNfcStepPage(
                     if (granted) onContinue() else showSetup = true
                 },
                 secondaryText = if (granted) null else stringResource(R.string.coffeecapp_onboarding_later),
+                secondaryLeadingIcon = Icons.Outlined.Schedule,
                 onSecondaryClick = onSkip,
                 secondaryTestTag = OnboardingTestTags.COFFEECAPP_SKIP,
             )

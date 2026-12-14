@@ -1,7 +1,12 @@
 package it.attendance100.mybicocca.ui.screen.account.subscreen.accountSwitcher.component
 
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
@@ -24,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -44,6 +51,10 @@ import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.career.CareerStatus
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseLevel
+import it.attendance100.mybicocca.ui.component.modal.SheetMotion
+import it.attendance100.mybicocca.ui.navigation.transitions.SharedElementKey
+import it.attendance100.mybicocca.ui.navigation.transitions.bicoccaSharedBounds
+import it.attendance100.mybicocca.ui.screen.profile.ProfileHeroBoundsTransform
 import it.attendance100.mybicocca.ui.theme.BicoccaTheme
 import it.attendance100.mybicocca.ui.theme.PreviewBgDark
 import java.io.File
@@ -60,6 +71,7 @@ private val CardShape = RoundedCornerShape(28.dp)
  * halves animate together when the active selection swaps so the colors keep up with the list's
  * placement slide.
  */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun ProfileCard(
     account: Account,
@@ -90,6 +102,20 @@ fun ProfileCard(
         label = "ProfileCardElevation",
     )
 
+    val heroModifier = if (isActive) {
+        Modifier.bicoccaSharedBounds(
+            key = SharedElementKey.ProfileHeroCard(account.id),
+            enter = fadeIn(tween(240, delayMillis = 80, easing = SheetMotion.HeroExpandEasing)),
+            exit = fadeOut(tween(150)),
+            resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(ContentScale.FillWidth, Alignment.Center),
+            zIndexInOverlay = 1f,
+            clipShape = RoundedCornerShape(24.dp),
+            boundsTransform = ProfileHeroBoundsTransform,
+        )
+    } else {
+        Modifier
+    }
+
     Surface(
         onClick = {
             haptic.tap()
@@ -101,6 +127,7 @@ fun ProfileCard(
         tonalElevation = elevation,
         modifier = modifier
             .fillMaxWidth()
+            .then(heroModifier)
             .then(if (isActive) Modifier.semantics { onClick(label = openProfile, action = null) } else Modifier),
     ) {
         Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp)) {
@@ -114,6 +141,7 @@ fun ProfileCard(
  * the chevron to the Profile on the active account, a non-interactive empty radio dot ("switch to
  * me") on the others, since the whole card handles the click.
  */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun ProfileHeader(
     account: Account,
@@ -127,6 +155,18 @@ private fun ProfileHeader(
         animationSpec = motion.defaultSpatialSpec(),
         label = "ProfileAvatarSize",
     )
+    val nameHeroModifier = if (isActive) {
+        Modifier.bicoccaSharedBounds(
+            key = SharedElementKey.ProfileHeroName(account.id),
+            enter = fadeIn(tween(260, delayMillis = 60, easing = SheetMotion.HeroExpandEasing)),
+            exit = fadeOut(tween(180)),
+            resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(ContentScale.FillWidth, Alignment.CenterStart),
+            zIndexInOverlay = 3f,
+            boundsTransform = ProfileHeroBoundsTransform,
+        )
+    } else {
+        Modifier
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -141,6 +181,9 @@ private fun ProfileHeader(
                 color = scheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .wrapContentWidth(Alignment.Start)
+                    .then(nameHeroModifier),
             )
             Text(
                 text = account.username,

@@ -73,7 +73,6 @@ import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
-import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MENSA_MAX_CART_QUANTITY
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay

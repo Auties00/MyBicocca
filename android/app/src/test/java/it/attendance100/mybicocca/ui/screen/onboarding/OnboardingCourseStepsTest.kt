@@ -361,23 +361,58 @@ class OnboardingCourseStepsTest {
     }
 
     @Test
-    fun `the plan is listed as an outline while the editions load`() = runTest(dispatcher) {
-        val full = CompletableDeferred<CourseCatalog>()
-        coEvery { getCourseCatalog.outline(any(), any(), any()) } answers { catalog(secondArg<Career>().id).copy(outline = true) }
-        coEvery { getCourseCatalog(any(), any(), any()) } coAnswers { full.await() }
+    fun `courses load one year at a time from the outline, keeping edits on loaded years`() = runTest(dispatcher) {
+        val y1Course = SelectableCourse(
+            course = PlanCourse("Y1", "Year 1", 1, 2024, "P2", CourseStatus.Planned),
+            editions = mapOf(2024 to CourseEdition(2024, listOf(CoursePartition("N0", start = today.minusMonths(2))))),
+        )
+        val y2Course = SelectableCourse(
+            course = PlanCourse("Y2", "Year 2", 2, 2025, "P2", CourseStatus.Planned),
+            editions = mapOf(2025 to CourseEdition(2025, listOf(CoursePartition("N0", start = today.minusMonths(2))))),
+        )
+        val outlineCatalog = CourseCatalog(
+            careerId = master.id,
+            currentAcademicYear = 2026,
+            today = today,
+            courses = listOf(y1Course.copy(editions = emptyMap()), y2Course.copy(editions = emptyMap())),
+            outline = true,
+        )
+        val year1Deferred = CompletableDeferred<CourseCatalog>()
+        val year2Deferred = CompletableDeferred<CourseCatalog>()
+        coEvery { getCourseCatalog.outline(any(), master, any()) } returns outlineCatalog
+        coEvery { getCourseCatalog.year(any(), master, any(), 1, any()) } coAnswers { year1Deferred.await() }
+        coEvery { getCourseCatalog.year(any(), master, any(), 2, any()) } coAnswers { year2Deferred.await() }
         val vm = signedIn()
         advanceUntilIdle()
 
-        assertThat(vm.uiState.value.coursesInView.catalog?.outline).isTrue()
-        assertThat(vm.uiState.value.coursesInView.loading).isTrue()
-        assertThat(vm.uiState.value.coursesInView.selection).isNull()
+        // While Year 1 is loading, both year sub-pages are known from the outline and Year 1 shows its in-page wait.
+        val whileLoadingYear1 = vm.uiState.value.coursesInView
+        assertThat(whileLoadingYear1.catalog?.years?.map { it.courseYear }).containsExactly(1, 2).inOrder()
+        assertThat(whileLoadingYear1.isYearReady(1)).isFalse()
+        assertThat(whileLoadingYear1.isYearLoading(1)).isTrue()
+        assertThat(whileLoadingYear1.selection).isNull()
 
-        full.complete(catalog(master.id))
+        year1Deferred.complete(outlineCatalog.copy(courses = listOf(y1Course, y2Course.copy(editions = emptyMap()))))
         advanceUntilIdle()
 
-        assertThat(vm.uiState.value.coursesInView.catalog?.outline).isFalse()
-        assertThat(vm.uiState.value.coursesInView.loading).isFalse()
-        assertThat(vm.uiState.value.coursesInView.selection).isNotNull()
+        // Year 1 is ready and interactive immediately while Year 2 loads in the background.
+        val afterYear1 = vm.uiState.value.coursesInView
+        assertThat(afterYear1.isYearReady(1)).isTrue()
+        assertThat(afterYear1.isYearReady(2)).isFalse()
+        assertThat(afterYear1.isYearLoading(2)).isTrue()
+        assertThat(afterYear1.draft.checked).containsExactly("Y1")
+        assertThat(afterYear1.selection).isNotNull()
+
+        // Unchecking Year 1's course must survive Year 2 finishing later.
+        vm.toggleCourse("Y1")
+        year2Deferred.complete(outlineCatalog.copy(courses = listOf(y1Course, y2Course), outline = false))
+        advanceUntilIdle()
+
+        val afterYear2 = vm.uiState.value.coursesInView
+        assertThat(afterYear2.isYearReady(1)).isTrue()
+        assertThat(afterYear2.isYearReady(2)).isTrue()
+        assertThat(afterYear2.catalog?.outline).isFalse()
+        assertThat(afterYear2.draft.checked).containsExactly("Y2")
     }
 
     @Test
@@ -422,14 +457,25 @@ class OnboardingCourseStepsTest {
     }
 
     @Test
-    fun `an outline whose editions cannot be read gives way to the error`() = runTest(dispatcher) {
-        coEvery { getCourseCatalog.outline(any(), any(), any()) } answers { catalog(secondArg<Career>().id).copy(outline = true) }
-        coEvery { getCourseCatalog(any(), any(), any()) } throws IOException("offline")
+    fun `a year whose editions cannot be read records a per-year error and retries that year`() = runTest(dispatcher) {
+        coEvery { getCourseCatalog.outline(any(), master, any()) } returns catalog(master.id).copy(outline = true)
+        coEvery { getCourseCatalog.year(any(), master, any(), 1, false) } throws IOException("offline")
+        coEvery { getCourseCatalog.year(any(), master, any(), 1, true) } returns catalog(master.id)
         val vm = signedIn()
         advanceUntilIdle()
 
-        assertThat(vm.uiState.value.coursesInView.error).isInstanceOf(IOException::class.java)
-        assertThat(vm.uiState.value.coursesInView.catalog).isNull()
+        val failed = vm.uiState.value.coursesInView
+        assertThat(failed.isYearReady(1)).isFalse()
+        assertThat(failed.isYearLoading(1)).isFalse()
+        assertThat(failed.yearError(1)).isInstanceOf(IOException::class.java)
+
+        vm.retryCourses()
+        advanceUntilIdle()
+
+        val recovered = vm.uiState.value.coursesInView
+        assertThat(recovered.isYearReady(1)).isTrue()
+        assertThat(recovered.yearError(1)).isNull()
+        coVerify(exactly = 1) { getCourseCatalog.year(any(), master, any(), 1, true) }
     }
 
     @Test
@@ -610,6 +656,140 @@ class OnboardingCourseStepsTest {
         advanceUntilIdle()
 
         coVerify { manageExternalCalendars.create(account.id, ExternalCalendarKind.IMPORTED, calendar.copy(name = "Statistica con Giulia"), programme) }
+    }
+
+    @Test
+    fun `courses and elearning courses steps step through one sub-page per year`() = runTest(dispatcher) {
+        val multiYearCatalog = CourseCatalog(
+            careerId = master.id,
+            currentAcademicYear = 2026,
+            today = today,
+            courses = listOf(
+                SelectableCourse(
+                    course = PlanCourse("Y1", "Year 1", 1, 2024, "P2", CourseStatus.Planned),
+                    editions = mapOf(2024 to CourseEdition(2024, listOf(CoursePartition("N0", start = today.minusMonths(2))))),
+                ),
+                SelectableCourse(
+                    course = PlanCourse("Y2", "Year 2", 2, 2025, "P2", CourseStatus.Planned),
+                    editions = mapOf(2025 to CourseEdition(2025, listOf(CoursePartition("N0", start = today.minusMonths(2))))),
+                ),
+            ),
+        )
+        val y1Space = openSpace.copy(courseId = 101)
+        val y2Space = openSpace.copy(courseId = 102)
+        coEvery { getCourseCatalog(any(), master, any()) } returns multiYearCatalog
+        coEvery { getCourseElearningSpaces(any(), master, any()) } returns listOf(
+            CourseElearningSpaces("Y1", "Year 1", listOf(y1Space), courseYear = 1, academicYear = 2024),
+            CourseElearningSpaces("Y2", "Year 2", listOf(y2Space), courseYear = 2, academicYear = 2025),
+        )
+        coEvery { getCourseElearningSpaces(any(), olderActive, any()) } returns emptyList()
+        coEvery { subscribeToElearningSpace(any(), any()) } returns true
+
+        val vm = signedIn()
+        vm.nextStep() // Courses year 1
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Courses)
+        assertThat(vm.uiState.value.coursesYearIndex).isEqualTo(0)
+        assertThat(vm.uiState.value.currentSegmentFill).isWithin(0.01f).of(0.5f)
+
+        vm.nextStep() // Courses year 2
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Courses)
+        assertThat(vm.uiState.value.coursesYearIndex).isEqualTo(1)
+        assertThat(vm.uiState.value.currentSegmentFill).isWithin(0.01f).of(1f)
+
+        vm.previousStep() // Back to Courses year 1
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Courses)
+        assertThat(vm.uiState.value.coursesYearIndex).isEqualTo(0)
+
+        vm.nextStep() // Courses year 2
+        vm.nextStep() // Elearning
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Elearning)
+
+        signInToElearning(vm)
+        vm.nextStep() // ElearningCourses year 1
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.ElearningCourses)
+        assertThat(vm.uiState.value.elearningCoursesYearIndex).isEqualTo(0)
+        assertThat(vm.uiState.value.currentSegmentFill).isWithin(0.01f).of(0.5f)
+
+        vm.subscribeToCurrentYearSpaces()
+        advanceUntilIdle()
+        coVerify(exactly = 1) { subscribeToElearningSpace(any(), y1Space) }
+        coVerify(exactly = 0) { subscribeToElearningSpace(any(), y2Space) }
+
+        vm.nextStep() // ElearningCourses year 2
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.ElearningCourses)
+        assertThat(vm.uiState.value.elearningCoursesYearIndex).isEqualTo(1)
+
+        vm.nextStep() // SharedCalendars
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.SharedCalendars)
+
+        vm.previousStep() // Back into ElearningCourses lands on last year
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.ElearningCourses)
+        assertThat(vm.uiState.value.elearningCoursesYearIndex).isEqualTo(1)
+    }
+
+    @Test
+    fun `elearning courses load one year at a time starting with the active year`() = runTest(dispatcher) {
+        val multiYearCatalog = CourseCatalog(
+            careerId = master.id,
+            currentAcademicYear = 2026,
+            today = today,
+            courses = listOf(
+                SelectableCourse(
+                    course = PlanCourse("Y1", "Year 1", 1, 2024, "P2", CourseStatus.Planned),
+                    editions = mapOf(2024 to CourseEdition(2024, listOf(CoursePartition("N0", start = today.minusMonths(2))))),
+                ),
+                SelectableCourse(
+                    course = PlanCourse("Y2", "Year 2", 2, 2025, "P2", CourseStatus.Planned),
+                    editions = mapOf(2025 to CourseEdition(2025, listOf(CoursePartition("N0", start = today.minusMonths(2))))),
+                ),
+            ),
+        )
+        val y1Deferred = CompletableDeferred<List<CourseElearningSpaces>>()
+        val y2Deferred = CompletableDeferred<List<CourseElearningSpaces>>()
+        val y1Space = openSpace.copy(courseId = 201)
+        val y2Space = openSpace.copy(courseId = 202)
+        coEvery { getCourseCatalog(any(), master, any()) } returns multiYearCatalog
+        coEvery { getCourseCatalog(any(), olderActive, any()) } returns CourseCatalog(olderActive.id, 2026, today, emptyList())
+        coEvery {
+            getCourseElearningSpaces(any(), master, match { it.activityCodes == setOf("Y1") })
+        } coAnswers { y1Deferred.await() }
+        coEvery {
+            getCourseElearningSpaces(any(), master, match { it.activityCodes == setOf("Y2") })
+        } coAnswers { y2Deferred.await() }
+
+        val vm = signedIn()
+        vm.nextStep() // Courses year 1
+        vm.nextStep() // Courses year 2
+        vm.nextStep() // Elearning
+        signInToElearning(vm)
+        vm.nextStep() // ElearningCourses year 1
+        runCurrent()
+
+        // Both years are known immediately before Moodle responds.
+        val beforeYear1 = vm.uiState.value.elearningCourses
+        assertThat(beforeYear1.plannedYears.map { it.courseYear }).containsExactly(1, 2).inOrder()
+        assertThat(beforeYear1.isYearReady(1)).isFalse()
+        assertThat(beforeYear1.isYearLoading(1)).isTrue()
+        assertThat(vm.uiState.value.currentSegmentFill).isWithin(0.01f).of(0.5f)
+
+        y1Deferred.complete(listOf(CourseElearningSpaces("Y1", "Year 1", listOf(y1Space), courseYear = 1, academicYear = 2024)))
+        runCurrent()
+
+        // Year 1 is ready immediately while Year 2 loads in the background.
+        val afterYear1 = vm.uiState.value.elearningCourses
+        assertThat(afterYear1.isYearReady(1)).isTrue()
+        assertThat(afterYear1.isYearReady(2)).isFalse()
+        assertThat(afterYear1.isYearLoading(2)).isTrue()
+        assertThat(afterYear1.courses?.map { it.activityCode }).containsExactly("Y1")
+
+        y2Deferred.complete(listOf(CourseElearningSpaces("Y2", "Year 2", listOf(y2Space), courseYear = 2, academicYear = 2025)))
+        advanceUntilIdle()
+
+        val afterYear2 = vm.uiState.value.elearningCourses
+        assertThat(afterYear2.isYearReady(1)).isTrue()
+        assertThat(afterYear2.isYearReady(2)).isTrue()
+        assertThat(afterYear2.courses?.map { it.activityCode }).containsExactly("Y1", "Y2")
     }
 
     @Test

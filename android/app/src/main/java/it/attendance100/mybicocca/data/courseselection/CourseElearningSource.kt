@@ -121,6 +121,8 @@ class CourseElearningSource @Inject constructor() {
                         instanceId = instanceId,
                     )
                 },
+                courseYear = request.course.courseYear,
+                academicYear = request.course.offerYear.takeIf { it > 0 } ?: request.academicYear,
             )
         }
     }

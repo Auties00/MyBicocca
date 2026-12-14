@@ -107,15 +107,12 @@ class AccountSwitcherPageTest {
                 ordered = listOf(active, other),
                 activeId = activeId,
                 photos = emptyMap(),
-                pending = null,
-                lastRemovedName = "",
                 maxListHeight = 600.dp,
                 motion = androidx.compose.material3.MaterialTheme.motionScheme,
                 onOpenDetails = onOpenDetails,
                 onOpenSettings = onOpenSettings,
                 onSwitchAccount = onSwitchAccount,
-                onRequestRemove = onRemove,
-                onUndoRemove = {},
+                onRemoveAccount = onRemove,
                 onAddAccount = onAddAccount,
             )
         }

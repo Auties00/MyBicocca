@@ -71,7 +71,6 @@ import it.attendance100.mybicocca.ui.component.credentials.SavePasswordPromptEff
 import it.attendance100.mybicocca.ui.component.input.PasswordTextField
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
-import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingError
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingUiState
@@ -413,7 +412,7 @@ internal fun Esse3LoginModalSheet(
 
     PredictiveModalBottomSheet(
         onDismiss = onDismiss,
-        heightFraction = SheetHeight.MEDIUM,
+        heightFraction = null,
         controller = controller,
         gesturesEnabled = !loading,
         confirmDismiss = { !loading },
@@ -467,14 +466,14 @@ private fun Esse3LoginForm(
 
     Column(
         modifier = Modifier
-            .fillMaxSize()
+            .fillMaxWidth()
             .navigationBarsPadding()
             .imePadding()
             .padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 24.dp),
     ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .weight(1f, fill = false)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp),

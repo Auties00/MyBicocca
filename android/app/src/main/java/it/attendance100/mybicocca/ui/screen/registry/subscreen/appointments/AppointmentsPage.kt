@@ -84,6 +84,7 @@ fun AppointmentsPage(
         val selectedSlot by viewModel.selectedSlot.collectAsStateWithLifecycle()
         val submitting by viewModel.submitting.collectAsStateWithLifecycle()
         val bookedReservation by viewModel.bookedReservation.collectAsStateWithLifecycle()
+        val hasMultipleCareers by viewModel.hasMultipleCareers.collectAsStateWithLifecycle()
 
         val strAppointmentsBookingFailed = stringResource(R.string.appointments_booking_failed)
         val strAppointmentsCancelled = stringResource(R.string.appointments_cancelled)
@@ -243,7 +244,7 @@ fun AppointmentsPage(
                         AppointmentsDisplay.ConfirmCancel -> true
                         is AppointmentsDisplay.Page -> !submitting
                     },
-                    trailing = if (target == AppointmentsDisplay.Page(AppointmentsPage.Reservations)) {
+                    trailing = if (target == AppointmentsDisplay.Page(AppointmentsPage.Reservations) && hasMultipleCareers) {
                         {
                             SheetHeaderActions {
                                 SheetIconAction(
@@ -284,6 +285,7 @@ fun AppointmentsPage(
                     AppointmentsPage.Reservations -> ReservationsPage(
                         reservations = reservations,
                         onOpenReservation = viewModel::openReservation,
+                        onPrenota = if (!hasMultipleCareers) viewModel::openSections else null,
                     )
 
                     is AppointmentsPage.ReservationDetail -> {

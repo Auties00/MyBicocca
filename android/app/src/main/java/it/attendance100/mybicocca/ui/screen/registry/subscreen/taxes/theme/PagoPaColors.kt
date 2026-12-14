@@ -10,10 +10,22 @@ import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
  */
 val PagoPaColor = Color(0xFF006DCA)
 val PagoPaSecondaryColor = Color(0xFF61E7FF)
-private val PagoPaBackgroundDark = Color(0xFF0B1016)
-private val PagoPaBackgroundLight = Color(0xFFB4D7FF)
+private val PagoPaBackgroundDark = Color(0xFF0B1520)
+private val PagoPaBackgroundLight = Color(0xFFDCEEFF)
+private val PagoPaOnBackgroundDark = Color(0xFFE6F2FF)
+private val PagoPaOnBackgroundLight = Color(0xFF072B52)
 
-/** Theme-aware wash behind the pagoPA receipt card. */
+/** Theme-aware wash behind the pagoPA receipt stub. */
 @Composable
 fun pagoPaBackgroundColor(): Color =
     if (LocalDarkTheme.current) PagoPaBackgroundDark else PagoPaBackgroundLight
+
+/** High-contrast heading/logo accent over [pagoPaBackgroundColor]. */
+@Composable
+fun pagoPaAccentColor(): Color =
+    if (LocalDarkTheme.current) PagoPaSecondaryColor else PagoPaColor
+
+/** Theme-aware body copy color over [pagoPaBackgroundColor]. */
+@Composable
+fun pagoPaContentColor(): Color =
+    if (LocalDarkTheme.current) PagoPaOnBackgroundDark else PagoPaOnBackgroundLight

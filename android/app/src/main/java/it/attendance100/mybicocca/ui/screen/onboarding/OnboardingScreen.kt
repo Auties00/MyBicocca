@@ -114,6 +114,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.milliseconds
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -283,7 +284,7 @@ private fun OnboardingViewModel.toCallbacks(): OnboardingCallbacks = OnboardingC
     onSearchCourses = ::searchCourses,
     onAddCourse = ::addCourse,
     onSubscribeToSpace = ::subscribeToSpace,
-    onSubscribeToAllSpaces = ::subscribeToAllSpaces,
+    onSubscribeToAllSpaces = ::subscribeToCurrentYearSpaces,
     onRetryElearningCourses = ::retryElearningCourses,
     onLaunchElearning = ::launchElearningBrowserLogin,
     onChangeElearningAccount = ::changeElearningAccount,
@@ -342,8 +343,8 @@ internal fun OnboardingContent(
     val addingAccount = state.mode == OnboardingMode.AddAccount
     val showTourMedia = !addingAccount
     val reducedMotion = rememberReducedMotion()
-    // The 3D phone belongs to the first launch; adding an account keeps the flat mockup its zoom grows from.
-    val use3D = state.mode == OnboardingMode.FirstLaunch
+    // Both first launch and adding an account use the 3D phone hero and its zoom hand-off.
+    val use3D = true
 
     var showEsse3Modal by rememberSaveable { mutableStateOf(false) }
     var showAffluencesModal by rememberSaveable { mutableStateOf(false) }
@@ -357,7 +358,6 @@ internal fun OnboardingContent(
 
     var rootBounds by remember { mutableStateOf(Rect.Zero) }
     var stepAreaBounds by remember { mutableStateOf<Rect?>(null) }
-    val gatherProgress = remember { Animatable(0f) }
     var rootCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var welcomePhoneCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var welcomeSlide by remember { mutableIntStateOf(0) }
@@ -365,6 +365,7 @@ internal fun OnboardingContent(
     var completePreviewDayIndex by remember { mutableIntStateOf(0) }
     // The intro opens on the app's side of the zoom, the wordmark alone on the surface.
     val introPlays = remember { playIntro && !reducedMotion }
+    val gatherProgress = remember { Animatable(if (introPlays && use3D) 1f else 0f) }
     var zoomStartBounds by remember { mutableStateOf<Rect?>(null) }
     var zoomRootSize by remember { mutableStateOf(IntSize.Zero) }
     var zoomingToApp by remember { mutableStateOf(introPlays) }
@@ -372,6 +373,10 @@ internal fun OnboardingContent(
     var zoomStep by remember { mutableStateOf(OnboardingStep.Welcome) }
     val zoomProgress = remember { Animatable(if (introPlays) 1f else 0f) }
     var introRunning by remember { mutableStateOf(introPlays) }
+    // Wait until AppRoot's wordmark flight finishes before mounting Filament on AddAccount entry,
+    // so GPU shader compilation never competes with MainShell fading out.
+    var welcome3DMounted by remember { mutableStateOf(!introPlays) }
+    var welcome3DReady by remember { mutableStateOf(false) }
     var handoffJob by remember { mutableStateOf<Job?>(null) }
     var confirmingDiscard by rememberSaveable { mutableStateOf(false) }
     val latestReadyToEnter by rememberUpdatedState(readyToEnter)
@@ -447,6 +452,30 @@ internal fun OnboardingContent(
     LaunchedEffect(Unit) {
         if (!introPlays) return@LaunchedEffect
         awaitEntered()
+        if (use3D) {
+            welcome3DMounted = true
+            withTimeoutOrNull(2_500L) {
+                snapshotFlow { welcome3DReady }.first { it }
+            }
+            delay(INTRO_HOLD_MS.milliseconds)
+            // Exact reverse of the Complete -> App hand-off: crossfade from the centered wordmark
+            // into the 3D phone screen, reverse the logo fly-through and shape swirl while pulling
+            // the 3D phone back into its hero slot, then release the 15 orbiting icons.
+            zoomProgress.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = ADD_ACCOUNT_ZOOM_MS, easing = FastOutSlowInEasing),
+            )
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                haptic.spring()
+            }
+            gatherProgress.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 950, easing = FastOutSlowInEasing),
+            )
+            zoomingToApp = false
+            introRunning = false
+            return@LaunchedEffect
+        }
         delay(INTRO_HOLD_MS.milliseconds)
         val root = rootCoords
         val phone = welcomePhoneCoords
@@ -522,25 +551,44 @@ internal fun OnboardingContent(
         }
     }
 
-    // Leaving an added account from its Welcome page grows the mockup back into the app.
+    // Leaving an added account from its Welcome page zooms the 3D phone back into the app.
     val leaveToApp: () -> Unit = leave@{
         val close = onClose ?: return@leave
         if (handoffJob != null || introRunning) return@leave
-        val root = rootCoords
-        val phone = welcomePhoneCoords
-        val canZoom = !reducedMotion && root != null && phone != null && root.isAttached && phone.isAttached
         handoffJob = scope.launch {
-            if (canZoom) {
-                zoomStartBounds = root.localBoundingBoxOf(phone, clipBounds = false)
-                zoomRootSize = root.size
+            if (use3D && !reducedMotion) {
                 zoomStep = OnboardingStep.Welcome
                 zoomingToApp = true
+                gatherProgress.snapTo(0f)
                 zoomProgress.snapTo(0f)
+                gatherProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 950, easing = FastOutSlowInEasing),
+                )
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                    haptic.spring()
+                }
                 zoomProgress.animateTo(
                     targetValue = 1f,
-                    animationSpec = tween(durationMillis = ZOOM_MS, easing = FastOutSlowInEasing),
+                    animationSpec = tween(durationMillis = ADD_ACCOUNT_ZOOM_MS, easing = FastOutSlowInEasing),
                 )
                 delay(LEAVE_HOLD_MS.milliseconds)
+            } else {
+                val root = rootCoords
+                val phone = welcomePhoneCoords
+                val canZoom = !reducedMotion && root != null && phone != null && root.isAttached && phone.isAttached
+                if (canZoom) {
+                    zoomStartBounds = root.localBoundingBoxOf(phone, clipBounds = false)
+                    zoomRootSize = root.size
+                    zoomStep = OnboardingStep.Welcome
+                    zoomingToApp = true
+                    zoomProgress.snapTo(0f)
+                    zoomProgress.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = ZOOM_MS, easing = FastOutSlowInEasing),
+                    )
+                    delay(LEAVE_HOLD_MS.milliseconds)
+                }
             }
             close()
         }
@@ -558,7 +606,17 @@ internal fun OnboardingContent(
     val chromeAlphaProvider: () -> Float = {
         if (zoomingToApp) (1f - (zoomProgress.value / 0.35f).coerceIn(0f, 1f)) else 1f
     }
+    val use3DAddWelcomeHandoff = use3D && addingAccount && step == OnboardingStep.Welcome
     val use3DCompleteHandoff = use3D && step == OnboardingStep.Complete
+    val use3DHandoffStep = use3DAddWelcomeHandoff || use3DCompleteHandoff
+    // Keep the AddAccount Welcome 3D hero mounted on Welcome and while sliding off to Esse3 so
+    // forward/back transitions glide edge-to-edge in lockstep with paperSlideTransition (380ms).
+    val mountAddAccountWelcome3D = use3D && addingAccount && welcome3DMounted && state.stepIndex <= 1
+    val welcomeHeroSlideFraction by animateFloatAsState(
+        targetValue = if (use3DAddWelcomeHandoff) 0f else -1f,
+        animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing),
+        label = "add_welcome_3d_hero_slide",
+    )
     // Pre-warm the Complete 3D phone one step early (e.g. while on Notifications) parked off-screen
     // to the right, then slide it in horizontally in exact lockstep with paperSlideTransition (380ms).
     val prewarm3DComplete = use3D &&
@@ -571,12 +629,12 @@ internal fun OnboardingContent(
 
     val sharedFloatMotion = rememberStandaloneOnboardingFloatMotion()
 
-    // Once the opaque wordmark landing overlay reaches alpha = 1f, immediately unmount Filament
-    // and the doodles backdrop so GPU & main thread are 100% idle before MainShell composes and
-    // the shared-element wordmark flies into the app bar. Uses derivedStateOf so OnboardingContent
-    // never recomposes during the 4.2s zoom animation.
-    val landedOnWordmark by remember(zoomingToApp) {
-        derivedStateOf { use3D && zoomingToApp && zoomProgress.value >= 1f }
+    // Once an outgoing hand-off's opaque wordmark overlay reaches alpha = 1f, immediately unmount
+    // Filament and the doodles backdrop so GPU & main thread are 100% idle before MainShell
+    // composes and the shared-element wordmark flies into the app bar. During an incoming intro
+    // (introRunning = true) Filament must stay mounted so it renders the reverse zoom underneath.
+    val landedOnWordmark by remember(zoomingToApp, introRunning) {
+        derivedStateOf { use3D && zoomingToApp && !introRunning && zoomProgress.value >= 1f }
     }
 
     CompositionLocalProvider(LocalOnboardingFloatMotion provides sharedFloatMotion) {
@@ -593,7 +651,43 @@ internal fun OnboardingContent(
                     .fillMaxSize()
                     .graphicsLayer {
                         val cAlpha = chromeAlphaProvider()
-                        alpha = if (use3DCompleteHandoff) cAlpha else (cAlpha + 0.3f).coerceIn(0f, 1f)
+                        alpha = if (use3DHandoffStep) cAlpha else (cAlpha + 0.3f).coerceIn(0f, 1f)
+                    },
+            )
+        }
+        val density = LocalDensity.current
+        val navigationBarPx = if (applySystemBarPadding) WindowInsets.navigationBars.getBottom(density).toFloat() else 0f
+        val wide3DSlot = stepAreaBounds
+            ?.takeIf { with(density) { it.width.toDp() } >= 600.dp }
+            ?.let { area ->
+                with(density) {
+                    wideHeroSlot(area.translate(-rootBounds.topLeft), navigationBarPx, WIDE_3D_HERO_WIDTH_FRACTION)
+                }
+            }
+        if (mountAddAccountWelcome3D && !landedOnWordmark) {
+            // Full-screen edge-to-edge 3D model for AddAccount's Welcome step: starts at zoom = 1f
+            // under the opaque wordmark overlay, reverses the Complete -> App choreography into its
+            // resting hero slot, and reverses back into the app if the user cancels.
+            val welcomeZoomPhaseProvider: () -> Float = {
+                if (zoomStep == OnboardingStep.Welcome) (zoomProgress.value / 0.91f).coerceIn(0f, 1f) else 0f
+            }
+            val welcomeGatherProvider: () -> Float = {
+                if (zoomStep == OnboardingStep.Welcome) gatherProgress.value else 0f
+            }
+            WelcomePhone3DHero(
+                reverseForComplete = true,
+                fadeInOnReady = !introPlays,
+                onPhoneReady = { welcome3DReady = true },
+                completeGatherProgressProvider = welcomeGatherProvider,
+                completeZoomProgressProvider = welcomeZoomPhaseProvider,
+                idleScaleFactor = if (wide3DSlot == null) 0.54f else 1.05f,
+                idleStage = wide3DSlot,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        translationX = size.width * welcomeHeroSlideFraction
+                        translationY = if (wide3DSlot == null) (-76).dp.toPx() * (1f - welcomeZoomPhaseProvider()) else 0f
+                        alpha = if (welcomeHeroSlideFraction <= -0.999f) 0.001f else 1f
                     },
             )
         }
@@ -601,28 +695,23 @@ internal fun OnboardingContent(
             // Full-screen edge-to-edge 3D model for CompleteStep: pre-warmed off-screen right one
             // step early, slides in from the right with paperSlideTransition, then finishes zooming
             // to 1:1 full screen & exact center by zoomProgress = 0.91 so 0.91..1.00 crossfades still.
-            val zoomPhaseProvider: () -> Float = { (zoomProgress.value / 0.91f).coerceIn(0f, 1f) }
-            // In two columns the phone rests where the Welcome step's does; narrow, a little above the middle.
-            val density = LocalDensity.current
-            val navigationBarPx = if (applySystemBarPadding) WindowInsets.navigationBars.getBottom(density).toFloat() else 0f
-            val slot = stepAreaBounds
-                ?.takeIf { with(density) { it.width.toDp() } >= 600.dp }
-                ?.let { area ->
-                    with(density) {
-                        wideHeroSlot(area.translate(-rootBounds.topLeft), navigationBarPx, WIDE_3D_HERO_WIDTH_FRACTION)
-                    }
-                }
+            val completeZoomPhaseProvider: () -> Float = {
+                if (zoomStep == OnboardingStep.Complete) (zoomProgress.value / 0.91f).coerceIn(0f, 1f) else 0f
+            }
+            val completeGatherProvider: () -> Float = {
+                if (zoomStep == OnboardingStep.Complete) gatherProgress.value else 0f
+            }
             WelcomePhone3DHero(
                 reverseForComplete = true,
-                completeGatherProgressProvider = { gatherProgress.value },
-                completeZoomProgressProvider = zoomPhaseProvider,
-                idleScaleFactor = if (slot == null) 0.54f else 1.05f,
-                idleStage = slot,
+                completeGatherProgressProvider = completeGatherProvider,
+                completeZoomProgressProvider = completeZoomPhaseProvider,
+                idleScaleFactor = if (wide3DSlot == null) 0.54f else 1.05f,
+                idleStage = wide3DSlot,
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
                         translationX = size.width * completeHeroSlideFraction
-                        translationY = if (slot == null) (-76).dp.toPx() * (1f - zoomPhaseProvider()) else 0f
+                        translationY = if (wide3DSlot == null) (-76).dp.toPx() * (1f - completeZoomPhaseProvider()) else 0f
                         // Keep a tiny non-zero alpha while parked off-screen so HWUI still runs
                         // TextureView.updateTexImage() and completes shader compilation ahead of time.
                         alpha = if (completeHeroSlideFraction >= 0.999f) 0.001f else 1f
@@ -633,7 +722,7 @@ internal fun OnboardingContent(
             modifier = Modifier
                 .fillMaxSize()
                 .then(if (applySystemBarPadding) Modifier.statusBarsPadding() else Modifier)
-                .graphicsLayer { alpha = if (use3DCompleteHandoff) 1f else chromeAlphaProvider() },
+                .graphicsLayer { alpha = if (use3DHandoffStep) 1f else chromeAlphaProvider() },
         ) {
             OnboardingTopBar(
                 visible = step != OnboardingStep.Welcome,
@@ -643,7 +732,7 @@ internal fun OnboardingContent(
                 totalSteps = state.trackedStepTotal,
                 currentSegmentFill = state.currentSegmentFill,
                 onBack = callbacks.onBack,
-                modifier = Modifier.graphicsLayer { alpha = if (use3DCompleteHandoff) chromeAlphaProvider() else 1f },
+                modifier = Modifier.graphicsLayer { alpha = if (use3DHandoffStep) chromeAlphaProvider() else 1f },
                 onClose = requestClose.takeIf { onClose != null },
             )
 
@@ -660,9 +749,11 @@ internal fun OnboardingContent(
                 when (currentStep) {
                     OnboardingStep.Welcome -> WelcomeStepPage(
                         applySystemBarPadding = applySystemBarPadding,
-                        onStart = callbacks.onNext,
+                        onStart = { if (!introRunning && !zoomingToApp) callbacks.onNext() },
                         addingAccount = addingAccount,
                         use3D = use3D,
+                        external3DHero = use3D && addingAccount,
+                        chromeAlphaProvider = chromeAlphaProvider,
                         hidePhone = zoomingToApp,
                         onPhonePositioned = { welcomePhoneCoords = it },
                         onSlideChanged = { welcomeSlide = it },
@@ -674,6 +765,8 @@ internal fun OnboardingContent(
                     )
 
                     OnboardingStep.Theme -> ThemeStep(
+                        stage = state.themeStage,
+                        stageForward = state.themeStageForward,
                         applySystemBarPadding = applySystemBarPadding,
                         onContinue = callbacks.onNext,
                     )
@@ -693,6 +786,8 @@ internal fun OnboardingContent(
 
                     OnboardingStep.Courses -> CoursesStepPage(
                         state = state.coursesInView,
+                        yearIndex = state.coursesYearIndex,
+                        yearForward = state.coursesYearForward,
                         careers = state.followedCareers,
                         onSelectCareer = callbacks.onShowCoursesOf,
                         applySystemBarPadding = applySystemBarPadding,
@@ -707,6 +802,8 @@ internal fun OnboardingContent(
 
                     OnboardingStep.ElearningCourses -> ElearningCoursesStepPage(
                         state = state.elearningCourses,
+                        yearIndex = state.elearningCoursesYearIndex,
+                        yearForward = state.elearningCoursesYearForward,
                         applySystemBarPadding = applySystemBarPadding,
                         onSubscribe = callbacks.onSubscribeToSpace,
                         onSubscribeAll = callbacks.onSubscribeToAllSpaces,
@@ -978,6 +1075,7 @@ private fun DiscardAccountDialog(onDiscard: () -> Unit, onKeep: () -> Unit) {
 }
 
 private const val ZOOM_MS = 680
+private const val ADD_ACCOUNT_ZOOM_MS = 3_400
 
 /** How long the wordmark holds after the zoom lands, before the app fades in. */
 private const val HANDOFF_HOLD_MS = 1_00L

@@ -6,6 +6,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.navigation3.runtime.NavEntry
 import it.attendance100.mybicocca.ui.component.modal.SheetContainerStyle
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
+import it.attendance100.mybicocca.ui.component.modal.SheetPageSlide
 import it.attendance100.mybicocca.ui.component.modal.SheetPager
 import it.attendance100.mybicocca.ui.navigation.route.Route
 
@@ -22,6 +23,7 @@ internal class SheetPageOptions(val header: (@Composable (Route) -> SheetHeaderS
 
 private const val SheetPageMetadataKey: String = "it.attendance100.mybicocca.sheetPage"
 private const val SheetStyleMetadataKey: String = "it.attendance100.mybicocca.sheetStyle"
+private const val SheetSlideMetadataKey: String = "it.attendance100.mybicocca.sheetSlide"
 
 /**
  * Metadata giving a sheet entry its pinned [SheetHeaderSpec] header (title and subtitle), e.g.
@@ -54,8 +56,8 @@ fun sheetStyle(style: SheetContainerStyle): Map<String, Any> = mapOf(SheetStyleM
 
 /**
  * Metadata giving a sheet group (declared on its root page, or on a standalone-capable
- * [SheetRoute.InSheetPage]) a fixed height tier (see [SheetHeight]). For a sheet that also
- * declares a custom [SheetContainerStyle], set `heightFraction` on that style directly.
+ * [SheetRoute.InSheetPage]) an explicit fixed-height fraction override. Most fixed-height sheets
+ * omit this and inherit the ergonomic one-handed [SheetHeight.FIXED] default.
  */
 fun sheetHeight(fraction: Float): Map<String, Any> =
     sheetStyle(SheetContainerStyle(heightFraction = fraction))
@@ -68,8 +70,14 @@ fun sheetHeight(fraction: Float): Map<String, Any> =
 fun sheetWrapContent(): Map<String, Any> =
     sheetStyle(SheetContainerStyle(heightFraction = null))
 
+/** Metadata choosing a custom in-sheet page transition (e.g. [SheetPageSlide.HeroExpand]). */
+fun sheetSlide(slide: SheetPageSlide): Map<String, Any> = mapOf(SheetSlideMetadataKey to slide)
+
 internal val NavEntry<*>.sheetPageOptions: SheetPageOptions?
     get() = metadata[SheetPageMetadataKey] as? SheetPageOptions
 
 internal val NavEntry<*>.sheetContainerStyle: SheetContainerStyle?
     get() = metadata[SheetStyleMetadataKey] as? SheetContainerStyle
+
+internal val NavEntry<*>.sheetPageSlide: SheetPageSlide?
+    get() = metadata[SheetSlideMetadataKey] as? SheetPageSlide

@@ -499,11 +499,13 @@ private fun ActivitiesPage(
                     view = page,
                 )
             }
-            CareerSwitch(
-                state = pager,
-                todo = todo,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
-            )
+            if (view.several) {
+                CareerSwitch(
+                    state = pager,
+                    todo = todo,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                )
+            }
         }
     }
 }

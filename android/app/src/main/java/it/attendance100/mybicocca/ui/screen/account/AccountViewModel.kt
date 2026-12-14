@@ -15,7 +15,6 @@ import it.attendance100.mybicocca.domain.usecase.account.SwitchAccountUseCase
 import it.attendance100.mybicocca.ui.screen.account.state.AccountEvent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -23,7 +22,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -36,9 +35,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
-import kotlin.time.Duration.Companion.milliseconds
 import it.attendance100.mybicocca.domain.model.account.AccountEvent as DomainAccountEvent
-import kotlinx.coroutines.flow.combine
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -141,51 +138,14 @@ class AccountViewModel @Inject constructor(
     fun signOut(accountId: AccountId) {
         viewModelScope.launch {
             try {
-                signOutUseCase(accountId)
+                // Sign-out must run to completion even if the switcher sheet closes right after swiping.
+                withContext(NonCancellable) { signOutUseCase(accountId) }
                 _ownEvents.send(AccountEvent.SignedOut(accountId))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 _ownEvents.send(AccountEvent.SignOutFailed(accountId, e))
             }
-        }
-    }
-
-    // Swipe-to-remove with an undo window. The card is hidden immediately (callers filter the
-    // list by `pendingRemoval`), but the actual sign-out is deferred so `undoRemove` can bring
-    // it back. A second removal while one is pending commits the first one right away.
-    private val _pendingRemoval = MutableStateFlow<Account?>(null)
-    val pendingRemoval: StateFlow<Account?> = _pendingRemoval.asStateFlow()
-    private var removalJob: Job? = null
-
-    fun requestRemove(account: Account) {
-        commitPendingNow()
-        _pendingRemoval.value = account
-        removalJob = viewModelScope.launch {
-            delay(UNDO_WINDOW_MS.milliseconds)
-            finalizeRemoval(account.id)
-            _pendingRemoval.compareAndSet(account, null)
-        }
-    }
-
-    fun undoRemove() {
-        removalJob?.cancel()
-        removalJob = null
-        _pendingRemoval.value = null
-    }
-
-    private fun commitPendingNow() {
-        val pending = _pendingRemoval.value ?: return
-        removalJob?.cancel()
-        removalJob = null
-        _pendingRemoval.value = null
-        viewModelScope.launch { finalizeRemoval(pending.id) }
-    }
-
-    // Sign-out must run to completion even if the window's coroutine is cancelled mid-commit.
-    private suspend fun finalizeRemoval(accountId: AccountId) {
-        withContext(NonCancellable) {
-            runCatching { signOutUseCase(accountId) }
         }
     }
 
@@ -197,6 +157,5 @@ class AccountViewModel @Inject constructor(
     private companion object {
         const val KEEP_ALIVE_MS = 5_000L
         val PHOTO_RETRY_DELAYS_MS = listOf(1_000L, 2_000L, 4_000L)
-        const val UNDO_WINDOW_MS = 4_500L
     }
 }

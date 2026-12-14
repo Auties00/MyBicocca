@@ -15,6 +15,7 @@ import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -142,8 +143,28 @@ val LocalSheetBackProgress = staticCompositionLocalOf<() -> Float> { { 0f } }
  */
 val LocalFixedHeightSheet = staticCompositionLocalOf { false }
 
-/** Default fraction of the screen height occupied by a modal bottom sheet's body. */
-const val DefaultSheetHeightFraction = SheetHeight.TALL
+/** Default fraction of screen height occupied by a fixed-height modal bottom sheet. */
+const val DefaultSheetHeightFraction = SheetHeight.FIXED
+
+/** Vertical footprint of Material3's standard [BottomSheetDefaults.DragHandle] (22dp + 4dp + 22dp). */
+private val ExternalDragHandleHeight = 48.dp
+
+/**
+ * Computes the body height for a fixed-height modal sheet so the *total* visible sheet
+ * (external drag handle + body + bottom window inset) stays within comfortable one-handed reach
+ * ([SheetHeight.FIXED] of screen height, capped at [SheetHeight.MAX_REACH]).
+ */
+fun fixedSheetBodyHeight(
+    screenHeight: Dp,
+    fraction: Float = DefaultSheetHeightFraction,
+    hasExternalDragHandle: Boolean = true,
+    bottomInset: Dp = 0.dp,
+): Dp {
+    if (fraction > SheetHeight.FIXED) return screenHeight * fraction
+    val totalHeight = minOf(screenHeight * fraction, SheetHeight.MAX_REACH)
+    val chrome = (if (hasExternalDragHandle) ExternalDragHandleHeight else 0.dp) + bottomInset
+    return (totalHeight - chrome).coerceAtLeast(0.dp)
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -260,8 +281,15 @@ fun PredictiveModalBottomSheet(
         }
         val bodyScroll = remember { SheetBodyScrollConnection() }
         val backProgress = remember(sheetController) { { sheetController.backProgress.value } }
+        val bottomInsetDp = with(density) { contentWindowInsets().getBottom(density).toDp() }
         val targetHeightPx = heightFraction?.let { fraction ->
-            with(density) { (LocalConfiguration.current.screenHeightDp.dp * fraction).roundToPx() }
+            val bodyDp = fixedSheetBodyHeight(
+                screenHeight = LocalConfiguration.current.screenHeightDp.dp,
+                fraction = fraction,
+                hasExternalDragHandle = dragHandle != null,
+                bottomInset = bottomInsetDp,
+            )
+            with(density) { bodyDp.roundToPx() }
         }
         val fixedHeight = targetHeightPx != null
         Box(

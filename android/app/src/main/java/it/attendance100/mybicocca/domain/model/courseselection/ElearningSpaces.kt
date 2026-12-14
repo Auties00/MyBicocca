@@ -63,6 +63,8 @@ data class CourseElearningSpaces(
     val activityCode: String,
     val name: String,
     val spaces: List<ElearningSpace>,
+    val courseYear: Int = 0,
+    val academicYear: Int = 0,
 )
 
 /** One edition of one course: what the cached partitions are kept by. */

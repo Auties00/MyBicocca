@@ -222,6 +222,11 @@ class OnboardingViewModelTest {
         return vm to callback
     }
 
+    /** Advances from Welcome through Language and both Theme sub-pages to Esse3. */
+    private fun OnboardingViewModel.reachEsse3() {
+        while (uiState.value.currentStep != OnboardingStep.Esse3) nextStep()
+    }
+
     /** Confirms the career and the courses, when the flow is on those steps: these tests are about the rest. */
     private fun OnboardingViewModel.passCareerAndCourses() {
         if (uiState.value.currentStep == OnboardingStep.Career) {
@@ -273,11 +278,41 @@ class OnboardingViewModelTest {
     }
 
     @Test
+    fun `theme step splits into palette and brightness sub-pages with back navigation`() = runTest(dispatcher) {
+        val (vm, _) = createViewModel()
+        runCurrent()
+
+        vm.nextStep() // Language
+        vm.nextStep() // Theme -> Palette
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Theme)
+        assertThat(vm.uiState.value.themeStage).isEqualTo(ThemeStage.Palette)
+        assertThat(vm.uiState.value.currentSegmentFill).isWithin(0.01f).of(0.5f)
+
+        vm.nextStep() // Theme -> Brightness
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Theme)
+        assertThat(vm.uiState.value.themeStage).isEqualTo(ThemeStage.Brightness)
+        assertThat(vm.uiState.value.currentSegmentFill).isWithin(0.01f).of(1f)
+
+        vm.nextStep() // Esse3
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Esse3)
+
+        vm.previousStep() // Back into Theme lands on Brightness
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Theme)
+        assertThat(vm.uiState.value.themeStage).isEqualTo(ThemeStage.Brightness)
+
+        vm.previousStep() // Back within Theme goes to Palette
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Theme)
+        assertThat(vm.uiState.value.themeStage).isEqualTo(ThemeStage.Palette)
+
+        vm.previousStep() // Back from Palette returns to Language
+        assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Language)
+    }
+
+    @Test
     fun `answering the notifications step records the ask and advances`() = runTest(dispatcher) {
         val (vm, _) = createViewModel()
-        val state = vm.uiState.value
         vm.configure(OnboardingMode.FirstLaunch)
-        repeat(state.steps.indexOf(OnboardingStep.Notifications)) { vm.nextStep() }
+        while (vm.uiState.value.currentStep != OnboardingStep.Notifications) vm.nextStep()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Notifications)
 
         vm.finishNotificationsStep()
@@ -295,10 +330,7 @@ class OnboardingViewModelTest {
         val (vm, callback) = createViewModel()
         runCurrent()
 
-        vm.nextStep() // Language
-        vm.nextStep() // Theme
-
-        vm.nextStep() // Esse3
+        vm.reachEsse3()
         assertThat(vm.uiState.value.currentStep).isEqualTo(OnboardingStep.Esse3)
 
         vm.setEmail("mario@invalid")
@@ -388,9 +420,7 @@ class OnboardingViewModelTest {
     fun `changing the elearning account forgets it and signs in again in a private tab`() = runTest(dispatcher) {
         val (vm, callback) = createViewModel()
         runCurrent()
-        vm.nextStep()
-        vm.nextStep()
-        vm.nextStep()
+        vm.reachEsse3()
         vm.setEmail("m.rossi")
         vm.setEsse3Password("secret")
         vm.connectEsse3()
@@ -420,10 +450,7 @@ class OnboardingViewModelTest {
         val (vm, callback) = createViewModel()
         runCurrent()
 
-        vm.nextStep() // Language
-        vm.nextStep() // Theme
-
-        vm.nextStep() // Esse3
+        vm.reachEsse3()
         vm.setEmail("m.rossi")
         vm.setEsse3Password("secret")
         vm.connectEsse3()
@@ -453,9 +480,7 @@ class OnboardingViewModelTest {
         )
         val (vm, callback) = createViewModel()
         runCurrent()
-        vm.nextStep() // Language
-        vm.nextStep() // Theme
-        vm.nextStep() // Esse3
+        vm.reachEsse3()
         vm.setEmail("m.rossi")
         vm.setEsse3Password("secret")
         vm.connectEsse3()
@@ -499,10 +524,7 @@ class OnboardingViewModelTest {
         val (vm, callback) = createViewModel()
         runCurrent()
 
-        vm.nextStep() // Language
-        vm.nextStep() // Theme
-
-        vm.nextStep() // Esse3
+        vm.reachEsse3()
         vm.setEmail("m.rossi")
         vm.setEsse3Password("secret")
         vm.connectEsse3()
@@ -570,10 +592,7 @@ class OnboardingViewModelTest {
         val (vm, callback) = createViewModel()
         runCurrent()
 
-        vm.nextStep() // Language
-        vm.nextStep() // Theme
-
-        vm.nextStep() // Esse3
+        vm.reachEsse3()
         vm.setEmail("m.rossi")
         vm.setEsse3Password("secret")
         vm.connectEsse3()
@@ -618,9 +637,7 @@ class OnboardingViewModelTest {
         )
         val (vm, callback) = createViewModel()
         runCurrent()
-        vm.nextStep() // Language
-        vm.nextStep() // Theme
-        vm.nextStep() // Esse3
+        vm.reachEsse3()
         vm.setEmail("m.rossi")
         vm.setEsse3Password("secret")
         vm.connectEsse3()
@@ -648,10 +665,7 @@ class OnboardingViewModelTest {
         val (vm, callback) = createViewModel()
         runCurrent()
 
-        vm.nextStep() // Language
-        vm.nextStep() // Theme
-
-        vm.nextStep() // Esse3
+        vm.reachEsse3()
         vm.setEmail("m.rossi")
         vm.setEsse3Password("secret")
         vm.connectEsse3()
@@ -785,9 +799,7 @@ class OnboardingViewModelTest {
     fun `a password the manager filled in skips the save offer and advances`() = runTest(dispatcher) {
         val (vm, _) = createViewModel()
         runCurrent()
-        vm.nextStep() // Language
-        vm.nextStep() // Theme
-        vm.nextStep() // Esse3
+        vm.reachEsse3()
         vm.setEmail("m.rossi@campus.unimib.it")
         vm.setEsse3Password("secret")
         vm.connectEsse3()
@@ -803,9 +815,7 @@ class OnboardingViewModelTest {
     fun `editing a filled password brings the save offer back`() = runTest(dispatcher) {
         val (vm, _) = createViewModel()
         runCurrent()
-        vm.nextStep() // Language
-        vm.nextStep() // Theme
-        vm.nextStep() // Esse3
+        vm.reachEsse3()
         vm.setEmail("m.rossi")
         vm.setEsse3Password("secreX")
         vm.setEsse3Password("secre")
@@ -822,9 +832,7 @@ class OnboardingViewModelTest {
     fun `retyping exactly the filled password skips the save offer`() = runTest(dispatcher) {
         val (vm, _) = createViewModel()
         runCurrent()
-        vm.nextStep() // Language
-        vm.nextStep() // Theme
-        vm.nextStep() // Esse3
+        vm.reachEsse3()
         vm.setEmail("m.rossi@campus.unimib.it")
         vm.setEsse3Password("secret")
         vm.setEsse3Password("secre")
@@ -843,9 +851,7 @@ class OnboardingViewModelTest {
             Esse3VerificationResult.Success(verifiedEsse3)
         val (vm, _) = createViewModel()
         runCurrent()
-        vm.nextStep() // Language
-        vm.nextStep() // Theme
-        vm.nextStep() // Esse3
+        vm.reachEsse3()
         vm.setEmail("m.rossi@campus.unimib.it")
         vm.setEsse3Password("secret")
         vm.setEmail("")
@@ -868,9 +874,7 @@ class OnboardingViewModelTest {
         val (vm, callback) = createViewModel()
         runCurrent()
 
-        vm.nextStep() // Language
-        vm.nextStep() // Theme
-        vm.nextStep() // Esse3
+        vm.reachEsse3()
         vm.setEmail("m.rossi")
         vm.setEsse3Password("secret")
         vm.connectEsse3()
@@ -946,9 +950,7 @@ class OnboardingViewModelTest {
         )
         every { mensaRepository.consumePendingPasswordReset("m.rossi@campus.unimib.it") } returns true
         runCurrent()
-        vm.nextStep() // Language
-        vm.nextStep() // Theme
-        vm.nextStep() // Esse3
+        vm.reachEsse3()
         vm.setEmail("m.rossi")
         vm.setEsse3Password("secret")
         vm.connectEsse3()
@@ -964,9 +966,7 @@ class OnboardingViewModelTest {
 
     private fun kotlinx.coroutines.test.TestScope.reachLibraryStep(vm: OnboardingViewModel, callback: MoodleAuthCallback) {
         runCurrent()
-        vm.nextStep() // Language
-        vm.nextStep() // Theme
-        vm.nextStep() // Esse3
+        vm.reachEsse3()
         vm.setEmail("m.rossi")
         vm.setEsse3Password("secret")
         vm.connectEsse3()
@@ -1089,9 +1089,7 @@ class OnboardingViewModelTest {
 
         val (vm, _) = createViewModel()
         runCurrent()
-        vm.nextStep() // Language
-        vm.nextStep() // Theme
-        vm.nextStep() // Esse3
+        vm.reachEsse3()
         vm.setEmail("m.rossi")
         vm.setEsse3Password("secret")
         vm.connectEsse3()

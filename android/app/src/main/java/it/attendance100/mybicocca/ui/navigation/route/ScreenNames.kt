@@ -19,7 +19,6 @@ val Route.screenName: String
 private val AppRoute.screenName: String
     get() = when (this) {
         AppRoute.TabRoot -> "tab_root"
-        AppRoute.Profile -> "profile"
         AppRoute.Settings -> "settings"
         is AppRoute.CourseDetail -> "course_detail"
         is AppRoute.FileViewer -> "file_viewer"
@@ -64,6 +63,7 @@ private val SheetRoute.screenName: String
         SheetRoute.FollowProgramme -> "follow_programme"
         is SheetRoute.CalendarExport -> "calendar_export"
         SheetRoute.AccountSwitcher -> "account_switcher"
+        SheetRoute.Profile -> "profile"
         is SheetRoute.OfficeOpen -> "office_open"
         SheetRoute.Deadlines -> "deadlines"
         is SheetRoute.HypotheticalGrade -> "hypothetical_grade"

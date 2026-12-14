@@ -5,23 +5,34 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import it.attendance100.mybicocca.core.state.valueOrNull
+import it.attendance100.mybicocca.ui.component.modal.SheetHeight
+import it.attendance100.mybicocca.ui.component.modal.SheetPageSlide
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.navigation.sheetHeader
 import it.attendance100.mybicocca.ui.navigation.sheetHeaderInPage
+import it.attendance100.mybicocca.ui.navigation.sheetHeight
+import it.attendance100.mybicocca.ui.navigation.sheetSlide
 import it.attendance100.mybicocca.ui.navigation.sheetWrapContent
 import it.attendance100.mybicocca.ui.screen.profile.subscreen.examsByYear.ExamsByYearPage
 import it.attendance100.mybicocca.ui.screen.profile.subscreen.hypotheticalGrade.HypotheticalGradePage
 import it.attendance100.mybicocca.ui.screen.profile.subscreen.hypotheticalGrade.hypotheticalGradeHeader
 
 /**
- * The Profilo sheets: the hypothetical-average calculator and the libretto by year, both fed by
- * the shell-scoped [profileViewModel] the profile page renders from. [onOpenAppelli] runs after a
- * course detail's appelli action has closed the libretto sheet.
+ * The Profilo sheets: the Profile modal itself (expanding in-sheet from the account switcher with
+ * a hero morph and no title/subtitle header, or opening full-height from search), the
+ * hypothetical-average calculator and the libretto by year, all fed by the shell-scoped
+ * [profileViewModel]. [onOpenAppelli] runs after a course detail's appelli action has closed the
+ * libretto sheet.
  */
 fun EntryProviderScope<NavKey>.profileSheetEntries(
     profileViewModel: ProfileViewModel,
     onOpenAppelli: (courseKey: String) -> Unit,
 ) {
+    entry<SheetRoute.Profile>(
+        metadata = sheetHeaderInPage() + sheetHeight(SheetHeight.FULL) + sheetSlide(SheetPageSlide.HeroExpand),
+    ) {
+        ProfileScreen(viewModel = profileViewModel)
+    }
     entry<SheetRoute.HypotheticalGrade>(
         metadata = sheetHeader<SheetRoute.HypotheticalGrade> { key ->
             val rollup by profileViewModel.gradeRollup.collectAsStateWithLifecycle()

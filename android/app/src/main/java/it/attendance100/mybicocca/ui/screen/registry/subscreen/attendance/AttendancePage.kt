@@ -4,16 +4,25 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.CoPresent
 import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -61,7 +71,9 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.subscr
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.subscreen.rilevaPresenza.RilevaCodePage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.subscreen.rilevaPresenza.component.PresenceMarkingProgress
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.subscreen.rilevaPresenza.component.PresenceResultContent
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.subscreen.rilevaPresenza.component.QrScannerScreen
+import it.attendance100.mybicocca.ui.component.scanner.QrScannerManualEntry
+import it.attendance100.mybicocca.ui.component.scanner.QrScannerScreen
+import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
@@ -206,7 +218,7 @@ fun AttendancePage(
                         } ?: stringResource(R.string.attendance_rileva_title)
                     },
                     showBack = target !is AttendancePage.RilevaProgress && target !is AttendancePage.RilevaResult,
-                    trailing = if (target == AttendancePage.Root && loaded) {
+                    trailing = if (target == AttendancePage.Root && loaded && view?.several == true) {
                         {
                             SheetHeaderActions {
                                 SheetIconAction(
@@ -234,6 +246,10 @@ fun AttendancePage(
                     statuses = statusByCareer,
                     onRetry = viewModel::refresh,
                     onOpenCourse = { detailCourse = it },
+                    onStartRileva = {
+                        viewModel.resetMarkState()
+                        rilevaOpen = true
+                    },
                     view = view,
                     onShowCareer = viewModel::showCareer,
                 )
@@ -273,11 +289,19 @@ fun AttendancePage(
 
         if (showScanner) {
             QrScannerScreen(
+                hint = stringResource(R.string.attendance_qr_hint),
                 onResult = { raw ->
                     showScanner = false
                     viewModel.submitScan(raw)
                 },
                 onClose = { showScanner = false },
+                manualEntry = QrScannerManualEntry(
+                    title = stringResource(R.string.attendance_manual_code_title),
+                    description = stringResource(R.string.attendance_manual_code_description),
+                    fieldLabel = stringResource(R.string.attendance_activity_code),
+                    confirmLabel = stringResource(R.string.attendance_record),
+                    contentDescription = stringResource(R.string.attendance_manual_code_entry),
+                ),
             )
         }
     }
@@ -332,6 +356,7 @@ private fun SheetBody(
     statuses: Map<CareerId, SyncStatus>,
     onRetry: () -> Unit,
     onOpenCourse: (CourseAttendance) -> Unit,
+    onStartRileva: () -> Unit,
     view: CareerInView?,
     onShowCareer: (CareerId) -> Unit,
 ) {
@@ -339,7 +364,15 @@ private fun SheetBody(
         modifier = Modifier.fillMaxSize(),
     ) {
         if (view == null) {
-            CareerCourses(loaded = false, courses = emptyList(), syncStatus = SyncStatus.Idle, onRetry = onRetry, onOpenCourse = onOpenCourse, view = null)
+            CareerCourses(
+                loaded = false,
+                courses = emptyList(),
+                syncStatus = SyncStatus.Idle,
+                onRetry = onRetry,
+                onOpenCourse = onOpenCourse,
+                onStartRileva = null,
+                view = null,
+            )
         } else {
             val pager = rememberCareerPagerState(view, onShowCareer)
             CareerPager(pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
@@ -350,13 +383,16 @@ private fun SheetBody(
                     syncStatus = statuses[page.id] ?: SyncStatus.Idle,
                     onRetry = onRetry,
                     onOpenCourse = onOpenCourse,
+                    onStartRileva = if (!view.several && !page.isClosed) onStartRileva else null,
                     view = page,
                 )
             }
-            CareerSwitch(
-                state = pager,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
-            )
+            if (view.several) {
+                CareerSwitch(
+                    state = pager,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                )
+            }
         }
     }
 }
@@ -364,7 +400,7 @@ private fun SheetBody(
 /**
  * One career's page: error / loading / empty / course-list states (empty reads as the closed state
  * for a closed career). The loading state is held for a minimum beat so quick fetches do not flash
- * it.
+ * it. For single-career accounts, [onStartRileva] is non-null and renders the brand footer button.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -374,11 +410,13 @@ private fun CareerCourses(
     syncStatus: SyncStatus,
     onRetry: () -> Unit,
     onOpenCourse: (CourseAttendance) -> Unit,
+    onStartRileva: (() -> Unit)?,
     view: CareerInView?,
 ) {
     val failure = syncStatus as? SyncStatus.Failed
     val showLoading = rememberMinDurationLoading(loading = !loaded)
     val settled = loaded && !showLoading
+    val showFooter = onStartRileva != null && settled && failure == null
 
     Column(Modifier.fillMaxSize()) {
         when {
@@ -386,14 +424,16 @@ private fun CareerCourses(
                 cause = failure.cause,
                 onRetry = onRetry,
                 modifier = Modifier
-                    .fillMaxSize()
+                    .weight(1f)
+                    .fillMaxWidth()
                     .testTag(AttendanceTestTags.ROOT_ERROR),
             )
 
             !settled -> SheetLoadingIndicator(
                 label = stringResource(R.string.attendance_loading_presence),
                 modifier = Modifier
-                    .fillMaxSize()
+                    .weight(1f)
+                    .fillMaxWidth()
                     .testTag(AttendanceTestTags.ROOT_LOADING),
             )
 
@@ -402,7 +442,8 @@ private fun CareerCourses(
                 icon = Icons.Outlined.CoPresent,
                 body = stringResource(R.string.attendance_closed),
                 modifier = Modifier
-                    .fillMaxSize()
+                    .weight(1f)
+                    .fillMaxWidth()
                     .testTag(AttendanceTestTags.ROOT_EMPTY),
             )
 
@@ -411,16 +452,57 @@ private fun CareerCourses(
                 title = stringResource(R.string.attendance_no_courses),
                 body = stringResource(R.string.attendance_no_courses_body),
                 modifier = Modifier
-                    .fillMaxSize()
+                    .weight(1f)
+                    .fillMaxWidth()
                     .testTag(AttendanceTestTags.ROOT_EMPTY),
             )
 
             else -> CourseList(
                 courses = courses,
                 onOpenCourse = onOpenCourse,
-                bottomPadding = if (view != null) 12.dp else 24.dp,
+                bottomPadding = if (showFooter || view?.several == true) 12.dp else 24.dp,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
             )
         }
+
+        if (showFooter) {
+            RilevaFooterButton(
+                onClick = onStartRileva,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 24.dp)
+                    .testTag(AttendanceTestTags.RILEVA_BUTTON),
+            )
+        }
+    }
+}
+
+/** The sheet's pinned brand-filled action opening the rileva flow for single-career accounts. */
+@Composable
+private fun RilevaFooterButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptic = rememberHapticManager()
+    val scheme = MaterialTheme.colorScheme
+    val dark = LocalDarkTheme.current
+    Button(
+        onClick = { haptic.tap(); onClick() },
+        modifier = modifier.height(56.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (dark) scheme.primaryContainer else scheme.primary,
+            contentColor = if (dark) scheme.onPrimaryContainer else scheme.onPrimary,
+        ),
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.QrCodeScanner,
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(R.string.attendance_mark_presence), fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -432,10 +514,10 @@ private fun CourseList(
     courses: List<CourseAttendance>,
     onOpenCourse: (CourseAttendance) -> Unit,
     bottomPadding: Dp,
+    modifier: Modifier = Modifier,
 ) {
     LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
+        modifier = modifier
             .padding(horizontal = 16.dp)
             .testTag(AttendanceTestTags.COURSE_LIST),
         contentPadding = PaddingValues(bottom = bottomPadding),

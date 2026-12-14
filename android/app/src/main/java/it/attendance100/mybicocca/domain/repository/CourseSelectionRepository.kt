@@ -42,6 +42,18 @@ interface CourseSelectionRepository {
     suspend fun getCatalogOutline(session: CourseSession, career: Career, force: Boolean = false): CourseCatalog
 
     /**
+     * Loads editions for only the courses in [courseYear] of [catalog], returning [catalog] with
+     * those courses populated so the active year can render without waiting on the rest.
+     */
+    suspend fun loadCatalogYear(
+        session: CourseSession,
+        career: Career,
+        catalog: CourseCatalog,
+        courseYear: Int,
+        force: Boolean = false,
+    ): CourseCatalog = getCatalog(session, career, force)
+
+    /**
      * [catalog] with, for each of [activityCodes] whose edition shown may be split, which of its
      * partitions have lessons on EasyStaff, so only those are offered. A timetable that cannot be
      * read leaves its courses as they are, with every partition on offer. Never throws for that.

@@ -1,5 +1,12 @@
 package it.attendance100.mybicocca.ui.screen.profile
 
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.outlined.Tune
@@ -25,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -35,17 +44,19 @@ import it.attendance100.mybicocca.R
 import it.attendance100.mybicocca.core.os.LocalIsTestEnvironment
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.valueOrNull
-import it.attendance100.mybicocca.domain.model.account.Account
-import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.settings.BadgeCardTheme
 import it.attendance100.mybicocca.domain.model.transcript.TranscriptRow
 import it.attendance100.mybicocca.domain.model.transcript.TranscriptStats
 import it.attendance100.mybicocca.ui.component.career.CareerPager
 import it.attendance100.mybicocca.ui.component.career.CareerPagerState
 import it.attendance100.mybicocca.ui.component.feedback.ErrorBanner
+import it.attendance100.mybicocca.ui.component.modal.SheetMotion
 import it.attendance100.mybicocca.ui.component.text.SectionHeader
 import it.attendance100.mybicocca.ui.navigation.LocalAppNavigator
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
+import it.attendance100.mybicocca.ui.navigation.transitions.LocalAnimatedContentScope
+import it.attendance100.mybicocca.ui.navigation.transitions.SharedElementKey
+import it.attendance100.mybicocca.ui.navigation.transitions.bicoccaSharedBounds
 import it.attendance100.mybicocca.ui.screen.profile.component.GradeTrendChart
 import it.attendance100.mybicocca.ui.screen.profile.component.ProgressStatCard
 import it.attendance100.mybicocca.ui.screen.profile.component.SkeletonProfileContent
@@ -53,7 +64,6 @@ import it.attendance100.mybicocca.ui.screen.profile.component.StatCard
 import it.attendance100.mybicocca.ui.screen.profile.component.StudentCard
 import it.attendance100.mybicocca.ui.screen.profile.subscreen.examsByYear.ExamValueMode
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.badgeWaveDebug.BadgeWaveDebugViewModel
-import java.io.File
 import java.util.Locale
 
 /**
@@ -72,6 +82,7 @@ import java.util.Locale
  * means the cache has not emitted yet, while a refresh over loaded data keeps the content
  * on screen.
  */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun ProfileContent(
     modifier: Modifier = Modifier,
@@ -80,10 +91,12 @@ fun ProfileContent(
 ) {
     val error by viewModel.errorMessage.collectAsStateWithLifecycle()
     val account by viewModel.account.collectAsStateWithLifecycle()
+    val activeCareer by viewModel.activeCareer.collectAsStateWithLifecycle()
     val photoFile by viewModel.photoFile.collectAsStateWithLifecycle()
     val badgeCardTheme by viewModel.badgeCardTheme.collectAsStateWithLifecycle()
 
     val navigator = LocalAppNavigator.current
+    val animatedScope = LocalAnimatedContentScope.current
 
     LaunchedEffect(viewModel, navigator) {
         viewModel.openCalculatorRequests.collect {
@@ -91,42 +104,132 @@ fun ProfileContent(
         }
     }
 
+    val badgeCareer = pager?.targetCareer ?: activeCareer
+
     Column(modifier.testTag(ProfileTestTags.ROOT)) {
         ErrorBanner(
             message = error?.asString(),
             onDismiss = viewModel::clearError,
         )
 
+        account?.let { acc ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
+            ) {
+                val heroModifier = Modifier.bicoccaSharedBounds(
+                    key = SharedElementKey.ProfileHeroCard(acc.id),
+                    enter = fadeIn(tween(280, delayMillis = 60, easing = SheetMotion.HeroExpandEasing)),
+                    exit = fadeOut(tween(150)),
+                    resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(ContentScale.FillWidth, Alignment.Center),
+                    zIndexInOverlay = 1f,
+                    clipShape = RoundedCornerShape(20.dp),
+                    boundsTransform = ProfileHeroBoundsTransform,
+                )
+                val nameHeroModifier = Modifier.bicoccaSharedBounds(
+                    key = SharedElementKey.ProfileHeroName(acc.id),
+                    enter = fadeIn(tween(280, delayMillis = 80, easing = SheetMotion.HeroExpandEasing)),
+                    exit = fadeOut(tween(160)),
+                    resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(ContentScale.FillWidth, Alignment.CenterStart),
+                    zIndexInOverlay = 3f,
+                    boundsTransform = ProfileHeroBoundsTransform,
+                )
+                StudentCard(
+                    account = acc,
+                    career = badgeCareer,
+                    photoFile = photoFile,
+                    enabled = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(heroModifier)
+                        .testTag(ProfileTestTags.STUDENT_CARD),
+                    theme = badgeCardTheme,
+                    nameModifier = nameHeroModifier,
+                )
+                if (BuildConfig.BUILD_TYPE == "debug" && !LocalIsTestEnvironment.current) {
+                    val debugBarModifier = if (animatedScope != null) {
+                        with(animatedScope) {
+                            Modifier.animateEnterExit(
+                                enter = fadeIn(tween(300, delayMillis = 100, easing = SheetMotion.HeroExpandEasing)) +
+                                    slideInVertically(
+                                        tween(420, delayMillis = 70, easing = SheetMotion.HeroExpandEasing),
+                                    ) { it / 5 },
+                                exit = fadeOut(tween(150)) + slideOutVertically(tween(240)) { it / 6 },
+                            )
+                        }
+                    } else {
+                        Modifier
+                    }
+                    ProfileBadgeWaveDebugBar(
+                        currentTheme = badgeCardTheme,
+                        onOpenTuner = { navigator?.navigate(SheetRoute.BadgeWaveDebug) },
+                        modifier = Modifier
+                            .padding(top = 10.dp)
+                            .then(debugBarModifier),
+                    )
+                }
+            }
+        }
+
         if (pager == null) {
             val stats by viewModel.stats.collectAsStateWithLifecycle()
             val rows by viewModel.transcriptRows.collectAsStateWithLifecycle()
-            val activeCareer by viewModel.activeCareer.collectAsStateWithLifecycle()
-            CareerProfile(stats, rows, account, activeCareer, photoFile, badgeCardTheme)
+            CareerProfile(
+                statsLoadable = stats,
+                rowsLoadable = rows,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            )
         } else {
-            CareerPager(pager, Modifier.fillMaxSize()) { page ->
+            CareerPager(
+                state = pager,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) { page ->
                 val transcript by remember(page.id) { viewModel.transcriptOf(page.id) }.collectAsStateWithLifecycle()
-                CareerProfile(transcript.stats, transcript.rows, account, page.career, photoFile, badgeCardTheme)
+                CareerProfile(
+                    statsLoadable = transcript.stats,
+                    rowsLoadable = transcript.rows,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
         }
     }
 }
 
-/** One career's page of the Profile: its badge, statistics and trend. */
+/** One career's swipeable body below the pinned badge: its statistics and grade trend. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun CareerProfile(
     statsLoadable: Loadable<TranscriptStats>,
     rowsLoadable: Loadable<List<TranscriptRow>>,
-    account: Account?,
-    career: Career?,
-    photoFile: File?,
-    badgeCardTheme: BadgeCardTheme,
+    modifier: Modifier = Modifier,
 ) {
     val stats = statsLoadable.valueOrNull()
     val rows = rowsLoadable.valueOrNull().orEmpty()
     val navigator = LocalAppNavigator.current
+    val animatedScope = LocalAnimatedContentScope.current
 
-    Column(Modifier.fillMaxSize()) {
+    fun Modifier.staggeredSection(delayMs: Int, slideDivisor: Int): Modifier =
+        if (animatedScope != null) {
+            with(animatedScope) {
+                animateEnterExit(
+                    enter = fadeIn(tween(300, delayMillis = delayMs, easing = SheetMotion.HeroExpandEasing)) +
+                        slideInVertically(
+                            tween(420, delayMillis = (delayMs - 30).coerceAtLeast(0), easing = SheetMotion.HeroExpandEasing),
+                        ) { it / slideDivisor },
+                    exit = fadeOut(tween(150)) +
+                        slideOutVertically(tween(240)) { it / (slideDivisor + 1) },
+                )
+            }
+        } else {
+            this
+        }
+
+    Column(modifier) {
         if (statsLoadable is Loadable.NotYetLoaded) {
             SkeletonProfileContent(modifier = Modifier.testTag(ProfileTestTags.STATE_SKELETON))
         } else {
@@ -138,60 +241,41 @@ private fun CareerProfile(
                     start = 16.dp,
                     end = 16.dp,
                     bottom = 16.dp,
-                    top = 8.dp
+                    top = 8.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
-                account?.let { acc ->
-                    item {
-                        StudentCard(
-                            account = acc,
-                            career = career,
-                            photoFile = photoFile,
-                            enabled = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 8.dp)
-                                .testTag(ProfileTestTags.STUDENT_CARD),
-                            theme = badgeCardTheme,
+                item {
+                    Column(modifier = Modifier.staggeredSection(delayMs = 110, slideDivisor = 4)) {
+                        SectionHeader(
+                            title = stringResource(R.string.profile_statistics),
+                            modifier = Modifier.padding(bottom = 12.dp),
                         )
-                        if (BuildConfig.BUILD_TYPE == "debug" && !LocalIsTestEnvironment.current) {
-                            ProfileBadgeWaveDebugBar(
-                                currentTheme = badgeCardTheme,
-                                onOpenTuner = { navigator?.navigate(SheetRoute.BadgeWaveDebug) },
-                                modifier = Modifier.padding(top = 10.dp),
-                            )
-                        }
+                        StatisticsGrid(
+                            stats = stats,
+                            onCalculateArithmetic = {
+                                navigator?.navigate(SheetRoute.HypotheticalGrade(weighted = false))
+                            },
+                            onCalculateWeighted = {
+                                navigator?.navigate(SheetRoute.HypotheticalGrade(weighted = true))
+                            },
+                            onShowExams = { navigator?.navigate(SheetRoute.ExamsByYear(ExamValueMode.Grade)) },
+                            onShowCredits = { navigator?.navigate(SheetRoute.ExamsByYear(ExamValueMode.Credits)) },
+                        )
                     }
                 }
 
                 item {
-                    SectionHeader(
-                        title = stringResource(R.string.profile_statistics),
-                        modifier = Modifier.padding(bottom = 12.dp),
-                    )
-                    StatisticsGrid(
-                        stats = stats,
-                        onCalculateArithmetic = {
-                            navigator?.navigate(SheetRoute.HypotheticalGrade(weighted = false))
-                        },
-                        onCalculateWeighted = {
-                            navigator?.navigate(SheetRoute.HypotheticalGrade(weighted = true))
-                        },
-                        onShowExams = { navigator?.navigate(SheetRoute.ExamsByYear(ExamValueMode.Grade)) },
-                        onShowCredits = { navigator?.navigate(SheetRoute.ExamsByYear(ExamValueMode.Credits)) },
-                    )
-                }
-
-                item {
-                    SectionHeader(
-                        title = stringResource(R.string.profile_trend),
-                        modifier = Modifier.padding(bottom = 12.dp),
-                    )
-                    GradeTrendChart(
-                        rows = rows,
-                        modifier = Modifier.testTag(ProfileTestTags.GRADE_CHART),
-                    )
+                    Column(modifier = Modifier.staggeredSection(delayMs = 180, slideDivisor = 3)) {
+                        SectionHeader(
+                            title = stringResource(R.string.profile_trend),
+                            modifier = Modifier.padding(bottom = 12.dp),
+                        )
+                        GradeTrendChart(
+                            rows = rows,
+                            modifier = Modifier.testTag(ProfileTestTags.GRADE_CHART),
+                        )
+                    }
                 }
             }
         }

@@ -45,8 +45,6 @@ class DemoCalendarRepository @Inject constructor(
     private val externalCalendars: DemoExternalCalendarRepository,
 ) : CalendarRepository {
 
-    private val career = CalendarScope.Career(DemoStudent.careerId)
-
     override fun observeMonth(accountId: AccountId, yearMonth: YearMonth): Flow<Loadable<List<CalendarEvent>>> =
         eventsBetween(accountId, yearMonth.atDay(1), yearMonth.atEndOfMonth()).map { Loadable.Loaded(it) }
 
@@ -69,15 +67,23 @@ class DemoCalendarRepository @Inject constructor(
     override suspend fun previewLessons(calendar: ExternalCalendar, from: LocalDate, to: LocalDate): List<CalendarEvent.Lesson> =
         externalCalendarLessons(calendar, from, to)
 
-    private fun eventsBetween(accountId: AccountId, from: LocalDate, to: LocalDate): Flow<List<CalendarEvent>> =
-        combine(courseSelection.selection, externalCalendars.observeCalendars(accountId)) { selection, added ->
-            val all = careerEvents(from, to, selection) +
+    private fun eventsBetween(accountId: AccountId, from: LocalDate, to: LocalDate): Flow<List<CalendarEvent>> {
+        val careerId = DemoStudent.careerIdOf(accountId)
+        val careerScope = CalendarScope.Career(careerId)
+        return combine(courseSelection.selectionOf(careerId), externalCalendars.observeCalendars(accountId)) { selection, added ->
+            val all = careerEvents(careerScope, from, to, selection) +
                 accountEvents(from, to) +
                 added.flatMap { externalCalendarLessons(it, from, to) + externalCalendarExams(it, from, to) }
             all.sortedWith(compareBy({ it.date }, { !it.isAllDay }, { it.start }, { it.end }))
         }
+    }
 
-    private fun careerEvents(from: LocalDate, to: LocalDate, selection: CourseSelection): List<CalendarEvent> {
+    private fun careerEvents(
+        career: CalendarScope.Career,
+        from: LocalDate,
+        to: LocalDate,
+        selection: CourseSelection,
+    ): List<CalendarEvent> {
         val slots = timetable.filter { slot ->
             val selected = selection.find(slot.course.code) ?: return@filter false
             val labGroup = selected.split.labGroup
@@ -86,8 +92,8 @@ class DemoCalendarRepository @Inject constructor(
         val lessons = semesterDays(from, to).flatMap { date -> slots.filter { it.day == date.dayOfWeek }.map { it.toEvent(career, date) } }
         val today = DemoClock.now.toLocalDate()
         val exams = listOf(
-            exam(DemoCourses.statistics, today.plusDays(8), time(9, 30), "U4-08", "U4", position = 37),
-            exam(DemoCourses.algorithms, today.plusDays(13), time(14, 0), "U6-06", "U6", position = 12),
+            exam(career, DemoCourses.statistics, today.plusDays(8), time(9, 30), "U4-08", "U4", position = 37),
+            exam(career, DemoCourses.algorithms, today.plusDays(13), time(14, 0), "U6-06", "U6", position = 12),
         )
         val deadlines = DemoElearning.allAssignments.map { assignment ->
             CalendarEvent.AssignmentDeadline(
@@ -275,6 +281,7 @@ class DemoCalendarRepository @Inject constructor(
     )
 
     private fun exam(
+        career: CalendarScope.Career,
         course: DemoCourse,
         date: LocalDate,
         start: LocalTime,

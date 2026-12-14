@@ -111,14 +111,15 @@ class DemoExamRepository @Inject constructor() : ExamRepository {
 
     override suspend fun bookExam(careerId: CareerId, key: ExamCallKey, request: BookExamRequest): ExamBooking {
         val call = calls.first { it.key == key }
-        val booking = booked(call, position = call.enrolled + 1, bookedOn = today, note = request.studentNote)
+        val booking = booked(call, position = call.enrolled + 1, bookedOn = today, note = request.studentNote, studentId = careerId.value)
         bookings.removeAll { it.key == key }
         bookings += booking
         return ExamBooking(key, booking.applicationListId, booking.studentId, booking.activityChoiceId)
     }
 
     override suspend fun getBookings(careerId: CareerId): List<BookedExam> =
-        if (careerId == DemoStudent.closedCareerId) emptyList() else bookings.sortedBy { it.examDateTime }
+        if (careerId == DemoStudent.closedCareerId) emptyList()
+        else bookings.map { it.copy(studentId = careerId.value) }.sortedBy { it.examDateTime }
 
     override suspend fun getCallTotalBookings(careerId: CareerId, key: ExamCallKey): Int? =
         calls.firstOrNull { it.key == key }?.enrolled
@@ -160,10 +161,16 @@ class DemoExamRepository @Inject constructor() : ExamRepository {
         )
     }
 
-    private fun booked(call: Call, position: Int, bookedOn: LocalDate, note: String? = null) = BookedExam(
+    private fun booked(
+        call: Call,
+        position: Int,
+        bookedOn: LocalDate,
+        note: String? = null,
+        studentId: Long = DemoStudent.careerId.value,
+    ) = BookedExam(
         key = call.key,
         applicationListId = 900000 + call.activity.id * 10 + call.number,
-        studentId = DemoStudent.careerId.value,
+        studentId = studentId,
         activityChoiceId = call.activity.id,
         activityDescription = call.course.name,
         examCallDescription = "Appello ${call.number} sessione estiva",

@@ -45,7 +45,10 @@ class DemoExternalCalendarRepository @Inject constructor() : ExternalCalendarRep
     override suspend fun deleteCalendar(accountId: AccountId, calendarId: String) {
         calendars.update { all -> all.filterNot { it.accountId == accountId && it.id == calendarId } }
         val scope = CalendarScope.External(calendarId).key
-        settings.update { all -> all.filterKeys { it != scope && !it.startsWith("$scope/") } }
+        val prefix = "${accountId.value}:"
+        settings.update { all ->
+            all.filterKeys { k -> k != "$prefix$scope" && !k.startsWith("$prefix$scope/") }
+        }
     }
 
     override suspend fun setVisible(accountId: AccountId, ids: Collection<CalendarId>, visible: Boolean) =
@@ -59,7 +62,10 @@ class DemoExternalCalendarRepository @Inject constructor() : ExternalCalendarRep
 
     private fun update(accountId: AccountId, keys: List<String>, change: (CalendarSettings) -> CalendarSettings) {
         settings.update { all ->
-            all + keys.associateWith { key -> change(all[key] ?: CalendarSettings(accountId, key)) }
+            all + keys.associate { key ->
+                val mapKey = "${accountId.value}:$key"
+                mapKey to change(all[mapKey] ?: CalendarSettings(accountId, key))
+            }
         }
     }
 

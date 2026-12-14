@@ -24,6 +24,15 @@ class GetCourseCatalogUseCase @Inject constructor(
     suspend fun outline(session: CourseSession, career: Career, force: Boolean = false): CourseCatalog =
         repository.getCatalogOutline(session, career, force)
 
+    /** Loads editions for only [courseYear] of [catalog], keeping other years untouched. */
+    suspend fun year(
+        session: CourseSession,
+        career: Career,
+        catalog: CourseCatalog,
+        courseYear: Int,
+        force: Boolean = false,
+    ): CourseCatalog = repository.loadCatalogYear(session, career, catalog, courseYear, force)
+
     /**
      * [catalog] knowing which partitions of [activityCodes] have lessons, read from the
      * timetables. Slower than Esse3, so it is asked after the list is on screen.

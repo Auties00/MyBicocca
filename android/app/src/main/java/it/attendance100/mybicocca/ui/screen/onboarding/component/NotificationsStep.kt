@@ -35,6 +35,7 @@ import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -138,6 +139,7 @@ internal fun NotificationsStepPage(
                     }
                 },
                 secondaryText = stringResource(R.string.onboarding_notifications_skip),
+                secondaryLeadingIcon = Icons.Outlined.Schedule,
                 onSecondaryClick = onDone,
                 secondaryTestTag = OnboardingTestTags.NOTIFICATIONS_SKIP,
             )

@@ -332,7 +332,7 @@ class CourseCatalogSource @Inject constructor(
      * They run while the plan and the transcript load, and the editions find them in memory.
      * Nothing is asked when the device already holds editions of the career that are still fresh.
      */
-    private fun prefetch(esse3: Esse3Api, career: Career, currentYear: Int, force: Boolean) {
+    private fun prefetch(esse3: Esse3Api, career: Career, currentYear: Int, force: Boolean, allYears: Boolean = true) {
         scope.launch {
             val now = System.currentTimeMillis()
             val known = !force && runCatching { store.editions(career.id) }.getOrDefault(emptyMap())
@@ -340,8 +340,10 @@ class CourseCatalogSource @Inject constructor(
             if (known) return@launch
             supervisorScope {
                 career.easyStaffProgramCode?.takeIf { it.isNotBlank() }?.let { programme ->
-                    speculativeYears(career, currentYear).forEach { year ->
-                        launch { runCatching { programmeRows(esse3, programme, year) } }
+                    if (allYears) {
+                        speculativeYears(career, currentYear).forEach { year ->
+                            launch { runCatching { programmeRows(esse3, programme, year) } }
+                        }
                     }
                     // The timetable most split courses will be checked against, slow enough to start now.
                     launch { runCatching { subjectCodes(currentYear, programme) } }
@@ -429,11 +431,15 @@ class CourseCatalogSource @Inject constructor(
         }.filterTo(LinkedHashSet()) { it.isNotBlank() }
 
     /**
-     * The plan of [career] alone, with no edition: what the Courses step lists while the editions
-     * are still being read. Asking for it also starts the reads the editions will need.
+     * The plan of [career] alone, with no edition: what lets the Courses step know its years
+     * immediately while each year loads on demand. Starts only non-competing prefetches
+     * (EasyStaff subject codes and the student's own partitions) so the active year gets full
+     * Esse3 concurrency.
      */
     suspend fun outline(esse3: Esse3Api, career: Career, today: LocalDate, force: Boolean = false): CourseCatalog {
-        if (catalogs.peek(career.id) == null || force) prefetch(esse3, career, academicYearOf(today), force)
+        if (catalogs.peek(career.id) == null || force) {
+            prefetch(esse3, career, academicYearOf(today), force, allYears = false)
+        }
         return CourseCatalog(
             careerId = career.id,
             currentAcademicYear = academicYearOf(today),
@@ -442,6 +448,52 @@ class CourseCatalogSource @Inject constructor(
             outline = true,
         )
     }
+
+    /**
+     * Loads editions for only the courses in [courseYear] of [catalog], returning [catalog] with
+     * those courses populated and other years untouched. Uses the cached full catalog immediately
+     * when one is already in memory and [force] is false.
+     */
+    suspend fun loadYear(
+        esse3: Esse3Api,
+        career: Career,
+        catalog: CourseCatalog,
+        courseYear: Int,
+        force: Boolean = false,
+    ): CourseCatalog {
+        if (!force) {
+            catalogs.peek(career.id)?.let { cached ->
+                val byCode = cached.courses.associateBy { it.activityCode }
+                val target = catalog.courses.filter { it.course.courseYear == courseYear }
+                if (target.all { it.activityCode in byCode }) {
+                    return catalog.copy(
+                        courses = catalog.courses.map { course ->
+                            if (course.course.courseYear == courseYear) byCode[course.activityCode] ?: course else course
+                        },
+                    )
+                }
+            }
+        }
+        val target = catalog.courses.filter { it.course.courseYear == courseYear }
+        if (target.isEmpty()) return catalog
+        val loaded = selectable(esse3, career, target.map { it.course }, catalog.currentAcademicYear, force)
+            .associateBy { it.activityCode }
+        return catalog.copy(
+            courses = catalog.courses.map { loaded[it.activityCode] ?: it },
+        )
+    }
+
+    /**
+     * Loads editions for only [courses] of [career], reusing cached editions on disk/in memory.
+     * Used by E-Learning lookup so checking one year's picked courses never waits on the rest.
+     */
+    suspend fun selectableSubset(
+        esse3: Esse3Api,
+        career: Career,
+        courses: List<PlanCourse>,
+        currentYear: Int,
+        force: Boolean = false,
+    ): List<SelectableCourse> = selectable(esse3, career, courses, currentYear, force)
 
     /**
      * The courses of [career] with the editions the Courses step works on: the year each was

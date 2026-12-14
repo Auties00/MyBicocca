@@ -1,11 +1,14 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes
 
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.fadeIn
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +18,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.CloudOff
@@ -26,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +67,7 @@ import it.attendance100.mybicocca.ui.component.career.closedCareerSubtitle
 import it.attendance100.mybicocca.ui.component.career.closedCareerTitle
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
 import it.attendance100.mybicocca.ui.component.feedback.rememberMinDurationLoading
+import it.attendance100.mybicocca.ui.component.input.SegmentedSwitch
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
@@ -70,6 +79,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.state.Invoi
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.state.TaxFilter
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.state.groupByFilter
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.subscreen.taxDetail.TaxDetailOverlay
+import kotlinx.coroutines.launch
 
 /**
  * Tasse, in the same modal language as the other career-dependent sheets: the career in view's
@@ -113,7 +123,7 @@ fun TaxesPage(
                 closed -> closedCareerSubtitle()
                 else -> taxesHeaderSubtitle(invoices.all)
             },
-            trailing = if (invoices != null && invoices.all.isNotEmpty()) {
+            trailing = if (invoices != null && view?.several == true && invoices.all.isNotEmpty()) {
                 {
                     SheetHeaderActions {
                         SheetFilterDropdown(
@@ -206,11 +216,13 @@ private fun TaxesBody(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            CareerSwitch(
-                state = pager,
-                todo = todo,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
-            )
+            if (view.several) {
+                CareerSwitch(
+                    state = pager,
+                    todo = todo,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                )
+            }
         }
     }
 }
@@ -277,28 +289,37 @@ private fun CareerTaxes(
                 )
             }
 
-            else -> TaxesPager(
-                own = own,
-                accountWide = accountWide,
-                onOpenDetail = onOpenDetail,
-                onSectionChange = onSectionChange,
-                requestedSection = requestedSection,
-                onSectionRequestHandled = onSectionRequestHandled,
-                closedView = view?.takeIf { it.isClosed },
-                inView = inView,
-            )
+            else -> if (view?.several == true) {
+                TaxesMenuFeed(
+                    own = own,
+                    accountWide = accountWide,
+                    onOpenDetail = onOpenDetail,
+                    onSectionChange = onSectionChange,
+                    requestedSection = requestedSection,
+                    onSectionRequestHandled = onSectionRequestHandled,
+                    closedView = view.takeIf { it.isClosed },
+                    inView = inView,
+                )
+            } else {
+                TaxesSingleCareerPager(
+                    own = own,
+                    accountWide = accountWide,
+                    onOpenDetail = onOpenDetail,
+                    onSectionChange = onSectionChange,
+                    closedView = view?.takeIf { it.isClosed },
+                    inView = inView,
+                )
+            }
         }
     }
 }
 
 /**
- * The Da pagare / Pagate list, landing on the first section that has anything. Each lists the
- * career's own invoices, then the account's under their label. While its career is [inView] the
- * section shown is reported upward for the header drop-down, and one picked there
- * ([requestedSection]) fades in. The height is fixed so the modal keeps one size across sections.
+ * Multi-career Da pagare / Pagate list driven by the header filter drop-down, landing on the
+ * first section that has anything.
  */
 @Composable
-private fun TaxesPager(
+private fun TaxesMenuFeed(
     own: Map<TaxFilter, List<TaxInvoice>>,
     accountWide: Map<TaxFilter, List<TaxInvoice>>,
     onOpenDetail: (TaxInvoice, Rect) -> Unit,
@@ -337,42 +358,128 @@ private fun TaxesPager(
             .testTag(TaxesTestTags.STATE_CONTENT)
             .fillMaxSize(),
     ) { filter ->
-        val mine = own[filter].orEmpty()
-        val account = accountWide[filter].orEmpty()
-        if (mine.isEmpty() && account.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                if (closedView != null) {
-                    EmptyState(
-                        icon = filter.emptyIcon(),
-                        title = closedCareerTitle(closedView),
-                        body = stringResource(R.string.taxes_closed),
-                    )
-                } else {
-                    EmptyState(
-                        icon = filter.emptyIcon(),
-                        title = filter.emptyTitle(),
-                        body = filter.emptyBody(),
-                    )
-                }
+        TaxesFilterList(
+            filter = filter,
+            mine = own[filter].orEmpty(),
+            account = accountWide[filter].orEmpty(),
+            onOpenDetail = onOpenDetail,
+            closedView = closedView,
+        )
+    }
+}
+
+/**
+ * Single-career swipeable Da pagare / Pagate pager driven by the classic bottom segmented switch.
+ */
+@Composable
+private fun TaxesSingleCareerPager(
+    own: Map<TaxFilter, List<TaxInvoice>>,
+    accountWide: Map<TaxFilter, List<TaxInvoice>>,
+    onOpenDetail: (TaxInvoice, Rect) -> Unit,
+    onSectionChange: (TaxFilter) -> Unit,
+    closedView: CareerInView?,
+    inView: Boolean,
+) {
+    val filters = TaxFilter.entries
+    val initialPage = remember(own, accountWide) {
+        filters.indexOfFirst { own[it].orEmpty().isNotEmpty() || accountWide[it].orEmpty().isNotEmpty() }
+            .coerceAtLeast(0)
+    }
+    val pagerState = rememberPagerState(initialPage = initialPage) { filters.size }
+    val scope = rememberCoroutineScope()
+    val flingBehavior = PagerDefaults.flingBehavior(
+        state = pagerState,
+        snapAnimationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
+    )
+
+    LaunchedEffect(pagerState.targetPage, inView) {
+        if (inView) onSectionChange(filters[pagerState.targetPage])
+    }
+
+    Column(
+        modifier = Modifier
+            .testTag(TaxesTestTags.STATE_CONTENT)
+            .fillMaxSize(),
+    ) {
+        HorizontalPager(
+            state = pagerState,
+            flingBehavior = flingBehavior,
+            overscrollEffect = null,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+        ) { page ->
+            val filter = filters[page]
+            TaxesFilterList(
+                filter = filter,
+                mine = own[filter].orEmpty(),
+                account = accountWide[filter].orEmpty(),
+                onOpenDetail = onOpenDetail,
+                closedView = closedView,
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .testTag(TaxesTestTags.FILTER)
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(100)),
+        ) {
+            SegmentedSwitch(
+                options = filters,
+                selected = filters[pagerState.targetPage],
+                onSelected = { filter ->
+                    scope.launch { pagerState.animateScrollToPage(filters.indexOf(filter)) }
+                },
+                label = { it.label() },
+            )
+        }
+    }
+}
+
+@Composable
+private fun TaxesFilterList(
+    filter: TaxFilter,
+    mine: List<TaxInvoice>,
+    account: List<TaxInvoice>,
+    onOpenDetail: (TaxInvoice, Rect) -> Unit,
+    closedView: CareerInView?,
+) {
+    if (mine.isEmpty() && account.isEmpty()) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (closedView != null) {
+                EmptyState(
+                    icon = filter.emptyIcon(),
+                    title = closedCareerTitle(closedView),
+                    body = stringResource(R.string.taxes_closed),
+                )
+            } else {
+                EmptyState(
+                    icon = filter.emptyIcon(),
+                    title = filter.emptyTitle(),
+                    body = filter.emptyBody(),
+                )
             }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp),
-                contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(items = mine, key = { "${filter.name}_${it.id.value}" }) { invoice ->
-                    HeroInvoiceCard(invoice = invoice, onOpenDetail = onOpenDetail)
+        }
+    } else {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(items = mine, key = { "${filter.name}_${it.id.value}" }) { invoice ->
+                HeroInvoiceCard(invoice = invoice, onOpenDetail = onOpenDetail)
+            }
+            if (account.isNotEmpty()) {
+                item(key = "${filter.name}_account") {
+                    AccountWideLabel(modifier = Modifier.testTag(TaxesTestTags.ACCOUNT_WIDE))
                 }
-                if (account.isNotEmpty()) {
-                    item(key = "${filter.name}_account") {
-                        AccountWideLabel(modifier = Modifier.testTag(TaxesTestTags.ACCOUNT_WIDE))
-                    }
-                    items(items = account, key = { "${filter.name}_${it.id.value}" }) { invoice ->
-                        HeroInvoiceCard(invoice = invoice, onOpenDetail = onOpenDetail)
-                    }
+                items(items = account, key = { "${filter.name}_${it.id.value}" }) { invoice ->
+                    HeroInvoiceCard(invoice = invoice, onOpenDetail = onOpenDetail)
                 }
             }
         }

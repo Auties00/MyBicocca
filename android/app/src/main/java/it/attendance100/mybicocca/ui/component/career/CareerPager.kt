@@ -23,6 +23,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Velocity
+import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.career.CareerInView
 
@@ -46,7 +47,10 @@ class CareerPagerState internal constructor(
     val position: Float get() = pager.currentPage + pager.currentPageOffsetFraction
 
     /** The career the pager is on or heading to: the one the switch shows selected. */
-    val targetId: CareerId get() = view.careers.getOrNull(pager.targetPage)?.id ?: view.id
+    val targetId: CareerId get() = targetCareer.id
+
+    /** The [Career] the pager is on or heading to, for headers that stay pinned above the pager. */
+    val targetCareer: Career get() = view.careers.getOrNull(pager.targetPage) ?: view.career
 
     fun select(id: CareerId) = onShowCareer(id)
 }

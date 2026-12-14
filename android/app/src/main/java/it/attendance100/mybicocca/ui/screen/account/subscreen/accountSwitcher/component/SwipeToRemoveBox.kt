@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -36,13 +35,9 @@ import kotlin.math.roundToInt
  * fires, and the gesture switches into a free zone where every subsequent finger pixel moves
  * the card one pixel. Releasing while past the threshold commits; releasing inside the free
  * zone but back-dragged below the threshold snaps the card home and re-seals.
- *
- * `pendingRemoval` is a one-way signal from the parent — when it flips back to false (the
- * user pressed Undo) the card slides back home.
  */
 @Composable
 fun SwipeToRemoveBox(
-    pendingRemoval: Boolean,
     onConfirmRemove: () -> Unit,
     background: @Composable BoxScope.(armed: Boolean, revealed: Boolean) -> Unit,
     modifier: Modifier = Modifier,
@@ -65,22 +60,11 @@ fun SwipeToRemoveBox(
         // The seal stays broken for the rest of this gesture once popped — pulling back past
         // the threshold doesn't re-stick it. Cleared when the card settles back at rest.
         var popped by remember { mutableStateOf(false) }
-        var isDragging by remember { mutableStateOf(false) }
 
         fun resetState() {
             rawDrag = 0f
             armed = false
             popped = false
-        }
-
-        // External reset: when the parent clears the pending-removal flag (undo), slide the
-        // card back to rest — but only if the user isn't actively dragging, so we don't fight
-        // their finger.
-        LaunchedEffect(pendingRemoval) {
-            if (!pendingRemoval && !isDragging && offset.value != 0f) {
-                resetState()
-                offset.animateTo(0f, motion.defaultSpatialSpec())
-            }
         }
 
         Box(modifier = Modifier.matchParentSize()) {
@@ -91,9 +75,7 @@ fun SwipeToRemoveBox(
                 .offset { IntOffset(offset.value.roundToInt(), 0) }
                 .pointerInput(widthPx) {
                     detectHorizontalDragGestures(
-                        onDragStart = { isDragging = true },
                         onDragEnd = {
-                            isDragging = false
                             val commit = armed
                             scope.launch {
                                 if (commit) {
@@ -106,7 +88,6 @@ fun SwipeToRemoveBox(
                             }
                         },
                         onDragCancel = {
-                            isDragging = false
                             scope.launch {
                                 offset.animateTo(0f, motion.defaultSpatialSpec())
                                 resetState()

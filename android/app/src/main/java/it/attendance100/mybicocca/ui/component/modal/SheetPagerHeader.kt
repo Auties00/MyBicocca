@@ -2,8 +2,9 @@ package it.attendance100.mybicocca.ui.component.modal
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.Transition
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Transition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -362,6 +363,12 @@ internal fun <P : Any> rememberHeaderSpecs(
 internal object SheetMotion {
     /** Slide and height morph. */
     const val PAGE_MS: Int = 350
+
+    /** Emphasized duration for a modal expand + hero-element morph (e.g. AccountSwitcher -> Profile). */
+    const val HERO_EXPAND_MS: Int = 480
+
+    /** Material 3 Emphasized Decelerate curve for lush hero-expand choreography. */
+    val HeroExpandEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
     /** The outgoing page fades out over the start of the slide. */
     const val OUT_FADE_MS: Int = 180

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -51,8 +52,11 @@ import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -115,6 +119,7 @@ import it.attendance100.mybicocca.ui.component.button.SheetHeaderActions
 import it.attendance100.mybicocca.ui.component.button.SheetIconAction
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
+import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -178,6 +183,7 @@ fun CalendarsPage(
     tree: CalendarTree?,
     lessonCounts: Map<CareerId, Int>,
     actions: CalendarsActions,
+    onAdd: () -> Unit = {},
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         if (tree == null) {
@@ -186,7 +192,7 @@ fun CalendarsPage(
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
-            CalendarsPagerBody(tree = tree, lessonCounts = lessonCounts, actions = actions)
+            CalendarsPagerBody(tree = tree, lessonCounts = lessonCounts, actions = actions, onAdd = onAdd)
         }
     }
 }
@@ -196,6 +202,7 @@ private fun CalendarsPagerBody(
     tree: CalendarTree,
     lessonCounts: Map<CareerId, Int>,
     actions: CalendarsActions,
+    onAdd: () -> Unit,
 ) {
     val programmeCalendars = remember(tree) { tree.externalCalendars.filter { it.calendar.kind == ExternalCalendarKind.PROGRAMME } }
     val importedCalendars = remember(tree) { tree.externalCalendars.filter { it.calendar.kind == ExternalCalendarKind.IMPORTED } }
@@ -267,39 +274,89 @@ private fun CalendarsPagerBody(
             }
         }
 
-        CalendarAccountSwitch(
-            tabs = tabs,
-            pagerState = pagerState,
-            actions = actions,
-            onSelect = { index ->
-                coroutineScope.launch {
-                    pagerState.animateScrollToPage(index, animationSpec = AccountSnap)
-                }
-            },
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+        if (tabs.size > 1) {
+            CalendarAccountSwitch(
+                tabs = tabs,
+                pagerState = pagerState,
+                actions = actions,
+                onSelect = { index ->
+                    coroutineScope.launch {
+                        pagerState.animateScrollToPage(index, animationSpec = AccountSnap)
+                    }
+                },
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+            )
+        } else {
+            AddCalendarFooterButton(
+                onClick = onAdd,
+                modifier = Modifier
+                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp)
+                    .testTag(CalendarsTestTags.ADD),
+            )
+        }
+    }
+}
+
+/** Pinned brand CTA shown at the foot of [CalendarsPage] when only one account section exists. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun AddCalendarFooterButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptic = rememberHapticManager()
+    val scheme = MaterialTheme.colorScheme
+    val dark = LocalDarkTheme.current
+    Button(
+        onClick = { haptic.tap(); onClick() },
+        shapes = ButtonDefaults.shapes(),
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = ButtonDefaults.MediumContainerHeight),
+        contentPadding = ButtonDefaults.MediumContentPadding,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (dark) scheme.primaryContainer else scheme.primary,
+            contentColor = if (dark) scheme.onPrimaryContainer else scheme.onPrimary,
+        ),
+    ) {
+        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = stringResource(R.string.calendars_add_action),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
         )
     }
 }
 
+/** True when [CalendarsPage] has multiple account sub-sections (own account plus imported calendars). */
+private fun CalendarTree.hasMultipleAccountTabs(): Boolean =
+    externalCalendars.any { it.calendar.kind == ExternalCalendarKind.IMPORTED }
+
 /**
- * Header of the calendar editor sheet: "Modifica eventi" over the long-press actions hint, with a
- * circular "+" action to follow another programme or import a shared account.
+ * Header of the calendar editor sheet: "Modifica eventi" over the long-press actions hint. When
+ * multiple account sub-sections exist (and the bottom slot holds the account switch), shows the
+ * circular "+" action in the header; with a single section, that action lives in the footer.
  */
 @Composable
 fun calendarsHeader(tree: CalendarTree?, onAdd: () -> Unit): SheetHeaderSpec = SheetHeaderSpec(
     title = stringResource(R.string.calendars_edit_title),
     subtitle = stringResource(R.string.calendars_long_press_hint),
-    trailing = {
-        SheetHeaderActions {
-            SheetIconAction(
-                icon = Icons.Outlined.Add,
-                label = stringResource(R.string.calendars_add_action),
-                onClick = onAdd,
-                enabled = tree != null,
-                brand = true,
-                modifier = Modifier.testTag(CalendarsTestTags.ADD),
-            )
+    trailing = if (tree?.hasMultipleAccountTabs() == true) {
+        {
+            SheetHeaderActions {
+                SheetIconAction(
+                    icon = Icons.Outlined.Add,
+                    label = stringResource(R.string.calendars_add_action),
+                    onClick = onAdd,
+                    enabled = true,
+                    brand = true,
+                    modifier = Modifier.testTag(CalendarsTestTags.ADD),
+                )
+            }
         }
+    } else {
+        null
     },
 )
 

@@ -22,6 +22,7 @@ import it.attendance100.mybicocca.domain.repository.LibraryNoReservationsExcepti
 import it.attendance100.mybicocca.domain.repository.MensaInvalidCredentialsException
 import it.attendance100.mybicocca.domain.repository.MensaServerMessageException
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
+import it.attendance100.mybicocca.ui.component.modal.LocalFixedHeightSheet
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
 import it.attendance100.mybicocca.ui.component.modal.SheetOutcome
@@ -177,12 +178,13 @@ internal fun FormOrError(
     form: @Composable () -> Unit,
 ) {
     val holder = rememberSaveableStateHolder()
+    val fixedHeight = LocalFixedHeightSheet.current
     AnimatedContent(
         targetState = error,
         contentKey = { it != null },
         transitionSpec = { fadeIn(tween(220, delayMillis = 60)) togetherWith fadeOut(tween(140)) },
         label = "onboarding_form_or_error",
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.then(if (fixedHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()),
     ) { shown ->
         if (shown != null) {
             OnboardingErrorContent(
@@ -191,8 +193,7 @@ internal fun FormOrError(
                 onDismiss = onDismissError,
                 onRetry = onRetry,
                 onSkip = onSkip,
-                modifier = Modifier
-                    .fillMaxSize()
+                modifier = (if (fixedHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
                     .navigationBarsPadding(),
             )
         } else {
