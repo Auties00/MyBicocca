@@ -8,6 +8,7 @@ import android.app.Application
 import it.unimib.indoornav.lab.data.LabPreferences
 import it.unimib.indoornav.lab.data.SessionRepository
 import it.unimib.indoornav.lab.inventory.BeaconInventoryRepository
+import it.unimib.indoornav.lab.nav.LiveLocator
 import it.unimib.indoornav.lab.service.RecordingCoordinator
 import it.unimib.indoornav.lab.service.VoicePrompter
 import it.unimib.indoornav.lab.survey.SurveyManager
@@ -22,6 +23,7 @@ class LabApp : Application() {
     val mapEditSession = MapEditSession()
     val mapFocus = MapFocusRequest()
     val mapCamera by lazy { MapCameraStore(this) }
+    val liveLocator by lazy { LiveLocator(this) }
     val checkpointStore by lazy { CheckpointStore(this) { sessionRepository.surveyDir() } }
     lateinit var recordingCoordinator: RecordingCoordinator
         private set

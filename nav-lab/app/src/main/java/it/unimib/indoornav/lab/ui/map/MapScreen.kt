@@ -1,5 +1,8 @@
 package it.unimib.indoornav.lab.ui.map
 
+import it.unimib.indoornav.lab.nav.LiveFix
+import it.unimib.indoornav.lab.nav.LiveLocator
+import it.unimib.indoornav.lab.nav.LocatorState
 import it.unimib.indoornav.lab.format.RouteCheckpoints
 import it.unimib.indoornav.lab.format.ExperimentTemplate
 import kotlin.math.exp
@@ -193,8 +196,10 @@ fun MapScreen(
     focus: MapFocusRequest,
     cameraStore: MapCameraStore,
     checkpointStore: CheckpointStore,
+    locator: LiveLocator,
 ) {
     val context = LocalContext.current
+    val locatorState by locator.state.collectAsState()
     val savedEntries by inventoryRepository.entries.collectAsState()
     val latestIsRecording by rememberUpdatedState(isRecording)
     LaunchedEffect(isRecording) { surveyManager.setInventoryTabActive(!isRecording, isRecording) }
@@ -303,6 +308,11 @@ fun MapScreen(
                 onMoveCheckpoint = { id, x, y -> editSession.move(CHECKPOINT_KEY + id, x, y) },
                 placeKey = placeTile?.tileKey?.takeIf { planFloorOf(placeTile.floor) == floor && editSession.editing },
                 onPlaceDone = { focus.placeBeaconId = null },
+                locator = locatorState,
+                onToggleLocate = {
+                    if (locatorState.running) locator.stop() else locator.start(building, savedEntries)
+                },
+                onFollowFloor = { f -> if (f in floors) floor = f },
             )
         },
         detail = { key ->
@@ -374,8 +384,16 @@ private fun MapContent(
     routeOrder: List<String>,
     routeName: String?,
     onMoveCheckpoint: (String, Double, Double) -> Unit,
+    locator: LocatorState = LocatorState(),
+    onToggleLocate: () -> Unit = {},
+    onFollowFloor: (String) -> Unit = {},
 ) {
     val density = LocalDensity.current
+    // While locating, the map follows the engine's floor.
+    val fixFloor = locator.fix?.floor
+    LaunchedEffect(fixFloor, locator.running) {
+        if (locator.running && fixFloor != null && fixFloor != floor) onFollowFloor(fixFloor)
+    }
     val markerPx = with(density) { MARKER_SIZE.toPx() }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     val onFloor = tiles.filter { planFloorOf(it.floor) == floor }
@@ -464,9 +482,18 @@ private fun MapContent(
                 .padding(horizontal = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            FilterChip(
+                selected = locator.running,
+                onClick = onToggleLocate,
+                label = { Text(if (locator.running) "Locating" else "Locate me") },
+                leadingIcon = { Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp)) },
+            )
             floors.forEach { f ->
                 FilterChip(selected = f == floor, onClick = { onFloorChange(f) }, label = { Text("Floor $f") })
             }
+        }
+        if (locator.running || locator.error != null) {
+            LocatorStatus(locator)
         }
         if (editMode) {
             EditTray(unplaced = unplaced, placingKey = placingKey, onPlacingKeyChange = onPlacingKeyChange)
@@ -620,6 +647,9 @@ private fun MapContent(
                 drawRoute(routeOrder, cpScreen, cpColor)
                 checkpoints.forEach { (cp, _) ->
                     drawCheckpoint(cp, cpScreen.getValue(cp.id), cpColor, markerPx * 0.22f)
+                }
+                locator.fix?.takeIf { locator.running && it.floor == floor }?.let { fix ->
+                    drawLiveFix(fix, v.toScreen(plan, fix.x.toFloat(), fix.y.toFloat()), v, plan)
                 }
             }
             placed.forEach { tile ->
@@ -784,4 +814,49 @@ private fun DrawScope.drawRooms(plan: FloorPlan, v: PlanView, color: Color) {
             drawContext.canvas.nativeCanvas.drawText(room.number, p.x, p.y, paint)
         }
     }
+}
+
+private val FIX_BLUE = Color(0xFF3B82F6)
+
+/** Blue dot with its 68% circle; grey while the engine has no fix yet (radius over 10 m). */
+private fun DrawScope.drawLiveFix(fix: LiveFix, center: Offset, v: PlanView, plan: FloorPlan) {
+    val locked = fix.radius68 <= 10.0
+    val color = if (locked) FIX_BLUE else Color.Gray
+    drawCircle(color.copy(alpha = 0.15f), radius = (fix.radius68 * v.pxPerM).toFloat(), center = center)
+    drawCircle(color.copy(alpha = 0.5f), radius = (fix.radius68 * v.pxPerM).toFloat(), center = center, style = Stroke(2f))
+    fix.headingRad?.takeIf { locked }?.let { h ->
+        // Heading is in the plan frame; map it through the view like any other plan direction.
+        val tip = v.toScreen(plan, 0f, 0f).let { o ->
+            val d = v.toScreen(plan, kotlin.math.cos(h).toFloat(), kotlin.math.sin(h).toFloat()) - o
+            val len = kotlin.math.sqrt(d.x * d.x + d.y * d.y).coerceAtLeast(1e-3f)
+            center + d / len * 46f
+        }
+        drawLine(color, center, tip, strokeWidth = 8f)
+    }
+    drawCircle(Color.White, radius = 15f, center = center)
+    drawCircle(color, radius = 11f, center = center)
+}
+
+@Composable
+private fun LocatorStatus(s: LocatorState) {
+    val fix = s.fix
+    val text = when {
+        s.error != null && !s.running -> s.error
+        fix == null -> "Locating… ${s.beacons} beacons on the map, ${s.packets} packets heard" +
+            (if (s.walkable) "" else ", no walkable areas")
+        else -> "%s · ±%.0f m · %d steps · offset %+.0f dB · %s".format(
+            java.util.Locale.US,
+            if (fix.radius68 <= 10.0) "Fix" else "No fix yet",
+            fix.radius68,
+            fix.steps,
+            fix.biasDb,
+            if (fix.ageMs > 3000) "stale ${fix.ageMs / 1000} s" else "live",
+        ) + (s.error?.let { " · $it" } ?: "")
+    }
+    Text(
+        text,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        fontSize = 12.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }

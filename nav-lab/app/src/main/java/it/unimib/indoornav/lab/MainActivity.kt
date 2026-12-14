@@ -284,6 +284,7 @@ class MainActivity : ComponentActivity() {
                                         focus = app.mapFocus,
                                         cameraStore = app.mapCamera,
                                         checkpointStore = app.checkpointStore,
+                                        locator = app.liveLocator,
                                     )
                                 }
                                 composable("inventory") {
