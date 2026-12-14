@@ -1,37 +1,48 @@
 package it.attendance100.mybicocca.ui.screen.onboarding.component
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.os.selectAppLanguage
 import it.attendance100.mybicocca.ui.component.button.MorphKnob
-import it.attendance100.mybicocca.ui.component.directory.SegmentedTile
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.language.LOCALE_SYSTEM
 import it.attendance100.mybicocca.ui.screen.settings.subscreen.language.currentAppLanguage
@@ -54,10 +65,14 @@ private val LanguageChoices = listOf(
     LanguageChoice("en", R.string.settings_language_english) { UkUsaFlag(Modifier.fillMaxSize()) },
 )
 
+private val LanguageCardMinWidth = 132.dp
+private val LanguageGridSpacing = 12.dp
+private val LanguageCardShape = RoundedCornerShape(22.dp)
+
 /**
  * The language step, saving a pick straight to the app locale the way the Settings language page
- * does. Each choice leads with its flag, and the locale applies in place (the activity handles
- * locale changes), so the onboarding keeps its place on this step.
+ * does. Choices sit in a responsive grid sized to the available hero width, and the locale applies
+ * in place (the activity handles locale changes), so the onboarding keeps its place on this step.
  */
 @Composable
 internal fun LanguageStep(
@@ -95,40 +110,49 @@ internal fun LanguageStepPage(
         heroHeightFraction = 0.78f,
         bottomActionsSpacing = 8.dp,
         hero = {
-            Column(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 4.dp),
-                verticalArrangement = Arrangement.Center,
+                contentAlignment = Alignment.Center,
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    LanguageChoices.forEachIndexed { index, choice ->
-                        val selected = selectedCode == choice.code
-                        SegmentedTile(
-                            isFirst = index == 0,
-                            isLast = index == LanguageChoices.lastIndex,
-                            title = stringResource(choice.labelRes),
-                            onClick = {
-                                if (!selected) {
-                                    haptic.tap()
-                                    onSelect(choice.code)
-                                }
-                            },
-                            leading = {
-                                Box(Modifier.width(56.dp)) {
-                                    WavingSelectionWrapper(isSelected = selected) { isWaving ->
-                                        DeformingFlagBox(isWaving = isWaving) {
-                                            FlagFrame { choice.flag() }
+                val columns = ((maxWidth + LanguageGridSpacing) / (LanguageCardMinWidth + LanguageGridSpacing))
+                    .toInt()
+                    .coerceIn(1, LanguageChoices.size)
+                val cellWidth = (maxWidth - LanguageGridSpacing * (columns - 1)) / columns
+                val rows = remember(columns) { LanguageChoices.chunked(columns) }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(LanguageGridSpacing, Alignment.CenterVertically),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    rows.forEach { row ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(
+                                LanguageGridSpacing,
+                                Alignment.CenterHorizontally,
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            row.forEach { choice ->
+                                val selected = selectedCode == choice.code
+                                LanguageGridCard(
+                                    choice = choice,
+                                    selected = selected,
+                                    onClick = {
+                                        if (!selected) {
+                                            haptic.tap()
+                                            onSelect(choice.code)
                                         }
-                                    }
-                                }
-                            },
-                            trailing = {
-                                Spacer(Modifier.width(10.dp))
-                                MorphKnob(checked = selected, uncheckedIcon = null)
-                            },
-                        )
+                                    },
+                                    modifier = Modifier.width(cellWidth),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -159,6 +183,72 @@ internal fun LanguageStepPage(
             )
         },
     )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun LanguageGridCard(
+    choice: LanguageChoice,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val motion = MaterialTheme.motionScheme
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) scheme.primaryContainer.copy(alpha = 0.42f) else scheme.surfaceContainerHigh,
+        animationSpec = motion.defaultEffectsSpec(),
+        label = "language_card_container",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) scheme.primary else scheme.outlineVariant.copy(alpha = 0.55f),
+        animationSpec = motion.defaultEffectsSpec(),
+        label = "language_card_border",
+    )
+
+    Surface(
+        shape = LanguageCardShape,
+        color = containerColor,
+        contentColor = scheme.onSurface,
+        border = BorderStroke(if (selected) 2.5.dp else 1.dp, borderColor),
+        modifier = modifier
+            .clip(LanguageCardShape)
+            .selectable(
+                selected = selected,
+                role = Role.RadioButton,
+                onClick = onClick,
+            ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                WavingSelectionWrapper(isSelected = selected) { isWaving ->
+                    DeformingFlagBox(isWaving = isWaving) {
+                        FlagFrame(modifier = Modifier.fillMaxWidth()) { choice.flag() }
+                    }
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            ) {
+                MorphKnob(checked = selected, uncheckedIcon = null)
+                Text(
+                    text = stringResource(choice.labelRes),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    color = scheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
 }
 
 @OnboardingScreenPreviews

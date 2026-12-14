@@ -107,7 +107,7 @@ class ProfileViewModel @Inject constructor(
 
     val activeCareer: StateFlow<Career?> = careers
         .map { it?.career }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(KEEP_ALIVE_MS), null)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val activeCareerId: StateFlow<CareerId?> = careers
         .map { it?.id }
@@ -129,14 +129,14 @@ class ProfileViewModel @Inject constructor(
                 runCatching { getUserPhoto(id) }.getOrNull()?.let { emit(File(it)) }
             }
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(KEEP_ALIVE_MS), null)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val stats: StateFlow<Loadable<TranscriptStats>> = activeCareerId
         .flatMapLatest { id ->
             if (id == null) flowOf(Loadable.NotYetLoaded)
             else observeStats(id)
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(KEEP_ALIVE_MS), Loadable.NotYetLoaded)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, Loadable.NotYetLoaded)
 
     val gradeRollup: StateFlow<Loadable<GradeRollup>> = activeCareerId
         .flatMapLatest { id ->
@@ -159,7 +159,7 @@ class ProfileViewModel @Inject constructor(
                 }
             }
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(KEEP_ALIVE_MS), Loadable.NotYetLoaded)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, Loadable.NotYetLoaded)
 
     private val transcripts = ConcurrentHashMap<CareerId, StateFlow<CareerTranscript>>()
 

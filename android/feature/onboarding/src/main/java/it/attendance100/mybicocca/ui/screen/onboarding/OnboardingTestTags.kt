@@ -13,6 +13,7 @@ object OnboardingTestTags {
     const val ESSE3_CONNECT = "onboarding:esse3:connect"
     const val CAREER_CONTINUE = "onboarding:career:continue"
     const val COURSES_CONTINUE = "onboarding:courses:continue"
+    const val COURSES_ADD = "onboarding:courses:add"
     const val COURSES_CAREERS = "onboarding:courses:careers"
     const val SHARED_CALENDARS_SCAN = "onboarding:sharedCalendars:scan"
     const val SHARED_CALENDARS_LINK = "onboarding:sharedCalendars:link"

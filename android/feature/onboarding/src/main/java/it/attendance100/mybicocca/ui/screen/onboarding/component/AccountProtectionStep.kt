@@ -37,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
@@ -112,7 +113,7 @@ import kotlinx.coroutines.delay
 private val TimeoutOptions = listOf(0, 1, 5, 15)
 
 // Share of the action row the left button takes on each stage; 0 hides it.
-private const val LockSkipFraction = 0.34f
+private const val LockSkipFraction = 0.40f
 private const val PrivateChoiceFraction = 0.5f
 
 /**
@@ -351,7 +352,7 @@ private fun ProtectionActionRow(
     )
 
     val leftLabel = when (stage) {
-        ProtectionStage.AskLock -> ActionLabel(stringResource(R.string.onboarding_protection_lock_skip), null)
+        ProtectionStage.AskLock -> ActionLabel(stringResource(R.string.onboarding_protection_lock_skip), Icons.Outlined.Schedule)
         ProtectionStage.AskTimeout -> null
         ProtectionStage.AskPrivateScreen ->
             ActionLabel(stringResource(R.string.onboarding_protection_private_skip), Icons.Outlined.Visibility)
@@ -409,7 +410,7 @@ private fun ProtectionActionRow(
                         disabledContainerColor = leftContainer,
                         disabledContentColor = leftContent,
                     ),
-                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    contentPadding = PaddingValues(horizontal = if (choicesEqual) 16.dp else 20.dp),
                     modifier = Modifier
                         .width(leftWidth)
                         .height(ActionBarHeight)
@@ -435,7 +436,7 @@ private fun ProtectionActionRow(
                     containerColor = brandContainer,
                     contentColor = brandContent,
                 ),
-                contentPadding = PaddingValues(horizontal = 12.dp),
+                contentPadding = PaddingValues(horizontal = if (leftLabel != null) 18.dp else 24.dp),
                 modifier = Modifier
                     .weight(1f)
                     .height(ActionBarHeight)
@@ -463,9 +464,9 @@ private fun ActionLabelContent(label: ActionLabel?, compact: Boolean) {
                 Icon(
                     imageVector = shown.icon,
                     contentDescription = null,
-                    modifier = Modifier.size(if (compact) 17.dp else 20.dp),
+                    modifier = Modifier.size(if (compact) 18.dp else 20.dp),
                 )
-                Spacer(Modifier.width(if (compact) 6.dp else 8.dp))
+                Spacer(Modifier.width(8.dp))
             }
             Text(
                 text = shown.text,

@@ -37,7 +37,23 @@ data class ElearningCourseGroup(
     val name: String,
     val own: List<ElearningSpaceItem>,
     val others: List<ElearningSpaceItem>,
+    val courseYear: Int = 0,
+    val academicYear: Int = 0,
 )
+
+/** One year of picked courses on the E-Learning courses step, shown as its own sub-page. */
+data class ElearningCourseYear(
+    val courseYear: Int,
+    val academicYear: Int,
+    val groups: List<ElearningCourseGroup>,
+    val ownTotal: Int,
+    val ownEnrolled: Int,
+    val ownOpen: Int,
+) {
+    /** The open spaces of the student's own split in this year. */
+    val subscribable: List<ElearningSpace>
+        get() = groups.flatMap { it.own }.map { it.space }.filter { it.canSubscribeAsOwn }
+}
 
 /**
  * What the step lists and how far the student is. The counts are of the student's own spaces,
@@ -50,6 +66,7 @@ data class ElearningCoursesOverview(
     val ownTotal: Int,
     val ownEnrolled: Int,
     val ownOpen: Int,
+    val years: List<ElearningCourseYear> = emptyList(),
 )
 
 /** Null until the spaces are known. */
@@ -64,14 +81,38 @@ fun ElearningCoursesStepState.overview(): ElearningCoursesOverview? {
             name = course.name,
             own = own.sortedWith(OWN_ORDER),
             others = others,
+            courseYear = course.courseYear,
+            academicYear = course.academicYear,
         )
     }
+    val years = groups.groupBy { it.courseYear }
+        .toSortedMap()
+        .map { (courseYear, yearGroups) ->
+            val yearOwn = yearGroups.flatMap { it.own }.distinctBy { it.space.courseId }
+            val academicYear = yearGroups
+                .map { it.academicYear }
+                .filter { it > 0 }
+                .groupingBy { it }
+                .eachCount()
+                .entries
+                .sortedWith(compareByDescending<Map.Entry<Int, Int>> { it.value }.thenBy { it.key })
+                .firstOrNull()?.key ?: 0
+            ElearningCourseYear(
+                courseYear = courseYear,
+                academicYear = academicYear,
+                groups = yearGroups,
+                ownTotal = yearOwn.size,
+                ownEnrolled = yearOwn.count { it.status == ElearningSpaceStatus.Enrolled },
+                ownOpen = yearOwn.count { it.space.enrolment == ElearningEnrolment.Open },
+            )
+        }
     val own = groups.flatMap { it.own }.distinctBy { it.space.courseId }
     return ElearningCoursesOverview(
         groups = groups,
         ownTotal = own.size,
         ownEnrolled = own.count { it.status == ElearningSpaceStatus.Enrolled },
         ownOpen = own.count { it.space.enrolment == ElearningEnrolment.Open },
+        years = years,
     )
 }
 

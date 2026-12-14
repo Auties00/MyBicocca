@@ -36,6 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Coffee
 import androidx.compose.material.icons.outlined.Nfc
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
@@ -102,6 +103,7 @@ internal fun CoffeecAppStepPage(
                     primaryTestTag = OnboardingTestTags.COFFEECAPP_SIGN_IN,
                     onPrimaryClick = onSignIn,
                     secondaryText = stringResource(R.string.onboarding_maybe_later),
+                    secondaryLeadingIcon = Icons.Outlined.Schedule,
                     onSecondaryClick = onSkip,
                     secondaryTestTag = OnboardingTestTags.COFFEECAPP_SIGN_IN_SKIP,
                 )

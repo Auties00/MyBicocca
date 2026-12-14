@@ -1,11 +1,13 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.examResults
 
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.fadeIn
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +24,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -48,6 +53,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,6 +97,7 @@ import it.attendance100.mybicocca.ui.component.exam.shortLabel
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
 import it.attendance100.mybicocca.ui.component.feedback.rememberMinDurationLoading
+import it.attendance100.mybicocca.ui.component.input.SegmentedSwitch
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
 import it.attendance100.mybicocca.ui.component.modal.SheetOutcome
@@ -104,6 +111,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.examResults.state
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.examResults.state.groupByFilter
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -267,7 +275,7 @@ fun ExamResultsPage(
                         EsitiSheetPage.ConfirmReject -> shownDetail?.displayTitle()
                     },
                     showBack = target != EsitiSheetPage.Result,
-                    trailing = if (target == EsitiSheetPage.Root && loaded && grouped.values.any { it.isNotEmpty() }) {
+                    trailing = if (target == EsitiSheetPage.Root && loaded && view?.several == true && grouped.values.any { it.isNotEmpty() }) {
                         {
                             SheetHeaderActions {
                                 SheetFilterDropdown(
@@ -455,11 +463,13 @@ private fun SheetBody(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            CareerSwitch(
-                state = pager,
-                todo = todo,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
-            )
+            if (view.several) {
+                CareerSwitch(
+                    state = pager,
+                    todo = todo,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                )
+            }
         }
     }
 }
@@ -525,28 +535,39 @@ private fun CareerResults(
                 modifier = Modifier.testTag(ExamResultsTestTags.STATE_EMPTY),
             )
 
-            else -> EsitiPager(
-                grouped = grouped,
-                today = today,
-                onSectionChange = onSectionChange,
-                requestedSection = requestedSection,
-                onSectionRequestHandled = onSectionRequestHandled,
-                onOpenDetail = onOpenDetail,
-                closedView = view?.takeIf { it.isClosed },
-                inView = inView,
-            )
+            else -> if (view?.several == true) {
+                EsitiMenuFeed(
+                    grouped = grouped,
+                    today = today,
+                    onSectionChange = onSectionChange,
+                    requestedSection = requestedSection,
+                    onSectionRequestHandled = onSectionRequestHandled,
+                    onOpenDetail = onOpenDetail,
+                    closedView = view.takeIf { it.isClosed },
+                    inView = inView,
+                )
+            } else {
+                EsitiSingleCareerPager(
+                    grouped = grouped,
+                    today = today,
+                    onSectionChange = onSectionChange,
+                    onOpenDetail = onOpenDetail,
+                    closedView = view?.takeIf { it.isClosed },
+                    inView = inView,
+                )
+            }
         }
     }
 }
 
 /**
- * The In sospeso / Archiviati feed, landing on In sospeso when it has anything and on Archiviati
- * otherwise. While its career is [inView] the section shown is reported upward for the header
- * subtitle and drop-down, and a section picked in the drop-down ([requestedSection]) fades in. The
- * height is fixed so the modal keeps one size across both sections.
+ * Multi-career In sospeso / Archiviati feed, landing on In sospeso when it has anything and on
+ * Archiviati otherwise. While its career is [inView] the section shown is reported upward for the
+ * header subtitle and drop-down, and a section picked in the drop-down ([requestedSection]) fades
+ * in.
  */
 @Composable
-private fun EsitiPager(
+private fun EsitiMenuFeed(
     grouped: Map<ExamResultFilter, List<ExamResult>>,
     today: LocalDate,
     onSectionChange: (ExamResultFilter) -> Unit,
@@ -588,50 +609,141 @@ private fun EsitiPager(
             label = "esiti_filter",
             modifier = Modifier.fillMaxSize(),
         ) { filter ->
-            val items = grouped[filter].orEmpty()
-            if (filter == ExamResultFilter.Pending && closedView != null) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    EmptyState(
-                        icon = filter.emptyIcon(),
-                        title = closedCareerTitle(closedView),
-                        body = stringResource(R.string.exam_results_closed),
+            EsitiFilterList(
+                filter = filter,
+                items = grouped[filter].orEmpty(),
+                today = today,
+                onOpenDetail = onOpenDetail,
+                closedView = closedView,
+            )
+        }
+    }
+}
+
+/**
+ * Single-career two-tab feed pager with the classic segmented switch pinned beneath, landing on
+ * In sospeso when it has anything and on Archiviati otherwise.
+ */
+@Composable
+private fun EsitiSingleCareerPager(
+    grouped: Map<ExamResultFilter, List<ExamResult>>,
+    today: LocalDate,
+    onSectionChange: (ExamResultFilter) -> Unit,
+    onOpenDetail: (ExamResult) -> Unit,
+    closedView: CareerInView?,
+    inView: Boolean,
+) {
+    val filters = ExamResultFilter.entries
+    val filterLabels = filters.associateWith { stringResource(it.labelRes) }
+    val initialPage = remember(grouped, closedView) {
+        if (closedView != null) filters.indexOf(ExamResultFilter.Archived)
+        else filters.indexOfFirst { grouped[it].orEmpty().isNotEmpty() }.coerceAtLeast(0)
+    }
+    val pagerState = rememberPagerState(initialPage = initialPage) { filters.size }
+    val scope = rememberCoroutineScope()
+    val haptic = rememberHapticManager()
+    val flingBehavior = PagerDefaults.flingBehavior(
+        state = pagerState,
+        snapAnimationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
+    )
+
+    LaunchedEffect(pagerState.targetPage, inView) {
+        if (inView) onSectionChange(filters[pagerState.targetPage])
+    }
+
+    Column(
+        modifier = Modifier
+            .testTag(ExamResultsTestTags.STATE_CONTENT)
+            .fillMaxSize(),
+    ) {
+        HorizontalPager(
+            state = pagerState,
+            flingBehavior = flingBehavior,
+            overscrollEffect = null,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+        ) { page ->
+            val filter = filters[page]
+            EsitiFilterList(
+                filter = filter,
+                items = grouped[filter].orEmpty(),
+                today = today,
+                onOpenDetail = onOpenDetail,
+                closedView = closedView,
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .testTag(ExamResultsTestTags.FILTER)
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(100)),
+        ) {
+            SegmentedSwitch(
+                options = filters,
+                selected = filters[pagerState.targetPage],
+                onSelected = { filter ->
+                    haptic.tap()
+                    scope.launch { pagerState.animateScrollToPage(filters.indexOf(filter)) }
+                },
+                label = { filterLabels.getValue(it) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun EsitiFilterList(
+    filter: ExamResultFilter,
+    items: List<ExamResult>,
+    today: LocalDate,
+    onOpenDetail: (ExamResult) -> Unit,
+    closedView: CareerInView?,
+) {
+    if (filter == ExamResultFilter.Pending && closedView != null) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            EmptyState(
+                icon = filter.emptyIcon(),
+                title = closedCareerTitle(closedView),
+                body = stringResource(R.string.exam_results_closed),
+            )
+        }
+    } else if (items.isEmpty()) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            EmptyState(
+                icon = filter.emptyIcon(),
+                title = filter.emptyTitle(),
+                body = filter.emptyBody(),
+            )
+        }
+    } else {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            itemsIndexed(
+                items,
+                key = { _, result -> "${filter.name}_${result.identity()}" },
+            ) { _, result ->
+                if (filter == ExamResultFilter.Pending) {
+                    PendingResultRow(
+                        result = result,
+                        today = today,
+                        onClick = { onOpenDetail(result) },
+                        modifier = Modifier.testTag(ExamResultsTestTags.item(result.identity())),
                     )
-                }
-            } else if (items.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    EmptyState(
-                        icon = filter.emptyIcon(),
-                        title = filter.emptyTitle(),
-                        body = filter.emptyBody(),
+                } else {
+                    ArchivedResultRow(
+                        result = result,
+                        onClick = { onOpenDetail(result) },
+                        modifier = Modifier.testTag(ExamResultsTestTags.item(result.identity())),
                     )
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 16.dp),
-                    contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    itemsIndexed(
-                        items,
-                        key = { _, result -> "${filter.name}_${result.identity()}" }
-                    ) { _, result ->
-                        if (filter == ExamResultFilter.Pending) {
-                            PendingResultRow(
-                                result = result,
-                                today = today,
-                                onClick = { onOpenDetail(result) },
-                                modifier = Modifier.testTag(ExamResultsTestTags.item(result.identity())),
-                            )
-                        } else {
-                            ArchivedResultRow(
-                                result = result,
-                                onClick = { onOpenDetail(result) },
-                                modifier = Modifier.testTag(ExamResultsTestTags.item(result.identity())),
-                            )
-                        }
-                    }
                 }
             }
         }

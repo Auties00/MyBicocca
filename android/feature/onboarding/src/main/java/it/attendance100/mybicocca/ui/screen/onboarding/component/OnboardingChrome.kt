@@ -1,6 +1,8 @@
 package it.attendance100.mybicocca.ui.screen.onboarding.component
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -15,6 +17,8 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +49,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -76,6 +81,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.attendance100.mybicocca.core.resources.R
@@ -84,6 +90,17 @@ import it.attendance100.mybicocca.ui.component.brand.MyBicoccaWordmark
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 
+/** Coupled horizontal slide used between sub-pages of a multi-part onboarding step. */
+internal fun onboardingSubPageSlide(forward: Boolean): ContentTransform {
+    val spec = tween<IntOffset>(durationMillis = 380, easing = FastOutSlowInEasing)
+    val enter = slideInHorizontally(spec) { width -> if (forward) width else -width }
+    val exit = slideOutHorizontally(spec) { width -> if (forward) -width else width }
+    return ContentTransform(
+        targetContentEnter = enter,
+        initialContentExit = exit,
+        sizeTransform = SizeTransform(clip = true),
+    )
+}
 // Always occupies fixed height across all steps so Welcome -> Esse3 transitions never resize.
 // While hidden it can still hold a close button ([onClose]), as on the Welcome page of adding an account.
 @Composable
@@ -512,6 +529,7 @@ internal fun OnboardingSegmentedActionRow(
     primaryLeadingIcon: ImageVector? = null,
     primaryTestTag: String? = null,
     secondaryText: String? = null,
+    secondaryLeadingIcon: ImageVector? = null,
     onSecondaryClick: (() -> Unit)? = null,
     secondaryTestTag: String? = null,
 ) {
@@ -539,6 +557,7 @@ internal fun OnboardingSegmentedActionRow(
             enter = expandHorizontally(motion.defaultSpatialSpec()) + fadeIn(motion.defaultEffectsSpec()),
             exit = shrinkHorizontally(motion.defaultSpatialSpec()) + fadeOut(motion.defaultEffectsSpec()),
         ) {
+            // Material 3 Expressive Medium (56dp) button uses 24dp leading/trailing padding and 8dp icon spacing.
             FilledTonalButton(
                 onClick = {
                     haptic.tap()
@@ -546,7 +565,7 @@ internal fun OnboardingSegmentedActionRow(
                 },
                 enabled = !primaryLoading,
                 shape = ButtonGroupDefaults.connectedLeadingButtonShape,
-                contentPadding = PaddingValues(horizontal = 14.dp),
+                contentPadding = PaddingValues(start = 24.dp, end = 22.dp),
                 colors = ButtonDefaults.filledTonalButtonColors(
                     containerColor = scheme.surfaceContainerHighest,
                     contentColor = scheme.onSurface,
@@ -555,8 +574,15 @@ internal fun OnboardingSegmentedActionRow(
                     .height(ActionBarHeight)
                     .then(if (secondaryTestTag != null) Modifier.testTag(secondaryTestTag) else Modifier),
             ) {
+                if (secondaryLeadingIcon != null) {
+                    Icon(
+                        imageVector = secondaryLeadingIcon,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(ButtonDefaults.MediumIconSpacing))
+                }
                 Text(
-                    modifier = Modifier.padding(start = 3.dp),
                     text = secondaryText.orEmpty(),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
@@ -583,7 +609,11 @@ internal fun OnboardingSegmentedActionRow(
                 containerColor = brandContainer,
                 contentColor = brandContent,
             ),
-            contentPadding = PaddingValues(horizontal = if (hasSecondary) 12.dp else 24.dp),
+            contentPadding = if (hasSecondary) {
+                PaddingValues(start = 18.dp, end = 22.dp)
+            } else {
+                PaddingValues(horizontal = 24.dp)
+            },
             modifier = Modifier
                 .weight(1f)
                 .height(ActionBarHeight)
@@ -599,9 +629,9 @@ internal fun OnboardingSegmentedActionRow(
                     Icon(
                         imageVector = primaryLeadingIcon,
                         contentDescription = null,
-                        modifier = Modifier.size(if (hasSecondary) 17.dp else 20.dp),
+                        modifier = Modifier.size(if (hasSecondary) 18.dp else 20.dp),
                     )
-                    Spacer(Modifier.width(if (hasSecondary) 5.dp else 8.dp))
+                    Spacer(Modifier.width(if (hasSecondary) 6.dp else ButtonDefaults.MediumIconSpacing))
                 }
                 if (hasSecondary) {
                     BasicText(
@@ -783,7 +813,8 @@ private fun ActionRowsPreview() = ChromePreview {
         OnboardingSegmentedActionRow(
             primaryText = "Accedi con Affluences",
             onPrimaryClick = {},
-            secondaryText = "Magari dopo",
+            secondaryText = "Non ora",
+            secondaryLeadingIcon = Icons.Outlined.Schedule,
             onSecondaryClick = {},
         )
         OnboardingSegmentedActionRow(primaryText = "Connetti", onPrimaryClick = {}, primaryLoading = true)

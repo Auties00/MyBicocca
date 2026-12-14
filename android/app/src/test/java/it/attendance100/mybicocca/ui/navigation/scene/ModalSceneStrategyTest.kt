@@ -33,6 +33,7 @@ import it.attendance100.mybicocca.ui.component.modal.LocalFixedHeightSheet
 import it.attendance100.mybicocca.ui.component.modal.SheetContainerStyle
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetHeight
+import it.attendance100.mybicocca.ui.component.modal.fixedSheetBodyHeight
 import it.attendance100.mybicocca.ui.navigation.AppNavigator
 import it.attendance100.mybicocca.ui.navigation.DisposableEffectOnPop
 import it.attendance100.mybicocca.ui.navigation.LocalAppNavigator
@@ -115,17 +116,16 @@ class ModalSceneStrategyTest {
                 entry<AppRoute.Settings> { Text("settings page") }
                 entry<AppRoute.FileViewer> { key -> Text("viewer ${key.fileName}") }
                 entry<SheetRoute.Isee>(
-                    metadata = sheetHeader<SheetRoute.Isee> { SheetHeaderSpec(title = "ISEE", subtitle = "dichiarazioni") } +
-                        sheetHeight(SheetHeight.STANDARD),
+                    metadata = sheetHeader<SheetRoute.Isee> { SheetHeaderSpec(title = "ISEE", subtitle = "dichiarazioni") },
                 ) { Page("isee list", contentHeight = 420.dp) }
                 entry<SheetRoute.IseeDetail>(
                     metadata = sheetHeader<SheetRoute.IseeDetail> { key ->
                         SheetHeaderSpec(title = "ISEE ${key.year}", subtitle = "dettaglio")
-                    } + sheetHeight(SheetHeight.COMPACT),
+                    } + sheetHeight(0.40f),
                 ) { key -> Page("isee ${key.year}", contentHeight = 80.dp) }
                 entry<SheetRoute.SettingsHaptic>(
                     metadata = sheetHeader<SheetRoute.SettingsHaptic> { SheetHeaderSpec(title = "Vibrazione", subtitle = "tattile") } +
-                        sheetHeight(SheetHeight.TINY),
+                        sheetHeight(0.35f),
                 ) { Page("haptic", contentHeight = 60.dp) }
                 entry<SheetRoute.Appelli>(
                     metadata = sheetHeader<SheetRoute.Appelli> { SheetHeaderSpec(title = "Appelli", subtitle = "prenotazioni") },
@@ -291,32 +291,64 @@ class ModalSceneStrategyTest {
     }
 
     @Test
-    fun `each modal group uses its own fixed height tier`() {
+    fun `fixed-height modals share one ergonomic height and honor explicit overrides`() {
         setShell()
-        rule.runOnIdle { navigator.navigate(SheetRoute.SettingsHaptic) }
+        rule.runOnIdle { navigator.navigate(SheetRoute.Isee) }
         rule.waitForIdle()
-        val tinyBounds = rule.onNodeWithTag("page_haptic").getUnclippedBoundsInRoot()
-        val tinyHeight = (tinyBounds.bottom - tinyBounds.top).value
-
-        rule.runOnIdle {
-            navigator.popToRoot()
-            navigator.navigate(SheetRoute.Isee)
-        }
-        rule.waitForIdle()
-        val standardBounds = rule.onNodeWithTag("page_isee list").getUnclippedBoundsInRoot()
-        val standardHeight = (standardBounds.bottom - standardBounds.top).value
+        val iseeBounds = rule.onNodeWithTag("page_isee list").getUnclippedBoundsInRoot()
+        val iseeHeight = (iseeBounds.bottom - iseeBounds.top).value
 
         rule.runOnIdle {
             navigator.popToRoot()
             navigator.navigate(SheetRoute.Appelli)
         }
         rule.waitForIdle()
-        val tallBounds = rule.onNodeWithTag("page_appelli").getUnclippedBoundsInRoot()
-        val tallHeight = (tallBounds.bottom - tallBounds.top).value
+        val appelliBounds = rule.onNodeWithTag("page_appelli").getUnclippedBoundsInRoot()
+        val appelliHeight = (appelliBounds.bottom - appelliBounds.top).value
 
-        assertThat(tinyHeight).isGreaterThan(0f)
-        assertThat(standardHeight).isGreaterThan(tinyHeight + 20f)
-        assertThat(tallHeight).isGreaterThan(standardHeight + 20f)
+        rule.runOnIdle {
+            navigator.popToRoot()
+            navigator.navigate(SheetRoute.SettingsHaptic)
+        }
+        rule.waitForIdle()
+        val customBounds = rule.onNodeWithTag("page_haptic").getUnclippedBoundsInRoot()
+        val customHeight = (customBounds.bottom - customBounds.top).value
+
+        assertThat(iseeHeight).isGreaterThan(0f)
+        assertThat(appelliHeight).isWithin(1f).of(iseeHeight)
+        assertThat(customHeight).isGreaterThan(0f)
+        assertThat(iseeHeight).isGreaterThan(customHeight + 20f)
+    }
+
+    @Test
+    fun `fixedSheetBodyHeight accounts for drag handle, bottom inset, and one-handed reach cap`() {
+        // Standard 850dp phone: 60% = 510dp total -> minus 48dp handle and 24dp nav bar = 438dp body.
+        assertThat(
+            fixedSheetBodyHeight(
+                screenHeight = 850.dp,
+                hasExternalDragHandle = true,
+                bottomInset = 24.dp,
+            ).value,
+        ).isWithin(0.01f).of(438f)
+
+        // Extra-tall 960dp Fold cover screen: capped at MAX_REACH (560dp) total -> 488dp body.
+        assertThat(
+            fixedSheetBodyHeight(
+                screenHeight = 960.dp,
+                hasExternalDragHandle = true,
+                bottomInset = 24.dp,
+            ).value,
+        ).isWithin(0.01f).of((SheetHeight.MAX_REACH - 48.dp - 24.dp).value)
+
+        // Full-height custom sheets (e.g. Profile) keep their raw screen fraction untouched.
+        assertThat(
+            fixedSheetBodyHeight(
+                screenHeight = 960.dp,
+                fraction = SheetHeight.FULL,
+                hasExternalDragHandle = true,
+                bottomInset = 24.dp,
+            ).value,
+        ).isWithin(0.01f).of((960.dp * SheetHeight.FULL).value)
     }
 
     @Test

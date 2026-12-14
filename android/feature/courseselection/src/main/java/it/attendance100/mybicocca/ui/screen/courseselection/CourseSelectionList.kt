@@ -104,6 +104,7 @@ fun CourseSelectionContent(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     onAddCourse: ((CourseYear) -> Unit)? = null,
+    year: CourseYear? = null,
 ) {
     val failed = error != null && !loading
     when {
@@ -117,6 +118,7 @@ fun CourseSelectionContent(
             modifier = modifier,
             contentPadding = contentPadding,
             onAddCourse = onAddCourse,
+            year = year,
         )
 
         catalog != null && !catalog.outline -> Box(modifier = modifier.padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
@@ -166,8 +168,10 @@ fun CourseSelectionList(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     onAddCourse: ((CourseYear) -> Unit)? = null,
+    year: CourseYear? = null,
 ) {
-    val years = remember(catalog) { catalog.years }
+    val years = remember(catalog, year) { year?.let(::listOf) ?: catalog.years }
+    val showYearHeaders = year == null
     LazyColumn(
         modifier = modifier.testTag(CourseSelectionTestTags.LIST),
         contentPadding = contentPadding,
@@ -175,15 +179,17 @@ fun CourseSelectionList(
         if (catalog.outline) {
             item(key = "details", contentType = "details") { DetailsLoadingRow(Modifier.animateItem()) }
         }
-        years.forEach { year ->
-            stickyHeader(key = "year-${year.courseYear}", contentType = "year") {
-                CourseYearHeader(
-                    year = year,
-                    containerColor = containerColor,
-                    onAddCourse = onAddCourse?.takeIf { catalog.acceptsAddedCourses(year) }?.let { add -> { add(year) } },
-                )
+        years.forEach { currentYear ->
+            if (showYearHeaders) {
+                stickyHeader(key = "year-${currentYear.courseYear}", contentType = "year") {
+                    CourseYearHeader(
+                        year = currentYear,
+                        containerColor = containerColor,
+                        onAddCourse = onAddCourse?.takeIf { catalog.acceptsAddedCourses(currentYear) }?.let { add -> { add(currentYear) } },
+                    )
+                }
             }
-            itemsIndexed(items = year.courses, key = { _, course -> course.activityCode }, contentType = { _, _ -> "course" }) { index, course ->
+            itemsIndexed(items = currentYear.courses, key = { _, course -> course.activityCode }, contentType = { _, _ -> "course" }) { index, course ->
                 CourseTile(
                     course = course,
                     currentYear = catalog.currentAcademicYear,
@@ -192,13 +198,13 @@ fun CourseSelectionList(
                     checked = draft.isChecked(course.activityCode),
                     control = course.splitControl(catalog.currentAcademicYear, draft.splitOf(course.activityCode)),
                     isFirst = index == 0,
-                    isLast = index == year.courses.lastIndex,
+                    isLast = index == currentYear.courses.lastIndex,
                     onToggle = { onToggle(course.activityCode) },
                     onPickSplit = { onPickSplit(course) },
                     modifier = Modifier
                         .animateItem()
                         .padding(horizontal = 16.dp)
-                        .padding(bottom = if (index == year.courses.lastIndex) 0.dp else 2.dp),
+                        .padding(bottom = if (index == currentYear.courses.lastIndex) 0.dp else 2.dp),
                 )
             }
         }

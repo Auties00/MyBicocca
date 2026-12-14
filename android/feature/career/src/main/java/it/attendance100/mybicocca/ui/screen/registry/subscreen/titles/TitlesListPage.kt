@@ -1,5 +1,8 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.titles
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,6 +14,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -26,8 +33,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -42,20 +51,24 @@ import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.domain.model.document.AcademicTitle
 import it.attendance100.mybicocca.domain.model.document.TitleCategory
 import it.attendance100.mybicocca.ui.component.button.RetryButton
+import it.attendance100.mybicocca.ui.component.feedback.EmptyState
 import it.attendance100.mybicocca.ui.component.feedback.rememberMinDurationLoading
+import it.attendance100.mybicocca.ui.component.input.SegmentedSwitch
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.titles.ext.emblemShape
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.titles.ext.emptyBodyRes
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.titles.ext.emptyTitleRes
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.titles.ext.icon
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.titles.ext.labelRes
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.titles.ext.tabLabelRes
+import kotlinx.coroutines.launch
 
 /**
- * Root page of the "Titoli" sheet: the student's qualifications as a category-grouped
- * directory list, one chevron row per title. Picking a title pushes its detail page in
- * place while the header morphs (back button slides in, title and subtitle crossfade)
- * rather than swapping. The sheet container, pinned morphing header ([titlesHeader]) and the
- * list-to-detail page transition are owned by ModalSceneStrategy; the title detail
- * is a separate back-stack entry (SheetRoute.TitleDetail rendering [TitleDetailPage]).
+ * Root page of the "Titoli" sheet: the student's qualifications split across swipeable category
+ * tabs (Maturità / Italiani / Esteri) driven by a bottom [SegmentedSwitch], matching the modal
+ * idiom of Tasse and Esiti. Picking a title pushes its detail page ([TitleDetailPage]) while the
+ * pinned header morphs in place.
  *
  * The ViewModel outlives the sheet (shell-scoped): a re-open shows the cached snapshot
  * instantly while a background refresh is kicked.
@@ -83,8 +96,8 @@ fun TitlesListPage(
 /**
  * List body states: an error message with retry when the first load failed, a loading
  * indicator (held for a minimum beat so quick fetches don't flash it) until data lands,
- * an empty message when no titles are registered, and otherwise the rows grouped by
- * category, ordered HighSchool -> Italian -> Foreign to match life sequence.
+ * an empty message when no titles are registered, and otherwise a swipeable pager across
+ * [TitleCategory] tabs with a pinned [SegmentedSwitch] below.
  */
 @Composable
 private fun TitlesListBody(
@@ -136,56 +149,102 @@ private fun TitlesListBody(
                 )
             }
 
-            else -> {
-                val grouped = remember(titles) {
-                    titles.groupBy { it.category }
-                        .toSortedMap(compareBy { it.ordinal })
-                }
-                LazyColumn(
-                    modifier = Modifier
-                        .testTag(TitlesTestTags.STATE_CONTENT)
-                        .fillMaxSize()
-                        .padding(horizontal = 16.dp),
-                    contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    grouped.forEach { (category, items) ->
-                        item(key = "header_${category.name}") {
-                            CategoryHeader(category = category)
-                        }
-                        items.forEachIndexed { index, title ->
-                            item(key = title.id) {
-                                TitleRow(
-                                    title = title,
-                                    isFirst = index == 0,
-                                    isLast = index == items.lastIndex,
-                                    onClick = { onTitleClick(title) },
-                                    modifier = Modifier.testTag(TitlesTestTags.row(title.id)),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            else -> TitlesCategoryPager(
+                titles = titles,
+                onTitleClick = onTitleClick,
+            )
         }
     }
 }
 
+/**
+ * Swipeable category pager (Maturità / Italiani / Esteri) landing on the first category that has
+ * titles, driven by a pinned bottom [SegmentedSwitch].
+ */
 @Composable
-private fun CategoryHeader(category: TitleCategory) {
-    Text(
-        text = stringResource(category.labelRes),
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 4.dp),
+private fun TitlesCategoryPager(
+    titles: List<AcademicTitle>,
+    onTitleClick: (AcademicTitle) -> Unit,
+) {
+    val categories = TitleCategory.entries
+    val grouped = remember(titles) { titles.groupBy { it.category } }
+    val initialPage = remember(grouped) {
+        categories.indexOfFirst { grouped[it].orEmpty().isNotEmpty() }.coerceAtLeast(0)
+    }
+    val pagerState = rememberPagerState(initialPage = initialPage) { categories.size }
+    val scope = rememberCoroutineScope()
+    val flingBehavior = PagerDefaults.flingBehavior(
+        state = pagerState,
+        snapAnimationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
     )
+
+    Column(
+        modifier = Modifier
+            .testTag(TitlesTestTags.STATE_CONTENT)
+            .fillMaxSize(),
+    ) {
+        HorizontalPager(
+            state = pagerState,
+            flingBehavior = flingBehavior,
+            overscrollEffect = null,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+        ) { page ->
+            val category = categories[page]
+            val items = grouped[category].orEmpty()
+            if (items.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    EmptyState(
+                        icon = category.icon,
+                        title = stringResource(category.emptyTitleRes),
+                        body = stringResource(category.emptyBodyRes),
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    itemsIndexed(items, key = { _, title -> title.id }) { index, title ->
+                        TitleRow(
+                            title = title,
+                            isFirst = index == 0,
+                            isLast = index == items.lastIndex,
+                            onClick = { onTitleClick(title) },
+                            modifier = Modifier.testTag(TitlesTestTags.row(title.id)),
+                        )
+                    }
+                }
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(100)),
+        ) {
+            SegmentedSwitch(
+                options = categories,
+                selected = categories[pagerState.targetPage],
+                onSelected = { category ->
+                    scope.launch { pagerState.animateScrollToPage(categories.indexOf(category)) }
+                },
+                label = { stringResource(it.tabLabelRes) },
+            )
+        }
+    }
 }
 
 /**
- * Segmented M3E group row: a circle category-icon chip, headline with a supporting
- * subtitle, and a trailing chevron. 28dp corners cap the group's ends, 6dp where rows
- * touch. Tapping pushes the title's detail page.
+ * Segmented M3E group row: an expressive category-shaped polygon icon chip, headline with a
+ * supporting subtitle, an optional compact grade pill, and a trailing chevron. 28dp corners cap
+ * the group's ends, 6dp where rows touch. Tapping pushes the title's detail page.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -198,10 +257,9 @@ private fun TitleRow(
 ) {
     val scheme = MaterialTheme.colorScheme
     val haptic = rememberHapticManager()
+    val emblemShape = title.category.emblemShape()
     Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = { haptic.tap(); onClick() }),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(
             topStart = if (isFirst) 28.dp else 6.dp,
             topEnd = if (isFirst) 28.dp else 6.dp,
@@ -213,20 +271,24 @@ private fun TitleRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onClick)
+                .clickable(onClick = { haptic.tap(); onClick() })
                 .padding(start = 14.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Surface(shape = CircleShape, color = scheme.primaryContainer) {
-                Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = title.category.icon,
-                        contentDescription = null,
-                        tint = scheme.onPrimaryContainer,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(emblemShape)
+                    .background(scheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = title.category.icon,
+                    contentDescription = null,
+                    tint = scheme.onPrimaryContainer,
+                    modifier = Modifier.size(21.dp),
+                )
             }
             Column(
                 modifier = Modifier.weight(1f),
@@ -248,6 +310,22 @@ private fun TitleRow(
                     )
                 }
             }
+            title.compactGradeLabel()?.let { grade ->
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(scheme.secondaryContainer)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = grade,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = scheme.onSecondaryContainer,
+                        maxLines = 1,
+                    )
+                }
+            }
             Icon(
                 imageVector = Icons.Outlined.ChevronRight,
                 contentDescription = null,
@@ -256,6 +334,12 @@ private fun TitleRow(
             )
         }
     }
+}
+
+private fun AcademicTitle.compactGradeLabel(): String? {
+    val raw = grade?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val numeric = raw.substringBefore('/').trim()
+    return if (cumLaude) "${numeric}L" else raw
 }
 
 /**

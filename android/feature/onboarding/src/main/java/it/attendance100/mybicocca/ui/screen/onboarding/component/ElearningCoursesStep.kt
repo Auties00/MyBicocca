@@ -1,6 +1,10 @@
 package it.attendance100.mybicocca.ui.screen.onboarding.component
 
-import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +17,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -49,15 +55,22 @@ import it.attendance100.mybicocca.domain.model.courseselection.CourseElearningSp
 import it.attendance100.mybicocca.domain.model.courseselection.ElearningEnrolment
 import it.attendance100.mybicocca.domain.model.courseselection.ElearningSpace
 import it.attendance100.mybicocca.domain.model.courseselection.MoodleSpaceRole
+import it.attendance100.mybicocca.domain.model.courseselection.academicYearLabel
+import it.attendance100.mybicocca.ui.component.shimmer.ShimmerBounds
+import it.attendance100.mybicocca.ui.component.shimmer.rememberShimmer
+import it.attendance100.mybicocca.ui.component.shimmer.shimmer
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
-import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
+import it.attendance100.mybicocca.ui.component.shimmer.ShimmerBox
+import it.attendance100.mybicocca.ui.component.shimmer.ShimmerCircle
+import it.attendance100.mybicocca.ui.screen.courseselection.courseYearLabel
 import it.attendance100.mybicocca.ui.screen.courseselection.spaceRoleLabel
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.addCourse.component.CourseEnrolButton
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.addCourse.component.groupedShape
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.addCourse.state.EnrolmentStatus
 import it.attendance100.mybicocca.ui.screen.onboarding.ElearningCourseGroup
+import it.attendance100.mybicocca.ui.screen.onboarding.ElearningCourseYear
 import it.attendance100.mybicocca.ui.screen.onboarding.ElearningCoursesOverview
 import it.attendance100.mybicocca.ui.screen.onboarding.ElearningCoursesStepState
 import it.attendance100.mybicocca.ui.screen.onboarding.ElearningSpaceItem
@@ -84,19 +97,150 @@ internal fun ElearningCoursesStepPage(
     onRetry: () -> Unit,
     onContinue: () -> Unit,
     modifier: Modifier = Modifier,
+    yearIndex: Int = 0,
+    yearForward: Boolean = true,
 ) {
     val overview = remember(state) { state.overview() }
-    val open = overview?.ownOpen ?: 0
-    OnboardingListStepLayout(
-        applySystemBarPadding = applySystemBarPadding,
-        title = stringResource(R.string.onboarding_elearning_courses_title),
-        body = progressText(overview),
-        modifier = modifier,
-        bottomActions = {
+    val slots = remember(state.plannedYears, overview, state.loadedYears) {
+        if (state.plannedYears.isNotEmpty()) {
+            val overviewYears = overview?.years.orEmpty()
+            state.plannedYears.map { planned ->
+                val matched = overviewYears.firstOrNull { it.courseYear == planned.courseYear }
+                    ?: overviewYears.singleOrNull()?.takeIf {
+                        state.plannedYears.size == 1 && state.isYearReady(planned.courseYear)
+                    }
+                ElearningYearSlot(
+                    courseYear = planned.courseYear,
+                    academicYear = planned.academicYear,
+                    courseCount = planned.courseCount,
+                    loaded = matched,
+                )
+            }
+        } else {
+            overview?.years.orEmpty().map { year ->
+                ElearningYearSlot(
+                    courseYear = year.courseYear,
+                    academicYear = year.academicYear,
+                    courseCount = year.groups.size,
+                    loaded = year,
+                )
+            }
+        }
+    }
+    val safeYearIndex = if (slots.isEmpty()) 0 else yearIndex.coerceIn(0, slots.lastIndex)
+    val activeSlot = slots.getOrNull(safeYearIndex)
+    val activeReady = if (activeSlot != null) state.isYearReady(activeSlot.courseYear) else (overview != null && !state.loading)
+    val activeLoading = if (activeSlot != null) state.isYearLoading(activeSlot.courseYear) else state.loading
+    val open = if (activeReady) activeSlot?.loaded?.ownOpen ?: 0 else 0
+
+    Column(
+        modifier = modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        AnimatedContent(
+            targetState = activeSlot?.courseYear,
+            transitionSpec = {
+                if (initialState != null && targetState != null && initialState != targetState) {
+                    onboardingSubPageSlide(forward = yearForward)
+                } else {
+                    fadeIn(tween(200)) togetherWith fadeOut(tween(150))
+                }
+            },
+            contentKey = { it },
+            label = "elearning_courses_year_sub_page",
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        ) { targetCourseYear ->
+            val shownSlot = targetCourseYear?.let { code -> slots.firstOrNull { it.courseYear == code } }
+            val yearReady = if (shownSlot != null) state.isYearReady(shownSlot.courseYear) else (overview != null && !state.loading)
+            val yearError = if (shownSlot != null) state.yearError(shownSlot.courseYear) else state.error
+            val yearLoading = if (shownSlot != null) state.isYearLoading(shownSlot.courseYear) else state.loading
+            val bodyState = when {
+                yearReady && shownSlot?.loaded != null && shownSlot.loaded.groups.isNotEmpty() -> ElearningYearBodyState.Ready
+                yearReady -> ElearningYearBodyState.Empty
+                yearError != null && !yearLoading -> ElearningYearBodyState.Error
+                else -> ElearningYearBodyState.Loading
+            }
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                CenteredServiceStepCopy(
+                    title = elearningStepTitle(shownSlot, hasMultipleYears = slots.size > 1),
+                    body = elearningStepBody(shownSlot, ready = yearReady),
+                    modifier = Modifier
+                        .padding(horizontal = 24.dp)
+                        .padding(top = 8.dp, bottom = 12.dp)
+                        .widthIn(max = 420.dp),
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .widthIn(max = 560.dp)
+                        .fillMaxWidth(),
+                ) {
+                    AnimatedContent(
+                        targetState = bodyState,
+                        transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(160)) },
+                        label = "elearning_courses_year_body",
+                        modifier = Modifier.fillMaxSize(),
+                    ) { body ->
+                        when (body) {
+                            ElearningYearBodyState.Ready -> {
+                                val groups = shownSlot?.loaded?.groups.orEmpty()
+                                ElearningSpacesList(
+                                    groups = groups,
+                                    onSubscribe = onSubscribe,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+
+                            ElearningYearBodyState.Empty -> Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 24.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                SheetMessage(
+                                    icon = Icons.Outlined.School,
+                                    title = stringResource(R.string.course_space_none),
+                                    body = stringResource(R.string.onboarding_elearning_courses_empty),
+                                )
+                            }
+
+                            ElearningYearBodyState.Error -> Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 24.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                SheetMessage(
+                                    icon = Icons.Outlined.CloudOff,
+                                    title = stringResource(R.string.onboarding_elearning_courses_error),
+                                    body = stringResource((yearError ?: IOException()).friendlyMessage()),
+                                    action = { RetryButton(onClick = onRetry) },
+                                )
+                            }
+
+                            ElearningYearBodyState.Loading -> ElearningSpacesSkeletonList(
+                                count = shownSlot?.courseCount?.coerceIn(2, 5) ?: 3,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        OnboardingBottomActionDock(
+            applySystemBarPadding = applySystemBarPadding,
+            modifier = Modifier.widthIn(max = 460.dp),
+        ) {
             OnboardingSegmentedActionRow(
                 primaryText = stringResource(R.string.onboarding_continue),
                 primaryLeadingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
-                primaryEnabled = !state.loading,
+                primaryEnabled = !activeLoading,
                 primaryLoading = state.subscribing.isNotEmpty(),
                 primaryTestTag = OnboardingTestTags.ELEARNING_COURSES_CONTINUE,
                 onPrimaryClick = onContinue,
@@ -105,53 +249,141 @@ internal fun ElearningCoursesStepPage(
                 onSecondaryClick = onSubscribeAll.takeIf { open > 0 },
                 secondaryTestTag = OnboardingTestTags.ELEARNING_COURSES_SUBSCRIBE_ALL,
             )
-        },
-    ) {
-        when {
-            overview != null && overview.groups.isNotEmpty() -> ElearningSpacesList(
-                groups = overview.groups,
-                onSubscribe = onSubscribe,
-                modifier = Modifier.fillMaxSize(),
-            )
-
-            overview != null -> Box(Modifier.fillMaxSize().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
-                SheetMessage(
-                    icon = Icons.Outlined.School,
-                    title = stringResource(R.string.course_space_none),
-                    body = stringResource(R.string.onboarding_elearning_courses_empty),
-                )
-            }
-
-            state.error != null && !state.loading -> Box(Modifier.fillMaxSize().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
-                SheetMessage(
-                    icon = Icons.Outlined.CloudOff,
-                    title = stringResource(R.string.onboarding_elearning_courses_error),
-                    body = stringResource(state.error.friendlyMessage()),
-                    action = { RetryButton(onClick = onRetry) },
-                )
-            }
-
-            else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                SheetLoadingIndicator(label = stringResource(R.string.onboarding_elearning_courses_loading))
-            }
         }
     }
 }
 
-/** How many of their own spaces the student follows; the step's plain explanation until that is known. */
-@Composable
-private fun progressText(overview: ElearningCoursesOverview?): String = when {
-    overview == null || overview.ownTotal == 0 -> stringResource(R.string.onboarding_elearning_courses_body)
-    overview.ownEnrolled == overview.ownTotal -> stringResource(R.string.onboarding_elearning_courses_all_enrolled)
-    else -> pluralStringResource(
-        R.plurals.onboarding_elearning_courses_progress,
-        overview.ownTotal,
-        overview.ownEnrolled,
-        overview.ownTotal,
-    )
+private data class ElearningYearSlot(
+    val courseYear: Int,
+    val academicYear: Int,
+    val courseCount: Int,
+    val loaded: ElearningCourseYear?,
+)
+
+private enum class ElearningYearBodyState {
+    Loading,
+    Ready,
+    Empty,
+    Error,
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+/**
+ * In-page placeholder matching [ElearningSpacesList]'s course header and grouped space rows while
+ * a year's Moodle spaces load, so the final list fades in place without rearranging.
+ */
+@Composable
+private fun ElearningSpacesSkeletonList(
+    count: Int,
+    modifier: Modifier = Modifier,
+) {
+    val shimmer = rememberShimmer(ShimmerBounds.Window)
+    val scheme = MaterialTheme.colorScheme
+    LazyColumn(
+        modifier = modifier.shimmer(shimmer),
+        userScrollEnabled = false,
+        contentPadding = PaddingValues(bottom = 12.dp),
+    ) {
+        items(count = count) { courseIndex ->
+            val headerFraction = ELEARNING_SKELETON_HEADER_WIDTHS[courseIndex % ELEARNING_SKELETON_HEADER_WIDTHS.size]
+            val spaceRows = if (courseIndex == 0) 2 else 1
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ShimmerBox(
+                    modifier = Modifier
+                        .fillMaxWidth(headerFraction)
+                        .height(14.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                ShimmerBox(
+                    modifier = Modifier
+                        .size(width = 64.dp, height = 12.dp),
+                )
+            }
+            repeat(spaceRows) { rowIndex ->
+                val isFirst = rowIndex == 0
+                val isLast = rowIndex == spaceRows - 1
+                Surface(
+                    shape = groupedShape(isFirst = isFirst, isLast = isLast),
+                    color = scheme.surfaceContainerHigh,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 2.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        ShimmerBox(
+                            modifier = Modifier.size(40.dp),
+                            shape = RoundedCornerShape(13.dp),
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            ShimmerBox(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.32f)
+                                    .height(10.dp),
+                            )
+                            ShimmerBox(
+                                modifier = Modifier
+                                    .fillMaxWidth(if (rowIndex == 0) 0.78f else 0.64f)
+                                    .height(14.dp),
+                            )
+                            ShimmerBox(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.28f)
+                                    .height(10.dp),
+                            )
+                        }
+                        ShimmerCircle(size = 38.dp)
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+private val ELEARNING_SKELETON_HEADER_WIDTHS = floatArrayOf(0.48f, 0.62f, 0.42f, 0.56f, 0.50f)
+
+@Composable
+private fun elearningStepTitle(slot: ElearningYearSlot?, hasMultipleYears: Boolean): String = when {
+    slot == null -> stringResource(R.string.onboarding_elearning_courses_title)
+    slot.courseYear > 0 -> stringResource(R.string.onboarding_elearning_courses_year_title, courseYearLabel(slot.courseYear))
+    hasMultipleYears -> stringResource(R.string.onboarding_elearning_courses_year_title, courseYearLabel(slot.courseYear))
+    else -> stringResource(R.string.onboarding_elearning_courses_title)
+}
+
+/** How many of their own spaces in this year the student follows, prefixed with the academic year when known. */
+@Composable
+private fun elearningStepBody(slot: ElearningYearSlot?, ready: Boolean): String {
+    val year = if (ready) slot?.loaded else null
+    val progress = when {
+        year == null || year.ownTotal == 0 -> stringResource(R.string.onboarding_elearning_courses_body)
+        year.ownEnrolled == year.ownTotal -> stringResource(R.string.onboarding_elearning_courses_all_enrolled)
+        else -> pluralStringResource(
+            R.plurals.onboarding_elearning_courses_progress,
+            year.ownTotal,
+            year.ownEnrolled,
+            year.ownTotal,
+        )
+    }
+    return if (slot != null && slot.academicYear > 0) {
+        "${academicYearLabel(slot.academicYear)} · $progress"
+    } else {
+        progress
+    }
+}
+
 @Composable
 private fun ElearningSpacesList(
     groups: List<ElearningCourseGroup>,
@@ -163,7 +395,7 @@ private fun ElearningSpacesList(
         contentPadding = PaddingValues(bottom = 12.dp),
     ) {
         groups.forEach { group ->
-            stickyHeader(key = "course-${group.activityCode}", contentType = "course") {
+            item(key = "course-${group.activityCode}", contentType = "course") {
                 CourseHeader(group)
             }
             if (group.own.isEmpty() && group.others.isEmpty()) {
@@ -401,6 +633,8 @@ internal val PreviewElearningCourses = listOf(
             ),
             ElearningSpace(3, "2627-2-E3101Q130-T2", "Fisica - Turno 2", MoodleSpaceRole.Variant, variant = "T2", enrolment = ElearningEnrolment.Open, enrolInstanceId = 10, url = ""),
         ),
+        courseYear = 2,
+        academicYear = 2025,
     ),
     CourseElearningSpaces(
         activityCode = "F1802Q151",
@@ -416,6 +650,8 @@ internal val PreviewElearningCourses = listOf(
                 enrolment = ElearningEnrolment.Open, enrolInstanceId = 13, url = "",
             ),
         ),
+        courseYear = 3,
+        academicYear = 2026,
     ),
     CourseElearningSpaces(
         activityCode = "E3101Q142",
@@ -424,8 +660,16 @@ internal val PreviewElearningCourses = listOf(
             ElearningSpace(8, "2627-2-E3101Q142", "Matematica II", MoodleSpaceRole.Base, enrolment = ElearningEnrolment.Enrolled, url = ""),
             ElearningSpace(4, "2627-1-ESM02Q005", "Analisi matematica II", MoodleSpaceRole.Base, host = true, enrolment = ElearningEnrolment.Closed, url = ""),
         ),
+        courseYear = 2,
+        academicYear = 2025,
     ),
-    CourseElearningSpaces(activityCode = "E3101Q199", name = "PROVA FINALE", spaces = emptyList()),
+    CourseElearningSpaces(
+        activityCode = "E3101Q199",
+        name = "PROVA FINALE",
+        spaces = emptyList(),
+        courseYear = 3,
+        academicYear = 2026,
+    ),
 )
 
 @Composable

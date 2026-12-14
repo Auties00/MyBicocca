@@ -101,6 +101,12 @@ class AppointmentsViewModel @Inject constructor(
             .map<List<AppointmentReservation>, Loadable<List<AppointmentReservation>>> { Loadable.Loaded(it) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Loadable.NotYetLoaded)
 
+    /** Whether the active account has several careers: keeps "Prenota" in the header only when other sheets do. */
+    val hasMultipleCareers: StateFlow<Boolean> =
+        observeActiveAccount()
+            .map { (it?.academic?.careers?.size ?: 0) > 1 }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     private val _cancellingCode = MutableStateFlow<String?>(null)
     val cancellingCode: StateFlow<String?> = _cancellingCode.asStateFlow()
 

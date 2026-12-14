@@ -41,6 +41,7 @@ import it.attendance100.mybicocca.domain.model.courseselection.CourseSession
 import it.attendance100.mybicocca.domain.model.courseselection.ElearningEnrolment
 import it.attendance100.mybicocca.domain.model.courseselection.ElearningSpace
 import it.attendance100.mybicocca.domain.model.courseselection.OfferedCourse
+import it.attendance100.mybicocca.domain.model.courseselection.SelectedCourse
 import it.attendance100.mybicocca.domain.model.courseselection.SplitChoice
 import it.attendance100.mybicocca.domain.model.mensa.asMensaLoginEmail
 import it.attendance100.mybicocca.domain.repository.LibraryNoReservationsException
@@ -164,7 +165,9 @@ class OnboardingViewModel @Inject constructor(
     private var affluencesPendingEmail: String? = null
     private var affluencesSilentCheckJob: Job? = null
     private val courseJobs = HashMap<CareerId, Job>()
+    private val courseYearRetryJobs = HashMap<Pair<CareerId, Int>, Job>()
     private var elearningCoursesJob: Job? = null
+    private val elearningYearRetryJobs = HashMap<Int, Job>()
 
     init {
         viewModelScope.launch {
@@ -291,7 +294,36 @@ class OnboardingViewModel @Inject constructor(
     }
 
     fun nextStep() {
-        _uiState.update { state -> advanceStep(state) }
+        _uiState.update { state ->
+            when (state.currentStep) {
+                OnboardingStep.Theme -> if (state.themeStage == ThemeStage.Palette) {
+                    return@update state.copy(
+                        themeStage = ThemeStage.Brightness,
+                        themeStageForward = true,
+                    )
+                }
+                OnboardingStep.Courses -> {
+                    val years = state.coursesInView.catalog?.years.orEmpty()
+                    if (years.size > 1 && state.coursesYearIndex < years.lastIndex) {
+                        return@update state.copy(
+                            coursesYearIndex = state.coursesYearIndex + 1,
+                            coursesYearForward = true,
+                        )
+                    }
+                }
+                OnboardingStep.ElearningCourses -> {
+                    val count = state.elearningCourses.yearCount
+                    if (count > 1 && state.elearningCoursesYearIndex < count - 1) {
+                        return@update state.copy(
+                            elearningCoursesYearIndex = state.elearningCoursesYearIndex + 1,
+                            elearningCoursesYearForward = true,
+                        )
+                    }
+                }
+                else -> Unit
+            }
+            advanceStep(state)
+        }
         onStepEntered()
     }
 
@@ -308,8 +340,26 @@ class OnboardingViewModel @Inject constructor(
     fun previousStep() {
         _uiState.update { state ->
             if (state.hasInFlightWork) return@update state
-            if (state.currentStep == OnboardingStep.AccountProtection) {
-                when (state.protectionStage) {
+            when (state.currentStep) {
+                OnboardingStep.Theme -> if (state.themeStage == ThemeStage.Brightness) {
+                    return@update state.copy(
+                        themeStage = ThemeStage.Palette,
+                        themeStageForward = false,
+                    )
+                }
+                OnboardingStep.Courses -> if (state.coursesYearIndex > 0) {
+                    return@update state.copy(
+                        coursesYearIndex = state.coursesYearIndex - 1,
+                        coursesYearForward = false,
+                    )
+                }
+                OnboardingStep.ElearningCourses -> if (state.elearningCoursesYearIndex > 0) {
+                    return@update state.copy(
+                        elearningCoursesYearIndex = state.elearningCoursesYearIndex - 1,
+                        elearningCoursesYearForward = false,
+                    )
+                }
+                OnboardingStep.AccountProtection -> when (state.protectionStage) {
                     ProtectionStage.AskPrivateScreen -> return@update state.copy(
                         protectionStage = ProtectionStage.AskTimeout,
                         protectionStageForward = false,
@@ -320,9 +370,27 @@ class OnboardingViewModel @Inject constructor(
                     )
                     ProtectionStage.AskLock -> Unit
                 }
+                else -> Unit
             }
             if (state.stepIndex <= 0) state
-            else state.copy(stepIndex = state.stepIndex - 1, navigatingForward = false)
+            else {
+                val previous = state.copy(stepIndex = state.stepIndex - 1, navigatingForward = false)
+                when (previous.currentStep) {
+                    OnboardingStep.Theme -> previous.copy(
+                        themeStage = ThemeStage.Brightness,
+                        themeStageForward = false,
+                    )
+                    OnboardingStep.Courses -> previous.copy(
+                        coursesYearIndex = (previous.coursesInView.catalog?.years?.lastIndex ?: 0).coerceAtLeast(0),
+                        coursesYearForward = false,
+                    )
+                    OnboardingStep.ElearningCourses -> previous.copy(
+                        elearningCoursesYearIndex = (previous.elearningCourses.yearCount - 1).coerceAtLeast(0),
+                        elearningCoursesYearForward = false,
+                    )
+                    else -> previous
+                }
+            }
         }
     }
 
@@ -436,7 +504,7 @@ class OnboardingViewModel @Inject constructor(
     fun showCoursesOf(careerId: CareerId) {
         val state = _uiState.value
         if (careerId !in state.followedCareerIds || state.coursesCareerId == careerId) return
-        _uiState.update { it.copy(coursesCareerId = careerId) }
+        _uiState.update { it.copy(coursesCareerId = careerId, coursesYearIndex = 0, coursesYearForward = true) }
         loadCourses(careerId, force = false)
     }
 
@@ -466,7 +534,9 @@ class OnboardingViewModel @Inject constructor(
 
     /**
      * Loads the courses of [careerId], unless they are loaded or loading already, then moves on
-     * to the next followed career.
+     * to the next followed career. Reads the fast study plan outline first so all year sub-pages
+     * are known immediately, then loads editions and EasyStaff splits one year at a time starting
+     * with the year currently on screen so no list ever rearranges after appearing.
      */
     private fun loadCourses(careerId: CareerId, force: Boolean) {
         val state = _uiState.value
@@ -475,10 +545,10 @@ class OnboardingViewModel @Inject constructor(
         val current = state.courses[careerId]
         if (!force && current != null && (current.loading || current.catalog != null)) return
         courseJobs.remove(careerId)?.cancel()
+        courseYearRetryJobs.keys.filter { it.first == careerId }.forEach { courseYearRetryJobs.remove(it)?.cancel() }
         _uiState.update { it.copy(courses = it.courses + (careerId to CoursesStepState(careerId = careerId, loading = true))) }
         courseJobs[careerId] = viewModelScope.launch {
             try {
-                // The plan alone is quick to read: its courses are listed while their editions load.
                 val outline = try {
                     getCourseCatalog.outline(session, career, force)
                 } catch (e: CancellationException) {
@@ -487,27 +557,71 @@ class OnboardingViewModel @Inject constructor(
                     null
                 }
                 if (outline != null) {
+                    val outlineYears = outline.years
+                    if (outlineYears.isEmpty()) {
+                        _uiState.update { latest ->
+                            latest.withCourses(careerId) {
+                                it.copy(
+                                    loading = false,
+                                    error = null,
+                                    catalog = outline.copy(outline = false),
+                                    loadedYears = emptySet(),
+                                    loadingYears = emptySet(),
+                                    yearErrors = emptyMap(),
+                                )
+                            }
+                        }
+                    } else {
+                        val initialActiveYear = activeCourseYearOf(careerId, outlineYears.map { it.courseYear })
+                        _uiState.update { latest ->
+                            latest.withCourses(careerId) {
+                                it.copy(
+                                    loading = false,
+                                    error = null,
+                                    catalog = outline,
+                                    draft = CourseSelectionDraft(),
+                                    loadedYears = emptySet(),
+                                    loadingYears = setOf(initialActiveYear),
+                                    yearErrors = emptyMap(),
+                                )
+                            }
+                        }
+                        loadCourseYearsInPriorityOrder(session, career, force)
+                    }
+                } else {
+                    val catalog = getCourseCatalog(session, career, force)
+                    val draft = CourseSelectionDraft.defaultOf(catalog)
+                    // The timetables of the courses still to pass say which splits have lessons. They
+                    // are slower than Esse3, so the list is usable while they load.
+                    val splits = catalog.splitsToLoad(draft.checked)
+                    val allYears = catalog.years.map { it.courseYear }.toSet()
                     _uiState.update { latest ->
-                        if (latest.courses[careerId]?.catalog != null) latest
-                        else latest.withCourses(careerId) { it.copy(catalog = outline) }
+                        latest.withCourses(careerId) {
+                            it.copy(
+                                loading = false,
+                                error = null,
+                                catalog = catalog.awaitingSplits(splits),
+                                draft = draft,
+                                loadedYears = allYears,
+                                loadingYears = emptySet(),
+                                yearErrors = emptyMap(),
+                            )
+                        }
                     }
+                    if (splits.isNotEmpty()) readCourseSplits(session, career, catalog, splits, untouched = draft)
                 }
-                val catalog = getCourseCatalog(session, career, force)
-                val draft = CourseSelectionDraft.defaultOf(catalog)
-                // The timetables of the courses still to pass say which splits have lessons. They
-                // are slower than Esse3, so the list is usable while they load.
-                val splits = catalog.splitsToLoad(draft.checked)
-                _uiState.update { latest ->
-                    latest.withCourses(careerId) {
-                        it.copy(loading = false, error = null, catalog = catalog.awaitingSplits(splits), draft = draft)
-                    }
-                }
-                if (splits.isNotEmpty()) readCourseSplits(session, career, catalog, splits, untouched = draft)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
                 _uiState.update { latest ->
-                    latest.withCourses(careerId) { it.copy(loading = false, error = e, catalog = it.catalog?.takeIf { c -> !c.outline }) }
+                    latest.withCourses(careerId) {
+                        it.copy(
+                            loading = false,
+                            error = e,
+                            catalog = it.catalog?.takeIf { c -> !c.outline },
+                            loadingYears = emptySet(),
+                        )
+                    }
                 }
             }
             courseJobs.remove(careerId)
@@ -515,8 +629,146 @@ class OnboardingViewModel @Inject constructor(
         }
     }
 
+    /** Picks the visible year of [careerId] when it is on screen, else its first year. */
+    private fun activeCourseYearOf(careerId: CareerId, yearKeys: List<Int>): Int {
+        val latest = _uiState.value
+        return if (latest.coursesCareerId == careerId) {
+            yearKeys.getOrNull(latest.coursesYearIndex.coerceIn(0, yearKeys.lastIndex)) ?: yearKeys.first()
+        } else {
+            yearKeys.first()
+        }
+    }
+
+    /** Loads every unloaded year of [career] one at a time, always prioritizing the year on screen. */
+    private suspend fun loadCourseYearsInPriorityOrder(
+        session: CourseSession,
+        career: Career,
+        force: Boolean,
+    ) {
+        val attempted = HashSet<Int>()
+        while (true) {
+            val latest = _uiState.value
+            val step = latest.courses[career.id] ?: break
+            val cat = step.catalog ?: break
+            val yearKeys = cat.years.map { it.courseYear }
+            val remaining = yearKeys.filter { it !in step.loadedYears && it !in attempted }
+            if (remaining.isEmpty()) break
+            val active = if (latest.coursesCareerId == career.id) {
+                yearKeys.getOrNull(latest.coursesYearIndex.coerceIn(0, yearKeys.lastIndex))
+            } else {
+                null
+            }
+            val nextYear = active?.takeIf { it in remaining } ?: remaining.first()
+            attempted += nextYear
+            fetchAndApplyCourseYear(session, career, nextYear, force)
+        }
+    }
+
+    /**
+     * Fetches editions and EasyStaff splits for a single [courseYear] and merges ONLY that year
+     * atomically into state so other years and user edits on already-loaded years are untouched.
+     */
+    private suspend fun fetchAndApplyCourseYear(
+        session: CourseSession,
+        career: Career,
+        courseYear: Int,
+        force: Boolean,
+    ) {
+        val careerId = career.id
+        _uiState.update { latest ->
+            latest.withCourses(careerId) { step ->
+                step.copy(
+                    loadingYears = step.loadingYears + courseYear,
+                    yearErrors = step.yearErrors - courseYear,
+                )
+            }
+        }
+        try {
+            val baseCatalog = _uiState.value.courses[careerId]?.catalog ?: return
+            val withEditions = getCourseCatalog.year(session, career, baseCatalog, courseYear, force)
+            val yearCourses = withEditions.courses.filter { it.course.courseYear == courseYear }
+            val yearCatalog = CourseCatalog(
+                careerId = careerId,
+                currentAcademicYear = withEditions.currentAcademicYear,
+                today = withEditions.today,
+                courses = yearCourses,
+                outline = false,
+            )
+            val initialDefaults = CourseSelectionDraft.defaultOf(yearCatalog)
+            val yearSplits = yearCatalog.splitsToLoad(initialDefaults.checked)
+            val finalYearCatalog = if (yearSplits.isEmpty()) {
+                yearCatalog
+            } else {
+                val loadedSplits = try {
+                    getCourseCatalog.splits(session, career, yearCatalog, yearSplits)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    null
+                }
+                yearCatalog.withSplits(loadedSplits, yearSplits)
+            }
+            val finalDefaults = CourseSelectionDraft.defaultOf(finalYearCatalog)
+            val updatedByCode = finalYearCatalog.courses.associateBy { it.activityCode }
+            val yearCodes = updatedByCode.keys
+            _uiState.update { latest ->
+                latest.withCourses(careerId) { step ->
+                    val listed = step.catalog ?: withEditions
+                    val mergedCourses = listed.courses.map { c -> updatedByCode[c.activityCode] ?: c }
+                    val newLoaded = step.loadedYears + courseYear
+                    val allYearKeys = listed.years.map { it.courseYear }.toSet()
+                    val allLoaded = allYearKeys.isNotEmpty() && allYearKeys.all { it in newLoaded }
+                    val mergedDraft = step.draft.copy(
+                        checked = (step.draft.checked - yearCodes) + finalDefaults.checked,
+                        splits = (step.draft.splits - yearCodes) + finalDefaults.splits,
+                    )
+                    step.copy(
+                        loading = false,
+                        error = null,
+                        catalog = listed.copy(courses = mergedCourses, outline = !allLoaded),
+                        draft = mergedDraft,
+                        loadedYears = newLoaded,
+                        loadingYears = step.loadingYears - courseYear,
+                        yearErrors = step.yearErrors - courseYear,
+                    )
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            _uiState.update { latest ->
+                latest.withCourses(careerId) { step ->
+                    step.copy(
+                        loading = false,
+                        loadingYears = step.loadingYears - courseYear,
+                        yearErrors = step.yearErrors + (courseYear to e),
+                    )
+                }
+            }
+        }
+    }
+
     fun retryCourses() {
-        _uiState.value.coursesCareerId?.let { loadCourses(it, force = true) }
+        val state = _uiState.value
+        val careerId = state.coursesCareerId ?: return
+        val step = state.courses[careerId]
+        val years = step?.catalog?.years.orEmpty()
+        val activeYear = years.getOrNull(state.coursesYearIndex.coerceIn(0, years.lastIndex.coerceAtLeast(0)))?.courseYear
+        if (step != null && activeYear != null && step.yearErrors[activeYear] != null) {
+            val session = courseSession() ?: return
+            val career = state.careers.firstOrNull { it.id == careerId } ?: return
+            val key = careerId to activeYear
+            courseYearRetryJobs.remove(key)?.cancel()
+            courseYearRetryJobs[key] = viewModelScope.launch {
+                try {
+                    fetchAndApplyCourseYear(session, career, activeYear, force = true)
+                } finally {
+                    courseYearRetryJobs.remove(key)
+                }
+            }
+        } else {
+            loadCourses(careerId, force = true)
+        }
     }
 
     /**
@@ -541,7 +793,7 @@ class OnboardingViewModel @Inject constructor(
         _uiState.update { latest ->
             val step = latest.courses[career.id]
             val listed = step?.catalog
-            if (listed == null || listed.outline) latest
+            if (listed == null || (listed.outline && step.loadedYears.isEmpty())) latest
             else {
                 val marked = listed.withSplits(loaded, activityCodes)
                 latest.withCourses(career.id) {
@@ -562,7 +814,12 @@ class OnboardingViewModel @Inject constructor(
         val state = _uiState.value
         val session = courseSession() ?: return
         val career = state.careers.firstOrNull { it.id == state.coursesCareerId } ?: return
-        val catalog = state.courses[career.id]?.catalog?.takeIf { it.needsSplits(activityCode) } ?: return
+        val step = state.courses[career.id] ?: return
+        val catalog = step.catalog ?: return
+        val course = catalog.find(activityCode) ?: return
+        if (!step.isYearReady(course.course.courseYear) || activityCode in catalog.pendingSplits) return
+        val edition = course.shownEdition(catalog.currentAcademicYear) ?: return
+        if (edition.published != null || !edition.mayBeSplit) return
         val asked = setOf(activityCode)
         _uiState.update { latest ->
             val listed = latest.courses[career.id]?.catalog
@@ -583,11 +840,15 @@ class OnboardingViewModel @Inject constructor(
         val state = _uiState.value
         val session = courseSession() ?: return
         val career = state.careers.firstOrNull { it.id == state.coursesCareerId } ?: return
-        val catalog = state.courses[career.id]?.catalog?.takeIf { !it.outline } ?: return
+        val step = state.courses[career.id] ?: return
+        val catalog = step.catalog ?: return
+        val targetCourseYear = catalog.courseYearOf(course.academicYear)
+        if (!step.isYearReady(targetCourseYear)) return
         val added = getCourseCatalog.add(session, career, catalog, course).find(course.activityCode) ?: return
         _uiState.update { latest ->
-            val listed = latest.courses[career.id]?.catalog
-            if (listed == null || listed.outline) latest
+            val currentStep = latest.courses[career.id]
+            val listed = currentStep?.catalog
+            if (listed == null || !currentStep.isYearReady(targetCourseYear)) latest
             else latest.withCourses(career.id) {
                 it.copy(
                     catalog = if (listed.find(added.activityCode) != null) listed else listed.copy(courses = listed.courses + added),
@@ -610,43 +871,208 @@ class OnboardingViewModel @Inject constructor(
     }
 
     /**
-     * Finds the e-learning spaces of the courses picked in every followed career, unless they are
-     * known for these very selections. With no course picked there is nothing to look for.
+     * Finds the e-learning spaces of the courses picked in every followed career, one year at a
+     * time starting with the year currently on screen. With no course picked there is nothing to
+     * look for.
      */
     private fun loadElearningCourses(force: Boolean) {
         val state = _uiState.value
         val session = courseSession()?.takeIf { it.elearning != null } ?: return
         val selections = state.selections
         val current = state.elearningCourses
-        if (!force && current.selections == selections && (current.loading || current.courses != null)) return
+        val alreadyStarted = current.selections == selections && (
+            elearningCoursesJob?.isActive == true ||
+                current.loading ||
+                current.courses != null ||
+                current.error != null ||
+                current.loadedYears.isNotEmpty() ||
+                current.yearErrors.isNotEmpty()
+            )
+        if (!force && alreadyStarted) return
         elearningCoursesJob?.cancel()
+        elearningYearRetryJobs.values.forEach { it.cancel() }
+        elearningYearRetryJobs.clear()
         if (selections.values.all { it.courses.isEmpty() }) {
             _uiState.update { it.copy(elearningCourses = ElearningCoursesStepState(selections = selections, courses = emptyList())) }
             return
         }
-        _uiState.update { it.copy(elearningCourses = ElearningCoursesStepState(selections = selections, loading = true)) }
+        val plan = buildElearningYearPlan(state, selections)
+        val initialActiveYear = plan.plannedYears
+            .getOrNull(state.elearningCoursesYearIndex.coerceIn(0, plan.plannedYears.lastIndex))
+            ?.courseYear
+        _uiState.update {
+            it.copy(
+                elearningCourses = ElearningCoursesStepState(
+                    selections = selections,
+                    loading = false,
+                    plannedYears = plan.plannedYears,
+                    loadedYears = emptySet(),
+                    loadingYears = setOfNotNull(initialActiveYear),
+                    yearErrors = emptyMap(),
+                ),
+            )
+        }
         elearningCoursesJob = viewModelScope.launch {
-            try {
-                val courses = state.followedCareers.flatMap { career ->
-                    val selection = selections[career.id]?.takeIf { it.courses.isNotEmpty() } ?: return@flatMap emptyList()
-                    getCourseElearningSpaces(session, career, selection)
-                }.distinctBy { it.activityCode }
-                _uiState.update { latest ->
-                    if (latest.elearningCourses.selections != selections) latest
-                    else latest.copy(elearningCourses = latest.elearningCourses.copy(loading = false, error = null, courses = courses))
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                _uiState.update { latest ->
-                    if (latest.elearningCourses.selections != selections) latest
-                    else latest.copy(elearningCourses = latest.elearningCourses.copy(loading = false, error = e))
-                }
+            val attempted = HashSet<Int>()
+            while (true) {
+                val latest = _uiState.value
+                val step = latest.elearningCourses
+                if (step.selections != selections) break
+                val yearKeys = plan.plannedYears.map { it.courseYear }
+                val remaining = yearKeys.filter { it !in step.loadedYears && it !in attempted }
+                if (remaining.isEmpty()) break
+                val active = yearKeys.getOrNull(latest.elearningCoursesYearIndex.coerceIn(0, yearKeys.lastIndex))
+                val nextYear = active?.takeIf { it in remaining } ?: remaining.first()
+                attempted += nextYear
+                fetchAndApplyElearningYear(
+                    session = session,
+                    selections = selections,
+                    courseYear = nextYear,
+                    careerSelections = plan.perYearSelections[nextYear].orEmpty(),
+                )
             }
         }
     }
 
-    fun retryElearningCourses() = loadElearningCourses(force = true)
+    private data class ElearningYearPlan(
+        val plannedYears: List<ElearningPlannedYear>,
+        val perYearSelections: Map<Int, List<Pair<Career, CourseSelection>>>,
+    )
+
+    private fun buildElearningYearPlan(
+        state: OnboardingUiState,
+        selections: Map<CareerId, CourseSelection>,
+    ): ElearningYearPlan {
+        data class Entry(
+            val career: Career,
+            val selected: SelectedCourse,
+            val courseYear: Int,
+            val offerYear: Int,
+            val added: Boolean,
+        )
+        val entries = state.followedCareers.flatMap { career ->
+            val selection = selections[career.id]?.takeIf { it.courses.isNotEmpty() } ?: return@flatMap emptyList()
+            val catalog = state.courses[career.id]?.catalog
+            selection.courses.map { selected ->
+                val planCourse = catalog?.find(selected.activityCode)?.course
+                Entry(
+                    career = career,
+                    selected = selected,
+                    courseYear = planCourse?.courseYear ?: 0,
+                    offerYear = planCourse?.offerYear ?: selected.added?.offerYear ?: 0,
+                    added = planCourse?.added ?: (selected.added != null),
+                )
+            }
+        }
+        val byYear = entries.groupBy { it.courseYear }.toSortedMap()
+        val plannedYears = byYear.map { (courseYear, yearEntries) ->
+            val academicYear = yearEntries
+                .filter { !it.added }
+                .ifEmpty { yearEntries }
+                .map { it.offerYear }
+                .filter { it > 0 }
+                .groupingBy { it }
+                .eachCount()
+                .entries
+                .sortedWith(compareByDescending<Map.Entry<Int, Int>> { it.value }.thenBy { it.key })
+                .firstOrNull()?.key ?: 0
+            ElearningPlannedYear(
+                courseYear = courseYear,
+                academicYear = academicYear,
+                courseCount = yearEntries.map { it.selected.activityCode }.distinct().size,
+            )
+        }
+        val perYearSelections = byYear.mapValues { (_, yearEntries) ->
+            yearEntries.groupBy { it.career }
+                .map { (career, careerEntries) -> career to CourseSelection(careerEntries.map { it.selected }) }
+        }
+        return ElearningYearPlan(plannedYears, perYearSelections)
+    }
+
+    private suspend fun fetchAndApplyElearningYear(
+        session: CourseSession,
+        selections: Map<CareerId, CourseSelection>,
+        courseYear: Int,
+        careerSelections: List<Pair<Career, CourseSelection>>,
+    ) {
+        _uiState.update { latest ->
+            if (latest.elearningCourses.selections != selections) latest
+            else latest.copy(
+                elearningCourses = latest.elearningCourses.copy(
+                    loadingYears = latest.elearningCourses.loadingYears + courseYear,
+                    yearErrors = latest.elearningCourses.yearErrors - courseYear,
+                ),
+            )
+        }
+        try {
+            val yearCodes = careerSelections.flatMap { (_, sel) -> sel.courses.map { it.activityCode } }.toSet()
+            val fetched = careerSelections.flatMap { (career, yearSelection) ->
+                getCourseElearningSpaces(session, career, yearSelection)
+            }
+                .filter { it.activityCode in yearCodes }
+                .distinctBy { it.activityCode }
+            _uiState.update { latest ->
+                val step = latest.elearningCourses
+                if (step.selections != selections) latest
+                else {
+                    val kept = step.courses.orEmpty().filter { it.activityCode !in yearCodes }
+                    latest.copy(
+                        elearningCourses = step.copy(
+                            loading = false,
+                            error = null,
+                            courses = (kept + fetched).distinctBy { it.activityCode },
+                            loadedYears = step.loadedYears + courseYear,
+                            loadingYears = step.loadingYears - courseYear,
+                            yearErrors = step.yearErrors - courseYear,
+                        ),
+                    )
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            _uiState.update { latest ->
+                val step = latest.elearningCourses
+                if (step.selections != selections) latest
+                else latest.copy(
+                    elearningCourses = step.copy(
+                        loading = false,
+                        loadingYears = step.loadingYears - courseYear,
+                        yearErrors = step.yearErrors + (courseYear to e),
+                    ),
+                )
+            }
+        }
+    }
+
+    fun retryElearningCourses() {
+        val state = _uiState.value
+        val step = state.elearningCourses
+        val planned = step.plannedYears
+        val activeYear = planned
+            .getOrNull(state.elearningCoursesYearIndex.coerceIn(0, planned.lastIndex.coerceAtLeast(0)))
+            ?.courseYear
+        if (activeYear != null && step.yearErrors[activeYear] != null) {
+            val session = courseSession()?.takeIf { it.elearning != null } ?: return
+            val selections = step.selections ?: state.selections
+            val plan = buildElearningYearPlan(state, selections)
+            elearningYearRetryJobs.remove(activeYear)?.cancel()
+            elearningYearRetryJobs[activeYear] = viewModelScope.launch {
+                try {
+                    fetchAndApplyElearningYear(
+                        session = session,
+                        selections = selections,
+                        courseYear = activeYear,
+                        careerSelections = plan.perYearSelections[activeYear].orEmpty(),
+                    )
+                } finally {
+                    elearningYearRetryJobs.remove(activeYear)
+                }
+            }
+        } else {
+            loadElearningCourses(force = true)
+        }
+    }
 
     /** Subscribes to one space; when Moodle wants a key or refuses, its page opens in the browser. */
     fun subscribeToSpace(space: ElearningSpace) = subscribe(listOf(space), openPageOnFailure = true)
@@ -656,6 +1082,27 @@ class OnboardingViewModel @Inject constructor(
      * subscribed to stays open in the list, to be opened one at a time.
      */
     fun subscribeToAllSpaces() = subscribe(_uiState.value.elearningCourses.subscribable, openPageOnFailure = false)
+
+    /** Subscribes to every open space of the student's own split on the current year sub-page. */
+    fun subscribeToCurrentYearSpaces() {
+        val state = _uiState.value
+        val planned = state.elearningCourses.plannedYears
+        val overviewYears = state.elearningCourses.overview()?.years.orEmpty()
+        val spaces = if (planned.isNotEmpty()) {
+            val targetCourseYear = planned
+                .getOrNull(state.elearningCoursesYearIndex.coerceIn(0, planned.lastIndex))
+                ?.courseYear
+            val matched = overviewYears.firstOrNull { it.courseYear == targetCourseYear }
+                ?: overviewYears.singleOrNull()?.takeIf { planned.size == 1 }
+            matched?.subscribable.orEmpty()
+        } else {
+            overviewYears
+                .getOrNull(state.elearningCoursesYearIndex.coerceIn(0, overviewYears.lastIndex.coerceAtLeast(0)))
+                ?.subscribable
+                ?: state.elearningCourses.subscribable
+        }
+        subscribe(spaces, openPageOnFailure = false)
+    }
 
     private fun subscribe(spaces: List<ElearningSpace>, openPageOnFailure: Boolean) {
         val session = courseSession()?.takeIf { it.elearning != null } ?: return
@@ -728,7 +1175,11 @@ class OnboardingViewModel @Inject constructor(
     fun changeElearningAccount() {
         if (_uiState.value.elearningState == ServiceConnectionState.Loading) return
         verifiedElearning = null
-        _uiState.update { it.copy(elearningUsername = null) }
+        elearningCoursesJob?.cancel()
+        elearningCoursesJob = null
+        elearningYearRetryJobs.values.forEach { it.cancel() }
+        elearningYearRetryJobs.clear()
+        _uiState.update { it.copy(elearningUsername = null, elearningCourses = ElearningCoursesStepState()) }
         openElearningSignIn(private = true)
     }
 
@@ -774,6 +1225,9 @@ class OnboardingViewModel @Inject constructor(
                             elearningUsername = result.session.learning.lmsUsername,
                         )
                     }
+                    // Start fetching the first year's Moodle spaces while the student is still on
+                    // the E-Learning confirmation screen so the next step is often ready at once.
+                    loadElearningCourses(force = false)
                 }
 
                 is ElearningVerificationResult.Failure -> {
@@ -1452,8 +1906,12 @@ class OnboardingViewModel @Inject constructor(
         verifiedElearning = null
         courseJobs.values.forEach { it.cancel() }
         courseJobs.clear()
+        courseYearRetryJobs.values.forEach { it.cancel() }
+        courseYearRetryJobs.clear()
         elearningCoursesJob?.cancel()
         elearningCoursesJob = null
+        elearningYearRetryJobs.values.forEach { it.cancel() }
+        elearningYearRetryJobs.clear()
         affluencesSilentCheckJob?.cancel()
         affluencesSilentCheckJob = null
         affluencesRequestUuid = null
@@ -1478,13 +1936,24 @@ class OnboardingViewModel @Inject constructor(
             stepIndex = state.stepIndex + 1,
             navigatingForward = true,
         )
-        return if (next.currentStep == OnboardingStep.AccountProtection) {
-            next.copy(
+        return when (next.currentStep) {
+            OnboardingStep.Theme -> next.copy(
+                themeStage = ThemeStage.Palette,
+                themeStageForward = true,
+            )
+            OnboardingStep.Courses -> next.copy(
+                coursesYearIndex = 0,
+                coursesYearForward = true,
+            )
+            OnboardingStep.ElearningCourses -> next.copy(
+                elearningCoursesYearIndex = 0,
+                elearningCoursesYearForward = true,
+            )
+            OnboardingStep.AccountProtection -> next.copy(
                 protectionStage = ProtectionStage.AskLock,
                 protectionStageForward = true,
             )
-        } else {
-            next
+            else -> next
         }
     }
 }

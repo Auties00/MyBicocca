@@ -17,11 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -69,7 +65,6 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.openPdfDocu
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.state.InvoiceData
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.state.InvoiceItem
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.state.TaxEvent
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.theme.PagoPaColor
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -286,63 +281,36 @@ private fun DetailContent(
             )
         }
 
+        val paid = invoice.status == TaxStatus.PAID
+        val showPay = payable && invoice.pagoPaImmediate
+        val showPrintNotice = payable && invoice.pagoPaNotice
+        val showPrintReceipt = paid && invoice.pagoPaEnabled
+        val showCheckStatus = invoice.pagoPaEnabled
+        val showPagoPaStub = paid || showPay || showPrintNotice || showCheckStatus
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy((-6).dp),
         ) {
             Invoice(invoice.toInvoiceData())
 
-            if (invoice.status == TaxStatus.PAID) {
-                PagoPaInvoice()
-            }
-
-            if (actionInProgress) {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
-            }
-
-            if (payable && invoice.pagoPaImmediate) {
-                Button(
-                    onClick = { haptic.tap(); onPay() },
-                    enabled = !actionInProgress && isOnline,
-                    colors = ButtonDefaults.buttonColors(containerColor = PagoPaColor, contentColor = Color.White),
-                    modifier = Modifier
-                        .testTag(TaxesTestTags.DETAIL_PAY_BUTTON)
-                        .fillMaxWidth()
-                        .height(52.dp),
-                ) { Text(stringResource(R.string.taxes_pay_pagopa)) }
-            }
-            if (payable && invoice.pagoPaNotice) {
-                FilledTonalButton(
-                    onClick = { haptic.tap(); onPrintNotice() },
-                    enabled = !actionInProgress && isOnline,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp),
-                ) { Text(stringResource(R.string.taxes_print_notice)) }
-            }
-            if (invoice.status == TaxStatus.PAID && invoice.pagoPaEnabled) {
-                FilledTonalButton(
-                    onClick = { haptic.tap(); onPrintReceipt() },
-                    enabled = !actionInProgress && isOnline,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp),
-                ) { Text(stringResource(R.string.taxes_print_receipt)) }
-            }
-            if (invoice.pagoPaEnabled) {
-                FilledTonalButton(
-                    onClick = { haptic.tap(); onCheckStatus() },
-                    enabled = !actionInProgress,
-                    modifier = Modifier
-                        .testTag(TaxesTestTags.DETAIL_CHECK_STATUS_BUTTON)
-                        .fillMaxWidth()
-                        .height(52.dp),
-                ) { Text(stringResource(R.string.taxes_check_status)) }
+            if (showPagoPaStub) {
+                PagoPaInvoice(
+                    paid = paid,
+                    showPay = showPay,
+                    showPrintNotice = showPrintNotice,
+                    showPrintReceipt = showPrintReceipt,
+                    showCheckStatus = showCheckStatus,
+                    actionInProgress = actionInProgress,
+                    isOnline = isOnline,
+                    onPay = onPay,
+                    onPrintNotice = onPrintNotice,
+                    onPrintReceipt = onPrintReceipt,
+                    onCheckStatus = onCheckStatus,
+                )
             }
         }
     }

@@ -48,6 +48,7 @@ import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
 import it.attendance100.mybicocca.ui.component.button.SheetHeaderActions
 import it.attendance100.mybicocca.ui.component.button.SheetIconAction
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.enrollments.component.EnrollmentRenewalButton
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.enrollments.component.EnrollmentRow
 
 /**
@@ -95,6 +96,7 @@ fun EnrollmentsTimelinePage(
         histories = histories,
         statuses = statuses,
         onRetry = viewModel::refresh,
+        onRenew = viewModel::renew,
         onOpenDetail = { onOpenDetail(it.id) },
         view = view,
         onShowCareer = viewModel::showCareer,
@@ -103,18 +105,25 @@ fun EnrollmentsTimelinePage(
 
 /**
  * The Iscrizioni sheet's pinned header: the title over "Iscritto per l'a.a. 2026/27" once the
- * current year is paid, otherwise over the timeline depth ("5 anni accademici", or "Nessuna
- * iscrizione" when empty), and over the read-only line for a [closed] career; the subtitle is null
- * only while [history] is still loading.
+ * current year is paid (in multi-career mode where the footer carries the career switch),
+ * otherwise over the timeline depth ("5 anni accademici", or "Nessuna iscrizione" when empty), and
+ * over the read-only line for a [closed] career; the subtitle is null only while [history] is
+ * still loading. When [several] is false, the renewal CTA lives in the footer instead of the
+ * header.
  */
 @Composable
-fun enrollmentsHeader(history: EnrollmentHistory?, closed: Boolean, onRenew: () -> Unit): SheetHeaderSpec = SheetHeaderSpec(
+fun enrollmentsHeader(
+    history: EnrollmentHistory?,
+    closed: Boolean,
+    several: Boolean = true,
+    onRenew: () -> Unit,
+): SheetHeaderSpec = SheetHeaderSpec(
     title = stringResource(R.string.registry_enrollments),
     subtitle = history?.let { loaded ->
         val renewal = loaded.renewal
         if (closed) {
             closedCareerSubtitle()
-        } else if (renewal is RenewalState.Enrolled) {
+        } else if (several && renewal is RenewalState.Enrolled) {
             stringResource(R.string.enrollments_enrolled_button, renewal.academicYear, (renewal.academicYear + 1) % 100)
         } else {
             when (val count = loaded.years.size) {
@@ -124,7 +133,7 @@ fun enrollmentsHeader(history: EnrollmentHistory?, closed: Boolean, onRenew: () 
             }
         }
     },
-    trailing = (history?.renewal as? RenewalState.Renewable)?.takeIf { !closed }?.let { renewal ->
+    trailing = (history?.renewal as? RenewalState.Renewable)?.takeIf { several && !closed }?.let { renewal ->
         {
             SheetHeaderActions {
                 SheetIconAction(
@@ -145,13 +154,15 @@ fun enrollmentsHeader(history: EnrollmentHistory?, closed: Boolean, onRenew: () 
 
 /**
  * Stateless timeline body: one page per career, swiped through or picked in the career switch
- * below.
+ * below when the account has several careers, or with the pinned renewal footer for a single
+ * career.
  */
 @Composable
 private fun TimelinePage(
     histories: Map<CareerId, Loadable<EnrollmentHistory>>,
     statuses: Map<CareerId, SyncStatus>,
     onRetry: () -> Unit,
+    onRenew: () -> Unit,
     onOpenDetail: (AnnualEnrollment) -> Unit,
     view: CareerInView?,
     onShowCareer: (CareerId) -> Unit,
@@ -162,7 +173,14 @@ private fun TimelinePage(
             .fillMaxSize(),
     ) {
         if (view == null) {
-            CareerTimeline(history = null, syncStatus = SyncStatus.Idle, onRetry = onRetry, onOpenDetail = onOpenDetail, view = null)
+            CareerTimeline(
+                history = null,
+                syncStatus = SyncStatus.Idle,
+                onRetry = onRetry,
+                onRenew = null,
+                onOpenDetail = onOpenDetail,
+                view = null,
+            )
         } else {
             val pager = rememberCareerPagerState(view, onShowCareer)
             CareerPager(pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
@@ -170,14 +188,17 @@ private fun TimelinePage(
                     history = histories[page.id]?.valueOrNull(),
                     syncStatus = statuses[page.id] ?: SyncStatus.Idle,
                     onRetry = onRetry,
+                    onRenew = if (!view.several && !page.isClosed) onRenew else null,
                     onOpenDetail = onOpenDetail,
                     view = page,
                 )
             }
-            CareerSwitch(
-                state = pager,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-            )
+            if (view.several) {
+                CareerSwitch(
+                    state = pager,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+                )
+            }
         }
     }
 }
@@ -186,7 +207,8 @@ private fun TimelinePage(
  * One career's timeline. Shows an error message with retry when the first load failed, a loading
  * indicator (held for a minimum beat so quick fetches don't flash it) until data lands, an empty
  * message when no enrollments are registered, and otherwise one row per academic year. A closed
- * career shows its closed state instead of the empty message.
+ * career shows its closed state instead of the empty message. When [onRenew] is non-null (single
+ * career), the renewal action renders as a pinned footer below the list.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -194,18 +216,21 @@ private fun CareerTimeline(
     history: EnrollmentHistory?,
     syncStatus: SyncStatus,
     onRetry: () -> Unit,
+    onRenew: (() -> Unit)?,
     onOpenDetail: (AnnualEnrollment) -> Unit,
     view: CareerInView?,
 ) {
     val failure = syncStatus as? SyncStatus.Failed
     val showLoading = rememberMinDurationLoading(loading = history == null)
     val settled = history != null && !showLoading
+    val showRenewalFooter = onRenew != null && settled && history != null && history.renewal !is RenewalState.NotApplicable
 
     Column(Modifier.fillMaxSize()) {
         when {
             failure != null && history == null -> Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .weight(1f)
+                    .fillMaxWidth()
                     .testTag(EnrollmentsTestTags.STATE_ERROR),
                 contentAlignment = Alignment.Center,
             ) {
@@ -219,7 +244,8 @@ private fun CareerTimeline(
 
             !settled -> Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .weight(1f)
+                    .fillMaxWidth()
                     .testTag(EnrollmentsTestTags.STATE_LOADING),
                 contentAlignment = Alignment.Center,
             ) {
@@ -231,13 +257,15 @@ private fun CareerTimeline(
                 icon = Icons.Outlined.School,
                 body = stringResource(R.string.enrollments_closed),
                 modifier = Modifier
-                    .fillMaxSize()
+                    .weight(1f)
+                    .fillMaxWidth()
                     .testTag(EnrollmentsTestTags.STATE_EMPTY),
             )
 
             history.years.isEmpty() -> Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .weight(1f)
+                    .fillMaxWidth()
                     .testTag(EnrollmentsTestTags.STATE_EMPTY),
                 contentAlignment = Alignment.Center,
             ) {
@@ -249,11 +277,12 @@ private fun CareerTimeline(
             }
 
             else -> {
-                val hasFooter = view != null
+                val hasFooter = showRenewalFooter || view?.several == true
                 LazyColumn(
                     modifier = Modifier
                         .testTag(EnrollmentsTestTags.STATE_CONTENT)
-                        .fillMaxSize()
+                        .weight(1f)
+                        .fillMaxWidth()
                         .padding(horizontal = 16.dp),
                     contentPadding = PaddingValues(top = 4.dp, bottom = if (hasFooter) 8.dp else 24.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -269,6 +298,17 @@ private fun CareerTimeline(
                     }
                 }
             }
+        }
+
+        if (showRenewalFooter && history != null) {
+            EnrollmentRenewalButton(
+                state = history.renewal,
+                onRenew = onRenew,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp)
+                    .testTag(EnrollmentsTestTags.RENEW_BUTTON),
+            )
         }
     }
 }

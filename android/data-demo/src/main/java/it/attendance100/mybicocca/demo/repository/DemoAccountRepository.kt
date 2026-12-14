@@ -19,24 +19,32 @@ import it.attendance100.mybicocca.domain.repository.AccountRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Always signed in as [DemoStudent]; signing out or in again just lands back on that account. */
+/**
+ * Signed in with two demo accounts: [DemoStudent.account] (two careers: active + closed) and
+ * [DemoStudent.singleCareerAccount] (single active career), switchable live in the account modal.
+ */
 @Singleton
 class DemoAccountRepository @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : AccountRepository {
 
-    private val account = MutableStateFlow(DemoStudent.account)
+    private val accounts = MutableStateFlow(DemoStudent.accounts)
+    private val activeId = MutableStateFlow(DemoStudent.accountId)
 
-    override fun observeActiveAccount(): Flow<Account?> = account
+    private val activeAccount: Account
+        get() = accounts.value.firstOrNull { it.id == activeId.value } ?: DemoStudent.account
 
-    override fun observeAccounts(): Flow<List<Account>> = account.map { listOf(it) }
+    override fun observeActiveAccount(): Flow<Account?> =
+        combine(accounts, activeId) { list, id -> list.firstOrNull { it.id == id } ?: list.firstOrNull() }
+
+    override fun observeAccounts(): Flow<List<Account>> = accounts
 
     override fun observeEvents(): Flow<AccountEvent> = emptyFlow()
 
@@ -49,8 +57,8 @@ class DemoAccountRepository @Inject constructor(
                 username = username.trim().lowercase().let { if ('@' in it) it else "$it@campus.unimib.it" }
                     .also { lastEsse3Username = it },
                 password = password,
-                displayName = account.value.displayName,
-                academic = account.value.academic,
+                displayName = activeAccount.displayName,
+                academic = activeAccount.academic,
                 jwt = null,
             ),
         )
@@ -62,7 +70,7 @@ class DemoAccountRepository @Inject constructor(
         VerifiedElearningSession(
             wsToken = wsToken,
             privateToken = privateToken,
-            learning = account.value.learning.let { learning ->
+            learning = activeAccount.learning.let { learning ->
                 lastEsse3Username?.let { learning.copy(lmsUsername = it) } ?: learning
             },
         ),
@@ -71,33 +79,62 @@ class DemoAccountRepository @Inject constructor(
     override suspend fun completeSignIn(
         esse3: VerifiedEsse3Session,
         elearning: VerifiedElearningSession,
-    ): SignInResult = SignInResult.Success(account.value)
+    ): SignInResult {
+        val current = activeAccount
+        return SignInResult.Success(current)
+    }
 
-    override suspend fun signOut(accountId: AccountId) = Unit
+    override suspend fun signOut(accountId: AccountId) {
+        val remaining = accounts.value.filterNot { it.id == accountId }
+        if (remaining.isEmpty()) {
+            // Keep the demo app usable even if the last demo account is removed.
+            accounts.value = DemoStudent.accounts
+            activeId.value = DemoStudent.accountId
+        } else {
+            accounts.value = remaining
+            if (activeId.value == accountId) {
+                activeId.value = remaining.first().id
+            }
+        }
+    }
 
-    override suspend fun switchAccount(accountId: AccountId) = Unit
+    override suspend fun switchAccount(accountId: AccountId) {
+        if (accounts.value.any { it.id == accountId }) {
+            activeId.value = accountId
+        }
+    }
 
     override suspend fun refreshCareers(accountId: AccountId) = Unit
 
     override suspend fun getUserPhoto(accountId: AccountId): String = withContext(Dispatchers.IO) {
-        val file = File(context.cacheDir, "demo_photo.png")
-        if (!file.exists()) file.outputStream().use { initialsAvatar().compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val isSingle = accountId == DemoStudent.singleCareerAccountId
+        val file = File(context.cacheDir, "demo_photo_${accountId.value}.png")
+        if (!file.exists()) {
+            val initials = if (isSingle) {
+                "${DemoStudent.SINGLE_FIRST_NAME.first()}${DemoStudent.SINGLE_LAST_NAME.first()}"
+            } else {
+                "${DemoStudent.FIRST_NAME.first()}${DemoStudent.LAST_NAME.first()}"
+            }
+            val background = if (isSingle) 0xFF1F5F73.toInt() else 0xFFA71E3B.toInt()
+            file.outputStream().use {
+                initialsAvatar(initials, background).compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+        }
         file.absolutePath
     }
 
     // Stands in for the Esse3 photo: drop a real portrait in its place if the avatar looks too plain.
-    private fun initialsAvatar(): Bitmap {
+    private fun initialsAvatar(initials: String, backgroundColor: Int): Bitmap {
         val size = 512
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        canvas.drawColor(0xFFA71E3B.toInt())
+        canvas.drawColor(backgroundColor)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFFFFFFFF.toInt()
             textSize = size * 0.42f
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
-        val initials = "${DemoStudent.FIRST_NAME.first()}${DemoStudent.LAST_NAME.first()}"
         canvas.drawText(initials, size / 2f, size / 2f - (paint.descent() + paint.ascent()) / 2f, paint)
         return bitmap
     }

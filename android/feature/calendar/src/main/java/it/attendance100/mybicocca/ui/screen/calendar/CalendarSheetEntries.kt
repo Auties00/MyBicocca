@@ -87,7 +87,7 @@ import it.attendance100.mybicocca.ui.screen.calendar.subscreen.followProgramme.f
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.manageCourses.ManageCoursesPage
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.manageCourses.ManageCoursesViewModel
 import it.attendance100.mybicocca.ui.screen.calendar.theme.ProvideEventPalette
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.subscreen.rilevaPresenza.component.QrScannerScreen
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarImport.CalendarQrScannerScreen
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -251,6 +251,7 @@ private fun EntryProviderScope<NavKey>.calendarsSheetEntries(models: CalendarShe
             CalendarsPage(
                 tree = tree,
                 lessonCounts = lessonCounts,
+                onAdd = { navigator.navigate(SheetRoute.CalendarsAdd) },
                 actions = CalendarsActions(
                     onToggleAccount = viewModel::toggleAccount,
                     onToggleGroup = viewModel::toggleGroup,
@@ -277,7 +278,7 @@ private fun EntryProviderScope<NavKey>.calendarsSheetEntries(models: CalendarShe
             onImport = { scanning = true },
         )
         if (scanning) {
-            QrScannerScreen(
+            CalendarQrScannerScreen(
                 onResult = { raw ->
                     scanning = false
                     if (ExternalCalendarLinkCodec.isCalendarLink(raw)) navigator.navigate(SheetRoute.CalendarImport(raw.trim())) else onMessage(invalidLink)

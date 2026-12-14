@@ -4,10 +4,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -21,6 +25,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -333,7 +338,7 @@ fun AppelliPage(
                         AppelliPage.BookingConfirm -> !submitting
                         else -> true
                     },
-                    trailing = if (shownPage == AppelliPage.Root && loaded) {
+                    trailing = if (shownPage == AppelliPage.Root && loaded && view?.several == true) {
                         {
                             SheetHeaderActions {
                                 SheetIconAction(
@@ -359,6 +364,7 @@ fun AppelliPage(
                     today = today,
                     onRetry = viewModel::refresh,
                     onOpenDetail = { detailKey = it.identityKey() },
+                    onPrenota = { booking = true },
                     view = view,
                     todo = todo,
                     onShowCareer = viewModel::showCareer,
@@ -447,6 +453,7 @@ private fun ActiveBody(
     today: LocalDate,
     onRetry: () -> Unit,
     onOpenDetail: (BookedExam) -> Unit,
+    onPrenota: () -> Unit,
     view: CareerInView?,
     todo: Map<CareerId, Int>,
     onShowCareer: (CareerId) -> Unit,
@@ -457,7 +464,15 @@ private fun ActiveBody(
             .fillMaxSize(),
     ) {
         if (view == null) {
-            ActiveList(loaded = false, active = emptyList(), syncStatus = SyncStatus.Idle, onRetry = onRetry, onOpenDetail = onOpenDetail, view = null)
+            ActiveList(
+                loaded = false,
+                active = emptyList(),
+                syncStatus = SyncStatus.Idle,
+                onRetry = onRetry,
+                onOpenDetail = onOpenDetail,
+                onPrenota = null,
+                view = null,
+            )
         } else {
             val pager = rememberCareerPagerState(view, onShowCareer)
             CareerPager(pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
@@ -471,14 +486,17 @@ private fun ActiveBody(
                     syncStatus = statuses[page.id] ?: SyncStatus.Idle,
                     onRetry = onRetry,
                     onOpenDetail = onOpenDetail,
+                    onPrenota = if (!view.several && !page.isClosed) onPrenota else null,
                     view = page,
                 )
             }
-            CareerSwitch(
-                state = pager,
-                todo = todo,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
-            )
+            if (view.several) {
+                CareerSwitch(
+                    state = pager,
+                    todo = todo,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
+                )
+            }
         }
     }
 }
@@ -486,7 +504,8 @@ private fun ActiveBody(
 /**
  * One career's active prenotazioni (for a closed career with none, its closed state). First-load
  * failures render an error page with retry; loading holds a minimum-duration indicator so quick
- * fetches don't flash it.
+ * fetches don't flash it. When the account has a single career, [onPrenota] is non-null and the
+ * sheet renders the pinned brand Prenota footer at the bottom.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -496,12 +515,14 @@ private fun ActiveList(
     syncStatus: SyncStatus,
     onRetry: () -> Unit,
     onOpenDetail: (BookedExam) -> Unit,
+    onPrenota: (() -> Unit)?,
     view: CareerInView?,
 ) {
     val failure = syncStatus as? SyncStatus.Failed
     val showLoading = rememberMinDurationLoading(loading = !loaded)
     val settled = loaded && !showLoading
     val haptic = rememberHapticManager()
+    val showFooter = onPrenota != null && settled && failure == null
 
     Column(Modifier.fillMaxSize()) {
         when {
@@ -511,14 +532,16 @@ private fun ActiveList(
                 body = stringResource(failure.cause.friendlyMessage()),
                 action = { RetryButton(onClick = { haptic.tap(); onRetry() }) },
                 modifier = Modifier
-                    .fillMaxSize()
+                    .weight(1f)
+                    .fillMaxWidth()
                     .testTag(AppelliTestTags.STATE_ERROR),
             )
 
             !settled -> SheetLoadingIndicator(
                 label = stringResource(R.string.appelli_loading_bookings),
                 modifier = Modifier
-                    .fillMaxSize()
+                    .weight(1f)
+                    .fillMaxWidth()
                     .testTag(AppelliTestTags.STATE_LOADING),
             )
 
@@ -527,7 +550,8 @@ private fun ActiveList(
                 icon = Icons.Outlined.EventAvailable,
                 body = stringResource(R.string.appelli_closed),
                 modifier = Modifier
-                    .fillMaxSize()
+                    .weight(1f)
+                    .fillMaxWidth()
                     .testTag(AppelliTestTags.STATE_EMPTY),
             )
 
@@ -536,16 +560,18 @@ private fun ActiveList(
                 title = stringResource(R.string.appelli_no_exams),
                 body = stringResource(R.string.appelli_no_exams_body),
                 modifier = Modifier
-                    .fillMaxSize()
+                    .weight(1f)
+                    .fillMaxWidth()
                     .testTag(AppelliTestTags.STATE_EMPTY),
             )
 
             else -> LazyColumn(
                 modifier = Modifier
                     .testTag(AppelliTestTags.STATE_CONTENT)
-                    .fillMaxSize()
+                    .weight(1f)
+                    .fillMaxWidth()
                     .padding(horizontal = 16.dp),
-                contentPadding = PaddingValues(top = 4.dp, bottom = 8.dp),
+                contentPadding = PaddingValues(top = 4.dp, bottom = if (showFooter || view?.several == true) 8.dp else 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(items = active, key = { it.identityKey() }) { booking ->
@@ -559,6 +585,47 @@ private fun ActiveList(
                 }
             }
         }
+
+        if (showFooter) {
+            PrenotaFooterButton(
+                onClick = { haptic.tap(); onPrenota() },
+                modifier = Modifier
+                    .testTag(AppelliTestTags.PRENOTA_BUTTON)
+                    .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 24.dp),
+            )
+        }
+    }
+}
+
+/** Footer CTA in the shared sheet idiom: brand fill, leading icon, shown for single-career accounts. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PrenotaFooterButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    val dark = LocalDarkTheme.current
+    Button(
+        onClick = onClick,
+        shapes = ButtonDefaults.shapes(),
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = ButtonDefaults.MediumContainerHeight),
+        contentPadding = ButtonDefaults.MediumContentPadding,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (dark) scheme.primaryContainer else scheme.primary,
+            contentColor = if (dark) scheme.onPrimaryContainer else scheme.onPrimary,
+        ),
+    ) {
+        Icon(
+            Icons.Outlined.EditCalendar,
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            stringResource(R.string.appelli_book),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
     }
 }
 

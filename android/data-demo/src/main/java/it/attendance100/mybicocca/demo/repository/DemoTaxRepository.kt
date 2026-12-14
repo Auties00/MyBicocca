@@ -53,6 +53,9 @@ class DemoTaxRepository @Inject constructor() : TaxRepository {
 
     /** Every invoice of the person, as Esse3 lists them, with only [careerId]'s charges joined. */
     override suspend fun getInvoices(careerId: CareerId): List<TaxInvoice> {
+        if (careerId == DemoStudent.singleCareerId) {
+            return openCareerInvoices + accountInvoices
+        }
         val own = when (careerId) {
             DemoStudent.careerId -> openCareerInvoices
             DemoStudent.closedCareerId -> closedCareerInvoices
@@ -98,53 +101,71 @@ class DemoTaxRepository @Inject constructor() : TaxRepository {
             )
         }
 
-    override suspend fun getRefunds(careerId: CareerId): List<Refund> = listOf(
-        Refund(
-            invoiceId = 5003,
-            academicYear = 2024,
-            amount = 140.0,
-            description = "Rimborso per ricalcolo fascia ISEE",
-            reasonCode = "ISEE",
-            mandateNumber = "2025/004417",
-            refunded = true,
-            note = null,
-            collectedBy = "Accredito su conto corrente",
-            issueDate = LocalDate.of(2025, 10, 6),
-            processingDate = LocalDate.of(2025, 10, 20),
-            paymentDate = LocalDate.of(2025, 11, 3),
-            creditDate = LocalDate.of(2025, 11, 5),
-        ),
-        Refund(
-            invoiceId = 4002,
-            academicYear = 2023,
-            amount = 270.0,
-            description = "Rimborso per rinuncia agli studi",
-            reasonCode = "RINUNCIA",
-            mandateNumber = "2024/002651",
-            refunded = true,
-            note = null,
-            collectedBy = "Accredito su conto corrente",
-            issueDate = LocalDate.of(2024, 3, 4),
-            processingDate = LocalDate.of(2024, 3, 18),
-            paymentDate = LocalDate.of(2024, 4, 2),
-            creditDate = LocalDate.of(2024, 4, 4),
-        ),
-        Refund(
-            invoiceId = 7001,
-            academicYear = 2023,
-            amount = 30.0,
-            description = "Rimborso contributo concorso",
-            reasonCode = "CONCORSO",
-            mandateNumber = "2023/011902",
-            refunded = true,
-            note = null,
-            collectedBy = "Accredito su conto corrente",
-            issueDate = LocalDate.of(2023, 9, 1),
-            processingDate = LocalDate.of(2023, 9, 15),
-            paymentDate = LocalDate.of(2023, 10, 2),
-            creditDate = LocalDate.of(2023, 10, 4),
-        ),
-    )
+    override suspend fun getRefunds(careerId: CareerId): List<Refund> {
+        val all = listOf(
+            Refund(
+                invoiceId = 6002,
+                academicYear = 2025,
+                amount = 85.0,
+                description = "Rimborso conguaglio seconda rata",
+                reasonCode = "CONG",
+                mandateNumber = "2026/001184",
+                refunded = false,
+                note = "L'accredito viene disposto entro 15 giorni lavorativi dall'elaborazione del mandato.",
+                collectedBy = "Accredito su conto corrente",
+                issueDate = LocalDate.of(2026, 3, 10),
+                processingDate = LocalDate.of(2026, 3, 24),
+                paymentDate = null,
+                creditDate = null,
+            ),
+            Refund(
+                invoiceId = 5003,
+                academicYear = 2024,
+                amount = 140.0,
+                description = "Rimborso per ricalcolo fascia ISEE",
+                reasonCode = "ISEE",
+                mandateNumber = "2025/004417",
+                refunded = true,
+                note = null,
+                collectedBy = "Accredito su conto corrente",
+                issueDate = LocalDate.of(2025, 10, 6),
+                processingDate = LocalDate.of(2025, 10, 20),
+                paymentDate = LocalDate.of(2025, 11, 3),
+                creditDate = LocalDate.of(2025, 11, 5),
+            ),
+            Refund(
+                invoiceId = 4002,
+                academicYear = 2023,
+                amount = 270.0,
+                description = "Rimborso per rinuncia agli studi",
+                reasonCode = "RINUNCIA",
+                mandateNumber = "2024/002651",
+                refunded = true,
+                note = null,
+                collectedBy = "Accredito su conto corrente",
+                issueDate = LocalDate.of(2024, 3, 4),
+                processingDate = LocalDate.of(2024, 3, 18),
+                paymentDate = LocalDate.of(2024, 4, 2),
+                creditDate = LocalDate.of(2024, 4, 4),
+            ),
+            Refund(
+                invoiceId = 7001,
+                academicYear = 2023,
+                amount = 30.0,
+                description = "Rimborso contributo concorso",
+                reasonCode = "CONCORSO",
+                mandateNumber = "2023/011902",
+                refunded = true,
+                note = null,
+                collectedBy = "Accredito su conto corrente",
+                issueDate = LocalDate.of(2023, 9, 1),
+                processingDate = LocalDate.of(2023, 9, 15),
+                paymentDate = LocalDate.of(2023, 10, 2),
+                creditDate = LocalDate.of(2023, 10, 4),
+            ),
+        )
+        return if (careerId == DemoStudent.singleCareerId) all.filterNot { it.invoiceId == 4002L } else all
+    }
 
     private fun document(title: String, invoiceId: InvoiceId): ByteArray {
         val invoice = invoices.first { it.id == invoiceId }

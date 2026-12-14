@@ -85,7 +85,8 @@ import it.attendance100.mybicocca.core.nfc.NfcTagReader
 import it.attendance100.mybicocca.core.nfc.openNfcSettingsPanel
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.coffeecapp.normalizeCoffeecAppTagUid
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.subscreen.rilevaPresenza.component.QrScannerScreen
+import it.attendance100.mybicocca.ui.component.scanner.QrScannerManualEntry
+import it.attendance100.mybicocca.ui.component.scanner.QrScannerScreen
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppTagError
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppTestTags
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppUiState
@@ -371,14 +372,18 @@ internal fun CoffeecAppLinkTagPage(
 
     if (showQr) {
         QrScannerScreen(
+            hint = stringResource(R.string.coffeecapp_tag_scan_qr),
             onResult = { raw ->
                 showQr = false
                 onTagInput(normalizeCoffeecAppTagUid(raw) ?: raw)
             },
             onClose = { showQr = false },
-            hint = stringResource(R.string.coffeecapp_tag_scan_qr),
-            manualDescription = stringResource(R.string.coffeecapp_tag_link_body),
-            manualLabel = stringResource(R.string.coffeecapp_tag_uid_label),
+            manualEntry = QrScannerManualEntry(
+                title = stringResource(R.string.coffeecapp_tag_manual),
+                description = stringResource(R.string.coffeecapp_tag_link_body),
+                fieldLabel = stringResource(R.string.coffeecapp_tag_uid_label),
+                confirmLabel = stringResource(R.string.common_confirm),
+            ),
         )
     }
 }

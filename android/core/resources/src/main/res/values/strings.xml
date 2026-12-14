@@ -481,6 +481,12 @@
     <string name="attendance_manual_code_entry">Inserisci codice manualmente</string>
     <string name="qr_scanner_camera_needed">Serve l\'accesso alla fotocamera per scansionare i codici QR.</string>
     <string name="qr_scanner_allow_camera">Consenti fotocamera</string>
+    <string name="calendar_qr_hint">Inquadra il QR del calendario</string>
+    <string name="calendar_qr_manual_title">Inserisci link calendario</string>
+    <string name="calendar_qr_manual_description">Incolla il link del calendario condiviso da un amico.</string>
+    <string name="library_qr_manual_title">Inserisci codice postazione</string>
+    <string name="library_qr_manual_description">Digita il codice mostrato sul QR della postazione in biblioteca.</string>
+    <string name="library_qr_manual_label">Codice postazione</string>
     <string name="attendance_status_attending">Frequentante</string>
     <string name="attendance_status_in_progress">In frequenza</string>
     <string name="attendance_status_not_attending">Non frequentante</string>
@@ -652,9 +658,12 @@
     <string name="isee_no_declarations_body">Non risultano dichiarazioni ISEE per la tua carriera.</string>
     <string name="isee_declare_message">Puoi ancora presentare l\'ISEE per l\'anno accademico %1$s tramite il servizio INPS.</string>
     <string name="isee_guide">Guida</string>
+    <string name="isee_guide_full">Guida ISEE</string>
     <string name="isee_declare">Dichiara ISEE</string>
     <string name="isee_indicator">INDICATORE ISEE</string>
     <string name="isee_threshold">Soglia agevolazioni</string>
+    <string name="isee_within_threshold">Entro la soglia</string>
+    <string name="isee_above_threshold">Oltre la soglia</string>
     <string name="isee_course">Corso</string>
     <string name="isee_exemption">Esonero</string>
 
@@ -810,6 +819,7 @@
     <string name="library_find_in_bookings">La trovi in Biblioteca, nelle tue prenotazioni.</string>
     <string name="library_verification_opens">La verifica apre alle %1$s (%2$d min prima dell\'inizio).</string>
     <string name="library_qr_or_code">Inquadra il QR in biblioteca o inserisci il codice.</string>
+    <string name="library_qr_hint">Inquadra il QR in biblioteca</string>
     <string name="library_no_free_seats">Nessun posto libero</string>
     <string name="library_no_free_seats_body">Per questo orario non ci sono posti disponibili. Prova un altro orario o durata.</string>
     <string name="library_auto_select">Scegli automaticamente</string>
@@ -885,6 +895,14 @@
     <string name="refunds_academic_year">Anno accademico %s</string>
     <string name="refunds_status_refunded">Rimborsato</string>
     <string name="refunds_status_processing">In lavorazione</string>
+    <string name="refunds_filter_processing">In lavorazione</string>
+    <string name="refunds_filter_refunded">Rimborsati</string>
+    <string name="refunds_empty_processing_title">Nessun rimborso in lavorazione</string>
+    <string name="refunds_empty_processing_body">Non hai rimborsi in attesa di accredito.</string>
+    <string name="refunds_empty_refunded_title">Nessun rimborso accreditato</string>
+    <string name="refunds_empty_refunded_body">I rimborsi già accreditati compariranno qui.</string>
+    <string name="refunds_section_timeline">Cronologia</string>
+    <string name="refunds_status_pending_step">In attesa</string>
     <string name="refunds_amount_label">IMPORTO RIMBORSO</string>
     <string name="refunds_section_status">Stato</string>
     <string name="refunds_credit_date">Accredito</string>
@@ -1173,6 +1191,8 @@
     <string name="taxes_pagopa" translatable="false">pagoPA</string>
     <string name="taxes_transaction_outcome">Esito Transazione</string>
     <string name="taxes_payment_success">Il pagamento si è completato con successo per l\'intera somma dovuta</string>
+    <string name="taxes_pagopa_payment_title">Pagamento pagoPA</string>
+    <string name="taxes_pagopa_payment_subtitle">Paga subito online oppure scarica l\'avviso di pagamento.</string>
     <string name="taxes_date_label">"Data "</string>
     <string name="taxes_deadline">Scadenza</string>
     <string name="taxes_total_amount">Importo Totale</string>
@@ -1534,6 +1554,18 @@
     <string name="titles_category_high_school">Maturità</string>
     <string name="titles_category_italian">Titoli italiani</string>
     <string name="titles_category_foreign">Titoli esteri</string>
+    <string name="titles_tab_high_school">Maturità</string>
+    <string name="titles_tab_italian">Italiani</string>
+    <string name="titles_tab_foreign">Esteri</string>
+    <string name="titles_empty_high_school_title">Nessuna maturità</string>
+    <string name="titles_empty_high_school_body">Non risulta alcun diploma di scuola superiore registrato.</string>
+    <string name="titles_empty_italian_title">Nessun titolo italiano</string>
+    <string name="titles_empty_italian_body">Non risultano titoli universitari italiani registrati.</string>
+    <string name="titles_empty_foreign_title">Nessun titolo estero</string>
+    <string name="titles_empty_foreign_body">Non risultano titoli esteri registrati.</string>
+    <string name="titles_laude_short">Lode</string>
+    <string name="enrollments_band_value">Fascia %1$d</string>
+    <string name="enrollments_duration_years">%1$d anni</string>
     <string name="titles_section_achievement">Conseguimento</string>
     <string name="titles_section_evaluation">Valutazione</string>
     <string name="titles_section_institution">Istituzione</string>
@@ -2793,4 +2825,5 @@
     <!-- Calendar share -->
     <string name="calendar_share_always_included">Sempre incluse</string>
     <string name="mensa_my_orders">I miei ordini</string>
+    <string name="coffeecapp_tag_manual">Inserisci UID manualmente</string>
 </resources>

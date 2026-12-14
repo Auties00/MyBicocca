@@ -197,6 +197,13 @@ sealed interface SheetRoute : Route {
     @Serializable
     data object AccountSwitcher : SheetRoute
 
+    /**
+     * Profile modal (badge, statistics, grade trend): expands in-sheet with a hero morph when
+     * opened from [AccountSwitcher], or opens as its own full-height sheet from search.
+     */
+    @Serializable
+    data object Profile : InSheetPage
+
     /** Office hand-off for a tapped Word/Excel/PowerPoint file: open in the Microsoft app. */
     @Serializable
     data class OfficeOpen(val app: OfficeApp, val file: AppRoute.FileViewer) : SheetRoute

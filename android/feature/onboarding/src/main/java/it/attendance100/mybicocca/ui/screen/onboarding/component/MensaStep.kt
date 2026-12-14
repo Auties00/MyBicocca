@@ -31,6 +31,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,7 +68,6 @@ import it.attendance100.mybicocca.domain.model.mensa.asMensaLoginEmail
 import it.attendance100.mybicocca.ui.component.credentials.SavePasswordPromptEffect
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
-import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingError
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
 import it.attendance100.mybicocca.ui.screen.onboarding.ServiceConnectionState
@@ -101,6 +101,7 @@ internal fun MensaStepPage(
                 primaryTestTag = OnboardingTestTags.MENSA_OPEN_MODAL,
                 onPrimaryClick = onSignIn,
                 secondaryText = stringResource(R.string.onboarding_maybe_later),
+                secondaryLeadingIcon = Icons.Outlined.Schedule,
                 onSecondaryClick = onSkip,
                 secondaryTestTag = OnboardingTestTags.MENSA_SKIP,
             )
@@ -404,7 +405,6 @@ internal fun MensaLoginModalSheet(
 
     PredictiveModalBottomSheet(
         onDismiss = onDismiss,
-        heightFraction = SheetHeight.STANDARD,
         controller = controller,
         gesturesEnabled = !locked,
         confirmDismiss = { !locked },

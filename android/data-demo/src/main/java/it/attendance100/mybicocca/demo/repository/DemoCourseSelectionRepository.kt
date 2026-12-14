@@ -80,6 +80,11 @@ class DemoCourseSelectionRepository @Inject constructor() : CourseSelectionRepos
     /** The selection the demo calendar shows: the saved one, or the default until one is saved. */
     val selection: Flow<CourseSelection> = saved.map { it ?: catalog.defaultSelection() }
 
+    /** The selection for any demo career, falling back to its catalog's default selection. */
+    fun selectionOf(careerId: CareerId): Flow<CourseSelection> =
+        if (careerId == DemoStudent.careerId) selection
+        else otherSelections.map { it[careerId] ?: catalogOf(careerId).defaultSelection() }
+
     override suspend fun getCatalog(session: CourseSession, career: Career, force: Boolean): CourseCatalog =
         if (career.id == DemoStudent.closedCareerId) catalogOf(career.id)
         else saved.value?.courses.orEmpty().mapNotNull { it.added }

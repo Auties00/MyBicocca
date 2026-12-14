@@ -68,7 +68,8 @@ object CareerSwitchTestTags {
  * ones first, each labelled with the career's short name over "Attiva" or "Inattiva". A segment
  * that is not in view carries a dot with the number of things that career has to do ([todo]), so
  * switching away never hides a deadline. Up to three careers share the width; from four the row
- * scrolls, keeping the one in view on screen. A single career still gets its one segment.
+ * scrolls, keeping the one in view on screen. Renders nothing for a single career, since there is
+ * nothing to switch between.
  */
 @Composable
 fun CareerSwitch(
@@ -108,7 +109,7 @@ fun CareerSwitch(
     todo: Map<CareerId, Int> = emptyMap(),
     position: (() -> Float)? = null,
 ) {
-    if (careers.isEmpty()) return
+    if (careers.size <= 1) return
     val haptic = rememberHapticManager()
     val scheme = MaterialTheme.colorScheme
     val selectedIndex = careers.indexOfFirst { it.id == selected }.coerceAtLeast(0)

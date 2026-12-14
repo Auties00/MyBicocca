@@ -159,6 +159,8 @@ internal fun WelcomePhone3DHero(
      * grow into. The model and its orbit are sized and placed for this area, and the zoom brings them to the middle.
      */
     idleStage: Rect? = null,
+    fadeInOnReady: Boolean = reverseForComplete,
+    onPhoneReady: () -> Unit = {},
 ) {
     val scheme = MaterialTheme.colorScheme
     val inspection = LocalInspectionMode.current
@@ -183,6 +185,9 @@ internal fun WelcomePhone3DHero(
     // Gate the entire entrance choreography until Filament has actually rendered its first frames,
     // so cold-start shader compilation never causes the phone to pop in mid-animation.
     var phoneReady by remember(inspection) { mutableStateOf(inspection) }
+    LaunchedEffect(phoneReady) {
+        if (phoneReady) onPhoneReady()
+    }
 
     // Stage 1: lift up from bottom-right (lying flat, back face up -> upright, back face facing camera).
     val liftAnim = remember(reverseForComplete) {
@@ -371,7 +376,7 @@ internal fun WelcomePhone3DHero(
     val completeReadyAlpha by animateFloatAsState(
         targetValue = if (phoneReady) 1f else 0.001f,
         animationSpec = tween(
-            durationMillis = if (reverseForComplete) 240 else 1,
+            durationMillis = if (fadeInOnReady) 240 else 1,
             easing = FastOutSlowInEasing,
         ),
         label = "complete_phone_ready_alpha",

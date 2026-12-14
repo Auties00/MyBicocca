@@ -41,7 +41,8 @@ import it.attendance100.mybicocca.ui.navigation.DisposableEffectOnPop
 import it.attendance100.mybicocca.ui.navigation.ShellCommand
 import it.attendance100.mybicocca.ui.navigation.ShellCommands
 import it.attendance100.mybicocca.ui.navigation.route.ShellTab
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.subscreen.rilevaPresenza.component.QrScannerScreen
+import it.attendance100.mybicocca.ui.component.scanner.QrScannerManualEntry
+import it.attendance100.mybicocca.ui.component.scanner.QrScannerScreen
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.ext.libraryBookingOutcome
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.ext.libraryLinkOutcome
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.AccountPage
@@ -683,11 +684,18 @@ fun LibraryPage(
 
         if (showScanner) {
             QrScannerScreen(
+                hint = stringResource(R.string.library_qr_hint),
                 onResult = { code ->
                     showScanner = false
                     viewModel.verifyPresence(code)
                 },
                 onClose = { showScanner = false },
+                manualEntry = QrScannerManualEntry(
+                    title = stringResource(R.string.library_qr_manual_title),
+                    description = stringResource(R.string.library_qr_manual_description),
+                    fieldLabel = stringResource(R.string.library_qr_manual_label),
+                    confirmLabel = stringResource(R.string.common_confirm),
+                ),
             )
         }
     }

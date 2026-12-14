@@ -34,6 +34,7 @@ import it.attendance100.mybicocca.ui.navigation.ModalLayout
 import it.attendance100.mybicocca.ui.navigation.destination
 import it.attendance100.mybicocca.ui.navigation.sheetContainerStyle
 import it.attendance100.mybicocca.ui.navigation.sheetPageOptions
+import it.attendance100.mybicocca.ui.navigation.sheetPageSlide
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import kotlinx.coroutines.flow.first
 
@@ -158,10 +159,12 @@ private fun ModalSheetHost(
 
     val style = pages.first().entry.sheetContainerStyle
     val gesturesEnabled = topControl.gesturesEnabled
+    val heroCollapseActive = pages.size > 1 && top.entry.sheetPageSlide == SheetPageSlide.HeroExpand
+    val useInlineHandle = style?.inlineDragHandle == true
     PredictiveModalBottomSheet(
         onDismiss = { navigator.pop(rootId) },
         gesturesEnabled = gesturesEnabled,
-        dragToDismiss = style?.dragToDismiss ?: true,
+        dragToDismiss = (style?.dragToDismiss ?: true) && !heroCollapseActive,
         firmDrag = style?.firmDrag ?: false,
         heightFraction = if (style != null) style.heightFraction else DefaultSheetHeightFraction,
         confirmDismiss = { latestTopControl.confirmDismiss() },
@@ -170,7 +173,7 @@ private fun ModalSheetHost(
         scrimColor = style?.scrimColor ?: BottomSheetDefaults.ScrimColor,
         contentWindowInsets = style?.contentWindowInsets ?: { BottomSheetDefaults.modalWindowInsets },
         dragHandle = when {
-            style?.hideDragHandle == true -> null
+            style?.hideDragHandle == true || useInlineHandle -> null
             style?.dragHandle != null -> style.dragHandle
             else -> { { SheetDragHandle(gesturesEnabled && style?.dragToDismiss != false) } }
         },
@@ -180,9 +183,12 @@ private fun ModalSheetHost(
             depth = { it.depth },
             key = { it.id },
             slide = SheetPageSlide.Horizontal,
+            slideFor = { from, to -> to.entry.sheetPageSlide ?: from.entry.sheetPageSlide ?: SheetPageSlide.Horizontal },
             backTo = pages.getOrNull(pages.lastIndex - 1),
             onBack = { navigator.pop(top.id) },
             modifier = Modifier,
+            inlineDragHandle = useInlineHandle,
+            swipeDownToBack = heroCollapseActive,
             header = { page ->
                 val route = page.entry.destination.route
                 val options = checkNotNull(page.entry.sheetPageOptions) {

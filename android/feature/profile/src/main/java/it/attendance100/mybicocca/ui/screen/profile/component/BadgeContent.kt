@@ -1,5 +1,10 @@
 package it.attendance100.mybicocca.ui.screen.profile.component
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -98,6 +103,7 @@ fun BadgeFront(
     touchY: Float = 0.5f,
     whiteBadge: Boolean,
     badgeParallax: Boolean = true,
+    nameModifier: Modifier = Modifier,
 ) {
     val scale = .8
     val height = 52
@@ -207,14 +213,23 @@ fun BadgeFront(
                         maxFontSize = 18.sp,
                         minFontSize = 5.sp,
                     ),
+                    modifier = nameModifier,
                 )
-                if (career?.studentNumber != null) Text(
-                    text = career.studentNumber,
-                    color = textColor.copy(alpha = 0.8f),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 1.5.sp,
-                )
+                AnimatedContent(
+                    targetState = career?.studentNumber,
+                    transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(150)) },
+                    label = "badge_student_number",
+                ) { studentNumber ->
+                    if (studentNumber != null) {
+                        Text(
+                            text = studentNumber,
+                            color = textColor.copy(alpha = 0.8f),
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = 1.5.sp,
+                        )
+                    }
+                }
             }
         }
     }

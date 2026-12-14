@@ -4,7 +4,7 @@
     <string name="onboarding_back">Indietro</string>
     <string name="onboarding_close">Chiudi</string>
     <string name="onboarding_continue">Continua</string>
-    <string name="onboarding_maybe_later">Magari dopo</string>
+    <string name="onboarding_maybe_later">Non ora</string>
 
     <!-- Welcome -->
     <string name="onboarding_welcome_headline">La tua vita in Bicocca,\ntutta in un posto.</string>
@@ -17,7 +17,9 @@
     <string name="onboarding_language_title">Scegli la lingua</string>
     <string name="onboarding_language_body">Puoi cambiarla in qualsiasi momento dalle Impostazioni.</string>
     <string name="onboarding_theme_title">Scegli il tuo stile</string>
-    <string name="onboarding_theme_body">Scegli una palette e la modalità chiara o scura. Puoi cambiarle quando vuoi dalle Impostazioni.</string>
+    <string name="onboarding_theme_body">Scegli la palette di colori. Puoi cambiarla quando vuoi dalle Impostazioni.</string>
+    <string name="onboarding_brightness_title">Scegli la luminosità</string>
+    <string name="onboarding_brightness_body">Segui il sistema o scegli tra modalità chiara e scura. Puoi cambiarla quando vuoi dalle Impostazioni.</string>
 
     <!-- Esse3 -->
     <string name="onboarding_esse3_title">Collega Esse3</string>
@@ -40,6 +42,7 @@
     <string name="onboarding_elearning_browser_error">Impossibile aprire il browser. Controlla di avere un browser installato e riprova.</string>
     <string name="onboarding_elearning_error_invalid">Sessione E-Learning non valida o scaduta. Riprova ad accedere.</string>
     <!-- Error screens -->
+    <string name="onboarding_error_skip">Non ora</string>
     <string name="onboarding_error_check_again">Controlla di nuovo</string>
     <string name="onboarding_error_esse3_title">Accesso a Esse3 non riuscito</string>
     <string name="onboarding_error_esse3_unknown">Esse3 ha risposto in modo inatteso. Potrebbe essere in manutenzione: riprova tra qualche minuto.</string>
@@ -124,10 +127,12 @@
     <string name="onboarding_career_closed">Carriere concluse</string>
     <string name="onboarding_career_hint">Togliere la spunta nasconde i calendari della carriera senza eliminarli. Libretto, piano e servizi restano disponibili per tutte le carriere.</string>
     <string name="onboarding_courses_title">Scegli i tuoi corsi</string>
+    <string name="onboarding_courses_year_title">Corsi del %1$s</string>
     <string name="onboarding_courses_body">Le lezioni dei corsi che scegli vanno nel calendario. Potrai cambiarli quando vuoi.</string>
-    <string name="onboarding_courses_skip">Salta</string>
+    <string name="onboarding_courses_year_body">%1$s · Le lezioni dei corsi che scegli vanno nel calendario.</string>
+    <string name="onboarding_courses_skip">Non ora</string>
     <string name="onboarding_shared_calendars_title">Calendari dagli amici</string>
-    <string name="onboarding_shared_calendars_body">Un amico ti ha condiviso il suo calendario? Scansiona il QR o incolla il link per vederlo accanto al tuo. Puoi farlo anche più tardi.</string>
+    <string name="onboarding_shared_calendars_body">Un amico ti ha condiviso il suo calendario? Scansiona il QR per vederlo accanto al tuo. Puoi farlo anche più tardi.</string>
     <string name="onboarding_shared_calendars_scan">Scansiona QR</string>
     <string name="onboarding_shared_calendars_link">Link del calendario</string>
     <string name="onboarding_shared_calendars_paste">Incolla</string>
@@ -140,6 +145,7 @@
         <item quantity="other">%1$s · %2$d corsi</item>
     </plurals>
     <string name="onboarding_elearning_courses_title">I tuoi corsi su E-Learning</string>
+    <string name="onboarding_elearning_courses_year_title">E-Learning · %1$s</string>
     <string name="onboarding_elearning_courses_body">Gli spazi e-learning dei corsi che hai scelto. Iscriviti a quelli che ti mancano.</string>
     <string name="onboarding_elearning_courses_loading">Cerco i tuoi corsi su E-Learning…</string>
     <string name="onboarding_elearning_courses_error">Impossibile leggere i corsi da E-Learning</string>

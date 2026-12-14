@@ -1,4 +1,4 @@
-package it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.subscreen.rilevaPresenza.component
+package it.attendance100.mybicocca.ui.component.scanner
 
 import android.Manifest
 import android.content.Context
@@ -46,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,7 +54,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
@@ -71,32 +71,42 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
-import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.resources.R
+import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.ui.component.permission.rememberPermissionRequest
 
 /**
- * Full-screen QR scanner shown above the "Rileva presenza" sheet: an edge-to-edge black
- * dialog hosting the live camera preview under an animated corner-bracket reticle with a
- * sweeping scan line, a bottom hint pill, and a top bar with close and manual-entry buttons;
- * while camera permission is missing, a request body with a grant action takes the preview's
- * place. Reports the first decoded payload (or a manually typed code) exactly once via
- * [onResult] and dismisses; the sheet routes it through the same marking flow as a typed
- * code.
+ * Copy and action labels for the optional manual-entry fallback dialog inside [QrScannerScreen].
+ * Each feature passes its own domain copy rather than sharing a single hard-coded prompt.
+ */
+@Immutable
+data class QrScannerManualEntry(
+    val title: String,
+    val description: String,
+    val fieldLabel: String,
+    val confirmLabel: String,
+    val contentDescription: String = title,
+)
+
+/**
+ * Reusable full-screen QR scanner dialog: hosts the live camera preview under an animated
+ * corner-bracket reticle with a sweeping scan line, a bottom [hint] pill, a close button, and
+ * optionally a manual-entry button configured by [manualEntry]. Reports the first decoded payload
+ * (or manually submitted text) exactly once via [onResult].
  */
 @OptIn(ExperimentalGetImage::class)
 @Composable
 fun QrScannerScreen(
+    hint: String,
     onResult: (String) -> Unit,
     onClose: () -> Unit,
-    hint: String? = null,
-    manualDescription: String? = null,
-    manualLabel: String? = null,
+    manualEntry: QrScannerManualEntry? = null,
 ) {
     Dialog(
         onDismissRequest = onClose,
@@ -106,7 +116,7 @@ fun QrScannerScreen(
         val lifecycleOwner = LocalLifecycleOwner.current
         var hasPermission by remember { mutableStateOf(context.hasCameraPermission()) }
         var consumed by remember { mutableStateOf(false) }
-        var showCodeDialog by remember { mutableStateOf(false) }
+        var showManualDialog by remember { mutableStateOf(false) }
 
         val camera = rememberPermissionRequest(listOf(Manifest.permission.CAMERA)) { granted -> hasPermission = granted }
 
@@ -159,50 +169,50 @@ fun QrScannerScreen(
                     onDispose { controller.unbind() }
                 }
                 ScannerReticle()
-                ScannerHint(hint ?: stringResource(R.string.attendance_qr_hint))
+                ScannerHint(hint)
             } else {
                 PermissionDenied(blocked = camera.blocked, onRequest = camera::launch)
             }
 
             ScannerTopBar(
-                onManualEntry = { showCodeDialog = true },
+                manualEntryContentDescription = manualEntry?.contentDescription,
+                onManualEntry = if (manualEntry != null) {
+                    { showManualDialog = true }
+                } else {
+                    null
+                },
                 onClose = onClose,
                 modifier = Modifier.align(Alignment.TopStart),
             )
         }
 
-        if (showCodeDialog) {
-            ManualCodeDialog(
-                onSubmit = { code ->
-                    showCodeDialog = false
+        if (showManualDialog && manualEntry != null) {
+            ManualEntryDialog(
+                config = manualEntry,
+                onSubmit = { value ->
+                    showManualDialog = false
                     if (!consumed) {
                         consumed = true
-                        onResult(code)
+                        onResult(value)
                     }
                 },
-                onDismiss = { showCodeDialog = false },
-                description = manualDescription,
-                label = manualLabel,
+                onDismiss = { showManualDialog = false },
             )
         }
     }
 }
 
 /**
- * Manual fallback for QR payloads that won't scan: the typed code goes through the exact same
- * marking flow as a decoded one. Follows the M3 dialog anatomy — hero icon above the (then
- * center-aligned) headline, supporting text, end-aligned text buttons — with container color,
- * extra-large corners and typography coming from AlertDialog itself. The field is the
- * dialog's whole purpose, so it is focused (raising the IME) on entry.
+ * Manual fallback for QR payloads that won't scan: the typed value goes through the exact same
+ * [QrScannerScreen] result callback as a decoded QR code.
  */
 @Composable
-private fun ManualCodeDialog(
+private fun ManualEntryDialog(
+    config: QrScannerManualEntry,
     onSubmit: (String) -> Unit,
     onDismiss: () -> Unit,
-    description: String? = null,
-    label: String? = null,
 ) {
-    var code by remember { mutableStateOf("") }
+    var value by remember { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
     val haptic = rememberHapticManager()
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
@@ -210,30 +220,30 @@ private fun ManualCodeDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Outlined.Keyboard, contentDescription = null) },
-        title = { Text(stringResource(R.string.attendance_manual_code_title)) },
+        title = { Text(config.title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(description ?: stringResource(R.string.attendance_manual_code_description))
+                Text(config.description)
                 OutlinedTextField(
-                    value = code,
-                    onValueChange = { code = it },
+                    value = value,
+                    onValueChange = { value = it },
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusRequester(focusRequester),
-                    label = { Text(label ?: stringResource(R.string.attendance_activity_code)) },
+                    label = { Text(config.fieldLabel) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(
-                        onDone = { if (code.isNotBlank()) onSubmit(code.trim()) },
+                        onDone = { if (value.isNotBlank()) onSubmit(value.trim()) },
                     ),
                 )
             }
         },
         confirmButton = {
             TextButton(
-                enabled = code.isNotBlank(),
-                onClick = { haptic.tap(); onSubmit(code.trim()) },
-            ) { Text(stringResource(R.string.attendance_record)) }
+                enabled = value.isNotBlank(),
+                onClick = { haptic.tap(); onSubmit(value.trim()) },
+            ) { Text(config.confirmLabel) }
         },
         dismissButton = {
             TextButton(onClick = { haptic.tap(); onDismiss() }) { Text(stringResource(R.string.common_cancel)) }
@@ -337,7 +347,8 @@ private fun ScannerHint(text: String) {
 
 @Composable
 private fun ScannerTopBar(
-    onManualEntry: () -> Unit,
+    manualEntryContentDescription: String?,
+    onManualEntry: (() -> Unit)?,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -360,17 +371,19 @@ private fun ScannerTopBar(
             Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.common_close))
         }
 
-        IconButton(
-            onClick = { haptic.tap(); onManualEntry() },
-            colors = IconButtonDefaults.iconButtonColors(
-                containerColor = Color.Black.copy(alpha = 0.45f),
-                contentColor = Color.White,
-            ),
-        ) {
-            Icon(
-                Icons.Outlined.Keyboard,
-                contentDescription = stringResource(R.string.attendance_manual_code_entry)
-            )
+        if (onManualEntry != null) {
+            IconButton(
+                onClick = { haptic.tap(); onManualEntry() },
+                colors = IconButtonDefaults.iconButtonColors(
+                    containerColor = Color.Black.copy(alpha = 0.45f),
+                    contentColor = Color.White,
+                ),
+            ) {
+                Icon(
+                    Icons.Outlined.Keyboard,
+                    contentDescription = manualEntryContentDescription,
+                )
+            }
         }
     }
 }

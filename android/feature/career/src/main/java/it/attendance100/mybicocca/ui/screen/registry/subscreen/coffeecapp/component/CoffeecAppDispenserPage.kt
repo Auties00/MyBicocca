@@ -48,7 +48,8 @@ import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppTransactionStatus
 import it.attendance100.mybicocca.domain.model.coffeecapp.OfflineDispensePhase
 import it.attendance100.mybicocca.domain.model.coffeecapp.OfflineDispenserQr
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.subscreen.rilevaPresenza.component.QrScannerScreen
+import it.attendance100.mybicocca.ui.component.scanner.QrScannerManualEntry
+import it.attendance100.mybicocca.ui.component.scanner.QrScannerScreen
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppDispenserError
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppDispenserState
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppPage
@@ -214,6 +215,7 @@ internal fun CoffeecAppDispenserPage(
 
     if (showQr) {
         QrScannerScreen(
+            hint = stringResource(R.string.coffeecapp_dispenser_scan_hint),
             onResult = { raw ->
                 showQr = false
                 scannerFromHome = false
@@ -224,9 +226,12 @@ internal fun CoffeecAppDispenserPage(
                 if (scannerFromHome && state.dispenser == CoffeecAppDispenserState.Idle) onLeave()
                 scannerFromHome = false
             },
-            hint = stringResource(R.string.coffeecapp_dispenser_scan_hint),
-            manualDescription = stringResource(R.string.coffeecapp_dispenser_body),
-            manualLabel = stringResource(R.string.coffeecapp_dispenser_title),
+            manualEntry = QrScannerManualEntry(
+                title = stringResource(R.string.coffeecapp_dispenser_title),
+                description = stringResource(R.string.coffeecapp_dispenser_body),
+                fieldLabel = stringResource(R.string.coffeecapp_dispenser_title),
+                confirmLabel = stringResource(R.string.common_confirm),
+            ),
         )
     }
 }

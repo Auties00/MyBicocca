@@ -56,6 +56,7 @@ fun StudentCard(
     initialBackFace: Boolean = false,
     accent: Color = MaterialTheme.colorScheme.primary,
     enabled: Boolean = true,
+    nameModifier: Modifier = Modifier,
 ) {
     val debugSpec by BadgeWaveDebugState.specOverride.collectAsState()
     val effectiveSpec = waveSpec ?: debugSpec ?: WaveSpec.Default
@@ -82,6 +83,7 @@ fun StudentCard(
                 touchX = x,
                 touchY = y,
                 whiteBadge = white,
+                nameModifier = nameModifier,
             )
         },
         backContent = { x, y, white, haze ->

@@ -1,16 +1,12 @@
 package it.attendance100.mybicocca.ui.screen.account.subscreen.accountSwitcher
 
 import android.annotation.SuppressLint
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,9 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -58,13 +52,14 @@ import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.career.CareerStatus
 import it.attendance100.mybicocca.ui.component.modal.LocalSheetDismissControl
 import it.attendance100.mybicocca.ui.component.modal.SheetContainerStyle
+import it.attendance100.mybicocca.ui.component.modal.SheetMotion
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
+import it.attendance100.mybicocca.ui.navigation.transitions.LocalAnimatedContentScope
 import it.attendance100.mybicocca.ui.screen.account.AccountViewModel
 import it.attendance100.mybicocca.ui.screen.account.subscreen.accountSwitcher.component.AddAccountCard
 import it.attendance100.mybicocca.ui.screen.account.subscreen.accountSwitcher.component.ProfileCard
 import it.attendance100.mybicocca.ui.screen.account.subscreen.accountSwitcher.component.RemoveSwipeBackground
 import it.attendance100.mybicocca.ui.screen.account.subscreen.accountSwitcher.component.SwipeToRemoveBox
-import it.attendance100.mybicocca.ui.screen.account.subscreen.accountSwitcher.component.UndoRemovalBar
 import it.attendance100.mybicocca.ui.theme.BicoccaTheme
 import it.attendance100.mybicocca.ui.theme.PreviewBgLowest
 import java.io.File
@@ -74,20 +69,21 @@ private val CardShape = RoundedCornerShape(28.dp)
 private const val ADD_ACCOUNT_KEY = "__add_account__"
 
 /**
- * Container look of the account switcher sheet ([SheetRoute.AccountSwitcher]): larger corners,
- * an invisible handle spacer, and wrap-content height so it sizes tightly to the account roster.
+ * Container look of the account switcher sheet ([SheetRoute.AccountSwitcher]): rounded corners and
+ * wrap-content height so it sizes tightly to the account roster before expanding smoothly into
+ * [SheetRoute.Profile].
  */
 val AccountSwitcherSheetStyle = SheetContainerStyle(
-    shape = RoundedCornerShape(topStart = 40.dp, topEnd = 40.dp),
+    shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
     heightFraction = null,
-    dragHandle = { Box(Modifier.padding(top = 16.dp)) },
+    inlineDragHandle = true,
 )
 
 /**
  * The account switcher sheet page: the roster of stored accounts. Tapping the active account's
- * card opens the Profile page ([onOpenProfile]); the add-account tile leaves the app for the
- * onboarding of another account ([onAddAccount]). Both close the sheet first. The roster draws its
- * own title row, so the route declares `sheetHeaderInPage()`.
+ * card expands this modal into the Profile modal ([onOpenProfile]) with a hero transition; the
+ * add-account tile leaves the app for the onboarding of another account ([onAddAccount]) after
+ * closing the sheet.
  */
 @SuppressLint("ConfigurationScreenWidthHeight")
 @Composable
@@ -96,11 +92,11 @@ fun AccountSwitcherPage(
     onOpenSettings: () -> Unit,
     onAddAccount: () -> Unit,
     viewModel: AccountViewModel = hiltViewModel(),
+    showHeader: Boolean = true,
 ) {
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val active by viewModel.activeAccount.collectAsStateWithLifecycle()
     val photos by viewModel.photos.collectAsStateWithLifecycle()
-    val pending by viewModel.pendingRemoval.collectAsStateWithLifecycle()
 
     val motion = MaterialTheme.motionScheme
     val control = LocalSheetDismissControl.current
@@ -111,8 +107,6 @@ fun AccountSwitcherPage(
     val ordered = remember(accounts, activeId) {
         accounts.sortedByDescending { it.id == activeId }
     }
-    var lastRemovedName by remember { mutableStateOf("") }
-    LaunchedEffect(pending) { pending?.let { lastRemovedName = it.displayName } }
 
     val maxListHeight = LocalConfiguration.current.screenHeightDp.dp * 0.68f
 
@@ -124,16 +118,14 @@ fun AccountSwitcherPage(
         ordered = ordered,
         activeId = activeId,
         photos = photos,
-        pending = pending,
-        lastRemovedName = lastRemovedName,
         maxListHeight = maxListHeight,
         motion = motion,
-        onOpenDetails = { control?.dismiss(); onOpenProfile() },
+        onOpenDetails = onOpenProfile,
         onOpenSettings = { control?.dismiss(); onOpenSettings() },
         onSwitchAccount = { viewModel.switchAccount(it) },
-        onRequestRemove = { viewModel.requestRemove(it) },
-        onUndoRemove = { viewModel.undoRemove() },
+        onRemoveAccount = { viewModel.signOut(it.id) },
         onAddAccount = { control?.dismiss(); onAddAccount() },
+        showHeader = showHeader,
     )
 }
 
@@ -159,37 +151,51 @@ fun AccountsScene(
     ordered: List<Account>,
     activeId: AccountId?,
     photos: Map<AccountId, File?>,
-    pending: Account?,
-    lastRemovedName: String,
     maxListHeight: Dp,
     motion: MotionScheme,
     onOpenDetails: () -> Unit,
     onOpenSettings: () -> Unit,
     onSwitchAccount: (AccountId) -> Unit,
-    onRequestRemove: (Account) -> Unit,
-    onUndoRemove: () -> Unit,
+    onRemoveAccount: (Account) -> Unit,
     onAddAccount: () -> Unit,
+    showHeader: Boolean = true,
 ) {
+    val animatedScope = LocalAnimatedContentScope.current
+    val nonHeroTransitionModifier = if (animatedScope != null) {
+        with(animatedScope) {
+            Modifier.animateEnterExit(
+                enter = fadeIn(tween(260, delayMillis = 80, easing = SheetMotion.HeroExpandEasing)) +
+                    slideInVertically(tween(340, delayMillis = 60, easing = SheetMotion.HeroExpandEasing)) { it / 3 },
+                exit = fadeOut(tween(150)) +
+                    slideOutVertically(tween(220)) { it / 3 },
+            )
+        }
+    } else {
+        Modifier
+    }
+
     Column(
         modifier = modifier
             .testTag(AccountSwitcherTestTags.ROSTER)
-            .padding(top = 8.dp, bottom = 24.dp),
+            .padding(top = if (showHeader) 8.dp else 4.dp, bottom = 24.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 4.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.account_switcher_title),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(start = 8.dp),
-            )
-            Spacer(Modifier.weight(1f))
-            AccountSwitcherSettingsShortcut(onClick = onOpenSettings)
+        if (showHeader) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.account_switcher_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+                Spacer(Modifier.weight(1f))
+                AccountSwitcherSettingsShortcut(onClick = onOpenSettings)
+            }
         }
 
         LazyColumn(
@@ -197,38 +203,32 @@ fun AccountsScene(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items(ordered, key = { it.id.value }) { account ->
-                val isPending = pending?.id == account.id
-
-                AnimatedVisibility(
-                    visible = !isPending,
-                    enter = expandVertically(motion.defaultSpatialSpec()) + fadeIn(motion.defaultEffectsSpec()),
-                    exit = shrinkVertically(motion.defaultSpatialSpec()) + fadeOut(motion.defaultEffectsSpec()),
-                    modifier = Modifier.animateItem(
-                        fadeInSpec = motion.defaultEffectsSpec(),
-                        fadeOutSpec = motion.defaultEffectsSpec(),
-                        placementSpec = motion.defaultSpatialSpec(),
-                    ),
-                ) {
-                    SwipeToRemoveBox(
-                        pendingRemoval = isPending,
-                        onConfirmRemove = { onRequestRemove(account) },
-                        background = { armed, revealed ->
-                            RemoveSwipeBackground(
-                                armed = armed,
-                                revealed = revealed,
-                                shape = CardShape,
-                            )
-                        },
-                    ) {
-                        ProfileCard(
-                            account = account,
-                            isActive = account.id == activeId,
-                            photo = photos[account.id],
-                            onOpenDetails = onOpenDetails,
-                            onSwitchAccount = { onSwitchAccount(account.id) },
-                            modifier = Modifier.testTag(AccountSwitcherTestTags.account(account.id)),
+                val isActive = account.id == activeId
+                SwipeToRemoveBox(
+                    onConfirmRemove = { onRemoveAccount(account) },
+                    background = { armed, revealed ->
+                        RemoveSwipeBackground(
+                            armed = armed,
+                            revealed = revealed,
+                            shape = CardShape,
                         )
-                    }
+                    },
+                    modifier = Modifier
+                        .then(if (isActive) Modifier else nonHeroTransitionModifier)
+                        .animateItem(
+                            fadeInSpec = motion.defaultEffectsSpec(),
+                            fadeOutSpec = motion.defaultEffectsSpec(),
+                            placementSpec = motion.defaultSpatialSpec(),
+                        ),
+                ) {
+                    ProfileCard(
+                        account = account,
+                        isActive = isActive,
+                        photo = photos[account.id],
+                        onOpenDetails = onOpenDetails,
+                        onSwitchAccount = { onSwitchAccount(account.id) },
+                        modifier = Modifier.testTag(AccountSwitcherTestTags.account(account.id)),
+                    )
                 }
             }
 
@@ -236,26 +236,13 @@ fun AccountsScene(
                 AddAccountCard(
                     onClick = onAddAccount,
                     modifier = Modifier
+                        .then(nonHeroTransitionModifier)
                         .testTag(AccountSwitcherTestTags.ADD_ACCOUNT)
                         .animateItem(
                             placementSpec = motion.defaultSpatialSpec(),
                         ),
                 )
             }
-        }
-
-        AnimatedVisibility(
-            visible = pending != null,
-            enter = slideInVertically(motion.defaultSpatialSpec()) { it } + fadeIn(motion.defaultEffectsSpec()),
-            exit = slideOutVertically(motion.defaultSpatialSpec()) { it } + fadeOut(motion.defaultEffectsSpec()) + shrinkVertically(
-                tween(delayMillis = 300)
-            ),
-        ) {
-            UndoRemovalBar(
-                displayName = lastRemovedName,
-                onUndo = onUndoRemove,
-                modifier = Modifier.padding(top = 12.dp),
-            )
         }
     }
 }
@@ -324,15 +311,12 @@ private fun AccountsScenePreviewContent() {
             ordered = listOf(account),
             activeId = account.id,
             photos = emptyMap(),
-            pending = null,
-            lastRemovedName = "",
             maxListHeight = 600.dp,
             motion = MaterialTheme.motionScheme,
             onOpenDetails = {},
             onOpenSettings = {},
             onSwitchAccount = {},
-            onRequestRemove = {},
-            onUndoRemove = {},
+            onRemoveAccount = {},
             onAddAccount = {}
         )
     }

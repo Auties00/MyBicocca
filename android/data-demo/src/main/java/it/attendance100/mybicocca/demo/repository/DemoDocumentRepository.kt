@@ -59,6 +59,33 @@ class DemoDocumentRepository @Inject constructor() : DocumentRepository {
                 TitleAttribute(TitleField.DurationYears, "5"),
             ),
         ),
+        AcademicTitle(
+            id = "TUI-1",
+            category = TitleCategory.Italian,
+            status = TitleStatus.Awarded,
+            typeDescription = "Laurea Triennale (L-31)",
+            subject = "Informatica",
+            institution = "Università degli Studi di Milano-Bicocca",
+            country = "Italia",
+            year = "2023/2024",
+            grade = "110/110",
+            cumLaude = true,
+            valueDeclarationFiled = false,
+            attributes = listOf(
+                TitleAttribute(TitleField.AwardDate, "18 luglio 2024"),
+                TitleAttribute(TitleField.Session, "Estiva"),
+                TitleAttribute(TitleField.DurationYears, "3"),
+                TitleAttribute(TitleField.GradeAverage, "29,4 / 30"),
+                TitleAttribute(TitleField.Credits, "180 CFU"),
+                TitleAttribute(TitleField.City, "Milano"),
+                TitleAttribute(TitleField.Province, "MI"),
+                TitleAttribute(TitleField.Language, "Italiano"),
+                TitleAttribute(
+                    TitleField.ThesisTitle,
+                    "Architetture reattive e interfacce adattive per applicazioni universitarie offline-first",
+                ),
+            ),
+        ),
     )
 
     override suspend fun getBadgeImage(blobId: BadgeBlobId, rear: Boolean): ByteArray = ByteArray(0)

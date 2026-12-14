@@ -112,6 +112,55 @@ val Icons.Outlined.AccountBalance: ImageVector
     }
 private var _accountBalance: ImageVector? = null
 
+val Icons.Outlined.AccountBalanceWallet: ImageVector
+    get() {
+        if (_accountBalanceWallet != null) return _accountBalanceWallet!!
+        _accountBalanceWallet = materialIcon(name = "Outlined.AccountBalanceWallet") {
+            materialPath {
+            moveTo(21.0f, 7.28f)
+            verticalLineTo(5.0f)
+            curveToRelative(0.0f, -1.1f, -0.9f, -2.0f, -2.0f, -2.0f)
+            horizontalLineTo(5.0f)
+            curveToRelative(-1.11f, 0.0f, -2.0f, 0.9f, -2.0f, 2.0f)
+            verticalLineToRelative(14.0f)
+            curveToRelative(0.0f, 1.1f, 0.89f, 2.0f, 2.0f, 2.0f)
+            horizontalLineToRelative(14.0f)
+            curveToRelative(1.1f, 0.0f, 2.0f, -0.9f, 2.0f, -2.0f)
+            verticalLineToRelative(-2.28f)
+            curveToRelative(0.59f, -0.35f, 1.0f, -0.98f, 1.0f, -1.72f)
+            verticalLineTo(9.0f)
+            curveToRelative(0.0f, -0.74f, -0.41f, -1.37f, -1.0f, -1.72f)
+            close()
+            moveTo(20.0f, 9.0f)
+            verticalLineToRelative(6.0f)
+            horizontalLineToRelative(-7.0f)
+            verticalLineTo(9.0f)
+            horizontalLineToRelative(7.0f)
+            close()
+            moveTo(5.0f, 19.0f)
+            verticalLineTo(5.0f)
+            horizontalLineToRelative(14.0f)
+            verticalLineToRelative(2.0f)
+            horizontalLineToRelative(-6.0f)
+            curveToRelative(-1.1f, 0.0f, -2.0f, 0.9f, -2.0f, 2.0f)
+            verticalLineToRelative(6.0f)
+            curveToRelative(0.0f, 1.1f, 0.9f, 2.0f, 2.0f, 2.0f)
+            horizontalLineToRelative(6.0f)
+            verticalLineToRelative(2.0f)
+            horizontalLineTo(5.0f)
+            close()
+            }
+            materialPath {
+            moveTo(16.0f, 12.0f)
+            moveToRelative(-1.5f, 0.0f)
+            arcToRelative(1.5f, 1.5f, 0.0f, true, true, 3.0f, 0.0f)
+            arcToRelative(1.5f, 1.5f, 0.0f, true, true, -3.0f, 0.0f)
+            }
+        }
+        return _accountBalanceWallet!!
+    }
+private var _accountBalanceWallet: ImageVector? = null
+
 val Icons.Outlined.AccountTree: ImageVector
     get() {
         if (_accountTree != null) return _accountTree!!
@@ -1041,6 +1090,51 @@ val Icons.Outlined.Cancel: ImageVector
     }
 private var _cancel: ImageVector? = null
 
+val Icons.Outlined.Category: ImageVector
+    get() {
+        if (_category != null) return _category!!
+        _category = materialIcon(name = "Outlined.Category") {
+            materialPath {
+            moveTo(12.0f, 2.0f)
+            lineToRelative(-5.5f, 9.0f)
+            horizontalLineToRelative(11.0f)
+            lineTo(12.0f, 2.0f)
+            close()
+            moveTo(12.0f, 5.84f)
+            lineTo(13.93f, 9.0f)
+            horizontalLineToRelative(-3.87f)
+            lineTo(12.0f, 5.84f)
+            close()
+            moveTo(17.5f, 13.0f)
+            curveToRelative(-2.49f, 0.0f, -4.5f, 2.01f, -4.5f, 4.5f)
+            reflectiveCurveToRelative(2.01f, 4.5f, 4.5f, 4.5f)
+            reflectiveCurveToRelative(4.5f, -2.01f, 4.5f, -4.5f)
+            reflectiveCurveToRelative(-2.01f, -4.5f, -4.5f, -4.5f)
+            close()
+            moveTo(17.5f, 20.0f)
+            curveToRelative(-1.38f, 0.0f, -2.5f, -1.12f, -2.5f, -2.5f)
+            reflectiveCurveToRelative(1.12f, -2.5f, 2.5f, -2.5f)
+            reflectiveCurveToRelative(2.5f, 1.12f, 2.5f, 2.5f)
+            reflectiveCurveToRelative(-1.12f, 2.5f, -2.5f, 2.5f)
+            close()
+            moveTo(3.0f, 21.5f)
+            horizontalLineToRelative(8.0f)
+            verticalLineToRelative(-8.0f)
+            lineTo(3.0f, 13.5f)
+            verticalLineToRelative(8.0f)
+            close()
+            moveTo(5.0f, 15.5f)
+            horizontalLineToRelative(4.0f)
+            verticalLineToRelative(4.0f)
+            lineTo(5.0f, 19.5f)
+            verticalLineToRelative(-4.0f)
+            close()
+            }
+        }
+        return _category!!
+    }
+private var _category: ImageVector? = null
+
 val Icons.Outlined.Chair: ImageVector
     get() {
         if (_chair != null) return _chair!!
@@ -1148,6 +1242,45 @@ val Icons.Outlined.ChevronRight: ImageVector
         return _chevronRight!!
     }
 private var _chevronRight: ImageVector? = null
+
+val Icons.Outlined.Class: ImageVector
+    get() {
+        if (_class != null) return _class!!
+        _class = materialIcon(name = "Outlined.Class") {
+            materialPath {
+            moveTo(18.0f, 2.0f)
+            lineTo(6.0f, 2.0f)
+            curveToRelative(-1.1f, 0.0f, -2.0f, 0.9f, -2.0f, 2.0f)
+            verticalLineToRelative(16.0f)
+            curveToRelative(0.0f, 1.1f, 0.9f, 2.0f, 2.0f, 2.0f)
+            horizontalLineToRelative(12.0f)
+            curveToRelative(1.1f, 0.0f, 2.0f, -0.9f, 2.0f, -2.0f)
+            lineTo(20.0f, 4.0f)
+            curveToRelative(0.0f, -1.1f, -0.9f, -2.0f, -2.0f, -2.0f)
+            close()
+            moveTo(9.0f, 4.0f)
+            horizontalLineToRelative(2.0f)
+            verticalLineToRelative(5.0f)
+            lineToRelative(-1.0f, -0.75f)
+            lineTo(9.0f, 9.0f)
+            lineTo(9.0f, 4.0f)
+            close()
+            moveTo(18.0f, 20.0f)
+            lineTo(6.0f, 20.0f)
+            lineTo(6.0f, 4.0f)
+            horizontalLineToRelative(1.0f)
+            verticalLineToRelative(9.0f)
+            lineToRelative(3.0f, -2.25f)
+            lineTo(13.0f, 13.0f)
+            lineTo(13.0f, 4.0f)
+            horizontalLineToRelative(5.0f)
+            verticalLineToRelative(16.0f)
+            close()
+            }
+        }
+        return _class!!
+    }
+private var _class: ImageVector? = null
 
 val Icons.Outlined.CloudOff: ImageVector
     get() {
@@ -1409,46 +1542,6 @@ val Icons.Outlined.ContentCopy: ImageVector
         return _contentCopy!!
     }
 private var _contentCopy: ImageVector? = null
-
-val Icons.Outlined.ContentPaste: ImageVector
-    get() {
-        if (_contentPaste != null) return _contentPaste!!
-        _contentPaste = materialIcon(name = "Outlined.ContentPaste") {
-            materialPath {
-            moveTo(19.0f, 2.0f)
-            horizontalLineToRelative(-4.18f)
-            curveTo(14.4f, 0.84f, 13.3f, 0.0f, 12.0f, 0.0f)
-            reflectiveCurveTo(9.6f, 0.84f, 9.18f, 2.0f)
-            lineTo(5.0f, 2.0f)
-            curveToRelative(-1.1f, 0.0f, -2.0f, 0.9f, -2.0f, 2.0f)
-            verticalLineToRelative(16.0f)
-            curveToRelative(0.0f, 1.1f, 0.9f, 2.0f, 2.0f, 2.0f)
-            horizontalLineToRelative(14.0f)
-            curveToRelative(1.1f, 0.0f, 2.0f, -0.9f, 2.0f, -2.0f)
-            lineTo(21.0f, 4.0f)
-            curveToRelative(0.0f, -1.1f, -0.9f, -2.0f, -2.0f, -2.0f)
-            close()
-            moveTo(12.0f, 2.0f)
-            curveToRelative(0.55f, 0.0f, 1.0f, 0.45f, 1.0f, 1.0f)
-            reflectiveCurveToRelative(-0.45f, 1.0f, -1.0f, 1.0f)
-            reflectiveCurveToRelative(-1.0f, -0.45f, -1.0f, -1.0f)
-            reflectiveCurveToRelative(0.45f, -1.0f, 1.0f, -1.0f)
-            close()
-            moveTo(19.0f, 20.0f)
-            lineTo(5.0f, 20.0f)
-            lineTo(5.0f, 4.0f)
-            horizontalLineToRelative(2.0f)
-            verticalLineToRelative(3.0f)
-            horizontalLineToRelative(10.0f)
-            lineTo(17.0f, 4.0f)
-            horizontalLineToRelative(2.0f)
-            verticalLineToRelative(16.0f)
-            close()
-            }
-        }
-        return _contentPaste!!
-    }
-private var _contentPaste: ImageVector? = null
 
 val Icons.Outlined.CurrencyExchange: ImageVector
     get() {
@@ -2916,6 +3009,41 @@ val Icons.Outlined.Fullscreen: ImageVector
         return _fullscreen!!
     }
 private var _fullscreen: ImageVector? = null
+
+val Icons.Outlined.Gavel: ImageVector
+    get() {
+        if (_gavel != null) return _gavel!!
+        _gavel = materialIcon(name = "Outlined.Gavel") {
+            materialPath {
+            moveTo(1.0f, 21.0f)
+            horizontalLineToRelative(12.0f)
+            verticalLineToRelative(2.0f)
+            horizontalLineTo(1.0f)
+            verticalLineToRelative(-2.0f)
+            close()
+            moveTo(5.24f, 8.07f)
+            lineToRelative(2.83f, -2.83f)
+            lineToRelative(14.14f, 14.14f)
+            lineToRelative(-2.83f, 2.83f)
+            lineTo(5.24f, 8.07f)
+            close()
+            moveTo(12.32f, 1.0f)
+            lineToRelative(5.66f, 5.66f)
+            lineToRelative(-2.83f, 2.83f)
+            lineToRelative(-5.66f, -5.66f)
+            lineTo(12.32f, 1.0f)
+            close()
+            moveTo(3.83f, 9.48f)
+            lineToRelative(5.66f, 5.66f)
+            lineToRelative(-2.83f, 2.83f)
+            lineTo(1.0f, 12.31f)
+            lineToRelative(2.83f, -2.83f)
+            close()
+            }
+        }
+        return _gavel!!
+    }
+private var _gavel: ImageVector? = null
 
 val Icons.Outlined.Grade: ImageVector
     get() {
@@ -4821,6 +4949,47 @@ val Icons.Outlined.Payments: ImageVector
         return _payments!!
     }
 private var _payments: ImageVector? = null
+
+val Icons.Outlined.Percent: ImageVector
+    get() {
+        if (_percent != null) return _percent!!
+        _percent = materialIcon(name = "Outlined.Percent") {
+            materialPath {
+            moveTo(7.5f, 4.0f)
+            curveTo(5.57f, 4.0f, 4.0f, 5.57f, 4.0f, 7.5f)
+            reflectiveCurveTo(5.57f, 11.0f, 7.5f, 11.0f)
+            reflectiveCurveTo(11.0f, 9.43f, 11.0f, 7.5f)
+            reflectiveCurveTo(9.43f, 4.0f, 7.5f, 4.0f)
+            close()
+            moveTo(7.5f, 9.0f)
+            curveTo(6.67f, 9.0f, 6.0f, 8.33f, 6.0f, 7.5f)
+            reflectiveCurveTo(6.67f, 6.0f, 7.5f, 6.0f)
+            reflectiveCurveTo(9.0f, 6.67f, 9.0f, 7.5f)
+            reflectiveCurveTo(8.33f, 9.0f, 7.5f, 9.0f)
+            close()
+            moveTo(16.5f, 13.0f)
+            curveToRelative(-1.93f, 0.0f, -3.5f, 1.57f, -3.5f, 3.5f)
+            reflectiveCurveToRelative(1.57f, 3.5f, 3.5f, 3.5f)
+            reflectiveCurveToRelative(3.5f, -1.57f, 3.5f, -3.5f)
+            reflectiveCurveTo(18.43f, 13.0f, 16.5f, 13.0f)
+            close()
+            moveTo(16.5f, 18.0f)
+            curveToRelative(-0.83f, 0.0f, -1.5f, -0.67f, -1.5f, -1.5f)
+            reflectiveCurveToRelative(0.67f, -1.5f, 1.5f, -1.5f)
+            reflectiveCurveToRelative(1.5f, 0.67f, 1.5f, 1.5f)
+            reflectiveCurveTo(17.33f, 18.0f, 16.5f, 18.0f)
+            close()
+            moveTo(5.41f, 20.0f)
+            lineTo(4.0f, 18.59f)
+            lineTo(18.59f, 4.0f)
+            lineTo(20.0f, 5.41f)
+            lineTo(5.41f, 20.0f)
+            close()
+            }
+        }
+        return _percent!!
+    }
+private var _percent: ImageVector? = null
 
 val Icons.Outlined.PersonAddAlt: ImageVector
     get() {

@@ -31,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LocalLibrary
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -62,7 +63,6 @@ import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
-import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import it.attendance100.mybicocca.ui.screen.onboarding.AffluencesBookings
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingError
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
@@ -133,6 +133,7 @@ internal fun AffluencesStepPage(
                 },
                 onPrimaryClick = if (nothingToLink) onSkip else onSignIn,
                 secondaryText = stringResource(R.string.onboarding_maybe_later).takeUnless { nothingToLink },
+                secondaryLeadingIcon = Icons.Outlined.Schedule,
                 onSecondaryClick = onSkip.takeUnless { nothingToLink },
                 secondaryTestTag = OnboardingTestTags.AFFLUENCES_SKIP,
             )
@@ -346,7 +347,6 @@ internal fun AffluencesLoginModalSheet(
 
     PredictiveModalBottomSheet(
         onDismiss = onDismiss,
-        heightFraction = SheetHeight.MEDIUM,
         controller = controller,
         gesturesEnabled = !locked,
         confirmDismiss = { !locked },

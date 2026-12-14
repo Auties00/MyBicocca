@@ -4,7 +4,7 @@
     <string name="onboarding_back">Back</string>
     <string name="onboarding_close">Close</string>
     <string name="onboarding_continue">Continue</string>
-    <string name="onboarding_maybe_later">Maybe later</string>
+    <string name="onboarding_maybe_later">Not now</string>
 
     <!-- Welcome -->
     <string name="onboarding_welcome_headline">Your Bicocca life,\nall in one place.</string>
@@ -17,7 +17,9 @@
     <string name="onboarding_language_title">Choose your language</string>
     <string name="onboarding_language_body">You can change it anytime in Settings.</string>
     <string name="onboarding_theme_title">Make it yours</string>
-    <string name="onboarding_theme_body">Pick a palette and light or dark mode. You can change both anytime in Settings.</string>
+    <string name="onboarding_theme_body">Pick a color palette. You can change it anytime in Settings.</string>
+    <string name="onboarding_brightness_title">Choose brightness</string>
+    <string name="onboarding_brightness_body">Follow your system or pick light or dark mode. You can change it anytime in Settings.</string>
 
     <!-- Esse3 -->
     <string name="onboarding_esse3_title">Connect Esse3</string>
@@ -40,6 +42,7 @@
     <string name="onboarding_elearning_browser_error">Couldn\'t open a browser. Make sure a browser app is installed and try again.</string>
     <string name="onboarding_elearning_error_invalid">Invalid or expired E-Learning session. Please try signing in again.</string>
     <!-- Error screens -->
+    <string name="onboarding_error_skip">Not now</string>
     <string name="onboarding_error_check_again">Check again</string>
     <string name="onboarding_error_esse3_title">Esse3 sign-in failed</string>
     <string name="onboarding_error_esse3_unknown">Esse3 answered in an unexpected way. It may be under maintenance: try again in a few minutes.</string>
@@ -124,10 +127,12 @@
     <string name="onboarding_career_closed">Finished careers</string>
     <string name="onboarding_career_hint">Unticking a career hides its calendars without deleting them. Transcript, study plan and services stay available for every career.</string>
     <string name="onboarding_courses_title">Choose your courses</string>
+    <string name="onboarding_courses_year_title">%1$s courses</string>
     <string name="onboarding_courses_body">Lessons of the courses you pick go in your calendar. You can change them whenever you like.</string>
-    <string name="onboarding_courses_skip">Skip</string>
+    <string name="onboarding_courses_year_body">%1$s · Lessons of the courses you pick go in your calendar.</string>
+    <string name="onboarding_courses_skip">Not now</string>
     <string name="onboarding_shared_calendars_title">Calendars from friends</string>
-    <string name="onboarding_shared_calendars_body">Did a friend share their calendar with you? Scan the QR code or paste the link to see it alongside yours. You can also do it later.</string>
+    <string name="onboarding_shared_calendars_body">Did a friend share their calendar with you? Scan the QR code to see it alongside yours. You can also do it later.</string>
     <string name="onboarding_shared_calendars_scan">Scan QR code</string>
     <string name="onboarding_shared_calendars_link">Calendar link</string>
     <string name="onboarding_shared_calendars_paste">Paste</string>
@@ -140,6 +145,7 @@
         <item quantity="other">%1$s · %2$d courses</item>
     </plurals>
     <string name="onboarding_elearning_courses_title">Your courses on E-Learning</string>
+    <string name="onboarding_elearning_courses_year_title">E-Learning · %1$s</string>
     <string name="onboarding_elearning_courses_body">The e-learning spaces of the courses you picked. Subscribe to the ones you are missing.</string>
     <string name="onboarding_elearning_courses_loading">Looking for your courses on E-Learning…</string>
     <string name="onboarding_elearning_courses_error">Couldn\'t read your courses from E-Learning</string>

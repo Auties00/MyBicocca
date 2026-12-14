@@ -277,7 +277,7 @@ fun StudyPlanPage(
                     // The arrow goes through the dispatcher so the wizard's own handler (step back,
                     // exit confirm) gets it first, exactly like system back.
                     onBack = if (target == PlanSheetPage.Edit) ({ backDispatcher?.onBackPressed() }) else null,
-                    trailing = if (target == PlanSheetPage.Root && showPencil) {
+                    trailing = if (target == PlanSheetPage.Root && showPencil && view?.several == true) {
                         {
                             SheetHeaderActions {
                                 SheetIconAction(
@@ -300,6 +300,8 @@ fun StudyPlanPage(
                     plans = planByCareer,
                     paths = pathByCareer,
                     statuses = statusByCareer,
+                    editAvailable = editAvailable,
+                    onEdit = startEdit,
                     onRetry = viewModel::refresh,
                     onYearClick = { selectedYear = it },
                     view = view,
@@ -466,6 +468,8 @@ private fun SheetBody(
     plans: Map<CareerId, Loadable<StudyPlan?>>,
     paths: Map<CareerId, StudyPath?>,
     statuses: Map<CareerId, SyncStatus>,
+    editAvailable: Boolean,
+    onEdit: () -> Unit,
     onRetry: () -> Unit,
     onYearClick: (StudyYear) -> Unit,
     view: CareerInView?,
@@ -475,7 +479,15 @@ private fun SheetBody(
         modifier = Modifier.fillMaxSize(),
     ) {
         if (view == null) {
-            CareerPlan(loaded = false, plan = null, syncStatus = SyncStatus.Idle, onRetry = onRetry, onYearClick = onYearClick, view = null)
+            CareerPlan(
+                loaded = false,
+                plan = null,
+                syncStatus = SyncStatus.Idle,
+                onEdit = null,
+                onRetry = onRetry,
+                onYearClick = onYearClick,
+                view = null,
+            )
         } else {
             val pager = rememberCareerPagerState(view, onShowCareer)
             CareerPager(pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
@@ -484,15 +496,18 @@ private fun SheetBody(
                     loaded = loadable is Loadable.Loaded && page.id in paths,
                     plan = loadable.valueOrNull(),
                     syncStatus = statuses[page.id] ?: SyncStatus.Idle,
+                    onEdit = if (!view.several && editAvailable) onEdit else null,
                     onRetry = onRetry,
                     onYearClick = onYearClick,
                     view = page,
                 )
             }
-            CareerSwitch(
-                state = pager,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
-            )
+            if (view.several) {
+                CareerSwitch(
+                    state = pager,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                )
+            }
         }
     }
 }
@@ -500,7 +515,9 @@ private fun SheetBody(
 /**
  * One career's page: an error message with retry when the first load failed, a loading indicator
  * (held for a minimum beat so quick fetches don't flash it), an empty message when the career has
- * no plan (the closed state, for a closed career), and otherwise the year directory.
+ * no plan (the closed state, for a closed career), and otherwise the year directory. For
+ * single-career accounts, [onEdit] is non-null when the compilation window is open and renders the
+ * brand edit button as a pinned footer.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -508,6 +525,7 @@ private fun CareerPlan(
     loaded: Boolean,
     plan: StudyPlan?,
     syncStatus: SyncStatus,
+    onEdit: (() -> Unit)?,
     onRetry: () -> Unit,
     onYearClick: (StudyYear) -> Unit,
     view: CareerInView?,
@@ -516,6 +534,7 @@ private fun CareerPlan(
     val showLoading = rememberMinDurationLoading(loading = !loaded)
     val settled = loaded && !showLoading
     val coursesByYear = remember(plan) { plan.coursesByYear() }
+    val showFooter = onEdit != null && settled && failure == null
 
     Column(Modifier.fillMaxSize()) {
         when {
@@ -523,14 +542,16 @@ private fun CareerPlan(
                 cause = failure.cause,
                 onRetry = onRetry,
                 modifier = Modifier
-                    .fillMaxSize()
+                    .weight(1f)
+                    .fillMaxWidth()
                     .testTag(StudyPlanTestTags.ROOT_ERROR),
             )
 
             !settled -> SheetLoadingIndicator(
                 label = stringResource(R.string.studyplan_loading),
                 modifier = Modifier
-                    .fillMaxSize()
+                    .weight(1f)
+                    .fillMaxWidth()
                     .testTag(StudyPlanTestTags.ROOT_LOADING),
             )
 
@@ -539,7 +560,8 @@ private fun CareerPlan(
                 icon = Icons.AutoMirrored.Outlined.MenuBook,
                 body = stringResource(R.string.studyplan_closed),
                 modifier = Modifier
-                    .fillMaxSize()
+                    .weight(1f)
+                    .fillMaxWidth()
                     .testTag(StudyPlanTestTags.ROOT_EMPTY),
             )
 
@@ -548,17 +570,59 @@ private fun CareerPlan(
                 title = stringResource(R.string.studyplan_empty_title),
                 body = stringResource(R.string.studyplan_empty_body),
                 modifier = Modifier
-                    .fillMaxSize()
+                    .weight(1f)
+                    .fillMaxWidth()
                     .testTag(StudyPlanTestTags.ROOT_EMPTY),
             )
 
             else -> YearList(
                 coursesByYear = coursesByYear,
                 onYearClick = onYearClick,
-                bottomPadding = if (view != null) 12.dp else 24.dp,
-                modifier = Modifier.testTag(StudyPlanTestTags.YEAR_LIST),
+                bottomPadding = if (showFooter || view?.several == true) 12.dp else 24.dp,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .testTag(StudyPlanTestTags.YEAR_LIST),
             )
         }
+
+        if (showFooter) {
+            PlanEditFooterButton(
+                onClick = onEdit,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            )
+        }
+    }
+}
+
+/** Pinned brand-filled edit footer shown for single-career accounts while editing is open. */
+@Composable
+private fun PlanEditFooterButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val dark = LocalDarkTheme.current
+    val haptic = rememberHapticManager()
+    Button(
+        onClick = { haptic.tap(); onClick() },
+        modifier = modifier
+            .height(56.dp)
+            .testTag(StudyPlanTestTags.EDIT_BUTTON),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (dark) scheme.primaryContainer else scheme.primary,
+            contentColor = if (dark) scheme.onPrimaryContainer else scheme.onPrimary,
+        ),
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Edit,
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(R.string.studyplan_edit_path), fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -617,7 +681,6 @@ private fun YearList(
 
     LazyColumn(
         modifier = modifier
-            .fillMaxSize()
             .padding(horizontal = 16.dp),
         contentPadding = PaddingValues(bottom = bottomPadding),
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -724,7 +787,6 @@ private fun YearCoursesPage(
 ) {
     LazyColumn(
         modifier = modifier
-            .fillMaxSize()
             .padding(horizontal = 16.dp),
         contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),

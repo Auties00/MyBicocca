@@ -74,6 +74,11 @@ enum class AffluencesBookings {
     Unknown,
 }
 
+enum class ThemeStage {
+    Palette,
+    Brightness,
+}
+
 enum class ProtectionStage {
     AskLock,
     AskTimeout,
@@ -100,13 +105,45 @@ data class CoursesStepState(
     val error: Throwable? = null,
     val catalog: CourseCatalog? = null,
     val draft: CourseSelectionDraft = CourseSelectionDraft(),
+    /** Years whose editions and EasyStaff splits are completely loaded and ready to display. */
+    val loadedYears: Set<Int> = emptySet(),
+    /** Years currently loading editions and splits. */
+    val loadingYears: Set<Int> = emptySet(),
+    /** Per-year load errors so a single failing year can be retried or skipped independently. */
+    val yearErrors: Map<Int, Throwable> = emptyMap(),
 ) {
-    /** The selection to save with the account; null when the courses never loaded. */
-    val selection: CourseSelection? get() = catalog?.takeIf { !it.outline }?.let(draft::toSelection)
+    /** Whether [courseYear] has complete final data ready to display without rearranging later. */
+    fun isYearReady(courseYear: Int): Boolean {
+        val cat = catalog ?: return false
+        return !cat.outline || courseYear in loadedYears
+    }
+
+    /** Whether [courseYear] is still fetching (or queued to fetch) its editions or splits. */
+    fun isYearLoading(courseYear: Int): Boolean =
+        !isYearReady(courseYear) && yearError(courseYear) == null && (loading || catalog != null || courseYear in loadingYears)
+
+    /** The error for [courseYear], falling back to a career-wide error. */
+    fun yearError(courseYear: Int): Throwable? = yearErrors[courseYear] ?: error
+
+    /** The selection to save with the account; null when no year of the career ever loaded. */
+    val selection: CourseSelection?
+        get() {
+            val cat = catalog ?: return null
+            if (cat.outline && loadedYears.isEmpty()) return null
+            return draft.toSelection(cat)
+        }
 }
 
+/** One year of picked courses known up front before Moodle spaces finish loading. */
+data class ElearningPlannedYear(
+    val courseYear: Int,
+    val academicYear: Int,
+    val courseCount: Int,
+)
+
 /**
- * The Elearning courses step: the Moodle spaces of the courses picked in every followed career.
+ * The Elearning courses step: the Moodle spaces of the courses picked in every followed career,
+ * loaded one year at a time so the active year displays as soon as its spaces arrive.
  *
  * @property selections The selection of each career [courses] were found for, so a changed one is
  *   looked up again.
@@ -120,9 +157,34 @@ data class ElearningCoursesStepState(
     val courses: List<CourseElearningSpaces>? = null,
     val subscribing: Set<Int> = emptySet(),
     val failed: Set<Int> = emptySet(),
+    /** Years known from the picked courses before Moodle returns, in display order. */
+    val plannedYears: List<ElearningPlannedYear> = emptyList(),
+    /** Years whose Moodle spaces have finished loading. */
+    val loadedYears: Set<Int> = emptySet(),
+    /** Years currently fetching from Moodle. */
+    val loadingYears: Set<Int> = emptySet(),
+    /** Per-year Moodle fetch errors. */
+    val yearErrors: Map<Int, Throwable> = emptyMap(),
 ) {
     /** The spaces of the student's own split that are still open to subscribe to. */
     val subscribable get() = courses.orEmpty().flatMap { it.spaces }.filter { it.canSubscribeAsOwn }
+
+    /** Total number of year sub-pages known so far. */
+    val yearCount: Int
+        get() = if (plannedYears.isNotEmpty()) plannedYears.size else overview()?.years?.size ?: 0
+
+    /** Whether [courseYear] has finished loading from Moodle. */
+    fun isYearReady(courseYear: Int): Boolean =
+        if (plannedYears.isEmpty()) courses != null && !loading
+        else courseYear in loadedYears
+
+    /** Whether [courseYear] is currently fetching (or queued to fetch) from Moodle. */
+    fun isYearLoading(courseYear: Int): Boolean =
+        if (plannedYears.isEmpty()) loading
+        else !isYearReady(courseYear) && yearError(courseYear) == null
+
+    /** The error for [courseYear], falling back to a step-wide error. */
+    fun yearError(courseYear: Int): Throwable? = yearErrors[courseYear] ?: error
 }
 
 /**
@@ -144,6 +206,8 @@ data class AccountProtectionDraft(
 data class OnboardingUiState(
     val mode: OnboardingMode = OnboardingMode.FirstLaunch,
     val stepIndex: Int = 0,
+    val themeStage: ThemeStage = ThemeStage.Palette,
+    val themeStageForward: Boolean = true,
     val emailInput: String = "",
     val emailError: Boolean = false,
     val esse3Error: SignInFailure? = null,
@@ -163,7 +227,13 @@ data class OnboardingUiState(
     val courses: Map<CareerId, CoursesStepState> = emptyMap(),
     /** The career whose courses the Courses step shows. */
     val coursesCareerId: CareerId? = null,
+    /** Which year sub-page of [coursesInView] the Courses step shows. */
+    val coursesYearIndex: Int = 0,
+    val coursesYearForward: Boolean = true,
     val elearningCourses: ElearningCoursesStepState = ElearningCoursesStepState(),
+    /** Which year sub-page the E-Learning courses step shows. */
+    val elearningCoursesYearIndex: Int = 0,
+    val elearningCoursesYearForward: Boolean = true,
     /** The shared calendars from friends that will be added with the account. */
     val sharedCalendars: List<StagedSharedCalendar> = emptyList(),
     /** The preview of a shared calendar link just scanned or pasted. */
@@ -261,14 +331,25 @@ data class OnboardingUiState(
         get() = steps.count { it != OnboardingStep.Welcome }
 
     val currentSegmentFill: Float
-        get() = if (currentStep == OnboardingStep.AccountProtection) {
-            when (protectionStage) {
+        get() = when (currentStep) {
+            OnboardingStep.Theme -> when (themeStage) {
+                ThemeStage.Palette -> 0.5f
+                ThemeStage.Brightness -> 1f
+            }
+            OnboardingStep.Courses -> {
+                val total = coursesInView.catalog?.years?.size ?: 0
+                if (total <= 1) 1f else (coursesYearIndex.coerceIn(0, total - 1) + 1f) / total.toFloat()
+            }
+            OnboardingStep.ElearningCourses -> {
+                val total = elearningCourses.yearCount
+                if (total <= 1) 1f else (elearningCoursesYearIndex.coerceIn(0, total - 1) + 1f) / total.toFloat()
+            }
+            OnboardingStep.AccountProtection -> when (protectionStage) {
                 ProtectionStage.AskLock -> 1f / 3f
                 ProtectionStage.AskTimeout -> 2f / 3f
                 ProtectionStage.AskPrivateScreen -> 1f
             }
-        } else {
-            1f
+            else -> 1f
         }
 
     /** Some service is already signed in, so leaving the flow would throw that away. */

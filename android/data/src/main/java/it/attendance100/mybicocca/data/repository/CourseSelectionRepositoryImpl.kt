@@ -19,8 +19,11 @@ import it.attendance100.mybicocca.domain.model.courseselection.CourseElearningSp
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSearchResult
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSelection
 import it.attendance100.mybicocca.domain.model.courseselection.CourseSession
+import it.attendance100.mybicocca.domain.model.courseselection.CourseStatus
 import it.attendance100.mybicocca.domain.model.courseselection.ElearningSpace
 import it.attendance100.mybicocca.domain.model.courseselection.OfferedCourse
+import it.attendance100.mybicocca.domain.model.courseselection.PlanCourse
+import it.attendance100.mybicocca.domain.model.courseselection.SelectableCourse
 import it.attendance100.mybicocca.domain.model.courseselection.academicYearOf
 import it.attendance100.mybicocca.domain.repository.CourseSelectionRepository
 import it.attendance100.mybicocca.domain.repository.ElearningCourseRepository
@@ -65,6 +68,14 @@ class CourseSelectionRepositoryImpl @Inject constructor(
     override suspend fun getCatalogOutline(session: CourseSession, career: Career, force: Boolean): CourseCatalog =
         catalogSource.outline(esse3(session), career, LocalDate.now(AppClock.clock), force)
 
+    override suspend fun loadCatalogYear(
+        session: CourseSession,
+        career: Career,
+        catalog: CourseCatalog,
+        courseYear: Int,
+        force: Boolean,
+    ): CourseCatalog = catalogSource.loadYear(esse3(session), career, catalog, courseYear, force)
+
     override suspend fun loadSplits(
         session: CourseSession,
         career: Career,
@@ -96,21 +107,43 @@ class CourseSelectionRepositoryImpl @Inject constructor(
         selection: CourseSelection,
     ): List<CourseElearningSpaces> {
         if (selection.courses.isEmpty()) return emptyList()
-        // The selection of an account still signing in is not saved, so its added courses are named here.
-        val catalog = catalogSource.withAdded(
-            esse3(session),
-            career,
-            getCatalog(session, career),
-            selection.courses.mapNotNull { it.added },
+        val esse3 = esse3(session)
+        val today = LocalDate.now(AppClock.clock)
+        val currentYear = academicYearOf(today)
+        // Load editions only for the selected courses (already cached from per-year loading),
+        // never forcing a full-career catalog fetch.
+        val planned = catalogSource.planCourses(esse3, career).associateBy { it.activityCode }
+        val planOutline = CourseCatalog(
+            careerId = career.id,
+            currentAcademicYear = currentYear,
+            today = today,
+            courses = planned.values.map { SelectableCourse(it) },
+            outline = true,
         )
+        val targetCourses = selection.courses.mapNotNull { selected ->
+            planned[selected.activityCode] ?: selected.added?.let { added ->
+                PlanCourse(
+                    activityCode = added.activityCode,
+                    name = added.name,
+                    courseYear = planOutline.courseYearOf(added.offerYear),
+                    offerYear = added.offerYear,
+                    programmeCode = added.programmeCode,
+                    status = CourseStatus.Planned,
+                    programmeName = added.programmeName,
+                    added = true,
+                )
+            }
+        }
+        val byCode = catalogSource.selectableSubset(esse3, career, targetCourses, currentYear)
+            .associateBy { it.activityCode }
         val requests = selection.courses.mapNotNull { selected ->
-            val course = catalog.find(selected.activityCode) ?: return@mapNotNull null
+            val course = byCode[selected.activityCode] ?: return@mapNotNull null
             // The edition the calendar shows: this year's when the course is taught this year.
-            val edition = course.shownEdition(catalog.currentAcademicYear)
+            val edition = course.shownEdition(currentYear)
             CourseElearningSource.Request(
                 course = course.course,
                 edition = edition,
-                academicYear = edition?.academicYear ?: catalog.currentAcademicYear,
+                academicYear = edition?.academicYear ?: currentYear,
                 chosenStream = selected.split.stream,
             )
         }

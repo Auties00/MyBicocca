@@ -24,6 +24,11 @@ import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.annotation.StringRes
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.toShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.domain.model.document.TitleCategory
@@ -163,10 +168,44 @@ val TitleCategory.labelRes: Int
         TitleCategory.Foreign -> R.string.titles_category_foreign
     }
 
+/** Concise label for the bottom segmented tab switch. */
+@get:StringRes
+val TitleCategory.tabLabelRes: Int
+    get() = when (this) {
+        TitleCategory.HighSchool -> R.string.titles_tab_high_school
+        TitleCategory.Italian -> R.string.titles_tab_italian
+        TitleCategory.Foreign -> R.string.titles_tab_foreign
+    }
+
+@get:StringRes
+val TitleCategory.emptyTitleRes: Int
+    get() = when (this) {
+        TitleCategory.HighSchool -> R.string.titles_empty_high_school_title
+        TitleCategory.Italian -> R.string.titles_empty_italian_title
+        TitleCategory.Foreign -> R.string.titles_empty_foreign_title
+    }
+
+@get:StringRes
+val TitleCategory.emptyBodyRes: Int
+    get() = when (this) {
+        TitleCategory.HighSchool -> R.string.titles_empty_high_school_body
+        TitleCategory.Italian -> R.string.titles_empty_italian_body
+        TitleCategory.Foreign -> R.string.titles_empty_foreign_body
+    }
+
 val TitleCategory.icon: ImageVector
     get() = when (this) {
         TitleCategory.HighSchool -> Icons.Outlined.School
         TitleCategory.Italian -> Icons.Outlined.WorkspacePremium
         TitleCategory.Foreign -> Icons.Outlined.Public
     }
+
+/** Expressive M3 polygon shape identifying each qualification category. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun TitleCategory.emblemShape(): Shape = when (this) {
+    TitleCategory.HighSchool -> MaterialShapes.Cookie9Sided.toShape()
+    TitleCategory.Italian -> MaterialShapes.Cookie12Sided.toShape()
+    TitleCategory.Foreign -> MaterialShapes.Sunny.toShape()
+}
 

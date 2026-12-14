@@ -10,30 +10,40 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Savings
+import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,10 +51,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
@@ -55,6 +67,7 @@ import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.core.time.AppClock
+import it.attendance100.mybicocca.core.utils.capitalizeString
 import it.attendance100.mybicocca.domain.model.tax.IseeDeclaration
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
@@ -84,23 +97,10 @@ private const val ISEE_GUIDE_URL =
 
 /**
  * Root page of the ISEE sheet: the list of academic years carrying a declaration, newest
- * first, with a "Dichiara ISEE" footer when the current year can still be filed. The sheet
- * container, the pinned morphing header ([iseeHeader]) and the list -> detail transition are
- * owned by ModalSceneStrategy; the year detail is a separate back-stack entry
- * (SheetRoute.IseeDetail rendering [IseeDetailPage]).
- *
- * Reads the hoisted TaxesViewModel — the same in-memory fetch as the Tasse page — so
- * opening it never re-hits the network; a re-open renders the cached snapshot instantly
- * while a refresh runs. Years whose ISEE is null (the 99999999 "not declared" sentinel is
- * erased in the mapper) are dropped, so a student who never filed an ISEE sees the empty
- * state.
- *
- * The declare footer shows only while the DSU window is open: the DSU for a.a. Y/Y+1 is
- * acquired automatically from the INPS database only when subscribed during calendar year
- * Y (per the Guida ISEE) — past 31/12 it becomes a mail-in procedure with penalties,
- * beyond what a button can start. The latest enrollment year says which a.a. is current;
- * its row exists even when undeclared (the sentinel), so the unfiltered list is the right
- * base for that check.
+ * first, over a pinned footer carrying the ISEE guide button (paired with "Dichiara ISEE" while
+ * the current year can still be filed). The sheet container, pinned morphing header
+ * ([iseeHeader]) and list -> detail transition are owned by ModalSceneStrategy; the year detail
+ * is a separate back-stack entry (SheetRoute.IseeDetail rendering [IseeDetailPage]).
  */
 @Composable
 fun IseeDeclarationsPage(
@@ -154,12 +154,8 @@ fun iseeHeader(declarations: List<IseeDeclaration>?): SheetHeaderSpec = SheetHea
 )
 
 /**
- * Declarations list body. [declareYear] is non-null while the current academic year has no
- * declaration and the DSU window is open, which pins the declare footer beneath the list.
- * First-load failures render a retry page, loading holds a minimum-duration indicator so
- * quick fetches don't flash it, the full-screen EmptyState renders inside a bounded box so
- * it can't stretch the sheet to full height, and height changes animate so the modal
- * doesn't snap as content lands.
+ * Declarations list body. Always pins the ISEE guide button once settled (paired with the
+ * "Dichiara ISEE" CTA when [declareYear] is open for submission).
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -175,7 +171,7 @@ private fun DeclarationsPage(
     val failure = syncStatus as? SyncStatus.Failed
     val showLoading = rememberMinDurationLoading(loading = declarations == null)
     val settled = declarations != null && !showLoading
-    val showFooter = settled && failure == null && declareYear != null
+    val showFooter = settled && failure == null
 
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -189,8 +185,8 @@ private fun DeclarationsPage(
                     .weight(1f)
                     .fillMaxWidth(),
                 action = {
-                    val haptic =
-                        rememberHapticManager(); RetryButton(onClick = { haptic.tap(); onRetry() })
+                    val haptic = rememberHapticManager()
+                    RetryButton(onClick = { haptic.tap(); onRetry() })
                 },
             )
 
@@ -219,7 +215,7 @@ private fun DeclarationsPage(
                     .weight(1f)
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
-                contentPadding = PaddingValues(bottom = if (showFooter) 12.dp else 24.dp),
+                contentPadding = PaddingValues(top = 4.dp, bottom = if (showFooter) 12.dp else 24.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 itemsIndexed(
@@ -237,24 +233,69 @@ private fun DeclarationsPage(
         }
 
         if (showFooter) {
-            DeclareFooter(
-                year = declareYear,
-                onDeclare = onDeclare,
-                onOpenGuide = onOpenGuide,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
-            )
+            if (declareYear != null) {
+                DeclareFooter(
+                    year = declareYear,
+                    onDeclare = onDeclare,
+                    onOpenGuide = onOpenGuide,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                )
+            } else {
+                GuideFooterButton(
+                    onOpenGuide = onOpenGuide,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                )
+            }
         }
     }
 }
 
+/** Pinned ISEE guide button shown at the bottom of the ISEE list when no declaration is due. */
+@Composable
+private fun GuideFooterButton(
+    onOpenGuide: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val haptic = rememberHapticManager()
+    FilledTonalButton(
+        onClick = { haptic.tap(); onOpenGuide() },
+        modifier = modifier.height(56.dp),
+        shape = RoundedCornerShape(100),
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = scheme.surfaceContainerHighest,
+            contentColor = scheme.onSurface,
+        ),
+    ) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Outlined.MenuBook,
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = stringResource(R.string.isee_guide_full),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.width(6.dp))
+        Icon(
+            imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            tint = scheme.onSurfaceVariant,
+        )
+    }
+}
+
 /**
- * Connected expressive footer pair, same scheme as percorso's modifica/stampa, beneath a
- * caption naming the still-fileable academic year: the tonal "Guida" leads to the Ateneo
- * contribution page hosting the year's Guida ISEE, while the brand "Dichiara ISEE" trails
- * wide to the INPS DSU service — the declaration happens there; Esse3 has no form, and the
- * Ateneo pulls the result from the INPS database.
+ * Connected expressive footer pair beneath a caption naming the still-fileable academic year: the
+ * tonal "Guida" leads to the Ateneo contribution page hosting the year's Guida ISEE, while the
+ * brand "Dichiara ISEE" trails wide to the INPS DSU service.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -323,8 +364,9 @@ private fun DeclareFooter(
 }
 
 /**
- * Segmented group row like the buildings list: 28dp corners cap the group's ends, 6dp where
- * rows touch. A rectangular year tile leads, the academic-year title follows.
+ * Segmented M3E group row: 28dp corners cap the group's ends, 6dp where rows touch. An expressive
+ * polygon year emblem leads, the academic year and declared ISEE value follow, and a chevron
+ * trails.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -354,24 +396,39 @@ private fun DeclarationRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Surface(shape = RoundedCornerShape(12.dp), color = scheme.primaryContainer) {
-                Box(
-                    modifier = Modifier.size(44.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(MaterialShapes.Cookie9Sided.toShape())
+                    .background(scheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = declaration.shortYearLabel(),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = scheme.onPrimaryContainer,
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.isee_academic_year, declaration.academicYearLabel()),
+                    style = MaterialTheme.typography.titleMediumEmphasized,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                declaration.isee?.let { amount ->
                     Text(
-                        text = declaration.shortYearLabel(),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = scheme.onPrimaryContainer,
+                        text = formatEuro(amount),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = scheme.onSurfaceVariant,
                     )
                 }
             }
-            Text(
-                text = stringResource(R.string.isee_academic_year, declaration.academicYearLabel()),
-                style = MaterialTheme.typography.titleMediumEmphasized,
-                modifier = Modifier.weight(1f),
-            )
             Icon(
                 imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                 contentDescription = null,
@@ -382,117 +439,409 @@ private fun DeclarationRow(
 }
 
 /**
- * One year's declaration, as a headerless page inside the sheet pager: the morphing header
- * above carries the year and course line, a hero card carries the ISEE indicator itself,
- * and a details section lists the benefits threshold, course and exemption when present.
+ * Material 3 Expressive ISEE year detail dossier inside the sheet pager:
+ * - An expressive indicator hero card with a [MaterialShapes.Cookie9Sided] medallion, subtle
+ *   corner polygon watermark, academic-year & threshold pills, bold euro indicator, and a visual
+ *   threshold comparison bar.
+ * - A tinted exemption highlight banner when an exemption applies.
+ * - Connected segmented fact rows (22dp outer / 6dp inner corners, 2dp gaps) with per-field icons.
  */
 @Composable
 fun IseeDetailPage(
     declaration: IseeDeclaration,
     modifier: Modifier = Modifier,
 ) {
-    val scheme = MaterialTheme.colorScheme
+    val facts = buildList {
+        declaration.academicYearEnrollmentId?.let {
+            add(
+                IseeFact(
+                    icon = Icons.Outlined.CalendarToday,
+                    label = stringResource(R.string.titles_field_academic_year),
+                    value = academicYearLabel(it),
+                ),
+            )
+        }
+        declaration.iseeThreshold?.let {
+            add(
+                IseeFact(
+                    icon = Icons.Outlined.AccountBalanceWallet,
+                    label = stringResource(R.string.isee_threshold),
+                    value = formatEuro(it),
+                ),
+            )
+        }
+        declaration.courseDescription?.takeIf { it.isNotBlank() }?.let {
+            add(
+                IseeFact(
+                    icon = Icons.Outlined.School,
+                    label = stringResource(R.string.isee_course),
+                    value = it.displayCase(),
+                ),
+            )
+        }
+    }
+
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(scheme.surfaceContainerHigh)
-                    .padding(vertical = 20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.isee_indicator),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 0.8.sp,
-                    color = scheme.primary,
-                )
-                Text(
-                    text = declaration.isee?.let { formatEuro(it) } ?: "—",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = scheme.onSurface,
-                    textAlign = TextAlign.Center,
-                )
+        item(key = "hero") {
+            IseeHeroCard(declaration = declaration)
+        }
+
+        declaration.exemptionDescription?.takeIf { it.isNotBlank() }?.let { exemption ->
+            item(key = "exemption") {
+                IseeExemptionBanner(exemption = exemption)
             }
         }
 
-        item {
-            DetailSection(
-                title = stringResource(R.string.common_details),
-                rows = buildList {
-                    declaration.iseeThreshold?.let {
-                        add(
-                            stringResource(R.string.isee_threshold) to formatEuro(
-                                it
-                            )
+        if (facts.isNotEmpty()) {
+            item(key = "details") {
+                IseeDetailsSection(facts = facts)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun IseeHeroCard(declaration: IseeDeclaration) {
+    val scheme = MaterialTheme.colorScheme
+    val isee = declaration.isee
+    val threshold = declaration.iseeThreshold
+    val withinThreshold = isee != null && threshold != null && isee <= threshold
+    val ratio = if (isee != null && threshold != null && threshold > 0.0) {
+        (isee / threshold).toFloat().coerceIn(0f, 1f)
+    } else {
+        null
+    }
+
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = scheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 34.dp, y = (-34).dp)
+                    .size(136.dp)
+                    .clip(MaterialShapes.Cookie12Sided.toShape())
+                    .background(scheme.primary.copy(alpha = 0.07f)),
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    declaration.academicYearEnrollmentId?.let {
+                        IseeHeroPill(
+                            icon = Icons.Outlined.CalendarToday,
+                            label = academicYearLabel(it),
+                            containerColor = scheme.secondaryContainer,
+                            contentColor = scheme.onSecondaryContainer,
                         )
                     }
-                    declaration.courseDescription?.let { add(stringResource(R.string.isee_course) to it) }
-                    declaration.exemptionDescription
-                        ?.takeIf { it.isNotBlank() }
-                        ?.let { add(stringResource(R.string.isee_exemption) to it) }
-                },
-            )
+                    if (isee != null && threshold != null) {
+                        IseeHeroPill(
+                            icon = if (withinThreshold) Icons.Outlined.Verified else Icons.Outlined.Info,
+                            label = stringResource(
+                                if (withinThreshold) R.string.isee_within_threshold
+                                else R.string.isee_above_threshold,
+                            ),
+                            containerColor = if (withinThreshold) scheme.tertiaryContainer else scheme.surfaceContainerHighest,
+                            contentColor = if (withinThreshold) scheme.onTertiaryContainer else scheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(70.dp)
+                            .clip(MaterialShapes.Cookie9Sided.toShape())
+                            .background(scheme.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Savings,
+                            contentDescription = null,
+                            tint = scheme.onPrimaryContainer,
+                            modifier = Modifier.size(30.dp),
+                        )
+                    }
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.isee_indicator),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 0.8.sp,
+                            color = scheme.primary,
+                        )
+                        Text(
+                            text = isee?.let { formatEuro(it) } ?: "—",
+                            style = MaterialTheme.typography.displaySmallEmphasized,
+                            fontWeight = FontWeight.Bold,
+                            color = scheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        declaration.courseDescription?.takeIf { it.isNotBlank() }?.let { course ->
+                            Text(
+                                text = course.displayCase(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+
+                if (ratio != null && threshold != null) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(scheme.surfaceContainer)
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.isee_threshold),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = scheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = formatEuro(threshold),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = scheme.onSurface,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(CircleShape)
+                                .background(scheme.surfaceContainerHighest),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(ratio)
+                                    .fillMaxHeight()
+                                    .clip(CircleShape)
+                                    .background(if (withinThreshold) scheme.primary else scheme.secondary),
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun DetailSection(
-    title: String,
-    rows: List<Pair<String, String>>,
+private fun IseeHeroPill(
+    icon: ImageVector,
+    label: String,
+    containerColor: Color,
+    contentColor: Color,
 ) {
-    if (rows.isEmpty()) return
-    val scheme = MaterialTheme.colorScheme
-    Column(
+    Row(
         modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(scheme.surfaceContainerHigh)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .clip(CircleShape)
+            .background(containerColor)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = title.uppercase(),
-            fontSize = 11.sp,
-            fontWeight = FontWeight.ExtraBold,
-            letterSpacing = 0.8.sp,
-            color = scheme.primary,
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(14.dp),
         )
-        rows.forEach { (label, value) ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
+        Text(
+            text = label.uppercase(),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 0.6.sp,
+            color = contentColor,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun IseeExemptionBanner(exemption: String) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = scheme.secondaryContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(MaterialShapes.Cookie6Sided.toShape())
+                    .background(scheme.onSecondaryContainer.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center,
             ) {
+                Icon(
+                    imageVector = Icons.Outlined.Verified,
+                    contentDescription = null,
+                    tint = scheme.onSecondaryContainer,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = label,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = scheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
+                    text = stringResource(R.string.isee_exemption),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = scheme.onSecondaryContainer.copy(alpha = 0.8f),
                 )
                 Text(
-                    text = value,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = scheme.onSurface,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.weight(1.3f),
+                    text = exemption,
+                    style = MaterialTheme.typography.titleSmallEmphasized,
+                    color = scheme.onSecondaryContainer,
                 )
             }
         }
     }
 }
+
+private data class IseeFact(
+    val icon: ImageVector,
+    val label: String,
+    val value: String,
+)
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun IseeDetailsSection(facts: List<IseeFact>) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(scheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Info,
+                    contentDescription = null,
+                    tint = scheme.onPrimaryContainer,
+                    modifier = Modifier.size(15.dp),
+                )
+            }
+            Text(
+                text = stringResource(R.string.common_details),
+                style = MaterialTheme.typography.titleSmallEmphasized,
+                color = scheme.onSurface,
+            )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            facts.forEachIndexed { index, fact ->
+                val isFirst = index == 0
+                val isLast = index == facts.lastIndex
+                Surface(
+                    shape = RoundedCornerShape(
+                        topStart = if (isFirst) 22.dp else 6.dp,
+                        topEnd = if (isFirst) 22.dp else 6.dp,
+                        bottomStart = if (isLast) 22.dp else 6.dp,
+                        bottomEnd = if (isLast) 22.dp else 6.dp,
+                    ),
+                    color = scheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(scheme.surfaceContainerHighest),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = fact.icon,
+                                contentDescription = null,
+                                tint = scheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = fact.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = scheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = fact.value,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                                color = scheme.onSurface,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun String.displayCase(): String =
+    if (any { it.isLowerCase() }) this else lowercase().capitalizeString()
 
 /** aaIscrId 2025 -> "25/26", for the leading year tile. */
 private fun IseeDeclaration.shortYearLabel(): String {
@@ -517,7 +866,8 @@ fun iseeDetailHeader(declaration: IseeDeclaration?): SheetHeaderSpec =
     } else {
         SheetHeaderSpec(
             title = stringResource(R.string.registry_isee_detail_title, declaration.academicYearLabel()),
-            subtitle = declaration.courseDescription ?: stringResource(R.string.registry_isee_default_subtitle),
+            subtitle = declaration.courseDescription?.displayCase()
+                ?: stringResource(R.string.registry_isee_default_subtitle),
         )
     }
 

@@ -93,6 +93,8 @@ internal fun WelcomeStepPage(
     modifier: Modifier = Modifier,
     addingAccount: Boolean = false,
     use3D: Boolean = false,
+    external3DHero: Boolean = false,
+    chromeAlphaProvider: () -> Float = { 1f },
     hidePhone: Boolean = false,
     onPhonePositioned: (LayoutCoordinates) -> Unit = {},
     onSlideChanged: (Int) -> Unit = {},
@@ -100,7 +102,14 @@ internal fun WelcomeStepPage(
     if (use3D) {
         // The same width at which the step layout splits into two columns.
         BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-            WelcomeStepBody(wide = maxWidth >= 600.dp, applySystemBarPadding = applySystemBarPadding, onStart = onStart)
+            WelcomeStepBody(
+                wide = maxWidth >= 600.dp,
+                applySystemBarPadding = applySystemBarPadding,
+                addingAccount = addingAccount,
+                external3DHero = external3DHero,
+                chromeAlphaProvider = chromeAlphaProvider,
+                onStart = onStart,
+            )
         }
         return
     }
@@ -135,8 +144,39 @@ internal fun WelcomeStepPage(
 private fun WelcomeStepBody(
     wide: Boolean,
     applySystemBarPadding: Boolean,
+    addingAccount: Boolean,
+    external3DHero: Boolean,
+    chromeAlphaProvider: () -> Float,
     onStart: () -> Unit,
 ) {
+    if (external3DHero) {
+        // The 3D hero lives in OnboardingContent's full-screen root Box (matching Complete3DStepPage)
+        // so the reverse intro zoom and cancel zoom span edge-to-edge unclipped.
+        OnboardingUnifiedStepLayout(
+            applySystemBarPadding = applySystemBarPadding,
+            wideCopyAlignment = Alignment.Start,
+            wideHeroWidthFraction = WIDE_3D_HERO_WIDTH_FRACTION,
+            hero = { Spacer(Modifier.fillMaxSize()) },
+            copy = {
+                WelcomeStepCopy(
+                    centered = !wide,
+                    addingAccount = addingAccount,
+                    modifier = Modifier.graphicsLayer { alpha = chromeAlphaProvider() },
+                )
+            },
+            bottomActions = {
+                Box(modifier = Modifier.graphicsLayer { alpha = chromeAlphaProvider() }) {
+                    OnboardingSegmentedActionRow(
+                        primaryText = stringResource(R.string.onboarding_welcome_cta),
+                        primaryLeadingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
+                        primaryTestTag = OnboardingTestTags.WELCOME_START,
+                        onPrimaryClick = onStart,
+                    )
+                }
+            },
+        )
+        return
+    }
     if (!wide) {
         // Render the 3D phone edge-to-edge behind the step layout so the entering phone and
         // orbiting items are never clipped by the hero slot's horizontal or bottom bounds.
@@ -151,7 +191,7 @@ private fun WelcomeStepBody(
                 applySystemBarPadding = applySystemBarPadding,
                 wideCopyAlignment = Alignment.Start,
                 hero = { Spacer(Modifier.fillMaxSize()) },
-                copy = { WelcomeStepCopy(centered = true) },
+                copy = { WelcomeStepCopy(centered = true, addingAccount = addingAccount) },
                 bottomActions = {
                     OnboardingSegmentedActionRow(
                         primaryText = stringResource(R.string.onboarding_welcome_cta),
@@ -169,7 +209,7 @@ private fun WelcomeStepBody(
         wideCopyAlignment = Alignment.Start,
         wideHeroWidthFraction = WIDE_3D_HERO_WIDTH_FRACTION,
         hero = { WelcomePhone3DHero(idleScaleFactor = 1.05f, riseFromBottomEdge = true) },
-        copy = { WelcomeStepCopy(centered = false) },
+        copy = { WelcomeStepCopy(centered = false, addingAccount = addingAccount) },
         bottomActions = {
             OnboardingSegmentedActionRow(
                 primaryText = stringResource(R.string.onboarding_welcome_cta),
@@ -484,6 +524,6 @@ private fun WelcomeStepPagePreview() {
 @Composable
 private fun AddAccountWelcomeStepPagePreview() {
     OnboardingPreviewTheme {
-        WelcomeStepPage(applySystemBarPadding = false, onStart = {}, addingAccount = true)
+        WelcomeStepPage(applySystemBarPadding = false, onStart = {}, addingAccount = true, use3D = true)
     }
 }

@@ -19,7 +19,6 @@ class ScreenNamesTest {
     /** One instance of every concrete route, with arguments that must not show up in names. */
     private val samples: List<Route> = listOf(
         AppRoute.TabRoot,
-        AppRoute.Profile,
         AppRoute.Settings,
         AppRoute.CourseDetail(courseId = 4242),
         file,
@@ -60,6 +59,7 @@ class ScreenNamesTest {
         SheetRoute.FollowProgramme,
         SheetRoute.CalendarExport(calendarIds = listOf("cal-1")),
         SheetRoute.AccountSwitcher,
+        SheetRoute.Profile,
         SheetRoute.OfficeOpen(OfficeApp.Word, file),
         SheetRoute.Deadlines,
         SheetRoute.HypotheticalGrade(weighted = true),

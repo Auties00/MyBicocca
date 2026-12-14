@@ -125,7 +125,6 @@ import it.attendance100.mybicocca.ui.screen.elearning.subscreen.videoPlayer.Vide
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.videoPlayer.VideoPlayerViewModel
 import it.attendance100.mybicocca.ui.screen.map.MapScreen
 import it.attendance100.mybicocca.ui.screen.map.MapViewModel
-import it.attendance100.mybicocca.ui.screen.profile.ProfileScreen
 import it.attendance100.mybicocca.ui.screen.profile.ProfileViewModel
 import it.attendance100.mybicocca.ui.screen.registry.RegistryScreen
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.BookedExamsViewModel
@@ -966,9 +965,6 @@ fun MainShell(
                                     }
                                 }
 
-                                entry<AppRoute.Profile> {
-                                    SubPage(topInset) { ProfileScreen(viewModel = profileViewModel) }
-                                }
                                 entry<AppRoute.Settings> {
                                     SubPage(topInset) { SettingsScreen() }
                                 }
