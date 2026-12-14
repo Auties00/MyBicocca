@@ -1,7 +1,7 @@
 {
   "targets": {
     "kotlin": {
-      "outputDir": "../../android/app/src/main/java/it/attendance100/mybicocca/core/observability",
+      "outputDir": "../../android/core/common/src/main/java/it/attendance100/mybicocca/core/observability",
       "options": {
         "packageName": "it.attendance100.mybicocca.core.observability"
       }

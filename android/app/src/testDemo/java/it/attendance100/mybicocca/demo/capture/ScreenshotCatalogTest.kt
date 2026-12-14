@@ -69,10 +69,10 @@ class ScreenshotCatalogTest {
 
     @Test
     fun `every tap names a string resource`() {
-        val strings = File("src/main/res/values").listFiles { file -> file.name.startsWith("strings") }.orEmpty()
+        val strings = File("../core/resources/src/main/res/values").listFiles { file -> file.name.startsWith("strings") }.orEmpty()
             .flatMap { STRING_NAME.findAll(it.readText()).map { match -> match.groupValues[1] } }
             .toSet()
-        val plurals = File("src/main/res/values").listFiles { file -> file.name.startsWith("strings") }.orEmpty()
+        val plurals = File("../core/resources/src/main/res/values").listFiles { file -> file.name.startsWith("strings") }.orEmpty()
             .flatMap { PLURALS_NAME.findAll(it.readText()).map { match -> match.groupValues[1] } }
             .toSet()
         // "text:..." taps text the app shows that is not a string resource, such as a demo dish name;
@@ -87,7 +87,7 @@ class ScreenshotCatalogTest {
     @Test
     fun `every route target and building exists in demo data`() = runBlocking {
         val buildings = buildingJson.decodeFromString<BuildingCatalogFile>(
-            File("src/main/assets/buildings.json").readText(),
+            File("../data/src/main/assets/buildings.json").readText(),
         ).buildings.map { it.code }.toSet()
         val externalCalendars = DemoExternalCalendarRepository()
         val calendarEvents = (

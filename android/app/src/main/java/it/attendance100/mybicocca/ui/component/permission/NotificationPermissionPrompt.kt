@@ -17,7 +17,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
-import it.attendance100.mybicocca.R
+import it.attendance100.mybicocca.core.resources.R
 import kotlinx.coroutines.delay
 
 private const val PROMPT_DELAY_MS = 1_500L

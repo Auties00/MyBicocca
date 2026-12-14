@@ -141,7 +141,7 @@ class AppointmentsPageTest {
 
         val expectedLabel =
             androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext.getString(
-                it.attendance100.mybicocca.R.string.appointments_section_label_career
+                it.attendance100.mybicocca.core.resources.R.string.appointments_section_label_career
             )
         compose.onNodeWithTag(AppointmentsTestTags.section(expectedLabel)).assertIsDisplayed()
     }

@@ -19,13 +19,13 @@ class FileOpenPreferenceViewModel @Inject constructor(
     observeFileOpenChoices: ObserveFileOpenChoicesUseCase,
     private val setFileOpenChoice: SetFileOpenChoiceUseCase,
     private val clearFileOpenChoice: ClearFileOpenChoiceUseCase,
-) : ViewModel() {
+) : ViewModel(), FileOpenPreferences {
 
     /** Remembered open choices keyed by a kind's preference key; kinds absent ask every time. */
-    val choices: StateFlow<Map<String, FileOpenChoice>> = observeFileOpenChoices()
+    override val choices: StateFlow<Map<String, FileOpenChoice>> = observeFileOpenChoices()
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
-    fun remember(kind: String, choice: FileOpenChoice) {
+    override fun remember(kind: String, choice: FileOpenChoice) {
         viewModelScope.launch { setFileOpenChoice(kind, choice) }
     }
 
@@ -33,7 +33,7 @@ class FileOpenPreferenceViewModel @Inject constructor(
      * Drops a remembered choice so the chooser is shown again next time (the "Chiedi ogni volta"
      * pick in the file-associations settings).
      */
-    fun forget(kind: String) {
+    override fun forget(kind: String) {
         viewModelScope.launch { clearFileOpenChoice(kind) }
     }
 }

@@ -5,7 +5,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
-import it.attendance100.mybicocca.R
+import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.text.UiText
 import it.attendance100.mybicocca.data.auth.ElearningSession
 import it.attendance100.mybicocca.data.auth.SessionManager

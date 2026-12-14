@@ -7,14 +7,14 @@ import java.util.TimeZone
 
 // Plugins
 plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.plugin.compose")
-    id("com.google.android.gms.oss-licenses-plugin")
-    id("com.google.devtools.ksp")
-    id("com.google.dagger.hilt.android")
-    id("org.jetbrains.kotlin.plugin.serialization")
-    id("com.google.gms.google-services")
-    id("com.google.firebase.crashlytics")
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.oss.licenses)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.google.services)
+    alias(libs.plugins.firebase.crashlytics)
 }
 
 val keystoreProperties: Properties = Properties().apply {
@@ -233,7 +233,7 @@ android {
         // The golden fixtures the web app's tests read too, so both implementations are held to the same files.
         getByName("test").resources.directories.add("$rootDir/../common/fixtures")
         // The exported Room schemas, so the migration tests can build each older database.
-        getByName("test").resources.directories.add("$projectDir/schemas")
+        getByName("test").resources.directories.add("$rootDir/core/database/schemas")
         getByName("demoRelease").apply {
             java.directories.add("src/demo/java")
             kotlin.directories.add("src/demo/java")
@@ -339,153 +339,100 @@ kotlin {
     }
 }
 
-ksp {
-    arg("room.schemaLocation", "$projectDir/schemas")
-}
-
 // Dependencies
 dependencies {
-    implementation("it.attendance100.mybicocca.data.remote:data-api:0.1")
+    // Internal modules
+    implementation(project(":core:resources"))
+    implementation(project(":core:common"))
+    implementation(project(":core:database"))
+    implementation(project(":core:ui"))
+    implementation(project(":domain"))
+    implementation(project(":data"))
+    "demoImplementation"(project(":data-demo"))
+    "demoReleaseImplementation"(project(":data-demo"))
 
-    // Android & Compose
-    implementation("androidx.core:core-ktx:1.17.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.10.0")
-    implementation("androidx.activity:activity-compose:1.12.2")
-    implementation("androidx.core:core-splashscreen:1.2.0")
-    implementation("androidx.credentials:credentials:1.5.0")
-    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
-    implementation(platform("androidx.compose:compose-bom:2026.03.01"))
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-graphics")
-    implementation("androidx.compose.ui:ui-tooling-preview")
-    debugImplementation("androidx.compose.ui:ui-tooling")
-    implementation("androidx.compose.material3:material3:1.5.0-alpha19")
-    implementation("androidx.compose.material:material-icons-core")
-    implementation("androidx.appcompat:appcompat:1.7.1")
-    implementation("androidx.compose.foundation:foundation")
-    implementation("androidx.compose.animation:animation-graphics")
-    implementation("androidx.vectordrawable:vectordrawable-seekable:1.0.0")
+    implementation(project(":feature:qr"))
+    implementation(project(":feature:courseselection"))
+    implementation(project(":feature:auth"))
+    implementation(project(":feature:search"))
+    implementation(project(":feature:attendance"))
+    implementation(project(":feature:library"))
+    implementation(project(":feature:map"))
+    implementation(project(":feature:profile"))
+    implementation(project(":feature:mensa"))
+    implementation(project(":feature:calendar"))
+    implementation(project(":feature:elearning"))
+    implementation(project(":feature:career"))
+    implementation(project(":feature:settings"))
+    implementation(project(":feature:onboarding"))
 
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+    // App shell Android & Compose dependencies
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.appcompat)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.navigation3)
+    implementation(libs.androidx.lifecycle.process)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.core.splashscreen)
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.ui.graphics)
+    implementation(libs.androidx.compose.ui.tooling.preview)
+    debugImplementation(libs.androidx.compose.ui.tooling)
+    implementation(libs.androidx.compose.foundation)
+    implementation(libs.androidx.compose.animation.graphics)
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.material.icons.core)
+    implementation(libs.androidx.navigation3.runtime)
+    implementation(libs.androidx.navigation3.ui)
+    implementation(libs.coil.compose)
 
-    // Hilt
-    implementation("com.google.dagger:hilt-android:2.59.2")
-    ksp("com.google.dagger:hilt-android-compiler:2.59.2")
-    implementation("androidx.hilt:hilt-navigation-compose:1.3.0")
+    coreLibraryDesugaring(libs.desugar.jdk.libs)
 
-    // Room
-    implementation("androidx.room:room-runtime:2.8.4")
-    implementation("androidx.room:room-ktx:2.8.4")
-    ksp("androidx.room:room-compiler:2.8.4")
+    // Hilt (app root component + WorkManager factory)
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
+    implementation(libs.androidx.hilt.navigation.compose)
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.hilt.work)
 
-    // ViewModel + Lifecycle
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
-    implementation("androidx.lifecycle:lifecycle-process:2.10.0")
+    // Hidden API bypass for Application.attachBaseContext
+    implementation(libs.hiddenapibypass)
 
-    // WorkManager
-    implementation("androidx.work:work-runtime-ktx:2.10.1")
-    implementation("androidx.hilt:hilt-work:1.2.0")
-    ksp("androidx.hilt:hilt-compiler:1.2.0")
+    // Serialization (demo capture screenshot catalog)
+    implementation(libs.kotlinx.serialization.json)
 
-    // DataStore
-    implementation("androidx.datastore:datastore-preferences:1.1.4")
-
-    // Unit Test dependencies
-    testImplementation("junit:junit:4.13.2")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
-    testImplementation("io.mockk:mockk:1.14.2")
-    testImplementation("io.ktor:ktor-client-mock:3.3.3")
-    testImplementation("app.cash.turbine:turbine:1.2.0")
-    testImplementation("com.google.truth:truth:1.4.4")
-    testImplementation("org.robolectric:robolectric:4.14.1")
-    testImplementation("androidx.test:core-ktx:1.6.1")
-    testImplementation("androidx.room:room-testing:2.8.4")
-    testImplementation("com.google.dagger:hilt-android-testing:2.59.2")
-    testImplementation(platform("androidx.compose:compose-bom:2026.03.01"))
-    testImplementation("androidx.compose.ui:ui-test-junit4")
-    kspTest("com.google.dagger:hilt-android-compiler:2.59.2")
+    // Unit Test dependencies (tests exercise all modules across the app)
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.mockk)
+    testImplementation(libs.ktor.client.mock)
+    testImplementation(libs.ktor.client.okhttp)
+    testImplementation(libs.ktor.client.content.negotiation)
+    testImplementation(libs.turbine)
+    testImplementation(libs.truth)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core.ktx)
+    testImplementation(libs.androidx.room.testing)
+    testImplementation(libs.androidx.datastore.preferences)
+    testImplementation(libs.hilt.android.testing)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(platform(libs.firebase.bom))
+    testImplementation(libs.firebase.crashlytics)
+    testImplementation(libs.firebase.config)
+    kspTest(libs.hilt.compiler)
 
     // Android Test dependencies
-    androidTestImplementation("androidx.test.ext:junit:1.3.0")
-    androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
-    androidTestImplementation(platform("androidx.compose:compose-bom:2026.03.01"))
-    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
-    androidTestImplementation("io.mockk:mockk-android:1.14.2")
-    androidTestImplementation("com.google.truth:truth:1.4.4")
-    debugImplementation("androidx.compose.ui:ui-test-manifest")
-
-    // Navigation 3
-    implementation("androidx.navigation3:navigation3-runtime:1.2.0")
-    implementation("androidx.navigation3:navigation3-ui:1.2.0")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-navigation3:2.10.0")
-    implementation("com.google.android.gms:play-services-oss-licenses:17.3.0")
-    implementation("androidx.biometric:biometric:1.1.0")
-
-    // Haze for badge blur
-    implementation("dev.chrisbanes.haze:haze:1.7.1")
-    implementation("dev.chrisbanes.haze:haze-materials:1.7.1")
-
-    // Kotlinx Serialization
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
-
-    // ML Kit GenAI (Gemini Nano on supported devices): voice dictation.
-    implementation("com.google.mlkit:genai-speech-recognition:1.0.0-alpha1")
-
-    // Ktor (compile-classpath engine & plugin for app-side GitHub Releases client)
-    implementation("io.ktor:ktor-client-okhttp:3.3.3")
-    implementation("io.ktor:ktor-client-content-negotiation:3.3.3")
-
-    // Firebase
-    implementation(platform("com.google.firebase:firebase-bom:34.16.0"))
-    implementation("com.google.firebase:firebase-crashlytics")
-    implementation("com.google.firebase:firebase-config")
-
-    // MapLibre
-    implementation("org.maplibre.gl:android-sdk:13.2.0")
-    implementation("org.maplibre.gl:android-plugin-annotation-v9:3.0.2")
-
-    // Media3
-    val media3 = "1.10.1"
-    implementation("androidx.media3:media3-exoplayer:$media3")
-    implementation("androidx.media3:media3-exoplayer-hls:$media3")
-    implementation("androidx.media3:media3-session:$media3")
-    implementation("androidx.media3:media3-ui-compose-material3:$media3")
-
-    // In-app file viewer
-    implementation("io.coil-kt:coil-compose:2.7.0")
-    implementation("io.coil-kt:coil-gif:2.7.0")
-    implementation("io.coil-kt:coil-svg:2.7.0")
-    implementation("me.saket.telephoto:zoomable:0.19.0")
-    implementation("me.saket.telephoto:zoomable-image-coil:0.19.0")
-    implementation("dev.snipme:highlights:1.1.0")
-
-    // Custom Tabs
-    implementation("androidx.browser:browser:1.9.0")
-
-    // CameraX + unbundled Play Services ML Kit barcode
-    val cameraX = "1.4.2"
-    implementation("androidx.camera:camera-core:$cameraX")
-    implementation("androidx.camera:camera-camera2:$cameraX")
-    implementation("androidx.camera:camera-lifecycle:$cameraX")
-    implementation("androidx.camera:camera-view:$cameraX")
-    implementation("com.google.android.gms:play-services-mlkit-barcode-scanning:18.3.1")
-
-    // Filament 3D engine + glTF loader (onboarding parametric 3D phone rig)
-    val filament = "1.72.1"
-    implementation("com.google.android.filament:filament-android:$filament")
-    implementation("com.google.android.filament:gltfio-android:$filament")
-
-    // Same-device Wireless Debugging -> WRITE_SECURE_SETTINGS (NFC-A UID emulation onboarding).
-    implementation("com.github.MuntashirAkon:libadb-android:3.1.1") {
-        exclude(group = "org.bouncycastle")
-    }
-    implementation("org.conscrypt:conscrypt-android:2.5.3")
-    implementation("org.bouncycastle:bcpkix-jdk18on:1.81")
-    implementation("org.bouncycastle:bcprov-jdk18on:1.81")
-    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
-    // QR codes of calendar folder share links
-    implementation("com.google.zxing:core:3.5.3")
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.espresso.core)
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    androidTestImplementation(libs.mockk.android)
+    androidTestImplementation(libs.truth)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
 
 tasks.withType<Test>().matching { it.name == "testDemoUnitTest" }.configureEach {

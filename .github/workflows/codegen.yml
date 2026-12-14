@@ -8,7 +8,7 @@ on:
       - 'android/data-api/**'
       - 'ios/DataApi/**'
       # The telemetry types generated from common/telemetry/catalog.json (ios/DataApi holds Swift's).
-      - 'android/app/src/main/java/it/attendance100/mybicocca/core/observability/TelemetryCatalog.kt'
+      - 'android/core/common/src/main/java/it/attendance100/mybicocca/core/observability/TelemetryCatalog.kt'
       - 'web/web-app/src/lib/telemetry/catalog.ts'
       - 'web/web-app/data-api/**'
       - 'web/web-app/package.json'
@@ -22,7 +22,7 @@ on:
       - 'android/data-api/**'
       - 'ios/DataApi/**'
       # The telemetry types generated from common/telemetry/catalog.json (ios/DataApi holds Swift's).
-      - 'android/app/src/main/java/it/attendance100/mybicocca/core/observability/TelemetryCatalog.kt'
+      - 'android/core/common/src/main/java/it/attendance100/mybicocca/core/observability/TelemetryCatalog.kt'
       - 'web/web-app/src/lib/telemetry/catalog.ts'
       - 'web/web-app/data-api/**'
       - 'web/web-app/package.json'

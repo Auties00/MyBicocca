@@ -62,7 +62,7 @@ import androidx.navigation3.ui.NavDisplay
 import coil.imageLoader
 import coil.request.ImageRequest
 import coil.size.Size
-import it.attendance100.mybicocca.R
+import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.ui.component.permission.rememberPermissionRequest
 import it.attendance100.mybicocca.core.notification.NotificationRoute
 import it.attendance100.mybicocca.core.observability.Telemetry

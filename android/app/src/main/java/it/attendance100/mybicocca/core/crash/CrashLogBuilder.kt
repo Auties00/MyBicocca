@@ -6,7 +6,7 @@ import android.content.Intent
 import android.os.Build
 import androidx.core.content.FileProvider
 import it.attendance100.mybicocca.BuildConfig
-import it.attendance100.mybicocca.R
+import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.version.buildNumber
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

@@ -296,7 +296,7 @@ class StudyPlanEditViewModelTest {
             val event = awaitItem()
             assertThat(event).isInstanceOf(StudyPlanEditEvent.Submitted::class.java)
             assertThat(((event as StudyPlanEditEvent.Submitted).message as it.attendance100.mybicocca.core.text.UiText.StringResource).resId)
-                .isEqualTo(it.attendance100.mybicocca.R.string.studyplanedit_submitted_automatic)
+                .isEqualTo(it.attendance100.mybicocca.core.resources.R.string.studyplanedit_submitted_automatic)
             cancelAndIgnoreRemainingEvents()
         }
         coVerify { submitStudyPlan(careerId, any(), any()) }
@@ -314,7 +314,7 @@ class StudyPlanEditViewModelTest {
         vm.submit()
 
         assertThat((vm.submitError.value as it.attendance100.mybicocca.core.text.UiText.StringResource).resId)
-            .isEqualTo(it.attendance100.mybicocca.R.string.studyplanedit_submit_error_profile)
+            .isEqualTo(it.attendance100.mybicocca.core.resources.R.string.studyplanedit_submit_error_profile)
         assertThat(vm.submitting.value).isFalse()
     }
 

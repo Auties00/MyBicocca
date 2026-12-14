@@ -188,7 +188,7 @@ class BookedExamsViewModelTest {
             val event = awaitItem()
             assertThat(event).isInstanceOf(BookedEvent.ShowMessage::class.java)
             assertThat(((event as BookedEvent.ShowMessage).message as UiText.StringResource).resId)
-                .isEqualTo(it.attendance100.mybicocca.R.string.appelli_presence_certificate_error)
+                .isEqualTo(it.attendance100.mybicocca.core.resources.R.string.appelli_presence_certificate_error)
             cancelAndIgnoreRemainingEvents()
         }
     }

@@ -1,4 +1,5 @@
 pluginManagement {
+  includeBuild("build-logic")
   repositories {
     google {
       content {
@@ -43,5 +44,28 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "MyBicocca"
-include(":app")
+include(
+    ":app",
+    ":core:resources",
+    ":core:common",
+    ":core:database",
+    ":core:ui",
+    ":domain",
+    ":data",
+    ":data-demo",
+    ":feature:qr",
+    ":feature:courseselection",
+    ":feature:auth",
+    ":feature:search",
+    ":feature:attendance",
+    ":feature:library",
+    ":feature:map",
+    ":feature:profile",
+    ":feature:mensa",
+    ":feature:calendar",
+    ":feature:elearning",
+    ":feature:career",
+    ":feature:settings",
+    ":feature:onboarding",
+)
 includeBuild("data-api")

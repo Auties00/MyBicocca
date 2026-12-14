@@ -212,7 +212,7 @@ class ProfileViewModelTest {
         assertThat(vm.isRefreshing.value).isFalse()
         vm.errorMessage.test {
             assertThat((awaitItem() as it.attendance100.mybicocca.core.text.UiText.StringResource).resId).isEqualTo(
-                it.attendance100.mybicocca.R.string.profile_refresh_error
+                it.attendance100.mybicocca.core.resources.R.string.profile_refresh_error
             )
             cancelAndIgnoreRemainingEvents()
         }

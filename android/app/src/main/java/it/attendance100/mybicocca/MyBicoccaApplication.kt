@@ -13,6 +13,7 @@ import it.attendance100.mybicocca.core.os.currentProcessName
 import it.attendance100.mybicocca.core.os.followsSystemLanguage
 import it.attendance100.mybicocca.core.os.systemAppLanguage
 import it.attendance100.mybicocca.core.time.AppClock
+import it.attendance100.mybicocca.core.version.AppBuildInfo
 import it.attendance100.mybicocca.data.notification.AppForegroundState
 import it.attendance100.mybicocca.data.notification.NotificationChannelRegistrar
 import it.attendance100.mybicocca.data.notification.UniversityNotificationRefreshScheduler
@@ -49,6 +50,19 @@ class MyBicoccaApplication : Application(), Configuration.Provider {
 
     @Inject
     lateinit var clock: Clock
+
+    init {
+        AppBuildInfo.initialize(
+            isDebug = BuildConfig.DEBUG,
+            buildType = BuildConfig.BUILD_TYPE,
+            applicationId = BuildConfig.APPLICATION_ID,
+            versionName = BuildConfig.VERSION_NAME,
+            versionCode = BuildConfig.VERSION_CODE,
+            nightlyIdentifier = BuildConfig.NIGHTLY_IDENTIFIER,
+            commitSha = BuildConfig.COMMIT_SHA,
+            telemetryUrl = BuildConfig.TELEMETRY_URL,
+        )
+    }
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
