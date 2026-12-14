@@ -33,6 +33,7 @@ const hrefs = {
 	'services/exams': resolve('services/exams'),
 	'services/appointments': resolve('services/appointments'),
 	'services/mensa': resolve('services/mensa'),
+	'services/coffeecapp': resolve('services/coffeecapp'),
 	'services/library': resolve('services/library'),
 	'services/enrollments': resolve('services/enrollments'),
 	'services/degrees': resolve('services/degrees'),

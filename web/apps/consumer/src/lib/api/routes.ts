@@ -21,5 +21,6 @@ export function routeOf(url: URL): Route {
 		return url.pathname.startsWith('/api/reserve/') ? 'relay' : 'direct';
 	}
 	if (host === 'unibicocca.compasscloud.it') return 'relay';
+	if (host === 'oauth.bitx.com' || host === 'api.bitx.com') return 'relay';
 	return host === 'api.affluences.com' ? 'relay' : 'direct';
 }

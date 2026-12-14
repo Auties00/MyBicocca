@@ -9,7 +9,9 @@ const SERVICE_NAMES: Readonly<Record<Service, TelemetryService>> = {
 	easyStaff: 'easystaff',
 	planning: 'planning',
 	affluences: 'affluences',
-	compass: 'compass'
+	compass: 'compass',
+	// Not in the shared telemetry catalog yet.
+	coffeecApp: 'none'
 };
 
 /** The catalog's name for the service behind `error`, or `none` for errors no service owns. */

@@ -61,6 +61,17 @@ describe('refusal', () => {
 		).toBeUndefined();
 	});
 
+	it('lets CoffeecApp sign-in and the user API through, and nothing else', () => {
+		expect(allowed('POST', 'https://oauth.bitx.com/v1/oauth/authorize/signin')).toBeUndefined();
+		expect(allowed('POST', 'https://oauth.bitx.com/v1/oauth/token')).toBeUndefined();
+		expect(allowed('GET', 'https://oauth.bitx.com/v1/users/abc/info')).toBeUndefined();
+		expect(allowed('GET', 'https://api.bitx.com/v1/tags/users/abc')).toBeUndefined();
+		expect(allowed('POST', 'https://oauth.bitx.com/v1/oauth/authorize/signup')).toBe(
+			'path_not_allowed'
+		);
+		expect(allowed('GET', 'https://api.bitx.com/v1/dispensers/x')).toBe('path_not_allowed');
+	});
+
 	it('keeps Moodle web services, files and legacy scraping login routes off the relay', () => {
 		expect(allowed('POST', 'https://elearning.unimib.it/webservice/rest/server.php')).toBe(
 			'path_not_allowed'

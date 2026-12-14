@@ -9,7 +9,8 @@ export type DemoService =
 	| 'easystaff'
 	| 'planning'
 	| 'affluences'
-	| 'compass';
+	| 'compass'
+	| 'coffeecapp';
 
 /** Where the scenario rules live; see the doc comment of `router.ts`. */
 export const SCENARIOS_KEY = 'mybicocca:demo-scenarios';
@@ -23,7 +24,8 @@ const SERVICES: ReadonlySet<string> = new Set([
 	'easystaff',
 	'planning',
 	'affluences',
-	'compass'
+	'compass',
+	'coffeecapp'
 ]);
 
 /** The service a request goes to, by host and path. */
@@ -39,6 +41,7 @@ export function serviceOf(url: URL): DemoService | undefined {
 	}
 	if (host === 'affluences.com' || host.endsWith('.affluences.com')) return 'affluences';
 	if (host === 'unibicocca.compasscloud.it') return 'compass';
+	if (host === 'oauth.bitx.com' || host === 'api.bitx.com') return 'coffeecapp';
 	return undefined;
 }
 

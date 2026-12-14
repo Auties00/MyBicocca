@@ -95,7 +95,16 @@ export const ALLOWLIST: Readonly<Record<string, readonly Rule[]>> = {
 		{ methods: ['POST'], path: /^\/area-riservata\/check_email$/ },
 		{ methods: ['POST'], path: /^\/area-riservata\/registration/ },
 		{ methods: ['POST'], path: /^\/area_riservata\/convalida_immediata$/ }
-	]
+	],
+	// CoffeecApp (BitX) sends no CORS headers: its OAuth sign-in and the user's own API only.
+	'oauth.bitx.com': [
+		{ methods: ['POST'], path: /^\/v1\/oauth\/(authorize\/signin|token(\/revoke\/[^/]+)?)$/ },
+		{
+			methods: ['GET', 'PATCH', 'DELETE'],
+			path: /^\/v1\/users\/[^/]+(\/(info|extinfo|password))?$/
+		}
+	],
+	'api.bitx.com': [{ methods: ['GET', 'POST', 'DELETE'], path: /^\/v1\/(tags|payments)\// }]
 };
 
 /** Request headers forwarded as they are. */

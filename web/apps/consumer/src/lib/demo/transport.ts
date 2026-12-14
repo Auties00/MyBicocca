@@ -157,6 +157,8 @@ function failure(url: URL): Response {
 				{ error: { code: 'server_error', message: 'Internal server error' } },
 				{ status: 500 }
 			);
+		case 'coffeecapp':
+			return json({ code: 'server_error', message: 'Service unavailable' }, { status: 500 });
 		case 'compass':
 			return json(
 				{ status: 'error', messaggio: 'Servizio mensa temporaneamente non disponibile.' },
