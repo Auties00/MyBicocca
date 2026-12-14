@@ -18,18 +18,29 @@ import it.attendance100.mybicocca.core.nfc.NfcTagEmulator
 import it.attendance100.mybicocca.core.nfc.canEverEmulate
 import it.attendance100.mybicocca.data.coffeecapp.CoffeecAppBleDispenser
 import it.attendance100.mybicocca.di.ApplicationScope
+import it.attendance100.mybicocca.core.resources.R
+import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppCard
+import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppPaymentSystem
+import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppProfileUpdate
+import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppRechargeResult
+import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppResetPasswordChannel
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppSession
+import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppSignUpRequest
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppTag
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppTransactionStatus
 import it.attendance100.mybicocca.domain.model.coffeecapp.OfflineDispensePhase
 import it.attendance100.mybicocca.domain.model.coffeecapp.OfflineDispenserQr
 import it.attendance100.mybicocca.domain.model.coffeecapp.normalizeCoffeecAppPhone
 import it.attendance100.mybicocca.domain.model.coffeecapp.normalizeCoffeecAppTagUid
+import it.attendance100.mybicocca.domain.repository.CoffeecAppAccountException
 import it.attendance100.mybicocca.domain.repository.CoffeecAppBluetoothUnavailableException
 import it.attendance100.mybicocca.domain.repository.CoffeecAppDispenserException
 import it.attendance100.mybicocca.domain.repository.CoffeecAppInvalidCredentialsException
+import it.attendance100.mybicocca.domain.repository.CoffeecAppPaymentException
 import it.attendance100.mybicocca.domain.repository.CoffeecAppRepository
 import it.attendance100.mybicocca.domain.repository.CoffeecAppTagException
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.isSatispayInstalled
+import java.util.Locale
 import it.attendance100.mybicocca.domain.model.account.Account
 import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.settings.BadgeCardTheme
@@ -57,8 +68,14 @@ import it.attendance100.mybicocca.domain.model.career.newestOpenOrFirst
 
 sealed interface CoffeecAppPage {
     data object Login : CoffeecAppPage
+    data object SignUp : CoffeecAppPage
+    data object ForgotPassword : CoffeecAppPage
     data object Home : CoffeecAppPage
     data object Account : CoffeecAppPage
+    data object EditProfile : CoffeecAppPage
+    data object ChangePassword : CoffeecAppPage
+    data object PaymentMethods : CoffeecAppPage
+    data object TopUp : CoffeecAppPage
     /** The linked key fob: its code, and changing or removing it. */
     data object Tag : CoffeecAppPage
     data object LinkTag : CoffeecAppPage
@@ -74,7 +91,35 @@ fun coffeecAppLoginErrorFor(error: Throwable): CoffeecAppLoginError =
 
 enum class CoffeecAppTagError { Invalid, InUse, Failed }
 
-enum class CoffeecAppHomeMessage { TagLinked, TagRemoved, TagRemoveFailed }
+enum class CoffeecAppHomeMessage {
+    TagLinked,
+    TagRemoved,
+    TagRemoveFailed,
+    ProfileSaved,
+    EmailUpdated,
+    EmailVerificationSent,
+    PhoneUpdated,
+    PhoneVerificationSent,
+    PhoneVerified,
+    PasswordChanged,
+    CardAdded,
+    CardRemoved,
+    TopUpCompleted,
+    DeleteAccountFailed,
+}
+
+sealed interface CoffeecAppRecaptchaAction {
+    data object SignUp : CoffeecAppRecaptchaAction
+    data object ResetPassword : CoffeecAppRecaptchaAction
+    data class ChangeEmail(val email: String) : CoffeecAppRecaptchaAction
+    data class ChangePhone(val phone: String) : CoffeecAppRecaptchaAction
+}
+
+private sealed interface PendingBrowserFlow {
+    data class AddCard(val previousCardIds: Set<String>) : PendingBrowserFlow
+    data class VerifyCardRecharge(val transactionId: String) : PendingBrowserFlow
+    data object ExternalPaymentSystem : PendingBrowserFlow
+}
 
 enum class CoffeecAppEmulationError { NoTag, PermissionMissing, NfcOff, Unsupported, Failed, TimedOut }
 
@@ -92,7 +137,11 @@ data class CoffeecAppBadge(
 )
 
 /** One-off requests the sheet acts on outside its pages. */
-enum class CoffeecAppEvent { OpenAdbSetup, EmulationUnsupported }
+sealed interface CoffeecAppEvent {
+    data object OpenAdbSetup : CoffeecAppEvent
+    data object EmulationUnsupported : CoffeecAppEvent
+    data class OpenCustomTab(val url: String) : CoffeecAppEvent
+}
 
 enum class CoffeecAppDispenserError {
     InvalidQr,
@@ -136,6 +185,32 @@ data class CoffeecAppUiState(
     val password: String = "",
     val loginSubmitting: Boolean = false,
     val loginError: CoffeecAppLoginError? = null,
+    // Sign-up state
+    val signUpPhone: String = "",
+    val signUpRegion: String? = null,
+    val signUpEmail: String = "",
+    val signUpPassword: String = "",
+    val signUpConfirmPassword: String = "",
+    val signUpAcceptTerms: Boolean = false,
+    val signUpAcceptPrivacy: Boolean = false,
+    val signUpConfirmAge16: Boolean = false,
+    val signUpSubmitting: Boolean = false,
+    val signUpError: String? = null,
+    // Forgot password state
+    val forgotPhone: String = "",
+    val forgotRegion: String? = null,
+    val forgotChannel: CoffeecAppResetPasswordChannel = CoffeecAppResetPasswordChannel.Email,
+    val forgotSubmitting: Boolean = false,
+    val forgotSent: Boolean = false,
+    val forgotError: String? = null,
+    // Account & payment mutations
+    val accountActionBusy: Boolean = false,
+    val accountActionError: String? = null,
+    val paymentBusy: Boolean = false,
+    val paymentError: String? = null,
+    val paymentSystems: List<CoffeecAppPaymentSystem> = emptyList(),
+    val paymentSystemsLoading: Boolean = false,
+    val pendingRecaptcha: CoffeecAppRecaptchaAction? = null,
     val tagInput: String = "",
     val tagLinking: Boolean = false,
     val tagError: CoffeecAppTagError? = null,
@@ -191,6 +266,7 @@ class CoffeecAppViewModel @Inject constructor(
     private var emulationTimeoutJob: Job? = null
     private var openJob: Job? = null
     private var dispatchJob: Job? = null
+    private var pendingBrowserFlow: PendingBrowserFlow? = null
 
     init {
         viewModelScope.launch {
@@ -204,9 +280,12 @@ class CoffeecAppViewModel @Inject constructor(
                     closeDispenser()
                 }
                 _state.update { current ->
+                    val onAuthPage = current.page == CoffeecAppPage.Login ||
+                        current.page == CoffeecAppPage.SignUp ||
+                        current.page == CoffeecAppPage.ForgotPassword
                     val pages = when {
-                        session == null -> listOf(CoffeecAppPage.Login)
-                        current.page == CoffeecAppPage.Login && !current.loginSubmitting ->
+                        session == null && !onAuthPage -> listOf(CoffeecAppPage.Login)
+                        session != null && onAuthPage && !current.loginSubmitting && !current.signUpSubmitting ->
                             listOf(CoffeecAppPage.Home)
                         else -> current.pages
                     }
@@ -224,8 +303,15 @@ class CoffeecAppViewModel @Inject constructor(
     }
 
     fun onResumed() {
-        // Returning from Settings or the official top-up app can change the grant or the wallet.
-        if (_state.value.session != null) refresh()
+        // Returning from Settings or a Chrome Custom Tab (card registration, 3DS, external top-up)
+        // can change the grant, saved cards, or wallet balance.
+        val pending = pendingBrowserFlow
+        if (pending != null) {
+            pendingBrowserFlow = null
+            completeBrowserFlow(pending)
+        } else if (_state.value.session != null) {
+            refresh()
+        }
         AdbGrantState.refreshPermission(context)
         // The NFC panel may have turned NFC on without the broadcast reaching us.
         val current = _state.value
@@ -251,6 +337,14 @@ class CoffeecAppViewModel @Inject constructor(
                 phone = "",
                 password = "",
                 loginError = null,
+                signUpPassword = "",
+                signUpConfirmPassword = "",
+                signUpError = null,
+                forgotSent = false,
+                forgotError = null,
+                accountActionError = null,
+                paymentError = null,
+                pendingRecaptcha = null,
                 tagInput = "",
                 tagError = null,
                 tagScanning = false,
@@ -350,7 +444,19 @@ class CoffeecAppViewModel @Inject constructor(
 
     fun navigate(page: CoffeecAppPage) {
         _state.update {
-            if (it.page == page) it else it.copy(pages = it.pages + page, homeMessage = null)
+            if (it.page == page) {
+                it
+            } else {
+                it.copy(
+                    pages = it.pages + page,
+                    homeMessage = null,
+                    accountActionError = null,
+                    paymentError = null,
+                    signUpError = null,
+                    forgotError = null,
+                    forgotSent = if (page == CoffeecAppPage.ForgotPassword) false else it.forgotSent,
+                )
+            }
         }
     }
 
@@ -361,7 +467,12 @@ class CoffeecAppViewModel @Inject constructor(
             if (it.pages.size <= 1) {
                 it
             } else {
-                val left = it.copy(pages = it.pages.dropLast(1), homeMessage = null)
+                val left = it.copy(
+                    pages = it.pages.dropLast(1),
+                    homeMessage = null,
+                    accountActionError = null,
+                    paymentError = null,
+                )
                 // A code or error left on the link page would greet the next visit.
                 if (current == CoffeecAppPage.LinkTag) {
                     left.copy(tagInput = "", tagError = null, tagScanning = false)
@@ -396,6 +507,579 @@ class CoffeecAppViewModel @Inject constructor(
 
     fun setPassword(value: String) {
         _state.update { it.copy(password = value, loginError = null) }
+    }
+
+    // --- Sign-up ---
+
+    fun setSignUpPhone(value: String) {
+        _state.update { it.copy(signUpPhone = value, signUpError = null) }
+    }
+
+    fun setSignUpRegion(iso: String) {
+        _state.update { it.copy(signUpRegion = iso, signUpError = null) }
+    }
+
+    fun setSignUpEmail(value: String) {
+        _state.update { it.copy(signUpEmail = value, signUpError = null) }
+    }
+
+    fun setSignUpPassword(value: String) {
+        _state.update { it.copy(signUpPassword = value, signUpError = null) }
+    }
+
+    fun setSignUpConfirmPassword(value: String) {
+        _state.update { it.copy(signUpConfirmPassword = value, signUpError = null) }
+    }
+
+    fun setSignUpAcceptTerms(accepted: Boolean) {
+        _state.update { it.copy(signUpAcceptTerms = accepted, signUpError = null) }
+    }
+
+    fun setSignUpAcceptPrivacy(accepted: Boolean) {
+        _state.update { it.copy(signUpAcceptPrivacy = accepted, signUpError = null) }
+    }
+
+    fun setSignUpConfirmAge16(confirmed: Boolean) {
+        _state.update { it.copy(signUpConfirmAge16 = confirmed, signUpError = null) }
+    }
+
+    fun submitSignUp() {
+        if (_state.value.signUpSubmitting) return
+        if (repository.requiresRecaptcha) {
+            _state.update { it.copy(pendingRecaptcha = CoffeecAppRecaptchaAction.SignUp, signUpError = null) }
+        } else {
+            executeSignUp(recaptchaToken = "")
+        }
+    }
+
+    private fun executeSignUp(recaptchaToken: String) {
+        val current = _state.value
+        val dialCode = DialRegions.byIso(current.signUpRegion)?.dialCode ?: DialRegions.Italy.dialCode
+        val normalizedPhone = normalizeCoffeecAppPhone(current.signUpPhone, dialCode)
+        if (normalizedPhone == null) {
+            _state.update { it.copy(signUpError = context.getString(R.string.coffeecapp_phone_invalid)) }
+            return
+        }
+        val locale = if (Locale.getDefault().language.equals("it", ignoreCase = true)) "it" else "en"
+        viewModelScope.launch {
+            _state.update { it.copy(signUpSubmitting = true, signUpError = null) }
+            try {
+                val session = repository.signUp(
+                    CoffeecAppSignUpRequest(
+                        phone = normalizedPhone,
+                        email = current.signUpEmail.trim(),
+                        password = current.signUpPassword,
+                        locale = locale,
+                        recaptchaToken = recaptchaToken,
+                        acceptTerms = current.signUpAcceptTerms,
+                        acceptPrivacy = current.signUpAcceptPrivacy,
+                        confirmAge16 = current.signUpConfirmAge16,
+                    ),
+                )
+                _state.update {
+                    it.copy(
+                        session = session,
+                        signUpSubmitting = false,
+                        signUpPassword = "",
+                        signUpConfirmPassword = "",
+                        signUpError = null,
+                        pages = listOf(CoffeecAppPage.Home),
+                    )
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: CoffeecAppAccountException) {
+                _state.update {
+                    it.copy(
+                        signUpSubmitting = false,
+                        signUpError = error.message ?: context.getString(R.string.coffeecapp_signup_failed),
+                    )
+                }
+            } catch (_: Throwable) {
+                _state.update {
+                    it.copy(
+                        signUpSubmitting = false,
+                        signUpError = context.getString(R.string.coffeecapp_signup_failed),
+                    )
+                }
+            }
+        }
+    }
+
+    // --- Forgot password ---
+
+    fun setForgotPhone(value: String) {
+        _state.update { it.copy(forgotPhone = value, forgotError = null) }
+    }
+
+    fun setForgotRegion(iso: String) {
+        _state.update { it.copy(forgotRegion = iso, forgotError = null) }
+    }
+
+    fun setForgotChannel(channel: CoffeecAppResetPasswordChannel) {
+        _state.update { it.copy(forgotChannel = channel, forgotError = null) }
+    }
+
+    fun submitForgotPassword() {
+        if (_state.value.forgotSubmitting) return
+        if (repository.requiresRecaptcha) {
+            _state.update { it.copy(pendingRecaptcha = CoffeecAppRecaptchaAction.ResetPassword, forgotError = null) }
+        } else {
+            executeResetPassword(recaptchaToken = "")
+        }
+    }
+
+    private fun executeResetPassword(recaptchaToken: String) {
+        val current = _state.value
+        val dialCode = DialRegions.byIso(current.forgotRegion)?.dialCode ?: DialRegions.Italy.dialCode
+        val normalizedPhone = normalizeCoffeecAppPhone(current.forgotPhone, dialCode)
+        if (normalizedPhone == null) {
+            _state.update { it.copy(forgotError = context.getString(R.string.coffeecapp_phone_invalid)) }
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(forgotSubmitting = true, forgotError = null) }
+            try {
+                repository.resetPassword(normalizedPhone, current.forgotChannel, recaptchaToken)
+                _state.update { it.copy(forgotSubmitting = false, forgotSent = true, forgotError = null) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: CoffeecAppAccountException) {
+                _state.update {
+                    it.copy(
+                        forgotSubmitting = false,
+                        forgotError = error.message ?: context.getString(R.string.coffeecapp_forgot_failed),
+                    )
+                }
+            } catch (_: Throwable) {
+                _state.update {
+                    it.copy(
+                        forgotSubmitting = false,
+                        forgotError = context.getString(R.string.coffeecapp_forgot_failed),
+                    )
+                }
+            }
+        }
+    }
+
+    // --- Account management ---
+
+    fun saveProfile(update: CoffeecAppProfileUpdate) {
+        if (_state.value.accountActionBusy) return
+        viewModelScope.launch {
+            _state.update { it.copy(accountActionBusy = true, accountActionError = null) }
+            try {
+                val updated = repository.updateProfile(update)
+                _state.update {
+                    it.copy(
+                        session = updated,
+                        accountActionBusy = false,
+                        homeMessage = CoffeecAppHomeMessage.ProfileSaved,
+                    )
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: CoffeecAppAccountException) {
+                _state.update {
+                    it.copy(
+                        accountActionBusy = false,
+                        accountActionError = error.message ?: context.getString(R.string.coffeecapp_profile_save_failed),
+                    )
+                }
+            } catch (_: Throwable) {
+                _state.update {
+                    it.copy(
+                        accountActionBusy = false,
+                        accountActionError = context.getString(R.string.coffeecapp_profile_save_failed),
+                    )
+                }
+            }
+        }
+    }
+
+    fun requestChangeEmail(newEmail: String) {
+        if (_state.value.accountActionBusy) return
+        if (repository.requiresRecaptcha) {
+            _state.update {
+                it.copy(pendingRecaptcha = CoffeecAppRecaptchaAction.ChangeEmail(newEmail), accountActionError = null)
+            }
+        } else {
+            executeChangeEmail(newEmail, recaptchaToken = "")
+        }
+    }
+
+    private fun executeChangeEmail(newEmail: String, recaptchaToken: String) {
+        viewModelScope.launch {
+            _state.update { it.copy(accountActionBusy = true, accountActionError = null) }
+            try {
+                val updated = repository.changeEmail(newEmail, recaptchaToken)
+                _state.update {
+                    it.copy(
+                        session = updated,
+                        accountActionBusy = false,
+                        homeMessage = CoffeecAppHomeMessage.EmailUpdated,
+                    )
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: CoffeecAppAccountException) {
+                _state.update { it.copy(accountActionBusy = false, accountActionError = error.message) }
+            } catch (_: Throwable) {
+                _state.update {
+                    it.copy(accountActionBusy = false, accountActionError = context.getString(R.string.coffeecapp_profile_save_failed))
+                }
+            }
+        }
+    }
+
+    fun resendEmailVerification() {
+        if (_state.value.accountActionBusy) return
+        viewModelScope.launch {
+            _state.update { it.copy(accountActionBusy = true, accountActionError = null) }
+            try {
+                repository.resendEmailVerification()
+                _state.update {
+                    it.copy(accountActionBusy = false, homeMessage = CoffeecAppHomeMessage.EmailVerificationSent)
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                _state.update { it.copy(accountActionBusy = false, accountActionError = error.message) }
+            }
+        }
+    }
+
+    fun requestChangePhone(newPhone: String) {
+        if (_state.value.accountActionBusy) return
+        if (repository.requiresRecaptcha) {
+            _state.update {
+                it.copy(pendingRecaptcha = CoffeecAppRecaptchaAction.ChangePhone(newPhone), accountActionError = null)
+            }
+        } else {
+            executeChangePhone(newPhone, recaptchaToken = "")
+        }
+    }
+
+    private fun executeChangePhone(newPhone: String, recaptchaToken: String) {
+        viewModelScope.launch {
+            _state.update { it.copy(accountActionBusy = true, accountActionError = null) }
+            try {
+                val updated = repository.changePhone(newPhone, recaptchaToken)
+                _state.update {
+                    it.copy(
+                        session = updated,
+                        accountActionBusy = false,
+                        homeMessage = CoffeecAppHomeMessage.PhoneUpdated,
+                    )
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: CoffeecAppAccountException) {
+                _state.update { it.copy(accountActionBusy = false, accountActionError = error.message) }
+            } catch (_: Throwable) {
+                _state.update {
+                    it.copy(accountActionBusy = false, accountActionError = context.getString(R.string.coffeecapp_profile_save_failed))
+                }
+            }
+        }
+    }
+
+    fun resendPhoneVerification() {
+        if (_state.value.accountActionBusy) return
+        viewModelScope.launch {
+            _state.update { it.copy(accountActionBusy = true, accountActionError = null) }
+            try {
+                repository.resendPhoneVerification()
+                _state.update {
+                    it.copy(accountActionBusy = false, homeMessage = CoffeecAppHomeMessage.PhoneVerificationSent)
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                _state.update { it.copy(accountActionBusy = false, accountActionError = error.message) }
+            }
+        }
+    }
+
+    fun verifyPhoneCode(code: String) {
+        if (_state.value.accountActionBusy) return
+        viewModelScope.launch {
+            _state.update { it.copy(accountActionBusy = true, accountActionError = null) }
+            try {
+                val updated = repository.verifyPhoneCode(code)
+                _state.update {
+                    it.copy(
+                        session = updated,
+                        accountActionBusy = false,
+                        homeMessage = CoffeecAppHomeMessage.PhoneVerified,
+                    )
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Throwable) {
+                _state.update {
+                    it.copy(
+                        accountActionBusy = false,
+                        accountActionError = context.getString(R.string.coffeecapp_phone_otp_invalid),
+                    )
+                }
+            }
+        }
+    }
+
+    fun changePassword(oldPassword: String, newPassword: String) {
+        if (_state.value.accountActionBusy) return
+        viewModelScope.launch {
+            _state.update { it.copy(accountActionBusy = true, accountActionError = null) }
+            try {
+                repository.changePassword(oldPassword, newPassword)
+                _state.update {
+                    it.copy(
+                        accountActionBusy = false,
+                        accountActionError = null,
+                        pages = it.pages.dropLast(1).ifEmpty { listOf(CoffeecAppPage.Account) },
+                        homeMessage = CoffeecAppHomeMessage.PasswordChanged,
+                    )
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: CoffeecAppAccountException) {
+                val message = when (error.field) {
+                    "oldPassword" -> context.getString(R.string.coffeecapp_password_wrong_old)
+                    else -> error.message ?: context.getString(R.string.coffeecapp_password_change_failed)
+                }
+                _state.update { it.copy(accountActionBusy = false, accountActionError = message) }
+            } catch (_: Throwable) {
+                _state.update {
+                    it.copy(
+                        accountActionBusy = false,
+                        accountActionError = context.getString(R.string.coffeecapp_password_change_failed),
+                    )
+                }
+            }
+        }
+    }
+
+    fun deleteAccount() {
+        if (_state.value.accountActionBusy) return
+        viewModelScope.launch {
+            _state.update { it.copy(accountActionBusy = true, accountActionError = null) }
+            try {
+                repository.deleteAccount()
+                closeEmulator()
+                closeDispenser()
+                _state.update {
+                    it.copy(
+                        accountActionBusy = false,
+                        pages = listOf(CoffeecAppPage.Login),
+                        phone = "",
+                        password = "",
+                        loginError = null,
+                        homeMessage = null,
+                        emulation = CoffeecAppEmulationState(),
+                    )
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Throwable) {
+                _state.update {
+                    it.copy(
+                        accountActionBusy = false,
+                        homeMessage = CoffeecAppHomeMessage.DeleteAccountFailed,
+                    )
+                }
+            }
+        }
+    }
+
+    // --- reCAPTCHA callback ---
+
+    fun onRecaptchaToken(token: String) {
+        val action = _state.value.pendingRecaptcha ?: return
+        _state.update { it.copy(pendingRecaptcha = null) }
+        when (action) {
+            CoffeecAppRecaptchaAction.SignUp -> executeSignUp(token)
+            CoffeecAppRecaptchaAction.ResetPassword -> executeResetPassword(token)
+            is CoffeecAppRecaptchaAction.ChangeEmail -> executeChangeEmail(action.email, token)
+            is CoffeecAppRecaptchaAction.ChangePhone -> executeChangePhone(action.phone, token)
+        }
+    }
+
+    fun dismissRecaptcha() {
+        _state.update { it.copy(pendingRecaptcha = null) }
+    }
+
+    // --- Payment methods & wallet top-up ---
+
+    fun loadPaymentSystems() {
+        if (_state.value.paymentSystemsLoading) return
+        val locale = if (Locale.getDefault().language.equals("it", ignoreCase = true)) "it" else "en"
+        val satispay = isSatispayInstalled(context)
+        viewModelScope.launch {
+            _state.update { it.copy(paymentSystemsLoading = true) }
+            val systems = runCatching { repository.paymentSystems(locale = locale, satispayInstalled = satispay) }
+                .getOrDefault(emptyList())
+            _state.update { it.copy(paymentSystems = systems, paymentSystemsLoading = false) }
+        }
+    }
+
+    fun startAddCard() {
+        if (_state.value.paymentBusy) return
+        val existingCardIds = _state.value.session?.cards.orEmpty().map { it.id }.toSet()
+        viewModelScope.launch {
+            _state.update { it.copy(paymentBusy = true, paymentError = null) }
+            try {
+                val formUri = repository.initAddCard()
+                pendingBrowserFlow = PendingBrowserFlow.AddCard(previousCardIds = existingCardIds)
+                _state.update { it.copy(paymentBusy = false) }
+                eventChannel.trySend(CoffeecAppEvent.OpenCustomTab(formUri))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: CoffeecAppPaymentException) {
+                _state.update {
+                    it.copy(
+                        paymentBusy = false,
+                        paymentError = error.message ?: context.getString(R.string.coffeecapp_payments_card_failed),
+                    )
+                }
+            } catch (_: Throwable) {
+                _state.update {
+                    it.copy(
+                        paymentBusy = false,
+                        paymentError = context.getString(R.string.coffeecapp_payments_card_failed),
+                    )
+                }
+            }
+        }
+    }
+
+    fun removeCard(card: CoffeecAppCard) {
+        if (_state.value.paymentBusy) return
+        viewModelScope.launch {
+            _state.update { it.copy(paymentBusy = true, paymentError = null) }
+            try {
+                repository.removeCard(card.id)
+                _state.update {
+                    it.copy(
+                        paymentBusy = false,
+                        homeMessage = CoffeecAppHomeMessage.CardRemoved,
+                    )
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: CoffeecAppPaymentException) {
+                _state.update {
+                    it.copy(
+                        paymentBusy = false,
+                        paymentError = error.message ?: context.getString(R.string.coffeecapp_payments_card_failed),
+                    )
+                }
+            } catch (_: Throwable) {
+                _state.update {
+                    it.copy(
+                        paymentBusy = false,
+                        paymentError = context.getString(R.string.coffeecapp_payments_card_failed),
+                    )
+                }
+            }
+        }
+    }
+
+    fun rechargeWithCard(card: CoffeecAppCard, amountMilliEuros: Long) {
+        if (_state.value.paymentBusy) return
+        viewModelScope.launch {
+            _state.update { it.copy(paymentBusy = true, paymentError = null) }
+            try {
+                when (val result = repository.rechargeWithCard(card.id, amountMilliEuros)) {
+                    CoffeecAppRechargeResult.Completed -> {
+                        _state.update {
+                            it.copy(
+                                paymentBusy = false,
+                                homeMessage = CoffeecAppHomeMessage.TopUpCompleted,
+                            )
+                        }
+                    }
+
+                    is CoffeecAppRechargeResult.RequiresVerification -> {
+                        pendingBrowserFlow = PendingBrowserFlow.VerifyCardRecharge(result.transactionId)
+                        _state.update { it.copy(paymentBusy = false) }
+                        eventChannel.trySend(CoffeecAppEvent.OpenCustomTab(result.url))
+                    }
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: CoffeecAppPaymentException) {
+                _state.update {
+                    it.copy(
+                        paymentBusy = false,
+                        paymentError = error.message ?: context.getString(R.string.coffeecapp_topup_failed),
+                    )
+                }
+            } catch (_: Throwable) {
+                _state.update {
+                    it.copy(
+                        paymentBusy = false,
+                        paymentError = context.getString(R.string.coffeecapp_topup_failed),
+                    )
+                }
+            }
+        }
+    }
+
+    fun openPaymentSystem(system: CoffeecAppPaymentSystem) {
+        _state.update { it.copy(paymentError = null) }
+        pendingBrowserFlow = PendingBrowserFlow.ExternalPaymentSystem
+        eventChannel.trySend(CoffeecAppEvent.OpenCustomTab(system.uri))
+    }
+
+    private fun completeBrowserFlow(flow: PendingBrowserFlow) {
+        when (flow) {
+            is PendingBrowserFlow.AddCard -> {
+                viewModelScope.launch {
+                    _state.update { it.copy(paymentBusy = true) }
+                    val updated = runCatching { repository.refresh() }.getOrNull()
+                    val added = updated != null && updated.cards.any { it.id !in flow.previousCardIds }
+                    _state.update {
+                        it.copy(
+                            paymentBusy = false,
+                            homeMessage = if (added) CoffeecAppHomeMessage.CardAdded else it.homeMessage,
+                        )
+                    }
+                }
+            }
+
+            is PendingBrowserFlow.VerifyCardRecharge -> {
+                viewModelScope.launch {
+                    _state.update { it.copy(paymentBusy = true, paymentError = null) }
+                    try {
+                        repository.confirmCardRecharge(flow.transactionId)
+                        _state.update {
+                            it.copy(paymentBusy = false, homeMessage = CoffeecAppHomeMessage.TopUpCompleted)
+                        }
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: CoffeecAppPaymentException) {
+                        _state.update {
+                            it.copy(
+                                paymentBusy = false,
+                                paymentError = error.message ?: context.getString(R.string.coffeecapp_topup_failed),
+                            )
+                        }
+                    } catch (_: Throwable) {
+                        _state.update {
+                            it.copy(
+                                paymentBusy = false,
+                                paymentError = context.getString(R.string.coffeecapp_topup_failed),
+                            )
+                        }
+                    }
+                }
+            }
+
+            PendingBrowserFlow.ExternalPaymentSystem -> {
+                refresh()
+            }
+        }
     }
 
     fun login() {

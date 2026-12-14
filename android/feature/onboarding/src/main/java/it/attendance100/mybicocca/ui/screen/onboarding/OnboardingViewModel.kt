@@ -85,6 +85,8 @@ import kotlinx.coroutines.withTimeout
 import java.util.UUID
 import javax.inject.Inject
 import it.attendance100.mybicocca.domain.repository.CoffeecAppRepository
+import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppResetPasswordChannel
+import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppSignUpRequest
 import it.attendance100.mybicocca.domain.model.coffeecapp.normalizeCoffeecAppPhone
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppLoginError
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.coffeecAppLoginErrorFor
@@ -1640,6 +1642,49 @@ class OnboardingViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    val coffeecAppRequiresRecaptcha: Boolean
+        get() = coffeecAppRepository.requiresRecaptcha
+
+    /** Creates a CoffeecApp account into the staging slot and advances onboarding via the save prompt. */
+    suspend fun signUpCoffeecApp(request: CoffeecAppSignUpRequest): Result<Unit> {
+        val state = _uiState.value
+        if (state.coffeecAppState == ServiceConnectionState.Loading || state.coffeecAppAwaitingSave) {
+            return Result.failure(IllegalStateException("Busy"))
+        }
+        _uiState.update { it.copy(coffeecAppState = ServiceConnectionState.Loading, coffeecAppLoginError = null) }
+        return try {
+            coffeecAppRepository.signUp(request, ServiceSlot.Staged)
+            _uiState.update { current ->
+                current.copy(
+                    coffeecAppPhone = request.phone,
+                    coffeecAppState = ServiceConnectionState.Connected,
+                    coffeecAppAwaitingSave = current.currentStep == OnboardingStep.CoffeecApp,
+                    coffeecAppPassword = if (current.currentStep == OnboardingStep.CoffeecApp) request.password else "",
+                )
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            _uiState.update { it.copy(coffeecAppState = ServiceConnectionState.Idle) }
+            Result.failure(e)
+        }
+    }
+
+    /** Sends a CoffeecApp password reset via email or SMS. */
+    suspend fun resetCoffeecAppPassword(
+        phone: String,
+        channel: CoffeecAppResetPasswordChannel,
+        recaptchaToken: String,
+    ): Result<Unit> = try {
+        coffeecAppRepository.resetPassword(phone, channel, recaptchaToken)
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        Result.failure(e)
     }
 
     /** Clears the CoffeecApp password and moves on to the tag setup once the save prompt closes. */

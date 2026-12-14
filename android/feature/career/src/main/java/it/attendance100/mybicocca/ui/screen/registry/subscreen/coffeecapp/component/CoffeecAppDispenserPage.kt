@@ -68,6 +68,7 @@ internal fun CoffeecAppDispenserPage(
     isBluetoothEnabled: () -> Boolean,
     onBluetoothPermissionMissing: () -> Unit,
     onBluetoothDisabled: () -> Unit,
+    onTopUp: () -> Unit = {},
     modifier: Modifier = Modifier,
     scanOnOpen: Boolean = false,
     onScanOpened: () -> Unit = {},
@@ -205,6 +206,7 @@ internal fun CoffeecAppDispenserPage(
                     error = dispenser,
                     onScan = { showQr = true },
                     onRetry = onRetry,
+                    onTopUp = onTopUp,
                     bluetoothBlocked = bluetooth.blocked,
                     onGrantBluetooth = bluetooth::launch,
                 )
@@ -351,6 +353,7 @@ private fun DispenserError(
     error: CoffeecAppDispenserState.Error,
     onScan: () -> Unit,
     onRetry: () -> Unit,
+    onTopUp: () -> Unit,
     bluetoothBlocked: Boolean,
     onGrantBluetooth: () -> Unit,
 ) {
@@ -392,10 +395,10 @@ private fun DispenserError(
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 when (error.kind) {
                     CoffeecAppDispenserError.LowBalance -> TextButton(
-                        onClick = { openOfficialCoffeeApp(context) },
+                        onClick = onTopUp,
                         colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current),
                     ) {
-                        Text(stringResource(R.string.coffeecapp_open_official))
+                        Text(stringResource(R.string.coffeecapp_top_up))
                     }
 
                     CoffeecAppDispenserError.BluetoothPermission -> TextButton(

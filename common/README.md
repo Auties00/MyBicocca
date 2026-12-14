@@ -23,6 +23,8 @@ Everything here is shared by the Android, iOS and web apps.
 | `easystaff-agenda`   | Agenda Web and EasyBadge: timetables, exams, rooms, attendance    |
 | `easystaff-planning` | Portale Planning: appointments at the student desks               |
 | `affluences`         | Affluences: library study room bookings                           |
+| `compass`            | Compass / Fresh & Natural: canteen menus and takeaway orders      |
+| `coffeecapp`         | CoffeecApp (BitX): vending machines, wallet top-ups and NFC tags  |
 
 Each folder has a `codegen.json`, which says how to read the spec and where to write the code,
 plus the spec files themselves, and a `tests.yaml`, which says how to test the API against the

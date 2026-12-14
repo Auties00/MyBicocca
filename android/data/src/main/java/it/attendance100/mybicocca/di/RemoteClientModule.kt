@@ -11,7 +11,7 @@ import it.attendance100.mybicocca.data.easystaff.EasyStaffPlanningPortal
 import it.attendance100.mybicocca.data.observability.HttpMetrics
 import it.attendance100.mybicocca.data.remote.esse3.api.Esse3Api
 import it.attendance100.mybicocca.data.remote.affluences.api.AffluencesApi
-import it.attendance100.mybicocca.data.remote.coffeecapp.CoffeecAppApi
+import it.attendance100.mybicocca.data.remote.coffeecapp.api.CoffeecAppApi
 import it.attendance100.mybicocca.data.remote.compass.api.CompassApi
 import it.attendance100.mybicocca.data.remote.easystaff.api.EasyStaffApi
 import it.attendance100.mybicocca.data.remote.easystaff.api.EasyStaffPlanningApi

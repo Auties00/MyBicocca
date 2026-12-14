@@ -45,25 +45,41 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.DeviceType
 import it.attendance100.mybicocca.core.os.LocalDeviceType
+import it.attendance100.mybicocca.core.resources.R
+import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppResetPasswordChannel
+import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppSignUpRequest
+import it.attendance100.mybicocca.domain.model.coffeecapp.normalizeCoffeecAppPhone
+import it.attendance100.mybicocca.domain.model.phone.DialRegions
 import it.attendance100.mybicocca.ui.component.credentials.SavePasswordPromptEffect
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
-import it.attendance100.mybicocca.ui.component.modal.SheetPage
+import it.attendance100.mybicocca.ui.component.modal.SheetPager
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
 import it.attendance100.mybicocca.ui.screen.onboarding.ServiceConnectionState
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppLoginError
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppLoginPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppForgotPasswordHeaderAction
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppForgotPasswordPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppLoginPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppRecaptchaDialog
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppSignUpPage
+import kotlinx.coroutines.launch
+import java.util.Locale
 
 /**
  * Connects the CoffeecApp account; the sign-in form is the registry's, in [CoffeecAppLoginModalSheet].
@@ -112,7 +128,9 @@ internal fun CoffeecAppStepPage(
     )
 }
 
-/** The registry's CoffeecApp sign-in form; on success it offers to save the credentials. */
+private enum class OnboardingCoffeecAppModalPage { Login, SignUp, ForgotPassword }
+
+/** The registry's CoffeecApp sign-in/sign-up/reset form; on success it offers to save the credentials. */
 @Composable
 internal fun CoffeecAppLoginModalSheet(
     phone: String,
@@ -126,6 +144,10 @@ internal fun CoffeecAppLoginModalSheet(
     onRegionChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onLogin: () -> Unit,
+    requiresRecaptcha: Boolean = true,
+    onSignUp: suspend (CoffeecAppSignUpRequest) -> Result<Unit> = { Result.success(Unit) },
+    onResetPassword: suspend (String, CoffeecAppResetPasswordChannel, String) -> Result<Unit> =
+        { _, _, _ -> Result.success(Unit) },
     onSaveHandled: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -148,15 +170,18 @@ internal fun CoffeecAppLoginModalSheet(
             password = password,
             submitting = locked,
             error = error,
+            requiresRecaptcha = requiresRecaptcha,
             onPhoneChange = onPhoneChange,
             onRegionChange = onRegionChange,
             onPasswordChange = onPasswordChange,
             onLogin = onLogin,
+            onSignUp = onSignUp,
+            onResetPassword = onResetPassword,
         )
     }
 }
 
-/** The registry sheet's sign-in page, under the same pinned header, so both look the same. */
+/** The registry sheet's sign-in, sign-up, and forgot-password pages under one morphing pager. */
 @Composable
 private fun CoffeecAppLoginSheetBody(
     phone: String,
@@ -164,28 +189,199 @@ private fun CoffeecAppLoginSheetBody(
     password: String,
     submitting: Boolean,
     error: CoffeecAppLoginError?,
+    requiresRecaptcha: Boolean = true,
     onPhoneChange: (String) -> Unit,
     onRegionChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onLogin: () -> Unit,
+    onSignUp: suspend (CoffeecAppSignUpRequest) -> Result<Unit> = { Result.success(Unit) },
+    onResetPassword: suspend (String, CoffeecAppResetPasswordChannel, String) -> Result<Unit> =
+        { _, _, _ -> Result.success(Unit) },
 ) {
-    SheetPage(
-        header = SheetHeaderSpec(
-            title = stringResource(R.string.coffeecapp_title),
-            subtitle = stringResource(R.string.coffeecapp_login_subtitle),
-            trailing = { CoffeecAppForgotPasswordHeaderAction(enabled = !submitting) },
-        ),
-    ) {
-        CoffeecAppLoginPage(
-            phone = phone,
-            region = region,
-            password = password,
-            submitting = submitting,
-            error = error,
-            onPhoneChange = onPhoneChange,
-            onRegionChange = onRegionChange,
-            onPasswordChange = onPasswordChange,
-            onLogin = onLogin,
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var modalPage by rememberSaveable { mutableStateOf(OnboardingCoffeecAppModalPage.Login) }
+
+    var signUpPhone by rememberSaveable { mutableStateOf("") }
+    var signUpRegion by rememberSaveable { mutableStateOf(region) }
+    var signUpEmail by rememberSaveable { mutableStateOf("") }
+    var signUpPassword by rememberSaveable { mutableStateOf("") }
+    var signUpConfirm by rememberSaveable { mutableStateOf("") }
+    var signUpTerms by rememberSaveable { mutableStateOf(false) }
+    var signUpPrivacy by rememberSaveable { mutableStateOf(false) }
+    var signUpAge by rememberSaveable { mutableStateOf(false) }
+    var signUpBusy by remember { mutableStateOf(false) }
+    var signUpError by remember { mutableStateOf<String?>(null) }
+
+    var forgotPhone by rememberSaveable { mutableStateOf("") }
+    var forgotRegion by rememberSaveable { mutableStateOf(region) }
+    var forgotChannel by rememberSaveable { mutableStateOf(CoffeecAppResetPasswordChannel.Email) }
+    var forgotBusy by remember { mutableStateOf(false) }
+    var forgotSent by remember { mutableStateOf(false) }
+    var forgotError by remember { mutableStateOf<String?>(null) }
+
+    var pendingRecaptchaFor by remember { mutableStateOf<OnboardingCoffeecAppModalPage?>(null) }
+
+    fun executeSignUp(token: String) {
+        val dialCode = DialRegions.byIso(signUpRegion)?.dialCode ?: DialRegions.Italy.dialCode
+        val normalized = normalizeCoffeecAppPhone(signUpPhone, dialCode)
+        if (normalized == null) {
+            signUpError = context.getString(R.string.coffeecapp_phone_invalid)
+            return
+        }
+        val locale = if (Locale.getDefault().language.equals("it", ignoreCase = true)) "it" else "en"
+        scope.launch {
+            signUpBusy = true
+            signUpError = null
+            val result = onSignUp(
+                CoffeecAppSignUpRequest(
+                    phone = normalized,
+                    email = signUpEmail.trim(),
+                    password = signUpPassword,
+                    locale = locale,
+                    recaptchaToken = token,
+                    acceptTerms = signUpTerms,
+                    acceptPrivacy = signUpPrivacy,
+                    confirmAge16 = signUpAge,
+                ),
+            )
+            signUpBusy = false
+            result.onFailure {
+                signUpError = it.message ?: context.getString(R.string.coffeecapp_signup_failed)
+            }
+        }
+    }
+
+    fun executeReset(token: String) {
+        val dialCode = DialRegions.byIso(forgotRegion)?.dialCode ?: DialRegions.Italy.dialCode
+        val normalized = normalizeCoffeecAppPhone(forgotPhone, dialCode)
+        if (normalized == null) {
+            forgotError = context.getString(R.string.coffeecapp_phone_invalid)
+            return
+        }
+        scope.launch {
+            forgotBusy = true
+            forgotError = null
+            val result = onResetPassword(normalized, forgotChannel, token)
+            forgotBusy = false
+            result.onSuccess { forgotSent = true }
+                .onFailure { forgotError = it.message ?: context.getString(R.string.coffeecapp_forgot_failed) }
+        }
+    }
+
+    SheetPager(
+        page = modalPage,
+        depth = { if (it == OnboardingCoffeecAppModalPage.Login) 0 else 1 },
+        backTo = if (modalPage == OnboardingCoffeecAppModalPage.Login) null else OnboardingCoffeecAppModalPage.Login,
+        onBack = { modalPage = OnboardingCoffeecAppModalPage.Login },
+        header = { current ->
+            when (current) {
+                OnboardingCoffeecAppModalPage.Login -> SheetHeaderSpec(
+                    title = stringResource(R.string.coffeecapp_title),
+                    subtitle = stringResource(R.string.coffeecapp_login_subtitle),
+                    trailing = {
+                        CoffeecAppForgotPasswordHeaderAction(
+                            enabled = !submitting,
+                            onClick = {
+                                forgotSent = false
+                                forgotError = null
+                                modalPage = OnboardingCoffeecAppModalPage.ForgotPassword
+                            },
+                        )
+                    },
+                )
+
+                OnboardingCoffeecAppModalPage.SignUp -> SheetHeaderSpec(
+                    title = stringResource(R.string.coffeecapp_signup_title),
+                    subtitle = stringResource(R.string.coffeecapp_signup_subtitle),
+                )
+
+                OnboardingCoffeecAppModalPage.ForgotPassword -> SheetHeaderSpec(
+                    title = stringResource(R.string.coffeecapp_forgot_title),
+                    subtitle = stringResource(R.string.coffeecapp_forgot_subtitle),
+                )
+            }
+        },
+    ) { current ->
+        when (current) {
+            OnboardingCoffeecAppModalPage.Login -> CoffeecAppLoginPage(
+                phone = phone,
+                region = region,
+                password = password,
+                submitting = submitting,
+                error = error,
+                onPhoneChange = onPhoneChange,
+                onRegionChange = onRegionChange,
+                onPasswordChange = onPasswordChange,
+                onLogin = onLogin,
+                onCreateAccount = {
+                    signUpError = null
+                    modalPage = OnboardingCoffeecAppModalPage.SignUp
+                },
+            )
+
+            OnboardingCoffeecAppModalPage.SignUp -> CoffeecAppSignUpPage(
+                phone = signUpPhone,
+                region = signUpRegion,
+                email = signUpEmail,
+                password = signUpPassword,
+                confirmPassword = signUpConfirm,
+                acceptTerms = signUpTerms,
+                acceptPrivacy = signUpPrivacy,
+                confirmAge16 = signUpAge,
+                submitting = submitting || signUpBusy,
+                errorMessage = signUpError,
+                onPhoneChange = { signUpPhone = it; signUpError = null },
+                onRegionChange = { signUpRegion = it },
+                onEmailChange = { signUpEmail = it; signUpError = null },
+                onPasswordChange = { signUpPassword = it; signUpError = null },
+                onConfirmPasswordChange = { signUpConfirm = it; signUpError = null },
+                onAcceptTermsChange = { signUpTerms = it },
+                onAcceptPrivacyChange = { signUpPrivacy = it },
+                onConfirmAge16Change = { signUpAge = it },
+                onSubmit = {
+                    if (requiresRecaptcha) {
+                        pendingRecaptchaFor = OnboardingCoffeecAppModalPage.SignUp
+                    } else {
+                        executeSignUp("")
+                    }
+                },
+            )
+
+            OnboardingCoffeecAppModalPage.ForgotPassword -> CoffeecAppForgotPasswordPage(
+                phone = forgotPhone,
+                region = forgotRegion,
+                channel = forgotChannel,
+                submitting = forgotBusy,
+                sent = forgotSent,
+                errorMessage = forgotError,
+                onPhoneChange = { forgotPhone = it; forgotError = null },
+                onRegionChange = { forgotRegion = it },
+                onChannelChange = { forgotChannel = it },
+                onSubmit = {
+                    if (requiresRecaptcha) {
+                        pendingRecaptchaFor = OnboardingCoffeecAppModalPage.ForgotPassword
+                    } else {
+                        executeReset("")
+                    }
+                },
+                onBackToLogin = { modalPage = OnboardingCoffeecAppModalPage.Login },
+            )
+        }
+    }
+
+    if (pendingRecaptchaFor != null) {
+        CoffeecAppRecaptchaDialog(
+            onToken = { token ->
+                val target = pendingRecaptchaFor
+                pendingRecaptchaFor = null
+                when (target) {
+                    OnboardingCoffeecAppModalPage.SignUp -> executeSignUp(token)
+                    OnboardingCoffeecAppModalPage.ForgotPassword -> executeReset(token)
+                    else -> Unit
+                }
+            },
+            onDismiss = { pendingRecaptchaFor = null },
         )
     }
 }

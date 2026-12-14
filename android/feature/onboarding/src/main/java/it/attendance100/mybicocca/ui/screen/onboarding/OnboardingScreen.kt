@@ -68,6 +68,8 @@ import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.screen.onboarding.component.AccountProtectionStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.AffluencesLoginModalSheet
 import it.attendance100.mybicocca.ui.screen.onboarding.component.AffluencesStepPage
+import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppResetPasswordChannel
+import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppSignUpRequest
 import it.attendance100.mybicocca.ui.screen.onboarding.component.CoffeecAppLoginModalSheet
 import it.attendance100.mybicocca.ui.screen.onboarding.component.CoffeecAppNfcStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.CoffeecAppStepPage
@@ -250,6 +252,10 @@ class OnboardingCallbacks(
     val onCoffeecAppRegionChange: (String) -> Unit = {},
     val onCoffeecAppPasswordChange: (String) -> Unit = {},
     val onConnectCoffeecApp: () -> Unit = {},
+    val coffeecAppRequiresRecaptcha: Boolean = true,
+    val onSignUpCoffeecApp: suspend (CoffeecAppSignUpRequest) -> Result<Unit> = { Result.success(Unit) },
+    val onResetCoffeecAppPassword: suspend (String, CoffeecAppResetPasswordChannel, String) -> Result<Unit> =
+        { _, _, _ -> Result.success(Unit) },
     val onFinishCoffeecAppSignIn: () -> Unit = {},
     val onSkipCoffeecApp: () -> Unit = {},
     val onEnableProtection: () -> Unit = {},
@@ -310,6 +316,9 @@ private fun OnboardingViewModel.toCallbacks(): OnboardingCallbacks = OnboardingC
     onCoffeecAppRegionChange = ::setCoffeecAppRegion,
     onCoffeecAppPasswordChange = ::setCoffeecAppPassword,
     onConnectCoffeecApp = ::connectCoffeecApp,
+    coffeecAppRequiresRecaptcha = coffeecAppRequiresRecaptcha,
+    onSignUpCoffeecApp = ::signUpCoffeecApp,
+    onResetCoffeecAppPassword = ::resetCoffeecAppPassword,
     onFinishCoffeecAppSignIn = ::finishCoffeecAppSignIn,
     onSkipCoffeecApp = ::skipCoffeecApp,
     onEnableProtection = ::enableProtection,
@@ -1028,6 +1037,9 @@ fun OnboardingContent(
             onRegionChange = callbacks.onCoffeecAppRegionChange,
             onPasswordChange = callbacks.onCoffeecAppPasswordChange,
             onLogin = callbacks.onConnectCoffeecApp,
+            requiresRecaptcha = callbacks.coffeecAppRequiresRecaptcha,
+            onSignUp = callbacks.onSignUpCoffeecApp,
+            onResetPassword = callbacks.onResetCoffeecAppPassword,
             onSaveHandled = callbacks.onFinishCoffeecAppSignIn,
             onDismiss = { showCoffeecAppModal = false },
         )

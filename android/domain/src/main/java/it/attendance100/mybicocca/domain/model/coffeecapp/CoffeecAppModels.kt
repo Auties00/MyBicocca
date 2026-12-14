@@ -11,6 +11,11 @@ import java.time.LocalDate
 const val COFFEECAPP_MILLI_EUROS_PER_EURO = 1000L
 const val COFFEECAPP_MINIMUM_DISPENSER_BALANCE = 10L
 const val COFFEECAPP_TAG_PREFIX = "https://tags.n-and.tech/v1/tags/"
+const val COFFEECAPP_RECAPTCHA_SITE_KEY = "6LdUm-4gAAAAADguABZHs8f8Te4SONuEabj8qhGu"
+const val COFFEECAPP_RECAPTCHA_DOMAIN = "https://oauth.venpay.eu"
+
+/** Preset card top-up amounts in milli-euros (€5, €10, €20, €50). */
+val COFFEECAPP_PRESET_TOPUP_MILLI_EUROS: List<Long> = listOf(5_000L, 10_000L, 20_000L, 50_000L)
 
 data class CoffeecAppSubWallet(
     val id: String?,
@@ -19,6 +24,7 @@ data class CoffeecAppSubWallet(
     val currency: String?,
     val displayName: String?,
     val isPrivate: Boolean,
+    val merchantUId: String? = null,
 )
 
 data class CoffeecAppWallet(
@@ -30,7 +36,65 @@ data class CoffeecAppWallet(
 
     val isBelowDispenserMinimum: Boolean
         get() = totalBalanceMilliEuros < COFFEECAPP_MINIMUM_DISPENSER_BALANCE
+
+    /** Shared (non-merchant) sub-wallet targeted by card top-ups, matching CoffeecApp's selector. */
+    val primaryWalletId: String?
+        get() = subWallets.firstOrNull { it.merchantUId == null && !it.id.isNullOrBlank() }?.id
+            ?: subWallets.firstOrNull { !it.id.isNullOrBlank() }?.id
 }
+
+/** A payment card saved on the CoffeecApp account; only non-sensitive masked metadata is returned. */
+data class CoffeecAppCard(
+    val id: String,
+    val lastFour: String,
+    val brand: String? = null,
+    val expiration: String? = null,
+) {
+    val maskedNumber: String get() = "•••• •••• •••• $lastFour"
+}
+
+/** An external wallet top-up method returned by `/payments/paysystems/users/{uid}`. */
+data class CoffeecAppPaymentSystem(
+    val id: String,
+    val displayName: String,
+    val uri: String,
+) {
+    /** Google Pay / Apple Pay hand off to Chrome Custom Tabs; other systems load inside the hosted WebView. */
+    val opensInCustomTab: Boolean
+        get() = id.equals("GooglePay", ignoreCase = true) || id.equals("ApplePay", ignoreCase = true)
+}
+
+/** Outcome of `POST /payments/ccards/users/{uid}/wallets/recharge`. */
+sealed interface CoffeecAppRechargeResult {
+    data object Completed : CoffeecAppRechargeResult
+    data class RequiresVerification(
+        val transactionId: String,
+        val url: String,
+    ) : CoffeecAppRechargeResult
+}
+
+data class CoffeecAppSignUpRequest(
+    val phone: String,
+    val email: String,
+    val password: String,
+    val locale: String,
+    val recaptchaToken: String,
+    val acceptTerms: Boolean = true,
+    val acceptPrivacy: Boolean = true,
+    val confirmAge16: Boolean = true,
+)
+
+enum class CoffeecAppResetPasswordChannel(val apiValue: String) {
+    Email("email"),
+    Sms("sms"),
+}
+
+data class CoffeecAppProfileUpdate(
+    val name: String,
+    val birthDate: LocalDate? = null,
+    val sex: CoffeecAppSex? = null,
+    val jobId: String? = null,
+)
 
 /** The linked key fob, in the bare uppercase hex form the NFC emulator needs. */
 data class CoffeecAppTag(val uidHex: String) {
@@ -49,11 +113,55 @@ data class CoffeecAppSession(
     val firstName: String? = null,
     val lastName: String? = null,
     val email: String? = null,
+    val emailVerified: Boolean? = null,
+    val phoneVerified: Boolean? = null,
     val birthDate: LocalDate? = null,
     val sex: CoffeecAppSex? = null,
+    val cards: List<CoffeecAppCard> = emptyList(),
 )
 
-enum class CoffeecAppSex { Male, Female, Other }
+enum class CoffeecAppSex(val apiValue: String) {
+    Male("M"),
+    Female("F"),
+    Other("O"),
+}
+
+/** Password requirements enforced by CoffeecApp on sign-up and password changes. */
+data class CoffeecAppPasswordCheck(
+    val lengthOk: Boolean,
+    val hasLowercase: Boolean,
+    val hasUppercase: Boolean,
+    val hasDigit: Boolean,
+    val hasSpecial: Boolean,
+) {
+    val isValid: Boolean
+        get() = lengthOk && hasLowercase && hasUppercase && hasDigit && hasSpecial
+}
+
+private const val COFFEECAPP_PASSWORD_SPECIALS = "#.@$!_*?&-"
+
+fun checkCoffeecAppPassword(password: String): CoffeecAppPasswordCheck = CoffeecAppPasswordCheck(
+    lengthOk = password.length in 12..16,
+    hasLowercase = password.any { it in 'a'..'z' },
+    hasUppercase = password.any { it in 'A'..'Z' },
+    hasDigit = password.any { it in '0'..'9' },
+    hasSpecial = password.any { it in COFFEECAPP_PASSWORD_SPECIALS },
+)
+
+fun isValidCoffeecAppEmail(email: String): Boolean {
+    val trimmed = email.trim()
+    return trimmed.matches(Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$"))
+}
+
+fun coffeecAppTermsUrl(languageTag: String): String {
+    val lang = if (languageTag.startsWith("it", ignoreCase = true)) "IT" else "EN"
+    return "https://storage.googleapis.com/vpay-ui.appspot.com/ccapp_rules/$lang/TOS_$lang.html"
+}
+
+fun coffeecAppPrivacyUrl(languageTag: String): String {
+    val lang = if (languageTag.startsWith("it", ignoreCase = true)) "IT" else "EN"
+    return "https://storage.googleapis.com/vpay-ui.appspot.com/ccapp_rules/$lang/PRIVACY_$lang.html"
+}
 
 data class CoffeecAppTransaction(
     val id: String,

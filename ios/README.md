@@ -23,6 +23,7 @@ The package mirrors the Android SDK: one module per service, each split the same
 | `Elearning`      | `elearning`       | Moodle, Moodle's pages and Kaltura             |
 | `EasyStaff`      | `easystaff`       | Agenda Web, EasyBadge and Portale Planning     |
 | `Affluences`     | `affluences`      | Affluences: library study rooms                |
+| `CoffeecApp`     | `coffeecapp`      | CoffeecApp (BitX) vending machines and wallet  |
 | `Compass`        | `compass`         | Mensa (Compass) menus and orders               |
 | `DataApiRuntime` | `runtime`         | What the generated code builds on              |
 | `Telemetry`      | `observability`   | Telemetry catalog types                        |

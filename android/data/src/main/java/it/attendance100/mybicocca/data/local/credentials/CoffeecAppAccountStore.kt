@@ -4,7 +4,7 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import dagger.Lazy
 import it.attendance100.mybicocca.data.local.settings.ActiveAccountStore
-import it.attendance100.mybicocca.data.remote.coffeecapp.CoffeecAppAuth
+import it.attendance100.mybicocca.data.coffeecapp.CoffeecAppAuth
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow

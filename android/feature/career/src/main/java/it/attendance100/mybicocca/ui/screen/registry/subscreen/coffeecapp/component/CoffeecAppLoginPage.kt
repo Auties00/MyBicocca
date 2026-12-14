@@ -16,8 +16,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.PersonAddAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -29,7 +29,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentType
@@ -56,8 +55,8 @@ import it.attendance100.mybicocca.ui.component.input.rememberDeviceDialRegion
 import androidx.compose.foundation.layout.PaddingValues
 
 /**
- * CoffeecApp sign-in, used by the registry page and by onboarding. MyBicocca cannot create
- * accounts or top up; the link below opens the official app for that.
+ * CoffeecApp sign-in, used by the registry page and by onboarding. Supports creating a new account
+ * and recovering a forgotten password natively without leaving MyBicocca.
  */
 @Composable
 fun CoffeecAppLoginPage(
@@ -70,11 +69,11 @@ fun CoffeecAppLoginPage(
     onRegionChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onLogin: () -> Unit,
+    onCreateAccount: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
     val haptic = rememberHapticManager()
-    val context = LocalContext.current
     val canSubmit = !submitting && phone.isNotBlank() && password.isNotBlank()
     val deviceRegion = rememberDeviceDialRegion()
     val dialRegion = DialRegions.byIso(region) ?: deviceRegion
@@ -185,10 +184,14 @@ fun CoffeecAppLoginPage(
             )
         }
 
-        TextButton(onClick = { haptic.tap(); openOfficialCoffeeApp(context) }) {
-            Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+        TextButton(
+            onClick = { haptic.tap(); onCreateAccount() },
+            enabled = !submitting,
+            modifier = Modifier.testTag(CoffeecAppTestTags.LOGIN_CREATE_ACCOUNT),
+        ) {
+            Icon(Icons.Outlined.PersonAddAlt, contentDescription = null, modifier = Modifier.size(18.dp))
             Text(
-                text = stringResource(R.string.coffeecapp_open_official),
+                text = stringResource(R.string.coffeecapp_create_account),
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(start = 8.dp),
             )
@@ -208,21 +211,18 @@ fun CoffeecAppLoginPage(
     }
 }
 
-/**
- * "Forgot password?" in the sign-in sheet's header. CoffeecApp only resets passwords behind a
- * reCAPTCHA, so this opens the official app, or its store page, where the reset lives.
- */
+/** "Forgot password?" in the sign-in sheet's header; opens the native password reset flow. */
 @Composable
 fun CoffeecAppForgotPasswordHeaderAction(
     enabled: Boolean,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptic = rememberHapticManager()
-    val context = LocalContext.current
     TextButton(
         onClick = {
             haptic.tap()
-            openOfficialCoffeeApp(context)
+            onClick()
         },
         enabled = enabled,
         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),

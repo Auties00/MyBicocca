@@ -1,15 +1,14 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp
 
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.LocalCoffeecAppSharedScopes
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppSharedScopes
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.animation.ExperimentalSharedTransitionApi
 import android.widget.Toast
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -18,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -31,22 +31,32 @@ import it.attendance100.mybicocca.ui.component.modal.LocalSheetDismissControl
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetPager
 import it.attendance100.mybicocca.ui.navigation.DisposableEffectOnPop
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppAdbSetupSheet
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppDispenserPage
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppEmulationOverlay
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppHomePage
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppLinkTagPage
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppTagPage
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppLoginPage
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppForgotPasswordHeaderAction
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppAccountAction
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppAccountPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppAdbSetupSheet
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppChangePasswordPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppDispenserPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppEditProfilePage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppEmulationOverlay
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppForgotPasswordHeaderAction
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppForgotPasswordPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppHomePage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppLinkTagPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppLoginPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppPaymentMethodsPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppRecaptchaDialog
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppSharedScopes
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppSignUpPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppTagPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppTopUpPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.LocalCoffeecAppSharedScopes
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.coffeecAppPrice
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.openCoffeecAppCustomTab
 
 /**
- * The CoffeecApp sheet: account, linked NFC tag, tag emulation and vending machines, as a single
- * morphing [SheetPager]. Emulating the tag happens in an overlay above it, for exactly as long as
- * the overlay is up; leaving the sheet closes it too.
+ * The CoffeecApp sheet: sign-in, account creation, password recovery, profile & security management,
+ * payment methods, wallet top-up, linked NFC tag, tag emulation and vending machines, all inside a
+ * single morphing [SheetPager].
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -58,6 +68,7 @@ fun CoffeecAppPage(
     val badge by viewModel.badge.collectAsStateWithLifecycle()
     val page = state.page
     val context = LocalContext.current
+    val customTabToolbarColor = MaterialTheme.colorScheme.surface.toArgb()
 
     LaunchedEffect(viewModel) { viewModel.onSheetOpened() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -74,6 +85,7 @@ fun CoffeecAppPage(
     }
 
     var showLogoutConfirm by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
     var showAdbSetup by remember { mutableStateOf(false) }
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -81,11 +93,17 @@ fun CoffeecAppPage(
                 CoffeecAppEvent.OpenAdbSetup -> showAdbSetup = true
                 CoffeecAppEvent.EmulationUnsupported ->
                     Toast.makeText(context, R.string.coffeecapp_emulate_unsupported_toast, Toast.LENGTH_SHORT).show()
+                is CoffeecAppEvent.OpenCustomTab ->
+                    openCoffeecAppCustomTab(context, event.url, customTabToolbarColor)
             }
         }
     }
 
     val busy = state.loginSubmitting ||
+        state.signUpSubmitting ||
+        state.forgotSubmitting ||
+        state.accountActionBusy ||
+        state.paymentBusy ||
         state.tagLinking ||
         state.emulation.active ||
         state.emulation.starting ||
@@ -94,28 +112,38 @@ fun CoffeecAppPage(
         state.dispenser is CoffeecAppDispenserState.Offline
     val dismissControl = LocalSheetDismissControl.current
     SideEffect {
-        // Tapping the phone on a dispenser must not accidentally drag the sheet away.
+        // Tapping the phone on a dispenser or submitting a payment must not accidentally drag the sheet away.
         dismissControl?.gesturesEnabled = !busy
     }
 
-    // One step up the stack, so a back gesture from the link page scrubs toward the tag page it returns to.
+    // One step up the stack, so a back gesture scrubs toward the page it returns to.
     val backTo = if (page == CoffeecAppPage.Login || page == CoffeecAppPage.Home) {
         null
     } else {
-        state.pages.getOrNull(state.pages.lastIndex - 1) ?: CoffeecAppPage.Home
+        state.pages.getOrNull(state.pages.lastIndex - 1)
+            ?: if (state.session != null) CoffeecAppPage.Home else CoffeecAppPage.Login
     }
 
     SharedTransitionLayout(modifier = modifier.testTag(CoffeecAppTestTags.ROOT)) {
         val sharedScope = this
         SheetPager(
             page = page,
-            // Account, then its tag, then linking one: each a step deeper, so the pager slides the right way.
             depth = {
                 when (it) {
                     CoffeecAppPage.Login, CoffeecAppPage.Home -> 0
-                    CoffeecAppPage.Tag -> 2
-                    CoffeecAppPage.LinkTag -> 3
-                    else -> 1
+                    CoffeecAppPage.SignUp,
+                    CoffeecAppPage.ForgotPassword,
+                    CoffeecAppPage.Account,
+                    CoffeecAppPage.Dispenser,
+                    -> 1
+                    CoffeecAppPage.TopUp,
+                    CoffeecAppPage.EditProfile,
+                    CoffeecAppPage.ChangePassword,
+                    CoffeecAppPage.Tag,
+                    -> 2
+                    CoffeecAppPage.PaymentMethods,
+                    CoffeecAppPage.LinkTag,
+                    -> 3
                 }
             },
             backTo = backTo,
@@ -125,7 +153,22 @@ fun CoffeecAppPage(
                     CoffeecAppPage.Login -> SheetHeaderSpec(
                         title = stringResource(R.string.coffeecapp_title),
                         subtitle = stringResource(R.string.coffeecapp_login_subtitle),
-                        trailing = { CoffeecAppForgotPasswordHeaderAction(enabled = !state.loginSubmitting) },
+                        trailing = {
+                            CoffeecAppForgotPasswordHeaderAction(
+                                enabled = !state.loginSubmitting,
+                                onClick = { viewModel.navigate(CoffeecAppPage.ForgotPassword) },
+                            )
+                        },
+                    )
+
+                    CoffeecAppPage.SignUp -> SheetHeaderSpec(
+                        title = stringResource(R.string.coffeecapp_signup_title),
+                        subtitle = stringResource(R.string.coffeecapp_signup_subtitle),
+                    )
+
+                    CoffeecAppPage.ForgotPassword -> SheetHeaderSpec(
+                        title = stringResource(R.string.coffeecapp_forgot_title),
+                        subtitle = stringResource(R.string.coffeecapp_forgot_subtitle),
                     )
 
                     // The balance is what people check most, so it sits under the title.
@@ -144,6 +187,26 @@ fun CoffeecAppPage(
 
                     CoffeecAppPage.Account -> SheetHeaderSpec(
                         title = stringResource(R.string.coffeecapp_account_title),
+                        subtitle = null,
+                    )
+
+                    CoffeecAppPage.EditProfile -> SheetHeaderSpec(
+                        title = stringResource(R.string.coffeecapp_edit_profile_title),
+                        subtitle = null,
+                    )
+
+                    CoffeecAppPage.ChangePassword -> SheetHeaderSpec(
+                        title = stringResource(R.string.coffeecapp_change_password_title),
+                        subtitle = stringResource(R.string.coffeecapp_change_password_subtitle),
+                    )
+
+                    CoffeecAppPage.PaymentMethods -> SheetHeaderSpec(
+                        title = stringResource(R.string.coffeecapp_payments_title),
+                        subtitle = null,
+                    )
+
+                    CoffeecAppPage.TopUp -> SheetHeaderSpec(
+                        title = stringResource(R.string.coffeecapp_topup_title),
                         subtitle = null,
                     )
 
@@ -187,6 +250,43 @@ fun CoffeecAppPage(
                         onRegionChange = viewModel::setPhoneRegion,
                         onPasswordChange = viewModel::setPassword,
                         onLogin = viewModel::login,
+                        onCreateAccount = { viewModel.navigate(CoffeecAppPage.SignUp) },
+                    )
+
+                    CoffeecAppPage.SignUp -> CoffeecAppSignUpPage(
+                        phone = state.signUpPhone,
+                        region = state.signUpRegion,
+                        email = state.signUpEmail,
+                        password = state.signUpPassword,
+                        confirmPassword = state.signUpConfirmPassword,
+                        acceptTerms = state.signUpAcceptTerms,
+                        acceptPrivacy = state.signUpAcceptPrivacy,
+                        confirmAge16 = state.signUpConfirmAge16,
+                        submitting = state.signUpSubmitting,
+                        errorMessage = state.signUpError,
+                        onPhoneChange = viewModel::setSignUpPhone,
+                        onRegionChange = viewModel::setSignUpRegion,
+                        onEmailChange = viewModel::setSignUpEmail,
+                        onPasswordChange = viewModel::setSignUpPassword,
+                        onConfirmPasswordChange = viewModel::setSignUpConfirmPassword,
+                        onAcceptTermsChange = viewModel::setSignUpAcceptTerms,
+                        onAcceptPrivacyChange = viewModel::setSignUpAcceptPrivacy,
+                        onConfirmAge16Change = viewModel::setSignUpConfirmAge16,
+                        onSubmit = viewModel::submitSignUp,
+                    )
+
+                    CoffeecAppPage.ForgotPassword -> CoffeecAppForgotPasswordPage(
+                        phone = state.forgotPhone,
+                        region = state.forgotRegion,
+                        channel = state.forgotChannel,
+                        submitting = state.forgotSubmitting,
+                        sent = state.forgotSent,
+                        errorMessage = state.forgotError,
+                        onPhoneChange = viewModel::setForgotPhone,
+                        onRegionChange = viewModel::setForgotRegion,
+                        onChannelChange = viewModel::setForgotChannel,
+                        onSubmit = viewModel::submitForgotPassword,
+                        onBackToLogin = viewModel::back,
                     )
 
                     CoffeecAppPage.Home -> CoffeecAppHomePage(
@@ -194,14 +294,53 @@ fun CoffeecAppPage(
                         onLinkTag = { viewModel.navigate(CoffeecAppPage.LinkTag) },
                         onEmulate = viewModel::openEmulator,
                         onDispenser = viewModel::openDispenserScanner,
+                        onTopUp = { viewModel.navigate(CoffeecAppPage.TopUp) },
                         onDismissMessage = viewModel::dismissHomeMessage,
                     )
 
                     CoffeecAppPage.Account -> CoffeecAppAccountPage(
                         state = state,
+                        onEditProfile = { viewModel.navigate(CoffeecAppPage.EditProfile) },
+                        onTopUp = { viewModel.navigate(CoffeecAppPage.TopUp) },
+                        onManagePayments = { viewModel.navigate(CoffeecAppPage.PaymentMethods) },
                         onManageTag = { viewModel.navigate(CoffeecAppPage.Tag) },
+                        onChangePassword = { viewModel.navigate(CoffeecAppPage.ChangePassword) },
+                        onDeleteAccount = { showDeleteConfirm = true },
                         onDismissMessage = viewModel::dismissHomeMessage,
                         onLogout = { showLogoutConfirm = true },
+                    )
+
+                    CoffeecAppPage.EditProfile -> CoffeecAppEditProfilePage(
+                        state = state,
+                        onSaveProfile = viewModel::saveProfile,
+                        onChangeEmail = viewModel::requestChangeEmail,
+                        onResendEmailVerification = viewModel::resendEmailVerification,
+                        onChangePhone = viewModel::requestChangePhone,
+                        onResendPhoneVerification = viewModel::resendPhoneVerification,
+                        onVerifyPhoneCode = viewModel::verifyPhoneCode,
+                        onDismissMessage = viewModel::dismissHomeMessage,
+                    )
+
+                    CoffeecAppPage.ChangePassword -> CoffeecAppChangePasswordPage(
+                        state = state,
+                        onSubmit = viewModel::changePassword,
+                    )
+
+                    CoffeecAppPage.PaymentMethods -> CoffeecAppPaymentMethodsPage(
+                        state = state,
+                        onAddCard = viewModel::startAddCard,
+                        onRemoveCard = viewModel::removeCard,
+                        onDismissMessage = viewModel::dismissHomeMessage,
+                    )
+
+                    CoffeecAppPage.TopUp -> CoffeecAppTopUpPage(
+                        state = state,
+                        onLoadPaymentSystems = viewModel::loadPaymentSystems,
+                        onAddCard = viewModel::startAddCard,
+                        onManageCards = { viewModel.navigate(CoffeecAppPage.PaymentMethods) },
+                        onRechargeWithCard = viewModel::rechargeWithCard,
+                        onOpenPaymentSystem = viewModel::openPaymentSystem,
+                        onDismissMessage = viewModel::dismissHomeMessage,
                     )
 
                     CoffeecAppPage.Tag -> CoffeecAppTagPage(
@@ -231,10 +370,18 @@ fun CoffeecAppPage(
                         isBluetoothEnabled = viewModel::isBluetoothEnabled,
                         onBluetoothPermissionMissing = viewModel::reportBluetoothPermissionNeeded,
                         onBluetoothDisabled = viewModel::reportBluetoothDisabled,
+                        onTopUp = { viewModel.navigate(CoffeecAppPage.TopUp) },
                     )
                 }
             }
         }
+    }
+
+    if (state.pendingRecaptcha != null) {
+        CoffeecAppRecaptchaDialog(
+            onToken = viewModel::onRecaptchaToken,
+            onDismiss = viewModel::dismissRecaptcha,
+        )
     }
 
     if (state.emulatorOpen) {
@@ -266,6 +413,27 @@ fun CoffeecAppPage(
             },
             dismissButton = {
                 TextButton(onClick = { showLogoutConfirm = false }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            },
+        )
+    }
+
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text(stringResource(R.string.coffeecapp_delete_account_title)) },
+            text = { Text(stringResource(R.string.coffeecapp_delete_account_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteConfirm = false
+                        viewModel.deleteAccount()
+                    },
+                ) { Text(stringResource(R.string.coffeecapp_delete_account_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) {
                     Text(stringResource(R.string.common_cancel))
                 }
             },

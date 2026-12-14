@@ -16,11 +16,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AlternateEmail
 import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.Cake
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material3.ButtonDefaults
@@ -30,18 +35,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
+import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppSession
 import it.attendance100.mybicocca.ui.component.directory.SegmentedIconChip
 import it.attendance100.mybicocca.ui.component.directory.SegmentedTile
@@ -52,22 +57,26 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 /**
- * The CoffeecApp account, laid out like the canteen's and the library's: who is signed in, their
- * details, the balance, the key fob and sign-out. Neutral surfaces throughout, so the palette's
- * accent is left to the few things that act.
+ * The CoffeecApp account, laid out like the canteen's and the library's: personal details (editable),
+ * balance with native top-up, payment methods, key fob, security actions (change password / delete
+ * account), and sign-out.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun CoffeecAppAccountPage(
     state: CoffeecAppUiState,
+    onEditProfile: () -> Unit,
+    onTopUp: () -> Unit,
+    onManagePayments: () -> Unit,
     onManageTag: () -> Unit,
+    onChangePassword: () -> Unit,
+    onDeleteAccount: () -> Unit,
     onDismissMessage: () -> Unit,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
     val haptic = rememberHapticManager()
-    val context = LocalContext.current
     val session = state.session
 
     Column(
@@ -81,12 +90,25 @@ internal fun CoffeecAppAccountPage(
         state.homeMessage?.let { CoffeecAppMessageBanner(message = it, onDismiss = onDismissMessage) }
 
         val details = profileDetails(session)
-        Text(
-            text = stringResource(R.string.coffeecapp_profile_section),
-            style = MaterialTheme.typography.labelLarge,
-            color = scheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 8.dp),
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = stringResource(R.string.coffeecapp_profile_section),
+                style = MaterialTheme.typography.labelLarge,
+                color = scheme.onSurfaceVariant,
+            )
+            TextButton(
+                onClick = { haptic.tap(); onEditProfile() },
+                modifier = Modifier.testTag(CoffeecAppTestTags.ACCOUNT_EDIT_PROFILE),
+            ) {
+                Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.coffeecapp_edit_profile))
+            }
+        }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             details.forEachIndexed { index, detail ->
                 SegmentedTile(
@@ -94,6 +116,7 @@ internal fun CoffeecAppAccountPage(
                     isLast = index == details.lastIndex,
                     title = detail.value,
                     subtitle = stringResource(detail.label),
+                    onClick = { haptic.tap(); onEditProfile() },
                     leading = {
                         SegmentedIconChip(
                             icon = detail.icon,
@@ -117,7 +140,7 @@ internal fun CoffeecAppAccountPage(
             )
         }
 
-        // The balance; topping it up happens in the official app.
+        // Balance + native top-up CTA
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = scheme.surfaceContainer,
@@ -143,17 +166,95 @@ internal fun CoffeecAppAccountPage(
                     )
                 }
                 FilledTonalButton(
-                    onClick = { haptic.tap(); openOfficialCoffeeApp(context) },
+                    onClick = { haptic.tap(); onTopUp() },
                     shapes = ButtonDefaults.shapes(),
                 ) {
-                    Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.coffeecapp_top_up))
                 }
             }
         }
 
+        // Saved payment methods entry
+        val cards = session?.cards.orEmpty()
+        val cardsSubtitle = cards.firstOrNull()?.maskedNumber
+            ?: stringResource(R.string.coffeecapp_payments_no_card)
+        SegmentedTile(
+            isFirst = true,
+            isLast = true,
+            title = stringResource(R.string.coffeecapp_payments_title),
+            subtitle = cardsSubtitle,
+            onClick = { haptic.tap(); onManagePayments() },
+            modifier = Modifier.testTag(CoffeecAppTestTags.ACCOUNT_PAYMENT_METHODS),
+            leading = {
+                SegmentedIconChip(
+                    icon = Icons.Outlined.Payments,
+                    container = scheme.secondaryContainer,
+                    onContainer = scheme.onSecondaryContainer,
+                    size = 40.dp,
+                    cornerRadius = 12.dp,
+                    iconSize = 20.dp,
+                )
+            },
+            trailing = {
+                Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = scheme.onSurfaceVariant)
+            },
+        )
+
         TagTile(session = session, onClick = { haptic.tap(); onManageTag() })
+
+        // Security & account management
+        Text(
+            text = stringResource(R.string.coffeecapp_security_section),
+            style = MaterialTheme.typography.labelLarge,
+            color = scheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 8.dp, top = 4.dp),
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            SegmentedTile(
+                isFirst = true,
+                isLast = false,
+                title = stringResource(R.string.coffeecapp_change_password_title),
+                subtitle = stringResource(R.string.coffeecapp_change_password_subtitle),
+                onClick = { haptic.tap(); onChangePassword() },
+                modifier = Modifier.testTag(CoffeecAppTestTags.ACCOUNT_CHANGE_PASSWORD),
+                leading = {
+                    SegmentedIconChip(
+                        icon = Icons.Outlined.Lock,
+                        container = scheme.surfaceContainerHighest,
+                        onContainer = scheme.onSurfaceVariant,
+                        size = 40.dp,
+                        cornerRadius = 12.dp,
+                        iconSize = 20.dp,
+                    )
+                },
+                trailing = {
+                    Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = scheme.onSurfaceVariant)
+                },
+            )
+            SegmentedTile(
+                isFirst = false,
+                isLast = true,
+                title = stringResource(R.string.coffeecapp_delete_account),
+                subtitle = stringResource(R.string.coffeecapp_delete_account_subtitle),
+                onClick = { haptic.tap(); onDeleteAccount() },
+                modifier = Modifier.testTag(CoffeecAppTestTags.ACCOUNT_DELETE),
+                leading = {
+                    SegmentedIconChip(
+                        icon = Icons.Outlined.DeleteOutline,
+                        container = scheme.errorContainer,
+                        onContainer = scheme.onErrorContainer,
+                        size = 40.dp,
+                        cornerRadius = 12.dp,
+                        iconSize = 20.dp,
+                    )
+                },
+                trailing = {
+                    Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = scheme.onSurfaceVariant)
+                },
+            )
+        }
 
         // Same as the canteen's and the library's sign-out, so the services read alike.
         FilledTonalButton(
@@ -258,7 +359,12 @@ private fun CoffeecAppAccountPreview() {
                     ),
                 )
             },
+            onEditProfile = {},
+            onTopUp = {},
+            onManagePayments = {},
             onManageTag = {},
+            onChangePassword = {},
+            onDeleteAccount = {},
             onDismissMessage = {},
             onLogout = {},
         )
@@ -271,7 +377,12 @@ private fun CoffeecAppAccountPhoneOnlyPreview() {
     CoffeecAppPreviewHost(dark = true) {
         CoffeecAppAccountPage(
             state = CoffeecAppPreviewData.homeState,
+            onEditProfile = {},
+            onTopUp = {},
+            onManagePayments = {},
             onManageTag = {},
+            onChangePassword = {},
+            onDeleteAccount = {},
             onDismissMessage = {},
             onLogout = {},
         )

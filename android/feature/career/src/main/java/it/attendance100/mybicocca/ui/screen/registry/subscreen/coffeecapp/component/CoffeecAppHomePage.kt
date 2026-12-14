@@ -19,8 +19,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -42,7 +43,6 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -72,6 +72,7 @@ internal fun CoffeecAppHomePage(
     onLinkTag: () -> Unit,
     onEmulate: () -> Unit,
     onDispenser: () -> Unit,
+    onTopUp: () -> Unit,
     onDismissMessage: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -125,7 +126,7 @@ internal fun CoffeecAppHomePage(
             ) { CoffeecAppFobArt(modifier = it.offset(y = (-16).dp)) }
         }
 
-        TopUpRow()
+        TopUpRow(onClick = onTopUp)
     }
 }
 /**
@@ -215,21 +216,20 @@ private fun Modifier.greyedOut(): Modifier = drawWithContent {
     }
 }
 
-/** Topping up happens in the official app: MyBicocca never handles payments. */
+/** Opens the native wallet top-up screen (saved cards + external payment providers). */
 @Composable
-private fun TopUpRow() {
+private fun TopUpRow(onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val haptic = rememberHapticManager()
-    val context = LocalContext.current
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().testTag(CoffeecAppTestTags.HOME_TOP_UP),
         shape = RoundedCornerShape(22.dp),
         color = scheme.surfaceContainerHigh,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { haptic.tap(); openOfficialCoffeeApp(context) }
+                .clickable { haptic.tap(); onClick() }
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -237,7 +237,7 @@ private fun TopUpRow() {
             Surface(shape = RoundedCornerShape(14.dp), color = scheme.secondaryContainer, modifier = Modifier.size(42.dp)) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        Icons.AutoMirrored.Outlined.OpenInNew,
+                        Icons.Outlined.AccountBalanceWallet,
                         contentDescription = null,
                         tint = scheme.onSecondaryContainer,
                         modifier = Modifier.size(22.dp),
@@ -246,7 +246,7 @@ private fun TopUpRow() {
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = stringResource(R.string.coffeecapp_open_official),
+                    text = stringResource(R.string.coffeecapp_top_up_wallet_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -256,6 +256,11 @@ private fun TopUpRow() {
                     color = scheme.onSurfaceVariant,
                 )
             }
+            Icon(
+                Icons.Outlined.ChevronRight,
+                contentDescription = null,
+                tint = scheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -287,7 +292,8 @@ internal fun CoffeecAppMessageBanner(message: CoffeecAppHomeMessage, onDismiss: 
         delay(2_800)
         onDismiss()
     }
-    val failed = message == CoffeecAppHomeMessage.TagRemoveFailed
+    val failed = message == CoffeecAppHomeMessage.TagRemoveFailed ||
+        message == CoffeecAppHomeMessage.DeleteAccountFailed
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = if (failed) scheme.errorContainer else scheme.secondaryContainer,
@@ -310,6 +316,17 @@ internal fun CoffeecAppMessageBanner(message: CoffeecAppHomeMessage, onDismiss: 
                         CoffeecAppHomeMessage.TagLinked -> R.string.coffeecapp_tag_linked
                         CoffeecAppHomeMessage.TagRemoved -> R.string.coffeecapp_tag_removed
                         CoffeecAppHomeMessage.TagRemoveFailed -> R.string.coffeecapp_tag_remove_failed
+                        CoffeecAppHomeMessage.ProfileSaved -> R.string.coffeecapp_profile_saved
+                        CoffeecAppHomeMessage.EmailUpdated -> R.string.coffeecapp_email_updated
+                        CoffeecAppHomeMessage.EmailVerificationSent -> R.string.coffeecapp_email_verification_sent
+                        CoffeecAppHomeMessage.PhoneUpdated -> R.string.coffeecapp_phone_updated
+                        CoffeecAppHomeMessage.PhoneVerificationSent -> R.string.coffeecapp_phone_verification_sent
+                        CoffeecAppHomeMessage.PhoneVerified -> R.string.coffeecapp_phone_verified_msg
+                        CoffeecAppHomeMessage.PasswordChanged -> R.string.coffeecapp_password_changed
+                        CoffeecAppHomeMessage.CardAdded -> R.string.coffeecapp_payments_card_added
+                        CoffeecAppHomeMessage.CardRemoved -> R.string.coffeecapp_payments_card_removed
+                        CoffeecAppHomeMessage.TopUpCompleted -> R.string.coffeecapp_topup_success
+                        CoffeecAppHomeMessage.DeleteAccountFailed -> R.string.coffeecapp_delete_account_failed
                     },
                 ),
                 style = MaterialTheme.typography.bodyMedium,
@@ -375,6 +392,7 @@ private fun CoffeecAppHomePreview() {
             onLinkTag = {},
             onEmulate = {},
             onDispenser = {},
+            onTopUp = {},
             onDismissMessage = {},
         )
     }
@@ -389,6 +407,7 @@ private fun CoffeecAppHomeLowBalancePreview() {
             onLinkTag = {},
             onEmulate = {},
             onDispenser = {},
+            onTopUp = {},
             onDismissMessage = {},
         )
     }

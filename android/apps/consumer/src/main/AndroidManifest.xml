@@ -60,7 +60,7 @@
     <package android:name="com.microsoft.office.excel" />
     <package android:name="com.microsoft.office.powerpoint" />
     <package android:name="com.ristocloudgroup.freshandnatural" />
-    <package android:name="com.yourvoice.ccApp" />
+    <package android:name="com.satispay.customer" />
   </queries>
 
   <uses-sdk tools:overrideLibrary="com.google.mlkit.genai.speechrecognition,com.google.mlkit.genai.common" />

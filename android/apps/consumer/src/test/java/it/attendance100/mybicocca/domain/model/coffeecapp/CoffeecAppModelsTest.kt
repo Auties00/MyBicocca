@@ -70,4 +70,36 @@ class CoffeecAppModelsTest {
         assertEquals("0.01", formatMilliEuros(10))
         assertEquals("2.85", formatMilliEuros(2_850))
     }
+
+    @Test
+    fun `password policy matches CoffeecApp rules`() {
+        assertTrue(checkCoffeecAppPassword("Bicocca2026!").isValid)
+        assertFalse(checkCoffeecAppPassword("Short1!").isValid)
+        assertFalse(checkCoffeecAppPassword("TooLongPassword123!").isValid)
+        assertFalse(checkCoffeecAppPassword("nouppercase1!").isValid)
+        assertFalse(checkCoffeecAppPassword("NOLOWERCASE1!").isValid)
+        assertFalse(checkCoffeecAppPassword("NoDigitsHere!").isValid)
+        assertFalse(checkCoffeecAppPassword("NoSpecialChar1").isValid)
+    }
+
+    @Test
+    fun `email validation and legal urls work`() {
+        assertTrue(isValidCoffeecAppEmail("student@campus.unimib.it"))
+        assertFalse(isValidCoffeecAppEmail("not-an-email"))
+        assertTrue(coffeecAppTermsUrl("it-IT").endsWith("/IT/TOS_IT.html"))
+        assertTrue(coffeecAppPrivacyUrl("en-US").endsWith("/EN/PRIVACY_EN.html"))
+    }
+
+    @Test
+    fun `primary wallet selects non-merchant sub-wallet and card masks digits`() {
+        val wallet = CoffeecAppWallet(
+            totalBalanceMilliEuros = 5_000,
+            subWallets = listOf(
+                CoffeecAppSubWallet("m-1", "merchant", 1_000, "EUR", "Merchant", true, merchantUId = "merch-1"),
+                CoffeecAppSubWallet("w-main", "shared", 4_000, "EUR", "Shared", false, merchantUId = null),
+            ),
+        )
+        assertEquals("w-main", wallet.primaryWalletId)
+        assertEquals("•••• •••• •••• 4242", CoffeecAppCard("c1", "4242").maskedNumber)
+    }
 }
