@@ -35,6 +35,14 @@ class FloorPlan(
     companion object {
         private val cache = ConcurrentHashMap<String, FloorPlan>()
 
+        /** Buildings that have at least one floor plan, sorted. */
+        fun buildingsWithPlans(context: Context): List<String> =
+            context.assets.list("plans").orEmpty()
+                .filter { it.endsWith(".json") && '_' in it }
+                .map { it.substringBefore('_') }
+                .distinct()
+                .sorted()
+
         /** Floors with a plan for [building], in the order they stack: basement, ground, then up. */
         fun floorsOf(context: Context, building: String): List<String> {
             val order = listOf("1i", "T", "1", "2", "3", "4", "5")

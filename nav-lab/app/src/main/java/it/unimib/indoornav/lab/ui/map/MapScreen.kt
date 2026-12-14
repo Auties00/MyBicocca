@@ -217,7 +217,12 @@ fun MapScreen(
         BeaconGrouping.resolveInventoryTiles(savedEntries, liveGrouped, nowMs)
     }
 
-    val building = config.building.ifBlank { "U14" }
+    // A recording set up elsewhere (e.g. Home) has no plan: show a building that has one instead.
+    val building = remember(config.building) {
+        val wanted = config.building.trim().ifBlank { "U14" }
+        val withPlans = FloorPlan.buildingsWithPlans(context)
+        if (wanted in withPlans || withPlans.isEmpty()) wanted else if ("U14" in withPlans) "U14" else withPlans.first()
+    }
     val floors = remember(building) { FloorPlan.floorsOf(context, building) }
     var floor by rememberSaveable { mutableStateOf(cameraStore.floor ?: config.floor.toString()) }
     if (floors.isNotEmpty() && floor !in floors) floor = floors.first()
