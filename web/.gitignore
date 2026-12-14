@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+
+# Output
+**/.svelte-kit/
+**/build/
+**/build-demo/
+**/.wrangler/
+
+# Env
+.env
+.env.*
+!.env.example
+
+# Vite
+**/vite.config.ts.timestamp-*
+
+# Paraglide
+apps/consumer/src/lib/paraglide/
+apps/consumer/project.inlang/cache/
+
+# Generated PhantomStream capture bundle
+packages/relay/src/browser/phantomStreamCaptureBundle.ts
+
+# Tests
+**/test-results/

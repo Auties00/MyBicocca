@@ -9,11 +9,11 @@ on:
       - 'ios/DataApi/**'
       # The telemetry types generated from common/telemetry/catalog.json (ios/DataApi holds Swift's).
       - 'android/core/common/src/main/java/it/attendance100/mybicocca/core/observability/TelemetryCatalog.kt'
-      - 'web/web-app/src/lib/telemetry/catalog.ts'
-      - 'web/web-app/data-api/**'
-      - 'web/web-app/package.json'
-      - 'web/web-app/package-lock.json'
-      - 'web/web-app/tsconfig.base.json'
+      - 'web/packages/telemetry/src/catalog.ts'
+      - 'web/packages/data-api/**'
+      - 'web/package.json'
+      - 'web/package-lock.json'
+      - 'web/tsconfig.base.json'
       - '.github/workflows/codegen.yml'
   # Every PR, whatever its base: stacked PRs (based on another feature branch) need CI too.
   pull_request:
@@ -23,11 +23,11 @@ on:
       - 'ios/DataApi/**'
       # The telemetry types generated from common/telemetry/catalog.json (ios/DataApi holds Swift's).
       - 'android/core/common/src/main/java/it/attendance100/mybicocca/core/observability/TelemetryCatalog.kt'
-      - 'web/web-app/src/lib/telemetry/catalog.ts'
-      - 'web/web-app/data-api/**'
-      - 'web/web-app/package.json'
-      - 'web/web-app/package-lock.json'
-      - 'web/web-app/tsconfig.base.json'
+      - 'web/packages/telemetry/src/catalog.ts'
+      - 'web/packages/data-api/**'
+      - 'web/package.json'
+      - 'web/package-lock.json'
+      - 'web/tsconfig.base.json'
       - '.github/workflows/codegen.yml'
   workflow_dispatch:
 
@@ -119,13 +119,13 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: web/web-app/package-lock.json
+          cache-dependency-path: web/package-lock.json
 
       - name: Install dependencies
-        working-directory: web/web-app
+        working-directory: web
         run: npm ci
 
       # The generated SDK and its live tests, which need Vitest's and Node's types.
       - name: Type-check the TypeScript SDK and its live tests
-        working-directory: web/web-app
-        run: npx tsc -p data-api && npx tsc -p data-api/test
+        working-directory: web
+        run: npx tsc -p packages/data-api && npx tsc -p packages/data-api/test && npx tsc -p packages/telemetry

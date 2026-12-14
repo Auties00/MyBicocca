@@ -4,16 +4,24 @@ on:
   push:
     branches: [main]
     paths:
-      - 'web/web-app/**'
-      - 'android/app/src/main/assets/map/**'
+      - 'web/apps/**'
+      - 'web/packages/**'
+      - 'web/package.json'
+      - 'web/package-lock.json'
+      - 'web/tsconfig.base.json'
+      - 'android/feature/map/src/main/assets/map/**'
       - 'common/telemetry/**'
       - '.github/workflows/web-app.yml'
   # Every PR, whatever its base: stacked PRs (based on another feature branch) need CI too.
   pull_request:
     types: [opened, synchronize, reopened, closed]
     paths:
-      - 'web/web-app/**'
-      - 'android/app/src/main/assets/map/**'
+      - 'web/apps/**'
+      - 'web/packages/**'
+      - 'web/package.json'
+      - 'web/package-lock.json'
+      - 'web/tsconfig.base.json'
+      - 'android/feature/map/src/main/assets/map/**'
       - 'common/telemetry/**'
       - '.github/workflows/web-app.yml'
   workflow_dispatch:
@@ -40,39 +48,39 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: web/web-app/package-lock.json
+          cache-dependency-path: web/package-lock.json
 
       - name: Install dependencies
-        working-directory: web/web-app
+        working-directory: web
         run: npm ci
 
       - name: Lint
-        working-directory: web/web-app
+        working-directory: web
         run: npm run lint
 
       - name: Type-check app & service worker
-        working-directory: web/web-app
+        working-directory: web
         run: npm run check
 
       - name: Type-check workspaces
-        working-directory: web/web-app
+        working-directory: web
         run: npm run typecheck
 
       - name: Unit tests
-        working-directory: web/web-app
+        working-directory: web
         run: npm test
 
       - name: Build production bundle
-        working-directory: web/web-app
+        working-directory: web
         run: npm run build
 
       - name: Build demo bundle
         if: github.event_name == 'pull_request'
-        working-directory: web/web-app
-        run: npm run build:demo
+        working-directory: web
+        run: npm run build:consumer:demo
 
       - name: Verify Wrangler bundle
-        working-directory: web/web-app
+        working-directory: web/apps/consumer
         run: npx wrangler versions upload --dry-run
 
       - name: Upload built app
@@ -80,7 +88,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: web-app-build
-          path: web/web-app/build
+          path: web/apps/consumer/build
           include-hidden-files: true
           retention-days: 1
 
@@ -89,7 +97,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: web-app-demo-build
-          path: web/web-app/build-demo
+          path: web/apps/consumer/build-demo
           include-hidden-files: true
           retention-days: 1
 
@@ -114,27 +122,27 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: web/web-app/package-lock.json
+          cache-dependency-path: web/package-lock.json
 
       - name: Install dependencies
-        working-directory: web/web-app
+        working-directory: web
         run: npm ci
 
       - name: Download built app
         uses: actions/download-artifact@v4
         with:
           name: web-app-build
-          path: web/web-app/build
+          path: web/apps/consumer/build
 
       - name: Download built demo app
         uses: actions/download-artifact@v4
         with:
           name: web-app-demo-build
-          path: web/web-app/build-demo
+          path: web/apps/consumer/build-demo
 
       - name: Deploy isolated live Worker Preview
         id: preview_live
-        working-directory: web/web-app
+        working-directory: web/apps/consumer
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -180,7 +188,7 @@ jobs:
 
       - name: Deploy isolated demo Worker Preview
         id: preview_demo
-        working-directory: web/web-app
+        working-directory: web/apps/consumer
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -211,7 +219,7 @@ jobs:
           ' "$OUTPUT_FILE"
 
       - name: Smoke-test live & demo previews
-        working-directory: web/web-app
+        working-directory: web/apps/consumer
         env:
           LIVE_URL: ${{ steps.preview_live.outputs.preview_url || steps.preview_live.outputs.deployment_url }}
           DEMO_URL: ${{ steps.preview_demo.outputs.preview_url || steps.preview_demo.outputs.deployment_url }}
@@ -268,14 +276,14 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: web/web-app/package-lock.json
+          cache-dependency-path: web/package-lock.json
 
       - name: Install dependencies
-        working-directory: web/web-app
+        working-directory: web
         run: npm ci
 
       - name: Delete Worker Previews
-        working-directory: web/web-app
+        working-directory: web/apps/consumer
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -305,20 +313,20 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: web/web-app/package-lock.json
+          cache-dependency-path: web/package-lock.json
 
       - name: Install dependencies
-        working-directory: web/web-app
+        working-directory: web
         run: npm ci
 
       - name: Download built app
         uses: actions/download-artifact@v4
         with:
           name: web-app-build
-          path: web/web-app/build
+          path: web/apps/consumer/build
 
       - name: Deploy Worker & Chromium Container
-        working-directory: web/web-app
+        working-directory: web/apps/consumer
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -332,7 +340,7 @@ jobs:
 
       - name: Sync Turnstile secret (if configured)
         if: env.HAS_TURNSTILE_SECRET == 'true'
-        working-directory: web/web-app
+        working-directory: web/apps/consumer
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -340,7 +348,7 @@ jobs:
         run: printf '%s' "$TURNSTILE_SECRET" | npx wrangler secret put TURNSTILE_SECRET
 
       - name: Verify production origin
-        working-directory: web/web-app
+        working-directory: web/apps/consumer
         run: node scripts/smoke.ts https://web.mybicocca.it
 
       - name: Write release summary

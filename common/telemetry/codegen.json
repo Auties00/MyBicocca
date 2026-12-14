@@ -10,7 +10,7 @@
       "outputDir": "../../ios/DataApi/Sources/Telemetry"
     },
     "web": {
-      "outputDir": "../../web/web-app/src/lib/telemetry"
+      "outputDir": "../../web/packages/telemetry/src"
     }
   }
 }
