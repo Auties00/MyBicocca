@@ -1,7 +1,12 @@
 pluginManagement {
   repositories {
-    google()
-    mavenLocal()
+    google {
+      content {
+        includeGroupByRegex("com\\.android.*")
+        includeGroupByRegex("com\\.google.*")
+        includeGroupByRegex("androidx.*")
+      }
+    }
     mavenCentral()
     gradlePluginPortal()
   }
@@ -19,10 +24,21 @@ plugins {
 dependencyResolutionManagement {
   repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
   repositories {
-    google()
+    google {
+      content {
+        includeGroupByRegex("com\\.android.*")
+        includeGroupByRegex("com\\.google.*")
+        includeGroupByRegex("androidx.*")
+      }
+    }
     mavenCentral()
     // Same-device Wireless Debugging pairing (libadb-android) and its ADB stack.
-    maven { url = uri("https://jitpack.io") }
+    maven {
+      url = uri("https://jitpack.io")
+      content {
+        includeGroupAndSubgroups("com.github.MuntashirAkon")
+      }
+    }
   }
 }
 

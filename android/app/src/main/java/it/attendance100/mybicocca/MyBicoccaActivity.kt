@@ -19,8 +19,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
-import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -157,7 +157,6 @@ class MyBicoccaActivity : AppCompatActivity() {
         pipController.inPip.value = isInPictureInPictureMode
     }
 
-    @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
         splashScreen.setKeepOnScreenCondition { !hardwareReady.get() }
@@ -214,8 +213,10 @@ class MyBicoccaActivity : AppCompatActivity() {
                 ThemeMode.Dark -> true
             }
 
-            val windowSizeClass = calculateWindowSizeClass(this)
-            val deviceType = getDeviceType(windowSizeClass.widthSizeClass)
+            val windowWidthDp = with(LocalDensity.current) {
+                LocalWindowInfo.current.containerSize.width.toDp()
+            }
+            val deviceType = getDeviceType(windowWidthDp)
 
             BicoccaTheme(dark = dark, appTheme = appTheme) {
                 CompositionLocalProvider(

@@ -40,7 +40,6 @@
     <string name="onboarding_elearning_browser_error">Couldn\'t open a browser. Make sure a browser app is installed and try again.</string>
     <string name="onboarding_elearning_error_invalid">Invalid or expired E-Learning session. Please try signing in again.</string>
     <!-- Error screens -->
-    <string name="onboarding_error_skip">Skip for now</string>
     <string name="onboarding_error_check_again">Check again</string>
     <string name="onboarding_error_esse3_title">Esse3 sign-in failed</string>
     <string name="onboarding_error_esse3_unknown">Esse3 answered in an unexpected way. It may be under maintenance: try again in a few minutes.</string>
@@ -86,7 +85,6 @@
     <string name="onboarding_protection_private_body">Conceal MyBicocca\'s preview in the app switcher and block screenshots.</string>
     <string name="onboarding_protection_private_enable">Enable</string>
     <string name="onboarding_protection_private_skip">Keep visible</string>
-    <string name="onboarding_protection_private_preview_label">Private screen enabled</string>
 
     <!-- Setup complete -->
     <!-- Notifications -->

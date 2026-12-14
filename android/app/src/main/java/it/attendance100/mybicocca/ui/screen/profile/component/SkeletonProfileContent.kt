@@ -11,10 +11,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.valentinilk.shimmer.ShimmerBounds
-import com.valentinilk.shimmer.rememberShimmer
-import com.valentinilk.shimmer.shimmer
+import it.attendance100.mybicocca.ui.component.shimmer.ShimmerBounds
 import it.attendance100.mybicocca.ui.component.shimmer.ShimmerBox
+import it.attendance100.mybicocca.ui.component.shimmer.rememberShimmer
+import it.attendance100.mybicocca.ui.component.shimmer.shimmer
 
 /**
  * First-load placeholder for the profile body: a section-header bar, a 2x2 grid of stat

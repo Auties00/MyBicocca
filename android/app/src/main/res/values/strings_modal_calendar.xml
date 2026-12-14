@@ -12,13 +12,7 @@
     <string name="calendars_title">Calendari</string>
     <string name="calendars_edit">Modifica eventi</string>
     <string name="calendars_edit_title">Modifica eventi</string>
-    <string name="calendars_some_hidden">Alcuni calendari sono nascosti</string>
-    <string name="calendars_subtitle_loading">Scegli cosa mostrare</string>
     <string name="calendars_long_press_hint">Tieni premuto per le azioni</string>
-    <plurals name="calendars_hidden_count">
-        <item quantity="one">%1$d nascosto</item>
-        <item quantity="other">%1$d nascosti</item>
-    </plurals>
     <string name="calendars_group_visibility">Mostra i calendari di %1$s</string>
     <string name="calendars_group_expand">Espandi %1$s</string>
     <string name="calendars_group_collapse">Comprimi %1$s</string>
@@ -118,7 +112,6 @@
         <item quantity="one">%1$d corso</item>
         <item quantity="other">%1$d corsi</item>
     </plurals>
-    <string name="calendars_account_subtitle">Account Bicocca</string>
     <string name="calendars_exams_booked">I tuoi appelli prenotati</string>
     <string name="calendars_deadlines_career">Consegne Moodle dei suoi corsi</string>
     <string name="calendars_appointments_account">Sportelli prenotati · dell\'account</string>

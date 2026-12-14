@@ -90,6 +90,12 @@
         android:name="com.google.android.gms.version"
         android:value="@integer/google_play_services_version" />
 
+    <!-- Prompt Google Play Services to install the ML Kit barcode model at app install time so
+         QR scanning works without bundling ~20 MB of native barhopper .so libraries in the APK. -->
+    <meta-data
+        android:name="com.google.mlkit.vision.DEPENDENCIES"
+        android:value="barcode" />
+
     <!-- Internal build counter from version.properties; read by core/version/BuildNumber.kt -->
     <meta-data
             android:name="it.attendance100.mybicocca.BUILD_NUMBER"

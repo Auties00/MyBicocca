@@ -11,15 +11,13 @@ import javax.inject.Named
 import javax.inject.Singleton
 
 /**
- * Stores each account's university credentials in EncryptedSharedPreferences (keystore-backed),
- * keyed by account id, so expired sessions can be re-established silently.
+ * Stores each account's university credentials in [KeystoreEncryptedSharedPreferences]
+ * (Android Keystore AES-256-GCM), keyed by account id, so expired sessions can be re-established
+ * silently.
  *
- * The preferences are injected lazily because `EncryptedSharedPreferences.create()` runs
- * keystore and Tink initialization that costs tens to hundreds of milliseconds, while this
- * store is constructed on the cold-start main thread via SessionManager. Deferring creation to
- * the first credential access — always on Dispatchers.IO — keeps it off the startup path;
- * credentials never gate the first screen, which resolves the active account from DataStore
- * and Room.
+ * The preferences are injected lazily so Android Keystore access and file open are deferred off
+ * the cold-start main thread to the first credential access on Dispatchers.IO; credentials never
+ * gate the first screen, which resolves the active account from DataStore and Room.
  */
 @Singleton
 class CredentialsStore @Inject constructor(

@@ -33,7 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.valentinilk.shimmer.shimmer
+import it.attendance100.mybicocca.ui.component.shimmer.shimmer
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import kotlinx.coroutines.launch
 

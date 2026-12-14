@@ -24,7 +24,7 @@
     *** INSTANCE;
     kotlinx.serialization.KSerializer serializer(...);
 }
--keepclasseswithmembers class ** {
+-keepclasseswithmembers class it.attendance100.mybicocca.** {
     public static **$* *;
 }
 -keep,includedescriptorclasses class it.attendance100.mybicocca.**$$serializer { *; }

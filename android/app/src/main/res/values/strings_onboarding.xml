@@ -40,7 +40,6 @@
     <string name="onboarding_elearning_browser_error">Impossibile aprire il browser. Controlla di avere un browser installato e riprova.</string>
     <string name="onboarding_elearning_error_invalid">Sessione E-Learning non valida o scaduta. Riprova ad accedere.</string>
     <!-- Error screens -->
-    <string name="onboarding_error_skip">Salta per ora</string>
     <string name="onboarding_error_check_again">Controlla di nuovo</string>
     <string name="onboarding_error_esse3_title">Accesso a Esse3 non riuscito</string>
     <string name="onboarding_error_esse3_unknown">Esse3 ha risposto in modo inatteso. Potrebbe essere in manutenzione: riprova tra qualche minuto.</string>
@@ -86,7 +85,6 @@
     <string name="onboarding_protection_private_body">Oscura l\'anteprima di MyBicocca nel selettore app e impedisce gli screenshot.</string>
     <string name="onboarding_protection_private_enable">Attiva</string>
     <string name="onboarding_protection_private_skip">Lascia visibile</string>
-    <string name="onboarding_protection_private_preview_label">Schermo privato attivo</string>
 
     <!-- Setup complete -->
     <!-- Notifications -->

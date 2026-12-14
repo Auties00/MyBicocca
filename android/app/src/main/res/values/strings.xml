@@ -12,7 +12,6 @@
     <string name="common_confirm">Conferma</string>
     <string name="common_close">Chiudi</string>
     <string name="common_done">Fatto</string>
-    <string name="common_or">oppure</string>
     <string name="common_no_results">Nessun risultato</string>
     <string name="common_password">Password</string>
     <string name="common_show_password">Mostra password</string>
@@ -59,26 +58,14 @@
 
     <!-- Screen titles -->
     <string name="screen_title_profile">Profilo</string>
-    <string name="screen_title_settings">Impostazioni</string>
-    <string name="screen_title_assignment">Compito</string>
-    <string name="screen_title_teacher">Docente</string>
 
     <!-- Auth -->
-    <string name="auth_tagline">Accedi con le tue credenziali di Ateneo</string>
-    <string name="auth_username_label">Username o Email</string>
-    <string name="auth_sign_in_button">Accedi</string>
-    <string name="auth_spid_button">Entra con SPID</string>
-    <string name="auth_cie_button">Entra con CIE</string>
-    <string name="auth_spid_unavailable">L\'accesso con SPID non è ancora disponibile</string>
-    <string name="auth_cie_unavailable">L\'accesso con CIE non è ancora disponibile</string>
     <string name="auth_error_bad_credentials">Credenziali non valide. Controlla username e password.</string>
     <string name="auth_error_no_connection">Impossibile raggiungere il server. Controlla la connessione o riprova più tardi.</string>
     <string name="auth_error_already_signed_in">Questo account è già presente sul dispositivo.</string>
     <string name="auth_error_unknown">Accesso non riuscito. Riprova tra qualche istante.</string>
 
     <!-- Career picker -->
-    <string name="career_picker_title">Scegli una carriera</string>
-    <string name="career_picker_instruction">Seleziona la carriera con cui vuoi iniziare. Potrai cambiarla in qualsiasi momento dal tuo account.</string>
 
     <!-- Account switcher -->
     <string name="account_switcher_title">Account</string>
@@ -113,7 +100,6 @@
     <string name="event_type_exam_with_type">Esame · %1$s</string>
     <string name="event_type_assignment_deadline">Scadenza compito</string>
     <string name="event_type_appointment">Appuntamento</string>
-    <string name="event_type_appointment_with_group">Appuntamento · %1$s</string>
     <string name="event_type_library_reservation">Biblioteca</string>
 
     <!-- Event detail sheet -->
@@ -181,7 +167,6 @@
     <string name="elearning_deadline_today">entro oggi</string>
 
     <!-- E-Learning: add course sheet -->
-    <string name="elearning_back">Indietro</string>
     <string name="elearning_select_area">Seleziona un\'area didattica</string>
     <string name="elearning_categories">Categorie</string>
     <string name="elearning_courses">Insegnamenti</string>
@@ -215,27 +200,15 @@
     <string name="elearning_course_assignment_not_available">I compiti assegnati nel corso appariranno qui.</string>
     <string name="elearning_course_no_forum">Nessun forum</string>
     <string name="elearning_course_forum_not_available">Gli spazi di discussione del corso appariranno qui.</string>
-    <string name="elearning_course_announcements_board">✦ BACHECA AVVISI</string>
     <string name="elearning_course_announcement_count_zero">Nessun avviso</string>
-    <string name="elearning_course_no_announcement_published">Nessun avviso pubblicato finora</string>
-    <string name="elearning_course_last_announcement">ULTIMO AVVISO</string>
     <string name="elearning_course_attachment">Con allegato</string>
-    <string name="elearning_course_continue_watching">Riprendi</string>
-    <string name="elearning_course_watch_now">Guarda</string>
-    <string name="elearning_course_go_to_lesson">Vai alla lezione</string>
-    <string name="elearning_course_expand">Espandi</string>
-    <string name="elearning_course_collapse">Comprimi</string>
-    <string name="elearning_course_quiz_item">Quiz del corso</string>
-    <string name="elearning_course_other_quiz">Altri quiz</string>
     <string name="elearning_course_no_discussions">Ancora nessuna discussione</string>
     <string name="elearning_course_no_deadline">Senza scadenza</string>
-    <string name="elearning_course_submitted">Consegnato</string>
     <string name="elearning_course_draft_saved">Bozza salvata</string>
     <string name="elearning_course_graded">Valutato</string>
     <string name="elearning_course_submitted_date">Inviato il %1$s</string>
     <string name="elearning_course_submitted_late">in ritardo</string>
     <string name="elearning_course_graded_date">Valutato · inviato il %1$s</string>
-    <string name="elearning_course_submitted_date_with_due">Inviato il %1$s</string>
     <string name="elearning_course_expired_days_ago">Scaduto %1$s fa</string>
     <string name="elearning_course_expires_in">Scade tra %1$s</string>
     <string name="elearning_course_expires_today">Scade oggi</string>
@@ -333,7 +306,6 @@
     <string name="elearning_assign_late_submission_label">CONSEGNA TARDIVA</string>
     <string name="elearning_assign_submitted_label">CONSEGNATO</string>
     <string name="elearning_assign_attempts_label">TENTATIVI</string>
-    <string name="elearning_assign_instructions">Istruzioni</string>
     <string name="elearning_assign_teacher_feedback">Feedback del docente</string>
     <string name="elearning_assign_edit_text">Testo</string>
     <string name="elearning_assign_edit_files">File</string>
@@ -342,7 +314,6 @@
     <string name="elearning_assign_save_draft">Salva bozza</string>
     <string name="elearning_assign_continue">Continua</string>
     <string name="elearning_assign_submit">Consegna</string>
-    <string name="elearning_assign_constraints">max %1$d file · fino a %2$s · %3$s</string>
     <string name="elearning_assign_not_editable">Questa consegna non è al momento modificabile.</string>
     <string name="elearning_assign_remove_file">Rimuovi</string>
 
@@ -733,7 +704,6 @@
     <string name="library_confirm_logout_body">Le prenotazioni restano valide, ma non le vedrai più qui finché non accedi di nuovo.</string>
     <string name="library_confirm_verify_info">Non hai ancora collegato l\'account: riceverai un\'email da Affluences su %1$s per confermare il posto entro 2 ore.</string>
     <string name="library_confirm_verify_info_no_email">Non hai ancora collegato l\'account: riceverai un\'email da Affluences per confermare il posto entro 2 ore.</string>
-    <string name="library_verify_and_book">Verifica email e prenota</string>
     <string name="library_phone_label">Numero di telefono</string>
     <string name="library_phone_placeholder">+39 333 1234567</string>
     <string name="library_booking_confirm_email_header">Conferma email</string>
@@ -747,10 +717,6 @@
     <string name="library_reservation_details">Dettaglio prenotazione</string>
     <string name="library_choose_zone">Scegli una zona</string>
     <string name="library_choose_datetime">Scegli giorno e orario</string>
-    <string name="library_qr_hint">Inquadra il QR in biblioteca</string>
-    <string name="library_manual_code_title">Inserisci codice</string>
-    <string name="library_manual_code_description">Inserisci il codice di validazione mostrato in biblioteca.</string>
-    <string name="library_manual_code_label">Codice di validazione</string>
     <string name="library_verify_presence">Verifica presenza</string>
     <string name="library_reservation_cancelled">Prenotazione annullata.</string>
     <string name="library_cancellation_failed">Annullamento non riuscito</string>
@@ -1122,7 +1088,6 @@
     <string name="common_back">Indietro</string>
 
     <!-- Auth (added) -->
-    <string name="auth_username_placeholder" translatable="false">m.rossi1</string>
 
     <!-- App lock -->
     <string name="lock_unlock_title">Sblocca MyBicocca</string>
@@ -1161,7 +1126,6 @@
     <string name="common_optional">Opzionale</string>
 
     <!-- Profile -->
-    <string name="profile_subtitle">La tua carriera in numeri</string>
     <string name="profile_statistics">Statistiche</string>
     <string name="profile_trend">Andamento</string>
     <string name="profile_arithmetic_average">Media Aritmetica</string>
@@ -1201,7 +1165,6 @@
     <string name="common_exit">Esci</string>
     <string name="common_continue">Continua</string>
     <string name="common_next">Avanti</string>
-    <string name="common_print">Stampa</string>
     <string name="common_details">Dettagli</string>
     <string name="common_prev_page">Pagina precedente</string>
     <string name="common_logo">Logo</string>
@@ -1612,9 +1575,7 @@
     <string name="studyplan_year_summary">%1$d attività · %2$d CFU</string>
     <string name="studyplan_year_other_activities">ALTRE ATTIVITÀ</string>
     <string name="studyplan_year_label">%1$d° ANNO</string>
-    <string name="studyplan_open_document_failed">Impossibile aprire il documento</string>
     <string name="studyplan_submit_failed">Invio non riuscito</string>
-    <string name="studyplan_print_unavailable">Stampa del piano non disponibile.</string>
 
     <!-- Study plan edit (added) -->
     <string name="studyplanedit_loading_paths">Caricamento percorsi…</string>
@@ -1794,7 +1755,6 @@
     <string name="update_modal_download">Scarica aggiornamento</string>
     <string name="update_modal_install">Clicca per installare l\'Aggiornamento</string>
     <string name="update_modal_install_cancelled">Installazione annullata. L\'aggiornamento è già scaricato, puoi installarlo quando vuoi.</string>
-    <string name="update_modal_installing">Installazione in corso...</string>
     <string name="update_modal_not_now">Non ora</string>
 
     <!-- Restoring to stable off the nightly channel: the one update flow that goes backwards. -->
@@ -1813,7 +1773,6 @@
     <string name="settings_update_settings_title">Impostazioni aggiornamenti</string>
     <string name="settings_update_settings_subtitle">Gestisci download automatici e versioni beta</string>
     <string name="settings_update_check_frequency_header">Frequenza di controllo</string>
-    <string name="settings_update_check_interval_title">Controlla aggiornamenti ogni</string>
     <string name="settings_update_stable_header">Aggiornamenti stabili</string>
     <string name="settings_update_beta_header">Aggiornamenti beta</string>
     <string name="settings_update_network_header">Rete</string>
@@ -1848,57 +1807,20 @@
     <string name="crash_log_no_stack_trace">No stack trace captured</string>
 
     <!-- Appointments -->
-    <string name="appointment_no_reservation_code">The booking returned no reservation code</string>
     <string name="appointment_booking_email_required">The booking email is required</string>
     <string name="appointment_booking_captcha_required">Questo sportello si può prenotare solo dal sito del Portale Planning</string>
 
     <!-- Exam types -->
-    <string name="exam_type_scritto_e_orale">Scritto e orale</string>
-    <string name="exam_type_prova_parziale">Prova parziale</string>
 
     <!-- E-Learning -->
-    <string name="default_submission_statement">Questo elaborato è opera mia, fatta eccezione per quelle parti in cui ho indicato in modo esplicito che si tratta del lavoro di altre persone.</string>
     <string name="elearning_course_enroll_failed">Iscrizione al corso non riuscita.</string>
     <string name="elearning_file_save_failed">Impossibile salvare il file scaricato.</string>
 
     <!-- Library -->
-    <string name="library_seat_fallback_name">Posto</string>
-    <string name="library_power_outlet_label">presa elettrica</string>
 
     <!-- Map: room equipment -->
-    <string name="equipment_fixed_equipment">Attrezzature fisse</string>
-    <string name="equipment_mobile_equipment">Attrezzature mobili</string>
-    <string name="equipment_teacher_desk">Cattedra</string>
-    <string name="equipment_blackout_windows">Finestre oscurabili</string>
-    <string name="equipment_tiered_seating">Gradoni</string>
-    <string name="equipment_audio_system">Impianto audio</string>
-    <string name="equipment_standard_video_lesson_kit">Kit aule per videolezioni</string>
-    <string name="equipment_flip_chart">Lavagna a fogli</string>
-    <string name="equipment_whiteboard">Lavagna a pennarelli</string>
-    <string name="equipment_slate_blackboard">Lavagna in ardesia</string>
-    <string name="equipment_overhead_projector">Lavagna luminosa</string>
-    <string name="equipment_sliding_blackboard">Lavagna saliscendi</string>
-    <string name="equipment_examination_beds">Lettini</string>
-    <string name="equipment_lcd_plasma_monitor">Monitor TV LCD/Plasma</string>
-    <string name="equipment_teacher_pc">PC cattedra</string>
-    <string name="equipment_podium">Podio</string>
-    <string name="equipment_student_power_socket">Presa elettrica postazione studente</string>
-    <string name="equipment_recording_system">Registrazione</string>
-    <string name="equipment_wired_network">Rete fissa</string>
-    <string name="equipment_wifi_network">Rete WiFi</string>
-    <string name="equipment_fixed_chairs_with_desks">Sedie fisse con banco</string>
-    <string name="equipment_fixed_chairs_with_tablet_arms">Sedie fisse con ribaltina</string>
-    <string name="equipment_mobile_chairs_with_tablet_arms">Sedie mobili con ribaltina</string>
-    <string name="equipment_mobile_chairs_without_tablet_arms">Sedie mobili senza ribaltina</string>
-    <string name="equipment_accessible_table">Tavolo accessibile</string>
-    <string name="equipment_camera">Telecamera</string>
-    <string name="equipment_video_conference">Video conference</string>
-    <string name="equipment_ceiling_projector_and_screen">Videoproiettore a soffitto + telo</string>
-    <string name="equipment_web_conference">Webconference</string>
 
     <!-- Taxes -->
-    <string name="tax_invoice_fallback_title">Tasse a.a. %1$d/%2$02d</string>
-    <string name="tax_invoice_fallback_id">Fattura %1$d</string>
     <string name="tax_pagopa_no_link">pagoPA non ha restituito un link di pagamento.</string>
 
     <!-- Search: voice input -->
@@ -1911,7 +1833,6 @@
     <string name="apk_downloader_failed">Download failed</string>
 
     <!-- E-Learning -->
-    <string name="enrolled_course_group_empty">Group must have at least one edition.</string>
 
     <!-- Search: actions -->
     <string name="search_action_book_exam_title">Prenota un esame</string>
@@ -2145,13 +2066,10 @@
     <!-- Account / career -->
 
     <!-- Auth -->
-    <string name="auth_login_spid">Entra con SPID</string>
-    <string name="auth_login_cie">Entra con CIE</string>
 
     <!-- E-Learning: course detail -->
     <string name="catalog_add_course">Aggiungi corso</string>
     <string name="course_detail_quiz_group_title">Quiz del corso</string>
-    <string name="course_detail_other_quizzes">Altri quiz</string>
     <string name="announcements_title">✦ BACHECA AVVISI</string>
     <string name="announcements_empty">Nessun avviso pubblicato finora</string>
     <string name="announcements_latest">ULTIMO AVVISO</string>
@@ -2194,10 +2112,8 @@
     <string name="registry_window_opens">Apertura %1$s</string>
     <string name="registry_window_closes">Chiusura %1$s</string>
     <string name="registry_time_at">ore %1$s</string>
-    <string name="registry_digital_signature">Firma digitale</string>
     <string name="registry_enrollments_one_year">1 anno accademico</string>
     <string name="registry_enrollments_many_years">%1$d anni accademici</string>
-    <string name="registry_enrollments_duration_years">%1$d anni</string>
     <string name="registry_isee_detail_title">Anno accademico %1$s</string>
     <string name="registry_isee_default_subtitle">Indicatore situazione economica</string>
     <string name="registry_refund_one">1 rimborso</string>
@@ -2211,7 +2127,6 @@
     <string name="registry_taxes_many_invoices">%1$d fatture</string>
 
     <!-- Profile -->
-    <string name="profile_no_active_badge">Nessun badge attivo</string>
 
     <!-- Nightly update strings -->
     <string name="settings_nightly_from">Nightly del %1$s</string>
@@ -2256,35 +2171,18 @@
     <string name="notification_exam_registration_text">Ora puoi iscriverti a %1$s.</string>
     <string name="notification_payment_title">Nuovo pagamento da effettuare</string>
     <string name="notification_payment_text">È disponibile un nuovo pagamento: %1$s.</string>
-    <string name="notification_payment_deadline_title">Scade oggi un pagamento</string>
-    <string name="notification_payment_deadline_text">%1$s deve essere pagato entro oggi (%2$s).</string>
     <string name="notification_payment_deadline_today_title">Scade oggi un pagamento</string>
     <string name="notification_payment_deadline_soon_title">Pagamento in scadenza</string>
-    <string name="notification_payment_deadline_today_text">%1$s deve essere pagato entro oggi (%2$s).</string>
-    <string name="notification_payment_deadline_soon_text">%1$s deve essere pagato entro %2$d giorni (%3$s).</string>
     <string name="notification_exam_registration_due_today_title">Scade oggi l\'iscrizione all\'appello</string>
     <string name="notification_exam_registration_due_soon_title">L\'iscrizione all\'appello sta per chiudere</string>
-    <string name="notification_exam_registration_due_today_text">%1$s: iscrizione entro oggi (%3$s).</string>
-    <string name="notification_exam_registration_due_soon_text">%1$s: iscrizione in scadenza tra %2$d giorni (%3$s).</string>
     <string name="notification_exam_result_due_today_title">Scade oggi la decisione sull\'esito</string>
     <string name="notification_exam_result_due_soon_title">La decisione sull\'esito sta per scadere</string>
-    <string name="notification_exam_result_due_today_text">%1$s: accetta o rifiuta l\'esito entro oggi (%3$s).</string>
-    <string name="notification_exam_result_due_soon_text">%1$s: accetta o rifiuta l\'esito entro %2$d giorni (%3$s).</string>
     <string name="notification_exam_calendar_reminder_title">Appello in arrivo</string>
-    <string name="notification_exam_calendar_due_today_text">%1$s si svolge oggi.</string>
-    <string name="notification_exam_calendar_due_soon_text">%1$s si svolge tra %2$d giorni.</string>
-    <string name="notification_refresh_title">Controllo dei nuovi avvisi</string>
     <string name="notification_refresh_subtitle">L\'app cerca nuovi dati universitari quando può connettersi. Android può posticipare i controlli in background.</string>
     <string name="notification_refresh_interval">Frequenza</string>
-    <plurals name="notification_refresh_hours">
-        <item quantity="one">Ogni ora</item>
-        <item quantity="other">Ogni %d ore</item>
-    </plurals>
     <string name="notification_exam_ignored_courses">Ignora gli avvisi d\'esame per corso</string>
     <string name="notification_exam_ignored_courses_hint">I corsi selezionati non invieranno avvisi su esiti, iscrizioni o appelli in calendario.</string>
     <string name="notification_exam_courses_empty">I corsi compariranno dopo il primo controllo degli appelli.</string>
-    <string name="notification_lecture_settings">Promemoria delle lezioni</string>
-    <string name="notification_lecture_settings_hint">Invia un avviso esattamente 30 minuti prima delle lezioni confermate in calendario.</string>
     <string name="notification_lecture_enable">Promemoria attivi</string>
     <string name="notification_lecture_request_exact">Consenti avvisi puntuali</string>
     <string name="notification_lecture_access_granted">L\'accesso agli avvisi puntuali è consentito.</string>
@@ -2399,11 +2297,8 @@
     <string name="mensa_no_dishes_for_day">Nessun piatto previsto per questa data</string>
     <string name="mensa_today">Oggi</string>
     <string name="mensa_tomorrow">Domani</string>
-    <string name="mensa_account_prompt_body">Accedi per vedere il saldo del borsellino e prenotare il ritiro</string>
     <string name="mensa_login_action">Accedi</string>
     <string name="mensa_logout_action">Esci</string>
-    <string name="mensa_my_orders">I miei ordini</string>
-    <string name="mensa_book_takeaway">Prenota il pasto</string>
     <string name="mensa_login_title">Accedi</string>
     <string name="mensa_login_email">Email</string>
     <string name="mensa_login_password">Password</string>
@@ -2422,13 +2317,10 @@
     <string name="mensa_summary_continue_signin">Continua e accedi</string>
     <string name="mensa_summary_empty">Il tuo ordine è vuoto</string>
     <string name="mensa_summary_signin_note">Per scegliere il ritiro e ordinare serve il tuo account Fresh &amp; Natural. Il tuo ordine resta qui finché non lo confermi.</string>
-    <string name="mensa_summary_remove">Rimuovi</string>
-    <string name="mensa_quantity_title">Quantità</string>
     <string name="mensa_quantity_decrease">Diminuisci</string>
     <string name="mensa_quantity_increase">Aumenta</string>
     <string name="mensa_quantity_remove">Rimuovi</string>
     <string name="mensa_quantity_done">Fatto</string>
-    <string name="mensa_quantity_swipe_hint">Scorri verso l\'alto o il basso per cambiare la quantità, tocca per modificarla</string>
     <plurals name="mensa_summary_dishes">
         <item quantity="one">%1$d piatto</item>
         <item quantity="other">%1$d piatti</item>
@@ -2444,7 +2336,6 @@
     <string name="mensa_dish_not_for_takeaway">Non prenotabile</string>
     <string name="mensa_takeaway_title">Prenota il pasto</string>
     <string name="mensa_takeaway_subtitle">Scegli la fascia oraria e conferma</string>
-    <string name="mensa_takeaway_service">Servizio</string>
     <string name="mensa_takeaway_location">Punto di ritiro</string>
     <string name="mensa_takeaway_date">Data</string>
     <string name="mensa_takeaway_meal_type">Pasto</string>
@@ -2470,8 +2361,6 @@
     <string name="mensa_orders_active_empty_body">I tuoi prossimi ordini compariranno qui, con il codice per il ritiro.</string>
     <string name="mensa_orders_history_empty_title">Nessun ordine passato</string>
     <string name="mensa_orders_history_empty_body">Gli ordini ritirati o scaduti finiranno qui.</string>
-    <string name="mensa_orders_empty_title">Nessuna prenotazione</string>
-    <string name="mensa_orders_empty_body">Qui compariranno i tuoi ordini con il codice a barre per il ritiro.</string>
     <string name="mensa_order_detail_title">Dettaglio ordine</string>
     <string name="mensa_order_barcode_label">CODICE RITIRO CASSA</string>
     <string name="mensa_order_pickup_label">PUNTO DI RITIRO</string>
@@ -2551,7 +2440,6 @@
     <string name="mensa_signup_submit">Crea account</string>
     <string name="mensa_signup_code_title">Controlla la tua email</string>
     <string name="mensa_signup_code_body">Abbiamo mandato un codice a %1$s: inseriscilo qui per attivare l\'account.</string>
-    <string name="mensa_signup_code">Codice</string>
     <string name="mensa_signup_activate">Attiva account</string>
     <string name="mensa_signup_spam">Non è arrivata? Guarda anche nello spam.</string>
     <string name="mensa_signup_edit">Cambia i dati</string>
@@ -2641,10 +2529,6 @@
     <string name="mensa_account_updated_title">Account aggiornato</string>
     <string name="mensa_account_updated_body">Le modifiche sono state salvate.</string>
     <string name="mensa_account_update_failed">Modifica non riuscita</string>
-    <plurals name="mensa_allergens_major_count">
-        <item quantity="one">%1$d allergene</item>
-        <item quantity="other">%1$d allergeni</item>
-    </plurals>
     <plurals name="mensa_cart_footer">
         <item quantity="one">Completa ordine (%1$d piatto)</item>
         <item quantity="other">Completa ordine (%1$d piatti)</item>
@@ -2667,10 +2551,6 @@
     <string name="mensa_setup_menu">Menù</string>
     <string name="mensa_setup_change">Cambia</string>
     <string name="mensa_menu_card_building">Edificio %1$s</string>
-    <string name="mensa_art_menu">Menù</string>
-    <string name="mensa_art_canteen">Mensa</string>
-    <string name="mensa_art_bar">Bar</string>
-    <string name="mensa_art_gluten_free">Senza glutine</string>
     <string name="mensa_map_bar_action">Menù bar</string>
 
     <!-- CoffeecApp: registry tile, account, tag and dispensers -->
@@ -2696,20 +2576,13 @@
     <string name="coffeecapp_profile_phone">Telefono</string>
     <string name="coffeecapp_profile_email">Email</string>
     <string name="coffeecapp_profile_birth_date">Data di nascita</string>
-    <string name="coffeecapp_profile_sex">Sesso</string>
-    <string name="coffeecapp_profile_sex_male">Maschio</string>
-    <string name="coffeecapp_profile_sex_female">Femmina</string>
-    <string name="coffeecapp_profile_sex_other">Altro</string>
     <string name="coffeecapp_top_up">Ricarica</string>
     <string name="coffeecapp_top_up_body">Ricarica il credito o gestisci il tuo account</string>
     <string name="coffeecapp_wallet_title">Saldo CoffeecApp</string>
     <string name="coffeecapp_wallet_low">Saldo insufficiente per un distributore d\'acqua (serve almeno 0,01 €). Ricarica nell\'app CoffeecApp.</string>
     <string name="coffeecapp_wallet_unknown">Saldo non disponibile</string>
-    <string name="coffeecapp_tag_title">Tag collegato</string>
     <string name="coffeecapp_tag_none">Nessun tag collegato</string>
     <string name="coffeecapp_tag_none_body">Collega il tuo portachiavi CoffeecApp per usarlo dai distributori.</string>
-    <string name="coffeecapp_tag_link">Collega tag</string>
-    <string name="coffeecapp_tag_change">Cambia</string>
     <string name="coffeecapp_tag_remove">Rimuovi</string>
     <string name="coffeecapp_tag_remove_title">Rimuovere il tag?</string>
     <string name="coffeecapp_tag_remove_body">Il tag non sarà più collegato al tuo account CoffeecApp.</string>
@@ -2724,23 +2597,16 @@
     <string name="coffeecapp_logout">Esci da CoffeecApp</string>
     <string name="coffeecapp_logout_title">Uscire da CoffeecApp?</string>
     <string name="coffeecapp_logout_body">Potrai riaccedere con numero e password.</string>
-    <string name="coffeecapp_refresh">Aggiorna</string>
-    <string name="coffeecapp_error_title">Errore CoffeecApp</string>
     <string name="coffeecapp_open_settings">Apri impostazioni</string>
     <string name="coffeecapp_grant_permission">Concedi permesso</string>
     <string name="coffeecapp_nfc_foreground_required">La lettura NFC richiede l\'app in primo piano.</string>
     <string name="coffeecapp_tag_link_title">Collega il tag</string>
     <string name="coffeecapp_tag_link_body">Avvicina il portachiavi al retro del telefono oppure scansiona il QR stampato sul tag.</string>
-    <string name="coffeecapp_tag_tap">Avvicina il tag</string>
-    <string name="coffeecapp_tag_reading">In attesa del tag…</string>
     <string name="coffeecapp_tag_scan_qr">Scansiona il QR del tag</string>
     <string name="coffeecapp_tag_scan_qr_short">Scansiona QR</string>
-    <string name="coffeecapp_tag_manual">Inserisci UID manualmente</string>
     <string name="coffeecapp_tag_uid_label">UID del tag</string>
     <string name="coffeecapp_tag_linking">Collegamento…</string>
     <string name="coffeecapp_tag_linked">Tag collegato.</string>
-    <string name="coffeecapp_tag_invalid">Questo non è un tag CoffeecApp valido.</string>
-    <string name="coffeecapp_tag_in_use">Questo tag è già collegato a un altro account.</string>
     <string name="coffeecapp_tag_link_failed">Impossibile collegare il tag.</string>
     <string name="coffeecapp_profile_first_name">Nome</string>
     <string name="coffeecapp_profile_last_name">Cognome</string>
@@ -2760,18 +2626,9 @@
     <string name="coffeecapp_link_read_action">Leggi con NFC</string>
     <string name="coffeecapp_link_type_action">Inserisci l\'UID</string>
     <string name="coffeecapp_link_confirm">Collega questo tag</string>
-    <string name="coffeecapp_emulate_title">Emula il tag NFC</string>
-    <string name="coffeecapp_emulate_body">Tieni il telefono sul lettore del distributore. L\'emulazione resta attiva finché questa scheda è aperta.</string>
-    <string name="coffeecapp_emulate_start">Avvia emulazione</string>
-    <string name="coffeecapp_emulate_stop">Ferma emulazione</string>
-    <string name="coffeecapp_emulate_active">Emulazione attiva</string>
-    <string name="coffeecapp_emulate_inactive">Emulazione non attiva</string>
     <string name="coffeecapp_emulate_no_tag">Collega prima un tag.</string>
-    <string name="coffeecapp_emulate_nfc_off">Attiva l\'NFC nelle impostazioni.</string>
     <string name="coffeecapp_emulate_unsupported">Questo dispositivo non supporta l\'emulazione UID NFC-A.</string>
     <string name="coffeecapp_emulate_permission">Serve un\'autorizzazione una tantum tramite Wireless Debugging per emulare il tag.</string>
-    <string name="coffeecapp_emulate_setup">Configura</string>
-    <string name="coffeecapp_emulate_error">Impossibile avviare l\'emulazione.</string>
     <string name="coffeecapp_emulating_title">Emulazione del tag NFC</string>
     <string name="coffeecapp_emulating_body">Avvicina il telefono al lettore del distributore.</string>
     <string name="coffeecapp_emulating_nfc_off_title">L\'NFC è spento</string>
@@ -2800,26 +2657,22 @@
     <string name="coffeecapp_dispenser_title">Distributore</string>
     <string name="coffeecapp_dispenser_body">Scansiona il QR sulla macchina per collegarti.</string>
     <string name="coffeecapp_dispenser_scan">Scansiona QR</string>
-    <string name="coffeecapp_dispenser_online">Macchina online</string>
     <string name="coffeecapp_dispenser_offline">Macchina offline</string>
     <string name="coffeecapp_dispenser_connected">Collegato. Scegli il prodotto sulla macchina.</string>
     <string name="coffeecapp_dispenser_low_balance">Il saldo è inferiore a 0,01 €. Ricarica nell\'app CoffeecApp.</string>
     <string name="coffeecapp_dispenser_close">Chiudi connessione</string>
-    <string name="coffeecapp_dispenser_closed">Connessione chiusa.</string>
     <string name="coffeecapp_dispenser_open_failed">Impossibile collegarsi al distributore.</string>
     <string name="coffeecapp_dispenser_offline_scanning">Cerco la macchina…</string>
     <string name="coffeecapp_dispenser_offline_connecting">Connessione alla macchina…</string>
     <string name="coffeecapp_dispenser_offline_recording">Registro la transazione…</string>
     <string name="coffeecapp_dispenser_offline_authorizing">Autorizzo l\'erogazione…</string>
     <string name="coffeecapp_dispenser_offline_done">Autorizzato. La macchina sta erogando.</string>
-    <string name="coffeecapp_dispenser_offline_failed">Autorizzazione offline non riuscita.</string>
     <string name="coffeecapp_dispenser_bluetooth_permission">Serve il permesso Bluetooth per le macchine offline.</string>
     <string name="coffeecapp_dispenser_bluetooth_off">Attiva il Bluetooth per le macchine offline.</string>
     <string name="coffeecapp_dispenser_invalid_qr">QR non riconosciuto.</string>
     <string name="coffeecapp_dispenser_bill_qr">Questo è un QR per il pagamento di bollette, non per un distributore.</string>
     <string name="coffeecapp_dispenser_scan_hint">Inquadra il QR del distributore</string>
     <string name="coffeecapp_dispenser_initializing">Apertura transazione…</string>
-    <string name="coffeecapp_dispenser_status_connecting">In attesa della macchina…</string>
     <string name="coffeecapp_dispenser_status_closed">Sessione terminata.</string>
     <string name="coffeecapp_dispenser_status_cancelled">Sessione annullata.</string>
     <string name="coffeecapp_dispenser_status_rejected">Pagamento rifiutato dalla macchina.</string>
@@ -2827,31 +2680,17 @@
     <string name="coffeecapp_dispenser_status_error">La macchina ha segnalato un errore.</string>
     <string name="coffeecapp_dispenser_status_unknown">Stato della sessione non disponibile.</string>
     <string name="coffeecapp_setup_title">Configura l\'emulazione NFC</string>
-    <string name="coffeecapp_setup_intro">Per emulare il tag serve un\'autorizzazione di sistema, concessa una sola volta tramite Wireless Debugging.</string>
-    <string name="coffeecapp_setup_android_too_old">Il Debug wireless richiede Android 11 o successivo. Su questo dispositivo l\'emulazione del tag non è disponibile.</string>
     <string name="coffeecapp_setup_warning">Usa questa funzione solo sul tuo telefono e per i tag che possiedi.</string>
     <string name="coffeecapp_setup_start">Avvia abbinamento</string>
     <string name="coffeecapp_setup_stop">Annulla</string>
     <string name="coffeecapp_setup_open_dev">Apri opzioni sviluppatore</string>
-    <string name="coffeecapp_setup_step_1">Attiva Opzioni sviluppatore (se non le vedi, tocca 7 volte «Numero build» in Info telefono) e Debug wireless.</string>
-    <string name="coffeecapp_setup_step_2">Tocca «Associa dispositivo con codice di associazione».</string>
     <string name="coffeecapp_setup_step_3">Apri la notifica di MyBicocca e inserisci il codice a 6 cifre.</string>
-    <string name="coffeecapp_setup_waiting_port">In attesa della schermata di associazione…</string>
-    <string name="coffeecapp_setup_port_found">Porta di associazione trovata: %1$d. Inserisci il codice nella notifica.</string>
-    <string name="coffeecapp_setup_pairing">Abbinamento e autorizzazione in corso…</string>
-    <string name="coffeecapp_setup_granted">Autorizzazione concessa.</string>
-    <string name="coffeecapp_setup_granted_body">Puoi disattivare il Debug wireless. L\'emulazione NFC è pronta.</string>
     <string name="coffeecapp_setup_failed">Abbinamento non riuscito.</string>
     <string name="coffeecapp_setup_retry">Riprova</string>
-    <string name="coffeecapp_setup_notifications">Per inserire il codice serve il permesso notifiche.</string>
-    <string name="coffeecapp_setup_enable_notifications">Attiva notifiche</string>
     <string name="coffeecapp_setup_enter_code">Inserisci il codice manualmente</string>
     <string name="coffeecapp_setup_code_label">Codice a 6 cifre</string>
     <string name="coffeecapp_setup_submit_code">Invia codice</string>
-    <string name="coffeecapp_setup_close">Chiudi</string>
     <string name="coffeecapp_setup_done">Fatto</string>
-    <string name="coffeecapp_setup_skip">Non ora</string>
-    <string name="coffeecapp_setup_permission_ready">Autorizzazione già concessa.</string>
     <string name="coffeecapp_setup_nfc_note">L\'NFC deve essere attivo per usare il tag emulato.</string>
     <string name="coffeecapp_setup_choose_body">Scegli come concedere l\'autorizzazione una tantum. Puoi cambiare metodo in seguito.</string>
     <string name="coffeecapp_setup_wireless_card_title">Configura su questo telefono</string>

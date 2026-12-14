@@ -12,13 +12,7 @@
     <string name="calendars_title">Calendars</string>
     <string name="calendars_edit">Edit events</string>
     <string name="calendars_edit_title">Edit events</string>
-    <string name="calendars_some_hidden">Some calendars are hidden</string>
-    <string name="calendars_subtitle_loading">Choose what to show</string>
     <string name="calendars_long_press_hint">Hold for actions</string>
-    <plurals name="calendars_hidden_count">
-        <item quantity="one">%1$d hidden</item>
-        <item quantity="other">%1$d hidden</item>
-    </plurals>
     <string name="calendars_group_visibility">Show the calendars in %1$s</string>
     <string name="calendars_group_expand">Expand %1$s</string>
     <string name="calendars_group_collapse">Collapse %1$s</string>
@@ -118,7 +112,6 @@
         <item quantity="one">%1$d course</item>
         <item quantity="other">%1$d courses</item>
     </plurals>
-    <string name="calendars_account_subtitle">Bicocca account</string>
     <string name="calendars_exams_booked">Your booked exams</string>
     <string name="calendars_deadlines_career">Moodle deadlines of its courses</string>
     <string name="calendars_appointments_account">Booked desk appointments · account-wide</string>
