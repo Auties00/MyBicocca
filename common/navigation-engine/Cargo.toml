@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["core", "replay"]
+members = ["core", "replay", "ffi"]
 
 [workspace.package]
 edition = "2021"
