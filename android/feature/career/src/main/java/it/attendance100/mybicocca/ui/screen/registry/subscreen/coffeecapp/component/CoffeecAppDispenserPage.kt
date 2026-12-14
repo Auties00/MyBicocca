@@ -42,6 +42,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import it.attendance100.mybicocca.ui.component.button.ConnectedButtonPairDefaults
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.ui.component.permission.rememberPermissionRequest
 import it.attendance100.mybicocca.core.os.rememberHapticManager
@@ -161,6 +162,7 @@ internal fun CoffeecAppDispenserPage(
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Button(
+                        colors = ConnectedButtonPairDefaults.primaryColors(),
                         onClick = { haptic.tap(); onClose() },
                         shapes = ButtonDefaults.shapes(),
                         modifier = Modifier
@@ -242,6 +244,7 @@ internal fun CoffeecAppDispenserPage(
 private fun ScanButton(onScan: () -> Unit, onRetry: (() -> Unit)? = null) {
     val haptic = rememberHapticManager()
     Button(
+        colors = ConnectedButtonPairDefaults.primaryColors(),
         onClick = { haptic.tap(); onRetry?.invoke(); onScan() },
         shapes = ButtonDefaults.shapes(),
         modifier = Modifier

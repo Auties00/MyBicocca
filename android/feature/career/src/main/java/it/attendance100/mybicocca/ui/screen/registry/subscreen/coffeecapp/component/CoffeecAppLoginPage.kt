@@ -38,6 +38,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import it.attendance100.mybicocca.ui.component.button.ConnectedButtonPairDefaults
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.ui.component.input.PasswordTextField
@@ -166,6 +167,7 @@ fun CoffeecAppLoginPage(
         }
 
         Button(
+            colors = ConnectedButtonPairDefaults.primaryColors(),
             onClick = {
                 haptic.tap()
                 onLogin()

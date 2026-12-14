@@ -61,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import it.attendance100.mybicocca.ui.component.button.ConnectedButtonPairDefaults
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppProfileUpdate
@@ -238,6 +239,7 @@ internal fun CoffeecAppEditProfilePage(
                 }
 
                 Button(
+                    colors = ConnectedButtonPairDefaults.primaryColors(),
                     onClick = {
                         haptic.tap()
                         onSaveProfile(CoffeecAppProfileUpdate(name = name, birthDate = birthDate, sex = sex))
@@ -382,6 +384,7 @@ internal fun CoffeecAppEditProfilePage(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Button(
+                        colors = ConnectedButtonPairDefaults.primaryColors(),
                         onClick = {
                             haptic.tap()
                             onVerifyPhoneCode(otpCode)
@@ -647,6 +650,7 @@ internal fun CoffeecAppChangePasswordPage(
         }
 
         Button(
+            colors = ConnectedButtonPairDefaults.primaryColors(),
             onClick = { haptic.tap(); onSubmit(oldPassword, newPassword) },
             enabled = canSubmit,
             shapes = ButtonDefaults.shapes(),

@@ -269,8 +269,9 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
         TrackScreenContent(SheetRoute.Mensa.screenName, mensaViewModel.menus, mensaViewModel.menusStatus)
         MensaPage(viewModel = mensaViewModel, onShowPickupBuilding = onShowMensaPickup)
     }
-    // Tag emulation and dispenser connections are deliberate actions, not swipe-to-dismiss.
-    entry<SheetRoute.CoffeecApp>(metadata = sheetHeaderInPage() + sheetStyle(SheetContainerStyle(firmDrag = true))) {
+    // Tag emulation and dispenser connections are deliberate actions, not swipe-to-dismiss. Its pages
+    // range from a short confirmation to the long top-up and sign-up forms, so the sheet fits each one.
+    entry<SheetRoute.CoffeecApp>(metadata = sheetHeaderInPage() + sheetStyle(SheetContainerStyle(firmDrag = true, heightFraction = null))) {
         CoffeecAppPage(viewModel = coffeecAppViewModel)
     }
 

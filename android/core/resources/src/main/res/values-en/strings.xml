@@ -2767,10 +2767,10 @@
     <string name="coffeecapp_setup_use_wireless">Use Wireless Debugging instead</string>
     <string name="coffeecapp_setup_wireless_requires_android11">Wireless Debugging needs Android 11 or later. Use a computer to grant the permission on this device.</string>
     <string name="coffeecapp_onboarding_title">CoffeecApp</string>
-    <string name="coffeecapp_onboarding_body">Sign in with your CoffeecApp account to see your balance and use the vending machines from MyBicocca.</string>
+    <string name="coffeecapp_onboarding_body">Sign in with your CoffeecApp account to see your balance and use the water dispensers from MyBicocca.</string>
     <string name="coffeecapp_onboarding_sign_in">Sign in</string>
     <string name="coffeecapp_onboarding_nfc_title">Tag emulation</string>
-    <string name="coffeecapp_onboarding_nfc_body">Use your phone instead of the key fob at the vending machines. It needs a one-time authorisation.</string>
+    <string name="coffeecapp_onboarding_nfc_body">Use your phone instead of the key fob at the water dispensers. It needs a one-time authorisation.</string>
     <string name="coffeecapp_onboarding_setup">Set up</string>
     <string name="coffeecapp_onboarding_continue">Continue</string>
     <string name="coffeecapp_onboarding_later">Not now</string>
@@ -2824,7 +2824,7 @@
     <string name="coffeecapp_tag_manual">Enter the UID manually</string>
     <!-- CoffeecApp: sign-up, password reset, profile, payments & wallet top-up -->
     <string name="coffeecapp_signup_title">Create CoffeecApp account</string>
-    <string name="coffeecapp_signup_subtitle">Sign up to use vending machines from MyBicocca</string>
+    <string name="coffeecapp_signup_subtitle">Sign up to use the water dispensers from MyBicocca</string>
     <string name="coffeecapp_signup_email">Email</string>
     <string name="coffeecapp_signup_confirm_password">Confirm password</string>
     <string name="coffeecapp_signup_terms">I accept the Terms of Service</string>

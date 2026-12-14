@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import it.attendance100.mybicocca.ui.component.button.ConnectedButtonPairDefaults
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppUiState
@@ -141,6 +142,7 @@ internal fun CoffeecAppTagPage(
             )
         } else {
             Button(
+                colors = ConnectedButtonPairDefaults.primaryColors(),
                 onClick = { haptic.tap(); onLink() },
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier

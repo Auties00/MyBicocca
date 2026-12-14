@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -48,6 +49,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import it.attendance100.mybicocca.ui.component.button.ConnectedButtonPairDefaults
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.domain.model.coffeecapp.COFFEECAPP_PRESET_TOPUP_MILLI_EUROS
@@ -233,7 +235,7 @@ internal fun CoffeecAppTopUpPage(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             SegmentedIconChip(
-                                icon = Icons.Outlined.Payments,
+                                icon = Icons.Outlined.CreditCard,
                                 container = scheme.secondaryContainer,
                                 onContainer = scheme.onSecondaryContainer,
                                 size = 40.dp,
@@ -264,7 +266,7 @@ internal fun CoffeecAppTopUpPage(
                                     onClick = { haptic.tap(); selectedCardId = card.id },
                                     label = { Text("•••• ${card.lastFour}") },
                                     leadingIcon = {
-                                        Icon(Icons.Outlined.Payments, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Outlined.CreditCard, contentDescription = null, modifier = Modifier.size(16.dp))
                                     },
                                 )
                             }
@@ -291,7 +293,7 @@ internal fun CoffeecAppTopUpPage(
                                     selectedPresetMilliEuros = amountMilli
                                     customAmountText = ""
                                 },
-                                label = { Text(coffeecAppPrice(amountMilli), fontWeight = FontWeight.SemiBold) },
+                                label = { Text(coffeecAppPrice(amountMilli, dropWholeCents = true), fontWeight = FontWeight.SemiBold) },
                             )
                         }
                     }
@@ -314,6 +316,7 @@ internal fun CoffeecAppTopUpPage(
 
                     val amountToCharge = resolvedMilliEuros
                     Button(
+                        colors = ConnectedButtonPairDefaults.primaryColors(),
                         onClick = {
                             if (amountToCharge != null) {
                                 haptic.tap()
