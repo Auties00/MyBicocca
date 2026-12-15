@@ -514,8 +514,14 @@ class OnboardingViewModel @Inject constructor(
     private fun courseSession(): CourseSession.Staged? =
         verifiedEsse3?.let { CourseSession.Staged(it, verifiedElearning) }
 
+    // Onboarding only offers the courses still to pass; the calendar's own course picker lists them all.
     private fun OnboardingUiState.withCourses(careerId: CareerId, change: (CoursesStepState) -> CoursesStepState) =
-        copy(courses = courses + (careerId to change(courses[careerId] ?: CoursesStepState(careerId = careerId))))
+        copy(
+            courses = courses + (
+                careerId to change(courses[careerId] ?: CoursesStepState(careerId = careerId))
+                    .let { step -> step.copy(catalog = step.catalog?.withoutPassed()) }
+                ),
+        )
 
     /** The courses of the career the Courses step shows; the other followed careers follow. */
     private fun loadCoursesInView() {
@@ -552,7 +558,7 @@ class OnboardingViewModel @Inject constructor(
         courseJobs[careerId] = viewModelScope.launch {
             try {
                 val outline = try {
-                    getCourseCatalog.outline(session, career, force)
+                    getCourseCatalog.outline(session, career, force).withoutPassed()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Throwable) {
@@ -591,7 +597,7 @@ class OnboardingViewModel @Inject constructor(
                         loadCourseYearsInPriorityOrder(session, career, force)
                     }
                 } else {
-                    val catalog = getCourseCatalog(session, career, force)
+                    val catalog = getCourseCatalog(session, career, force).withoutPassed()
                     val draft = CourseSelectionDraft.defaultOf(catalog)
                     // The timetables of the courses still to pass say which splits have lessons. They
                     // are slower than Esse3, so the list is usable while they load.

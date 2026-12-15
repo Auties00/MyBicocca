@@ -156,9 +156,11 @@ internal fun CoursesStepPage(
                 modifier = Modifier.fillMaxSize(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                // The year is not worth naming until its courses are in: there may be none left.
+                val loadingCopy = bodyState == CoursesYearBodyState.Loading
                 CenteredServiceStepCopy(
-                    title = coursesStepTitle(shownYear),
-                    body = coursesStepBody(shownYear),
+                    title = if (loadingCopy) stringResource(R.string.onboarding_courses_loading_title) else coursesStepTitle(shownYear),
+                    body = if (loadingCopy) stringResource(R.string.onboarding_courses_loading_body) else coursesStepBody(shownYear),
                     modifier = Modifier
                         .padding(horizontal = 24.dp)
                         .padding(top = 8.dp, bottom = 12.dp)
@@ -204,8 +206,8 @@ internal fun CoursesStepPage(
                             ) {
                                 SheetMessage(
                                     icon = Icons.Outlined.School,
-                                    title = stringResource(R.string.course_selection_empty_title),
-                                    body = stringResource(R.string.course_selection_empty_body),
+                                    title = stringResource(R.string.onboarding_courses_none_title),
+                                    body = stringResource(R.string.onboarding_courses_none_body),
                                     modifier = Modifier.testTag(CourseSelectionTestTags.EMPTY),
                                 )
                             }
@@ -298,10 +300,9 @@ private fun CourseSelectionSkeletonList(
 ) {
     val shimmer = rememberShimmer(ShimmerBounds.Window)
     val scheme = MaterialTheme.colorScheme
+    // The sweep masks what it wraps, so it covers each card's placeholders and not the cards.
     LazyColumn(
-        modifier = modifier
-            .shimmer(shimmer)
-            .testTag(CourseSelectionTestTags.LOADING),
+        modifier = modifier.testTag(CourseSelectionTestTags.LOADING),
         userScrollEnabled = false,
         contentPadding = PaddingValues(bottom = 12.dp),
     ) {
@@ -318,6 +319,7 @@ private fun CourseSelectionSkeletonList(
             ) {
                 Row(
                     modifier = Modifier
+                        .shimmer(shimmer)
                         .heightIn(min = 64.dp)
                         .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -406,6 +408,23 @@ private fun CoursesStepPageErrorPreview() {
     OnboardingPreviewTheme {
         CoursesStepPage(
             state = CoursesStepState(error = IOException()),
+            applySystemBarPadding = false,
+            onToggleCourse = {},
+            onSplitChange = { _, _ -> },
+            onRetry = {},
+            onSearchCourses = { _, _ -> CourseSearchResult(emptyList()) },
+            onAddCourse = {},
+            onContinue = {},
+        )
+    }
+}
+
+@OnboardingScreenPreviews
+@Composable
+private fun CoursesStepPageNoneLeftPreview() {
+    OnboardingPreviewTheme {
+        CoursesStepPage(
+            state = CoursesStepState(catalog = previewCourseCatalog().copy(courses = emptyList())),
             applySystemBarPadding = false,
             onToggleCourse = {},
             onSplitChange = { _, _ -> },

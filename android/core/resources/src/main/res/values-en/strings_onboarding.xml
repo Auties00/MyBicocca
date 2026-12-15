@@ -131,6 +131,10 @@
     <string name="onboarding_courses_body">Lessons of the courses you pick go in your calendar. You can change them whenever you like.</string>
     <string name="onboarding_courses_year_body">%1$s · Lessons of the courses you pick go in your calendar.</string>
     <string name="onboarding_courses_skip">Not now</string>
+    <string name="onboarding_courses_loading_title">Loading your courses</string>
+    <string name="onboarding_courses_loading_body">Checking which courses you still have to take.</string>
+    <string name="onboarding_courses_none_title">No courses left to take</string>
+    <string name="onboarding_courses_none_body">Your study plan has no courses left to take, so there are no lessons to add. You can add courses from other programmes later, from the calendar.</string>
     <string name="onboarding_shared_calendars_title">Calendars from friends</string>
     <string name="onboarding_shared_calendars_body">Did a friend share their calendar with you? Scan the QR code to see it alongside yours. You can also do it later.</string>
     <string name="onboarding_shared_calendars_scan">Scan QR code</string>

@@ -131,6 +131,10 @@
     <string name="onboarding_courses_body">Le lezioni dei corsi che scegli vanno nel calendario. Potrai cambiarli quando vuoi.</string>
     <string name="onboarding_courses_year_body">%1$s · Le lezioni dei corsi che scegli vanno nel calendario.</string>
     <string name="onboarding_courses_skip">Non ora</string>
+    <string name="onboarding_courses_loading_title">Carico i tuoi corsi</string>
+    <string name="onboarding_courses_loading_body">Controllo quali corsi devi ancora sostenere.</string>
+    <string name="onboarding_courses_none_title">Nessun corso da seguire</string>
+    <string name="onboarding_courses_none_body">Nel tuo piano di studi non restano corsi da seguire, quindi non ci sono lezioni da aggiungere. Potrai aggiungere corsi di altri corsi di laurea in seguito, dal calendario.</string>
     <string name="onboarding_shared_calendars_title">Calendari dagli amici</string>
     <string name="onboarding_shared_calendars_body">Un amico ti ha condiviso il suo calendario? Scansiona il QR per vederlo accanto al tuo. Puoi farlo anche più tardi.</string>
     <string name="onboarding_shared_calendars_scan">Scansiona QR</string>
