@@ -48,7 +48,8 @@ describe('serviceOf', () => {
 			easyStaff: 'easystaff',
 			planning: 'planning',
 			affluences: 'affluences',
-			compass: 'compass'
+			compass: 'compass',
+			coffeecApp: 'none'
 		};
 		for (const [service, name] of Object.entries(expected) as [Service, string][]) {
 			expect(serviceOf({ kind: 'not_found', service })).toBe(name);

@@ -15,7 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -37,11 +37,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import it.attendance100.mybicocca.ui.component.button.ConnectedButtonPairDefaults
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppCard
 import it.attendance100.mybicocca.ui.component.directory.SegmentedIconChip
 import it.attendance100.mybicocca.ui.component.directory.SegmentedTile
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppTestTags
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppUiState
 
@@ -63,8 +65,10 @@ internal fun CoffeecAppPaymentMethodsPage(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .sheetScrollClip()
             .verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
+            .padding(bottom = 24.dp)
             .testTag(CoffeecAppTestTags.PAYMENTS_PAGE),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -117,7 +121,7 @@ internal fun CoffeecAppPaymentMethodsPage(
                         subtitle = subtitle,
                         leading = {
                             SegmentedIconChip(
-                                icon = Icons.Outlined.Payments,
+                                icon = Icons.Outlined.CreditCard,
                                 container = scheme.secondaryContainer,
                                 onContainer = scheme.onSecondaryContainer,
                                 size = 40.dp,
@@ -143,6 +147,7 @@ internal fun CoffeecAppPaymentMethodsPage(
         }
 
         Button(
+            colors = ConnectedButtonPairDefaults.primaryColors(),
             onClick = { haptic.tap(); onAddCard() },
             enabled = !state.paymentBusy,
             shapes = ButtonDefaults.shapes(),

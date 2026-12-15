@@ -51,6 +51,9 @@ import it.attendance100.mybicocca.ui.component.feedback.EmptyState
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
+import it.attendance100.mybicocca.ui.component.modal.fillSheetState
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaTestTags
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.artwork.MENSA_MENU_CARD_ASPECT
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.artwork.mensaMenuCardArt
@@ -64,10 +67,12 @@ internal fun MensaPlacePickerPage(
     val haptic = rememberHapticManager()
     Column(
         modifier = modifier
-            .fillMaxSize()
+            .fillSheetPage()
             .testTag(MensaTestTags.PLACE_PICKER_PAGE)
+            .padding(horizontal = 20.dp)
+            .sheetScrollClip()
             .verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+            .padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         MensaPlace.entries.chunked(2).forEach { row ->
@@ -115,33 +120,35 @@ internal fun MensaMenuPickerPage(
         )
     }
 
-    Column(modifier = modifier.fillMaxSize().testTag(MensaTestTags.MENU_PICKER_PAGE)) {
+    Column(modifier = modifier.fillSheetPage().testTag(MensaTestTags.MENU_PICKER_PAGE)) {
         when {
             list.isEmpty() && menusStatus is SyncStatus.Failed -> SheetMessage(
                 icon = Icons.Outlined.CloudOff,
                 title = stringResource(R.string.mensa_menus_load_failed),
                 body = stringResource(menusStatus.cause.friendlyMessage()),
                 action = { RetryButton(onClick = onRetryMenus) },
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillSheetState(),
             )
 
             menus is Loadable.NotYetLoaded && list.isEmpty() -> SheetLoadingIndicator(
                 label = stringResource(R.string.mensa_loading_menus),
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillSheetState(),
             )
 
             list.isEmpty() -> EmptyState(
                 icon = Icons.Outlined.Restaurant,
                 title = stringResource(R.string.mensa_no_menus),
                 body = "",
-                modifier = Modifier.fillMaxSize().padding(24.dp),
+                modifier = Modifier.fillSheetState().padding(24.dp),
             )
 
             else -> Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillSheetPage()
+                    .padding(horizontal = 20.dp)
+                    .sheetScrollClip()
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+                    .padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ordered.chunked(2).forEach { row ->

@@ -122,6 +122,9 @@ import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
+import it.attendance100.mybicocca.ui.component.modal.fillSheetState
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 
 /** What the rows and account tabs of the calendar editor do. */
 class CalendarsActions(
@@ -185,11 +188,11 @@ fun CalendarsPage(
     actions: CalendarsActions,
     onAdd: () -> Unit = {},
 ) {
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillSheetPage()) {
         if (tree == null) {
             SheetLoadingIndicator(
                 label = stringResource(R.string.common_loading),
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillSheetState(),
             )
         } else {
             CalendarsPagerBody(tree = tree, lessonCounts = lessonCounts, actions = actions, onAdd = onAdd)
@@ -237,12 +240,12 @@ private fun CalendarsPagerBody(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillSheetPage()) {
         HorizontalPager(
             state = pagerState,
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
+                .sheetBodyWeight(this)
                 .testTag(CalendarsTestTags.LIST),
             verticalAlignment = Alignment.Top,
             userScrollEnabled = tabs.size > 1,
@@ -251,9 +254,9 @@ private fun CalendarsPagerBody(
             key = { index -> tabs.getOrNull(index)?.scope?.key ?: index },
         ) { index ->
             val tab = tabs.getOrNull(index) ?: return@HorizontalPager
-            Box(Modifier.fillMaxSize().nestedScroll(KeepHorizontalScroll)) {
+            Box(Modifier.fillMaxWidth().nestedScroll(KeepHorizontalScroll)) {
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -380,7 +383,7 @@ fun CalendarsAddPage(
     val scheme = MaterialTheme.colorScheme
     Column(
         modifier = Modifier
-            .fillMaxSize()
+            .fillSheetPage()
             .verticalScroll(rememberScrollState())
             .padding(start = 24.dp, end = 24.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),

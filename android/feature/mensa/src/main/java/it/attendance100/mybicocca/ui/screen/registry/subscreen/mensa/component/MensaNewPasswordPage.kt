@@ -38,6 +38,8 @@ import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.ui.component.input.PasswordTextField
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 
 /**
@@ -68,13 +70,13 @@ fun MensaNewPasswordPage(
 
     Column(
         modifier = modifier
-            .fillMaxSize()
+            .fillSheetPage()
             .padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .sheetBodyWeight(this)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),

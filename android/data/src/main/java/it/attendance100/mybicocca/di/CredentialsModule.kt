@@ -10,6 +10,7 @@ import dagger.hilt.components.SingletonComponent
 import it.attendance100.mybicocca.data.local.credentials.AndroidKeystoreAead
 import it.attendance100.mybicocca.data.local.credentials.CredentialsStore
 import it.attendance100.mybicocca.data.local.credentials.KeystoreEncryptedSharedPreferences
+import it.attendance100.mybicocca.data.local.credentials.LegacyCredentialsMigration
 import javax.inject.Named
 import javax.inject.Singleton
 
@@ -27,13 +28,11 @@ object CredentialsModule {
     @Singleton
     @Named(CredentialsStore.EncryptedPrefsName)
     fun provideEncryptedPrefs(@ApplicationContext context: Context): SharedPreferences {
-        // Clean up any legacy EncryptedSharedPreferences / Tink file from prior installs so stale
-        // unreadable ciphertext does not linger on disk.
-        context.deleteSharedPreferences(LEGACY_ENCRYPTED_FILE)
         val backing = context.getSharedPreferences(ENCRYPTED_FILE, Context.MODE_PRIVATE)
-        return KeystoreEncryptedSharedPreferences(backing, AndroidKeystoreAead())
+        val prefs = KeystoreEncryptedSharedPreferences(backing, AndroidKeystoreAead())
+        LegacyCredentialsMigration.run(context, prefs)
+        return prefs
     }
 
-    private const val LEGACY_ENCRYPTED_FILE = "mybicocca_credentials"
     private const val ENCRYPTED_FILE = "mybicocca_credentials_v2"
 }

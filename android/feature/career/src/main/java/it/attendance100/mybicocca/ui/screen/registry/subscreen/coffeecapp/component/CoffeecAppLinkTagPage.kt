@@ -79,6 +79,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import it.attendance100.mybicocca.ui.component.button.ConnectedButtonPairDefaults
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.nfc.NfcReadError
 import it.attendance100.mybicocca.core.nfc.NfcTagReader
@@ -243,6 +244,7 @@ internal fun CoffeecAppLinkTagPage(
             }
 
             else -> Button(
+                colors = ConnectedButtonPairDefaults.primaryColors(),
                 onClick = {
                     haptic.tap()
                     if (nfc == NfcAvailability.Off) {
@@ -338,6 +340,7 @@ internal fun CoffeecAppLinkTagPage(
                     )
                 }
                 Button(
+                    colors = ConnectedButtonPairDefaults.primaryColors(),
                     onClick = { haptic.tap(); onLink() },
                     enabled = !linking && state.tagInput.isNotBlank() && hero != LinkHero.AlreadyYours,
                     shapes = ButtonDefaults.shapes(),

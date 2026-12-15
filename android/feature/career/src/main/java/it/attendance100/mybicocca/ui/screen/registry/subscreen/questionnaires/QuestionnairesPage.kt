@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.questionnaires
 
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -83,6 +84,9 @@ import it.attendance100.mybicocca.ui.component.modal.SheetOutcome
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetPager
 import it.attendance100.mybicocca.ui.component.modal.SheetResultPage
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
+import it.attendance100.mybicocca.ui.component.modal.fillSheetState
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.navigation.DisposableEffectOnPop
 import it.attendance100.mybicocca.ui.component.modal.LocalSheetDismissControl
 import it.attendance100.mybicocca.ui.component.modal.rememberLastNonNull
@@ -304,7 +308,7 @@ fun QuestionnairesPage(
 
                 QPage.Units -> Box(
                     modifier = Modifier
-                        .fillMaxSize()
+                        .fillSheetPage()
                         .testTag(QuestionnairesTestTags.UNITS_PAGE),
                 ) {
                     val activityName = activity?.displayName.orEmpty()
@@ -415,10 +419,10 @@ private fun ConfirmPage(
     val brandFg = if (dark) scheme.onPrimaryContainer else scheme.onPrimary
     val haptic = rememberHapticManager()
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillSheetPage()) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .sheetBodyWeight(this)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
         ) {
@@ -482,13 +486,13 @@ private fun ActivitiesPage(
     onShowCareer: (CareerId) -> Unit,
 ) {
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillSheetPage(),
     ) {
         if (view == null) {
             CareerActivities(loaded = false, activities = null, syncStatus = SyncStatus.Idle, onRetry = onRetry, onOpenActivity = onOpenActivity, view = null)
         } else {
             val pager = rememberCareerPagerState(view, onShowCareer)
-            CareerPager(pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
+            CareerPager(pager, modifier = Modifier.sheetBodyWeight(this).fillMaxWidth()) { page ->
                 val loadable = activities[page.id] ?: Loadable.NotYetLoaded
                 CareerActivities(
                     loaded = loadable is Loadable.Loaded,
@@ -530,7 +534,7 @@ private fun CareerActivities(
     val showLoading = rememberMinDurationLoading(loading = !loaded)
     val settled = loaded && !showLoading
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillSheetPage()) {
         // A closed career keeps the questionnaires it sent; those left to fill in can't be sent.
         val shown = if (view?.isClosed == true) {
             activities?.filter { it.status == QuestionnaireActivityStatus.Completed }
@@ -546,7 +550,7 @@ private fun CareerActivities(
                     body = stringResource(failure.cause.friendlyMessage()),
                     action = { RetryButton(onClick = { haptic.tap(); onRetry() }) },
                     modifier = Modifier
-                        .fillMaxSize()
+                        .fillSheetState()
                         .testTag(QuestionnairesTestTags.ROOT_ERROR),
                 )
             }
@@ -554,7 +558,7 @@ private fun CareerActivities(
             !settled -> SheetLoadingIndicator(
                 label = stringResource(R.string.questionnaire_loading),
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillSheetState()
                     .testTag(QuestionnairesTestTags.ROOT_LOADING),
             )
 
@@ -563,7 +567,7 @@ private fun CareerActivities(
                 icon = Icons.AutoMirrored.Outlined.FactCheck,
                 body = stringResource(R.string.questionnaires_closed),
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillSheetState()
                     .testTag(QuestionnairesTestTags.ROOT_EMPTY),
             )
 
@@ -572,7 +576,7 @@ private fun CareerActivities(
                 title = stringResource(R.string.questionnaire_no_activities),
                 body = stringResource(R.string.questionnaire_no_activities_body),
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillSheetState()
                     .testTag(QuestionnairesTestTags.ROOT_EMPTY),
             )
 
@@ -595,8 +599,9 @@ private fun ActivityList(
     }
     LazyColumn(
         modifier = Modifier
-            .fillMaxSize()
+            .fillSheetPage()
             .padding(horizontal = 16.dp)
+            .sheetScrollClip()
             .testTag(QuestionnairesTestTags.ACTIVITY_LIST),
         contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),

@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component
 
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.runtime.Composable
@@ -48,6 +49,8 @@ import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.domain.model.mensa.MensaAllergen
 import it.attendance100.mybicocca.domain.model.mensa.MensaAllergenKind
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.cleanAllergenName
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
@@ -75,7 +78,7 @@ internal fun MensaAllergensPage(
     when {
         list.isEmpty() && status is SyncStatus.Failed -> Column(
             modifier = modifier
-                .fillMaxSize()
+                .fillSheetPage()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp)
                 .testTag(MensaTestTags.ALLERGENS_PAGE),
@@ -87,13 +90,13 @@ internal fun MensaAllergensPage(
                 title = stringResource(R.string.mensa_allergens_load_failed),
                 body = stringResource(status.cause.friendlyMessage()),
                 action = { RetryButton(onClick = onRetry) },
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier.sheetBodyWeight(this).fillMaxWidth(),
             )
         }
 
         allergens is Loadable.NotYetLoaded -> Column(
             modifier = modifier
-                .fillMaxSize()
+                .fillSheetPage()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp)
                 .testTag(MensaTestTags.ALLERGENS_PAGE),
@@ -102,17 +105,16 @@ internal fun MensaAllergensPage(
             AllergensIntroCard()
             SheetLoadingIndicator(
                 label = stringResource(R.string.mensa_allergens_loading),
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier.sheetBodyWeight(this).fillMaxWidth(),
             )
         }
 
         else -> Column(
             modifier = modifier
-                .fillMaxSize()
-                // The rounded top edge clips what scrolls under the header, like the other sheet lists.
-                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                .verticalScroll(rememberScrollState())
+                .fillSheetPage()
                 .padding(horizontal = 20.dp)
+                .sheetScrollClip()
+                .verticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp)
                 .testTag(MensaTestTags.ALLERGENS_PAGE),
             verticalArrangement = Arrangement.spacedBy(14.dp),

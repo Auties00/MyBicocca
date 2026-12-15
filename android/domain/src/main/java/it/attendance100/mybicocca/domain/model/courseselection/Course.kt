@@ -285,6 +285,11 @@ data class CourseCatalog(
 ) {
     fun find(activityCode: String): SelectableCourse? = courses.firstOrNull { it.activityCode == activityCode }
 
+    /** This catalog without the courses already passed, whose lessons no longer matter to the student. */
+    fun withoutPassed(): CourseCatalog =
+        if (courses.none { it.course.status == CourseStatus.Passed }) this
+        else copy(courses = courses.filter { it.course.status != CourseStatus.Passed })
+
     /**
      * Whether the timetable of [activityCode] is still to read: its edition shown may be split
      * and nothing says yet which of its partitions have lessons.

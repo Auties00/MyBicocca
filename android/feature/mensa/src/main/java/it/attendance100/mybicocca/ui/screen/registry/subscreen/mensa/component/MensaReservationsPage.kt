@@ -11,6 +11,10 @@ import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.layout.layout
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
+import it.attendance100.mybicocca.ui.component.modal.fillSheetState
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import kotlin.math.roundToInt
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -137,7 +141,7 @@ internal fun MensaReservationsPage(
 
     Column(
         modifier = modifier
-            .fillMaxSize()
+            .fillSheetPage()
             .testTag(MensaTestTags.RESERVATIONS_PAGE),
     ) {
         when {
@@ -146,12 +150,12 @@ internal fun MensaReservationsPage(
                 title = stringResource(R.string.mensa_reservations_load_failed),
                 body = stringResource(status.cause.friendlyMessage()),
                 action = { RetryButton(onClick = onRetry) },
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillSheetState(),
             )
 
             reservations !is Loadable.Loaded && list.isEmpty() -> SheetLoadingIndicator(
                 label = stringResource(R.string.mensa_loading_reservations),
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillSheetState(),
             )
 
             else -> {
@@ -165,7 +169,7 @@ internal fun MensaReservationsPage(
                     verticalAlignment = Alignment.Top,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f),
+                        .sheetBodyWeight(this),
                 ) { page ->
                     when (MensaOrdersTab.entries[page]) {
                         MensaOrdersTab.ACTIVE -> ActiveOrders(active, today, pickupPoints, onOpenReservation)
@@ -212,7 +216,7 @@ private fun ActiveOrders(
             title = stringResource(R.string.mensa_orders_active_empty_title),
             body = stringResource(R.string.mensa_orders_active_empty_body),
             modifier = Modifier
-                .fillMaxSize()
+                .fillSheetState()
                 .padding(horizontal = 24.dp),
         )
         return
@@ -221,9 +225,10 @@ private fun ActiveOrders(
     val haptic = rememberHapticManager()
     Column(
         modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .fillSheetPage()
             .padding(horizontal = 20.dp)
+            .sheetScrollClip()
+            .verticalScroll(rememberScrollState())
             .padding(bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -278,7 +283,7 @@ private fun PastOrders(
             title = stringResource(R.string.mensa_orders_history_empty_title),
             body = stringResource(R.string.mensa_orders_history_empty_body),
             modifier = Modifier
-                .fillMaxSize()
+                .fillSheetState()
                 .padding(horizontal = 24.dp),
         )
         return
@@ -294,9 +299,10 @@ private fun PastOrders(
     val dayFormat = remember(locale) { DateTimeFormatter.ofPattern("EEE d MMM", locale) }
     Column(
         modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .fillSheetPage()
             .padding(horizontal = 20.dp)
+            .sheetScrollClip()
+            .verticalScroll(rememberScrollState())
             .padding(bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -416,15 +422,16 @@ internal fun MensaReservationDetailPage(
 
     Column(
         modifier = modifier
-            .fillMaxSize()
+            .fillSheetPage()
             .padding(horizontal = 20.dp)
             .padding(bottom = 20.dp)
             .testTag(MensaTestTags.RESERVATION_DETAIL_PAGE),
     ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .sheetBodyWeight(this)
                 .fillMaxWidth()
+                .sheetScrollClip(aboveFooter = true)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {

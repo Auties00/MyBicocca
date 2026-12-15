@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import it.attendance100.mybicocca.ui.component.button.ConnectedButtonPairDefaults
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppPasswordCheck
@@ -248,6 +249,7 @@ fun CoffeecAppSignUpPage(
         }
 
         Button(
+            colors = ConnectedButtonPairDefaults.primaryColors(),
             onClick = { haptic.tap(); onSubmit() },
             enabled = canSubmit,
             shapes = ButtonDefaults.shapes(),

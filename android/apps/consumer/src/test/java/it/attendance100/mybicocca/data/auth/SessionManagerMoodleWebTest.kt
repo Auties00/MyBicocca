@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.data.auth
 
+import it.attendance100.mybicocca.data.remote.esse3.exception.Esse3Exception
+import app.cash.turbine.test
 import android.content.SharedPreferences
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -352,6 +354,23 @@ class SessionManagerMoodleWebTest {
         assertThat(event).isInstanceOf(AccountEvent.RequireReauth::class.java)
         assertThat((event as AccountEvent.RequireReauth).accountId).isEqualTo(accountA)
         coVerify(exactly = 0) { h.elearningAuthenticator.renewSession(any(), any(), any()) }
+    }
+
+    @Test
+    fun `missing Esse3 credentials fail as a 401 and send to sign-in once`() = runTest {
+        val h = Harness(this)
+        coEvery { h.credentialsStore.read(accountA) } returns null
+        h.sessionManager.activeAccount.first { it?.id == accountA }
+
+        h.sessionManager.events.test {
+            repeat(2) {
+                val thrown = runCatching { h.sessionManager.esse3() }.exceptionOrNull()
+                assertThat(thrown).isInstanceOf(Esse3Exception::class.java)
+                assertThat((thrown as Esse3Exception).statusCode).isEqualTo(401)
+            }
+            assertThat(awaitItem()).isEqualTo(AccountEvent.CredentialsLost(accountA))
+            expectNoEvents()
+        }
     }
 
     @Test

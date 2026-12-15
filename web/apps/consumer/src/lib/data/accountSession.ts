@@ -75,6 +75,7 @@ export class AccountSession implements AccountApi {
 	readonly planning: DeviceClients['planning'];
 	readonly affluences: DeviceClients['affluences'];
 	readonly compass: DeviceClients['compass'];
+	readonly coffeecApp: DeviceClients['coffeecApp'];
 	readonly moodleWebPublic: DeviceClients['moodleWebPublic'];
 	readonly esse3Public: DeviceClients['esse3Public'];
 	readonly esse3Pages: DeviceClients['esse3Pages'];
@@ -149,6 +150,7 @@ export class AccountSession implements AccountApi {
 		this.planning = device.planning;
 		this.affluences = device.affluences;
 		this.compass = device.compass;
+		this.coffeecApp = device.coffeecApp;
 		this.moodleWebPublic = device.moodleWebPublic;
 		this.esse3Public = device.esse3Public;
 		this.esse3Pages = device.esse3Pages;

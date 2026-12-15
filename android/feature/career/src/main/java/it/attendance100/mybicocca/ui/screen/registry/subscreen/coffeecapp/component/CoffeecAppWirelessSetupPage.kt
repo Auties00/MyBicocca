@@ -107,6 +107,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.attendance100.mybicocca.ui.component.button.ConnectedButtonPairDefaults
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.ui.component.permission.rememberPermissionRequest
 import it.attendance100.mybicocca.core.adb.AdbGrantController
@@ -288,6 +289,7 @@ internal fun CoffeecAppWirelessSetupContent(
                     )
                     BuildNumberHint()
                     Button(
+                        colors = ConnectedButtonPairDefaults.primaryColors(),
                         onClick = {
                             haptic.tap()
                             if (developmentEnabled) openDeveloperOptions(context) else openAboutPhone(context)
@@ -327,6 +329,7 @@ internal fun CoffeecAppWirelessSetupContent(
                                 (!notificationPermissions.hasPostPermission() || previewNotificationsGranted == false)
                         if (showAllowButton) {
                             Button(
+                                colors = ConnectedButtonPairDefaults.primaryColors(),
                                 onClick = {
                                     haptic.tap()
                                     pendingStart = false
@@ -360,6 +363,7 @@ internal fun CoffeecAppWirelessSetupContent(
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Button(
+                        colors = ConnectedButtonPairDefaults.primaryColors(),
                         onClick = {
                             haptic.tap()
                             openDeveloperOptions(context)
@@ -492,6 +496,7 @@ private fun PairingStepBody(
                 }
             }
             Button(
+                colors = ConnectedButtonPairDefaults.primaryColors(),
                 onClick = onStart,
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier
@@ -573,6 +578,7 @@ private fun PairingStepBody(
                 }
             }
             Button(
+                colors = ConnectedButtonPairDefaults.primaryColors(),
                 onClick = onStart,
                 shapes = ButtonDefaults.shapes(),
                 modifier = Modifier
@@ -970,6 +976,7 @@ internal fun CoffeecAppSetupSuccessBody(
         )
         Spacer(Modifier.height(28.dp))
         Button(
+            colors = ConnectedButtonPairDefaults.primaryColors(),
             onClick = onDone,
             shapes = ButtonDefaults.shapes(),
             modifier = Modifier

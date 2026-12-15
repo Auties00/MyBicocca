@@ -22,6 +22,9 @@ import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.domain.model.library.Library
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
+import it.attendance100.mybicocca.ui.component.modal.fillSheetState
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryPreview
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryPreviewDefaults
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryTestTags
@@ -41,7 +44,7 @@ internal fun LibrariesPage(
 ) {
     Box(
         modifier = modifier
-            .fillMaxSize()
+            .fillSheetPage()
             .testTag(LibraryTestTags.LIBRARIES_PAGE),
     ) {
         when (libraries) {
@@ -52,14 +55,14 @@ internal fun LibrariesPage(
                     body = stringResource(R.string.library_libraries_loading_failed),
                     action = { RetryButton(onClick = onRetry) },
                     modifier = Modifier
-                        .fillMaxSize()
+                        .fillSheetState()
                         .testTag(LibraryTestTags.LIBRARIES_ERROR),
                 )
 
                 else -> LibraryLoading(
                     label = stringResource(R.string.library_libraries_loading),
                     modifier = Modifier
-                        .fillMaxSize()
+                        .fillSheetState()
                         .testTag(LibraryTestTags.LIBRARIES_LOADING),
                 )
             }
@@ -71,15 +74,16 @@ internal fun LibrariesPage(
                         title = stringResource(R.string.library_no_libraries),
                         body = stringResource(R.string.library_no_libraries_body),
                         modifier = Modifier
-                            .fillMaxSize()
+                            .fillSheetState()
                             .testTag(LibraryTestTags.LIBRARIES_EMPTY),
                     )
                 } else {
                     Column(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
+                            .fillSheetPage()
                             .padding(horizontal = 24.dp)
+                            .sheetScrollClip()
+                            .verticalScroll(rememberScrollState())
                             .padding(bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {

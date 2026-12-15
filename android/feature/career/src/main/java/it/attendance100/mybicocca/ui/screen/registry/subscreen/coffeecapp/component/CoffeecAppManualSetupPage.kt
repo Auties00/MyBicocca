@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import it.attendance100.mybicocca.ui.component.button.ConnectedButtonPairDefaults
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.ui.component.brand.anyPainterResource
 import it.attendance100.mybicocca.core.adb.AdbGrantState
@@ -171,6 +172,7 @@ internal fun CoffeecAppManualSetupContent(
                 style = MaterialTheme.typography.bodyMedium,
             )
             Button(
+                colors = ConnectedButtonPairDefaults.primaryColors(),
                 onClick = {
                     haptic.tap()
                     AdbGrantState.refreshPermission(context)

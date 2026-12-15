@@ -1,4 +1,5 @@
 import { createAffluencesApi, type AffluencesApi } from '@mybicocca/data-api/affluences';
+import { createCoffeecAppApi, type CoffeecAppApi } from '@mybicocca/data-api/coffeecapp';
 import { createCompassApi, type CompassApi } from '@mybicocca/data-api/compass';
 import {
 	createEasyStaffApi,
@@ -33,6 +34,8 @@ export interface DeviceClients {
 	affluences: AffluencesApi;
 	/** Public menus and the signed-in Compass canteen account. */
 	compass: CompassApi;
+	/** The CoffeecApp vending wallet: balance, cards, top-ups and the linked NFC tag. */
+	coffeecApp: CoffeecAppApi;
 	/**
 	 * Moodle's public pages, such as a course's `course/info.php`, read as a visitor: no account's
 	 * session, so no sign-in ever runs for them.
@@ -65,6 +68,7 @@ export function deviceClients(transport: Transport): DeviceClients {
 			),
 			affluences: createAffluencesApi({ fetch: send }),
 			compass: createCompassApi({ fetch: send }),
+			coffeecApp: createCoffeecAppApi({ fetch: send }),
 			moodleWebPublic: createMoodleWebApi({
 				fetch: transport.fetch({ jar: new CookieJar(), redirect: 'follow', timeoutMs: 30_000 })
 			}),

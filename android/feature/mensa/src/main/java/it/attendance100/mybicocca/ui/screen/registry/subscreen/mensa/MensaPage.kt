@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa
 
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
+import it.attendance100.mybicocca.ui.component.modal.fillSheetState
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.MENSA_BAG_RETURN_MS
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.LocalMensaBagStage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component.LocalMensaMenuCardStage
@@ -374,7 +376,7 @@ fun MensaPage(
     val bagStage = remember { MensaBagStage() }
     val menuCardStage = remember { MensaMenuCardStage() }
 
-    SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
+    SharedTransitionLayout(modifier = Modifier.fillSheetPage()) {
     val sharedScope = this
     SheetPager(
         page = display,
@@ -522,7 +524,7 @@ fun MensaPage(
             LocalMensaDishAvailability provides dishAvailability,
         ) {
         // Only the handle and the header move the sheet: a scroll or drag in a page never closes it.
-        Box(modifier = Modifier.fillMaxSize().holdSheetFromContent()) {
+        Box(modifier = Modifier.fillSheetPage().holdSheetFromContent()) {
         when (shown) {
             MensaDisplay.Outcome -> outcome?.let { currentOutcome ->
                 SheetResultPage(outcome = currentOutcome, onDismiss = { outcome = null })
@@ -834,7 +836,7 @@ fun MensaPage(
                         }
                         reservations !is Loadable.Loaded -> SheetLoadingIndicator(
                             label = stringResource(R.string.mensa_orders_loading),
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillSheetState(),
                         )
                         // Gone since the page opened: expired, or removed by a refresh.
                         else -> SheetMessage(
@@ -846,7 +848,7 @@ fun MensaPage(
                                     Text(stringResource(R.string.mensa_order_gone_back))
                                 }
                             },
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillSheetState(),
                         )
                     }
                 }

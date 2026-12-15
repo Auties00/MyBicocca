@@ -3,10 +3,8 @@ package it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp
 import android.widget.Toast
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -28,6 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppTransactionStatus
 import it.attendance100.mybicocca.ui.component.modal.LocalSheetDismissControl
+import it.attendance100.mybicocca.ui.component.modal.SheetConfirmPage
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetPager
 import it.attendance100.mybicocca.ui.navigation.DisposableEffectOnPop
@@ -116,20 +115,30 @@ fun CoffeecAppPage(
         dismissControl?.gesturesEnabled = !busy
     }
 
+    // Sign-out and deletion confirm on a page of the sheet, as the canteen and the library do.
+    val display = when {
+        showLogoutConfirm -> CoffeecAppDisplay.ConfirmLogout
+        showDeleteConfirm -> CoffeecAppDisplay.ConfirmDelete
+        else -> CoffeecAppDisplay.Page(page)
+    }
+
     // One step up the stack, so a back gesture scrubs toward the page it returns to.
-    val backTo = if (page == CoffeecAppPage.Login || page == CoffeecAppPage.Home) {
+    val pageBackTo = if (page == CoffeecAppPage.Login || page == CoffeecAppPage.Home) {
         null
     } else {
         state.pages.getOrNull(state.pages.lastIndex - 1)
             ?: if (state.session != null) CoffeecAppPage.Home else CoffeecAppPage.Login
     }
+    val backTo = if (display is CoffeecAppDisplay.Page) pageBackTo?.let(CoffeecAppDisplay::Page) else CoffeecAppDisplay.Page(page)
 
     SharedTransitionLayout(modifier = modifier.testTag(CoffeecAppTestTags.ROOT)) {
         val sharedScope = this
         SheetPager(
-            page = page,
-            depth = {
-                when (it) {
+            page = display,
+            depth = { shown ->
+                when (shown) {
+                    CoffeecAppDisplay.ConfirmLogout, CoffeecAppDisplay.ConfirmDelete -> 100
+                    is CoffeecAppDisplay.Page -> when (shown.page) {
                     CoffeecAppPage.Login, CoffeecAppPage.Home -> 0
                     CoffeecAppPage.SignUp,
                     CoffeecAppPage.ForgotPassword,
@@ -144,12 +153,28 @@ fun CoffeecAppPage(
                     CoffeecAppPage.PaymentMethods,
                     CoffeecAppPage.LinkTag,
                     -> 3
+                    }
                 }
             },
             backTo = backTo,
-            onBack = viewModel::back,
-            header = { current ->
-                when (current) {
+            onBack = {
+                when (display) {
+                    CoffeecAppDisplay.ConfirmLogout -> showLogoutConfirm = false
+                    CoffeecAppDisplay.ConfirmDelete -> showDeleteConfirm = false
+                    is CoffeecAppDisplay.Page -> viewModel.back()
+                }
+            },
+            header = { shown ->
+                when (shown) {
+                    CoffeecAppDisplay.ConfirmLogout -> SheetHeaderSpec(
+                        title = stringResource(R.string.coffeecapp_logout_title),
+                        subtitle = null,
+                    )
+                    CoffeecAppDisplay.ConfirmDelete -> SheetHeaderSpec(
+                        title = stringResource(R.string.coffeecapp_delete_account_title),
+                        subtitle = null,
+                    )
+                    is CoffeecAppDisplay.Page -> when (val current = shown.page) {
                     CoffeecAppPage.Login -> SheetHeaderSpec(
                         title = stringResource(R.string.coffeecapp_title),
                         subtitle = stringResource(R.string.coffeecapp_login_subtitle),
@@ -233,13 +258,34 @@ fun CoffeecAppPage(
                             is CoffeecAppDispenserState.Error -> stringResource(R.string.coffeecapp_dispenser_body)
                         },
                     )
+                    }
                 }
             },
-        ) { current ->
+        ) { shown ->
             val pageScope = this
             val scopes = remember(sharedScope, pageScope) { CoffeecAppSharedScopes(sharedScope, pageScope) }
             CompositionLocalProvider(LocalCoffeecAppSharedScopes provides scopes) {
-                when (current) {
+                when (shown) {
+                    CoffeecAppDisplay.ConfirmLogout -> SheetConfirmPage(
+                        body = stringResource(R.string.coffeecapp_logout_body),
+                        confirmLabel = stringResource(R.string.coffeecapp_logout),
+                        onConfirm = {
+                            showLogoutConfirm = false
+                            viewModel.logout()
+                        },
+                        onKeep = { showLogoutConfirm = false },
+                        confirmIsPrimary = true,
+                    )
+                    CoffeecAppDisplay.ConfirmDelete -> SheetConfirmPage(
+                        body = stringResource(R.string.coffeecapp_delete_account_body),
+                        confirmLabel = stringResource(R.string.coffeecapp_delete_account_confirm),
+                        onConfirm = {
+                            showDeleteConfirm = false
+                            viewModel.deleteAccount()
+                        },
+                        onKeep = { showDeleteConfirm = false },
+                    )
+                    is CoffeecAppDisplay.Page -> when (val current = shown.page) {
                     CoffeecAppPage.Login -> CoffeecAppLoginPage(
                         phone = state.phone,
                         region = state.phoneRegion,
@@ -301,7 +347,6 @@ fun CoffeecAppPage(
                     CoffeecAppPage.Account -> CoffeecAppAccountPage(
                         state = state,
                         onEditProfile = { viewModel.navigate(CoffeecAppPage.EditProfile) },
-                        onTopUp = { viewModel.navigate(CoffeecAppPage.TopUp) },
                         onManagePayments = { viewModel.navigate(CoffeecAppPage.PaymentMethods) },
                         onManageTag = { viewModel.navigate(CoffeecAppPage.Tag) },
                         onChangePassword = { viewModel.navigate(CoffeecAppPage.ChangePassword) },
@@ -372,6 +417,7 @@ fun CoffeecAppPage(
                         onBluetoothDisabled = viewModel::reportBluetoothDisabled,
                         onTopUp = { viewModel.navigate(CoffeecAppPage.TopUp) },
                     )
+                    }
                 }
             }
         }
@@ -398,45 +444,12 @@ fun CoffeecAppPage(
         CoffeecAppAdbSetupSheet(onDismiss = { showAdbSetup = false })
     }
 
-    if (showLogoutConfirm) {
-        AlertDialog(
-            onDismissRequest = { showLogoutConfirm = false },
-            title = { Text(stringResource(R.string.coffeecapp_logout_title)) },
-            text = { Text(stringResource(R.string.coffeecapp_logout_body)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showLogoutConfirm = false
-                        viewModel.logout()
-                    },
-                ) { Text(stringResource(R.string.coffeecapp_logout)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showLogoutConfirm = false }) {
-                    Text(stringResource(R.string.common_cancel))
-                }
-            },
-        )
-    }
 
-    if (showDeleteConfirm) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirm = false },
-            title = { Text(stringResource(R.string.coffeecapp_delete_account_title)) },
-            text = { Text(stringResource(R.string.coffeecapp_delete_account_body)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDeleteConfirm = false
-                        viewModel.deleteAccount()
-                    },
-                ) { Text(stringResource(R.string.coffeecapp_delete_account_confirm)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) {
-                    Text(stringResource(R.string.common_cancel))
-                }
-            },
-        )
-    }
+}
+
+/** What the sheet shows: one of its pages, or a confirmation laid over the current one. */
+private sealed interface CoffeecAppDisplay {
+    data class Page(val page: CoffeecAppPage) : CoffeecAppDisplay
+    data object ConfirmLogout : CoffeecAppDisplay
+    data object ConfirmDelete : CoffeecAppDisplay
 }

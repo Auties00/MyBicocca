@@ -63,6 +63,10 @@ import it.attendance100.mybicocca.ui.component.feedback.EmptyState
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
+import it.attendance100.mybicocca.ui.component.modal.fillSheetState
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaTestTags
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.artwork.MENSA_MENU_CARD_ASPECT
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.artwork.mensaMenuCardArt
@@ -115,7 +119,7 @@ internal fun MensaMenuSetupPage(
 
     Column(
         modifier = modifier
-            .fillMaxSize()
+            .fillSheetPage()
             .testTag(MensaTestTags.MENU_SETUP_PAGE),
     ) {
         when {
@@ -124,26 +128,27 @@ internal fun MensaMenuSetupPage(
                 title = stringResource(R.string.mensa_menus_load_failed),
                 body = stringResource(menusStatus.cause.friendlyMessage()),
                 action = { RetryButton(onClick = onRetryMenus) },
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillSheetState(),
             )
 
             menus is Loadable.NotYetLoaded && menuList.isEmpty() -> SheetLoadingIndicator(
                 label = stringResource(R.string.mensa_loading_menus),
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillSheetState(),
             )
 
             menuList.isEmpty() -> EmptyState(
                 icon = Icons.Outlined.Restaurant,
                 title = stringResource(R.string.mensa_no_menus),
                 body = "",
-                modifier = Modifier.fillMaxSize().padding(24.dp),
+                modifier = Modifier.fillSheetState().padding(24.dp),
             )
 
             else -> {
                 Column(
                     modifier = Modifier
-                        .weight(1f)
+                        .sheetBodyWeight(this)
                         .fillMaxWidth()
+                        .sheetScrollClip(aboveFooter = true)
                         .verticalScroll(rememberScrollState())
                         .padding(bottom = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),

@@ -1543,6 +1543,39 @@ val Icons.Outlined.ContentCopy: ImageVector
     }
 private var _contentCopy: ImageVector? = null
 
+val Icons.Outlined.CreditCard: ImageVector
+    get() {
+        if (_creditCard != null) return _creditCard!!
+        _creditCard = materialIcon(name = "Outlined.CreditCard") {
+            materialPath {
+            moveTo(20.0f, 4.0f)
+            horizontalLineTo(4.0f)
+            curveToRelative(-1.11f, 0.0f, -1.99f, 0.89f, -1.99f, 2.0f)
+            lineTo(2.0f, 18.0f)
+            curveToRelative(0.0f, 1.11f, 0.89f, 2.0f, 2.0f, 2.0f)
+            horizontalLineToRelative(16.0f)
+            curveToRelative(1.11f, 0.0f, 2.0f, -0.89f, 2.0f, -2.0f)
+            verticalLineTo(6.0f)
+            curveToRelative(0.0f, -1.11f, -0.89f, -2.0f, -2.0f, -2.0f)
+            close()
+            moveTo(20.0f, 18.0f)
+            horizontalLineTo(4.0f)
+            verticalLineToRelative(-6.0f)
+            horizontalLineToRelative(16.0f)
+            verticalLineToRelative(6.0f)
+            close()
+            moveTo(20.0f, 8.0f)
+            horizontalLineTo(4.0f)
+            verticalLineTo(6.0f)
+            horizontalLineToRelative(16.0f)
+            verticalLineToRelative(2.0f)
+            close()
+            }
+        }
+        return _creditCard!!
+    }
+private var _creditCard: ImageVector? = null
+
 val Icons.Outlined.CurrencyExchange: ImageVector
     get() {
         if (_currencyExchange != null) return _currencyExchange!!

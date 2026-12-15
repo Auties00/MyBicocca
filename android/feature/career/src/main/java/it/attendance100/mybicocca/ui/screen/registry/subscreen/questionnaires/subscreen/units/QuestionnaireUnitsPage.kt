@@ -44,6 +44,9 @@ import it.attendance100.mybicocca.domain.model.questionnaire.QuestionnaireUnit
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
+import it.attendance100.mybicocca.ui.component.modal.fillSheetState
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
 
@@ -67,13 +70,13 @@ fun QuestionnaireUnitsPage(
                 icon = Icons.Outlined.CloudOff,
                 title = stringResource(R.string.common_error_title),
                 body = stringResource(R.string.questionnaire_units_load_error),
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillSheetState(),
                 action = { RetryButton(onClick = onRetry) },
             )
 
             else -> SheetLoadingIndicator(
                 label = stringResource(R.string.questionnaire_loading),
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillSheetState(),
             )
         }
 
@@ -109,9 +112,11 @@ private fun UnitsList(
 
     Column(
         modifier = Modifier
-            .fillMaxSize()
+            .fillSheetPage()
+            .padding(horizontal = 16.dp)
+            .sheetScrollClip()
             .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            .padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         detail.units.forEachIndexed { index, unit ->

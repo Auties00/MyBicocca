@@ -212,6 +212,7 @@ fun MainShell(
     )
 ) {
     val strShellSessionExpired = stringResource(R.string.shell_session_expired)
+    val strShellCredentialsLost = stringResource(R.string.shell_credentials_lost)
     val strShellUpdateAvailable = stringResource(R.string.shell_update_available)
     val strShellAccountRemoved = stringResource(R.string.shell_account_removed)
     val strCoursesSaved = stringResource(R.string.manage_courses_saved)
@@ -752,6 +753,12 @@ fun MainShell(
                     strShellSessionExpired,
                     event.cause
                 )
+
+                // Only signing in again can fix it, so the sign-in opens by itself.
+                is AccountEvent.CredentialsLost -> {
+                    onAddAccount()
+                    snackbarController.showInfo(strShellCredentialsLost)
+                }
 
                 is AccountEvent.SignedOut -> snackbarController.showInfo(strShellAccountRemoved)
                 is AccountEvent.NewCareerAvailable -> snackbarController.showInfo(

@@ -78,6 +78,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryPreview
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryPreviewDefaults
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryTestTags
@@ -121,7 +123,7 @@ fun LoginPage(
     AnimatedContent(
         targetState = feedback,
         modifier = modifier
-            .fillMaxSize()
+            .fillSheetPage()
             .testTag(LibraryTestTags.LOGIN_PAGE),
         transitionSpec = {
             (fadeIn(tween(240)) + scaleIn(tween(360), initialScale = 0.9f)) togetherWith
@@ -169,11 +171,11 @@ private fun LoginForm(
     if (explaining) LoginInfoDialog(onDismiss = { explaining = false })
 
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillSheetPage(),
     ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .sheetBodyWeight(this)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 28.dp),
@@ -387,7 +389,7 @@ private fun LoginFeedbackPanel(
 
     Column(
         modifier = Modifier
-            .fillMaxSize()
+            .fillSheetPage()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 28.dp, vertical = 40.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

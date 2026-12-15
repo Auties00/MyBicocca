@@ -33,6 +33,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import java.time.format.FormatStyle
 import java.time.format.DateTimeFormatter
 import java.time.LocalTime
@@ -94,7 +97,7 @@ internal fun MensaPersonalizePage(
     val scope = rememberCoroutineScope()
     val haptic = rememberHapticManager()
     val tab = MensaPersonalizeTab.entries[pagerState.targetPage]
-    Column(modifier = modifier.fillMaxSize()) {
+    Column(modifier = modifier.fillSheetPage()) {
         HorizontalPager(
             state = pagerState,
             flingBehavior = PagerDefaults.flingBehavior(
@@ -103,7 +106,7 @@ internal fun MensaPersonalizePage(
             ),
             overscrollEffect = null,
             verticalAlignment = Alignment.Top,
-            modifier = Modifier.fillMaxWidth().weight(1f),
+            modifier = Modifier.fillMaxWidth().sheetBodyWeight(this),
         ) { page ->
             when (MensaPersonalizeTab.entries[page]) {
                 MensaPersonalizeTab.FAVOURITES -> favourites()
@@ -170,9 +173,10 @@ internal fun MensaFavouritesPage(
 
     Column(
         modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .fillSheetPage()
             .padding(horizontal = 20.dp)
+            .sheetScrollClip()
+            .verticalScroll(rememberScrollState())
             .padding(bottom = 16.dp)
             .testTag(MensaTestTags.FAVOURITES_PAGE),
         verticalArrangement = Arrangement.spacedBy(10.dp),

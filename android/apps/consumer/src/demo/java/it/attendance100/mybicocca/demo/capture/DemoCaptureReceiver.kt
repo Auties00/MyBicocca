@@ -5,7 +5,12 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import dagger.hilt.android.AndroidEntryPoint
+import it.attendance100.mybicocca.demo.DemoMensa
 import it.attendance100.mybicocca.demo.DemoStudent
+import it.attendance100.mybicocca.domain.model.account.ServiceSlot
+import it.attendance100.mybicocca.domain.repository.CoffeecAppRepository
+import it.attendance100.mybicocca.domain.repository.LibraryRepository
+import it.attendance100.mybicocca.domain.repository.MensaRepository
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.repository.CareerInViewRepository
 import it.attendance100.mybicocca.core.os.selectAppLanguage
@@ -28,6 +33,11 @@ import javax.inject.Inject
  * to the system, which the script switches itself; `language` pins the app language, taking
  * effect when the app is next started. `--ez stack true` answers with the routes now on the back
  * stack, so the script can tell a shot that landed on the wrong screen.
+ *
+ *     adb shell am broadcast -n <package>/<this class> --es service coffeecapp --ez loggedIn false
+ *
+ * signs the demo student out of (or back into) `mensa`, `library` or `coffeecapp`, to check each
+ * screen's signed-out state.
  */
 @AndroidEntryPoint
 class DemoCaptureReceiver : BroadcastReceiver() {
@@ -37,6 +47,15 @@ class DemoCaptureReceiver : BroadcastReceiver() {
 
     @Inject
     lateinit var careerInView: CareerInViewRepository
+
+    @Inject
+    lateinit var mensa: MensaRepository
+
+    @Inject
+    lateinit var library: LibraryRepository
+
+    @Inject
+    lateinit var coffeecApp: CoffeecAppRepository
 
     override fun onReceive(context: Context, intent: Intent) {
         intent.getStringExtra(EXTRA_PALETTE)?.let { name ->
@@ -49,6 +68,9 @@ class DemoCaptureReceiver : BroadcastReceiver() {
                     appearance.setThemeMode(ThemeMode.System)
                 }
             }
+        }
+        intent.getStringExtra(EXTRA_SERVICE)?.let { service ->
+            setLoggedIn(service, intent.getBooleanExtra(EXTRA_LOGGED_IN, true))
         }
         intent.getStringExtra(EXTRA_LANGUAGE)?.let { tag ->
             selectAppLanguage(context, tag)
@@ -68,11 +90,27 @@ class DemoCaptureReceiver : BroadcastReceiver() {
         }
     }
 
+    private fun setLoggedIn(service: String, loggedIn: Boolean) = runBlocking {
+        when (service.lowercase()) {
+            "mensa" -> if (loggedIn) mensa.login(DemoMensa.session.email, "demo", ServiceSlot.Active) else mensa.logout()
+            "library" -> if (loggedIn) {
+                library.confirmEmailValidation(DemoStudent.USERNAME, "demo-request", ServiceSlot.Active)
+            } else {
+                library.logout()
+            }
+            "coffeecapp" -> if (loggedIn) coffeecApp.login(DEMO_PHONE, "demo", ServiceSlot.Active) else coffeecApp.logout()
+            else -> Log.w(TAG, "Unknown service $service")
+        }
+    }
+
     private companion object {
         const val TAG = "DemoCapture"
         const val EXTRA_SHOT = "shot"
         const val EXTRA_PALETTE = "palette"
         const val EXTRA_LANGUAGE = "language"
         const val EXTRA_STACK = "stack"
+        const val EXTRA_SERVICE = "service"
+        const val EXTRA_LOGGED_IN = "loggedIn"
+        const val DEMO_PHONE = "+39 333 000 0000"
     }
 }

@@ -194,6 +194,8 @@ android {
         }
         create("demoRelease") {
             initWith(getByName("release"))
+            // Installs next to the real app instead of replacing it.
+            applicationIdSuffix = ".demo"
             versionNameSuffix = "-demo"
             buildConfigField("String", "TELEMETRY_URL", "\"\"")
             matchingFallbacks += listOf("release")

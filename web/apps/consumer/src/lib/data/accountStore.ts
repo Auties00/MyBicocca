@@ -13,6 +13,8 @@ export interface Secrets {
 	privateToken?: string | null;
 	/** Compass canteen token, separate from the university sign-in and encrypted with the account. */
 	compassToken?: string;
+	/** CoffeecApp OAuth tokens and user id, separate from the university sign-in. */
+	coffeecApp?: { uid: string; accessToken: string; refreshToken: string | null };
 	/** Food preferences and saved dishes for the Mensa menu, kept in the encrypted account vault. */
 	mensaAllergenIds?: number[];
 	mensaHideAllergenDishes?: boolean;
