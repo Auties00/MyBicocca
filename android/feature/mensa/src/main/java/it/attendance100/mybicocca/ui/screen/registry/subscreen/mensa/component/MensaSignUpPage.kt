@@ -94,6 +94,8 @@ import it.attendance100.mybicocca.domain.model.mensa.isEmailAlreadyUsedMessage
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.input.PasswordTextField
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
+import it.attendance100.mybicocca.ui.component.modal.fillSheetState
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaSignUpState
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaSignUpStep
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaSignUpViewModel
@@ -173,11 +175,11 @@ internal fun MensaSignUpPage(
     when (state.step) {
         MensaSignUpStep.STARTING -> SheetLoadingIndicator(
             label = stringResource(R.string.mensa_signup_opening),
-            modifier = modifier.fillMaxSize(),
+            modifier = modifier.fillSheetState(),
         )
         MensaSignUpStep.OFFLINE -> Column(
             modifier = modifier
-                .fillMaxSize()
+                .fillSheetPage()
                 .verticalScroll(rememberScrollState())
                 .padding(32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -225,7 +227,7 @@ private fun FormStep(
 
     Column(
         modifier = modifier
-            .fillMaxSize()
+            .fillSheetPage()
             .verticalScroll(rememberScrollState())
             .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -448,7 +450,7 @@ private fun CodeStep(
     val scheme = MaterialTheme.colorScheme
     Column(
         modifier = modifier
-            .fillMaxSize()
+            .fillSheetPage()
             .verticalScroll(rememberScrollState())
             .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

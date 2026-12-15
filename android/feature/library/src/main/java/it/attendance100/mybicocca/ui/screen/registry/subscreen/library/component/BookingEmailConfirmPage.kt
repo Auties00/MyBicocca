@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.currentLocale
 import it.attendance100.mybicocca.core.os.rememberHapticManager
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryPreview
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryPreviewDefaults
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryTestTags
@@ -86,13 +88,13 @@ internal fun BookingEmailConfirmPage(
 
     Column(
         modifier = modifier
-            .fillMaxSize()
+            .fillSheetPage()
             .testTag(LibraryTestTags.BOOKING_EMAIL_CONFIRM_PAGE),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
+                .sheetBodyWeight(this)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

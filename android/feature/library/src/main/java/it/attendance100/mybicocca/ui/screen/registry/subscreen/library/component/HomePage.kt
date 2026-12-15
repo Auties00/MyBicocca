@@ -62,6 +62,7 @@ import it.attendance100.mybicocca.domain.model.library.LibraryReservation
 import it.attendance100.mybicocca.domain.model.library.compactLibraryName
 import it.attendance100.mybicocca.domain.model.library.zoneColor
 import it.attendance100.mybicocca.ui.component.directory.segmentedShape
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryPreview
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryPreviewDefaults
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryTestTags
@@ -185,7 +186,7 @@ internal fun HomePage(
 
     Column(
         modifier = modifier
-            .fillMaxSize()
+            .fillSheetPage()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp)
             .padding(bottom = 24.dp)

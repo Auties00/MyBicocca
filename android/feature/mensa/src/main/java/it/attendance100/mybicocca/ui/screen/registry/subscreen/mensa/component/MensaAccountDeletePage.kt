@@ -3,6 +3,8 @@ package it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.runtime.Composable
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaDeletionCheck
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,12 +58,12 @@ internal fun MensaAccountDeletePage(
     val haptic = rememberHapticManager()
     Column(
         modifier = modifier
-            .fillMaxSize()
+            .fillSheetPage()
             .testTag(MensaTestTags.ACCOUNT_DELETE_PAGE),
     ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .sheetBodyWeight(this)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp),

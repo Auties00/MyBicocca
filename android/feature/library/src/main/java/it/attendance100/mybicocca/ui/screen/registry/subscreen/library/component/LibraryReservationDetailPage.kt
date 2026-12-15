@@ -64,6 +64,8 @@ import it.attendance100.mybicocca.ui.component.button.ConnectedButtonPair
 import it.attendance100.mybicocca.ui.component.button.ConnectedButtonPairDefaults
 import it.attendance100.mybicocca.ui.component.button.PairButtonLabel
 import it.attendance100.mybicocca.ui.component.directory.segmentedShape
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryPreview
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryPreviewDefaults
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryTestTags
@@ -144,14 +146,14 @@ internal fun LibraryReservationDetailPage(
 
     Column(
         modifier = modifier
-            .fillMaxSize()
+            .fillSheetPage()
             .padding(horizontal = 24.dp)
             .padding(bottom = 24.dp)
             .testTag(LibraryTestTags.RESERVATION_DETAIL_PAGE),
     ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .sheetBodyWeight(this)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(14.dp),

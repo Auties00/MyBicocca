@@ -34,6 +34,8 @@ import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.domain.model.library.LibraryZone
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
+import it.attendance100.mybicocca.ui.component.modal.fillSheetState
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryPreview
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryPreviewDefaults
 import it.attendance100.mybicocca.ui.theme.PreviewBgDark
@@ -51,7 +53,7 @@ internal fun ZonesPage(
     modifier: Modifier = Modifier,
 ) {
     Box(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillSheetPage(),
     ) {
         when (zones) {
             Loadable.NotYetLoaded -> when (zonesStatus) {
@@ -60,12 +62,12 @@ internal fun ZonesPage(
                     title = stringResource(R.string.common_error_title),
                     body = stringResource(R.string.library_zones_loading_failed),
                     action = { RetryButton(onClick = onRetry) },
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillSheetState(),
                 )
 
                 else -> LibraryLoading(
                     label = stringResource(R.string.library_zones_loading),
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillSheetState(),
                 )
             }
 
@@ -75,12 +77,12 @@ internal fun ZonesPage(
                         icon = Icons.Outlined.EventSeat,
                         title = stringResource(R.string.library_no_zones),
                         body = stringResource(R.string.library_no_zones_body),
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillSheetState(),
                     )
                 } else {
                     Column(
                         modifier = Modifier
-                            .fillMaxSize()
+                            .fillSheetPage()
                             .verticalScroll(rememberScrollState())
                             .padding(horizontal = 24.dp)
                             .padding(bottom = 24.dp),

@@ -61,6 +61,9 @@ import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
+import it.attendance100.mybicocca.ui.component.modal.fillSheetState
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaCartEntry
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaTestTags
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
@@ -113,7 +116,7 @@ internal fun MensaTakeawayPage(
 
     Column(
         modifier = modifier
-            .fillMaxSize()
+            .fillSheetPage()
             .testTag(MensaTestTags.TAKEAWAY_ORDER_PAGE),
     ) {
         when {
@@ -122,18 +125,18 @@ internal fun MensaTakeawayPage(
                 title = stringResource(R.string.mensa_services_load_failed),
                 body = stringResource(servicesStatus.cause.friendlyMessage()),
                 action = { RetryButton(onClick = onRetry) },
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillSheetState(),
             )
 
             services !is Loadable.Loaded && serviceList.isEmpty() -> SheetLoadingIndicator(
                 label = stringResource(R.string.mensa_loading_services),
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillSheetState(),
             )
 
             else -> {
                 Column(
                     modifier = Modifier
-                        .weight(1f)
+                        .sheetBodyWeight(this)
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
                         .padding(bottom = 12.dp),

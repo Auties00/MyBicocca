@@ -58,6 +58,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.mensa.MensaPasswordResetError
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaPasswordResetState
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaPasswordResetViewModel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaTestTags
@@ -102,7 +103,7 @@ internal fun MensaPasswordResetPage(
         targetState = state.sentToEmail != null,
         transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },
         label = "mensa_reset_step",
-        modifier = modifier.fillMaxSize().testTag(MensaTestTags.RESET_PASSWORD_PAGE),
+        modifier = modifier.fillSheetPage().testTag(MensaTestTags.RESET_PASSWORD_PAGE),
     ) { sent ->
         if (sent) {
             ResetSentStep(
@@ -141,7 +142,7 @@ private fun ResetFormStep(
 
     Column(
         modifier = Modifier
-            .fillMaxSize()
+            .fillSheetPage()
             .verticalScroll(rememberScrollState())
             .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -234,7 +235,7 @@ private fun ResetSentStep(
 
     Column(
         modifier = Modifier
-            .fillMaxSize()
+            .fillSheetPage()
             .verticalScroll(rememberScrollState())
             .padding(start = 24.dp, end = 24.dp, bottom = 24.dp)
             .testTag(MensaTestTags.RESET_PASSWORD_SENT),

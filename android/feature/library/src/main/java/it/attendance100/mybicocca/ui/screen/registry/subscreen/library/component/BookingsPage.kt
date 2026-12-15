@@ -41,6 +41,9 @@ import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.domain.model.library.LibraryReservation
 import it.attendance100.mybicocca.domain.model.library.isCheckInOpenAt
 import it.attendance100.mybicocca.ui.component.input.SegmentedSwitch
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
+import it.attendance100.mybicocca.ui.component.modal.fillSheetState
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryPreview
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryPreviewDefaults
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryTestTags
@@ -73,12 +76,12 @@ internal fun BookingsPage(
 
     Column(
         modifier = modifier
-            .fillMaxSize()
+            .fillSheetPage()
             .testTag(LibraryTestTags.BOOKINGS_PAGE),
     ) {
         Box(
             modifier = Modifier
-                .weight(1f)
+                .sheetBodyWeight(this)
                 .fillMaxWidth(),
         ) {
             when (selectedTab) {
@@ -86,7 +89,7 @@ internal fun BookingsPage(
                     Loadable.NotYetLoaded -> LibraryLoading(
                         label = stringResource(R.string.library_syncing),
                         modifier = Modifier
-                            .fillMaxSize()
+                            .fillSheetState()
                             .testTag(LibraryTestTags.BOOKINGS_SYNCING),
                     )
 
@@ -94,7 +97,7 @@ internal fun BookingsPage(
                         if (reservations.value.isEmpty()) {
                             Column(
                                 modifier = Modifier
-                                    .fillMaxSize()
+                                    .fillSheetPage()
                                     .verticalScroll(rememberScrollState())
                                     .padding(horizontal = 32.dp, vertical = 20.dp)
                                     .testTag(LibraryTestTags.BOOKINGS_EMPTY),
@@ -155,7 +158,7 @@ internal fun BookingsPage(
                             }
                             Column(
                                 modifier = Modifier
-                                    .fillMaxSize()
+                                    .fillSheetPage()
                                     .verticalScroll(rememberScrollState())
                                     .padding(horizontal = 24.dp)
                                     .testTag(LibraryTestTags.BOOKINGS_LIST),
@@ -192,7 +195,7 @@ internal fun BookingsPage(
                     Loadable.NotYetLoaded -> LibraryLoading(
                         label = stringResource(R.string.library_syncing),
                         modifier = Modifier
-                            .fillMaxSize()
+                            .fillSheetState()
                             .testTag(LibraryTestTags.BOOKINGS_SYNCING),
                     )
 
@@ -200,7 +203,7 @@ internal fun BookingsPage(
                         if (pastReservations.value.isEmpty()) {
                             Column(
                                 modifier = Modifier
-                                    .fillMaxSize()
+                                    .fillSheetPage()
                                     .verticalScroll(rememberScrollState())
                                     .padding(horizontal = 32.dp, vertical = 28.dp)
                                     .testTag(LibraryTestTags.BOOKINGS_HISTORY_EMPTY),
@@ -225,7 +228,7 @@ internal fun BookingsPage(
                         } else {
                             Column(
                                 modifier = Modifier
-                                    .fillMaxSize()
+                                    .fillSheetPage()
                                     .verticalScroll(rememberScrollState())
                                     .padding(horizontal = 24.dp)
                                     .testTag(LibraryTestTags.BOOKINGS_LIST),

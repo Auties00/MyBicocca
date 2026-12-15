@@ -45,6 +45,8 @@ import it.attendance100.mybicocca.domain.model.library.LibrarySeat
 import it.attendance100.mybicocca.domain.model.library.LibraryZone
 import it.attendance100.mybicocca.domain.model.library.LibraryZoneColor
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryPreview
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryPreviewDefaults
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.theme.zoneSwatch
@@ -71,7 +73,7 @@ internal fun SeatsPage(
     val zoneColor = zone?.color ?: LibraryZoneColor.Other
 
     Column(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillSheetPage(),
     ) {
         if (zone != null) {
             ZoneHeader(
@@ -87,7 +89,7 @@ internal fun SeatsPage(
             LibraryLoading(
                 label = stringResource(R.string.common_loading),
                 modifier = Modifier
-                    .weight(1f)
+                    .sheetBodyWeight(this)
                     .fillMaxWidth(),
             )
             return
@@ -99,7 +101,7 @@ internal fun SeatsPage(
                 title = stringResource(R.string.library_no_free_seats),
                 body = stringResource(R.string.library_no_free_seats_body),
                 modifier = Modifier
-                    .weight(1f)
+                    .sheetBodyWeight(this)
                     .fillMaxWidth(),
             )
             return
@@ -109,7 +111,7 @@ internal fun SeatsPage(
 
         Column(
             modifier = Modifier
-                .weight(1f)
+                .sheetBodyWeight(this)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp),

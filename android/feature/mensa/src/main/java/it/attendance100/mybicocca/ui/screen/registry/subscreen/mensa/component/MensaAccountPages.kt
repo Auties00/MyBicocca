@@ -53,6 +53,8 @@ import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.mensa.MensaSession
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaTestTags
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaAccountField
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
@@ -78,7 +80,7 @@ internal fun MensaAccountPage(
     val haptic = rememberHapticManager()
     Column(
         modifier = modifier
-            .fillMaxSize()
+            .fillSheetPage()
             .padding(horizontal = 20.dp)
             .padding(bottom = 24.dp)
             .testTag(MensaTestTags.ACCOUNT_PAGE),
@@ -86,7 +88,7 @@ internal fun MensaAccountPage(
     ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .sheetBodyWeight(this)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -235,10 +237,10 @@ internal fun MensaAccountEditPage(
         MensaAccountField.PASSWORD -> oldPassword.isNotBlank() && newPassword.isNotBlank() && passwordsMatch
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
+    Column(modifier = modifier.fillSheetPage()) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .sheetBodyWeight(this)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp),
