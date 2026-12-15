@@ -7,13 +7,11 @@
 	import { compact } from '#lib/ui/media.ts';
 	import type { Icon } from '#lib/ui/types.ts';
 	import Wordmark from '#lib/ui/Wordmark.svelte';
-	import LanguageSwitch from './LanguageSwitch.svelte';
 
 	interface TopBarProps {
 		visible: boolean;
 		canGoBack: boolean;
 		showWordmark?: boolean;
-		showLanguage?: boolean;
 		segmentFills: readonly number[];
 		disabled?: boolean;
 		/** Rendered inside the desktop split rail rather than spanning the full viewport. */
@@ -47,8 +45,7 @@
 
 {#if variant === 'topbar' && topbar}
 	{@const hasLeadingButton = topbar.visible && (topbar.canGoBack || Boolean(topbar.onclose))}
-	{@const hasTrailingSlot =
-		(topbar.visible && Boolean(topbar.onclose) && topbar.canGoBack) || Boolean(topbar.showLanguage)}
+	{@const hasTrailingSlot = topbar.visible && Boolean(topbar.onclose) && topbar.canGoBack}
 	<header class={['topbar', { embedded: topbar.embedded, narrow: topbar.narrow }]}>
 		<div class={['topbar-inner', { 'no-end': topbar.embedded && !hasTrailingSlot }]}>
 			<div class={['slot', 'start', { 'flush-icon': hasLeadingButton }]}>
@@ -107,8 +104,6 @@
 							disabled={topbar.disabled}
 							onclick={topbar.onclose}
 						/>
-					{:else if topbar.showLanguage}
-						<LanguageSwitch />
 					{/if}
 				</div>
 			{/if}

@@ -281,7 +281,6 @@
 			visible: showTopBar,
 			canGoBack: flow.canGoBack,
 			showWordmark: flow.step === 'welcome',
-			showLanguage: flow.step === 'welcome',
 			segmentFills,
 			disabled: flow.hasInFlightWork || handoffActive,
 			embedded,
