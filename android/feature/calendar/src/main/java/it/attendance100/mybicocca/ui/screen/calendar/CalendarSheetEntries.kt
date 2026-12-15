@@ -1,6 +1,5 @@
 package it.attendance100.mybicocca.ui.screen.calendar
 
-import it.attendance100.mybicocca.ui.navigation.sheetHeight
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -243,7 +242,7 @@ private fun EntryProviderScope<NavKey>.calendarsSheetEntries(models: CalendarShe
             val navigator = requireAppNavigator()
             val tree by viewModel.tree.collectAsStateWithLifecycle()
             calendarsHeader(tree, onAdd = { navigator.navigate(SheetRoute.CalendarsAdd) })
-        } + sheetHeight(1f),
+        } + sheetWrapContent(),
     ) {
         val navigator = requireAppNavigator()
         val tree by viewModel.tree.collectAsStateWithLifecycle()

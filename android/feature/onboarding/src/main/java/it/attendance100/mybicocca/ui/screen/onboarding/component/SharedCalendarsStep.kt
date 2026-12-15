@@ -632,7 +632,7 @@ private fun AnimatedQrShareCard(
 
     Surface(
         shape = RoundedCornerShape(24.dp),
-        color = scheme.surfaceContainerLowest,
+        color = scheme.surfaceContainer,
         shadowElevation = 8.dp,
         modifier = modifier.border(
             width = 1.dp,
