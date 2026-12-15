@@ -1,6 +1,7 @@
 package it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars
 
 import com.google.common.truth.Truth.assertThat
+import it.attendance100.mybicocca.domain.repository.CalendarRepository
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
@@ -65,7 +66,7 @@ class CalendarsViewModelTest {
             every { this@mockk.invoke(accountId, open.id) } returns flowOf(CourseSelection(listOf(SelectedCourse("A"), SelectedCourse("B"))))
             every { this@mockk.invoke(accountId, closed.id) } returns flowOf(null)
         }
-        return CalendarsViewModel(observeAccount, observeTree, observeSelection, updateSettings, mockk<ManageExternalCalendarsUseCase>(relaxed = true))
+        return CalendarsViewModel(observeAccount, observeTree, observeSelection, updateSettings, mockk<ManageExternalCalendarsUseCase>(relaxed = true), mockk<CalendarRepository>(relaxed = true))
     }
 
     @Test

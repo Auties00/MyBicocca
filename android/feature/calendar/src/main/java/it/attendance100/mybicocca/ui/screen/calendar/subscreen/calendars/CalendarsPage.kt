@@ -125,19 +125,12 @@ import kotlin.math.roundToInt
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.ui.component.modal.fillSheetState
 import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
+import it.attendance100.mybicocca.ui.component.directory.segmentedShape
 
-/** What the rows and account tabs of the calendar editor do. */
+/** What the tiles of the calendars sheet do. */
 class CalendarsActions(
-    val onToggleAccount: () -> Unit,
-    val onToggleGroup: (CalendarGroupNode) -> Unit,
-    val onSetVisible: (CalendarLayer, Boolean) -> Unit,
-    val onSetCollapsed: (CalendarScope, Boolean) -> Unit,
-    val onOpenLayer: (CalendarLayer) -> Unit,
-    val onManageCourses: (CareerId) -> Unit,
-    val onShare: (CalendarScope) -> Unit,
-    val onExport: (List<CalendarId>) -> Unit,
-    val onRename: (String) -> Unit,
-    val onDelete: (String) -> Unit,
+    val onOpen: (CalendarUnit) -> Unit,
+    val onToggle: (CalendarUnit) -> Unit,
 )
 
 /** One account tab in the footer: the student's own account or an imported shared calendar. */
@@ -176,9 +169,8 @@ private sealed interface AccountTab {
  * The calendar editor sheet ([SheetRoute.Calendars]): split strictly by account across a swipeable
  * pager with a pill switch at the foot (the student's own account first, followed by imported
  * friends' shared calendars). Followed external programmes ([ExternalCalendarKind.PROGRAMME]) live
- * inside the student's own account right alongside their careers. Tapping a source picks its
- * colour; long pressing a section, row, or footer account tab opens its actions (sharing lives at
- * the account level only). Following another programme or importing a shared calendar opens from
+ * inside the student's own account right alongside their careers. Each calendar is one tile, a
+ * career with its lessons, exams and deadlines together; tapping a calendar opens its page ([CalendarDetailPage]), where it is edited and shared. Following another programme or importing a shared calendar opens from
  * the circular "+" action in the sheet header ([CalendarsAddPage]).
  */
 @Composable
@@ -337,14 +329,14 @@ private fun CalendarTree.hasMultipleAccountTabs(): Boolean =
     externalCalendars.any { it.calendar.kind == ExternalCalendarKind.IMPORTED }
 
 /**
- * Header of the calendar editor sheet: "Modifica eventi" over the long-press actions hint. When
+ * Header of the calendars sheet: "Visualizza calendari" over what it is for. When
  * multiple account sub-sections exist (and the bottom slot holds the account switch), shows the
  * circular "+" action in the header; with a single section, that action lives in the footer.
  */
 @Composable
 fun calendarsHeader(tree: CalendarTree?, onAdd: () -> Unit): SheetHeaderSpec = SheetHeaderSpec(
     title = stringResource(R.string.calendars_edit_title),
-    subtitle = stringResource(R.string.calendars_long_press_hint),
+    subtitle = stringResource(R.string.calendars_subtitle),
     trailing = if (tree?.hasMultipleAccountTabs() == true) {
         {
             SheetHeaderActions {
@@ -462,8 +454,7 @@ private fun AddChooserOption(
 /**
  * Pill-shaped segmented switch at the foot of [CalendarsPage]: one segment per account, matching
  * the look and sliding thumb physics of `CareerSwitch`. Up to three accounts share the width
- * equally; from four the strip scrolls horizontally with a trailing fade. Long pressing any
- * account segment opens its actions menu (visibility toggle, share, edit/rename, export, remove).
+ * equally; from four the strip scrolls horizontally with a trailing fade.
  */
 @Composable
 private fun CalendarAccountSwitch(
@@ -556,50 +547,6 @@ private fun AccountSegment(
 ) {
     val haptic = rememberHapticManager()
     val scheme = MaterialTheme.colorScheme
-    var menuExpanded by remember { mutableStateOf(false) }
-    val menu = when (tab) {
-        is AccountTab.Account -> listOf(
-            MenuItem(
-                icon = if (tab.visibility == CalendarGroupVisibility.ALL) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                label = stringResource(if (tab.visibility == CalendarGroupVisibility.ALL) R.string.calendars_hide_all else R.string.calendars_show_all),
-                testTag = CalendarsTestTags.ACCOUNT_SWITCH,
-            ) { actions.onToggleAccount() },
-            MenuItem(
-                icon = Icons.Outlined.Share,
-                label = stringResource(R.string.calendars_share),
-            ) { actions.onShare(tab.scope) },
-            MenuItem(
-                icon = Icons.Outlined.IosShare,
-                label = stringResource(R.string.calendars_export),
-                testTag = CalendarsTestTags.EXPORT,
-            ) { actions.onExport(emptyList()) },
-        )
-        is AccountTab.Imported -> listOf(
-            MenuItem(
-                icon = if (tab.visibility == CalendarGroupVisibility.ALL) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                label = stringResource(if (tab.visibility == CalendarGroupVisibility.ALL) R.string.calendars_hide_all else R.string.calendars_show_all),
-                testTag = CalendarsTestTags.groupSwitch(tab.scope),
-            ) { actions.onToggleGroup(tab.node) },
-            MenuItem(
-                icon = Icons.Outlined.Share,
-                label = stringResource(R.string.calendars_share),
-            ) { actions.onShare(tab.scope) },
-            MenuItem(
-                icon = Icons.Outlined.DriveFileRenameOutline,
-                label = stringResource(R.string.calendars_edit_details),
-            ) { actions.onRename(tab.node.calendar.id) },
-            MenuItem(
-                icon = Icons.Outlined.IosShare,
-                label = stringResource(R.string.calendars_export),
-                testTag = CalendarsTestTags.EXPORT,
-            ) { actions.onExport(tab.node.layers.map { it.id }) },
-            MenuItem(
-                icon = Icons.Outlined.Delete,
-                label = stringResource(R.string.calendars_remove),
-                destructive = true,
-            ) { actions.onDelete(tab.node.calendar.id) },
-        )
-    }
     val color = when {
         selected -> scheme.onPrimaryContainer
         tab.active -> scheme.onSurface
@@ -609,12 +556,7 @@ private fun AccountSegment(
         modifier = modifier
             .fillMaxHeight()
             .clip(RoundedCornerShape(100.dp))
-            .combinedClickable(
-                role = Role.Tab,
-                onLongClickLabel = stringResource(R.string.calendars_group_menu, tab.title),
-                onClick = onClick,
-                onLongClick = { haptic.longPress(); menuExpanded = true },
-            )
+            .clickable(role = Role.Tab, onClick = onClick)
             .semantics {
                 this.selected = selected
                 contentDescription = tab.title
@@ -631,16 +573,10 @@ private fun AccountSegment(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 12.dp),
         )
-        ActionsDropdown(
-            expanded = menuExpanded,
-            onDismissRequest = { menuExpanded = false },
-            items = menu,
-            modifier = Modifier.testTag(CalendarsTestTags.groupMenu(tab.scope)),
-        )
     }
 }
 
-/** The student's own account page: careers, followed external programmes, and account-wide sources. */
+/** The student's own account page: a tile per career, per followed programme, and per account-wide source. */
 @Composable
 private fun AccountCard(
     account: AccountCalendarGroup,
@@ -648,262 +584,83 @@ private fun AccountCard(
     lessonCounts: Map<CareerId, Int>,
     actions: CalendarsActions,
 ) {
-    GroupSurface(modifier = Modifier.testTag(CalendarsTestTags.ACCOUNT)) {
-        Spacer(Modifier.size(8.dp))
-        account.careers.forEach { career ->
-            CareerSection(career = career, lessonCount = lessonCounts[career.career.id], actions = actions)
-        }
-        programmes.forEach { programme ->
-            ProgrammeSection(node = programme, actions = actions)
-        }
-        val otherDeadlines = account.layers.filter { it.source != EventSource.DEADLINE || account.showsOtherDeadlines }
-        if (otherDeadlines.isNotEmpty()) {
-            Spacer(Modifier.size(4.dp))
-            otherDeadlines.forEach { layer ->
-                LayerRow(
-                    layer = layer,
-                    title = if (layer.source == EventSource.DEADLINE) stringResource(R.string.calendars_other_deadlines) else layer.displayName(),
-                    subtitle = accountLayerSubtitle(layer.source),
-                    actions = actions,
-                    indent = 0,
-                )
-            }
-        }
-        Spacer(Modifier.size(8.dp))
+    val units = buildList {
+        account.careers.forEach { add(CalendarUnit.Career(it)) }
+        programmes.forEach { add(CalendarUnit.External(it)) }
+        account.layers
+            .filter { it.source != EventSource.DEADLINE || account.showsOtherDeadlines }
+            .forEach { add(CalendarUnit.AccountLayer(it)) }
     }
-}
-
-/** A career's collapsible section inside the account page: name and state, its sources when unfolded. */
-@Composable
-private fun CareerSection(career: CareerCalendarGroup, lessonCount: Int?, actions: CalendarsActions) {
-    val stateLabel = stringResource(if (career.open) R.string.career_state_active else R.string.career_state_inactive)
-    val shown = career.layers.count { it.visible }
-    val summary = if (career.collapsed) {
-        "$stateLabel · " + stringResource(R.string.calendars_visible_count, shown, career.layers.size)
-    } else {
-        stateLabel
-    }
-    GroupHeader(
-        node = career,
-        title = career.name,
-        subtitle = summary,
-        menu = listOf(
-            MenuItem(
-                icon = Icons.Outlined.EditCalendar,
-                label = stringResource(R.string.manage_courses_title),
-                testTag = CalendarsTestTags.MANAGE_COURSES,
-            ) { actions.onManageCourses(career.career.id) },
-            MenuItem(
-                icon = Icons.Outlined.IosShare,
-                label = stringResource(R.string.calendars_export),
-                testTag = CalendarsTestTags.EXPORT,
-            ) { actions.onExport(career.layers.map { it.id }) },
-        ),
-        actions = actions,
-        dimmed = !career.open,
-    )
-    AnimatedVisibility(visible = !career.collapsed, enter = expandVertically(), exit = shrinkVertically()) {
-        Column {
-            career.layers.forEach { layer ->
-                val layerMenu = buildList {
-                    if (layer.source == EventSource.LESSON) {
-                        add(
-                            MenuItem(
-                                icon = Icons.Outlined.EditCalendar,
-                                label = stringResource(R.string.manage_courses_title),
-                                testTag = CalendarsTestTags.MANAGE_COURSES,
-                            ) { actions.onManageCourses(career.career.id) },
-                        )
-                    }
-                    if (layer.source == EventSource.LESSON || layer.source == EventSource.EXAM) {
-                        add(
-                            MenuItem(
-                                icon = Icons.Outlined.IosShare,
-                                label = stringResource(R.string.calendars_export),
-                                testTag = CalendarsTestTags.EXPORT,
-                            ) { actions.onExport(listOf(layer.id)) },
-                        )
-                    }
-                }
-                LayerRow(
-                    layer = layer,
-                    title = layer.displayName(),
-                    subtitle = when (layer.source) {
-                        EventSource.LESSON -> lessonsSubtitle(lessonCount, layer)
-                        EventSource.EXAM -> stringResource(R.string.calendars_exams_booked)
-                        else -> stringResource(R.string.calendars_deadlines_career)
-                    },
-                    actions = actions,
-                    indent = 1,
-                    menu = layerMenu,
-                )
-            }
-        }
-    }
-}
-
-/** A followed external degree programme inside the student's own account page. */
-@Composable
-private fun ProgrammeSection(node: ExternalCalendarNode, actions: CalendarsActions) {
-    val definition = node.calendar.definition
-    val programme = node.calendar.programmeName ?: definition.programmeCode
-    val stateLabel = stringResource(R.string.calendars_programme)
-    val shown = node.layers.count { it.visible }
-    val summary = if (node.collapsed) {
-        "$stateLabel · " + stringResource(R.string.calendars_visible_count, shown, node.layers.size)
-    } else {
-        stateLabel
-    }
-    Column(modifier = Modifier.testTag(CalendarsTestTags.externalCalendar(node.calendar.id))) {
-        GroupHeader(
-            node = node,
-            title = node.calendar.name,
-            subtitle = summary,
-            menu = listOf(
-                MenuItem(Icons.Outlined.DriveFileRenameOutline, stringResource(R.string.calendars_rename)) { actions.onRename(node.calendar.id) },
-                MenuItem(
-                    icon = Icons.Outlined.IosShare,
-                    label = stringResource(R.string.calendars_export),
-                    testTag = CalendarsTestTags.EXPORT,
-                ) { actions.onExport(node.layers.map { it.id }) },
-                MenuItem(Icons.Outlined.Delete, stringResource(R.string.calendars_remove), destructive = true) { actions.onDelete(node.calendar.id) },
-            ),
-            actions = actions,
-            dimmed = false,
-        )
-        AnimatedVisibility(visible = !node.collapsed, enter = expandVertically(), exit = shrinkVertically()) {
-            Column {
-                node.layers.forEach { layer ->
-                    val count = definition.courses.size
-                    val layerMenu = if (layer.source == EventSource.LESSON || layer.source == EventSource.EXAM) {
-                        listOf(
-                            MenuItem(
-                                icon = Icons.Outlined.IosShare,
-                                label = stringResource(R.string.calendars_export),
-                                testTag = CalendarsTestTags.EXPORT,
-                            ) { actions.onExport(listOf(layer.id)) },
-                        )
-                    } else {
-                        emptyList()
-                    }
-                    LayerRow(
-                        layer = layer,
-                        title = if (layer.source == EventSource.EXAM) stringResource(R.string.calendars_exam_dates) else layer.displayName(),
-                        subtitle = if (layer.source == EventSource.EXAM) {
-                            stringResource(R.string.calendars_exam_dates_subtitle)
-                        } else {
-                            pluralStringResource(R.plurals.calendars_courses_count, count, count) + " · " + programme
-                        },
-                        actions = actions,
-                        indent = 1,
-                        menu = layerMenu,
-                    )
-                }
-            }
-        }
-    }
-}
-
-/** An imported friend's calendar page: opens straight onto its sources (identity lives in the footer). */
-@Composable
-private fun ImportedAccountCard(node: ExternalCalendarNode, actions: CalendarsActions) {
-    val definition = node.calendar.definition
-    val programme = node.calendar.programmeName ?: definition.programmeCode
-    GroupSurface(modifier = Modifier.testTag(CalendarsTestTags.externalCalendar(node.calendar.id))) {
-        Spacer(Modifier.size(8.dp))
-        node.layers.forEach { layer ->
-            val count = definition.courses.size
-            val layerMenu = if (layer.source == EventSource.LESSON || layer.source == EventSource.EXAM) {
-                listOf(
-                    MenuItem(
-                        icon = Icons.Outlined.IosShare,
-                        label = stringResource(R.string.calendars_export),
-                        testTag = CalendarsTestTags.EXPORT,
-                    ) { actions.onExport(listOf(layer.id)) },
-                )
-            } else {
-                emptyList()
-            }
-            LayerRow(
-                layer = layer,
-                title = if (layer.source == EventSource.EXAM) stringResource(R.string.calendars_exam_dates) else layer.displayName(),
-                subtitle = if (layer.source == EventSource.EXAM) {
-                    stringResource(R.string.calendars_exam_dates_subtitle)
-                } else {
-                    pluralStringResource(R.plurals.calendars_courses_count, count, count) + " · " + programme
-                },
+    Column(
+        modifier = Modifier.testTag(CalendarsTestTags.ACCOUNT),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        units.forEachIndexed { index, unit ->
+            CalendarTile(
+                unit = unit,
+                subtitle = tileSubtitle(unit, lessonCounts),
+                first = index == 0,
+                last = index == units.lastIndex,
                 actions = actions,
-                indent = 0,
-                menu = layerMenu,
             )
         }
-        Spacer(Modifier.size(8.dp))
     }
+}
+
+/** An imported friend's calendar page: the one tile of that calendar (its name lives in the footer). */
+@Composable
+private fun ImportedAccountCard(node: ExternalCalendarNode, actions: CalendarsActions) {
+    val unit = CalendarUnit.External(node)
+    CalendarTile(unit = unit, subtitle = tileSubtitle(unit, emptyMap()), first = true, last = true, actions = actions)
 }
 
 @Composable
-private fun GroupSurface(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = RoundedCornerShape(24.dp),
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Column { content() }
+private fun tileSubtitle(unit: CalendarUnit, lessonCounts: Map<CareerId, Int>): String = when (unit) {
+    is CalendarUnit.Career -> {
+        val count = lessonCounts[unit.group.career.id]
+        listOfNotNull(
+            unit.kindLabel(),
+            count?.let { pluralStringResource(R.plurals.calendars_courses_count, it, it) },
+        ).joinToString(" · ")
     }
+    is CalendarUnit.External -> {
+        val count = unit.node.calendar.definition.courses.size
+        unit.kindLabel() + " · " + pluralStringResource(R.plurals.calendars_courses_count, count, count)
+    }
+    is CalendarUnit.AccountLayer -> accountLayerSubtitle(unit.layer.source)
 }
-
-private class MenuItem(
-    val icon: ImageVector,
-    val label: String,
-    val destructive: Boolean = false,
-    val testTag: String? = null,
-    val onClick: () -> Unit,
-)
 
 /**
- * A collapsible section heading inside [AccountCard]: the chevron folding it, its name over a
- * second line, and the switch of all its sources, which marks with a dash a section only partly
- * shown. Long pressing the row opens the section's actions menu.
+ * One calendar: its chip in its colour, its name over what it is, and its switch. Tapping it opens
+ * its page ([CalendarDetailPage]); the switch shows or hides all of it, dashed when only part shows.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun GroupHeader(
-    node: CalendarGroupNode,
-    title: String,
+private fun CalendarTile(
+    unit: CalendarUnit,
     subtitle: String,
-    menu: List<MenuItem>,
+    first: Boolean,
+    last: Boolean,
     actions: CalendarsActions,
-    dimmed: Boolean,
 ) {
     val scheme = MaterialTheme.colorScheme
     val haptic = rememberHapticManager()
-    val chevron by animateFloatAsState(if (node.collapsed) -90f else 0f, label = "group_chevron")
-    val foldLabel = stringResource(if (node.collapsed) R.string.calendars_group_expand else R.string.calendars_group_collapse, title)
-    var menuExpanded by remember { mutableStateOf(false) }
-    Box {
+    val title = unit.title()
+    val dimmed = unit is CalendarUnit.Career && !unit.group.open
+    Surface(
+        onClick = { haptic.tap(); actions.onOpen(unit) },
+        color = scheme.surfaceContainer,
+        contentColor = scheme.onSurface,
+        shape = segmentedShape(first, last),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(CalendarsTestTags.tile(unit.key)),
+    ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .combinedClickable(
-                    onClickLabel = foldLabel,
-                    onLongClickLabel = stringResource(R.string.calendars_group_menu, title),
-                    onClick = { haptic.tap(); actions.onSetCollapsed(node.scope, !node.collapsed) },
-                    onLongClick = { haptic.longPress(); menuExpanded = true },
-                )
-                .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)
-                .testTag(CalendarsTestTags.groupHeader(node.scope)),
+            modifier = Modifier.padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = Icons.Rounded.ExpandMore,
-                contentDescription = null,
-                tint = scheme.onSurfaceVariant,
-                modifier = Modifier
-                    .size(22.dp)
-                    .rotate(chevron),
-            )
-            Spacer(Modifier.width(8.dp))
+            unit.leadLayer?.let { CalendarChip(layer = it, size = 40.dp) }
+            Spacer(Modifier.width(14.dp))
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -911,11 +668,10 @@ private fun GroupHeader(
             ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.semantics { heading() },
                 )
                 Text(
                     text = subtitle,
@@ -927,123 +683,10 @@ private fun GroupHeader(
             }
             Spacer(Modifier.width(8.dp))
             VisibilitySwitch(
-                visibility = node.visibility,
+                visibility = unit.visibility,
                 description = stringResource(R.string.calendars_group_visibility, title),
-                onToggle = { actions.onToggleGroup(node) },
-                modifier = Modifier.testTag(CalendarsTestTags.groupSwitch(node.scope)),
-            )
-        }
-        ActionsDropdown(
-            expanded = menuExpanded,
-            onDismissRequest = { menuExpanded = false },
-            items = menu,
-            modifier = Modifier.testTag(CalendarsTestTags.groupMenu(node.scope)),
-        )
-    }
-}
-
-@Composable
-private fun ActionsDropdown(
-    expanded: Boolean,
-    onDismissRequest: () -> Unit,
-    items: List<MenuItem>,
-    modifier: Modifier = Modifier,
-) {
-    val haptic = rememberHapticManager()
-    val scheme = MaterialTheme.colorScheme
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismissRequest,
-        offset = DpOffset(x = 16.dp, y = 0.dp),
-        modifier = modifier,
-    ) {
-        items.forEach { item ->
-            val tint = if (item.destructive) scheme.error else scheme.onSurface
-            DropdownMenuItem(
-                text = { Text(item.label, color = tint) },
-                onClick = { haptic.tap(); onDismissRequest(); item.onClick() },
-                leadingIcon = {
-                    Icon(
-                        imageVector = item.icon,
-                        contentDescription = null,
-                        tint = if (item.destructive) scheme.error else scheme.onSurfaceVariant,
-                    )
-                },
-                modifier = item.testTag?.let { Modifier.testTag(it) } ?: Modifier,
-            )
-        }
-    }
-}
-
-/**
- * One source: its chip in its colour, its name over what it holds, and its switch. Tapping picks
- * its colour; when [menu] is non-empty, long pressing opens its actions (e.g. managing courses or
- * exporting).
- */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun LayerRow(
-    layer: CalendarLayer,
-    title: String,
-    subtitle: String,
-    actions: CalendarsActions,
-    indent: Int,
-    menu: List<MenuItem> = emptyList(),
-) {
-    val scheme = MaterialTheme.colorScheme
-    val haptic = rememberHapticManager()
-    var menuExpanded by remember { mutableStateOf(false) }
-    val interactionModifier = if (menu.isEmpty()) {
-        Modifier.clickable { haptic.tap(); actions.onOpenLayer(layer) }
-    } else {
-        Modifier.combinedClickable(
-            onLongClickLabel = stringResource(R.string.calendars_group_menu, title),
-            onClick = { haptic.tap(); actions.onOpenLayer(layer) },
-            onLongClick = { haptic.longPress(); menuExpanded = true },
-        )
-    }
-    Box {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(interactionModifier)
-                .padding(start = 16.dp + 26.dp * indent, end = 12.dp, top = 8.dp, bottom = 8.dp)
-                .testTag(CalendarsTestTags.calendar(layer.id)),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CalendarChip(layer = layer, size = 36.dp)
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            val description = title
-            Switch(
-                checked = layer.visible,
-                onCheckedChange = { haptic.feather(); actions.onSetVisible(layer, it) },
-                modifier = Modifier
-                    .semantics { contentDescription = description }
-                    .testTag(CalendarsTestTags.calendarSwitch(layer.id)),
-            )
-        }
-        if (menu.isNotEmpty()) {
-            ActionsDropdown(
-                expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false },
-                items = menu,
+                onToggle = { actions.onToggle(unit) },
+                modifier = Modifier.testTag(CalendarsTestTags.tileSwitch(unit.key)),
             )
         }
     }
@@ -1051,7 +694,7 @@ private fun LayerRow(
 
 /** The switch of a whole calendar group: on unless all of it is hidden, with a dash when only part shows. */
 @Composable
-private fun VisibilitySwitch(
+internal fun VisibilitySwitch(
     visibility: CalendarGroupVisibility,
     description: String,
     onToggle: () -> Unit,

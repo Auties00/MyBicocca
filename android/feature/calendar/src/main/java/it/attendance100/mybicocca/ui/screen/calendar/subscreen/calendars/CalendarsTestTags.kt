@@ -25,6 +25,13 @@ object CalendarsTestTags {
     const val CONFIRM_DELETE = "calendars_confirm_delete"
 
     fun accountTab(scope: CalendarScope) = "calendars_tab_${scope.key}"
+    fun tile(key: String) = "calendars_tile_$key"
+    fun tileSwitch(key: String) = "calendars_tile_switch_$key"
+    const val DETAIL = "calendars_detail"
+    const val DETAIL_EDIT = "calendars_detail_edit"
+    const val DETAIL_SHARE = "calendars_detail_share"
+    const val DETAIL_CANCEL = "calendars_detail_cancel"
+    const val DETAIL_SWITCH = "calendars_detail_switch"
     fun calendar(id: CalendarId) = "calendars_calendar_${id.value}"
     fun calendarSwitch(id: CalendarId) = "calendars_calendar_switch_${id.value}"
     fun externalCalendar(id: String) = "calendars_external_$id"

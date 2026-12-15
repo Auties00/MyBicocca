@@ -17,28 +17,27 @@ import java.io.File
 /** Where exported calendar files are written before they are shared; served by the FileProvider. */
 private const val EXPORT_DIR = "calendar_exports"
 
-/** Writes [file] to the cache and opens the share sheet on it; false when either fails. */
-internal suspend fun shareCalendarFile(context: Context, file: ExportedFile): Boolean {
-    val path = withContext(Dispatchers.IO) { runCatching { cached(context, file).absolutePath }.getOrNull() } ?: return false
-    return shareFile(context, path, file.fileName, file.mimeType)
-}
-
-/** Opens the share sheet on [files], one or several; false when they cannot be written or shared. */
-internal suspend fun shareCalendarFiles(context: Context, files: List<ExportedFile>): Boolean {
-    if (files.size <= 1) return files.singleOrNull()?.let { shareCalendarFile(context, it) } ?: false
+/**
+ * The share sheet's intent for [files], one or several, written to the cache first; null when
+ * they cannot be written. Launched for a result, so the caller learns when the sheet is gone.
+ */
+internal suspend fun calendarShareIntent(context: Context, files: List<ExportedFile>): Intent? {
+    if (files.isEmpty()) return null
     val uris = withContext(Dispatchers.IO) {
         runCatching {
             files.map { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", cached(context, it)) }
         }.getOrNull()
-    } ?: return false
+    } ?: return null
     val type = files.map { it.mimeType }.distinct().singleOrNull() ?: "*/*"
-    val send = Intent(Intent.ACTION_SEND_MULTIPLE)
-        .setType(type)
-        .putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    val send = if (uris.size == 1) {
+        Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, uris.first())
+    } else {
+        Intent(Intent.ACTION_SEND_MULTIPLE).setType(type).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+    }
+    send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     // The grant travels with the clip, so every file opens in the app picked.
     send.clipData = ClipData.newRawUri(null, uris.first()).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
-    return runCatching { context.startActivity(Intent.createChooser(send, null).withoutThisApp(context)) }.isSuccess
+    return Intent.createChooser(send, null).withoutThisApp(context)
 }
 
 /** Writes [file] into the document at [uri] the student created; false when it cannot be written. */

@@ -37,6 +37,12 @@ import it.attendance100.mybicocca.ui.navigation.sheetPageOptions
 import it.attendance100.mybicocca.ui.navigation.sheetPageSlide
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import kotlinx.coroutines.flow.first
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import it.attendance100.mybicocca.ui.navigation.sheetPageTint
 
 /**
  * The shell's decorated back-stack entries (saveable state + ViewModel store), provided around the
@@ -161,6 +167,8 @@ private fun ModalSheetHost(
     val gesturesEnabled = topControl.gesturesEnabled
     val heroCollapseActive = pages.size > 1 && top.entry.sheetPageSlide == SheetPageSlide.HeroExpand
     val useInlineHandle = style?.inlineDragHandle == true
+    val pageTint = top.entry.sheetPageTint?.tint?.invoke(top.entry.destination.route)
+    val tint by animateColorAsState(pageTint ?: Color.Transparent, tween(SheetTintFadeMs), label = "sheetTint")
     PredictiveModalBottomSheet(
         onDismiss = { navigator.pop(rootId) },
         gesturesEnabled = gesturesEnabled,
@@ -186,7 +194,11 @@ private fun ModalSheetHost(
             slideFor = { from, to -> to.entry.sheetPageSlide ?: from.entry.sheetPageSlide ?: SheetPageSlide.Horizontal },
             backTo = pages.getOrNull(pages.lastIndex - 1),
             onBack = { navigator.pop(top.id) },
-            modifier = Modifier,
+            modifier = Modifier.drawBehind {
+                if (tint.alpha > 0f) {
+                    drawRect(Brush.verticalGradient(listOf(tint, Color.Transparent), endY = size.height * SheetTintReach))
+                }
+            },
             inlineDragHandle = useInlineHandle,
             swipeDownToBack = heroCollapseActive,
             header = { page ->
@@ -204,3 +216,8 @@ private fun ModalSheetHost(
         }
     }
 }
+
+private const val SheetTintFadeMs = 320
+
+/** How far down the sheet a page tint fades out, as a fraction of its height. */
+private const val SheetTintReach = 0.55f

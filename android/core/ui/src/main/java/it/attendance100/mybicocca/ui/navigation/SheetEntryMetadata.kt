@@ -9,6 +9,7 @@ import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetPageSlide
 import it.attendance100.mybicocca.ui.component.modal.SheetPager
 import it.attendance100.mybicocca.ui.navigation.route.Route
+import androidx.compose.ui.graphics.Color
 
 /*
  * Metadata a sheet entry declares for the modal scene: its pinned header and, on a sheet's first
@@ -24,6 +25,25 @@ internal class SheetPageOptions(val header: (@Composable (Route) -> SheetHeaderS
 private const val SheetPageMetadataKey: String = "it.attendance100.mybicocca.sheetPage"
 private const val SheetStyleMetadataKey: String = "it.attendance100.mybicocca.sheetStyle"
 private const val SheetSlideMetadataKey: String = "it.attendance100.mybicocca.sheetSlide"
+private const val SheetTintMetadataKey: String = "it.attendance100.mybicocca.sheetTint"
+
+/** Sheet-page metadata payload: the colour the sheet's background fades from while the page shows. */
+internal class SheetPageTint(val tint: @Composable (Route) -> Color?)
+
+/**
+ * Metadata washing the whole sheet, drag handle included, with a gradient from [tint] at the top
+ * to the sheet's own colour while this page is on top. Needs the sheet's inline drag handle
+ * ([SheetContainerStyle.inlineDragHandle]) for the wash to reach the handle.
+ */
+inline fun <reified R : Route> sheetTint(noinline tint: @Composable (R) -> Color?): Map<String, Any> =
+    sheetTintMetadata { route -> tint(route as R) }
+
+@PublishedApi
+internal fun sheetTintMetadata(tint: @Composable (Route) -> Color?): Map<String, Any> =
+    mapOf(SheetTintMetadataKey to SheetPageTint(tint))
+
+internal val NavEntry<*>.sheetPageTint: SheetPageTint?
+    get() = metadata[SheetTintMetadataKey] as? SheetPageTint
 
 /**
  * Metadata giving a sheet entry its pinned [SheetHeaderSpec] header (title and subtitle), e.g.
