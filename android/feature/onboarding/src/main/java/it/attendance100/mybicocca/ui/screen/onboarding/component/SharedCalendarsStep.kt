@@ -627,7 +627,7 @@ private fun AnimatedQrShareCard(
     val scheme = MaterialTheme.colorScheme
     val inkColor = scheme.onSurface
     val primaryColor = scheme.primary
-    val moduleColors = listOf(scheme.primary, scheme.tertiary, inkColor, inkColor, inkColor)
+    val moduleColors = listOf(scheme.primary, scheme.outline, inkColor, inkColor, inkColor)
     val badgeColor = scheme.primaryContainer
 
     Surface(
