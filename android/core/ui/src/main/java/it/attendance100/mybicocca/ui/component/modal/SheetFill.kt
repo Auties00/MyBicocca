@@ -4,8 +4,10 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 
 /** Minimum height of a loading, empty or error state in a sheet that sizes itself to its pages. */
@@ -31,3 +33,14 @@ fun Modifier.fillSheetState(): Modifier =
 @Composable
 fun Modifier.sheetBodyWeight(scope: ColumnScope): Modifier =
     with(scope) { this@sheetBodyWeight.weight(1f, fill = LocalFixedHeightSheet.current) }
+
+/**
+ * Rounds the edges a sheet page's scrolling content passes under, like the Services list: the top
+ * corners, or all four when a pinned footer sits under the scrolling area ([aboveFooter]). Goes
+ * after the side padding and before the scroll.
+ */
+fun Modifier.sheetScrollClip(aboveFooter: Boolean = false): Modifier =
+    clip(if (aboveFooter) SheetScrollShapeAll else SheetScrollShapeTop)
+
+private val SheetScrollShapeTop = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+private val SheetScrollShapeAll = RoundedCornerShape(24.dp)

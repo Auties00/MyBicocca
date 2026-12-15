@@ -14,6 +14,7 @@ import androidx.compose.ui.layout.layout
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.ui.component.modal.fillSheetState
 import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import kotlin.math.roundToInt
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -225,8 +226,9 @@ private fun ActiveOrders(
     Column(
         modifier = Modifier
             .fillSheetPage()
-            .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)
+            .sheetScrollClip()
+            .verticalScroll(rememberScrollState())
             .padding(bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -298,8 +300,9 @@ private fun PastOrders(
     Column(
         modifier = Modifier
             .fillSheetPage()
-            .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)
+            .sheetScrollClip()
+            .verticalScroll(rememberScrollState())
             .padding(bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -428,6 +431,7 @@ internal fun MensaReservationDetailPage(
             modifier = Modifier
                 .sheetBodyWeight(this)
                 .fillMaxWidth()
+                .sheetScrollClip(aboveFooter = true)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {

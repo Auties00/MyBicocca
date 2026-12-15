@@ -35,6 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import java.time.format.FormatStyle
 import java.time.format.DateTimeFormatter
 import java.time.LocalTime
@@ -173,8 +174,9 @@ internal fun MensaFavouritesPage(
     Column(
         modifier = modifier
             .fillSheetPage()
-            .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)
+            .sheetScrollClip()
+            .verticalScroll(rememberScrollState())
             .padding(bottom = 16.dp)
             .testTag(MensaTestTags.FAVOURITES_PAGE),
         verticalArrangement = Arrangement.spacedBy(10.dp),

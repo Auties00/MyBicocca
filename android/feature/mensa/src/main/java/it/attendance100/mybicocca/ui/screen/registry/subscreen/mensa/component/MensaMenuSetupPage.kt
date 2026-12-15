@@ -66,6 +66,7 @@ import it.attendance100.mybicocca.ui.component.modal.SheetMessage
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.ui.component.modal.fillSheetState
 import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaTestTags
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.artwork.MENSA_MENU_CARD_ASPECT
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.artwork.mensaMenuCardArt
@@ -147,6 +148,7 @@ internal fun MensaMenuSetupPage(
                     modifier = Modifier
                         .sheetBodyWeight(this)
                         .fillMaxWidth()
+                        .sheetScrollClip(aboveFooter = true)
                         .verticalScroll(rememberScrollState())
                         .padding(bottom = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),

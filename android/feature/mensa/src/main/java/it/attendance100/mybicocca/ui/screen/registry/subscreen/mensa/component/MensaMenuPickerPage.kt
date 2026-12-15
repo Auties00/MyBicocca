@@ -53,6 +53,7 @@ import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.ui.component.modal.fillSheetState
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaTestTags
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.artwork.MENSA_MENU_CARD_ASPECT
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.artwork.mensaMenuCardArt
@@ -68,8 +69,10 @@ internal fun MensaPlacePickerPage(
         modifier = modifier
             .fillSheetPage()
             .testTag(MensaTestTags.PLACE_PICKER_PAGE)
+            .padding(horizontal = 20.dp)
+            .sheetScrollClip()
             .verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+            .padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         MensaPlace.entries.chunked(2).forEach { row ->
@@ -142,8 +145,10 @@ internal fun MensaMenuPickerPage(
             else -> Column(
                 modifier = Modifier
                     .fillSheetPage()
+                    .padding(horizontal = 20.dp)
+                    .sheetScrollClip()
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+                    .padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ordered.chunked(2).forEach { row ->

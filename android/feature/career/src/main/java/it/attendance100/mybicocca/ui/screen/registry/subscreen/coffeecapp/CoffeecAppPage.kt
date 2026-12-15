@@ -347,7 +347,6 @@ fun CoffeecAppPage(
                     CoffeecAppPage.Account -> CoffeecAppAccountPage(
                         state = state,
                         onEditProfile = { viewModel.navigate(CoffeecAppPage.EditProfile) },
-                        onTopUp = { viewModel.navigate(CoffeecAppPage.TopUp) },
                         onManagePayments = { viewModel.navigate(CoffeecAppPage.PaymentMethods) },
                         onManageTag = { viewModel.navigate(CoffeecAppPage.Tag) },
                         onChangePassword = { viewModel.navigate(CoffeecAppPage.ChangePassword) },

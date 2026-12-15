@@ -49,6 +49,7 @@ import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.ui.component.directory.segmentedShape
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryPreview
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryTestTags
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.ext.openCustomTabSafely
@@ -87,8 +88,9 @@ internal fun ServicesPage(
     Column(
         modifier = modifier
             .fillSheetPage()
-            .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp)
+            .sheetScrollClip()
+            .verticalScroll(rememberScrollState())
             .padding(bottom = 24.dp)
             .testTag(LibraryTestTags.SERVICES_PAGE),
     ) {

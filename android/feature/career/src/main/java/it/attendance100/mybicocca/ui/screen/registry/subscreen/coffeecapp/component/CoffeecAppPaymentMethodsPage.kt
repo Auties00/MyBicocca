@@ -43,6 +43,7 @@ import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppCard
 import it.attendance100.mybicocca.ui.component.directory.SegmentedIconChip
 import it.attendance100.mybicocca.ui.component.directory.SegmentedTile
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppTestTags
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppUiState
 
@@ -64,8 +65,10 @@ internal fun CoffeecAppPaymentMethodsPage(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .sheetScrollClip()
             .verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
+            .padding(bottom = 24.dp)
             .testTag(CoffeecAppTestTags.PAYMENTS_PAGE),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {

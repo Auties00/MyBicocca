@@ -55,9 +55,12 @@ import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.mensa.MensaSession
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaTestTags
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaAccountField
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
+import it.attendance100.mybicocca.ui.component.card.ServiceAccountCard
+import it.attendance100.mybicocca.ui.component.card.ServiceAccountRow
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.foundation.layout.width
 import it.attendance100.mybicocca.ui.component.input.PasswordTextField
@@ -90,51 +93,22 @@ internal fun MensaAccountPage(
             modifier = Modifier
                 .sheetBodyWeight(this)
                 .fillMaxWidth()
+                .sheetScrollClip(aboveFooter = true)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Surface(shape = RoundedCornerShape(24.dp), color = scheme.surfaceContainerHigh) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Surface(shape = CircleShape, color = scheme.primaryContainer, modifier = Modifier.size(56.dp)) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Outlined.Person, contentDescription = null, tint = scheme.onPrimaryContainer, modifier = Modifier.size(28.dp))
-                        }
-                    }
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = session.userName ?: session.email,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = session.email,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = scheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        session.barcode?.let {
-                            Text(text = it, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
-                        }
-                    }
-                }
-            }
+            ServiceAccountCard(
+                title = session.userName ?: session.email,
+                details = listOfNotNull(session.email, session.barcode),
+            )
 
-            AccountRow(Icons.Outlined.Person, stringResource(R.string.mensa_account_edit_profile), session.phone ?: session.userName.orEmpty()) {
+            ServiceAccountRow(Icons.Outlined.Person, stringResource(R.string.mensa_account_edit_profile), session.phone ?: session.userName.orEmpty()) {
                 onEdit(MensaAccountField.PROFILE)
             }
-            AccountRow(Icons.Outlined.AlternateEmail, stringResource(R.string.mensa_account_change_email), session.email) {
+            ServiceAccountRow(Icons.Outlined.AlternateEmail, stringResource(R.string.mensa_account_change_email), session.email) {
                 onEdit(MensaAccountField.EMAIL)
             }
-            AccountRow(Icons.Outlined.Lock, stringResource(R.string.mensa_account_change_password), "••••••••") {
+            ServiceAccountRow(Icons.Outlined.Lock, stringResource(R.string.mensa_account_change_password), "••••••••") {
                 onEdit(MensaAccountField.PASSWORD)
             }
         }
@@ -166,41 +140,6 @@ internal fun MensaAccountPage(
             modifier = Modifier.align(Alignment.CenterHorizontally),
         ) {
             Text(text = stringResource(R.string.mensa_delete_action), color = scheme.error)
-        }
-    }
-}
-
-@Composable
-private fun AccountRow(icon: ImageVector, title: String, value: String, onClick: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    val haptic = rememberHapticManager()
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = scheme.surfaceContainer,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { haptic.tap(); onClick() }
-                .padding(horizontal = 14.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Icon(icon, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(text = title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                if (value.isNotBlank()) {
-                    Text(
-                        text = value,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
         }
     }
 }

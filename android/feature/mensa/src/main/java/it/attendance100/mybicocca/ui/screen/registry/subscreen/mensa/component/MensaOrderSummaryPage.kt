@@ -44,6 +44,7 @@ import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.domain.model.mensa.MensaCartPricing
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaCartEntry
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaTestTags
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.artwork.MensaDishArtwork
@@ -84,8 +85,9 @@ internal fun MensaOrderSummaryPage(
         Column(
             modifier = Modifier
                 .sheetBodyWeight(this)
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
+                .sheetScrollClip(aboveFooter = true)
+                .verticalScroll(rememberScrollState())
                 .padding(bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {

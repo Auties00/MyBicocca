@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component
 
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.runtime.Composable
@@ -111,10 +112,9 @@ internal fun MensaAllergensPage(
         else -> Column(
             modifier = modifier
                 .fillSheetPage()
-                // The rounded top edge clips what scrolls under the header, like the other sheet lists.
-                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
+                .sheetScrollClip()
+                .verticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp)
                 .testTag(MensaTestTags.ALLERGENS_PAGE),
             verticalArrangement = Arrangement.spacedBy(14.dp),

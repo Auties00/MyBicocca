@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.ui.component.modal
 
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
@@ -146,6 +148,9 @@ val LocalFixedHeightSheet = staticCompositionLocalOf { false }
 /** Default fraction of screen height occupied by a fixed-height modal bottom sheet. */
 const val DefaultSheetHeightFraction = SheetHeight.FIXED
 
+/** Top corner radius of Material3's expanded sheet shape, which full-screen sheets ease down to 0. */
+private val FullScreenSheetCornerRadius = 28.dp
+
 /** Vertical footprint of Material3's standard [BottomSheetDefaults.DragHandle] (22dp + 4dp + 22dp). */
 private val ExternalDragHandleHeight = 48.dp
 
@@ -229,6 +234,20 @@ fun PredictiveModalBottomSheet(
         )
     }
 
+    // A sheet that reaches the top of the screen squares its corners, so nothing shows through them.
+    val topRadiusPx = with(density) { FullScreenSheetCornerRadius.toPx() }
+    val cornerFraction by remember(sheetState) {
+        derivedStateOf {
+            val offset = runCatching { sheetState.requireOffset() }.getOrNull() ?: return@derivedStateOf 1f
+            (offset / topRadiusPx).coerceIn(0f, 1f)
+        }
+    }
+    val sheetShape = if (shape == BottomSheetDefaults.ExpandedShape) {
+        RoundedCornerShape(topStart = FullScreenSheetCornerRadius * cornerFraction, topEnd = FullScreenSheetCornerRadius * cornerFraction)
+    } else {
+        shape
+    }
+
     ModalBottomSheet(
         onDismissRequest = {
             when {
@@ -240,7 +259,7 @@ fun PredictiveModalBottomSheet(
         sheetState = sheetState,
         sheetGesturesEnabled = gesturesEnabled && dragToDismiss,
         dragHandle = dragHandle,
-        shape = shape,
+        shape = sheetShape,
         scrimColor = scrimColor,
         contentWindowInsets = contentWindowInsets,
         containerColor = modalColor,

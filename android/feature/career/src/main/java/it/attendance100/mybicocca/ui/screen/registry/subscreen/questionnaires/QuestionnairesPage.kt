@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.questionnaires
 
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -600,6 +601,7 @@ private fun ActivityList(
         modifier = Modifier
             .fillSheetPage()
             .padding(horizontal = 16.dp)
+            .sheetScrollClip()
             .testTag(QuestionnairesTestTags.ACTIVITY_LIST),
         contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),

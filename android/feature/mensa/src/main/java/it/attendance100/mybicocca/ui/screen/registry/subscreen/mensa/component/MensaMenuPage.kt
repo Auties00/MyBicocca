@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component
 
+import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SizeTransform
@@ -404,9 +405,12 @@ private fun MenuGrid(
     Column(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 20.dp)
+                .sheetScrollClip(),
             // Room under the last row for the floating note, which sits over the list.
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = if (hintShown) 76.dp else 12.dp),
+            contentPadding = PaddingValues(bottom = if (hintShown) 76.dp else 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(layout.items, key = { it.key }, contentType = { it::class }) { item ->
