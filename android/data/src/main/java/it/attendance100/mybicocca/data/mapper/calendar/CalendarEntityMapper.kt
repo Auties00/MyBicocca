@@ -77,6 +77,7 @@ fun CalendarEvent.toEntity(accountId: AccountId): CalendarEventEntity? {
         is CalendarEvent.AssignmentDeadline,
         is CalendarEvent.Appointment,
         is CalendarEvent.LibraryReservation,
+        is CalendarEvent.MensaOrder,
         -> null
     }
 }

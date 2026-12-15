@@ -23,4 +23,7 @@ enum class EventSource(val code: String) {
 
     /** Library seat reservations from Affluences. */
     LIBRARY("library"),
+
+    /** Take-away canteen orders from the Compass (Fresh & Natural) account. */
+    MENSA("mensa"),
 }

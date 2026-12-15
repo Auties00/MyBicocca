@@ -35,6 +35,7 @@ enum class SystemCalendar(
     DEADLINES(EventSource.DEADLINE, recolorable = true),
     APPOINTMENTS(EventSource.APPOINTMENT, recolorable = true),
     LIBRARY(EventSource.LIBRARY, recolorable = true),
+    MENSA(EventSource.MENSA, recolorable = true),
     ;
 
     companion object {

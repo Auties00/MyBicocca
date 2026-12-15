@@ -71,12 +71,14 @@ import java.time.ZoneId
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
+import it.attendance100.mybicocca.domain.repository.MensaNotLoggedInException
+import it.attendance100.mybicocca.domain.repository.MensaRepository
 
 /**
  * The calendar over every calendar group of an account. Lessons, bookings and public exam dates
  * are cached in calendar_events per scope: a career's lessons from its course selection and its
  * bookings from Esse3, an external calendar's lessons from its courses and its exam dates from
- * Esse3's public page. Deadlines, appointments and library seats are merged in at observe time
+ * Esse3's public page. Deadlines, appointments, library seats and canteen orders are merged in at observe time
  * from the stores their features keep; a deadline goes to the career that has its course, by
  * identifier, else to the account. Each source refreshes through its own deduplicated job, so a
  * slow one never delays the others.
@@ -101,6 +103,7 @@ class CalendarRepositoryImpl @Inject constructor(
     private val elearningCourseRepository: ElearningCourseRepository,
     private val appointmentRepository: AppointmentRepository,
     private val libraryRepository: LibraryRepository,
+    private val mensaRepository: MensaRepository,
     private val externalCalendarRepository: ExternalCalendarRepository,
     private val courseSelectionRepository: CourseSelectionRepository,
     private val programmes: ProgrammeOfferRepository,
@@ -205,6 +208,7 @@ class CalendarRepositoryImpl @Inject constructor(
                     CalendarScope.Account -> {
                         auxiliary += async { runCatching { refreshSource(appointmentSourceJob(accountId, force)) } }
                         auxiliary += async { runCatching { refreshSource(librarySourceJob(accountId, force)) } }
+                        auxiliary += async { runCatching { refreshSource(mensaSourceJob(accountId, force)) } }
                     }
                 }
             }
@@ -234,7 +238,7 @@ class CalendarRepositoryImpl @Inject constructor(
 
     /**
      * The merge point of the sources: cached rows of every folder combined with the live
-     * deadline, appointment and library flows, sorted by day with all-day entries first, then by
+     * deadline, appointment, library and canteen flows, sorted by day with all-day entries first, then by
      * time. Rows that fail to rehydrate are dropped silently. Hidden sources are kept: hiding only
      * filters the view.
      */
@@ -249,8 +253,11 @@ class CalendarRepositoryImpl @Inject constructor(
             libraryRepository.observeReservations().map { reservations ->
                 reservations.mapNotNull { it.toCalendarEvent(CalendarScope.Account) }.filter { it.date in start..end }
             },
-        ) { stored, deadlines, appointments, library ->
-            (stored + deadlines + appointments + library)
+            mensaRepository.observeTakeawayReservations().map { reservations ->
+                reservations.mapNotNull { it.toCalendarEvent(CalendarScope.Account) }.filter { it.date in start..end }
+            },
+        ) { stored, deadlines, appointments, library, mensa ->
+            (stored + deadlines + appointments + library + mensa)
                 .sortedWith(compareBy({ it.date }, { !it.isAllDay }, { it.start }, { it.end }))
         }.flowOn(Dispatchers.Default)
 
@@ -393,6 +400,18 @@ class CalendarRepositoryImpl @Inject constructor(
                     libraryRepository.refreshReservations()
                     stampSync(accountId, CalendarScope.Account, EventSource.LIBRARY, GLOBAL_SCOPE)
                 } catch (_: LibraryNotLoggedInException) {
+                }
+            }
+        }
+
+    /** Like the library: with no canteen account linked there is nothing to read, and nothing fails. */
+    private fun mensaSourceJob(accountId: AccountId, force: Boolean): Deferred<Unit> =
+        refreshSourceJob(SourceKey(CalendarScope.Account, EventSource.MENSA, GLOBAL_SCOPE)) {
+            if (force || isStale(CalendarScope.Account, EventSource.MENSA, GLOBAL_SCOPE)) {
+                try {
+                    mensaRepository.getTakeawayReservations()
+                    stampSync(accountId, CalendarScope.Account, EventSource.MENSA, GLOBAL_SCOPE)
+                } catch (_: MensaNotLoggedInException) {
                 }
             }
         }

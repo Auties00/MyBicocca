@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.account.ServiceSlot
+import kotlinx.coroutines.flow.flowOf
 
 /** Raised when a mensa operation requires a signed-in RistoCloud session. */
 class MensaNotLoggedInException : IllegalStateException("Not logged in to Fresh & Natural")
@@ -125,6 +126,9 @@ interface MensaRepository {
 
     /** Lists active and historical take-away orders. */
     suspend fun getTakeawayReservations(): List<MensaReservation>
+
+    /** The take-away orders last read by [getTakeawayReservations], empty when signed out. */
+    fun observeTakeawayReservations(): Flow<List<MensaReservation>> = flowOf(emptyList())
 
     /** Cancels an active deletable take-away order by [reservationId]. */
     suspend fun cancelTakeawayReservation(reservationId: Int, motivation: String? = null)

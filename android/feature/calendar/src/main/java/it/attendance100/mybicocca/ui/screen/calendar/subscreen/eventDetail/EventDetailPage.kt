@@ -96,6 +96,9 @@ import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.TaskAlt
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 
 /**
  * Pinned header of the calendar event sheet ([SheetRoute.CalendarEvent]): the event title over its
@@ -267,6 +270,17 @@ fun EventDetailContent(
                     )
                 )
             }
+            if (event is CalendarEvent.MensaOrder) {
+                event.mealName?.let {
+                    add(Triple(Icons.Outlined.Restaurant, stringResource(R.string.event_detail_meal_label), it))
+                }
+                event.dishes.takeIf { it.isNotEmpty() }?.let {
+                    add(Triple(Icons.AutoMirrored.Outlined.ReceiptLong, stringResource(R.string.event_detail_dishes_label), it.joinToString("\n")))
+                }
+                event.statusLabel.takeIf { it.isNotBlank() }?.let {
+                    add(Triple(Icons.Outlined.TaskAlt, stringResource(R.string.event_detail_order_status_label), it))
+                }
+            }
             if (event is CalendarEvent.PublicExam) {
                 event.examType?.takeIf { it.isNotBlank() }?.let {
                     add(Triple(Icons.Outlined.School, stringResource(R.string.event_detail_exam_kind_label), it))
@@ -326,6 +340,7 @@ fun EventDetailContent(
             ) to null
             is CalendarEvent.Exam,
             is CalendarEvent.LibraryReservation,
+            is CalendarEvent.MensaOrder,
             -> goToReservation to null
             is CalendarEvent.Appointment ->
                 goToReservation to openMap?.let {
@@ -639,6 +654,7 @@ private fun activityLabel(event: CalendarEvent): String = when (event) {
             ?: stringResource(R.string.event_detail_type_appointment)
 
     is CalendarEvent.LibraryReservation -> stringResource(R.string.event_detail_type_library_reservation)
+    is CalendarEvent.MensaOrder -> stringResource(R.string.event_detail_type_mensa_order)
     is CalendarEvent.PublicExam -> stringResource(R.string.event_detail_type_exam_date)
 }
 

@@ -27,6 +27,7 @@
     <string name="calendars_exams">Esami</string>
     <string name="calendars_deadlines">Scadenze</string>
     <string name="calendars_appointments">Appuntamenti</string>
+    <string name="calendars_mensa">Mensa</string>
     <string name="calendars_library">Biblioteca</string>
     <string name="calendars_course_colors">Un colore per corso</string>
 
@@ -115,6 +116,7 @@
     <string name="calendars_exams_booked">I tuoi appelli prenotati</string>
     <string name="calendars_deadlines_career">Consegne Moodle dei suoi corsi</string>
     <string name="calendars_appointments_account">Sportelli prenotati · dell\'account</string>
+    <string name="calendars_mensa_account">Ordini da asporto · dell\'account</string>
     <string name="calendars_library_account">Posti Affluences · dell\'account</string>
     <string name="calendars_other_deadlines">Altre scadenze</string>
     <string name="calendars_other_deadlines_subtitle">Consegne di corsi fuori dalle tue carriere</string>

@@ -45,7 +45,7 @@ class DemoCalendarRepositoryTest {
     @Test
     fun `the month holds the career's lessons, the external calendars' lessons and exam dates, and an account deadline`() = runBlocking<Unit> {
         val externalCalendars = DemoExternalCalendarRepository()
-        val repository = DemoCalendarRepository(DemoCourseSelectionRepository(), externalCalendars)
+        val repository = DemoCalendarRepository(DemoCourseSelectionRepository(), externalCalendars, DemoMensaRepository())
 
         val events = repository.observeMonth(DemoStudent.accountId, YearMonth.from(today)).first().valueOrNull().orEmpty()
 

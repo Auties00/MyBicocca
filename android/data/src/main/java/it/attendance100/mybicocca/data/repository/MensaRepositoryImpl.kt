@@ -76,6 +76,7 @@ class MensaRepositoryImpl constructor(
     ) : this(api, accountStore, appScope, { CompassPasswordResetClient() })
 
     private val sessionFlow = MutableStateFlow<MensaSession?>(null)
+    private val reservationsFlow = MutableStateFlow<List<MensaReservation>>(emptyList())
 
     init {
         // Each account has its own sign-in, so switching accounts swaps the session.
@@ -161,6 +162,7 @@ class MensaRepositoryImpl constructor(
     override suspend fun logout() {
         accountStore.clearSession()
         sessionFlow.value = null
+        reservationsFlow.value = emptyList()
     }
 
     override suspend fun refreshAccountInfo(): MensaSession = withBearerAuth { auth ->
@@ -305,11 +307,13 @@ class MensaRepositoryImpl constructor(
             }
             result.reservationId to result.reservationCode
         }
-    }
+    }.also { runCatching { getTakeawayReservations() } }
 
     override suspend fun getTakeawayReservations(): List<MensaReservation> = withBearerAuth { auth ->
         api.takeaway.getTakeawayHistory(auth).reservations.map { it.toDomain() }
-    }
+    }.also { reservationsFlow.value = it }
+
+    override fun observeTakeawayReservations(): Flow<List<MensaReservation>> = reservationsFlow.asStateFlow()
 
     override suspend fun cancelTakeawayReservation(reservationId: Int, motivation: String?) {
         Telemetry.trace(Journey.MENSA_CANCEL) {
@@ -324,6 +328,7 @@ class MensaRepositoryImpl constructor(
                 }
             }
         }
+        runCatching { getTakeawayReservations() }
     }
 
     private suspend inline fun <T> withBearerAuth(
