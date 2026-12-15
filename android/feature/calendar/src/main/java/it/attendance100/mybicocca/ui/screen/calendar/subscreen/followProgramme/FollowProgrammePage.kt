@@ -1,6 +1,5 @@
 package it.attendance100.mybicocca.ui.screen.calendar.subscreen.followProgramme
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -48,6 +47,24 @@ import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.screen.courseselection.CourseSelectionContent
 import it.attendance100.mybicocca.ui.screen.courseselection.CourseSplitPickerSheet
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.SearchOff
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.ui.graphics.Color
+import it.attendance100.mybicocca.ui.component.modal.SheetMessage
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
+import it.attendance100.mybicocca.ui.screen.elearning.subscreen.addCourse.component.AddCourseSearchField
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.ext.italianTitleCase
+import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 
 object FollowProgrammeTestTags {
     const val ROOT = "follow_programme_root"
@@ -105,17 +122,26 @@ class FollowProgrammeActions(
     val onCreate: () -> Unit,
 )
 
+/**
+ * The programme picker, laid out like "Aggiungi corso": the search field on top, the academic
+ * years under it, then the matching programmes or a message saying why there are none.
+ */
 @Composable
 private fun ProgrammeStep(state: FollowProgrammeState, actions: FollowProgrammeActions) {
     val haptic = rememberHapticManager()
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Text(
-            text = stringResource(R.string.follow_programme_year),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 8.dp, bottom = 8.dp),
+    Column(modifier = Modifier.fillSheetPage()) {
+        AddCourseSearchField(
+            query = state.query,
+            placeholder = stringResource(R.string.follow_programme_search),
+            onQueryChange = actions.onQuery,
+            modifier = Modifier
+                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp)
+                .testTag(FollowProgrammeTestTags.SEARCH),
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+        ) {
             state.years.forEach { year ->
                 FilterChip(
                     selected = year == state.academicYear,
@@ -125,57 +151,58 @@ private fun ProgrammeStep(state: FollowProgrammeState, actions: FollowProgrammeA
                 )
             }
         }
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            value = state.query,
-            onValueChange = actions.onQuery,
-            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-            placeholder = { Text(stringResource(R.string.follow_programme_search)) },
-            singleLine = true,
+        val programmes = state.programmes
+        val shown = when {
+            state.programmesError != null && programmes == null -> ProgrammeListState.Failed
+            programmes == null -> ProgrammeListState.Loading
+            state.matching.isEmpty() -> ProgrammeListState.Empty
+            else -> ProgrammeListState.Found
+        }
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag(FollowProgrammeTestTags.SEARCH),
-        )
-        Spacer(Modifier.height(12.dp))
-        val programmes = state.programmes
-        when {
-            state.programmesError != null && programmes == null -> Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text(stringResource(state.programmesError.friendlyMessage()), style = MaterialTheme.typography.bodyMedium)
-                Spacer(Modifier.height(12.dp))
-                RetryButton(onClick = actions.onRetryProgrammes)
-            }
-            programmes == null -> SheetLoadingIndicator(
-                label = stringResource(R.string.common_loading),
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            )
-            else -> {
-                val matching = state.matching
-                if (matching.isEmpty()) {
-                    Text(
-                        stringResource(R.string.follow_programme_no_programmes),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(16.dp),
-                    )
-                }
-                LazyColumn(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentPadding = PaddingValues(bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    itemsIndexed(matching, key = { _, it -> it.code }) { index, programme ->
-                        ProgrammeRow(programme, index == 0, index == matching.lastIndex) { actions.onPickProgramme(programme) }
+                .weight(1f),
+        ) {
+            AnimatedContent(
+                targetState = shown,
+                transitionSpec = { fadeIn(tween(STATE_FADE_MS)) togetherWith fadeOut(tween(STATE_FADE_MS)) },
+                label = "programmeList",
+            ) { list ->
+                when (list) {
+                    ProgrammeListState.Failed -> ProgrammeMessage {
+                        SheetMessage(
+                            icon = Icons.Outlined.CloudOff,
+                            title = stringResource(R.string.course_selection_search_error_title),
+                            body = state.programmesError?.let { stringResource(it.friendlyMessage()) },
+                            action = { RetryButton(onClick = actions.onRetryProgrammes) },
+                        )
+                    }
+                    ProgrammeListState.Loading -> ProgrammeMessage {
+                        SheetLoadingIndicator(label = stringResource(R.string.common_loading))
+                    }
+                    ProgrammeListState.Empty -> ProgrammeMessage {
+                        SheetMessage(
+                            icon = Icons.Outlined.SearchOff,
+                            title = stringResource(R.string.follow_programme_no_programmes),
+                        )
+                    }
+                    ProgrammeListState.Found -> {
+                        val matching = state.matching
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            itemsIndexed(matching, key = { _, it -> it.code }) { index, programme ->
+                                ProgrammeRow(
+                                    programme = programme,
+                                    first = index == 0,
+                                    last = index == matching.lastIndex,
+                                    onClick = { actions.onPickProgramme(programme) },
+                                    modifier = Modifier.animateItem(),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -183,38 +210,75 @@ private fun ProgrammeStep(state: FollowProgrammeState, actions: FollowProgrammeA
     }
 }
 
+private enum class ProgrammeListState { Loading, Failed, Empty, Found }
+
 @Composable
-private fun ProgrammeRow(programme: OfferedProgramme, first: Boolean, last: Boolean, onClick: () -> Unit) {
-    val haptic = rememberHapticManager()
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = segmentedShape(first, last),
+private fun ProgrammeMessage(content: @Composable () -> Unit) {
+    Box(
         modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.TopCenter,
+    ) { content() }
+}
+
+/** A programme to follow: its name over its code and degree type, like a course in "Aggiungi corso". */
+@Composable
+private fun ProgrammeRow(
+    programme: OfferedProgramme,
+    first: Boolean,
+    last: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptic = rememberHapticManager()
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        onClick = { haptic.tap(); onClick() },
+        color = scheme.surfaceContainer,
+        contentColor = scheme.onSurface,
+        shape = segmentedShape(first, last),
+        modifier = modifier
             .fillMaxWidth()
             .testTag(FollowProgrammeTestTags.programme(programme.code)),
     ) {
         Row(
             modifier = Modifier
-                .clickable { haptic.tap(); onClick() }
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .heightIn(min = 64.dp)
+                .padding(start = 16.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(programme.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
-                    listOfNotNull(programme.code, programme.typeCode).joinToString(" · "),
+                    text = italianTitleCase(programme.name),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = listOfNotNull(programme.code, programme.typeCode).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = scheme.onSurfaceVariant,
                 )
             }
-            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(12.dp))
+            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = scheme.onSurfaceVariant)
         }
     }
 }
 
+private const val STATE_FADE_MS = 220
+
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun CoursesStep(state: FollowProgrammeState, actions: FollowProgrammeActions) {
     val haptic = rememberHapticManager()
+    val scheme = MaterialTheme.colorScheme
+    val dark = LocalDarkTheme.current
+    val brandBg = if (dark) scheme.primaryContainer else scheme.primary
+    val brandFg = if (dark) scheme.onPrimaryContainer else Color.White
     var pickingSplitOf by rememberSaveable { mutableStateOf<String?>(null) }
     val catalog = state.catalog
     Column(modifier = Modifier.fillMaxSize()) {
@@ -256,10 +320,12 @@ private fun CoursesStep(state: FollowProgrammeState, actions: FollowProgrammeAct
             Button(
                 onClick = { haptic.tap(); actions.onCreate() },
                 enabled = state.canCreate,
+                shapes = ButtonDefaults.shapes(),
+                colors = ButtonDefaults.buttonColors(containerColor = brandBg, contentColor = brandFg),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 12.dp, bottom = 24.dp)
-                    .height(52.dp)
+                    .height(56.dp)
                     .testTag(FollowProgrammeTestTags.CREATE),
             ) {
                 Text(stringResource(R.string.follow_programme_create), fontWeight = FontWeight.SemiBold)

@@ -49,6 +49,7 @@ import it.attendance100.mybicocca.ui.navigation.route.AppRoute
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.navigation.sheetHeader
 import it.attendance100.mybicocca.ui.navigation.sheetHeaderInPage
+import it.attendance100.mybicocca.ui.navigation.sheetHeight
 import it.attendance100.mybicocca.ui.navigation.sheetWrapContent
 import it.attendance100.mybicocca.ui.screen.calendar.ext.weekStartFor
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarExport.CalendarExportActions
@@ -172,7 +173,7 @@ fun EntryProviderScope<NavKey>.calendarSheetEntries(
             },
         )
     }
-    entry<SheetRoute.ManageCourses>(metadata = sheetHeaderInPage()) { route ->
+    entry<SheetRoute.ManageCourses>(metadata = sheetHeaderInPage() + sheetHeight(1f)) { route ->
         val viewModel = models.manageCourses
         val state by viewModel.uiState.collectAsStateWithLifecycle()
         val close = rememberPopSelf()
