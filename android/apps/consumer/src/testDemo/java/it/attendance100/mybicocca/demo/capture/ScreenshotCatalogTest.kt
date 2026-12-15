@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.demo.capture
 
+import it.attendance100.mybicocca.demo.repository.DemoMensaRepository
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import it.attendance100.mybicocca.core.state.Loadable
@@ -91,7 +92,7 @@ class ScreenshotCatalogTest {
         ).buildings.map { it.code }.toSet()
         val externalCalendars = DemoExternalCalendarRepository()
         val calendarEvents = (
-            DemoCalendarRepository(DemoCourseSelectionRepository(), externalCalendars)
+            DemoCalendarRepository(DemoCourseSelectionRepository(), externalCalendars, DemoMensaRepository())
                 .observeMonth(DemoStudent.accountId, YearMonth.from(DemoClock.now))
                 .first() as Loadable.Loaded
             ).value.map { it.id.value }.toSet()

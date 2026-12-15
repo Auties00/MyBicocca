@@ -99,6 +99,7 @@
     <string name="event_type_exam_with_type">Exam · %1$s</string>
     <string name="event_type_assignment_deadline">Assignment deadline</string>
     <string name="event_type_appointment">Appointment</string>
+    <string name="event_type_mensa_order">Canteen</string>
     <string name="event_type_library_reservation">Library</string>
 
     <!-- Event detail sheet -->
@@ -108,12 +109,16 @@
     <string name="event_detail_type_assignment_deadline">Assignment submission</string>
     <string name="event_detail_type_appointment">Appointment</string>
     <string name="event_detail_type_appointment_with_group">Appointment · %1$s</string>
+    <string name="event_detail_type_mensa_order">Canteen order</string>
     <string name="event_detail_type_library_reservation">Library seat</string>
     <string name="event_detail_time_label">TIME</string>
     <string name="event_detail_location_label">LOCATION</string>
     <string name="event_detail_teacher_label">TEACHER</string>
     <string name="event_detail_booking_label">BOOKING</string>
     <string name="event_detail_cancellable_label">CANCELLABLE</string>
+    <string name="event_detail_meal_label">MEAL</string>
+    <string name="event_detail_dishes_label">DISHES</string>
+    <string name="event_detail_order_status_label">STATUS</string>
     <string name="event_detail_seat_label">SEAT</string>
     <string name="event_detail_instant_time">By %1$s</string>
     <string name="event_detail_duration_instant">instant</string>

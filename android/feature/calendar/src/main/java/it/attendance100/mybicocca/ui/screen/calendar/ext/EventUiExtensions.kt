@@ -14,6 +14,8 @@ import it.attendance100.mybicocca.ui.screen.calendar.theme.LocalCalendarTree
 import it.attendance100.mybicocca.ui.screen.calendar.theme.LocalEventPalette
 import java.time.LocalDateTime
 import java.time.LocalTime
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.MensaDefaultColor
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.swatchOf
 
 /**
  * True when the event occupies a single instant, not an interval — deadlines are the case
@@ -86,6 +88,7 @@ fun EventPalette.colorsOf(event: CalendarEvent, now: LocalDateTime, tree: Calend
         is CalendarEvent.AssignmentDeadline -> deadline
         is CalendarEvent.Appointment -> appointment
         is CalendarEvent.LibraryReservation -> library
+        is CalendarEvent.MensaOrder -> swatchOf(MensaDefaultColor)
     }
 }
 

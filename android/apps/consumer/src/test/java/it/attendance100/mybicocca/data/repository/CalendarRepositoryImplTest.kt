@@ -63,6 +63,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
+import it.attendance100.mybicocca.domain.repository.MensaRepository
 
 /**
  * [CalendarRepositoryImpl] over mocked stores: events of every folder merged and sorted,
@@ -133,6 +134,7 @@ class CalendarRepositoryImplTest {
     private val elearningCourseRepository = mockk<ElearningCourseRepository>(relaxed = true)
     private val appointmentRepository = mockk<AppointmentRepository>(relaxed = true)
     private val libraryRepository = mockk<LibraryRepository>(relaxed = true)
+    private val mensaRepository = mockk<MensaRepository>(relaxed = true)
     private val externalCalendarRepository = mockk<ExternalCalendarRepository>(relaxed = true)
     private val courseSelectionRepository = mockk<CourseSelectionRepository>(relaxed = true)
     private val programmes = mockk<ProgrammeOfferRepository>(relaxed = true)
@@ -150,6 +152,7 @@ class CalendarRepositoryImplTest {
         every { deadlineDao.observeForAccount(any()) } returns flowOf(emptyList())
         every { appointmentRepository.observeReservations() } returns flowOf(emptyList())
         every { libraryRepository.observeReservations() } returns flowOf(emptyList())
+        every { mensaRepository.observeTakeawayReservations() } returns flowOf(emptyList())
         every { externalCalendarRepository.observeCalendars(any()) } returns flowOf(listOf(externalCalendar))
         every { elearningCourseRepository.observeEnrolledCourses(any()) } returns flowOf(Loadable.Loaded(emptyList()))
         every { courseSelectionRepository.observeSelection(any(), any()) } returns flowOf(null)
@@ -173,6 +176,7 @@ class CalendarRepositoryImplTest {
             elearningCourseRepository = elearningCourseRepository,
             appointmentRepository = appointmentRepository,
             libraryRepository = libraryRepository,
+            mensaRepository = mensaRepository,
             externalCalendarRepository = externalCalendarRepository,
             courseSelectionRepository = courseSelectionRepository,
             programmes = programmes,

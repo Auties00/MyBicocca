@@ -48,6 +48,7 @@ import it.attendance100.mybicocca.domain.model.calendar.SystemCalendar
 import it.attendance100.mybicocca.ui.screen.calendar.theme.EventColorVariant
 import it.attendance100.mybicocca.ui.screen.calendar.theme.EventPalette
 import it.attendance100.mybicocca.ui.screen.calendar.theme.LocalEventPalette
+import androidx.compose.material.icons.outlined.Restaurant
 
 /** The name a source is listed under, in the app's language. */
 @Composable
@@ -61,6 +62,7 @@ fun SystemCalendar.nameRes(): Int = when (this) {
     SystemCalendar.DEADLINES -> R.string.calendars_deadlines
     SystemCalendar.APPOINTMENTS -> R.string.calendars_appointments
     SystemCalendar.LIBRARY -> R.string.calendars_library
+    SystemCalendar.MENSA -> R.string.calendars_mensa
 }
 
 /** The glyph a source's chip carries, the one the services directory uses for the same feed. */
@@ -70,6 +72,7 @@ fun EventSource.icon(): ImageVector = when (this) {
     EventSource.DEADLINE -> Icons.AutoMirrored.Outlined.Assignment
     EventSource.APPOINTMENT -> Icons.Outlined.SupportAgent
     EventSource.LIBRARY -> Icons.Outlined.LocalLibrary
+    EventSource.MENSA -> Icons.Outlined.Restaurant
 }
 
 @StringRes
@@ -103,8 +106,12 @@ fun EventPalette.defaultSwatchOf(source: EventSource): EventColorVariant? = when
     EventSource.DEADLINE -> deadline
     EventSource.APPOINTMENT -> appointment
     EventSource.LIBRARY -> library
+    EventSource.MENSA -> swatchOf(MensaDefaultColor)
     EventSource.LESSON -> null
 }
+
+/** Canteen orders have no fixed swatch of their own in the palette: they default to this pool colour. */
+val MensaDefaultColor = CalendarColorKey.AMBER
 
 /** The swatch [layer] shows in, or null where its events take their courses' colours. */
 fun EventPalette.swatchOf(layer: CalendarLayer): EventColorVariant? =

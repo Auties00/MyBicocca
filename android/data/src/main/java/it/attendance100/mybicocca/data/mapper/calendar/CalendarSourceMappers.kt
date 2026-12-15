@@ -19,6 +19,7 @@ import it.attendance100.mybicocca.domain.model.library.LibraryReservationState
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
+import it.attendance100.mybicocca.domain.model.mensa.MensaReservation
 
 /**
  * Esse3 gives the exam's start instant but no duration; a nominal two-hour block keeps the
@@ -169,6 +170,43 @@ fun LibraryReservation.toCalendarEvent(scope: CalendarScope): CalendarEvent.Libr
         notes = note,
         seatName = seatName,
     )
+}
+
+/**
+ * Maps a take-away canteen order to a calendar event of the account's folder at its pickup slot,
+ * or null for one cancelled, already collected, or with no date. The slot's time is read from the
+ * shift name ("Pranzo (11:45 - 14:30)"); without one the order fills its day.
+ */
+fun MensaReservation.toCalendarEvent(scope: CalendarScope): CalendarEvent.MensaOrder? {
+    val day = date ?: return null
+    if (provided || !(active || deletable)) return null
+    val times = shiftName?.let { MensaSlotTime.find(it) }
+    val start = times?.groupValues?.get(1)?.let(::parseSlotTime)
+    val end = times?.groupValues?.get(2)?.takeIf { it.isNotEmpty() }?.let(::parseSlotTime)
+    val title = canteenName?.takeIf { it.isNotBlank() } ?: menuName?.takeIf { it.isNotBlank() } ?: mealTypeName.orEmpty()
+    return CalendarEvent.MensaOrder(
+        id = CalendarEventId.of(EventSource.MENSA, id.toString()),
+        scope = scope,
+        date = day,
+        start = start ?: LocalTime.MIDNIGHT,
+        end = end?.takeIf { start != null && it > start } ?: start ?: LocalTime.MIDNIGHT,
+        title = title,
+        shortLabel = shortLabelFor(title),
+        location = deliveryAddress?.takeIf { it.isNotBlank() }?.let { EventLocation(room = null, building = it) },
+        status = EventStatus.CONFIRMED,
+        notes = code.takeIf { it.isNotBlank() },
+        timed = start != null,
+        mealName = mealTypeName?.takeIf { it.isNotBlank() },
+        dishes = dishes.map { it.name },
+        statusLabel = statusDescription,
+    )
+}
+
+private val MensaSlotTime = Regex("""(\d{1,2}:\d{2})(?:\s*-\s*(\d{1,2}:\d{2}))?""")
+
+private fun parseSlotTime(text: String): LocalTime? {
+    val (hour, minute) = text.split(':').map { it.toIntOrNull() ?: return null }
+    return runCatching { LocalTime.of(hour, minute) }.getOrNull()
 }
 
 /**

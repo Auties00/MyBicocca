@@ -277,5 +277,6 @@ private fun CalendarEvent.activityLabelShort(): String = when (this) {
     is CalendarEvent.AssignmentDeadline -> stringResource(R.string.event_type_assignment_deadline)
     is CalendarEvent.Appointment -> stringResource(R.string.event_type_appointment)
     is CalendarEvent.LibraryReservation -> stringResource(R.string.event_type_library_reservation)
+    is CalendarEvent.MensaOrder -> stringResource(R.string.event_type_mensa_order)
     is CalendarEvent.PublicExam -> stringResource(R.string.event_type_exam_date)
 }

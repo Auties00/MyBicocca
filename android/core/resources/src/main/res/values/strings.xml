@@ -100,6 +100,7 @@
     <string name="event_type_exam_with_type">Esame · %1$s</string>
     <string name="event_type_assignment_deadline">Scadenza compito</string>
     <string name="event_type_appointment">Appuntamento</string>
+    <string name="event_type_mensa_order">Mensa</string>
     <string name="event_type_library_reservation">Biblioteca</string>
 
     <!-- Event detail sheet -->
@@ -109,12 +110,16 @@
     <string name="event_detail_type_assignment_deadline">Consegna compito</string>
     <string name="event_detail_type_appointment">Appuntamento</string>
     <string name="event_detail_type_appointment_with_group">Appuntamento · %1$s</string>
+    <string name="event_detail_type_mensa_order">Ordine in mensa</string>
     <string name="event_detail_type_library_reservation">Posto in biblioteca</string>
     <string name="event_detail_time_label">ORARIO</string>
     <string name="event_detail_location_label">LUOGO</string>
     <string name="event_detail_teacher_label">DOCENTE</string>
     <string name="event_detail_booking_label">PRENOTAZIONE</string>
     <string name="event_detail_cancellable_label">CANCELLABILE</string>
+    <string name="event_detail_meal_label">PASTO</string>
+    <string name="event_detail_dishes_label">PIATTI</string>
+    <string name="event_detail_order_status_label">STATO</string>
     <string name="event_detail_seat_label">POSTO</string>
     <string name="event_detail_instant_time">Entro le %1$s</string>
     <string name="event_detail_duration_instant">istantaneo</string>

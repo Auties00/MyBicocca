@@ -211,7 +211,7 @@ private fun CalendarEvent.calendarIdOf(): CalendarId = CalendarId.of(scope, sour
 
 /**
  * "Vai alla prenotazione" on a calendar event: the sheet managing the booking (appelli,
- * appuntamenti, biblioteca) opens STACKED over whatever is showing, so dismissing it lands back
+ * appuntamenti, biblioteca, mensa) opens STACKED over whatever is showing, so dismissing it lands back
  * on the event.
  */
 fun AppNavigator.openReservation(event: CalendarEvent) {
@@ -219,6 +219,7 @@ fun AppNavigator.openReservation(event: CalendarEvent) {
         is CalendarEvent.Exam -> navigate(SheetRoute.Appelli)
         is CalendarEvent.Appointment -> navigate(SheetRoute.Appointments)
         is CalendarEvent.LibraryReservation -> navigate(SheetRoute.Library)
+        is CalendarEvent.MensaOrder -> navigate(SheetRoute.Mensa)
         else -> Unit
     }
 }

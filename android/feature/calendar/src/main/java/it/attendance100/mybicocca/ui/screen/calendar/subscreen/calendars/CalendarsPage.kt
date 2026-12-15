@@ -1079,6 +1079,7 @@ private fun accountLayerSubtitle(source: EventSource): String = stringResource(
     when (source) {
         EventSource.APPOINTMENT -> R.string.calendars_appointments_account
         EventSource.LIBRARY -> R.string.calendars_library_account
+        EventSource.MENSA -> R.string.calendars_mensa_account
         else -> R.string.calendars_other_deadlines_subtitle
     },
 )

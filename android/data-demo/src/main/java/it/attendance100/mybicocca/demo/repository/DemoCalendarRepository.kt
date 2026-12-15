@@ -30,6 +30,7 @@ import java.time.LocalTime
 import java.time.YearMonth
 import javax.inject.Inject
 import javax.inject.Singleton
+import it.attendance100.mybicocca.data.mapper.calendar.toCalendarEvent
 
 /**
  * A weekly timetable repeated across the semester, plus a handful of one-off exams, deadlines,
@@ -43,6 +44,7 @@ import javax.inject.Singleton
 class DemoCalendarRepository @Inject constructor(
     private val courseSelection: DemoCourseSelectionRepository,
     private val externalCalendars: DemoExternalCalendarRepository,
+    private val mensa: DemoMensaRepository,
 ) : CalendarRepository {
 
     override fun observeMonth(accountId: AccountId, yearMonth: YearMonth): Flow<Loadable<List<CalendarEvent>>> =
@@ -70,9 +72,14 @@ class DemoCalendarRepository @Inject constructor(
     private fun eventsBetween(accountId: AccountId, from: LocalDate, to: LocalDate): Flow<List<CalendarEvent>> {
         val careerId = DemoStudent.careerIdOf(accountId)
         val careerScope = CalendarScope.Career(careerId)
-        return combine(courseSelection.selectionOf(careerId), externalCalendars.observeCalendars(accountId)) { selection, added ->
+        return combine(
+            courseSelection.selectionOf(careerId),
+            externalCalendars.observeCalendars(accountId),
+            mensa.observeTakeawayReservations(),
+        ) { selection, added, orders ->
             val all = careerEvents(careerScope, from, to, selection) +
                 accountEvents(from, to) +
+                orders.mapNotNull { it.toCalendarEvent(CalendarScope.Account) }.filter { it.date in from..to } +
                 added.flatMap { externalCalendarLessons(it, from, to) + externalCalendarExams(it, from, to) }
             all.sortedWith(compareBy({ it.date }, { !it.isAllDay }, { it.start }, { it.end }))
         }

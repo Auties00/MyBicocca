@@ -203,7 +203,7 @@ class CalendarTree(
         }
 
         private val CAREER_SOURCES = listOf(EventSource.LESSON, EventSource.EXAM, EventSource.DEADLINE)
-        private val ACCOUNT_SOURCES = listOf(EventSource.APPOINTMENT, EventSource.LIBRARY, EventSource.DEADLINE)
+        private val ACCOUNT_SOURCES = listOf(EventSource.APPOINTMENT, EventSource.LIBRARY, EventSource.MENSA, EventSource.DEADLINE)
     }
 }
 

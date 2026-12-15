@@ -206,6 +206,8 @@ class DemoMensaRepository @Inject constructor() : MensaRepository {
 
     override suspend fun getTakeawayReservations(): List<MensaReservation> = reservations.value
 
+    override fun observeTakeawayReservations(): Flow<List<MensaReservation>> = reservations.asStateFlow()
+
     override suspend fun cancelTakeawayReservation(reservationId: Int, motivation: String?) {
         reservations.value = reservations.value.filterNot { it.id == reservationId }
     }

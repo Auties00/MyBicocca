@@ -27,6 +27,7 @@
     <string name="calendars_exams">Exams</string>
     <string name="calendars_deadlines">Deadlines</string>
     <string name="calendars_appointments">Appointments</string>
+    <string name="calendars_mensa">Canteen</string>
     <string name="calendars_library">Library</string>
     <string name="calendars_course_colors">One colour per course</string>
 
@@ -115,6 +116,7 @@
     <string name="calendars_exams_booked">Your booked exams</string>
     <string name="calendars_deadlines_career">Moodle deadlines of its courses</string>
     <string name="calendars_appointments_account">Booked desk appointments · account-wide</string>
+    <string name="calendars_mensa_account">Take-away orders · account-wide</string>
     <string name="calendars_library_account">Affluences seats · account-wide</string>
     <string name="calendars_other_deadlines">Other deadlines</string>
     <string name="calendars_other_deadlines_subtitle">Deadlines of courses outside your careers</string>

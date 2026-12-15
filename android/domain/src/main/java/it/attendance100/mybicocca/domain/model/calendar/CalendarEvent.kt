@@ -200,6 +200,34 @@ sealed interface CalendarEvent {
     }
 
     /**
+     * A take-away canteen order, at its pickup slot. Shown only when a canteen account is linked.
+     *
+     * @property timed Whether the pickup time was read from the slot; an order without one fills its day.
+     * @property mealName "Pranzo", "Cena" and the like, as the canteen words it.
+     * @property dishes The ordered dishes by name, one entry per dish.
+     * @property statusLabel The order's state as the canteen words it ("Confermata").
+     */
+    data class MensaOrder(
+        override val id: CalendarEventId,
+        override val scope: CalendarScope,
+        override val date: LocalDate,
+        override val start: LocalTime,
+        override val end: LocalTime,
+        override val title: String,
+        override val shortLabel: String?,
+        override val location: EventLocation?,
+        override val status: EventStatus,
+        override val notes: String?,
+        val timed: Boolean,
+        val mealName: String?,
+        val dishes: List<String>,
+        val statusLabel: String,
+    ) : CalendarEvent {
+        override val source: EventSource get() = EventSource.MENSA
+        override val activityCode: String? get() = null
+    }
+
+    /**
      * An exam date of a folder's course from the public Esse3 listing: an exam anyone may book,
      * not a booking of the student's. It fills its day; [time] is when it starts.
      *
@@ -243,4 +271,4 @@ val CalendarEvent.calendarId: CalendarId
 
 /** Whether the event fills its day instead of taking hours on the timeline. */
 val CalendarEvent.isAllDay: Boolean
-    get() = this is CalendarEvent.PublicExam
+    get() = this is CalendarEvent.PublicExam || (this is CalendarEvent.MensaOrder && !timed)
