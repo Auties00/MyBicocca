@@ -81,6 +81,7 @@
 
     <!-- Shell / session messages -->
     <string name="shell_session_expired">Your session has expired. Please sign in again.</string>
+    <string name="shell_credentials_lost">Sign in again to keep using MyBicocca.</string>
     <string name="shell_account_removed">Account removed</string>
     <string name="shell_new_career_available">New career available: %s</string>
     <string name="shell_update_available">New version available</string>

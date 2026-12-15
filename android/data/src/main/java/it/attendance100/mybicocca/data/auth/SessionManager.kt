@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.data.auth
 
+import java.util.concurrent.ConcurrentHashMap
+import io.ktor.http.HttpStatusCode
 import io.ktor.utils.io.ByteReadChannel
 import it.attendance100.mybicocca.core.observability.Attr
 import it.attendance100.mybicocca.core.observability.Journey
@@ -85,6 +87,8 @@ class SessionManager @Inject constructor(
     var clock: Clock = Clock.systemUTC()
 
     private val esse3Apis = mutableMapOf<AccountId, Esse3Api>()
+    // Accounts already asked to sign in again for missing credentials, so the prompt shows once.
+    private val reauthRequested: MutableSet<AccountId> = ConcurrentHashMap.newKeySet()
     private val esse3Mutex = Mutex()
 
     private val _events = Channel<AccountEvent>(Channel.BUFFERED)
@@ -220,6 +224,7 @@ class SessionManager @Inject constructor(
             esse3.academic.careers.map { it.toEntity(accountId) },
         )
         credentialsStore.save(accountId, AccountCredentials(esse3.username, esse3.password))
+        reauthRequested.remove(accountId)
         sessionCache.update(accountId) {
             copy(
                 jwt = esse3.jwt,
@@ -394,8 +399,7 @@ class SessionManager @Inject constructor(
      */
     private suspend fun esse3ForAccount(accountId: AccountId): Esse3Api = esse3Mutex.withLock {
         esse3Apis[accountId]?.let { return@withLock it }
-        val creds = credentialsStore.read(accountId)
-            ?: error("No stored credentials for ${accountId.value}.")
+        val creds = credentialsStore.read(accountId) ?: missingEsse3Credentials(accountId)
         val api = buildEsse3Api(CompletableDeferred(accountId), creds)
         esse3Apis[accountId] = api
         scope.launch {
@@ -431,6 +435,24 @@ class SessionManager @Inject constructor(
             },
         )
         return api
+    }
+
+    /**
+     * An account whose Esse3 credentials are gone (never saved by its sign-in, or wiped) fails like
+     * an expired session: callers get the 401 they already handle, and the user is sent once to sign
+     * in again instead of the app crashing on every start.
+     */
+    private fun missingEsse3Credentials(accountId: AccountId): Nothing {
+        val error = Esse3Exception(
+            statusCode = HttpStatusCode.Unauthorized.value,
+            errorCode = null,
+            errorMessage = "No stored credentials for ${accountId.value}.",
+        )
+        if (reauthRequested.add(accountId)) {
+            Telemetry.breadcrumb("require_reauth ${Service.ESSE3.id} missing_credentials")
+            _events.trySend(AccountEvent.CredentialsLost(accountId))
+        }
+        throw error
     }
 
     private fun <T> Deferred<T>.takeIfCompleted(): T? = if (isCompleted) getCompleted() else null

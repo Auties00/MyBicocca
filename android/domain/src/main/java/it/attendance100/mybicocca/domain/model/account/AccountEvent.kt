@@ -12,4 +12,10 @@ sealed interface AccountEvent {
 
     /** The stored credentials stopped working against Esse3; a manual sign-in is required. */
     data class RequireReauth(val accountId: AccountId, val cause: Throwable) : AccountEvent
+
+    /**
+     * The account's stored credentials are gone (never saved, or lost to a storage change), so
+     * nothing can renew its sessions until the user signs in again.
+     */
+    data class CredentialsLost(val accountId: AccountId) : AccountEvent
 }

@@ -14,6 +14,7 @@ sealed interface AccountEvent {
     data class Switched(val account: Account) : AccountEvent
     data class SignedOut(val accountId: AccountId) : AccountEvent
     data class RequireReauth(val accountId: AccountId, val cause: Throwable) : AccountEvent
+    data class CredentialsLost(val accountId: AccountId) : AccountEvent
     data class NewCareerAvailable(val accountId: AccountId, val career: Career) : AccountEvent
     data class SignOutFailed(val accountId: AccountId, val error: Throwable) : AccountEvent
 }
