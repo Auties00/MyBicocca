@@ -2,6 +2,7 @@ package it.attendance100.mybicocca.ui.screen.onboarding.component
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -58,11 +59,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -255,7 +252,7 @@ internal fun SharedCalendarsStepPage(
 
 /**
  * Depth-layered animated hero for shared calendars: a miniature timetable card showing your
- * lessons alongside a friend's, paired with an animated QR card swept by a glowing scan beam,
+ * lessons alongside a friend's, paired with a QR card whose modules pop in diagonal by diagonal,
  * floating over a slowly spinning expressive backdrop with gyroscope parallax.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -279,6 +276,17 @@ internal fun SharedCalendarsPreviewScene(
                 repeatMode = RepeatMode.Reverse,
             ),
             label = "shared_calendars_scan_beam",
+        ).value
+    }
+
+    val qrCycle = if (inspection) {
+        0.75f
+    } else {
+        rememberInfiniteTransition(label = "shared_calendars_qr").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(durationMillis = QR_CYCLE_MS.toInt(), easing = LinearEasing)),
+            label = "shared_calendars_qr_cycle",
         ).value
     }
 
@@ -382,9 +390,9 @@ internal fun SharedCalendarsPreviewScene(
                 }
             }
 
-            // Front-right: Animated QR code card with viewfinder corners and glowing scan beam.
+            // Front-right: QR card assembling itself from lesson-coloured modules.
             AnimatedQrShareCard(
-                scanProgress = scanProgress,
+                cycle = qrCycle,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .offset(x = (-8).dp, y = (-12).dp)
@@ -585,28 +593,42 @@ private fun MiniLessonBlock(
     }
 }
 
-// Deterministic 11x11 decorative QR matrix (1 = filled module); finder corners are drawn separately.
-private val DecorativeQrDots = listOf(
-    3 to 1, 5 to 1, 7 to 1,
-    4 to 2, 6 to 2,
-    1 to 4, 2 to 4, 4 to 4, 7 to 4, 9 to 4,
-    0 to 5, 3 to 5, 7 to 5, 8 to 5, 10 to 5,
-    1 to 6, 4 to 6, 6 to 6, 9 to 6,
-    4 to 7, 5 to 7, 8 to 7, 10 to 7,
-    5 to 8, 7 to 8, 9 to 8,
-    4 to 9, 6 to 9, 8 to 9, 10 to 9,
-    5 to 10, 7 to 10, 9 to 10,
-)
+// Decorative 11x11 QR modules (col, row, colour slot), outside the finders and the centre badge.
+private val DecorativeQrModules: List<Triple<Int, Int, Int>> = buildList {
+    var seed = 5L
+    for (row in 0 until 11) for (col in 0 until 11) {
+        seed = (seed * 1103515245L + 12345L) and 0x7fffffffL
+        val inFinder = (col < 3 && row < 3) || (col > 7 && row < 3) || (col < 3 && row > 7)
+        val inBadge = col in 4..6 && row in 4..6
+        if (!inFinder && !inBadge && (seed shr 16) % 100 < 48) add(Triple(col, row, (col * 3 + row) % 5))
+    }
+}
+
+private const val QR_CYCLE_MS = 4_000f
+private const val QR_MODULE_STAGGER_MS = 60f
+
+/** Scale of one module at [cycle] (0..1): it pops in along its diagonal, holds, then shrinks away. */
+private fun qrModuleScale(cycle: Float, diagonal: Int): Float {
+    val phase = (((cycle * QR_CYCLE_MS - diagonal * QR_MODULE_STAGGER_MS) % QR_CYCLE_MS) + QR_CYCLE_MS) % QR_CYCLE_MS / QR_CYCLE_MS
+    val t = when {
+        phase < 0.15f -> 0f
+        phase < 0.35f -> (phase - 0.15f) / 0.2f
+        phase < 0.85f -> 1f
+        else -> 1f - (phase - 0.85f) / 0.15f
+    }
+    return FastOutSlowInEasing.transform(t.coerceIn(0f, 1f))
+}
 
 @Composable
 private fun AnimatedQrShareCard(
-    scanProgress: Float,
+    cycle: Float,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val moduleColor = scheme.onSurface
+    val inkColor = scheme.onSurface
     val primaryColor = scheme.primary
-    val primaryContainerColor = scheme.primaryContainer
+    val moduleColors = listOf(scheme.primary, scheme.tertiary, inkColor, inkColor, inkColor)
+    val badgeColor = scheme.primaryContainer
 
     Surface(
         shape = RoundedCornerShape(24.dp),
@@ -621,109 +643,65 @@ private fun AnimatedQrShareCard(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(14.dp),
+                .padding(16.dp),
             contentAlignment = Alignment.Center,
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val pad = 10.dp.toPx()
-                val qrSize = size.minDimension - pad * 2f
-                val qrOrigin = Offset((size.width - qrSize) / 2f, (size.height - qrSize) / 2f)
-                val grid = 11
-                val cell = qrSize / grid
+                val qrSize = size.minDimension
+                val origin = Offset((size.width - qrSize) / 2f, (size.height - qrSize) / 2f)
+                val cell = qrSize / 11f
 
                 fun drawFinder(col: Int, row: Int) {
-                    val left = qrOrigin.x + col * cell
-                    val top = qrOrigin.y + row * cell
-                    val outer = cell * 3f
-                    val inner = cell * 1.3f
-                    val strokeW = cell * 0.45f
+                    val left = origin.x + col * cell
+                    val top = origin.y + row * cell
+                    val stroke = cell * 0.45f
                     drawRoundRect(
-                        color = moduleColor,
-                        topLeft = Offset(left + strokeW / 2f, top + strokeW / 2f),
-                        size = Size(outer - strokeW, outer - strokeW),
-                        cornerRadius = CornerRadius(cell * 0.65f),
-                        style = Stroke(width = strokeW),
+                        color = inkColor,
+                        topLeft = Offset(left + cell * 0.2f + stroke / 2f, top + cell * 0.2f + stroke / 2f),
+                        size = Size(cell * 2.6f - stroke, cell * 2.6f - stroke),
+                        cornerRadius = CornerRadius(cell * 0.45f),
+                        style = Stroke(width = stroke),
                     )
                     drawRoundRect(
                         color = primaryColor,
-                        topLeft = Offset(left + (outer - inner) / 2f, top + (outer - inner) / 2f),
-                        size = Size(inner, inner),
-                        cornerRadius = CornerRadius(cell * 0.35f),
+                        topLeft = Offset(left + cell, top + cell),
+                        size = Size(cell, cell),
+                        cornerRadius = CornerRadius(cell * 0.18f),
                     )
                 }
-
                 drawFinder(0, 0)
                 drawFinder(8, 0)
                 drawFinder(0, 8)
 
-                // Stylized rounded QR data modules.
-                val dotSize = cell * 0.72f
-                val dotOffset = (cell - dotSize) / 2f
-                DecorativeQrDots.forEach { (col, row) ->
-                    // Leave a clean center badge window.
-                    if (col in 4..6 && row in 4..6) return@forEach
+                DecorativeQrModules.forEach { (col, row, slot) ->
+                    val scale = qrModuleScale(cycle, col + row)
+                    if (scale <= 0f) return@forEach
+                    val side = cell * 0.8f * scale
                     drawRoundRect(
-                        color = moduleColor.copy(alpha = 0.85f),
-                        topLeft = Offset(qrOrigin.x + col * cell + dotOffset, qrOrigin.y + row * cell + dotOffset),
-                        size = Size(dotSize, dotSize),
-                        cornerRadius = CornerRadius(dotSize * 0.35f),
+                        color = moduleColors[slot].copy(alpha = scale),
+                        topLeft = Offset(
+                            origin.x + col * cell + (cell - side) / 2f,
+                            origin.y + row * cell + (cell - side) / 2f,
+                        ),
+                        size = Size(side, side),
+                        cornerRadius = CornerRadius(side * 0.14f),
                     )
                 }
 
-                // Center mini emblem inside the QR matrix.
-                val centerBox = cell * 2.3f
+                val badge = cell * 2.6f
                 drawRoundRect(
-                    color = primaryContainerColor,
-                    topLeft = Offset(size.width / 2f - centerBox / 2f, size.height / 2f - centerBox / 2f),
-                    size = Size(centerBox, centerBox),
-                    cornerRadius = CornerRadius(cell * 0.6f),
+                    color = badgeColor,
+                    topLeft = Offset(size.width / 2f - badge / 2f, size.height / 2f - badge / 2f),
+                    size = Size(badge, badge),
+                    cornerRadius = CornerRadius(badge * 0.3f),
                 )
-                drawCircle(
-                    color = primaryColor,
-                    radius = centerBox * 0.26f,
-                    center = Offset(size.width / 2f, size.height / 2f),
-                )
-
-                // Animated laser scan beam sweeping top <-> bottom.
-                val beamY = qrOrigin.y + qrSize * (0.06f + 0.88f * scanProgress)
-                val trailH = qrSize * 0.24f
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, primaryColor.copy(alpha = 0.26f)),
-                        startY = (beamY - trailH).coerceAtLeast(qrOrigin.y),
-                        endY = beamY,
-                    ),
-                    topLeft = Offset(qrOrigin.x - 4.dp.toPx(), (beamY - trailH).coerceAtLeast(qrOrigin.y)),
-                    size = Size(qrSize + 8.dp.toPx(), beamY - (beamY - trailH).coerceAtLeast(qrOrigin.y)),
-                )
-                drawLine(
-                    color = primaryColor,
-                    start = Offset(qrOrigin.x - 4.dp.toPx(), beamY),
-                    end = Offset(qrOrigin.x + qrSize + 4.dp.toPx(), beamY),
-                    strokeWidth = 2.6.dp.toPx(),
-                    cap = StrokeCap.Round,
-                )
-
-                // Corner viewfinder brackets gently breathing with the scan.
-                val inset = 2.dp.toPx() + 1.5.dp.toPx() * scanProgress
-                val arm = 16.dp.toPx()
-                val bracketStroke = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-                val bracketColor = primaryColor.copy(alpha = 0.88f)
-
-                fun drawCorner(x: Float, y: Float, dx: Float, dy: Float) {
-                    val path = Path().apply {
-                        moveTo(x + dx * arm, y)
-                        lineTo(x, y)
-                        lineTo(x, y + dy * arm)
-                    }
-                    drawPath(path, color = bracketColor, style = bracketStroke)
-                }
-
-                drawCorner(inset, inset, 1f, 1f)
-                drawCorner(size.width - inset, inset, -1f, 1f)
-                drawCorner(inset, size.height - inset, 1f, -1f)
-                drawCorner(size.width - inset, size.height - inset, -1f, -1f)
             }
+            Icon(
+                imageVector = Icons.Outlined.CalendarMonth,
+                contentDescription = null,
+                tint = scheme.onPrimaryContainer,
+                modifier = Modifier.fillMaxSize(0.17f),
+            )
         }
     }
 }
