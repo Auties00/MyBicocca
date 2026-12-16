@@ -78,6 +78,7 @@ import it.attendance100.mybicocca.core.os.DeviceType
 import it.attendance100.mybicocca.core.os.LocalDeviceType
 import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarLinkCodec
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
+import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import it.attendance100.mybicocca.ui.component.modal.SheetPage
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarImport.CalendarImportPage
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarImport.CalendarImportState
@@ -237,7 +238,7 @@ internal fun SharedCalendarsStepPage(
     }
 
     if (preview != null) {
-        PredictiveModalBottomSheet(onDismiss = actions.onDismissPreview, heightFraction = null) {
+        PredictiveModalBottomSheet(onDismiss = actions.onDismissPreview, height = SheetHeight.WrapContent) {
             SheetPage(header = calendarImportHeader(preview).copy(showBack = false)) {
                 CalendarImportPage(
                     state = preview,

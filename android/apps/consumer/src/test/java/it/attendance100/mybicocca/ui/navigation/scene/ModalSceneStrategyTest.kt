@@ -121,17 +121,17 @@ class ModalSceneStrategyTest {
                 entry<SheetRoute.IseeDetail>(
                     metadata = sheetHeader<SheetRoute.IseeDetail> { key ->
                         SheetHeaderSpec(title = "ISEE ${key.year}", subtitle = "dettaglio")
-                    } + sheetHeight(0.40f),
+                    } + sheetHeight(SheetHeight.Fraction(0.40f)),
                 ) { key -> Page("isee ${key.year}", contentHeight = 80.dp) }
                 entry<SheetRoute.SettingsHaptic>(
                     metadata = sheetHeader<SheetRoute.SettingsHaptic> { SheetHeaderSpec(title = "Vibrazione", subtitle = "tattile") } +
-                        sheetHeight(0.35f),
+                        sheetHeight(SheetHeight.Fraction(0.35f)),
                 ) { Page("haptic", contentHeight = 60.dp) }
                 entry<SheetRoute.Appelli>(
                     metadata = sheetHeader<SheetRoute.Appelli> { SheetHeaderSpec(title = "Appelli", subtitle = "prenotazioni") },
                 ) { Page("appelli") }
                 entry<SheetRoute.AccountSwitcher>(
-                    metadata = sheetHeaderInPage() + sheetStyle(SheetContainerStyle(heightFraction = null)),
+                    metadata = sheetHeaderInPage() + sheetStyle(SheetContainerStyle(height = SheetHeight.WrapContent)),
                 ) {
                     fixedHeightObserved["account"] = LocalFixedHeightSheet.current
                     Box(Modifier.height(120.dp).testTag("page_account")) { Text("account") }
@@ -328,7 +328,7 @@ class ModalSceneStrategyTest {
                 screenHeight = 850.dp,
                 hasExternalDragHandle = true,
                 bottomInset = 24.dp,
-            ).value,
+            )!!.value,
         ).isWithin(0.01f).of(438f)
 
         // Extra-tall 960dp Fold cover screen: capped at MAX_REACH (560dp) total -> 488dp body.
@@ -337,22 +337,42 @@ class ModalSceneStrategyTest {
                 screenHeight = 960.dp,
                 hasExternalDragHandle = true,
                 bottomInset = 24.dp,
-            ).value,
+            )!!.value,
         ).isWithin(0.01f).of((SheetHeight.MAX_REACH - 48.dp - 24.dp).value)
 
-        // Full-height custom sheets (e.g. Profile) keep their raw screen fraction untouched.
+        // Tall custom sheets (e.g. Profile) keep their raw screen fraction untouched.
         assertThat(
             fixedSheetBodyHeight(
                 screenHeight = 960.dp,
-                fraction = SheetHeight.FULL,
+                height = SheetHeight.Full,
                 hasExternalDragHandle = true,
                 bottomInset = 24.dp,
-            ).value,
-        ).isWithin(0.01f).of((960.dp * SheetHeight.FULL).value)
+            )!!.value,
+        ).isWithin(0.01f).of((960.dp * SheetHeight.FULL_FRACTION).value)
+
+        // Full-screen sheets request the full screen height (clamped to sheet constraints at layout time).
+        assertThat(
+            fixedSheetBodyHeight(
+                screenHeight = 960.dp,
+                height = SheetHeight.FullScreen,
+                hasExternalDragHandle = true,
+                bottomInset = 24.dp,
+            )!!.value,
+        ).isWithin(0.01f).of(960f)
+
+        // Wrap-content sheets opt out of a fixed height altogether.
+        assertThat(
+            fixedSheetBodyHeight(
+                screenHeight = 960.dp,
+                height = SheetHeight.WrapContent,
+                hasExternalDragHandle = true,
+                bottomInset = 24.dp,
+            ),
+        ).isNull()
     }
 
     @Test
-    fun `a sheet with null heightFraction wraps its content instead of pinning height`() {
+    fun `a sheet with SheetHeight WrapContent wraps its content instead of pinning height`() {
         setShell()
         rule.runOnIdle { navigator.navigate(SheetRoute.AccountSwitcher) }
         rule.waitForIdle()

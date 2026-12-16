@@ -71,6 +71,7 @@ import it.attendance100.mybicocca.ui.component.credentials.SavePasswordPromptEff
 import it.attendance100.mybicocca.ui.component.input.PasswordTextField
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
+import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingError
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingUiState
@@ -412,7 +413,7 @@ internal fun Esse3LoginModalSheet(
 
     PredictiveModalBottomSheet(
         onDismiss = onDismiss,
-        heightFraction = null,
+        height = SheetHeight.WrapContent,
         controller = controller,
         gesturesEnabled = !loading,
         confirmDismiss = { !loading },

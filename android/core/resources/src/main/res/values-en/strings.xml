@@ -927,7 +927,7 @@
     <string name="settings_appearance_title">Appearance</string>
     <string name="settings_appearance_subtitle">App theme and colours</string>
     <string name="settings_language_title">Language</string>
-    <string name="settings_security_title">Security</string>
+    <string name="settings_security_title">Security &amp; privacy</string>
     <string name="settings_security_subtitle">App lock and privacy</string>
     <string name="settings_file_opening_title">File opening</string>
     <string name="settings_file_opening_subtitle">Default apps per file type</string>
@@ -983,7 +983,7 @@
     <string name="settings_appearance_sheet_subtitle">App theme and colours</string>
     <string name="settings_theme_mode_light">Light</string>
     <string name="settings_theme_mode_dark">Dark</string>
-    <string name="settings_security_sheet_title">Security</string>
+    <string name="settings_security_sheet_title">Security &amp; privacy</string>
     <string name="settings_security_sheet_subtitle">App lock and privacy</string>
     <string name="settings_security_timeout_immediately">Immediately</string>
     <string name="settings_security_timeout_1hour">1 hour</string>
@@ -2057,7 +2057,7 @@
     <string name="search_dest_settings_appearance_alias_4">light theme</string>
     <string name="search_dest_settings_appearance_alias_5">dark mode</string>
     <string name="search_dest_settings_appearance_alias_6">dynamic colour</string>
-    <string name="search_dest_settings_security_title">Security</string>
+    <string name="search_dest_settings_security_title">Security &amp; privacy</string>
     <string name="search_dest_settings_security_subtitle">Settings</string>
     <string name="search_dest_settings_security_alias_1">biometrics</string>
     <string name="search_dest_settings_security_alias_2">fingerprint</string>

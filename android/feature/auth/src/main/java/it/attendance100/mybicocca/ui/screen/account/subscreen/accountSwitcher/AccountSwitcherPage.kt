@@ -52,6 +52,7 @@ import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.career.CareerStatus
 import it.attendance100.mybicocca.ui.component.modal.LocalSheetDismissControl
 import it.attendance100.mybicocca.ui.component.modal.SheetContainerStyle
+import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import it.attendance100.mybicocca.ui.component.modal.SheetMotion
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.navigation.transitions.LocalAnimatedContentScope
@@ -75,7 +76,7 @@ private const val ADD_ACCOUNT_KEY = "__add_account__"
  */
 val AccountSwitcherSheetStyle = SheetContainerStyle(
     shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-    heightFraction = null,
+    height = SheetHeight.WrapContent,
     inlineDragHandle = true,
 )
 

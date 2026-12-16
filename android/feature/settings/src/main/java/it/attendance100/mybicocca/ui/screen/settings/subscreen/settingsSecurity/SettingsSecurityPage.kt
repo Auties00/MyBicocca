@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -177,7 +178,8 @@ fun SettingsSecurityPage(
                     checked = secureScreen,
                     onCheckedChange = { viewModel.setSecureScreen(it) },
                 )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(20.dp))
+                HorizontalDivider()
             }
         }
 

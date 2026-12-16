@@ -25,6 +25,7 @@ import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
 import it.attendance100.mybicocca.ui.component.modal.LocalFixedHeightSheet
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
+import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import it.attendance100.mybicocca.ui.component.modal.SheetOutcome
 import it.attendance100.mybicocca.ui.component.modal.SheetResultPage
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingError
@@ -214,7 +215,7 @@ internal fun OnboardingErrorModalSheet(
     val scope = rememberCoroutineScope()
     PredictiveModalBottomSheet(
         onDismiss = onDismiss,
-        heightFraction = null,
+        height = SheetHeight.WrapContent,
         controller = controller,
     ) {
         OnboardingErrorContent(

@@ -48,6 +48,7 @@ import androidx.core.net.toUri
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.ui.component.feedback.LocalAppSnackbarController
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
+import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetPage
 import kotlinx.coroutines.launch
@@ -74,7 +75,7 @@ fun LinkSheet(
     val scope = rememberCoroutineScope()
     val host = remember(url) { prettyHost(url) }
 
-    PredictiveModalBottomSheet(onDismiss = onDismiss, heightFraction = null) {
+    PredictiveModalBottomSheet(onDismiss = onDismiss, height = SheetHeight.WrapContent) {
         SheetPage(
             header = SheetHeaderSpec(
                 title = title,

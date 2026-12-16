@@ -6,6 +6,7 @@ import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.ui.component.modal.SheetContainerStyle
+import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import it.attendance100.mybicocca.ui.component.modal.SheetPage
 import it.attendance100.mybicocca.ui.component.screen.TrackScreenContent
 import it.attendance100.mybicocca.ui.navigation.PopWhenMissing
@@ -17,7 +18,7 @@ import it.attendance100.mybicocca.ui.navigation.route.screenName
 import it.attendance100.mybicocca.ui.navigation.sheetHeader
 import it.attendance100.mybicocca.ui.navigation.sheetHeaderInPage
 import it.attendance100.mybicocca.ui.navigation.sheetStyle
-import it.attendance100.mybicocca.ui.navigation.sheetWrapContent
+import it.attendance100.mybicocca.ui.navigation.sheetHeight
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.AppelliPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.BookedExamsViewModel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appointments.AppointmentsPage
@@ -237,7 +238,7 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
     }
     // The questionnaire, library and canteen sheets size to each page: short pages stay compact, while
     // the long lists and forms (dish grid, catalog, questionnaire form) still fill the sheet.
-    entry<SheetRoute.Questionnaires>(metadata = sheetHeaderInPage() + sheetWrapContent()) {
+    entry<SheetRoute.Questionnaires>(metadata = sheetHeaderInPage() + sheetHeight(SheetHeight.WrapContent)) {
         TrackScreenContent(
             SheetRoute.Questionnaires.screenName,
             questionnairesViewModel.activities,
@@ -259,7 +260,7 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
             },
         )
     }
-    entry<SheetRoute.Library>(metadata = sheetHeaderInPage() + sheetWrapContent()) {
+    entry<SheetRoute.Library>(metadata = sheetHeaderInPage() + sheetHeight(SheetHeight.WrapContent)) {
         TrackScreenContent(
             SheetRoute.Library.screenName,
             libraryViewModel.libraries,
@@ -268,12 +269,12 @@ fun EntryProviderScope<NavKey>.registrySheetEntries(
         LibraryPage(viewModel = libraryViewModel)
     }
     // Mensa is a long flow (menu, carousel, order): a swipe down while scrolling must not drop it.
-    entry<SheetRoute.Mensa>(metadata = sheetHeaderInPage() + sheetStyle(SheetContainerStyle(firmDrag = true, heightFraction = null))) {
+    entry<SheetRoute.Mensa>(metadata = sheetHeaderInPage() + sheetStyle(SheetContainerStyle(firmDrag = true, height = SheetHeight.WrapContent))) {
         TrackScreenContent(SheetRoute.Mensa.screenName, mensaViewModel.menus, mensaViewModel.menusStatus)
         MensaPage(viewModel = mensaViewModel, onShowPickupBuilding = onShowMensaPickup)
     }
     // Tag emulation and dispenser connections are deliberate actions, not swipe-to-dismiss.
-    entry<SheetRoute.CoffeecApp>(metadata = sheetHeaderInPage() + sheetStyle(SheetContainerStyle(firmDrag = true, heightFraction = null))) {
+    entry<SheetRoute.CoffeecApp>(metadata = sheetHeaderInPage() + sheetStyle(SheetContainerStyle(firmDrag = true, height = SheetHeight.WrapContent))) {
         CoffeecAppPage(viewModel = coffeecAppViewModel)
     }
 
