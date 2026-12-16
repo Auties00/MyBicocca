@@ -7907,3 +7907,75 @@ val Icons.Outlined.WorkspacePremium: ImageVector
     }
 private var _workspacePremium: ImageVector? = null
 
+
+val Icons.Outlined.Upload: ImageVector
+    get() {
+        if (_upload != null) return _upload!!
+        _upload = materialIcon(name = "Outlined.Upload") {
+            materialPath {
+            moveTo(9.0f, 16.0f)
+            horizontalLineToRelative(6.0f)
+            verticalLineToRelative(-6.0f)
+            horizontalLineToRelative(4.0f)
+            lineToRelative(-7.0f, -7.0f)
+            lineToRelative(-7.0f, 7.0f)
+            horizontalLineToRelative(4.0f)
+            close()
+            moveTo(12.0f, 5.83f)
+            lineTo(14.17f, 8.0f)
+            horizontalLineTo(13.0f)
+            verticalLineToRelative(6.0f)
+            horizontalLineToRelative(-2.0f)
+            verticalLineTo(8.0f)
+            horizontalLineTo(9.83f)
+            close()
+            moveTo(5.0f, 18.0f)
+            horizontalLineToRelative(14.0f)
+            verticalLineToRelative(2.0f)
+            horizontalLineTo(5.0f)
+            close()
+            }
+        }
+        return _upload!!
+    }
+private var _upload: ImageVector? = null
+
+val Icons.Outlined.ContentPaste: ImageVector
+    get() {
+        if (_contentPaste != null) return _contentPaste!!
+        _contentPaste = materialIcon(name = "Outlined.ContentPaste") {
+            materialPath {
+            moveTo(19.0f, 2.0f)
+            horizontalLineToRelative(-4.18f)
+            curveTo(14.4f, 0.84f, 13.3f, 0.0f, 12.0f, 0.0f)
+            reflectiveCurveTo(9.6f, 0.84f, 9.18f, 2.0f)
+            horizontalLineTo(5.0f)
+            curveToRelative(-1.1f, 0.0f, -2.0f, 0.9f, -2.0f, 2.0f)
+            verticalLineToRelative(16.0f)
+            curveToRelative(0.0f, 1.1f, 0.9f, 2.0f, 2.0f, 2.0f)
+            horizontalLineToRelative(14.0f)
+            curveToRelative(1.1f, 0.0f, 2.0f, -0.9f, 2.0f, -2.0f)
+            verticalLineTo(4.0f)
+            curveToRelative(0.0f, -1.1f, -0.9f, -2.0f, -2.0f, -2.0f)
+            close()
+            moveTo(12.0f, 2.0f)
+            curveToRelative(0.55f, 0.0f, 1.0f, 0.45f, 1.0f, 1.0f)
+            reflectiveCurveToRelative(-0.45f, 1.0f, -1.0f, 1.0f)
+            reflectiveCurveToRelative(-1.0f, -0.45f, -1.0f, -1.0f)
+            reflectiveCurveToRelative(0.45f, -1.0f, 1.0f, -1.0f)
+            close()
+            moveTo(19.0f, 20.0f)
+            horizontalLineTo(5.0f)
+            verticalLineTo(4.0f)
+            horizontalLineToRelative(2.0f)
+            verticalLineToRelative(3.0f)
+            horizontalLineToRelative(10.0f)
+            verticalLineTo(4.0f)
+            horizontalLineToRelative(2.0f)
+            verticalLineToRelative(16.0f)
+            close()
+            }
+        }
+        return _contentPaste!!
+    }
+private var _contentPaste: ImageVector? = null

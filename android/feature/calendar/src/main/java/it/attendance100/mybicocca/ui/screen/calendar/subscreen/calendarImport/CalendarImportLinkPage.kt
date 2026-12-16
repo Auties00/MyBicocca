@@ -2,7 +2,6 @@ package it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarImport
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -12,13 +11,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -61,8 +61,8 @@ fun calendarImportLinkHeader(): SheetHeaderSpec = SheetHeaderSpec(
 )
 
 /**
- * Adding a friend's shared calendar from its link ([SheetRoute.CalendarImportLink]): pasted from
- * the clipboard in one tap, typed or pasted into the field, or read from its QR code. A valid link
+ * Adding a friend's shared calendar from its link ([SheetRoute.CalendarImportLink]): typed into the
+ * field or pasted with its paste button, or read from its QR code. A valid link
  * opens the calendar's preview, where it is added.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -84,44 +84,28 @@ fun CalendarImportLinkPage(onOpen: (String) -> Unit, onScan: () -> Unit) {
             .padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            FilledTonalButton(
-                onClick = {
-                    haptic.tap()
-                    scope.launch {
-                        val pasted = clipboard.getClipEntry()?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
-                        if (!pasted.isNullOrBlank()) {
-                            link = pasted.trim()
-                            if (ExternalCalendarLinkCodec.isCalendarLink(link)) onOpen(link)
-                        }
-                    }
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .height(56.dp)
-                    .testTag(CalendarImportLinkTestTags.PASTE),
-            ) {
-                Icon(Icons.Outlined.Link, contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.calendar_import_link_paste))
-            }
-            FilledTonalButton(
-                onClick = { haptic.tap(); onScan() },
-                modifier = Modifier
-                    .weight(1f)
-                    .height(56.dp)
-                    .testTag(CalendarImportLinkTestTags.SCAN),
-            ) {
-                Icon(Icons.Outlined.QrCodeScanner, contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.calendar_import_link_scan))
-            }
-        }
         OutlinedTextField(
             value = link,
             onValueChange = { link = it },
             label = { Text(stringResource(R.string.calendar_import_link_field)) },
             placeholder = { Text(ExternalCalendarLinkCodec.BASE + "#…") },
+            trailingIcon = {
+                IconButton(
+                    onClick = {
+                        haptic.tap()
+                        scope.launch {
+                            val pasted = clipboard.getClipEntry()?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+                            if (!pasted.isNullOrBlank()) {
+                                link = pasted.trim()
+                                if (ExternalCalendarLinkCodec.isCalendarLink(link)) onOpen(link)
+                            }
+                        }
+                    },
+                    modifier = Modifier.testTag(CalendarImportLinkTestTags.PASTE),
+                ) {
+                    Icon(Icons.Outlined.ContentPaste, contentDescription = stringResource(R.string.calendar_import_link_paste))
+                }
+            },
             isError = invalid,
             supportingText = if (invalid) ({ Text(stringResource(R.string.calendar_import_error_malformed)) }) else null,
             singleLine = true,
@@ -131,6 +115,17 @@ fun CalendarImportLinkPage(onOpen: (String) -> Unit, onScan: () -> Unit) {
                 .fillMaxWidth()
                 .testTag(CalendarImportLinkTestTags.FIELD),
         )
+        FilledTonalButton(
+            onClick = { haptic.tap(); onScan() },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .testTag(CalendarImportLinkTestTags.SCAN),
+        ) {
+            Icon(Icons.Outlined.QrCodeScanner, contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.calendar_import_link_scan))
+        }
         Button(
             onClick = { haptic.tap(); onOpen(trimmed) },
             enabled = valid,

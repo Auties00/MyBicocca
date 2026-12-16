@@ -128,7 +128,7 @@ import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.component.directory.segmentedShape
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material3.IconButton
 
 /** What the tiles of the calendars sheet do. */
@@ -369,7 +369,7 @@ fun calendarsHeader(tree: CalendarTree?, onAdd: () -> Unit, onExport: () -> Unit
                     )
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.calendars_menu_import)) },
-                        leadingIcon = { Icon(Icons.Outlined.Link, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Outlined.Upload, contentDescription = null) },
                         onClick = { haptic.tap(); menu = false; onImport() },
                         modifier = Modifier.testTag(CalendarsTestTags.IMPORT),
                     )
