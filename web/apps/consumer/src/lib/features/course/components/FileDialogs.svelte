@@ -8,7 +8,6 @@
 	import { toDataError, type DataError } from '#lib/data/errors.ts';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
 	import { session } from '#lib/data/session.svelte.ts';
-	import { shapePath } from '#lib/features/elearning/shapes.ts';
 	import { formatBytes } from '#lib/format/numbers.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
@@ -61,7 +60,6 @@
 
 	const askedKind = $derived(asked && classifyFile(asked.file.name, asked.file.mime));
 	const viewable = $derived(askedKind && viewableKind(askedKind));
-	const blob = shapePath('cookie6');
 
 	function subtitle(request: FileRequest | null): string | undefined {
 		if (request === null) return undefined;
@@ -136,7 +134,6 @@
 		{@const Glyph = fileIcon(askedKind)}
 		<div class="hero">
 			<span class="shape" aria-hidden="true">
-				<svg viewBox="0 0 100 100"><path d={blob} /></svg>
 				<Glyph />
 			</span>
 			<p class="question">{m.course_open_question()}</p>
@@ -184,7 +181,6 @@
 		{@const app = apps[office.app]}
 		<div class="hero">
 			<span class={['shape', office.app]} aria-hidden="true">
-				<svg viewBox="0 0 100 100"><path d={blob} /></svg>
 				<app.icon />
 			</span>
 			{#if handoff}
@@ -235,51 +231,36 @@
 		text-align: center;
 	}
 
+	/* The file's glyph in a tonal square, as the app's icon chips are, a size up. */
 	.shape {
-		position: relative;
 		display: grid;
 		place-items: center;
-		inline-size: 96px;
-		block-size: 96px;
+		inline-size: 64px;
+		block-size: 64px;
+		border-radius: var(--r-lg);
+		background: var(--container);
 		color: var(--on-container);
 	}
 
-	.shape svg {
-		position: absolute;
-		inset: 0;
-		inline-size: 100%;
-		block-size: 100%;
-		fill: var(--container);
+	.shape > :global(svg) {
+		inline-size: 32px;
+		block-size: 32px;
 	}
 
-	.shape > :global(svg:last-child) {
-		position: relative;
-		inline-size: 40px;
-		block-size: 40px;
-	}
-
+	/* Each Office app in its own hue, as its icon is known by. */
 	.word {
+		background: var(--info-container);
 		color: var(--on-info-container);
 	}
 
-	.word svg {
-		fill: var(--info-container);
-	}
-
 	.excel {
+		background: var(--success-container);
 		color: var(--on-success-container);
 	}
 
-	.excel svg {
-		fill: var(--success-container);
-	}
-
 	.powerpoint {
+		background: var(--danger-container);
 		color: var(--on-danger-container);
-	}
-
-	.powerpoint svg {
-		fill: var(--danger-container);
 	}
 
 	.question {

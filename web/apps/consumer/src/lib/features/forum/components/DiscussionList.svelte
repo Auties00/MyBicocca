@@ -153,17 +153,31 @@
 		outline-offset: 2px;
 	}
 
+	/* A grouped list, as ListGroup draws one: rows apart by a hairline gap, the outer corners round. */
 	.rows {
 		display: grid;
-		gap: 8px;
+		gap: 2px;
 		margin: 0;
 		padding: 0;
 		list-style: none;
 	}
 
 	.rows > li {
+		display: grid;
+		overflow: clip;
+		border-radius: var(--r-2xs);
 		content-visibility: auto;
-		contain-intrinsic-size: auto 118px;
+		contain-intrinsic-size: auto 104px;
+	}
+
+	.rows > li:first-child {
+		border-start-start-radius: var(--r-lg);
+		border-start-end-radius: var(--r-lg);
+	}
+
+	.rows > li:last-child {
+		border-end-start-radius: var(--r-lg);
+		border-end-end-radius: var(--r-lg);
 	}
 
 	.more {

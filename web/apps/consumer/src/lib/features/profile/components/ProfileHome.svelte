@@ -68,6 +68,8 @@
 	}
 
 	const ids = $props.id();
+	/* From 900 px the chart sits beside the transcript, whose height it takes. */
+	let boardWidth = $state(0);
 </script>
 
 <div class="profile">
@@ -85,7 +87,7 @@
 		/>
 	{/if}
 
-	<div class="board">
+	<div class="board" bind:clientWidth={boardWidth}>
 		<div class={['grid', { failed: libretto.failed, empty }]}>
 			{#if scope}
 				<div class="badge">
@@ -215,7 +217,11 @@
 				<section class="trend" aria-labelledby="{ids}-trend" aria-busy={rowsLoading}>
 					<SectionHeader id="{ids}-trend" title={m.profile_trend()} />
 					<Card>
-						<TrendChart {points} average={summary?.arithmeticAverage ?? null} />
+						<TrendChart
+							{points}
+							average={summary?.arithmeticAverage ?? null}
+							stretched={boardWidth >= 900}
+						/>
 					</Card>
 				</section>
 
@@ -377,8 +383,8 @@
 
 	/*
 	 * Desktops: identity and libretto on the left, numbers and their trend on the right. Both
-	 * columns of the lower row end together: the chart grows into a taller libretto, and a taller
-	 * chart sets the simulator's entry at the libretto's foot.
+	 * columns of the lower row end together: the libretto sets the row's height and the chart
+	 * takes it, down to the least it reads at.
 	 */
 	@container board (width >= 900px) {
 		.grid {

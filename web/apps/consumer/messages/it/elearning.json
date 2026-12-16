@@ -53,7 +53,6 @@
 	"elearning_catalog_not_found": "Questa categoria non è più nel catalogo.",
 	"elearning_catalog_not_found_hint": "Il catalogo è stato aggiornato: riparti dalle aree didattiche.",
 	"elearning_catalog_back_root": "Torna al catalogo",
-	"elearning_catalog_as_of": "Catalogo aggiornato al {date}: i corsi aperti dopo potrebbero mancare.",
 	"elearning_categories": "Categorie",
 	"elearning_courses": "Insegnamenti",
 	"elearning_category_empty": "Nessun contenuto in questa categoria.",

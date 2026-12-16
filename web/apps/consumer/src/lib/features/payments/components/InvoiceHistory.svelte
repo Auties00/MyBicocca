@@ -13,10 +13,10 @@
 		/** The invoice open beside the list. */
 		selected?: string;
 		/** Accessible name of the table: the section's heading. */
-		labelledby: string;
+		label: string;
 	}
 
-	let { years, selected, labelledby }: Props = $props();
+	let { years, selected, label }: Props = $props();
 
 	const installment = (invoice: Invoice) => invoice.items[0]?.installment ?? undefined;
 	const canceled = (invoice: Invoice) => invoice.status === 'canceled';
@@ -90,7 +90,7 @@
 {/snippet}
 
 <DataTable
-	{labelledby}
+	{label}
 	{groups}
 	{columns}
 	key={(invoice) => invoice.id}

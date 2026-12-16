@@ -4,6 +4,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import IconDotsNine from '~icons/ph/dots-nine';
+	import IconLink from '~icons/ph/link';
 	import IconQrCode from '~icons/ph/qr-code';
 	import IconScan from '~icons/ph/scan';
 	import IconWifiSlash from '~icons/ph/wifi-slash';
@@ -15,7 +16,10 @@
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import DetailHeader from '#lib/ui/DetailHeader.svelte';
+	import Dialog from '#lib/ui/Dialog.svelte';
 	import IconChip from '#lib/ui/IconChip.svelte';
+	import ListGroup from '#lib/ui/ListGroup.svelte';
+	import ListRow from '#lib/ui/ListRow.svelte';
 	import Spinner from '#lib/ui/Spinner.svelte';
 	import TextField from '#lib/ui/TextField.svelte';
 	import type { Icon } from '#lib/ui/types.ts';
@@ -34,6 +38,11 @@
 	let canScan = $state(false);
 	let Scanner = $state<typeof QrScanner>();
 	let scanning = $state(false);
+	/*
+	 * Alone on its page (phones, tablets) the check-in lists its ways as rows: each opens its form
+	 * in a dialog, or the camera. Beside the list both forms show at once.
+	 */
+	let dialog = $state<'code' | 'link' | null>(null);
 
 	void canScanQr().then((supported) => (canScan = supported));
 
@@ -62,17 +71,22 @@
 	}
 
 	/* A code typed in the link's field would go to EasyBadge as a lesson code: point to its form. */
-	function submitLink(flow: CheckInFlow) {
+	function submitLink(flow: CheckInFlow): boolean {
 		if (flow.link.trim() !== '' && !looksLikeLink(flow.link)) {
 			linkError = m.attendance_link_not_a_link();
 			linkInput?.focus();
-			return;
+			return false;
 		}
 		submit(flow, 'link');
+		return true;
 	}
 
 	async function edit(flow: CheckInFlow, source: CheckInSource) {
 		flow.edit();
+		if (!shell.wide) {
+			dialog = source === 'code' ? 'code' : 'link';
+			return;
+		}
 		await tick();
 		const input = source === 'code' ? codeInput : linkInput;
 		input?.focus();
@@ -121,7 +135,8 @@
 			},
 			onmanual() {
 				scanning = false;
-				requestAnimationFrame(() => linkInput?.focus());
+				if (!shell.wide) dialog = 'link';
+				else requestAnimationFrame(() => linkInput?.focus());
 			}
 		};
 	}
@@ -139,6 +154,40 @@
 			<p>{caption}</p>
 		</div>
 	</header>
+{/snippet}
+
+{#snippet choices()}
+	{#if offline}
+		<Banner tone="warning" icon={IconWifiSlash} message={m.attendance_offline()} role="status" />
+	{/if}
+	<ListGroup label={m.attendance_check_in()}>
+		<ListRow
+			title={m.attendance_lesson()}
+			description={m.attendance_lesson_code_hint()}
+			icon={IconDotsNine}
+			iconTone="accent"
+			disabled={offline}
+			onclick={() => (dialog = 'code')}
+		/>
+		{#if canScan}
+			<ListRow
+				title={m.attendance_scan_qr()}
+				description={m.attendance_elearning_presence()}
+				icon={IconScan}
+				iconTone="info"
+				disabled={offline}
+				onclick={openScanner}
+			/>
+		{/if}
+		<ListRow
+			title={m.attendance_link_label()}
+			description={m.attendance_link_hint()}
+			icon={IconLink}
+			iconTone="info"
+			disabled={offline}
+			onclick={() => (dialog = 'link')}
+		/>
+	</ListGroup>
 {/snippet}
 
 {#snippet forms(flow: CheckInFlow)}
@@ -248,7 +297,7 @@
 			closable={false}
 		/>
 		{#if flow.phase.name === 'form'}
-			{@render forms(flow)}
+			{#if shell.wide}{@render forms(flow)}{:else}{@render choices()}{/if}
 		{:else if flow.phase.name === 'sending'}
 			<!-- Focus waits here, where the outcome will appear. -->
 			<div class="sending" role="status" tabindex="-1" {@attach focusOnShow}>
@@ -269,6 +318,89 @@
 	{#if scanning && Scanner}
 		<Scanner {...scannerProps(flow)} />
 	{/if}
+
+	{#if !shell.wide}
+		<Dialog
+			open={dialog === 'code'}
+			title={m.attendance_lesson()}
+			description={m.attendance_classroom_presence()}
+			size="sm"
+			onclose={() => (dialog = null)}
+		>
+			<form
+				id="{headingId}-code"
+				onsubmit={(event) => {
+					event.preventDefault();
+					dialog = null;
+					submit(flow, 'code');
+				}}
+			>
+				<TextField
+					label={m.attendance_lesson_code()}
+					description={m.attendance_lesson_code_hint()}
+					data-autofocus
+					bind:value={flow.code}
+					autocomplete="off"
+					autocapitalize="characters"
+					spellcheck={false}
+					enterkeyhint="send"
+				/>
+			</form>
+			{#snippet footer()}
+				<Button variant="ghost" onclick={() => (dialog = null)}>{m.ui_cancel()}</Button>
+				<Button
+					variant="solid"
+					type="submit"
+					form="{headingId}-code"
+					disabled={flow.code.trim() === '' || offline}
+				>
+					{m.attendance_check_in()}
+				</Button>
+			{/snippet}
+		</Dialog>
+
+		<Dialog
+			open={dialog === 'link'}
+			title={m.attendance_other_activities()}
+			description={m.attendance_elearning_presence()}
+			size="sm"
+			onclose={() => (dialog = null)}
+		>
+			<form
+				id="{headingId}-link"
+				onsubmit={(event) => {
+					event.preventDefault();
+					if (submitLink(flow)) dialog = null;
+				}}
+			>
+				<TextField
+					label={m.attendance_link_label()}
+					description={m.attendance_link_hint()}
+					error={linkError}
+					data-autofocus
+					bind:value={flow.link}
+					bind:input={linkInput}
+					oninput={() => (linkError = undefined)}
+					autocomplete="off"
+					autocapitalize="off"
+					spellcheck={false}
+					inputmode="url"
+					enterkeyhint="send"
+				/>
+			</form>
+			{#snippet footer()}
+				<Button variant="ghost" onclick={() => (dialog = null)}>{m.ui_cancel()}</Button>
+				<Button
+					variant="solid"
+					type="submit"
+					form="{headingId}-link"
+					disabled={flow.link.trim() === '' || offline}
+				>
+					{m.attendance_record()}
+				</Button>
+			{/snippet}
+		</Dialog>
+	{/if}
 {/if}
 
 <style>
@@ -283,20 +415,22 @@
 		gap: var(--sp-4);
 	}
 
+	/* Side by side the two ways share one height, their buttons on one line at the foot. */
 	@container check-in (width >= 640px) {
 		.methods {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
-			align-items: start;
+			align-items: stretch;
 		}
 	}
 
 	.method {
-		display: grid;
+		display: flex;
+		flex-direction: column;
 		gap: var(--sp-4);
 		padding: var(--sp-5);
-		border-radius: var(--r-xl);
+		border-radius: var(--r-lg);
 		background: var(--surface);
-		box-shadow: var(--elev-1), var(--inner-light);
+		box-shadow: var(--inner-light);
 	}
 
 	.method-head {
@@ -319,8 +453,14 @@
 	}
 
 	.entry {
-		display: grid;
+		display: flex;
+		flex: 1;
+		flex-direction: column;
 		gap: var(--sp-3);
+	}
+
+	.entry > :global(:last-child) {
+		margin-block-start: auto;
 	}
 
 	.sending {

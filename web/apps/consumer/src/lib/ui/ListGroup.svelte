@@ -16,6 +16,11 @@
 		label?: string;
 		/** Skip rendering work for off-screen rows; use for long lists (≥ 50 rows). */
 		lazy?: boolean;
+		/**
+		 * Where the group is wide, the rows stand apart as cards in as many columns as fit, so a
+		 * long list fills a wide page rather than stretching each row across it.
+		 */
+		columns?: boolean;
 	}
 
 	let {
@@ -26,14 +31,15 @@
 		size = 'md',
 		actions,
 		label,
-		lazy = false
+		lazy = false,
+		columns = false
 	}: Props = $props();
 
 	const headingId = $props.id();
 </script>
 
 <section
-	class={['group', size, { titled: !!title, lazy }]}
+	class={['group', size, { titled: !!title, lazy, columns }]}
 	aria-labelledby={title ? headingId : undefined}
 	aria-label={title ? undefined : label}
 >
@@ -118,6 +124,24 @@
 	.rows > :global(li:last-child) {
 		border-end-start-radius: var(--outer);
 		border-end-end-radius: var(--outer);
+	}
+
+	@container (width >= 680px) {
+		.columns .rows {
+			grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+			gap: var(--sp-2);
+		}
+
+		.columns .rows > :global(li) {
+			border-radius: var(--outer);
+		}
+
+		/* The cards' heading stands over them, not as the first of them. */
+		.columns .head {
+			padding-inline: 4px;
+			background: none;
+			box-shadow: none;
+		}
 	}
 
 	.lazy .rows > :global(li) {

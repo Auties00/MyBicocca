@@ -9,7 +9,11 @@ import type { CatalogCourse, OfferedSplit } from './queries.ts';
 const offers = vi.hoisted(() => ({
 	asked: [] as string[],
 	settle: new Map<string, (offer: unknown) => void>(),
-	catalog: [] as unknown[]
+	catalog: [] as unknown[],
+	/** The years read, in the order they were asked for. */
+	years: [] as number[],
+	/** The years whose next read fails. */
+	failing: new Set<number>()
 }));
 
 vi.mock('./queries.ts', () => ({
@@ -18,6 +22,18 @@ vi.mock('./queries.ts', () => ({
 	courseCatalogQuery: (scope: { career: { id: number } }) => ({
 		key: ['catalog', scope.career.id],
 		load: async () => ({ currentYear: 2026, courses: offers.catalog })
+	}),
+	courseOutlineQuery: (scope: { career: { id: number } }) => ({
+		key: ['outline', scope.career.id],
+		load: async () => ({ currentYear: 2026, courses: offers.catalog })
+	}),
+	courseYearQuery: (_scope: unknown, courseYear: number) => ({
+		key: ['year', courseYear],
+		load: async () => {
+			offers.years.push(courseYear);
+			if (offers.failing.delete(courseYear)) throw new Error('Esse3 is down');
+			return (offers.catalog as CatalogCourse[]).filter((item) => item.courseYear === courseYear);
+		}
 	}),
 	offeredSplitQuery: (_scope: unknown, course: { code: string }) => ({
 		key: ['offered', course.code],
@@ -64,9 +80,79 @@ function answer(code: string, offer: OfferedSplit): Promise<void> {
 beforeEach(() => {
 	offers.asked = [];
 	offers.settle.clear();
+	offers.years = [];
+	offers.failing.clear();
 });
 
 describe('CourseSelectionController', () => {
+	it('loads a year at a time, the one on screen first, each shown with its splits', async () => {
+		const single = { options: [option('N0')], unfiltered: false };
+		offers.catalog = [
+			course('FIRST'),
+			course('SECOND', { courseYear: 2, ...single }),
+			course('THIRD', { courseYear: 3, ...single })
+		];
+		const controller = new CourseSelectionController();
+		const loading = controller.loadYears(scope, () => 2);
+		await new Promise((resolve) => setTimeout(resolve));
+
+		// Every year is known from the plan; the one on screen is read first.
+		expect(controller.planGroups.map((group) => group.courseYear)).toEqual([1, 2, 3]);
+		expect(offers.years).toEqual([2, 1]);
+		expect(controller.yearReady(2)).toBe(true);
+		expect(controller.isChecked('SECOND')).toBe(true);
+
+		// The first year waits for its splits before it is shown, and the third waits its turn.
+		expect(controller.yearReady(1)).toBe(false);
+		expect(controller.yearLoading(1)).toBe(true);
+		expect(controller.yearLoading(3)).toBe(true);
+		await answer('FIRST', { options: [option('T1')], known: {} });
+		await loading;
+
+		expect(offers.years).toEqual([2, 1, 3]);
+		expect([1, 2, 3].every((year) => controller.yearReady(year))).toBe(true);
+		expect(controller.selection.map((saved) => saved.adCod).sort()).toEqual([
+			'FIRST',
+			'SECOND',
+			'THIRD'
+		]);
+	});
+
+	it('offers only the courses still to take, without the years left empty', async () => {
+		const single = { options: [option('N0')], unfiltered: false };
+		const passed = { status: 'passed' as const, selectedByDefault: false, ...single };
+		offers.catalog = [
+			course('OLD', passed),
+			course('DONE', { courseYear: 2, ...passed }),
+			course('TODO', { courseYear: 2, ...single })
+		];
+		const controller = new CourseSelectionController();
+		await controller.loadYears(scope, () => undefined, { withoutPassed: true });
+
+		expect(controller.planGroups.map((group) => group.courseYear)).toEqual([2]);
+		expect(offers.years).toEqual([2]);
+		expect(controller.courses.map((item) => item.code)).toEqual(['TODO']);
+	});
+
+	it('retries a year that failed by itself, the others kept', async () => {
+		const single = { options: [option('N0')], unfiltered: false };
+		offers.catalog = [course('FIRST', single), course('SECOND', { courseYear: 2, ...single })];
+		offers.failing.add(2);
+		const controller = new CourseSelectionController();
+		await controller.loadYears(scope, () => undefined);
+
+		expect(controller.yearReady(1)).toBe(true);
+		expect(controller.yearError(2)).toBeDefined();
+		expect(controller.yearLoading(2)).toBe(false);
+
+		controller.toggle('FIRST', false);
+		await controller.retryYear(2);
+		expect(controller.yearReady(2)).toBe(true);
+		expect(controller.yearError(2)).toBeUndefined();
+		expect(controller.isChecked('FIRST')).toBe(false);
+		expect(offers.years).toEqual([1, 2, 2]);
+	});
+
 	it('lists the courses before the timetables say which partitions have lessons', async () => {
 		offers.catalog = [
 			course('TODO'),

@@ -231,16 +231,17 @@
 		gap: var(--sp-7);
 	}
 
-	@container page (width >= 1000px) {
+	@container panel (width >= 820px) {
 		.content {
 			grid-template-columns: 220px minmax(0, 1fr);
 			align-items: start;
 		}
 	}
 
+	/* One grouped surface, as Services' lists are: rows apart by a hairline, the ends rounded. */
 	.sections {
 		display: grid;
-		gap: 10px;
+		gap: 2px;
 		min-inline-size: 0;
 		margin: 0;
 		padding: 0;
@@ -255,7 +256,7 @@
 		padding: 14px;
 		border-radius: var(--r-lg);
 		background: var(--surface);
-		box-shadow: var(--elev-1);
+		box-shadow: var(--inner-light);
 	}
 
 	.lines {

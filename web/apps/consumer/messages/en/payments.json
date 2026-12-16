@@ -224,6 +224,7 @@
 	"payments_refunds_list_label": "Refunds",
 	"payments_refunds_detail_label": "Refund details",
 	"payments_refunds_total": "Total refunded",
+	"payments_refunds_section_total": "{amount} in all",
 	"payments_refunds_processing_total": "Processing",
 	"payments_refund_refunded": "Refunded",
 	"payments_refund_processing": "Processing",

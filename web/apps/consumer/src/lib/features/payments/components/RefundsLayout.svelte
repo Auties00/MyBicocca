@@ -59,8 +59,8 @@
 	{#snippet skeleton()}
 		<ListSkeleton rows={2} />
 	{/snippet}
-	{#snippet list(beside)}
-		<RefundsList {refunds} {beside} {selected} />
+	{#snippet list()}
+		<RefundsList {refunds} {selected} />
 	{/snippet}
 	{@render children()}
 </PaymentsLayout>

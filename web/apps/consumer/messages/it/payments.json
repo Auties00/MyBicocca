@@ -230,6 +230,7 @@
 	"payments_refunds_list_label": "Rimborsi",
 	"payments_refunds_detail_label": "Dettaglio del rimborso",
 	"payments_refunds_total": "Totale rimborsato",
+	"payments_refunds_section_total": "{amount} in tutto",
 	"payments_refunds_processing_total": "In lavorazione",
 	"payments_refund_refunded": "Rimborsato",
 	"payments_refund_processing": "In lavorazione",

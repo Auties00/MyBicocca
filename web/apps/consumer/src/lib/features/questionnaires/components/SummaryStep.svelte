@@ -5,7 +5,6 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import type { VisitedPage } from '../compilation.svelte.ts';
 	import { NO_ANSWER, type Question } from '../page.ts';
-	import { BADGE } from '../shapes.ts';
 
 	interface Props {
 		complete: boolean;
@@ -41,7 +40,6 @@
 
 <section class="summary" aria-labelledby="questionnaire-summary">
 	<div class={['badge', { complete }]} aria-hidden="true">
-		<svg class="shape" viewBox="0 0 40 40"><path d={BADGE} /></svg>
 		<span class="icon"
 			>{#if complete}<IconSealCheck />{:else}<IconWarning />{/if}</span
 		>
@@ -91,30 +89,22 @@
 		text-align: center;
 	}
 
+	/* The outcome's glyph in a tonal square, as the app's icon chips are, a few sizes up. */
 	.badge {
 		position: relative;
 		display: grid;
 		place-items: center;
-		inline-size: 112px;
-		block-size: 112px;
+		inline-size: 80px;
+		block-size: 80px;
 		margin-block-end: var(--sp-3);
+		border-radius: var(--r-xl);
+		background: var(--warning-container);
 		color: var(--on-warning-container);
 	}
 
-	.shape {
-		position: absolute;
-		inset: 0;
-		inline-size: 100%;
-		block-size: 100%;
-		fill: var(--warning-container);
-	}
-
 	.badge.complete {
+		background: var(--container-press);
 		color: var(--on-container);
-	}
-
-	.complete .shape {
-		fill: var(--container-press);
 	}
 
 	.icon {
@@ -123,8 +113,8 @@
 	}
 
 	.icon :global(svg) {
-		inline-size: 48px;
-		block-size: 48px;
+		inline-size: 36px;
+		block-size: 36px;
 	}
 
 	.title {

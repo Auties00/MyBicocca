@@ -4,11 +4,10 @@
 	import IconExam from '~icons/ph/exam';
 	import IconLock from '~icons/ph/lock-simple';
 	import { displayName } from '#lib/features/course/content.ts';
-	import { shapePath } from '#lib/features/elearning/shapes.ts';
 	import ListRow from '#lib/ui/ListRow.svelte';
 	import { quizStatus } from '../format.ts';
 	import { quizPath } from '../links.ts';
-	import { isCompleted, quizState, type QuizItem } from '../model.ts';
+	import { quizState, type QuizItem } from '../model.ts';
 
 	interface Props {
 		item: QuizItem;
@@ -20,7 +19,6 @@
 	let { item, courseId, language, now }: Props = $props();
 
 	const state = $derived(quizState(item, now));
-	const done = $derived(isCompleted(item.module));
 	const name = $derived(displayName(item.quiz.name, language) || item.quiz.name);
 	/* Spaced in the text itself, so the parts read apart to screen readers too. */
 	const SEPARATOR = ' · ';
@@ -34,7 +32,6 @@
 					? IconCheck
 					: IconExam
 	);
-	const shape = $derived(shapePath(done ? 'cookie' : 'puffy'));
 </script>
 
 <ListRow
@@ -44,7 +41,6 @@
 >
 	{#snippet leading()}
 		<span class={['badge', state]} aria-hidden="true">
-			<svg class="shape" viewBox="0 0 100 100"><path d={shape} /></svg>
 			<Glyph class="glyph" />
 		</span>
 	{/snippet}
@@ -57,24 +53,12 @@
 
 <style>
 	.badge {
-		position: relative;
 		display: grid;
 		place-items: center;
-		inline-size: 42px;
-		block-size: 42px;
-	}
-
-	.shape {
-		position: absolute;
-		inset: 0;
-		fill: var(--course-container);
-		transition: transform var(--dur-spring) var(--spring-pop);
-	}
-
-	@media (hover: hover) {
-		:global([data-row-link]:hover) .badge .shape {
-			transform: rotate(30deg);
-		}
+		inline-size: 40px;
+		block-size: 40px;
+		border-radius: var(--r-md);
+		background: var(--course-container);
 	}
 
 	.badge :global(.glyph) {
@@ -84,16 +68,16 @@
 		color: var(--course-ink);
 	}
 
-	.completed .shape {
-		fill: var(--course-bar);
+	.completed {
+		background: var(--course-bar);
 	}
 
 	.completed :global(.glyph) {
 		color: var(--surface);
 	}
 
-	:is(.closed, .restricted, .upcoming) .shape {
-		fill: var(--surface-sunken);
+	.badge:is(.closed, .restricted, .upcoming) {
+		background: var(--surface-sunken);
 	}
 
 	:is(.closed, .restricted, .upcoming) :global(.glyph) {
@@ -108,11 +92,5 @@
 	.danger {
 		color: var(--danger);
 		font-weight: 550;
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.shape {
-			transition: none;
-		}
 	}
 </style>

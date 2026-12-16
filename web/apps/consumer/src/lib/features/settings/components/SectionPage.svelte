@@ -14,10 +14,12 @@
 		parent?: { href: ResolvedPathname; label: string };
 		actions?: Snippet;
 		meta?: Snippet;
+		/** reading for prose and forms; dashboard for a section laid out in columns where there is room. */
+		width?: 'reading' | 'dashboard';
 		children: Snippet;
 	}
 
-	let { title, subtitle, parent, actions, meta, children }: Props = $props();
+	let { title, subtitle, parent, actions, meta, width = 'reading', children }: Props = $props();
 
 	const layout = getSettingsLayout();
 
@@ -32,7 +34,7 @@
 	<title>{title} · {m.app_name()}</title>
 </svelte:head>
 
-<Page width="reading">
+<Page {width}>
 	<PageHeader {title} {subtitle} {back} {actions} {meta} />
 	{@render children()}
 </Page>

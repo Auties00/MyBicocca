@@ -11,7 +11,7 @@
 	{#each { length: 5 }, index (index)}
 		<li class="row">
 			{#if gate.visible}
-				<Skeleton variant="circle" width="40px" />
+				<Skeleton variant="circle" width="36px" />
 				<span class="lines">
 					<Skeleton variant="text" width="{82 - index * 9}%" />
 					<Skeleton variant="text" lines={2} height="0.85em" />
@@ -25,22 +25,32 @@
 <style>
 	.rows {
 		display: grid;
-		gap: 8px;
+		gap: 2px;
 		margin: 0;
 		padding: 0;
 		list-style: none;
 	}
 
-	/* As tall as a typical row, before and after the bones show. */
+	/* As tall as a typical row, before and after the bones show; grouped as the list is. */
 	.row {
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr);
 		gap: 12px;
-		block-size: 118px;
+		block-size: 104px;
 		overflow: clip;
-		padding: 14px;
-		border-radius: var(--r-lg);
+		padding: 12px 16px;
+		border-radius: var(--r-2xs);
 		background: var(--surface);
+	}
+
+	.row:first-child {
+		border-start-start-radius: var(--r-lg);
+		border-start-end-radius: var(--r-lg);
+	}
+
+	.row:last-child {
+		border-end-start-radius: var(--r-lg);
+		border-end-end-radius: var(--r-lg);
 	}
 
 	.lines {

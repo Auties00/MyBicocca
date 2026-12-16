@@ -17,8 +17,6 @@
 	"appointments_past_heading": "Just ended",
 	"appointments_empty_title": "No appointments.",
 	"appointments_empty_body": "Book a meeting with the registrar, a teaching office or another desk: you’ll find it here, with the check-in QR.",
-	"appointments_device_note": "Bookings are kept on this device: the offices’ portal doesn’t list them. Booked one elsewhere?",
-	"appointments_device_note_action": "Add it with its code and email",
 	"appointments_directory_heading": "Book an office",
 	"appointments_directory_failed": "Couldn’t load the offices",
 	"appointments_section_career": "Student careers",

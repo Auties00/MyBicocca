@@ -3,6 +3,7 @@
 	import IconStarFill from '~icons/ph/star-fill';
 	import IconClipboardText from '~icons/ph/clipboard-text';
 	import IconExam from '~icons/ph/exam';
+	import IconBooks from '~icons/ph/books';
 	import { calendarDays } from '#lib/format/dates.ts';
 	import { dueLabel, dueTone, type DueTone } from '#lib/format/due.ts';
 	import { formatPercent } from '#lib/format/numbers.ts';
@@ -14,7 +15,6 @@
 	import type { CourseGroup, EnrolledCourse } from '../courses.ts';
 	import type { CourseDeadline } from '../deadlines.ts';
 	import { courseHref, deadlineHref } from '../links.ts';
-	import CourseShapes from './CourseShapes.svelte';
 
 	interface Props {
 		group: CourseGroup;
@@ -44,7 +44,6 @@
 	const due = $derived(deadlines.get(active.id) ?? []);
 	const shown = $derived(due.slice(0, MAX_DEADLINES));
 	const extra = $derived(due.length - shown.length);
-	const seed = $derived(active.code.code ?? active.fullName);
 	const tabbed = $derived(group.editions.length > 1);
 
 	/*
@@ -98,61 +97,27 @@
 	}
 </script>
 
+<!--
+	A card of the page's surfaces, as Services' groups are: the course's hue only marks it, in the
+	chip by its name and its progress. It spans three rows of the list's grid (name, progress,
+	deadlines) and shares them with its neighbours, so a row of cards lines up.
+-->
 <article
 	class={['card', { revealed }]}
 	data-course={courseSlot(active.id)}
 	aria-labelledby="{id}-title"
 >
-	<div
-		class={['tabs', { multi: tabbed }]}
-		role={tabbed ? 'tablist' : undefined}
-		aria-label={tabbed ? m.elearning_editions_label({ name: active.fullName }) : undefined}
-	>
-		{#each group.editions as edition, index (edition.id)}
-			{#if tabbed}
-				<button
-					type="button"
-					id="{id}-tab-{index}"
-					class={['tab', { active: edition.id === active.id }]}
-					data-course={courseSlot(edition.id)}
-					role="tab"
-					aria-selected={edition.id === active.id}
-					aria-controls="{id}-hero"
-					tabindex={edition.id === active.id ? 0 : -1}
-					onclick={() => select(edition)}
-					onkeydown={(event) => tabKey(event, index)}
-				>
-					{tabLabels.get(edition.id)}
-				</button>
-			{:else}
-				<span class="tab active" data-course={courseSlot(edition.id)}>
-					{tabLabels.get(edition.id)}
-				</span>
-			{/if}
-		{/each}
-	</div>
-
-	<div
-		class={['hero', { joined: shown.length > 0 }]}
-		id="{id}-hero"
-		role={tabbed ? 'tabpanel' : undefined}
-		aria-labelledby={tabbed ? `${id}-tab-${activeIndex}` : undefined}
-	>
-		<CourseShapes courseId={active.id} {seed} count={3} />
-		<svelte:element this={`h${level}`} class="title" id="{id}-title">
-			<a class="link" href={courseHref(active.id)}>{active.fullName}</a>
-		</svelte:element>
-		<p class="meta">
-			<span class="code" translate="no">{active.idNumber ?? active.shortName}</span>
-			{#if active.progress !== null}
-				<span
-					class="percent"
-					aria-label={m.elearning_progress({ percent: formatPercent(active.progress / 100) })}
-				>
-					{formatPercent(active.progress / 100)}
-				</span>
-			{/if}
-		</p>
+	<div class="head">
+		<span class="mark" aria-hidden="true"><IconBooks /></span>
+		<div class="titles">
+			<svelte:element this={`h${level}`} class="title" id="{id}-title">
+				<a class="link" href={courseHref(active.id)}>{active.fullName}</a>
+			</svelte:element>
+			<p class="meta">
+				{#if !tabbed}<span>{tabLabels.get(active.id)}</span>{/if}
+				<span class="code" translate="no">{active.idNumber ?? active.shortName}</span>
+			</p>
+		</div>
 		<button
 			type="button"
 			class={['star', { starred, toggled }]}
@@ -168,14 +133,49 @@
 		</button>
 	</div>
 
-	{#if shown.length > 0}
-		<div class="body">
-			<CourseShapes
-				courseId={active.id}
-				{seed}
-				count={Math.ceil((shown.length + 1) / 2)}
-				salt={1}
-			/>
+	<div class="middle">
+		{#if tabbed}
+			<!-- Each academic year the course was taken in is an edition of its own. -->
+			<div
+				class="editions"
+				role="tablist"
+				aria-label={m.elearning_editions_label({ name: active.fullName })}
+			>
+				{#each group.editions as edition, index (edition.id)}
+					<button
+						type="button"
+						id="{id}-tab-{index}"
+						class={['edition', { active: edition.id === active.id }]}
+						role="tab"
+						aria-selected={edition.id === active.id}
+						aria-controls="{id}-panel"
+						tabindex={edition.id === active.id ? 0 : -1}
+						onclick={() => select(edition)}
+						onkeydown={(event) => tabKey(event, index)}
+					>
+						{tabLabels.get(edition.id)}
+					</button>
+				{/each}
+			</div>
+		{/if}
+		{#if active.progress !== null}
+			{@const percent = formatPercent(active.progress / 100)}
+			<div
+				class="progress"
+				id="{id}-panel"
+				role={tabbed ? 'tabpanel' : undefined}
+				aria-labelledby={tabbed ? `${id}-tab-${activeIndex}` : undefined}
+			>
+				<span class="track" aria-hidden="true">
+					<span class="fill" style:--progress={active.progress / 100}></span>
+				</span>
+				<span class="percent" aria-label={m.elearning_progress({ percent })}>{percent}</span>
+			</div>
+		{/if}
+	</div>
+
+	<div class="body">
+		{#if shown.length > 0}
 			<ul class="deadlines" aria-label={m.elearning_deadlines_label({ name: active.fullName })}>
 				{#each shown as deadline (deadline.eventId)}
 					{@const label = dueOf(deadline)}
@@ -207,113 +207,38 @@
 					<li class="extra">{m.elearning_deadline_extra({ count: extra })}</li>
 				{/if}
 			</ul>
-		</div>
-	{/if}
+		{/if}
+	</div>
 </article>
 
 <style>
-	/*
-	 * Tints of the course hue at fixed lightness, so no course reads louder than another. The card
-	 * spans three rows of the list's grid (tabs, box, deadlines) and shares them with its
-	 * neighbours, so the boxes of a row line up whatever their titles and deadlines.
-	 */
 	.card {
-		--box: light-dark(oklch(93% 0.042 var(--course-h)), oklch(29% 0.045 var(--course-h)));
-		--box-hover: light-dark(oklch(91% 0.052 var(--course-h)), oklch(31.5% 0.052 var(--course-h)));
-		--box-body: light-dark(oklch(96.5% 0.02 var(--course-h)), oklch(24.5% 0.028 var(--course-h)));
-		--watermark: light-dark(oklch(88.5% 0.06 var(--course-h)), oklch(33.5% 0.06 var(--course-h)));
+		position: relative;
 		display: grid;
 		grid-row: span 3;
 		grid-template-rows: subgrid;
 		row-gap: 0;
 		min-inline-size: 0;
-	}
-
-	/*
-	 * The strip reaches under the box by the lift of the inactive tabs, which sink behind it; the
-	 * lift stays inside the strip's padding, so it never scrolls vertically.
-	 */
-	.tabs {
-		--sink: 4px;
-		display: flex;
-		align-items: flex-end;
-		gap: 4px;
-		min-block-size: 28px;
-		margin-block-end: calc(-1 * var(--sink));
-		padding: 0 18px var(--sink);
-		overflow-x: auto;
-		scrollbar-width: none;
-	}
-
-	.tabs.multi {
-		padding-inline: 14px;
-	}
-
-	.tab {
-		--tab-ink: light-dark(oklch(100% 0 0), oklch(18% 0.02 var(--course-h)));
-		flex: none;
-		padding: 6px 10px 4px;
-		border-radius: var(--r-sm) var(--r-sm) 0 0;
-		background: light-dark(oklch(88% 0.055 var(--course-h)), oklch(34% 0.06 var(--course-h)));
-		color: var(--course-ink);
-		font: var(--type-overline);
-		letter-spacing: var(--track-overline);
-		text-transform: uppercase;
-		font-variant-numeric: tabular-nums;
-		white-space: nowrap;
-		transform: translateY(var(--sink));
-		transition:
-			transform var(--dur-base) var(--ease-out),
-			background-color var(--dur-fast) var(--ease-out);
-	}
-
-	.tabs.multi .tab {
-		padding: 5px 8px 4px;
-		font-size: 0.6875rem;
-		letter-spacing: 0.03em;
-	}
-
-	.tab.active {
-		background: var(--course-bar);
-		color: var(--tab-ink);
-		transform: none;
-	}
-
-	button.tab {
-		cursor: pointer;
-		touch-action: manipulation;
-	}
-
-	button.tab:focus-visible {
-		outline-offset: 2px;
+		border-radius: var(--r-lg);
+		background: var(--surface);
+		box-shadow: var(--inner-light);
+		transition: background-color var(--dur-fast) var(--ease-out);
 	}
 
 	@media (hover: hover) {
-		button.tab:not(.active):hover {
-			background: light-dark(oklch(84% 0.07 var(--course-h)), oklch(38% 0.07 var(--course-h)));
+		.card:has(.link:hover) {
+			background: var(--surface-hover);
+			transition-duration: 0s;
 		}
 	}
 
-	.hero {
-		position: relative;
-		isolation: isolate;
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
-		grid-template-rows: auto 1fr;
-		align-content: start;
-		column-gap: 8px;
-		row-gap: 6px;
-		min-block-size: 112px;
-		padding: 18px 12px 20px 18px;
-		border-radius: var(--r-lg);
-		background: var(--box);
-		box-shadow: var(--inner-light);
-		overflow: clip;
-		transition: background-color var(--dur-base) var(--ease-out);
+	.card:has(.link:focus-visible) {
+		outline: 2px solid var(--focus);
+		outline-offset: 2px;
 	}
 
 	/* The mark of a course just enrolled in: a ring that glows twice and fades. */
-	.hero::before {
+	.card::before {
 		content: '';
 		position: absolute;
 		inset: 0;
@@ -324,7 +249,7 @@
 		pointer-events: none;
 	}
 
-	.revealed .hero::before {
+	.revealed::before {
 		animation: reveal 2.4s var(--ease-in-out) 300ms both;
 	}
 
@@ -339,7 +264,7 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.revealed .hero::before {
+		.revealed::before {
 			animation: reveal-still 2.4s steps(1, end) 300ms both;
 		}
 	}
@@ -353,21 +278,37 @@
 		}
 	}
 
-	.hero.joined {
-		border-end-start-radius: var(--r-2xs);
-		border-end-end-radius: var(--r-2xs);
+	.head {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		align-items: start;
+		gap: 12px;
+		padding: 16px 10px 10px 16px;
 	}
 
-	.hero > :global(.layer) {
-		z-index: -1;
+	.mark {
+		display: grid;
+		place-items: center;
+		inline-size: 36px;
+		block-size: 36px;
+		border-radius: var(--r-md);
+		background: var(--course-container);
+		color: var(--course-ink);
+	}
+
+	.mark :global(svg) {
+		inline-size: var(--icon);
+		block-size: var(--icon);
+	}
+
+	.titles {
+		display: grid;
+		gap: 2px;
+		min-inline-size: 0;
 	}
 
 	.title {
-		grid-column: 1;
-		align-self: start;
-		margin-block-start: 6px;
-		font: var(--type-title-s);
-		letter-spacing: var(--track-title-s);
+		font: var(--type-row-title);
 		text-wrap: balance;
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
@@ -382,39 +323,19 @@
 		outline: none;
 	}
 
-	/* The whole box opens the course; the star sits above the stretched link. */
+	/* The whole card opens the course; the star, the editions and the deadlines sit above it. */
 	.link::after {
 		content: '';
 		position: absolute;
 		inset: 0;
-		z-index: 1;
 		border-radius: inherit;
 	}
 
-	@media (hover: hover) {
-		.hero:has(.link:hover) {
-			background: var(--box-hover);
-			transition-duration: 0s;
-		}
-	}
-
-	.hero:has(.link:focus-visible) {
-		outline: 2px solid var(--focus);
-		outline-offset: 2px;
-	}
-
 	.meta {
-		grid-column: 1 / -1;
-		align-self: end;
 		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: 12px;
-		padding-inline-end: 6px;
-		color: light-dark(
-			var(--text-muted),
-			color-mix(in oklch, var(--text-muted) 80%, var(--course-ink))
-		);
+		flex-wrap: wrap;
+		gap: 0 8px;
+		color: var(--text-muted);
 		font: var(--type-meta);
 	}
 
@@ -424,28 +345,18 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 		font-variant-numeric: tabular-nums slashed-zero;
-		letter-spacing: 0.04em;
-	}
-
-	.percent {
-		flex: none;
-		color: var(--course-ink);
-		font-weight: 600;
-		font-variant-numeric: tabular-nums;
 	}
 
 	.star {
 		position: relative;
 		z-index: 2;
-		grid-column: 2;
-		grid-row: 1;
 		display: grid;
 		place-items: center;
-		inline-size: 40px;
-		block-size: 40px;
-		margin-block-start: -6px;
+		inline-size: 36px;
+		block-size: 36px;
+		margin-block-start: -2px;
 		border-radius: var(--r-pill);
-		color: light-dark(oklch(0% 0 0 / 0.45), oklch(100% 0 0 / 0.5));
+		color: var(--text-subtle);
 		cursor: pointer;
 		touch-action: manipulation;
 		transition:
@@ -454,12 +365,12 @@
 	}
 
 	.star :global(svg) {
-		inline-size: 22px;
-		block-size: 22px;
+		inline-size: 20px;
+		block-size: 20px;
 	}
 
 	.star.starred {
-		color: light-dark(oklch(76% 0.17 70), oklch(84% 0.16 84));
+		color: var(--gold);
 	}
 
 	.star.starred.toggled :global(svg) {
@@ -478,27 +389,92 @@
 		transition-duration: var(--dur-instant), 0s;
 	}
 
-	.body {
+	.middle {
+		display: grid;
+		align-content: end;
+		gap: 10px;
+		padding: 0 16px 14px;
+	}
+
+	.editions {
 		position: relative;
-		isolation: isolate;
-		margin-block-start: 2px;
-		padding: 6px 6px 8px;
-		border-radius: var(--r-2xs) var(--r-2xs) var(--r-lg) var(--r-lg);
-		background: var(--box-body);
-		box-shadow: var(--inner-light);
-		overflow: clip;
+		z-index: 2;
+		display: flex;
+		gap: 4px;
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+
+	.edition {
+		flex: none;
+		padding: 4px 10px;
+		border-radius: var(--r-pill);
+		color: var(--text-muted);
+		font: var(--type-label);
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+		cursor: pointer;
+		touch-action: manipulation;
+		box-shadow: inset 0 0 0 1px var(--hairline-strong);
+		transition: background-color var(--dur-fast) var(--ease-out);
+	}
+
+	.edition.active {
+		background: var(--course-container);
+		color: var(--course-ink);
+		box-shadow: none;
+	}
+
+	@media (hover: hover) {
+		.edition:not(.active):hover {
+			background: var(--state-hover);
+		}
+	}
+
+	.edition:focus-visible {
+		outline-offset: 2px;
+	}
+
+	.progress {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 10px;
+	}
+
+	.track {
+		block-size: 4px;
+		overflow: hidden;
+		border-radius: var(--r-pill);
+		background: var(--surface-sunken);
+	}
+
+	.fill {
+		display: block;
+		block-size: 100%;
+		background: var(--course-bar);
+		transform: scaleX(var(--progress));
+		transform-origin: left;
+	}
+
+	.percent {
+		color: var(--text-muted);
+		font: var(--type-label);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.body {
+		min-inline-size: 0;
 		container-type: inline-size;
 	}
 
-	.body > :global(.layer) {
-		z-index: -1;
-		--watermark: light-dark(oklch(93.5% 0.03 var(--course-h)), oklch(28% 0.04 var(--course-h)));
-	}
-
 	.deadlines {
+		position: relative;
+		z-index: 2;
 		display: grid;
 		margin: 0;
-		padding: 0;
+		padding: 4px 6px 6px;
+		border-block-start: 1px solid var(--hairline);
 		list-style: none;
 	}
 
@@ -508,7 +484,7 @@
 		align-items: center;
 		gap: 10px;
 		min-block-size: 40px;
-		padding: 6px 12px;
+		padding: 6px 10px;
 		border-radius: var(--r-sm);
 		color: var(--text);
 		font: var(--type-ui);
@@ -543,7 +519,6 @@
 		-webkit-line-clamp: 2;
 		line-clamp: 2;
 		overflow: hidden;
-		font-weight: 450;
 		text-wrap: pretty;
 	}
 
@@ -567,7 +542,7 @@
 	}
 
 	.extra {
-		padding: 4px 12px 2px 38px;
+		padding: 4px 10px 2px 36px;
 		color: var(--text-muted);
 		font: var(--type-label);
 	}

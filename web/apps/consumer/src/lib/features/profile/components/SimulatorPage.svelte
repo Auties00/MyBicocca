@@ -10,6 +10,7 @@
 	import ErrorState from '#lib/ui/ErrorState.svelte';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
+	import SectionHeader from '#lib/ui/SectionHeader.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import { gradeText } from '../format.ts';
 	import { Libretto } from '../libretto.svelte.ts';
@@ -51,12 +52,10 @@
 	});
 
 	/** What is left to take, by degree year: the exams the next grade can come from. */
-	const pending = $derived(
-		libretto.plan &&
-			groupByYear(libretto.plan.filter((row) => row.state !== 'passed')).flatMap(
-				(group) => group.rows
-			)
+	const pendingYears = $derived(
+		libretto.plan && groupByYear(libretto.plan.filter((row) => row.state !== 'passed'))
 	);
+	const pending = $derived(pendingYears?.flatMap((group) => group.rows));
 	/** The graded exams Esse3 averages, the whole career's, most recent first. */
 	const graded = $derived(
 		libretto.all
@@ -88,15 +87,9 @@
 			panel.scrollIntoView({ block: 'start', behavior: reducedMotion.current ? 'auto' : 'smooth' });
 		}
 	}
-
-	function status(row: LibrettoRow): string {
-		return `${yearTitle(row.year)} · ${formatCredits(row.credits)}`;
-	}
 </script>
 
 <div class="simulator">
-	<p class="intro">{m.profile_simulator_subtitle()}</p>
-
 	{#if libretto.staleError}
 		<ErrorState
 			variant="stale"
@@ -140,7 +133,7 @@
 				</div>
 
 				<div class="lists">
-					{#if pending === undefined || graded === undefined}
+					{#if pendingYears === undefined || graded === undefined}
 						<div class="skeleton-list" aria-busy="true">
 							<Skeleton variant="text" width="35%" />
 							{#each { length: 6 }, index (index)}
@@ -148,23 +141,29 @@
 							{/each}
 						</div>
 					{:else}
-						{#if pending.length > 0}
-							<ListGroup title={m.profile_pick_title()} description={m.profile_pick_hint()}>
-								{#each pending as row (row.id)}
-									<ListRow
-										title={italianTitleCase(row.name)}
-										description={status(row)}
-										selected={row.id === pickedId}
-										onclick={() => pick(row)}
-									>
-										{#snippet trailing()}
-											<span class={['pick', { on: row.id === pickedId }]} aria-hidden="true">
-												{#if row.id === pickedId}<IconRadioOn />{:else}<IconRadioOff />{/if}
-											</span>
-										{/snippet}
-									</ListRow>
+						{#if pendingYears.length > 0}
+							<!-- Still to take, a year at a time: picking one fills its credits in the simulator. -->
+							<section class="pending">
+								<SectionHeader title={m.profile_pick_title()} description={m.profile_pick_hint()} />
+								{#each pendingYears as group (group.year)}
+									<ListGroup title={yearTitle(group.year)} size="sm" level={3}>
+										{#each group.rows as row (row.id)}
+											<ListRow
+												title={italianTitleCase(row.name)}
+												description={formatCredits(row.credits)}
+												selected={row.id === pickedId}
+												onclick={() => pick(row)}
+											>
+												{#snippet trailing()}
+													<span class={['pick', { on: row.id === pickedId }]} aria-hidden="true">
+														{#if row.id === pickedId}<IconRadioOn />{:else}<IconRadioOff />{/if}
+													</span>
+												{/snippet}
+											</ListRow>
+										{/each}
+									</ListGroup>
 								{/each}
-							</ListGroup>
+							</section>
 						{/if}
 						{#if graded.length > 0}
 							<ListGroup
@@ -208,8 +207,9 @@
 		gap: var(--sp-5);
 	}
 
-	.intro {
-		color: var(--text-muted);
+	.pending {
+		display: grid;
+		gap: var(--sp-3);
 	}
 
 	.board {
@@ -241,9 +241,9 @@
 	.panel-skeleton {
 		gap: var(--sp-4);
 		padding: var(--sp-5);
-		border-radius: var(--r-xl);
+		border-radius: var(--r-lg);
 		background: var(--surface);
-		box-shadow: var(--elev-1);
+		box-shadow: var(--inner-light);
 	}
 
 	.pick {
@@ -269,7 +269,7 @@
 		color: var(--gold);
 	}
 
-	/* Wide: the grades on the left, the simulator docked beside them, always in view. */
+	/* Wide: the exams on the left, the simulator docked beside them, always in view. */
 	@container board (width >= 860px) {
 		.layout {
 			grid-template-columns: minmax(0, 1fr) minmax(360px, 420px);
@@ -285,14 +285,6 @@
 		.lists {
 			grid-column: 1;
 			grid-row: 1;
-		}
-	}
-
-	/* Large: the two lists side by side, so no row stretches far from its own values. */
-	@container board (width >= 1120px) {
-		.lists {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-			align-items: start;
 		}
 	}
 </style>

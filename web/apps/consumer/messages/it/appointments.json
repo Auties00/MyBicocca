@@ -17,8 +17,6 @@
 	"appointments_past_heading": "Appena conclusi",
 	"appointments_empty_title": "Nessun appuntamento.",
 	"appointments_empty_body": "Prenota un colloquio in segreteria, alla didattica o agli altri sportelli: lo ritroverai qui, con il QR per il check-in.",
-	"appointments_device_note": "Le prenotazioni restano su questo dispositivo: il portale degli sportelli non le elenca. Ne hai fatta una altrove?",
-	"appointments_device_note_action": "Aggiungila con codice ed e-mail",
 	"appointments_directory_heading": "Prenota uno sportello",
 	"appointments_directory_failed": "Impossibile caricare gli sportelli",
 	"appointments_section_career": "Carriere studenti",

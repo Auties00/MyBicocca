@@ -1,16 +1,15 @@
 <script lang="ts">
 	import IconEnvelopeSimple from '~icons/ph/envelope-simple';
-	import { courseShapes, shapePath } from '#lib/features/elearning/shapes.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import Avatar from '#lib/ui/Avatar.svelte';
 	import type { StaffMember } from '../../course.svelte.ts';
 
 	interface Props {
 		staff: readonly StaffMember[];
 		courseTitle: string | undefined;
-		courseId: number;
 	}
 
-	let { staff, courseTitle, courseId }: Props = $props();
+	let { staff, courseTitle }: Props = $props();
 
 	const roles: Record<StaffMember['role'], () => string> = {
 		teacher: m.course_role_teacher,
@@ -18,18 +17,6 @@
 		assistant: m.course_role_assistant,
 		staff: m.course_role_staff
 	};
-
-	const shapes = $derived(courseShapes(courseId + 1));
-
-	function initials(member: StaffMember): string {
-		if (member.initials) return member.initials;
-		const letters = member.name
-			.split(/\s+/)
-			.filter((word) => word !== '')
-			.slice(0, 2)
-			.map((word) => word.charAt(0).toLocaleUpperCase());
-		return letters.join('') || '?';
-	}
 
 	/** A mail about this course: its subject names it, as the Android app writes it. */
 	function mailto(email: string): `mailto:${string}` {
@@ -40,17 +27,13 @@
 
 <ul class="staff">
 	{#each staff as member, index (`${member.name}-${index}`)}
-		{@const shape = shapes[index % shapes.length]}
 		<li>
 			<svelte:element
 				this={member.email ? 'a' : 'div'}
 				class={['member', { link: member.email }]}
 				href={member.email ? mailto(member.email) : undefined}
 			>
-				<span class={['avatar', `tone-${index % 2}`]} aria-hidden="true">
-					<svg viewBox="0 0 100 100" focusable="false"><path d={shapePath(shape)} /></svg>
-					<span class="letters">{initials(member)}</span>
-				</span>
+				<Avatar name={member.name} size={36} tone="neutral" />
 				<span class="who">
 					<span class="name">{member.name}</span>
 					<span class="role">{roles[member.role]()}</span>
@@ -76,14 +59,14 @@
 
 	.member {
 		display: grid;
-		grid-template-columns: 44px minmax(0, 1fr) auto;
+		grid-template-columns: 36px minmax(0, 1fr) auto;
 		align-items: center;
 		gap: 12px;
 		block-size: 100%;
 		padding: 12px 14px 12px 12px;
 		border-radius: var(--r-md);
 		background: var(--surface);
-		box-shadow: var(--elev-1);
+		box-shadow: var(--inner-light);
 		color: inherit;
 		text-decoration: none;
 		transition: background-color var(--dur-fast) var(--ease-out);
@@ -101,39 +84,6 @@
 		transition: transform var(--dur-instant) var(--ease-out);
 	}
 
-	.avatar {
-		position: relative;
-		display: grid;
-		place-items: center;
-		inline-size: 44px;
-		block-size: 44px;
-	}
-
-	.avatar svg {
-		position: absolute;
-		inset: 0;
-		inline-size: 100%;
-		block-size: 100%;
-	}
-
-	.tone-0 svg {
-		fill: var(--course-container);
-	}
-
-	.tone-1 svg {
-		fill: var(--gold-container);
-	}
-
-	.letters {
-		position: relative;
-		font: var(--type-ui-strong);
-		color: var(--course-ink);
-	}
-
-	.tone-1 .letters {
-		color: var(--on-gold-container);
-	}
-
 	.who {
 		display: grid;
 		gap: 2px;
@@ -148,10 +98,7 @@
 
 	.role {
 		color: var(--text-muted);
-		font: var(--type-overline);
-		font-size: 0.6875rem;
-		letter-spacing: var(--track-overline);
-		text-transform: uppercase;
+		font: var(--type-meta);
 	}
 
 	.member :global(.mail) {

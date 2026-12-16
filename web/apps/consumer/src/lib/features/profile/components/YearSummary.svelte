@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import IconCalculator from '~icons/ph/calculator';
 	import { m } from '#lib/paraglide/messages.js';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
@@ -40,22 +39,12 @@
 			</ListRow>
 		{/each}
 	</ListGroup>
-	<ListGroup label={m.profile_simulator_title()}>
-		<ListRow
-			title={m.profile_simulator_title()}
-			description={m.profile_simulator_subtitle()}
-			icon={IconCalculator}
-			iconTone="accent"
-			href={resolve('profile/simulator')}
-		/>
-	</ListGroup>
 </div>
 
 <style>
-	/* Stretched beside a taller chart, the simulator's entry settles at the foot. */
 	.years {
 		display: grid;
-		align-content: space-between;
+		align-content: start;
 		gap: var(--sp-4);
 	}
 

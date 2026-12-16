@@ -27,7 +27,7 @@
 	{@const href = coursePath(course.id, 'video', item.cmId)}
 	<article class="watch" aria-labelledby="{id}-title">
 		<a class="thumb" {href} tabindex="-1" aria-hidden="true">
-			<VideoThumbnail courseId={course.id} entryId={progress?.entryId ?? null} />
+			<VideoThumbnail entryId={progress?.entryId ?? null} />
 			{#if started && progress}
 				<span class="time">
 					{formatClock(progress.position)} / {progress.duration > 0
@@ -83,14 +83,15 @@
 {/if}
 
 <style>
+	/* A card of the page's surfaces, as Services' groups are: no shadow lifts it off the page. */
 	.watch {
 		display: grid;
 		grid-template-areas: 'thumb' 'text' 'actions';
-		gap: 14px;
+		gap: 12px;
 		padding: 12px;
-		border-radius: var(--r-xl);
+		border-radius: var(--r-lg);
 		background: var(--surface);
-		box-shadow: var(--elev-2), var(--inner-light);
+		box-shadow: var(--inner-light);
 	}
 
 	.thumb {
@@ -99,7 +100,7 @@
 		display: block;
 		overflow: hidden;
 		aspect-ratio: 16 / 10;
-		border-radius: calc(var(--r-xl) - 12px);
+		border-radius: var(--r-sm);
 		background: var(--surface-sunken);
 	}
 
@@ -183,18 +184,34 @@
 		flex: 1;
 	}
 
-	/* A wide card puts the frame on the left, the text and actions beside it. */
-	@container (width >= 360px) {
+	/* On a phone and a tablet the card is one band under the header: the frame small on the left. */
+	@container (width >= 340px) {
 		.watch {
 			grid-template-areas: 'thumb text' 'thumb actions';
-			grid-template-columns: minmax(140px, 42%) minmax(0, 1fr);
-			column-gap: 16px;
+			grid-template-columns: 128px minmax(0, 1fr);
+			column-gap: 14px;
+			row-gap: 10px;
 		}
 
 		.thumb {
-			align-self: stretch;
-			aspect-ratio: auto;
-			min-block-size: 112px;
+			align-self: start;
+		}
+	}
+
+	@container (width >= 640px) {
+		.watch {
+			grid-template-areas: 'thumb text actions';
+			grid-template-columns: 160px minmax(0, 1fr) auto;
+			align-items: center;
+		}
+
+		.actions {
+			align-self: center;
+		}
+
+		.actions > :global(:first-child) {
+			flex: none;
+			inline-size: auto;
 		}
 	}
 </style>

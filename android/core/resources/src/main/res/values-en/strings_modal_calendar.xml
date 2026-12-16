@@ -155,7 +155,6 @@
     <string name="calendar_share_footer">The link holds the calendar; no server keeps it. If you change the courses, share it again.</string>
     <string name="calendar_share_no_courses">This calendar has no courses to share.</string>
     <string name="calendar_course_year">Year %1$d</string>
-    <string name="calendar_course_stream">Stream %1$s</string>
     <string name="calendar_course_exercise_group">Exercises %1$s</string>
     <string name="calendar_course_lab_group">Lab %1$s</string>
     <string name="calendar_import_title">Import account</string>

@@ -9,7 +9,6 @@
 	import IconSquaresFour from '~icons/ph/squares-four';
 	import type { ResolvedPathname } from '$app/types';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
-	import { shapePath } from '#lib/features/elearning/shapes.ts';
 	import { htmlToLine, isRenderableHtml } from '#lib/format/html.ts';
 	import { formatPercent } from '#lib/format/numbers.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -30,7 +29,7 @@
 	import { progressRatio, type VideoProgress } from '../../video/progress.ts';
 	import { moduleIcon } from '../icons.ts';
 	import TeacherHtml from '../TeacherHtml.svelte';
-	import WavyProgress from '../WavyProgress.svelte';
+	import WatchProgress from '../WatchProgress.svelte';
 	import { moduleMeta } from './moduleMeta.ts';
 
 	interface Props {
@@ -45,7 +44,6 @@
 
 	let { module, courseId, language, progress, lastSeen, now }: Props = $props();
 
-	const cookiePath = shapePath('cookie');
 	const opener = getFileOpener();
 	const name = $derived(displayName(module.name, language));
 	const target = $derived(moduleTarget(module, language));
@@ -132,7 +130,6 @@
 		{:else if locked}
 			<IconLockSimple />
 		{:else if done}
-			<svg class="cookie" viewBox="0 0 100 100"><path d={cookiePath} /></svg>
 			<IconCheckBold />
 		{:else}
 			<Glyph />
@@ -174,9 +171,9 @@
 		{/if}
 		{#if progress && !progress.completed && ratio > 0.01}
 			<div class="watch">
-				<WavyProgress
+				<WatchProgress
 					value={ratio}
-					wavy={lastSeen}
+					current={lastSeen}
 					label={m.course_module_watched_percent({ percent: formatPercent(ratio) })}
 				/>
 			</div>
@@ -255,7 +252,7 @@
 		color: var(--text-muted);
 	}
 
-	.badge > :global(svg:not(.cookie)) {
+	.badge > :global(svg) {
 		position: relative;
 		inline-size: var(--icon);
 		block-size: var(--icon);
@@ -277,16 +274,8 @@
 	}
 
 	.done .badge {
-		background: none;
+		background: var(--course-bar);
 		color: var(--surface);
-	}
-
-	.cookie {
-		position: absolute;
-		inset: 0;
-		inline-size: 100%;
-		block-size: 100%;
-		fill: var(--course-bar);
 	}
 
 	.locked .badge {

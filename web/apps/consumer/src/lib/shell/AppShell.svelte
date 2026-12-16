@@ -242,9 +242,18 @@
 		--nav-w: var(--sidebar-w);
 	}
 
+	/*
+	 * Beside a section's own navigation pane (Services, a course's list) the pane already says
+	 * where the page is and leads back: the top bar never slides in, and nothing keeps room for it.
+	 */
 	.immersive,
-	.shell:not(.tabs):has(:global([data-page-fill='viewport'])) {
+	.shell:not(.tabs):has(:global([data-page-fill='viewport'])),
+	.shell:not(.tabs):has(:global(.list-detail.navigation.paired)) {
 		--shell-inset-top: var(--safe-top);
+	}
+
+	.shell:not(.tabs):has(:global(.list-detail.navigation.paired)) :global(.topbar) {
+		display: none;
 	}
 
 	.immersive {

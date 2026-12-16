@@ -23,11 +23,10 @@
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import SectionHeader from '#lib/ui/SectionHeader.svelte';
 	import { countdown, kindLabel, weekdayTime } from '../format.ts';
-	import { splitBookings, toBooking, toExamCall, type Booking, type ExamCall } from '../model.ts';
+	import { splitBookings, toBooking, type Booking } from '../model.ts';
 	import { bookHref, bookingHref } from '../links.ts';
-	import { bookingsQuery, examCallsQuery } from '../queries.ts';
-	import OpenCallsRow from './OpenCallsRow.svelte';
-	import OpenCallsRowSkeleton from './OpenCallsRowSkeleton.svelte';
+	import { bookingsQuery } from '../queries.ts';
+	import Sections from '#lib/ui/Sections.svelte';
 	import PastBookings from './PastBookings.svelte';
 
 	const scope = $derived(pageScope());
@@ -36,15 +35,11 @@
 	const several = $derived((scope?.account.careers.length ?? 0) > 1);
 	const closing = closingCallCounts();
 	const bookings = query(() => scope && bookingsQuery(scope));
-	const calls = query(() => scope && !closed && examCallsQuery(scope));
 
 	const all = $derived(
 		(bookings.data ?? []).map(toBooking).filter((b): b is Booking => b !== undefined)
 	);
 	const split = $derived(splitBookings(all, now.current));
-	const bookable = $derived(
-		(calls.data ?? []).map(toExamCall).filter((c): c is ExamCall => c !== undefined)
-	);
 	const gate = new LoadingGate(() => bookings.status === 'pending');
 
 	/* How soon, for the next week or so; today's in the accent. */
@@ -65,7 +60,6 @@
 	/* The empty and the error state carry the page's one action; the header doesn't add another. */
 	const empty = $derived(bookings.data !== undefined && split.upcoming.length === 0);
 	const updatedAt = $derived(bookings.updatedAt ? new Date(bookings.updatedAt) : undefined);
-	const upcomingId = $props.id();
 </script>
 
 <svelte:head>
@@ -138,57 +132,29 @@
 			</div>
 		</section>
 	{:else}
-		<div class={['layout', { history: split.past.length > 0 }]}>
-			<div class="now">
-				{#if split.upcoming.length > 0}
-					<section class="upcoming" aria-labelledby={upcomingId}>
-						<SectionHeader id={upcomingId} title={m.exams_upcoming_heading()} />
-						<ul class="cards" role="list">
-							{#each split.upcoming as booking (booking.slug)}
-								<li>
-									<BookingCard
-										href={bookingHref(booking.slug)}
-										date={booking.at ?? undefined}
-										title={booking.title || m.exams_kind_unknown()}
-										subtitle={kindLabel(booking.kind, booking.callType)}
-										status={soon(booking)}
-										when={booking.at ? weekdayTime(booking.at, booking.timed) : m.exams_time_tbc()}
-										place={booking.room
-											? { label: booking.room, name: true }
-											: { label: m.exams_room_tbc(), pending: true }}
-									/>
-								</li>
-							{/each}
-						</ul>
-					</section>
-				{:else}
-					<EmptyState
-						size={closed ? 'section' : 'page'}
-						icon={IconCalendarBlank}
-						title={m.exams_empty_title()}
-						body={closed ? undefined : m.exams_empty_body()}
-					>
-						{#snippet action()}
-							{#if !closed}
-								<Button variant="solid" icon={IconCalendarPlus} href={bookHref()}>
-									{m.exams_book_action()}
-								</Button>
-							{/if}
-						{/snippet}
-					</EmptyState>
-				{/if}
-
-				{#if calls.data && bookable.length > 0}
-					<OpenCallsRow calls={bookable} now={now.current} />
-				{:else if !closed && calls.data === undefined && calls.status === 'pending'}
-					<OpenCallsRowSkeleton />
-				{/if}
-			</div>
-
-			{#if split.past.length > 0}
-				<PastBookings bookings={split.past} />
-			{/if}
-		</div>
+		<Sections
+			label={m.exams_title()}
+			beside
+			sections={[
+				{
+					id: 'upcoming',
+					title: m.exams_upcoming_heading(),
+					count: split.upcoming.length,
+					content: upcoming
+				},
+				...(split.past.length > 0
+					? [
+							{
+								id: 'past',
+								title: m.exams_past_heading(),
+								caption: m.exams_past_description(),
+								count: split.past.length,
+								content: past
+							}
+						]
+					: [])
+			]}
+		/>
 	{/if}
 	{#if (closed || !empty) && bookings.status !== 'error'}
 		<Fab
@@ -200,22 +166,50 @@
 	{/if}
 </Page>
 
+{#snippet past()}
+	<PastBookings bookings={split.past} />
+{/snippet}
+
+{#snippet upcoming()}
+	{#if split.upcoming.length > 0}
+		<div class="upcoming">
+			<ul class="cards" role="list">
+				{#each split.upcoming as booking (booking.slug)}
+					<li>
+						<BookingCard
+							href={bookingHref(booking.slug)}
+							date={booking.at ?? undefined}
+							title={booking.title || m.exams_kind_unknown()}
+							subtitle={kindLabel(booking.kind, booking.callType)}
+							status={soon(booking)}
+							when={booking.at ? weekdayTime(booking.at, booking.timed) : m.exams_time_tbc()}
+							place={booking.room
+								? { label: booking.room, name: true }
+								: { label: m.exams_room_tbc(), pending: true }}
+						/>
+					</li>
+				{/each}
+			</ul>
+		</div>
+	{:else}
+		<EmptyState
+			size={closed ? 'section' : 'page'}
+			icon={IconCalendarBlank}
+			title={m.exams_empty_title()}
+			body={closed ? undefined : m.exams_empty_body()}
+		>
+			{#snippet action()}
+				{#if !closed}
+					<Button variant="solid" icon={IconCalendarPlus} href={bookHref()}>
+						{m.exams_book_action()}
+					</Button>
+				{/if}
+			{/snippet}
+		</EmptyState>
+	{/if}
+{/snippet}
+
 <style>
-	.layout,
-	.now {
-		display: grid;
-		align-items: start;
-		gap: var(--page-gap);
-	}
-
-	/* Wide: what is coming on the left, the history beside it. */
-	@container page (width >= 920px) {
-		.layout.history {
-			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-			column-gap: var(--sp-8);
-		}
-	}
-
 	.loading {
 		max-inline-size: var(--w-reading);
 	}

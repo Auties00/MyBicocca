@@ -2,7 +2,6 @@ import IconPalette from '~icons/ph/palette';
 import IconTranslate from '~icons/ph/translate';
 import IconLockSimple from '~icons/ph/lock-simple';
 import IconFileArrowDown from '~icons/ph/file-arrow-down';
-import IconSlidersHorizontal from '~icons/ph/sliders-horizontal';
 import IconInfo from '~icons/ph/info';
 import IconShieldCheck from '~icons/ph/shield-check';
 import IconScroll from '~icons/ph/scroll';
@@ -133,14 +132,6 @@ export const settingsGroups: readonly SettingsGroup[] = [
 				tone: 'accent',
 				title: m.settings_files_title,
 				description: filesDescription
-			},
-			{
-				id: 'calendars',
-				href: resolve('settings/calendars'),
-				icon: IconSlidersHorizontal,
-				tone: 'accent',
-				title: m.calendars_title,
-				description: m.calendars_settings_description
 			}
 		]
 	},

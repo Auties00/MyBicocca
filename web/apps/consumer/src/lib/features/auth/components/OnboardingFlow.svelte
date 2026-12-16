@@ -6,11 +6,18 @@
 	import IconBookOpen from '~icons/ph/book-open-text';
 	import IconCaretDown from '~icons/ph/caret-down';
 	import IconCheck from '~icons/ph/check-bold';
+	import IconClipboardText from '~icons/ph/clipboard-text';
+	import IconCircleHalf from '~icons/ph/circle-half';
+	import IconCoffee from '~icons/ph/coffee';
 	import IconForkKnife from '~icons/ph/fork-knife';
 	import IconGraduationCap from '~icons/ph/graduation-cap';
 	import IconLockKey from '~icons/ph/lock-key';
+	import IconMoon from '~icons/ph/moon';
+	import IconPhone from '~icons/ph/phone';
+	import IconScan from '~icons/ph/scan';
 	import IconSignIn from '~icons/ph/sign-in';
 	import IconStudent from '~icons/ph/student';
+	import IconSun from '~icons/ph/sun';
 	import IconUsersThree from '~icons/ph/users-three';
 	import IconX from '~icons/ph/x';
 	import { goto } from '$app/navigation';
@@ -18,19 +25,25 @@
 	import { prewarmRemoteMoodleBrowser } from '#lib/api/auth/moodleAuth.ts';
 	import { academicYearLabel } from '#lib/data/academicYear.ts';
 	import { careerShortLabels, isOpenCareer } from '#lib/data/careers.ts';
-	import CalendarLinkForm from '#lib/features/calendar/components/CalendarLinkForm.svelte';
 	import ImportPane from '#lib/features/calendar/components/ImportPane.svelte';
 	import { colorKeySwatch } from '#lib/features/calendars/colors.ts';
+	import { linkFragment } from '#lib/features/calendars/link.ts';
 	import CourseSelection from '#lib/features/courseSelection/components/CourseSelection.svelte';
 	import ElearningCourses from '#lib/features/courseSelection/components/ElearningCourses.svelte';
+	import { yearGroupTitle } from '#lib/features/courseSelection/labels.ts';
+	import Flag from '#lib/features/settings/components/language/Flag.svelte';
 	import { modeLabels, paletteNames } from '#lib/features/settings/labels.ts';
+	import { language, type LanguageChoice } from '#lib/features/settings/language.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { canScanQr } from '#lib/qr/camera.ts';
+	import QrScanner from '#lib/qr/QrScanner.svelte';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import { haptics } from '#lib/ui/haptics.svelte.ts';
 	import IconButton from '#lib/ui/IconButton.svelte';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
+	import { reducedMotion } from '#lib/ui/media.ts';
 	import PasswordField from '#lib/ui/PasswordField.svelte';
 	import SegmentedControl from '#lib/ui/SegmentedControl.svelte';
 	import Tabs from '#lib/ui/Tabs.svelte';
@@ -64,42 +77,82 @@
 
 	const flow = new OnboardingController(untrack(() => mode));
 
-	/* The year on screen of each career's courses, by career id (0 for the one list). */
-	let courseYears = $state<Record<number, string>>({});
-	const yearKey = (careerId: number | null) => careerId ?? 0;
-
-	/* The courses on screen: the chosen career's while several careers are picked, otherwise the only list. */
-	function activeCourses() {
-		return careerTabs.length > 1 && flow.coursesCareerId !== null
-			? flow.coursesOf(flow.coursesCareerId)
-			: flow.courses;
-	}
-
-	function yearOnScreen(): string | undefined {
-		const first = activeCourses().groups[0];
-		return courseYears[yearKey(flow.coursesCareerId)] ?? (first && String(first.courseYear));
-	}
-
-	function chooseYear(year: string) {
-		if (activeCourses().groups.some((group) => String(group.courseYear) === year))
-			courseYears[yearKey(flow.coursesCareerId)] = year;
-	}
-
-	/* Each year of the courses has its own address, so the browser's back and forward move between them. */
+	/*
+	 * Each year of the courses and of the e-learning courses is a page of its step with its own
+	 * address, so the browser's back and forward move between them.
+	 */
 	const stepNav = syncStepUrl(flow, {
-		shown: () => (flow.step === 'courses' ? yearOnScreen() : undefined),
-		choose: chooseYear
+		shown: () => {
+			const year =
+				flow.step === 'courses'
+					? flow.shownCourseYear()
+					: flow.step === 'elearning_courses'
+						? flow.shownElearningYear()
+						: undefined;
+			return year === undefined ? undefined : String(year);
+		},
+		choose: (year) => {
+			if (flow.step === 'courses') flow.showCourseYear(Number(year));
+			else if (flow.step === 'elearning_courses') flow.showElearningYear(Number(year));
+		}
 	});
 
-	/* Continue moves through the years of the courses, and on to the next step after the last. */
-	function continueCourses() {
-		const key = yearKey(flow.coursesCareerId);
-		const years = activeCourses().groups.map((group) => String(group.courseYear));
-		const index = years.indexOf(courseYears[key] ?? years[0]);
-		if (index !== -1 && index < years.length - 1) courseYears[key] = years[index + 1];
+	/*
+	 * A friend's calendar comes from the QR code their app shows, as on Android; without a camera,
+	 * from the link they sent, pasted from the clipboard.
+	 */
+	let canScan = $state(false);
+	let scanning = $state(false);
+	let friendsError = $state<'invalid_qr' | 'invalid_link' | 'clipboard' | null>(null);
+
+	onMount(() => {
+		void canScanQr().then((available) => (canScan = available));
+	});
+
+	function openFriendCalendar(raw: string, from: 'qr' | 'link') {
+		const fragment = linkFragment(raw.trim());
+		if (fragment === null) {
+			friendsError = from === 'qr' ? 'invalid_qr' : 'invalid_link';
+			return;
+		}
+		friendsError = null;
+		void flow.openSharedCalendar(fragment);
+	}
+
+	function scanFriendCalendar() {
+		friendsError = null;
+		scanning = true;
+	}
+
+	async function pasteFriendCalendar() {
+		friendsError = null;
+		try {
+			openFriendCalendar(await navigator.clipboard.readText(), 'link');
+		} catch {
+			friendsError = 'clipboard';
+		}
+	}
+
+	const friendsErrorMessage = $derived(
+		friendsError === 'invalid_qr'
+			? m.onboarding_friends_invalid_qr()
+			: friendsError === 'invalid_link'
+				? m.calendars_import_link_invalid()
+				: friendsError === 'clipboard'
+					? m.onboarding_friends_clipboard_failed()
+					: undefined
+	);
+
+	/* Continue moves through a step's years, and on to the next step after the last. */
+	function continueYears(
+		years: readonly number[],
+		shown: number | undefined,
+		show: (year: number) => void
+	) {
+		const index = shown === undefined ? -1 : years.indexOf(shown);
+		if (index !== -1 && index < years.length - 1) show(years[index + 1]);
 		else flow.next();
 	}
-	const formId = $props.id();
 	onDestroy(() => flow.dispose());
 
 	let online = $state(typeof navigator === 'undefined' ? true : navigator.onLine);
@@ -148,7 +201,7 @@
 		return () => observer.disconnect();
 	});
 	let handoffActive = $state(false);
-	let expandedOptional = $state<'affluences' | 'mensa' | null>('mensa');
+	let expandedOptional = $state<'affluences' | 'mensa' | 'coffeecapp' | null>('mensa');
 
 	// Surface an error redirected back from `/login/moodle-remote` when a browser could not close the tab.
 	onMount(() => {
@@ -168,6 +221,7 @@
 		const needsElearning =
 			flow.elearningStatus !== 'connected' &&
 			(flow.step === 'welcome' ||
+				flow.step === 'language' ||
 				flow.step === 'theme' ||
 				flow.step === 'esse3' ||
 				flow.step === 'career' ||
@@ -190,10 +244,7 @@
 
 	/* The steps that are a list to go through: it scrolls, and takes the preview's room on phones. */
 	const isListStep = $derived(
-		flow.step === 'career' ||
-			flow.step === 'courses' ||
-			flow.step === 'elearning_courses' ||
-			flow.step === 'friends'
+		flow.step === 'career' || flow.step === 'courses' || flow.step === 'elearning_courses'
 	);
 
 	const SCENES: Partial<Record<OnboardingStep, PreviewSceneKind>> = {
@@ -201,17 +252,30 @@
 		career: 'esse3',
 		courses: 'welcome',
 		elearning_courses: 'elearning',
-		friends: 'welcome'
+		friends: 'friends'
 	};
 	const activeScene = $derived<PreviewSceneKind>(
 		SCENES[flow.step] ?? (flow.step as PreviewSceneKind)
 	);
 
 	/*
-	 * Continue waits for the courses on screen only while they load: a failure never blocks the
-	 * setup, and the other careers' courses go on loading behind.
+	 * Continue waits for the year on screen only while it loads: a failure never blocks the setup,
+	 * and the other years and careers go on loading behind.
 	 */
-	const coursesPending = $derived(!flow.courses.ready && flow.courses.error === undefined);
+	const shownCourseYear = $derived(flow.shownCourseYear());
+	const coursesPending = $derived(
+		flow.courses.plan === undefined
+			? flow.courses.error === undefined
+			: shownCourseYear !== undefined && flow.courses.yearLoading(shownCourseYear)
+	);
+	const coursePage = $derived(
+		flow.courses.planGroups.find((group) => group.courseYear === shownCourseYear)
+	);
+
+	const shownElearningYear = $derived(flow.shownElearningYear());
+	const elearningPage = $derived(
+		flow.spaces.plannedYears.find((year) => year.courseYear === shownElearningYear)
+	);
 
 	/* Each career's tab: its short name, then whether it is open. */
 	const careerLabels = $derived(careerShortLabels(flow.careers));
@@ -223,9 +287,7 @@
 		}))
 	);
 
-	const themeModeOptions = $derived(
-		themeModes.map((value) => ({ value, label: modeLabels[value]() }))
-	);
+	const MODE_ICONS = { system: IconCircleHalf, light: IconSun, dark: IconMoon } as const;
 
 	const timeoutOptions = $derived(
 		PROTECTION_TIMEOUT_OPTIONS.map((minutes) => ({
@@ -249,8 +311,36 @@
 		theme.set({ palette }, el);
 	}
 
-	function pickMode(nextMode: ThemeMode, event: Event & { currentTarget: HTMLInputElement }) {
-		theme.set({ mode: nextMode }, event.currentTarget.closest('label') ?? event.currentTarget);
+	function pickMode(nextMode: ThemeMode, el: HTMLElement) {
+		haptics.tap();
+		theme.set({ mode: nextMode }, el);
+	}
+
+	/* Each language named in itself, as the Settings page lists them. */
+	const languageOptions: readonly { value: LanguageChoice; label: string; lang?: string }[] = [
+		{ value: 'system', label: m.settings_language_system() },
+		{ value: 'it', label: 'Italiano', lang: 'it' },
+		{ value: 'en', label: 'English', lang: 'en' }
+	];
+
+	/* The language being applied: the page reloads in it, on this step, once its flag has waved. */
+	let languagePending = $state<LanguageChoice>();
+	let languageTimer: ReturnType<typeof setTimeout> | undefined;
+	const languageChoice = $derived(languagePending ?? language.choice);
+	onDestroy(() => clearTimeout(languageTimer));
+
+	function pickLanguage(choice: LanguageChoice) {
+		if (choice === languageChoice) return;
+		haptics.tap();
+		languagePending = choice;
+		clearTimeout(languageTimer);
+		languageTimer = setTimeout(
+			() => {
+				language.set(choice);
+				languagePending = undefined;
+			},
+			reducedMotion.current ? 0 : 600
+		);
 	}
 
 	async function enterApp() {
@@ -310,16 +400,32 @@
 {#snippet careerCourses(value: string)}
 	<CourseSelection
 		controller={flow.coursesOf(Number(value))}
-		year={courseYears[Number(value)]}
-		onyear={(year) => (courseYears[Number(value)] = year)}
+		year={flow.shownCourseYear(Number(value))}
 		onretry={() => void flow.loadCourses(true)}
 		paged
 	/>
 {/snippet}
 
 {#snippet coursesStep()}
-	<h1 class="step-title" tabindex="-1">{m.courses_step_title()}</h1>
-	<p class="step-body">{m.courses_step_body()}</p>
+	{@const loadingPlan = flow.courses.plan === undefined && flow.courses.error === undefined}
+	<h1 class="step-title" tabindex="-1">
+		{#if coursePage && coursePage.courseYear > 0}
+			{m.onboarding_courses_year_title({ year: yearGroupTitle(coursePage) })}
+		{:else if loadingPlan}
+			{m.onboarding_courses_loading_title()}
+		{:else}
+			{m.courses_step_title()}
+		{/if}
+	</h1>
+	<p class="step-body">
+		{#if coursePage && coursePage.academicYear > 0}
+			{m.onboarding_courses_year_body({ year: academicYearLabel(coursePage.academicYear) })}
+		{:else if loadingPlan}
+			{m.onboarding_courses_loading_body()}
+		{:else}
+			{m.courses_step_body()}
+		{/if}
+	</p>
 	<div class="step-list">
 		{#if careerTabs.length > 1 && flow.coursesCareerId !== null}
 			<!-- One list per career: the tab on screen loads first, the others follow. -->
@@ -335,8 +441,7 @@
 		{:else}
 			<CourseSelection
 				controller={flow.courses}
-				year={courseYears[yearKey(flow.coursesCareerId)]}
-				onyear={(year) => (courseYears[yearKey(flow.coursesCareerId)] = year)}
+				year={shownCourseYear}
 				onretry={() => void flow.loadCourses(true)}
 				paged
 			/>
@@ -346,9 +451,14 @@
 
 {#snippet friendsStep()}
 	<h1 class="step-title" tabindex="-1">{m.onboarding_friends_title()}</h1>
-	<p class="step-body">{m.onboarding_friends_body()}</p>
-	<div class="step-list friends">
-		{#if flow.sharedCalendars.length > 0}
+	<p class="step-body">
+		{canScan ? m.onboarding_friends_body() : m.onboarding_friends_body_paste()}
+	</p>
+	{#if friendsErrorMessage}
+		<Banner tone="danger" role="alert" message={friendsErrorMessage} />
+	{/if}
+	{#if flow.sharedCalendars.length > 0}
+		<div class="friends">
 			<ListGroup title={m.onboarding_friends_added()} size="sm" level={2}>
 				{#each flow.sharedCalendars as staged (staged.fragment)}
 					{@const swatch = staged.colorKey ? colorKeySwatch(staged.colorKey) : null}
@@ -381,23 +491,59 @@
 					/>
 				{/each}
 			</ListGroup>
-		{/if}
-		<CalendarLinkForm
-			id="{formId}-friends"
-			onopen={(fragment) => void flow.openSharedCalendar(fragment)}
-		>
-			<Button variant="tonal" type="submit" icon={IconUsersThree}>
-				{m.calendars_import_open()}
-			</Button>
-		</CalendarLinkForm>
-	</div>
+		</div>
+	{/if}
+{/snippet}
+
+<!-- Android's: scanning first, or going on once a calendar is in; the paste stands in without a camera. -->
+{#snippet friendsDock()}
+	{@const add = canScan
+		? { label: m.onboarding_friends_scan(), icon: IconScan, run: scanFriendCalendar }
+		: { label: m.onboarding_friends_paste(), icon: IconClipboardText, run: pasteFriendCalendar }}
+	{#if flow.sharedCalendars.length > 0}
+		<OnboardingChrome
+			variant="dock"
+			dock={{
+				primaryLabel: m.onboarding_continue(),
+				primaryTrailingIcon: IconArrowRight,
+				onprimary: () => flow.next(),
+				secondaryLabel: add.label,
+				onsecondary: () => void add.run()
+			}}
+		/>
+	{:else}
+		<OnboardingChrome
+			variant="dock"
+			dock={{
+				primaryLabel: add.label,
+				primaryIcon: add.icon,
+				onprimary: () => void add.run(),
+				secondaryLabel: m.onboarding_maybe_later(),
+				onsecondary: () => flow.next()
+			}}
+		/>
+	{/if}
 {/snippet}
 
 {#snippet elearningCoursesStep()}
-	<h1 class="step-title" tabindex="-1">{m.courses_elearning_title()}</h1>
-	<p class="step-body">{m.courses_elearning_body()}</p>
+	<h1 class="step-title" tabindex="-1">
+		{#if elearningPage && (elearningPage.courseYear > 0 || flow.spaces.plannedYears.length > 1)}
+			{m.onboarding_elearning_courses_year_title({ year: yearGroupTitle(elearningPage) })}
+		{:else}
+			{m.courses_elearning_title()}
+		{/if}
+	</h1>
+	<p class="step-body">
+		{elearningPage && elearningPage.academicYear > 0
+			? `${academicYearLabel(elearningPage.academicYear)} · ${m.courses_elearning_body()}`
+			: m.courses_elearning_body()}
+	</p>
 	<div class="step-list">
-		<ElearningCourses controller={flow.spaces} onretry={() => void flow.loadSpaces()} />
+		<ElearningCourses
+			controller={flow.spaces}
+			year={shownElearningYear}
+			onretry={() => void flow.loadSpaces(true)}
+		/>
 	</div>
 {/snippet}
 
@@ -419,16 +565,8 @@
 				primaryLabel: m.onboarding_continue(),
 				primaryTrailingIcon: IconArrowRight,
 				primaryLoading: coursesPending,
-				onprimary: () => continueCourses()
-			}}
-		/>
-	{:else if flow.step === 'friends'}
-		<OnboardingChrome
-			variant="dock"
-			dock={{
-				primaryLabel: m.onboarding_continue(),
-				primaryTrailingIcon: IconArrowRight,
-				onprimary: () => flow.next()
+				onprimary: () =>
+					continueYears(flow.courseYearsOf(), shownCourseYear, (year) => flow.showCourseYear(year))
 			}}
 		/>
 	{:else}
@@ -438,7 +576,10 @@
 				primaryLabel: m.onboarding_continue(),
 				primaryTrailingIcon: IconArrowRight,
 				primaryDisabled: flow.spaces.busy,
-				onprimary: () => flow.next()
+				onprimary: () =>
+					continueYears(flow.elearningYears, shownElearningYear, (year) =>
+						flow.showElearningYear(year)
+					)
 			}}
 		/>
 	{/if}
@@ -589,6 +730,75 @@
 							</div>
 						{/if}
 					</section>
+
+					<section class={['service-item', { connected: flow.coffeecAppStatus === 'connected' }]}>
+						<button
+							type="button"
+							class="service-trigger"
+							aria-expanded={expandedOptional === 'coffeecapp'}
+							onclick={() =>
+								(expandedOptional = expandedOptional === 'coffeecapp' ? null : 'coffeecapp')}
+						>
+							<span class={['svc-badge', { done: flow.coffeecAppStatus === 'connected' }]}>
+								{#if flow.coffeecAppStatus === 'connected'}
+									<IconCheck aria-hidden="true" />
+								{:else}
+									<IconCoffee aria-hidden="true" />
+								{/if}
+							</span>
+							<span class="svc-meta">
+								<strong>{m.coffeecapp_title()}</strong>
+								<small>
+									{flow.coffeecAppStatus === 'connected'
+										? m.onboarding_coffeecapp_connected()
+										: m.onboarding_coffeecapp_open_cta()}
+								</small>
+							</span>
+							<span class={['caret', { open: expandedOptional === 'coffeecapp' }]}>
+								<IconCaretDown aria-hidden="true" />
+							</span>
+						</button>
+						{#if expandedOptional === 'coffeecapp' && flow.coffeecAppStatus !== 'connected'}
+							<form
+								class="service-panel"
+								onsubmit={(e) => {
+									e.preventDefault();
+									void flow.submitCoffeecApp();
+								}}
+							>
+								{#if flow.coffeecAppError}
+									<Banner tone="danger" message={flow.coffeecAppError} />
+								{/if}
+								<TextField
+									label={m.coffeecapp_phone()}
+									description={m.coffeecapp_phone_hint()}
+									icon={IconPhone}
+									type="tel"
+									inputmode="tel"
+									placeholder={m.coffeecapp_phone_placeholder()}
+									autocomplete="tel"
+									bind:value={flow.coffeecAppPhone}
+									oninput={() => (flow.coffeecAppBadCredentials = false)}
+								/>
+								<PasswordField
+									label={m.coffeecapp_password()}
+									autocomplete="current-password"
+									error={flow.coffeecAppBadCredentials ? m.coffeecapp_sign_in_failed() : undefined}
+									bind:value={flow.coffeecAppPassword}
+									oninput={() => (flow.coffeecAppBadCredentials = false)}
+								/>
+								<Button
+									type="submit"
+									variant="solid"
+									full
+									loading={flow.coffeecAppStatus === 'loading'}
+									disabled={!flow.coffeecAppPhone.trim() || !flow.coffeecAppPassword}
+								>
+									{m.coffeecapp_sign_in()}
+								</Button>
+							</form>
+						{/if}
+					</section>
 				</div>
 
 				<OnboardingChrome
@@ -640,11 +850,13 @@
 							onprimary: () => flow.openMoodleAuth()
 						}}
 					/>
+				{:else if flow.step === 'friends'}
+					<div class="card-emblem" aria-hidden="true"><IconUsersThree /></div>
+					<header class="card-head-block">{@render friendsStep()}</header>
+					{@render friendsDock()}
 				{:else if isListStep}
 					{#if flow.step === 'career'}
 						<div class="card-emblem" aria-hidden="true"><IconStudent /></div>
-					{:else if flow.step === 'friends'}
-						<div class="card-emblem" aria-hidden="true"><IconUsersThree /></div>
 					{:else}
 						<OnboardingPreviewScenes
 							scene={flow.step === 'courses' ? 'esse3' : 'elearning'}
@@ -656,8 +868,6 @@
 							{@render careerStep()}
 						{:else if flow.step === 'courses'}
 							{@render coursesStep()}
-						{:else if flow.step === 'friends'}
-							{@render friendsStep()}
 						{:else}
 							{@render elearningCoursesStep()}
 						{/if}
@@ -676,7 +886,7 @@
 					{
 						'is-theme': flow.step === 'theme',
 						'is-list': isListStep,
-						'is-wide-copy': flow.step === 'mensa'
+						'is-wide-copy': flow.step === 'mensa' || flow.step === 'coffeecapp'
 					}
 				]}
 			>
@@ -710,6 +920,60 @@
 							{:else if flow.step === 'welcome'}
 								<h1 class="display-title" tabindex="-1">{m.onboarding_welcome_headline()}</h1>
 								<p class="step-body">{m.onboarding_welcome_body()}</p>
+							{:else if flow.step === 'language'}
+								<h1 class="step-title" tabindex="-1">{m.onboarding_language_title()}</h1>
+								<p class="step-body">{m.onboarding_language_body()}</p>
+								<div
+									class="palette-picker language-picker"
+									role="radiogroup"
+									aria-label={m.settings_language_legend()}
+								>
+									{#each languageOptions as option (option.value)}
+										{@const selected = languageChoice === option.value}
+										<button
+											type="button"
+											role="radio"
+											aria-checked={selected}
+											class={['palette-chip', 'language-chip', { selected }]}
+											lang={option.lang}
+											onclick={() => pickLanguage(option.value)}
+										>
+											<Flag kind={option.value} waving={languagePending === option.value} />
+											<span class="palette-name">{option.label}</span>
+											{#if selected}
+												<span class="palette-check" aria-hidden="true">
+													<IconCheck />
+												</span>
+											{/if}
+										</button>
+									{/each}
+								</div>
+							{:else if flow.step === 'theme' && flow.themeStage === 'brightness'}
+								<h1 class="step-title" tabindex="-1">{m.onboarding_brightness_title()}</h1>
+								<p class="step-body">{m.onboarding_brightness_body()}</p>
+								<div class="theme-controls">
+									<div class="palette-picker" role="radiogroup" aria-label={m.shell_theme_label()}>
+										{#each themeModes as value (value)}
+											{@const selected = theme.mode === value}
+											{@const ModeIcon = MODE_ICONS[value]}
+											<button
+												type="button"
+												role="radio"
+												aria-checked={selected}
+												class={['palette-chip', { selected }]}
+												onclick={(e) => pickMode(value, e.currentTarget)}
+											>
+												<span class="mode-glyph" aria-hidden="true"><ModeIcon /></span>
+												<span class="palette-name">{modeLabels[value]()}</span>
+												{#if selected}
+													<span class="palette-check" aria-hidden="true">
+														<IconCheck />
+													</span>
+												{/if}
+											</button>
+										{/each}
+									</div>
+								</div>
 							{:else if flow.step === 'theme'}
 								<h1 class="step-title" tabindex="-1">{m.onboarding_theme_title()}</h1>
 								<p class="step-body">{m.onboarding_theme_body()}</p>
@@ -746,15 +1010,6 @@
 											</button>
 										{/each}
 									</div>
-									<div class="mode-control">
-										<SegmentedControl
-											label={m.shell_theme_label()}
-											options={themeModeOptions}
-											value={theme.mode}
-											full
-											onchange={(value, event) => pickMode(value, event)}
-										/>
-									</div>
 								</div>
 							{:else if flow.step === 'esse3'}
 								<h1 class="step-title" tabindex="-1">{m.onboarding_esse3_title()}</h1>
@@ -787,6 +1042,9 @@
 							{:else if flow.step === 'mensa'}
 								<h1 class="step-title" tabindex="-1">{m.onboarding_mensa_title()}</h1>
 								<p class="step-body">{m.onboarding_mensa_body()}</p>
+							{:else if flow.step === 'coffeecapp'}
+								<h1 class="step-title" tabindex="-1">{m.onboarding_coffeecapp_title()}</h1>
+								<p class="step-body">{m.onboarding_coffeecapp_body()}</p>
 							{:else if flow.step === 'protection'}
 								{#if flow.protectionStage === 'ask_lock'}
 									<h1 class="step-title" tabindex="-1">{m.onboarding_protection_lock_title()}</h1>
@@ -823,6 +1081,8 @@
 						<div class="dock-wrap">
 							{#if isListStep}
 								{@render listDock()}
+							{:else if flow.step === 'friends'}
+								{@render friendsDock()}
 							{:else if flow.step === 'welcome'}
 								<OnboardingChrome
 									variant="dock"
@@ -832,13 +1092,23 @@
 										onprimary: () => flow.next()
 									}}
 								/>
+							{:else if flow.step === 'language'}
+								<OnboardingChrome
+									variant="dock"
+									dock={{
+										primaryLabel: m.onboarding_continue(),
+										primaryTrailingIcon: IconArrowRight,
+										primaryDisabled: languagePending !== undefined,
+										onprimary: () => flow.next()
+									}}
+								/>
 							{:else if flow.step === 'theme'}
 								<OnboardingChrome
 									variant="dock"
 									dock={{
 										primaryLabel: m.onboarding_continue(),
 										primaryTrailingIcon: IconArrowRight,
-										onprimary: () => flow.next()
+										onprimary: () => flow.continueTheme()
 									}}
 								/>
 							{:else if flow.step === 'esse3'}
@@ -896,6 +1166,33 @@
 										onsecondary: () => flow.skipMensa()
 									}}
 								/>
+							{:else if flow.step === 'coffeecapp'}
+								{#if flow.coffeecAppStatus === 'connected'}
+									<!-- Back on the step after signing in: the sign-in is kept, so only going on is offered. -->
+									<OnboardingChrome
+										variant="dock"
+										dock={{
+											primaryLabel: m.onboarding_continue(),
+											primaryTrailingIcon: IconArrowRight,
+											onprimary: () => flow.next()
+										}}
+									/>
+								{:else}
+									<OnboardingChrome
+										variant="dock"
+										dock={{
+											primaryLabel: m.onboarding_coffeecapp_open_cta(),
+											primaryIcon: IconCoffee,
+											onprimary: () => {
+												flow.coffeecAppError = null;
+												flow.coffeecAppBadCredentials = false;
+												flow.coffeecAppModalOpen = true;
+											},
+											secondaryLabel: m.onboarding_maybe_later(),
+											onsecondary: () => flow.skipCoffeecApp()
+										}}
+									/>
+								{/if}
 							{:else if flow.step === 'protection'}
 								{#if flow.protectionStage === 'ask_lock'}
 									<OnboardingChrome
@@ -938,6 +1235,23 @@
 </main>
 
 <OnboardingModals {flow} />
+
+{#if scanning}
+	<QrScanner
+		title={m.calendars_import_scanner_title()}
+		hint={m.calendars_import_scanner_hint()}
+		manualLabel={m.onboarding_friends_paste()}
+		onscan={(raw) => {
+			scanning = false;
+			openFriendCalendar(raw, 'qr');
+		}}
+		onclose={() => (scanning = false)}
+		onmanual={() => {
+			scanning = false;
+			void pasteFriendCalendar();
+		}}
+	/>
+{/if}
 
 <!-- The calendar is added with the account: until then there is nothing to show it in. -->
 <ImportPane
@@ -1136,7 +1450,7 @@
 		inline-size: 100%;
 	}
 
-	/* --- List steps (careers, courses, e-learning courses, friends): the list scrolls --- */
+	/* --- List steps (careers, courses, e-learning courses): the list scrolls --- */
 	.step-list {
 		display: grid;
 		gap: 10px;
@@ -1170,7 +1484,9 @@
 	}
 
 	.friends {
-		gap: var(--sp-5);
+		inline-size: 100%;
+		max-inline-size: 460px;
+		margin-block-start: 8px;
 	}
 
 	.friend-swatch {
@@ -1210,7 +1526,7 @@
 		scrollbar-width: thin;
 	}
 
-	/* --- Theme Step Controls: Palette Swatch Cards + Appearance SegmentedControl --- */
+	/* --- Theme Step Controls: Palette Swatch Cards, then Light/Dark Cards --- */
 	.theme-controls {
 		display: grid;
 		gap: 10px;
@@ -1307,8 +1623,28 @@
 		block-size: 14px;
 	}
 
-	.mode-control {
-		inline-size: 100%;
+	.mode-glyph {
+		display: grid;
+		place-items: center;
+		flex-shrink: 0;
+		color: var(--accent-text);
+	}
+
+	.mode-glyph :global(svg) {
+		inline-size: 18px;
+		block-size: 18px;
+	}
+
+	.language-picker {
+		margin-block-start: 4px;
+	}
+
+	.language-chip :global(.flag) {
+		inline-size: 30px;
+	}
+
+	.onboarding.is-split .language-chip :global(.flag) {
+		inline-size: 42px;
 	}
 
 	/* --- AddAccount Carta Surface Card --- */
@@ -1486,12 +1822,6 @@
 
 		.step-body {
 			max-inline-size: 56ch;
-		}
-
-		.theme-controls {
-			grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-			align-items: center;
-			gap: 12px;
 		}
 
 		.palette-chip {

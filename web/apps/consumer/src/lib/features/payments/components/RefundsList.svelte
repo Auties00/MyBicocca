@@ -5,6 +5,7 @@
 	import { formatCurrency } from '#lib/format/numbers.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import DataTable, { type DataColumn } from '#lib/ui/DataTable.svelte';
+	import Sections from '#lib/ui/Sections.svelte';
 	import StatusChip from '#lib/ui/StatusChip.svelte';
 	import { reasonName, refundHref, yearLabel } from '../format.ts';
 	import type { Refund } from '../refunds.ts';
@@ -12,16 +13,18 @@
 
 	interface Props {
 		refunds: Refunds;
-		beside: boolean;
 		selected?: string;
 	}
 
-	let { refunds, beside, selected }: Props = $props();
+	let { refunds, selected }: Props = $props();
 
 	const list = $derived(refunds.list ?? []);
 	const processingTotal = $derived(
 		refunds.processing.reduce((sum, refund) => sum + (refund.amount ?? 0), 0)
 	);
+	const refunded = $derived(list.filter((refund) => refund.refunded));
+	const total = (amount: number) =>
+		amount > 0 ? m.payments_refunds_section_total({ amount: formatCurrency(amount) }) : undefined;
 
 	const status = (refund: Refund) =>
 		refund.refunded ? m.payments_refund_refunded() : m.payments_refund_processing();
@@ -83,30 +86,38 @@
 	];
 </script>
 
-<div class="refunds">
-	{#if refunds.total > 0 || processingTotal > 0}
-		<div class={['summary', { beside }]}>
-			{#if refunds.total > 0}
-				<div class="stat">
-					<span class="label">{m.payments_refunds_total()}</span>
-					<span class="total">{formatCurrency(refunds.total)}</span>
-				</div>
-			{/if}
-			{#if processingTotal > 0}
-				<!-- With nothing refunded yet, what is on its way leads. -->
-				<div class="stat">
-					<span class="label">{m.payments_refunds_processing_total()}</span>
-					<span class={refunds.total > 0 ? 'value' : 'total'}
-						>{formatCurrency(processingTotal)}</span
-					>
-				</div>
-			{/if}
-		</div>
-	{/if}
+<Sections
+	label={m.shell_service_refunds()}
+	sections={[
+		{
+			id: 'processing',
+			title: m.payments_refund_processing(),
+			caption: total(processingTotal),
+			count: refunds.processing.length,
+			content: processing
+		},
+		{
+			id: 'refunded',
+			title: m.payments_refund_refunded(),
+			caption: total(refunds.total),
+			count: refunded.length,
+			content: done
+		}
+	].filter((section) => section.count > 0)}
+/>
 
+{#snippet processing()}
+	{@render table(refunds.processing, m.payments_refund_processing())}
+{/snippet}
+
+{#snippet done()}
+	{@render table(refunded, m.payments_refund_refunded())}
+{/snippet}
+
+{#snippet table(rows: readonly Refund[], label: string)}
 	<DataTable
-		label={m.payments_refunds_list_label()}
-		rows={list}
+		{label}
+		{rows}
 		{columns}
 		key={(refund) => refund.key}
 		href={(refund) => refundHref(refund.key)}
@@ -117,7 +128,7 @@
 		})}
 		description={line}
 	/>
-</div>
+{/snippet}
 
 {#snippet reason(refund: Refund)}
 	{#if refund.reasonCode}
@@ -142,62 +153,6 @@
 {/snippet}
 
 <style>
-	.refunds {
-		display: grid;
-		gap: var(--sp-5);
-	}
-
-	.summary {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: flex-end;
-		gap: var(--sp-4) var(--sp-8);
-		padding: var(--sp-5) var(--sp-6);
-		border-radius: var(--r-xl);
-		background: var(--container);
-		color: var(--on-container);
-	}
-
-	.summary.beside {
-		padding: var(--sp-4) var(--sp-5);
-		border-radius: var(--r-lg);
-	}
-
-	/* Where the table spreads out, the card keeps to its figures rather than a band of colour. */
-	@container payments (width >= 560px) {
-		.summary:not(.beside) {
-			justify-self: start;
-			min-inline-size: 320px;
-		}
-	}
-
-	.stat {
-		display: grid;
-		gap: var(--sp-1);
-	}
-
-	.label {
-		font: var(--type-overline);
-		letter-spacing: var(--track-overline);
-		text-transform: uppercase;
-		opacity: 0.86;
-	}
-
-	.total {
-		font: 600 2.25rem / 1 var(--font-ui);
-		letter-spacing: -0.02em;
-		font-variant-numeric: lining-nums tabular-nums;
-	}
-
-	.beside .total {
-		font-size: 2rem;
-	}
-
-	.value {
-		font: var(--type-title-m);
-		font-variant-numeric: tabular-nums;
-	}
-
 	.amount {
 		font-weight: 600;
 	}

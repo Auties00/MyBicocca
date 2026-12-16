@@ -3,12 +3,14 @@
 	import IconAt from '~icons/ph/at';
 	import IconBookOpen from '~icons/ph/book-open-text';
 	import IconCheck from '~icons/ph/check-bold';
+	import IconCoffee from '~icons/ph/coffee';
 	import IconEnvelopeSimple from '~icons/ph/envelope-simple';
 	import IconForkKnife from '~icons/ph/fork-knife';
 	import IconGraduationCap from '~icons/ph/graduation-cap';
 	import IconKey from '~icons/ph/key';
 	import IconLockKey from '~icons/ph/lock-key';
 	import IconPaperPlaneTilt from '~icons/ph/paper-plane-tilt';
+	import IconPhone from '~icons/ph/phone';
 	import IconShieldWarning from '~icons/ph/shield-warning';
 	import SignUpDialog from '#lib/features/mensa/components/SignUpDialog.svelte';
 	import {
@@ -742,7 +744,75 @@
 	}}
 />
 
-<!-- 5. Browser PIN Setup Modal (Account Protection Step) -->
+<!-- 5. CoffeecApp Sign-In Modal (signing up and resetting the password need the app) -->
+<Overlay
+	bind:open={flow.coffeecAppModalOpen}
+	title={m.coffeecapp_sign_in_title()}
+	size="sm"
+	dismissible={flow.coffeecAppStatus !== 'loading'}
+>
+	<form
+		class="modal-form"
+		novalidate
+		onsubmit={(e) => {
+			e.preventDefault();
+			void flow.submitCoffeecApp();
+		}}
+	>
+		<div class="modal-badge-row">
+			<span class="cookie-badge"><IconCoffee aria-hidden="true" /></span>
+			<span class="badge-hint">{m.coffeecapp_sign_in_body()}</span>
+		</div>
+
+		{#if flow.coffeecAppError}
+			<Banner tone="danger" role="alert" message={flow.coffeecAppError} />
+		{/if}
+
+		<TextField
+			label={m.coffeecapp_phone()}
+			description={m.coffeecapp_phone_hint()}
+			icon={IconPhone}
+			type="tel"
+			inputmode="tel"
+			placeholder={m.coffeecapp_phone_placeholder()}
+			autocomplete="tel"
+			readonly={flow.coffeecAppStatus === 'loading'}
+			bind:value={flow.coffeecAppPhone}
+			oninput={() => {
+				flow.coffeecAppBadCredentials = false;
+			}}
+		/>
+
+		<PasswordField
+			label={m.coffeecapp_password()}
+			autocomplete="current-password"
+			enterkeyhint="go"
+			readonly={flow.coffeecAppStatus === 'loading'}
+			error={flow.coffeecAppBadCredentials ? m.coffeecapp_sign_in_failed() : undefined}
+			bind:value={flow.coffeecAppPassword}
+			oninput={() => {
+				flow.coffeecAppBadCredentials = false;
+			}}
+		/>
+
+		<Button
+			type="submit"
+			variant="solid"
+			size="lg"
+			full
+			loading={flow.coffeecAppStatus === 'loading'}
+			disabled={!flow.coffeecAppPhone.trim() || !flow.coffeecAppPassword}
+		>
+			{m.coffeecapp_sign_in()}
+		</Button>
+
+		{#if __DEMO__}
+			<p class="muted-copy">{m.coffeecapp_demo_sign_in_hint()}</p>
+		{/if}
+	</form>
+</Overlay>
+
+<!-- 6. Browser PIN Setup Modal (Account Protection Step) -->
 <Overlay
 	bind:open={flow.pinModalOpen}
 	title={m.onboarding_protection_pin_title()}

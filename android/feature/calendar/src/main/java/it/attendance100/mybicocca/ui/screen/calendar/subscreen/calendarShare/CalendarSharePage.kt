@@ -613,7 +613,7 @@ private fun CourseRow(course: ExternalCalendarCourse, checked: Boolean, onToggle
 fun externalCalendarCourseDetail(course: ExternalCalendarCourse): String? {
     val parts = listOfNotNull(
         course.courseYear.takeIf { it > 0 }?.let { stringResource(R.string.calendar_course_year, it) },
-        course.stream?.let { stringResource(R.string.calendar_course_stream, it) },
+        course.stream,
         course.exerciseGroup?.let { stringResource(R.string.calendar_course_exercise_group, it) },
         course.labGroup?.let { stringResource(R.string.calendar_course_lab_group, it) },
     )

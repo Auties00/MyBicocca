@@ -44,6 +44,8 @@ export interface CommitOnboardingInput {
 	accountId?: string;
 	affluences?: { email: string; authToken: string } | null;
 	compassToken?: string | null;
+	/** The CoffeecApp session signed in during onboarding, kept with the account's secrets. */
+	coffeecApp?: { uid: string; accessToken: string; refreshToken: string | null } | null;
 }
 
 const CAREERS_REFRESH_MS = 24 * 60 * 60_000;
@@ -179,7 +181,7 @@ class Session {
 	async completeOnboarding(input: CommitOnboardingInput): Promise<{ account: Account }> {
 		await this.load();
 		const transport = __DEMO__ ? (await demoTransport()).demoTransport : liveTransport;
-		const { esse3, elearning, remember, affluences, compassToken } = input;
+		const { esse3, elearning, remember, affluences, compassToken, coffeecApp } = input;
 		const existing = this.accounts.find((acct) => acct.recordUserId === esse3.user.userId);
 		const id = existing?.id ?? input.accountId ?? crypto.randomUUID();
 		const now = Date.now();
@@ -204,7 +206,8 @@ class Session {
 			esse3Jwt: esse3.esse3Jwt,
 			wsToken: elearning.wsToken,
 			privateToken: elearning.privateToken ?? current.privateToken ?? null,
-			...(compassToken ? { compassToken } : {})
+			...(compassToken ? { compassToken } : {}),
+			...(coffeecApp ? { coffeecApp } : {})
 		}));
 		await accountStore.saveJar(id, 'moodleWeb', []);
 		if (remember) delete this.#passwords[id];

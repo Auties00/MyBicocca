@@ -24,9 +24,23 @@
 		onretry: () => void;
 		/** The level of the course headings, under the page's own title. */
 		level?: 2 | 3;
+		/**
+		 * Only the courses of this year of the degree, as one page of a step that goes through the
+		 * years one at a time ({@link ElearningCoursesController.loadYears}).
+		 */
+		year?: number;
 	}
 
-	let { controller, onretry, level = 2 }: Props = $props();
+	let { controller, onretry, level = 2, year }: Props = $props();
+
+	const groups = $derived(controller.groupsIn(year));
+	const pending = $derived(controller.pendingIn(year));
+	const refused = $derived(controller.refusedIn(year));
+	const complete = $derived(controller.completeIn(year));
+	/* A year's page is up once Moodle has answered for it; without a year, once the whole list is in. */
+	const shown = $derived(year === undefined ? groups !== undefined : controller.yearReady(year));
+	const failed = $derived(year === undefined ? controller.error : controller.yearError(year));
+	const retry = () => (year === undefined ? onretry() : void controller.retryYear(year));
 
 	let summary = $state<HTMLElement>();
 
@@ -41,8 +55,8 @@
 	}
 </script>
 
-{#if controller.groups}
-	{#if controller.groups.length === 0}
+{#if shown && groups}
+	{#if groups.length === 0}
 		<EmptyState
 			title={m.courses_elearning_none()}
 			body={m.courses_elearning_none_selected()}
@@ -50,7 +64,7 @@
 			tone="neutral"
 		/>
 	{:else}
-		{@const missing = controller.pending.length}
+		{@const missing = pending.length}
 		{@const progress = controller.progress}
 		<div class="courses">
 			<!-- Always there, so what a subscription changes is announced. -->
@@ -73,26 +87,26 @@
 								size="sm"
 								loading={progress !== undefined}
 								disabled={!progress && controller.busy}
-								onclick={() => void settle(controller.subscribeAll())}
+								onclick={() => void settle(controller.subscribeAll(year))}
 							>
 								{m.courses_elearning_subscribe_all({ count: progress?.total ?? missing })}
 							</Button>
 						{/snippet}
 					</Banner>
-				{:else if controller.complete}
+				{:else if complete}
 					<Banner tone="success" title={m.courses_elearning_complete()} />
-				{:else if controller.refused.length === 0}
+				{:else if refused.length === 0}
 					<Banner tone="neutral" message={m.courses_elearning_nothing()} />
 				{/if}
-				{#if controller.refused.length > 0}
+				{#if refused.length > 0}
 					<Banner
 						tone="warning"
-						title={m.courses_elearning_refused_title({ count: controller.refused.length })}
+						title={m.courses_elearning_refused_title({ count: refused.length })}
 						message={m.courses_elearning_refused_body()}
 					/>
 				{/if}
 			</div>
-			{#each controller.groups as group (group.course.code)}
+			{#each groups as group (group.course.code)}
 				{@const course = courseName(group.course.name)}
 				{#snippet todo()}
 					{#if group.missing > 0}
@@ -179,8 +193,12 @@
 			{/each}
 		</div>
 	{/if}
-{:else if controller.error}
-	<ErrorState message={m.courses_elearning_error()} {onretry} retrying={controller.loading} />
+{:else if failed}
+	<ErrorState
+		message={m.courses_elearning_error()}
+		onretry={retry}
+		retrying={year === undefined ? controller.loading : controller.loadingYears.has(year)}
+	/>
 {:else}
 	<div class="courses" role="status" aria-busy="true">
 		<span class="sr-only">{m.courses_elearning_loading()}</span>

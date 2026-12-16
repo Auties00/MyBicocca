@@ -2,9 +2,17 @@
 	import IconBell from '~icons/ph/bell';
 	import IconBookOpenText from '~icons/ph/book-open-text';
 	import IconCalendarBlank from '~icons/ph/calendar-blank';
+	import IconCoffee from '~icons/ph/coffee';
+	import IconNfc from '~icons/ph/contactless-payment';
+	import IconCreditCard from '~icons/ph/credit-card';
+	import IconDrop from '~icons/ph/drop';
+	import IconGlobe from '~icons/ph/globe-simple';
 	import IconGraduationCap from '~icons/ph/graduation-cap';
 	import IconLockKey from '~icons/ph/lock-key';
 	import IconPlayCircle from '~icons/ph/play-circle';
+	import IconQrCode from '~icons/ph/qr-code';
+	import IconTranslate from '~icons/ph/translate';
+	import IconUsersThree from '~icons/ph/users-three';
 	import { type OrbitIcon, type OrbitScene, ORBIT_BADGES } from './orbit.ts';
 
 	interface Props {
@@ -19,7 +27,15 @@
 		lock: IconLockKey,
 		play: IconPlayCircle,
 		book: IconBookOpenText,
-		graduation: IconGraduationCap
+		graduation: IconGraduationCap,
+		globe: IconGlobe,
+		translate: IconTranslate,
+		coffee: IconCoffee,
+		drop: IconDrop,
+		nfc: IconNfc,
+		card: IconCreditCard,
+		users: IconUsersThree,
+		qr: IconQrCode
 	};
 
 	const badges = $derived(ORBIT_BADGES[scene]);

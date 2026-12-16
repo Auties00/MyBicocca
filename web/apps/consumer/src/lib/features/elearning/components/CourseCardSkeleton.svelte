@@ -2,7 +2,7 @@
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 
 	interface Props {
-		/** Draws a deadline box under the hero, as some cards have. */
+		/** Draws a deadline row at the foot, as some cards have. */
 		deadlines?: boolean;
 	}
 
@@ -10,17 +10,19 @@
 </script>
 
 <div class="card" aria-hidden="true">
-	<div class="tab"><Skeleton width="64px" height="22px" radius="10px 10px 0 0" /></div>
-	<div class={['hero', { joined: deadlines }]}>
-		<Skeleton variant="text" width="70%" />
-		<Skeleton variant="text" width="45%" />
-		<span class="code"><Skeleton variant="text" width="38%" /></span>
-	</div>
-	{#if deadlines}
-		<div class="body">
-			<Skeleton variant="text" width="80%" />
+	<div class="box">
+		<div class="head">
+			<Skeleton width="36px" height="36px" radius="var(--r-md)" />
+			<div class="lines">
+				<Skeleton variant="text" width="70%" />
+				<Skeleton variant="text" width="45%" />
+			</div>
 		</div>
-	{/if}
+		<div class="middle"><Skeleton height="4px" radius="var(--r-pill)" /></div>
+		<div class={['body', { deadlines }]}>
+			{#if deadlines}<Skeleton variant="text" width="80%" />{/if}
+		</div>
+	</div>
 </div>
 
 <style>
@@ -32,41 +34,37 @@
 		row-gap: 0;
 	}
 
-	.tab {
-		display: flex;
-		align-items: flex-end;
-		min-block-size: 28px;
-		padding-inline: 18px;
-	}
-
-	.hero {
+	.box {
 		display: grid;
-		align-content: start;
-		gap: 8px;
-		min-block-size: 112px;
-		padding: 24px 18px 20px;
+		grid-row: 1 / 4;
+		grid-template-rows: subgrid;
+		row-gap: 0;
 		border-radius: var(--r-lg);
 		background: var(--surface);
-		box-shadow: var(--elev-1);
-		font: var(--type-title-s);
+		box-shadow: var(--inner-light);
 	}
 
-	.hero.joined {
-		border-end-start-radius: var(--r-2xs);
-		border-end-end-radius: var(--r-2xs);
+	.head {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		align-items: start;
+		gap: 12px;
+		padding: 16px 16px 10px;
+		font: var(--type-row-title);
 	}
 
-	.code {
-		margin-block-start: 8px;
-		font: var(--type-meta);
+	.lines {
+		display: grid;
+		gap: 6px;
 	}
 
-	.body {
-		margin-block-start: 2px;
-		padding: 16px 18px;
-		border-radius: var(--r-2xs) var(--r-2xs) var(--r-lg) var(--r-lg);
-		background: var(--surface);
-		box-shadow: var(--elev-1);
+	.middle {
+		padding: 0 16px 14px;
+	}
+
+	.body.deadlines {
+		padding: 14px 16px;
+		border-block-start: 1px solid var(--hairline);
 		font: var(--type-ui);
 	}
 </style>

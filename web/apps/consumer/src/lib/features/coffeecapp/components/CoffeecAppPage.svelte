@@ -3,7 +3,6 @@
 	import IconArrowSquareOut from '~icons/ph/arrow-square-out';
 	import IconCoffee from '~icons/ph/coffee-duotone';
 	import IconCreditCard from '~icons/ph/credit-card';
-	import IconDeviceMobile from '~icons/ph/device-mobile';
 	import IconKey from '~icons/ph/key';
 	import IconNfc from '~icons/ph/contactless-payment';
 	import IconPencil from '~icons/ph/pencil-simple';
@@ -316,12 +315,6 @@
 				</form>
 				{#if __DEMO__}<p class="muted">{m.coffeecapp_demo_sign_in_hint()}</p>{/if}
 			</section>
-			<Banner
-				tone="neutral"
-				icon={IconDeviceMobile}
-				title={m.coffeecapp_app_only_title()}
-				message={m.coffeecapp_app_only_signup()}
-			/>
 		</div>
 	{:else}
 		{@const data = account.data}
@@ -446,8 +439,6 @@
 						</EmptyState>
 					{/if}
 				</section>
-
-				<Banner tone="neutral" icon={IconDeviceMobile} message={m.coffeecapp_app_only_machines()} />
 			</div>
 
 			<aside class="side-column">
@@ -852,11 +843,11 @@
 		gap: var(--sp-2);
 	}
 
+	/* Narrow content starts at the page's edge, as every page's does. */
 	.signed-out {
 		display: grid;
 		gap: var(--sp-4);
 		max-inline-size: 480px;
-		margin-inline: auto;
 	}
 	.sign-in-card {
 		gap: var(--sp-4);

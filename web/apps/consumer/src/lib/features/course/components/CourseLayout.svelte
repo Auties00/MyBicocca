@@ -26,14 +26,17 @@
 	import Tabs from '#lib/ui/Tabs.svelte';
 	import { CourseState, setCourse } from '../course.svelte.ts';
 	import { coursePath } from '../links.ts';
+	import ContinueWatching from './ContinueWatching.svelte';
 	import CourseHero from './CourseHero.svelte';
 
 	interface Props {
 		courseId: number;
+		/** The courses' pane is beside the page: the sections take the tab strip, not a column. */
+		besidePane?: boolean;
 		children: Snippet;
 	}
 
-	let { courseId, children }: Props = $props();
+	let { courseId, besidePane = false, children }: Props = $props();
 
 	const course = setCourse(new CourseState(() => courseId));
 	const tab = $derived(tabOf(page.route.id));
@@ -62,6 +65,16 @@
 	/* Phones fit all five tabs, as Android does: the cells share the width, the labels a size smaller. */
 	let width = $state(0);
 	const compact = $derived(width > 0 && width < 560);
+	/*
+	 * Where there is room the sections are a column of their own beside the panel, as settings'
+	 * are, with the recording to resume under them; narrower, a tab strip under the header.
+	 */
+	const side = $derived(!besidePane && width >= 860);
+	/* Until the contents say whether a recording comes, its card's place is kept. */
+	const watching = $derived(
+		course.playlist.length > 0 ||
+			(course.contents.data === undefined && course.contents.status === 'pending')
+	);
 	/* Between two tabs of one course only the panel moves; the cover stays put. */
 	let switching = $state(false);
 	let wasPinned = false;
@@ -153,25 +166,55 @@
 				{@attach swipeTabs}
 			>
 				<CourseHero {course} />
-				<!-- A tab keeps focus: the panel changes under it. -->
-				<div
-					class="tabbar"
-					bind:this={tabbar}
-					data-sveltekit-reset="false"
-					data-sticky-join
-					data-course-subtabs
-				>
-					<Tabs
-						{items}
-						value={tab}
-						label={m.course_sections_label()}
-						fill={compact}
-						dense={compact}
-					/>
-				</div>
-				<div class="panel" data-vt-page={switching ? '' : undefined}>
-					{@render children()}
-				</div>
+				{#if side}
+					<div class="split">
+						<aside class="rail">
+							<nav class="sections" aria-label={m.course_sections_label()}>
+								<ul role="list">
+									{#each items as item (item.value)}
+										{@const current = item.value === tab}
+										<li>
+											<a
+												class={['section', { current }]}
+												href={item.href}
+												aria-current={current ? 'page' : undefined}
+											>
+												{item.label}
+											</a>
+										</li>
+									{/each}
+								</ul>
+							</nav>
+							{#if watching}<ContinueWatching {course} />{/if}
+						</aside>
+						<div class="panel side" data-vt-page={switching ? '' : undefined}>
+							{@render children()}
+						</div>
+					</div>
+				{:else}
+					{#if watching}
+						<div class="watching"><ContinueWatching {course} /></div>
+					{/if}
+					<!-- A tab keeps focus: the panel changes under it. -->
+					<div
+						class="tabbar"
+						bind:this={tabbar}
+						data-sveltekit-reset="false"
+						data-sticky-join
+						data-course-subtabs
+					>
+						<Tabs
+							{items}
+							value={tab}
+							label={m.course_sections_label()}
+							fill={compact}
+							dense={compact}
+						/>
+					</div>
+					<div class="panel" data-vt-page={switching ? '' : undefined}>
+						{@render children()}
+					</div>
+				{/if}
 			</div>
 		</Page>
 	</PullToRefresh>
@@ -186,6 +229,71 @@
 		touch-action: pan-y pinch-zoom;
 	}
 
+	.watching {
+		margin-block-start: var(--sp-5);
+		container-type: inline-size;
+	}
+
+	/* Wide: the sections and the recording in a sticky column, the panel beside them. */
+	.split {
+		display: grid;
+		grid-template-columns: 240px minmax(0, 1fr);
+		gap: var(--sp-7);
+		margin-block-start: var(--sp-6);
+	}
+
+	.rail {
+		position: sticky;
+		inset-block-start: calc(var(--shell-inset-top) + var(--sp-4));
+		align-self: start;
+		display: grid;
+		gap: var(--sp-5);
+		container-type: inline-size;
+	}
+
+	.sections ul {
+		display: grid;
+		gap: 2px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.section {
+		display: flex;
+		align-items: center;
+		min-block-size: 40px;
+		padding: 8px 12px;
+		border-radius: var(--r-md);
+		color: var(--text-muted);
+		font: var(--type-ui);
+		text-decoration: none;
+		transition: background-color var(--dur-fast) var(--ease-out);
+	}
+
+	@media (hover: hover) {
+		.section:not(.current):hover {
+			background: var(--state-hover);
+			color: var(--text);
+			transition-duration: 0s;
+		}
+	}
+
+	.section.current {
+		background: var(--container);
+		color: var(--on-container);
+		font-weight: 600;
+	}
+
+	.section:focus-visible {
+		outline-offset: -2px;
+	}
+
+	.panel.side {
+		padding-block-start: 0;
+		min-block-size: 0;
+	}
+
 	.tabbar {
 		position: sticky;
 		inset-block-start: var(--shell-inset-top);
@@ -196,7 +304,9 @@
 		background: var(--bg);
 	}
 
+	/* What the sections lay out by: the panel's width, whatever the rail beside it takes. */
 	.panel {
+		container: panel / inline-size;
 		display: grid;
 		align-content: start;
 		padding-block-start: var(--sp-6);

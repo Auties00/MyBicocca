@@ -112,14 +112,12 @@ function groupText(kind: 'exercise' | 'lab' | 'field' | 'other', letter: string)
 	}
 }
 
-/** A partition in words: "Turno 1", "Cognomi A-L", "Bergamo", "Laboratorio · gruppo B". */
+/** A partition in words: "T1", "Cognomi A-L", "Bergamo", "Laboratorio · gruppo B". */
 export function partitionText(partition: SplitOption): string {
 	const label = partitionLabel(partition);
 	switch (label.type) {
-		case 'turno':
-			return label.group === null
-				? m.courses_partition_turno({ number: label.number })
-				: m.courses_partition_turno_group({ number: label.number, group: label.group });
+		case 'stream':
+			return label.code;
 		case 'single':
 			return m.courses_partition_single();
 		case 'none':

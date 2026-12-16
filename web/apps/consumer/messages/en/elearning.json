@@ -53,7 +53,6 @@
 	"elearning_catalog_not_found": "This category is no longer in the catalogue.",
 	"elearning_catalog_not_found_hint": "The catalogue has changed: start again from the teaching areas.",
 	"elearning_catalog_back_root": "Back to the catalogue",
-	"elearning_catalog_as_of": "Catalogue as of {date}: courses opened since may be missing.",
 	"elearning_categories": "Categories",
 	"elearning_courses": "Courses",
 	"elearning_category_empty": "No content in this category.",

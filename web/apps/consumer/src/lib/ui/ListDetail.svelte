@@ -281,7 +281,7 @@
 <svelte:window onkeydown={items || closeHref ? keydown : undefined} />
 
 <div
-	class={['list-detail', { centered, navigation }]}
+	class={['list-detail', { centered, navigation, paired: navigation && twoPanes }]}
 	style:--list="{listWidth}px"
 	style:--detail-min="{detailMin}px"
 >
@@ -417,14 +417,12 @@
 				--list-inset-top: var(--shell-inset-top);
 			}
 
+			/*
+			 * A section's pane starts where the app's sidebar does, so the two columns' first rows sit
+			 * on one line rather than a step apart.
+			 */
 			.navigation > .frame > .split > .list {
-				padding-block-start: var(--page-padding-top);
-			}
-
-			/* Every section's page starts at the same distance from the menu, whatever its width. */
-			.navigation > .frame > .split > .detail > :global(.page),
-			.navigation > .frame > .split > .detail > :global(.pull > .page) {
-				margin-inline-start: 0;
+				padding-block-start: calc(12px - var(--shell-content-top, 0px));
 			}
 
 			.centered .split {

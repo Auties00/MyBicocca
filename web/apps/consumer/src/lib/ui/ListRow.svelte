@@ -426,8 +426,9 @@
 		}
 	}
 
+	/* A narrow row moves its value under the title; one without a value keeps one line. */
 	@container (width < 380px) {
-		.inner:not(.meta-end) {
+		.inner:not(.meta-end):has(> .meta) {
 			grid-template-columns: auto minmax(0, 1fr) auto auto;
 			grid-template-areas:
 				'leading main trailing chevron'

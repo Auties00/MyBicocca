@@ -86,7 +86,8 @@
 							<span class="email">{account.email}</span>
 							{#if account.careers}<span class="email">{account.careers}</span>{/if}
 						</span>
-						<IconCaretRight class="chevron" aria-hidden="true" />
+						<!-- Beside the sidebar, its own Profile entry is the way there: no chevron here. -->
+						{#if destinations}<IconCaretRight class="chevron" aria-hidden="true" />{/if}
 						<span class="sr-only">{m.shell_open_profile()}</span>
 					</button>
 				{:else}

@@ -4,7 +4,7 @@ import { CompassBearerAuthAuth, CompassError } from '@mybicocca/data-api/compass
 import { AffluencesError } from '@mybicocca/data-api/affluences';
 import { openRemoteMoodleLoginPopup, type MoodleTokens } from '#lib/api/auth/moodleAuth.ts';
 import { deviceClients } from '#lib/api/clients.ts';
-import { liveTransport } from '#lib/api/transport.ts';
+import { liveTransport, type Transport } from '#lib/api/transport.ts';
 import { normalizeUsername, preselectedCareerId, type Career } from '#lib/data/account.ts';
 import { isOpenCareer, orderedCareers } from '#lib/data/careers.ts';
 import { today } from '#lib/data/clock.svelte.ts';
@@ -16,10 +16,12 @@ import {
 	type VerifiedElearningSession,
 	type VerifiedEsse3Session
 } from '#lib/data/session.svelte.ts';
+import { toDataError } from '#lib/data/errors.ts';
 import type { SignInFailure } from '#lib/data/signIn.ts';
 import {
 	CourseSelectionController,
-	ElearningCoursesController
+	ElearningCoursesController,
+	type CareerPicks
 } from '#lib/features/courseSelection/controller.svelte.ts';
 import type { SavedCourse } from '#lib/features/courseSelection/model.ts';
 import { selectionStore } from '#lib/features/courseSelection/store.svelte.ts';
@@ -28,6 +30,8 @@ import { CalendarImport } from '#lib/features/calendars/importing.svelte.ts';
 import type { SharedCalendar } from '#lib/features/calendars/link.ts';
 import { careerCalendarId, entryId } from '#lib/features/calendars/model.ts';
 import { externalCalendarsStore } from '#lib/features/calendars/store.svelte.ts';
+import { requestCoffeecAppTokens, type CoffeecAppTokens } from '#lib/features/coffeecapp/api.ts';
+import { toE164 } from '#lib/features/coffeecapp/model.ts';
 import { libraryLinks } from '#lib/features/library/account.svelte.ts';
 import { asMensaLoginEmail } from '#lib/features/mensa/model.ts';
 import { consumePendingPasswordReset } from '#lib/features/mensa/passwordReset.ts';
@@ -38,6 +42,7 @@ export type OnboardingMode = 'first_launch' | 'add_account';
 
 export type OnboardingStep =
 	| 'welcome'
+	| 'language'
 	| 'theme'
 	| 'esse3'
 	| 'career'
@@ -47,6 +52,7 @@ export type OnboardingStep =
 	| 'friends'
 	| 'affluences'
 	| 'mensa'
+	| 'coffeecapp'
 	| 'protection'
 	| 'complete'
 	| 'optional_services';
@@ -57,13 +63,14 @@ export type AffluencesBookings = 'unchecked' | 'checking' | 'link_sent' | 'none'
 
 export type ProtectionStage = 'ask_lock' | 'ask_timeout';
 
-export const AFFLUENCES_CHECK_TIMEOUT_MS = 8_000;
+/** The theme step's two pages, as on Android: the palette, then light or dark. */
+export type ThemeStage = 'palette' | 'brightness';
 
-/* The shared-calendars step is left out of the flow for now: set this back to true to bring it in. */
-export const SHARED_CALENDARS_STEP = false;
+export const AFFLUENCES_CHECK_TIMEOUT_MS = 8_000;
 
 export const FIRST_LAUNCH_STEPS: readonly OnboardingStep[] = [
 	'welcome',
+	'language',
 	'theme',
 	'esse3',
 	'career',
@@ -73,6 +80,7 @@ export const FIRST_LAUNCH_STEPS: readonly OnboardingStep[] = [
 	'friends',
 	'mensa',
 	'affluences',
+	'coffeecapp',
 	'protection',
 	'complete'
 ];
@@ -113,6 +121,17 @@ export function isValidUniversityEmail(raw: string): boolean {
 	);
 }
 
+/** A page's share of its step's progress segment: how far through `pages` the one on screen is. */
+function pageFill(pages: readonly number[], shown: number | undefined): number {
+	const index = shown === undefined ? -1 : pages.indexOf(shown);
+	return pages.length <= 1 || index < 0 ? 1 : (index + 1) / pages.length;
+}
+
+/** How the services are reached before the account exists: the demo's fixtures in the demo. */
+async function deviceTransport(): Promise<Transport> {
+	return __DEMO__ ? (await import('#lib/demo/transport.ts')).demoTransport : liveTransport;
+}
+
 export class OnboardingController {
 	readonly mode: OnboardingMode;
 	readonly steps: readonly OnboardingStep[];
@@ -120,6 +139,11 @@ export class OnboardingController {
 
 	stepIndex = $state(0);
 	direction = $state<1 | -1>(1);
+	themeStage = $state<ThemeStage>('palette');
+	/** The year on screen of each career's courses, by career id: the first while none is chosen. */
+	courseYears = $state<Record<number, number>>({});
+	/** The year on screen of the e-learning courses: the first while none is chosen. */
+	elearningYear = $state<number>();
 
 	// ESSE3 staged state
 	esse3Email = $state('');
@@ -181,6 +205,14 @@ export class OnboardingController {
 	compassToken = $state<string | null>(null);
 	#mensaSignedInPassword = '';
 
+	// CoffeecApp staged state: the session is saved with the account
+	coffeecAppPhone = $state('');
+	coffeecAppPassword = $state('');
+	coffeecAppStatus = $state<ServiceStepStatus>('idle');
+	coffeecAppBadCredentials = $state(false);
+	coffeecAppError = $state<string | null>(null);
+	coffeecAppTokens = $state.raw<CoffeecAppTokens | null>(null);
+
 	// Web AppLock protection draft (FirstLaunch only)
 	protectionStage = $state<ProtectionStage>('ask_lock');
 	protectionEnabled = $state(false);
@@ -199,13 +231,13 @@ export class OnboardingController {
 	affluencesModalOpen = $state(false);
 	mensaModalOpen = $state(false);
 	mensaSignUpOpen = $state(false);
+	coffeecAppModalOpen = $state(false);
 	pinModalOpen = $state(false);
 
 	constructor(mode: OnboardingMode) {
 		this.mode = mode;
 		this.steps = mode === 'first_launch' ? FIRST_LAUNCH_STEPS : ADD_ACCOUNT_STEPS;
-		const tracked = mode === 'first_launch' ? this.steps.slice(1) : this.steps;
-		this.trackedSteps = tracked.filter((step) => step !== 'friends' || SHARED_CALENDARS_STEP);
+		this.trackedSteps = mode === 'first_launch' ? this.steps.slice(1) : this.steps;
 		/* The demo's tour signs in as the demo student, whose credentials it fills in. */
 		if (__DEMO__) {
 			void import('#lib/demo/tokens.ts').then(({ DEMO_USERNAME, DEMO_PASSWORD }) => {
@@ -257,7 +289,9 @@ export class OnboardingController {
 	readonly effectiveMensaEmail: string = $derived(this.mensaEmail.trim() || this.normalizedEmail);
 
 	readonly canGoBack: boolean = $derived(
-		this.stepIndex > 0 || (this.step === 'protection' && this.protectionStage === 'ask_timeout')
+		this.stepIndex > 0 ||
+			(this.step === 'protection' && this.protectionStage === 'ask_timeout') ||
+			(this.step === 'theme' && this.themeStage === 'brightness')
 	);
 
 	readonly hasInFlightWork: boolean = $derived(
@@ -266,6 +300,7 @@ export class OnboardingController {
 			this.affluencesStatus === 'loading' ||
 			this.mensaStatus === 'loading' ||
 			this.mensaPasswordChanging ||
+			this.coffeecAppStatus === 'loading' ||
 			this.committing
 	);
 
@@ -278,7 +313,51 @@ export class OnboardingController {
 		if (this.step === 'protection') {
 			return this.protectionStage === 'ask_lock' ? 0.5 : 1;
 		}
+		if (this.step === 'theme') return this.themeStage === 'palette' ? 0.5 : 1;
+		/* The years of the courses fill their segment one after the other, as on Android. */
+		if (this.step === 'courses') return pageFill(this.courseYearsOf(), this.shownCourseYear());
+		if (this.step === 'elearning_courses') {
+			return pageFill(this.elearningYears, this.shownElearningYear());
+		}
 		return 1;
+	}
+
+	/** The years of a career's courses, as the plan names them before any is read. */
+	courseYearsOf(careerId: number | null = this.coursesCareerId): number[] {
+		return this.coursesOf(careerId).planGroups.map((group) => group.courseYear);
+	}
+
+	/** The year of a career's courses on screen: the one chosen, else the first. */
+	shownCourseYear(careerId: number | null = this.coursesCareerId): number | undefined {
+		const years = this.courseYearsOf(careerId);
+		const chosen = this.courseYears[careerId ?? 0];
+		return chosen !== undefined && years.includes(chosen) ? chosen : years[0];
+	}
+
+	showCourseYear(year: number, careerId: number | null = this.coursesCareerId): void {
+		if (this.courseYearsOf(careerId).includes(year)) this.courseYears[careerId ?? 0] = year;
+	}
+
+	/** The years of the picked courses the e-learning step goes through. */
+	get elearningYears(): number[] {
+		return this.spaces.plannedYears.map((year) => year.courseYear);
+	}
+
+	shownElearningYear(): number | undefined {
+		const years = this.elearningYears;
+		const chosen = this.elearningYear;
+		return chosen !== undefined && years.includes(chosen) ? chosen : years[0];
+	}
+
+	showElearningYear(year: number): void {
+		if (this.elearningYears.includes(year)) this.elearningYear = year;
+	}
+
+	/** Continue on the theme step: from the palette to light or dark, then on. */
+	continueTheme(): void {
+		if (this.step !== 'theme') return;
+		if (this.themeStage === 'palette') this.themeStage = 'brightness';
+		else this.next();
 	}
 
 	/**
@@ -287,7 +366,6 @@ export class OnboardingController {
 	 * up.
 	 */
 	#shows(step: OnboardingStep): boolean {
-		if (step === 'friends') return SHARED_CALENDARS_STEP;
 		if (step === 'career') return this.careers.length > 1;
 		if (step !== 'elearning_courses') return true;
 		return (
@@ -312,6 +390,10 @@ export class OnboardingController {
 			this.protectionStage = 'ask_lock';
 			return;
 		}
+		if (this.step === 'theme' && this.themeStage === 'brightness') {
+			this.themeStage = 'palette';
+			return;
+		}
 		if (this.step === 'friends' && this.friendImport !== null) {
 			this.closeSharedCalendar();
 			return;
@@ -321,6 +403,8 @@ export class OnboardingController {
 		if (index >= 0) {
 			this.direction = -1;
 			this.stepIndex = index;
+			/* Back into the theme step: on its last page, as Android comes back to it. */
+			if (this.step === 'theme') this.themeStage = 'brightness';
 		}
 	}
 
@@ -329,10 +413,12 @@ export class OnboardingController {
 		if (idx === -1) return;
 		this.direction = idx >= this.stepIndex ? 1 : -1;
 		this.stepIndex = idx;
+		if (target === 'theme') this.themeStage = this.direction === 1 ? 'palette' : 'brightness';
 		this.#entered();
 	}
 
 	#entered(): void {
+		if (this.step === 'theme' && this.direction === 1) this.themeStage = 'palette';
 		if (this.step === 'courses') void this.loadCourses();
 		else if (this.step === 'elearning_courses') void this.loadSpaces();
 	}
@@ -367,8 +453,11 @@ export class OnboardingController {
 		if (courses === undefined) return Promise.resolve();
 		const known = this.#loads.get(careerId);
 		if (known !== undefined && !again && courses.error === undefined) return known;
+		/* Year by year, as Android loads them: the year on screen first, only the courses still to take. */
 		const load = this.#stagedScope(careerId).then((scope) =>
-			scope === undefined ? undefined : courses.load(scope)
+			scope === undefined
+				? undefined
+				: courses.loadYears(scope, () => this.shownCourseYear(careerId), { withoutPassed: true })
 		);
 		this.#loads.set(careerId, load);
 		return load;
@@ -393,21 +482,26 @@ export class OnboardingController {
 		void this.#loadCareer(careerId);
 	}
 
-	/** The spaces of the courses selected in every picked career, as one list. */
-	async loadSpaces(): Promise<void> {
+	/**
+	 * The spaces of the courses selected in every picked career, a year at a time, the year on
+	 * screen first. The same selection again keeps what was found, unless `again`.
+	 */
+	async loadSpaces(again = false): Promise<void> {
 		const careers = this.pickedCareers;
 		await Promise.all(careers.map((career) => this.#loadCareer(career.id)));
 		const parts = await Promise.all(
 			careers.map(async (career) => ({
 				scope: await this.#stagedScope(career.id),
-				selection: this.coursesOf(career.id).selection
+				selection: this.coursesOf(career.id).selection,
+				courses: this.coursesOf(career.id).courses
 			}))
 		);
-		await this.spaces.load(
-			parts.filter(
-				(part): part is { scope: CareerScope; selection: SavedCourse[] } =>
-					part.scope !== undefined && part.selection.length > 0
-			)
+		await this.spaces.loadYears(
+			parts.flatMap(({ scope, selection, courses }): CareerPicks[] =>
+				scope !== undefined && selection.length > 0 ? [{ scope, selection, courses }] : []
+			),
+			() => this.shownElearningYear(),
+			again
 		);
 	}
 
@@ -844,6 +938,45 @@ export class OnboardingController {
 		if (this.step === 'mensa') this.next();
 	}
 
+	/** Signs in to CoffeecApp; the session waits to be saved with the account. */
+	async submitCoffeecApp(): Promise<boolean> {
+		const phone = this.coffeecAppPhone.trim();
+		const password = this.coffeecAppPassword;
+		if (!phone || !password || this.coffeecAppStatus === 'loading') return false;
+
+		this.coffeecAppStatus = 'loading';
+		this.coffeecAppBadCredentials = false;
+		this.coffeecAppError = null;
+		try {
+			const clients = deviceClients(await deviceTransport());
+			this.coffeecAppTokens = await requestCoffeecAppTokens(
+				clients.coffeecApp,
+				toE164(phone),
+				password
+			);
+			this.coffeecAppStatus = 'connected';
+			this.coffeecAppPassword = '';
+			this.coffeecAppModalOpen = false;
+			if (this.step === 'coffeecapp') this.next();
+			return true;
+		} catch (err) {
+			this.coffeecAppStatus = 'idle';
+			const kind = toDataError(err).kind;
+			if (kind === 'auth' || kind === 'rejected' || kind === 'forbidden') {
+				this.coffeecAppBadCredentials = true;
+			} else {
+				this.coffeecAppError = err instanceof Error ? err.message : 'Sign-in failed.';
+			}
+			return false;
+		}
+	}
+
+	skipCoffeecApp(): void {
+		this.coffeecAppStatus = 'skipped';
+		this.coffeecAppModalOpen = false;
+		if (this.step === 'coffeecapp') this.next();
+	}
+
 	skipProtection(): void {
 		this.protectionEnabled = false;
 		this.protectionPin = '';
@@ -918,7 +1051,8 @@ export class OnboardingController {
 				remember: this.esse3Remember,
 				accountId: this.#accountId,
 				affluences: this.affluencesLinked,
-				compassToken: this.compassToken
+				compassToken: this.compassToken,
+				coffeecApp: this.coffeecAppTokens
 			});
 			this.#committed = true;
 			/* Courses that never loaded leave nothing saved: the calendar starts from the defaults. */

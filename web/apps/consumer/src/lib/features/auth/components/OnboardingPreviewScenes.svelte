@@ -1,11 +1,13 @@
 <script lang="ts">
 	import IconBookOpen from '~icons/ph/book-open-text';
+	import IconCoffee from '~icons/ph/coffee';
 	import IconForkKnife from '~icons/ph/fork-knife';
 	import IconGraduationCap from '~icons/ph/graduation-cap';
 	import IconPlayCircle from '~icons/ph/play-circle';
 	import OnboardingArtOrbit from './OnboardingArtOrbit.svelte';
 	import OnboardingDeviceFrame from './OnboardingDeviceFrame.svelte';
 	import CalendarPreviewScene from './preview/CalendarPreviewScene.svelte';
+	import CoffeecAppPreviewScene from './preview/CoffeecAppPreviewScene.svelte';
 	import ElearningPreviewScene from './preview/ElearningPreviewScene.svelte';
 	import LibraryPreviewScene from './preview/LibraryPreviewScene.svelte';
 	import MensaPreviewScene from './preview/MensaPreviewScene.svelte';
@@ -14,11 +16,14 @@
 
 	export type PreviewSceneKind =
 		| 'welcome'
+		| 'language'
+		| 'friends'
 		| 'theme'
 		| 'esse3'
 		| 'elearning'
 		| 'affluences'
 		| 'mensa'
+		| 'coffeecapp'
 		| 'protection'
 		| 'complete';
 
@@ -57,6 +62,8 @@
 			<IconPlayCircle />
 		{:else if scene === 'affluences'}
 			<IconBookOpen />
+		{:else if scene === 'coffeecapp'}
+			<IconCoffee />
 		{:else}
 			<IconForkKnife />
 		{/if}
@@ -68,7 +75,7 @@
 		{/if}
 		<OnboardingDeviceFrame>
 			{#snippet children(sizeClass)}
-				{#if scene === 'welcome'}
+				{#if scene === 'welcome' || scene === 'language' || scene === 'friends'}
 					<CalendarPreviewScene {sizeClass} />
 				{:else if scene === 'theme'}
 					<!-- showsToday=false gives the Today button tonal accent tinting so palette switches stand out immediately -->
@@ -81,6 +88,8 @@
 					<LibraryPreviewScene {sizeClass} />
 				{:else if scene === 'mensa'}
 					<MensaPreviewScene {sizeClass} />
+				{:else if scene === 'coffeecapp'}
+					<CoffeecAppPreviewScene {sizeClass} />
 				{:else if scene === 'protection'}
 					<ProtectionPreviewScene {sizeClass} {timeoutLabel} />
 				{:else}

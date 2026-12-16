@@ -1,3 +1,4 @@
+/* eslint-disable svelte/prefer-svelte-reactivity -- the year maps are replaced whole; the other maps and sets are local to one load, which nothing renders */
 import { SvelteSet } from 'svelte/reactivity';
 import { toDataError, type DataError } from '#lib/data/errors.ts';
 import { keyString } from '#lib/data/queryCache.ts';
@@ -10,6 +11,8 @@ import { courseYearOffered, groupByCourseYear, type CourseYearGroup } from './pl
 import {
 	addedCourseQuery,
 	courseCatalogQuery,
+	courseOutlineQuery,
+	courseYearQuery,
 	fetchQuery,
 	loadCourseSpaces,
 	offeredSplitQuery,
@@ -29,6 +32,9 @@ import { addedPlanCourse, savedAdded, savedCourse } from './selection.ts';
 import { isShared, orderSpaces } from './spaces.ts';
 
 export type SplitPart = keyof SplitSelection;
+
+/** A course the student has still to pass. */
+const isToTake = (course: Pick<PlanCourse, 'status'>): boolean => course.status !== 'passed';
 
 /** What a course row's trailing control shows. */
 export type SplitControl =
@@ -102,6 +108,20 @@ export class CourseSelectionController {
 	#scope: CareerScope | undefined;
 	#run = 0;
 
+	/**
+	 * Loading year by year ({@link loadYears}): the years whose courses are in, their lessons and
+	 * splits read, so a year is shown once and never rearranges after.
+	 */
+	readonly loadedYears = new SvelteSet<number>();
+	/** The years being read right now. */
+	readonly loadingYears = new SvelteSet<number>();
+	/** Why a year couldn't be read, by `courseYear`: each is retried by itself. */
+	yearErrors = $state.raw<ReadonlyMap<number, DataError>>(new Map());
+	/** Whether the list loads year by year. */
+	#byYear = false;
+	/** Whether the passed courses are left out of the list, years left empty included. */
+	#withoutPassed = false;
+
 	/** Every course in the list: the plan's, then the added ones. */
 	readonly courses: readonly CatalogCourse[] = $derived([
 		...(this.catalog?.courses ?? []).map((course) => this.#narrowed(course)),
@@ -140,6 +160,21 @@ export class CourseSelectionController {
 
 	readonly ready: boolean = $derived(this.catalog !== undefined && this.#seeded);
 
+	/** Whether a year can be shown as it will stay: read whole, or the whole list when not loading by year. */
+	yearReady(courseYear: number): boolean {
+		return this.#byYear ? this.loadedYears.has(courseYear) : this.ready;
+	}
+
+	/** Why a year couldn't be read; while no year could, the plan's own failure. */
+	yearError(courseYear: number): DataError | undefined {
+		return this.yearErrors.get(courseYear) ?? (this.#byYear ? this.error : undefined);
+	}
+
+	/** Whether a year is still to come: read now, or waiting for its turn. */
+	yearLoading(courseYear: number): boolean {
+		return !this.yearReady(courseYear) && this.yearError(courseYear) === undefined;
+	}
+
 	/** The scope whose courses are listed, for the search of other programmes' courses. */
 	get scope(): CareerScope | undefined {
 		return this.#scope;
@@ -151,20 +186,10 @@ export class CourseSelectionController {
 	 */
 	async load(scope: CareerScope, saved?: readonly SavedCourse[]): Promise<void> {
 		this.programme = null;
+		this.#byYear = false;
 		const options = courseCatalogQuery(scope);
 		const key = keyString(options.key);
-		if (key !== this.#key) {
-			this.#key = key;
-			this.catalog = undefined;
-			this.plan = undefined;
-			this.#seeded = false;
-			this.#splits = {};
-			this.#added = [];
-			this.#resolving.clear();
-			this.#failed.clear();
-			this.#offers = {};
-			this.#narrowing.clear();
-		}
+		if (key !== this.#key) this.#startOver(key);
 		this.#scope = scope;
 		const run = ++this.#run;
 		this.loading = true;
@@ -197,6 +222,129 @@ export class CourseSelectionController {
 		}
 	}
 
+	#startOver(key: string): void {
+		this.#key = key;
+		this.catalog = undefined;
+		this.plan = undefined;
+		this.#seeded = false;
+		this.#splits = {};
+		this.#added = [];
+		this.#resolving.clear();
+		this.#failed.clear();
+		this.#offers = {};
+		this.#narrowing.clear();
+		this.loadedYears.clear();
+		this.loadingYears.clear();
+		this.yearErrors = new Map();
+	}
+
+	/**
+	 * Loads the courses of `scope`'s career a year at a time, as Android's onboarding does: the
+	 * plan first, which names every year at once, then each year's lessons and splits whole, the
+	 * year `shown` names first and the others after it, one at a time so Esse3 serves the year on
+	 * screen. Each year starts from the default checks; a year that fails is retried by itself
+	 * ({@link retryYear}). Loading again for the same career keeps the years read and what the
+	 * student changed in them.
+	 *
+	 * @param withoutPassed Leaves out the courses already passed, whose lessons no longer matter,
+	 *   and the years with nothing else: onboarding offers only the courses still to take.
+	 */
+	async loadYears(
+		scope: CareerScope,
+		shown: () => number | undefined,
+		{ withoutPassed = false }: { withoutPassed?: boolean } = {}
+	): Promise<void> {
+		this.programme = null;
+		this.#byYear = true;
+		this.#withoutPassed = withoutPassed;
+		const key = `${keyString(courseOutlineQuery(scope).key)}|years|${withoutPassed}`;
+		if (key !== this.#key) this.#startOver(key);
+		this.#scope = scope;
+		const run = ++this.#run;
+		this.loading = true;
+		this.error = undefined;
+		try {
+			const outline = await fetchQuery(courseOutlineQuery(scope));
+			if (run !== this.#run) return;
+			/* The plan says which courses are passed, so a year with none left never gets a page. */
+			this.plan = withoutPassed ? outline.courses.filter(isToTake) : outline.courses;
+			this.catalog ??= { currentYear: outline.currentYear, courses: [] };
+			this.loading = false;
+			const attempted = new Set<number>();
+			while (run === this.#run) {
+				const remaining = this.planGroups
+					.map((group) => group.courseYear)
+					.filter((year) => !this.loadedYears.has(year) && !attempted.has(year));
+				if (remaining.length === 0) break;
+				const active = shown();
+				const next = active !== undefined && remaining.includes(active) ? active : remaining[0];
+				attempted.add(next);
+				await this.#loadYear(scope, next, run);
+			}
+		} catch (error) {
+			if (run === this.#run) this.error = toDataError(error);
+		} finally {
+			if (run === this.#run) this.loading = false;
+		}
+	}
+
+	/** Reads a year that failed again, by itself. */
+	async retryYear(courseYear: number): Promise<void> {
+		const scope = this.#scope;
+		if (scope === undefined || !this.#byYear || !this.yearErrors.has(courseYear)) return;
+		await this.#loadYear(scope, courseYear, this.#run);
+	}
+
+	/**
+	 * Reads one year's courses and the splits of the ones the student is likely to pick, then
+	 * shows the year whole: its courses checked by default, the other years untouched.
+	 */
+	async #loadYear(scope: CareerScope, courseYear: number, run: number): Promise<void> {
+		const key = this.#key;
+		this.loadingYears.add(courseYear);
+		this.#forgetError(courseYear);
+		try {
+			const read = await fetchQuery(courseYearQuery(scope, courseYear));
+			if (run !== this.#run || key !== this.#key || this.catalog === undefined) return;
+			const courses = this.#withoutPassed ? read.filter(isToTake) : read;
+			const codes = new Set(courses.map((course) => course.code));
+			this.catalog = {
+				...this.catalog,
+				courses: [...this.catalog.courses.filter((course) => !codes.has(course.code)), ...courses]
+			};
+			const splits = { ...this.#splits };
+			for (const course of courses) {
+				splits[course.code] = course.known;
+				if (course.selectedByDefault) this.#checked.add(course.code);
+				else this.#checked.delete(course.code);
+			}
+			this.#splits = splits;
+			this.#initialSplits = { ...this.#initialSplits, ...splits };
+			this.#initialChecked = [...this.#checked];
+			this.#seeded = true;
+			/* The splits come with the year, so its rows never change under the student's eyes. */
+			await Promise.all(
+				courses
+					.filter((course) => course.status !== 'passed' || this.#checked.has(course.code))
+					.map((course) => this.narrow(this.#narrowed(course)))
+			);
+			if (key === this.#key) this.loadedYears.add(courseYear);
+		} catch (error) {
+			if (key === this.#key) {
+				this.yearErrors = new Map([...this.yearErrors, [courseYear, toDataError(error)]]);
+			}
+		} finally {
+			if (key === this.#key) this.loadingYears.delete(courseYear);
+		}
+	}
+
+	#forgetError(courseYear: number): void {
+		if (!this.yearErrors.has(courseYear)) return;
+		const errors = new Map(this.yearErrors);
+		errors.delete(courseYear);
+		this.yearErrors = errors;
+	}
+
 	/**
 	 * Loads the courses `programme` offers in `year`, for a folder of that programme, every one of
 	 * them listed under `courseYear` and unchecked.
@@ -209,18 +357,8 @@ export class CourseSelectionController {
 	): Promise<void> {
 		const options = programmeCatalogQuery(scope, programme, year, courseYear);
 		const key = keyString(options.key);
-		if (key !== this.#key) {
-			this.#key = key;
-			this.catalog = undefined;
-			this.plan = undefined;
-			this.#seeded = false;
-			this.#splits = {};
-			this.#added = [];
-			this.#resolving.clear();
-			this.#failed.clear();
-			this.#offers = {};
-			this.#narrowing.clear();
-		}
+		this.#byYear = false;
+		if (key !== this.#key) this.#startOver(key);
 		this.programme = programme;
 		this.#scope = scope;
 		const run = ++this.#run;
@@ -496,6 +634,35 @@ export class CourseSelectionController {
 	}
 }
 
+/** A year of the degree whose picked courses the Elearning courses step looks up, known before Moodle answers. */
+export interface PlannedYear {
+	/** `annoCorso`; 0 for the courses tied to no year. */
+	courseYear: number;
+	/** The academic year most of its courses are offered in; 0 when none says. */
+	academicYear: number;
+	/** How many picked courses it has. */
+	count: number;
+}
+
+/** A career's picked courses, with the list they were picked from, which says each one's year. */
+export interface CareerPicks {
+	scope: CareerScope;
+	selection: readonly SavedCourse[];
+	courses: readonly CatalogCourse[];
+}
+
+/** The most frequent non-zero value, the earliest on a tie; 0 for none. */
+function mostCommon(values: readonly number[]): number {
+	const counts = new Map<number, number>();
+	for (const value of values) if (value !== 0) counts.set(value, (counts.get(value) ?? 0) + 1);
+	let best = 0;
+	let bestCount = 0;
+	for (const [value, count] of [...counts].sort(([a], [b]) => a - b)) {
+		if (count > bestCount) [best, bestCount] = [value, count];
+	}
+	return best;
+}
+
 /** How a space stands in the Elearning courses step, the student's own actions included. */
 export type SpaceStatus = 'enrolled' | 'open' | 'closed' | 'subscribing' | 'browser';
 
@@ -557,6 +724,162 @@ export class ElearningCoursesController {
 	readonly busy: boolean = $derived(this.#subscribing.size > 0);
 
 	/**
+	 * Loading year by year ({@link loadYears}): the years of the picked courses, known at once,
+	 * and which of them Moodle has answered for.
+	 */
+	plannedYears = $state.raw<readonly PlannedYear[]>([]);
+	readonly loadedYears = new SvelteSet<number>();
+	readonly loadingYears = new SvelteSet<number>();
+	yearErrors = $state.raw<ReadonlyMap<number, DataError>>(new Map());
+	/** The year each looked-up course is listed under, by `adCod`. */
+	#yearOf = $state.raw<ReadonlyMap<string, number>>(new Map());
+	/** Each year's picks, career by career. */
+	#plan = new Map<number, { scope: CareerScope; selection: SavedCourse[] }[]>();
+	/** The picks the years were planned from: the same picks are not looked up again. */
+	#picked: string | undefined;
+
+	/** The courses of a year, or of every year without one. */
+	groupsIn(courseYear?: number): SpaceGroup[] | undefined {
+		if (courseYear === undefined) return this.groups;
+		return this.groups?.filter((group) => this.#yearOf.get(group.course.code) === courseYear);
+	}
+
+	#spacesIn(courseYear?: number): SpaceEntry[] {
+		return (this.groupsIn(courseYear) ?? []).flatMap(({ spaces }) => spaces);
+	}
+
+	/** The open spaces of the student's own split still to subscribe to, in a year or in all. */
+	pendingIn(courseYear?: number): SpaceEntry[] {
+		return this.#spacesIn(courseYear).filter(
+			(space) => space.own && this.statusOf(space) === 'open'
+		);
+	}
+
+	refusedIn(courseYear?: number): SpaceEntry[] {
+		return this.#spacesIn(courseYear).filter((space) => this.statusOf(space) === 'browser');
+	}
+
+	/** Whether the student follows every space of their own split in a year, and it has one. */
+	completeIn(courseYear?: number): boolean {
+		const own = this.#spacesIn(courseYear).filter((space) => space.own);
+		return own.length > 0 && own.every((space) => this.statusOf(space) === 'enrolled');
+	}
+
+	yearReady(courseYear: number): boolean {
+		return this.loadedYears.has(courseYear);
+	}
+
+	yearError(courseYear: number): DataError | undefined {
+		return this.yearErrors.get(courseYear);
+	}
+
+	/**
+	 * Looks up the spaces of the courses picked in each career a year at a time, as Android's
+	 * onboarding does: the years are known from the picks at once, then Moodle is asked for one
+	 * year after the other, the year `shown` names first. The same picks again keep what was
+	 * found, unless `again`.
+	 */
+	async loadYears(
+		careers: readonly CareerPicks[],
+		shown: () => number | undefined,
+		again = false
+	): Promise<void> {
+		const picked = JSON.stringify(careers.map(({ selection }) => selection));
+		if (picked === this.#picked && !again) return;
+		this.#picked = picked;
+		this.#scope = careers[0]?.scope;
+		const run = ++this.#run;
+		this.#planYears(careers);
+		this.courses = undefined;
+		this.loading = false;
+		this.error = undefined;
+		this.loadedYears.clear();
+		this.loadingYears.clear();
+		this.yearErrors = new Map();
+		const attempted = new Set<number>();
+		while (run === this.#run) {
+			const remaining = this.plannedYears
+				.map((year) => year.courseYear)
+				.filter((year) => !this.loadedYears.has(year) && !attempted.has(year));
+			if (remaining.length === 0) break;
+			const active = shown();
+			const next = active !== undefined && remaining.includes(active) ? active : remaining[0];
+			attempted.add(next);
+			await this.#loadYear(next, run);
+		}
+	}
+
+	/** Looks up a year that failed again, by itself. */
+	async retryYear(courseYear: number): Promise<void> {
+		if (this.yearErrors.has(courseYear)) await this.#loadYear(courseYear, this.#run);
+	}
+
+	#planYears(careers: readonly CareerPicks[]): void {
+		const yearOf = new Map<string, number>();
+		const offers = new Map<number, number[]>();
+		this.#plan = new Map();
+		for (const { scope, selection, courses } of careers) {
+			const listed = new Map(courses.map((course) => [course.code, course]));
+			const perYear = new Map<number, SavedCourse[]>();
+			for (const saved of selection) {
+				const course = listed.get(saved.adCod);
+				const year = course?.courseYear ?? 0;
+				if (!yearOf.has(saved.adCod)) yearOf.set(saved.adCod, year);
+				perYear.set(year, [...(perYear.get(year) ?? []), saved]);
+				if (course !== undefined && course.added === undefined) {
+					offers.set(year, [...(offers.get(year) ?? []), course.offerYear]);
+				}
+			}
+			for (const [year, list] of perYear) {
+				this.#plan.set(year, [...(this.#plan.get(year) ?? []), { scope, selection: list }]);
+			}
+		}
+		this.#yearOf = yearOf;
+		this.plannedYears = [...this.#plan.keys()]
+			.sort((a, b) => (a === 0 ? Infinity : a) - (b === 0 ? Infinity : b))
+			.map((courseYear) => ({
+				courseYear,
+				academicYear: mostCommon(offers.get(courseYear) ?? []),
+				count: new Set(
+					(this.#plan.get(courseYear) ?? []).flatMap(({ selection }) =>
+						selection.map(({ adCod }) => adCod)
+					)
+				).size
+			}));
+	}
+
+	/** Asks Moodle for one year's spaces and adds them to the list, the other years untouched. */
+	async #loadYear(courseYear: number, run: number): Promise<void> {
+		this.loadingYears.add(courseYear);
+		if (this.yearErrors.has(courseYear)) {
+			const errors = new Map(this.yearErrors);
+			errors.delete(courseYear);
+			this.yearErrors = errors;
+		}
+		try {
+			const parts = this.#plan.get(courseYear) ?? [];
+			const lists = await Promise.all(
+				parts.map(({ scope, selection }) => loadCourseSpaces(scope, selection))
+			);
+			if (run !== this.#run) return;
+			const found = lists.flat();
+			const codes = new Set(found.map(({ course }) => course.code));
+			const seen = new Set<string>();
+			this.courses = [
+				...(this.courses ?? []).filter(({ course }) => !codes.has(course.code)),
+				...found
+			].filter(({ course }) => !seen.has(course.code) && Boolean(seen.add(course.code)));
+			this.loadedYears.add(courseYear);
+		} catch (error) {
+			if (run === this.#run) {
+				this.yearErrors = new Map([...this.yearErrors, [courseYear, toDataError(error)]]);
+			}
+		} finally {
+			if (run === this.#run) this.loadingYears.delete(courseYear);
+		}
+	}
+
+	/**
 	 * Loads the spaces of the courses selected in each career, as one list: a course two careers
 	 * share is listed once, under the first.
 	 */
@@ -572,7 +895,6 @@ export class ElearningCoursesController {
 			const lists = await Promise.all(
 				careers.map(({ scope, selection }) => loadCourseSpaces(scope, selection))
 			);
-			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local to one load: nothing renders it
 			const seen = new Set<string>();
 			const courses = lists.flat().filter(({ course }) => {
 				if (seen.has(course.code)) return false;
@@ -614,10 +936,10 @@ export class ElearningCoursesController {
 		return enrolled;
 	}
 
-	/** One after the other: Moodle is asked for one enrolment at a time. */
-	async subscribeAll(): Promise<void> {
+	/** One after the other: Moodle is asked for one enrolment at a time. Only a year's, given one. */
+	async subscribeAll(courseYear?: number): Promise<void> {
 		if (this.progress !== undefined) return;
-		const spaces = this.pending;
+		const spaces = this.pendingIn(courseYear);
 		this.progress = { done: 0, total: spaces.length };
 		for (const [index, space] of spaces.entries()) {
 			await this.subscribe(space);

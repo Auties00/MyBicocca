@@ -1,6 +1,7 @@
 import {
 	CoffeecAppBearerAuth,
 	CoffeecAppError,
+	type CoffeecAppApi,
 	type CoffeecAppCreditCard,
 	type CoffeecAppPaymentSystem,
 	type CoffeecAppTag,
@@ -11,7 +12,9 @@ import { accountKey } from '#lib/data/keys.ts';
 import { invalidate } from '#lib/data/query.svelte.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
 
-type Tokens = NonNullable<Secrets['coffeecApp']>;
+/** The CoffeecApp OAuth tokens and user id an account keeps. */
+export type CoffeecAppTokens = NonNullable<Secrets['coffeecApp']>;
+type Tokens = CoffeecAppTokens;
 
 /** What the page shows of a signed-in CoffeecApp account. */
 export interface CoffeecAppAccount {
@@ -27,22 +30,29 @@ function pkceVerifier(): string {
 	return Array.from(bytes, (byte) => VERIFIER_ALPHABET[byte % VERIFIER_ALPHABET.length]).join('');
 }
 
-export async function signInCoffeecApp(
-	scope: SessionScope,
+/**
+ * Signs in with a phone number in E.164 form and returns the session's tokens without storing
+ * them: onboarding keeps them until the account they belong to is saved.
+ */
+export async function requestCoffeecAppTokens(
+	api: CoffeecAppApi,
 	phone: string,
 	password: string
-): Promise<void> {
-	const api = scope.api.coffeecApp;
+): Promise<CoffeecAppTokens> {
 	const verifier = pkceVerifier();
 	const { code } = await api.oauth.signIn(phone, password, verifier);
 	if (!code) throw new Error('CoffeecApp did not accept these credentials.');
 	const token = await api.oauth.exchangeCode(verifier, code);
 	if (!token.accessToken || !token.uid) throw new Error('CoffeecApp did not return a session.');
-	await storeTokens(scope, {
-		uid: token.uid,
-		accessToken: token.accessToken,
-		refreshToken: token.refreshToken
-	});
+	return { uid: token.uid, accessToken: token.accessToken, refreshToken: token.refreshToken };
+}
+
+export async function signInCoffeecApp(
+	scope: SessionScope,
+	phone: string,
+	password: string
+): Promise<void> {
+	await storeTokens(scope, await requestCoffeecAppTokens(scope.api.coffeecApp, phone, password));
 	invalidate(accountKey(scope.account, 'coffeecapp'));
 }
 

@@ -3,12 +3,15 @@ import { resolve } from '$app/paths';
 import { page } from '$app/state';
 import { careerInView } from '#lib/data/careerInView.svelte.ts';
 import { session } from '#lib/data/session.svelte.ts';
+import { shell } from '#lib/shell/shell.svelte.ts';
+import { compact, expanded } from '#lib/ui/media.ts';
 
 /*
- * The Profile is a pane over the page the student is on, not a page: opening it, and each page
- * inside it (the libretto, a course, the simulator), is a shallow navigation to its `/profile`
- * address, so Back steps out of it and the address can be shared. Loaded directly, an address of
- * the Profile opens it over the calendar.
+ * Beside the navigation rail the Profile is a pane over the page the student is on: opening it,
+ * and each page inside it (the libretto, a course, the simulator), is a shallow navigation to its
+ * `/profile` address, so Back steps out of it and the address can be shared. Loaded directly
+ * there, an address of the Profile opens it over the calendar. Where it is a destination of its
+ * own (the phones, and the sidebar that lists Profilo) it is a page, at the same addresses.
  */
 
 /** The query parameter that carries a Profile address through the redirect to the calendar. */
@@ -19,6 +22,14 @@ const ROOT = resolve('profile');
 interface ProfileState {
 	/** How many entries the pane pushed, so closing it can step back over all of them. */
 	depth: number;
+}
+
+/**
+ * Whether the Profile is a page rather than a pane: on phones, and beside the full sidebar, which
+ * lists it among the destinations.
+ */
+export function profileIsPage(): boolean {
+	return compact.current || (expanded.current && !shell.sidebarCollapsed);
 }
 
 /** Whether `url` is an address of the Profile. */
@@ -54,6 +65,12 @@ class ProfilePane {
 	show(target: URL | string = ROOT): void {
 		const url = new URL(target, page.url.href);
 		careerInView.follow(url);
+		if (profileIsPage()) {
+			/* The Profile's page opens; the same page with other options replaces itself. */
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- an address of the Profile, resolved by the caller
+			void goto(`${url.pathname}${url.search}`, { replace: page.url.pathname === url.pathname });
+			return;
+		}
 		const state = profileState();
 		const same = state !== undefined && new URL(this.url).pathname === url.pathname;
 		const depth = state === undefined ? 1 : same ? state.depth : state.depth + 1;

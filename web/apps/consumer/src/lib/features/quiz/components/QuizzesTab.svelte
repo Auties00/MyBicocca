@@ -407,9 +407,10 @@
 		}
 	}
 
+	/* One grouped surface, as the content's sections are. */
 	.groups {
 		display: grid;
-		gap: 10px;
+		gap: 2px;
 		margin: 0;
 		padding: 0;
 		list-style: none;

@@ -13,10 +13,7 @@
 
 {#snippet body(entry: SettingsEntry)}
 	<IconChip icon={entry.icon} tone={entry.tone} size="sm" />
-	<span class="text">
-		<span class="label">{entry.title()}</span>
-		<span class="value">{entry.description()}</span>
-	</span>
+	<span class="label">{entry.title()}</span>
 {/snippet}
 
 <nav class="nav" aria-label={m.settings_nav_label()}>
@@ -51,13 +48,21 @@
 <style>
 	.nav {
 		display: grid;
-		gap: var(--sp-5);
+		gap: var(--sp-4);
 		align-content: start;
 	}
 
 	.group {
 		display: grid;
 		gap: 4px;
+	}
+
+	/*
+	 * The first heading shares the centre of the sidebar's MyBicocca row (44 px) beside it: room
+	 * above its line only, so the rows follow it as closely as the other groups' do.
+	 */
+	.group:first-child .heading {
+		padding-block-start: calc((44px - 1lh) / 2);
 	}
 
 	.heading {
@@ -80,13 +85,21 @@
 		display: flex;
 		align-items: center;
 		gap: 12px;
-		min-block-size: 52px;
-		padding: 8px 10px 8px 8px;
+		min-block-size: 44px;
+		padding: 6px 10px 6px 6px;
 		border-radius: var(--r-md);
 		color: var(--text);
+		font: var(--type-ui);
 		text-decoration: none;
 		cursor: pointer;
 		transition: background-color var(--dur-fast) var(--ease-out);
+	}
+
+	@media (pointer: fine) {
+		.item {
+			min-block-size: 40px;
+			padding-block: 4px;
+		}
 	}
 
 	@media (hover: hover) {
@@ -99,6 +112,7 @@
 	.item.current {
 		background: var(--container);
 		color: var(--on-container);
+		font-weight: 600;
 	}
 
 	/* Keep the leading chip readable against the active row's matching accent container fill. */
@@ -118,33 +132,11 @@
 		outline-offset: -2px;
 	}
 
-	.text {
-		display: grid;
+	.label {
 		flex: 1;
 		min-inline-size: 0;
-	}
-
-	.label {
-		font: var(--type-ui);
-	}
-
-	.current .label {
-		font-weight: 600;
-	}
-
-	.value {
-		display: -webkit-box;
-		-webkit-box-orient: vertical;
-		-webkit-line-clamp: 2;
-		line-clamp: 2;
 		overflow: hidden;
-		color: var(--text-muted);
-		font: var(--type-meta);
-		letter-spacing: var(--track-meta);
-	}
-
-	.current .value {
-		color: inherit;
-		opacity: 0.8;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 </style>

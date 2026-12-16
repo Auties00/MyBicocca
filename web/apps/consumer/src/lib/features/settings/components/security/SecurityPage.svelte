@@ -2,7 +2,6 @@
 	import IconTimer from '~icons/ph/timer';
 	import IconPassword from '~icons/ph/password';
 	import IconLockSimple from '~icons/ph/lock-simple';
-	import IconShieldCheck from '~icons/ph/shield-check';
 	import IconPulse from '~icons/ph/pulse';
 	import IconLifebuoy from '~icons/ph/lifebuoy';
 	import IconCopy from '~icons/ph/copy';
@@ -193,11 +192,6 @@
 			<p class="hint">{m.settings_support_code_hint()}</p>
 		{/if}
 	</section>
-
-	<aside class="note">
-		<IconShieldCheck aria-hidden="true" />
-		<p>{m.settings_lock_note()}</p>
-	</aside>
 </SectionPage>
 
 {#key dialogRun}
@@ -274,24 +268,5 @@
 		font: var(--type-meta);
 		letter-spacing: var(--track-meta);
 		text-wrap: pretty;
-	}
-
-	.note {
-		display: flex;
-		gap: 12px;
-		padding: 14px 16px;
-		border-radius: var(--r-lg);
-		background: var(--surface-sunken);
-		color: var(--text-muted);
-		font: var(--type-meta);
-		letter-spacing: var(--track-meta);
-		text-wrap: pretty;
-	}
-
-	.note :global(svg) {
-		flex-shrink: 0;
-		inline-size: var(--icon);
-		block-size: var(--icon);
-		color: var(--success);
 	}
 </style>

@@ -6,6 +6,7 @@
 	import Grade from '#lib/ui/Grade.svelte';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
+	import type { Href } from '#lib/ui/types.ts';
 	import type { PrerequisiteStatus } from '../attempts.ts';
 	import { rowGrade } from '../format.ts';
 	import type { LibrettoRow, YearGroup } from '../transcript.ts';
@@ -24,9 +25,14 @@
 		view: LibrettoView;
 		selected?: number;
 		prerequisites?: Record<number, PrerequisiteStatus>;
+		/**
+		 * Beside the open course: one line each, and a row opens its course beside the list, in place
+		 * (`href` says where), rather than on a page of its own.
+		 */
+		beside?: { href: (row: LibrettoRow) => Href };
 	}
 
-	let { group, view, selected, prerequisites }: Props = $props();
+	let { group, view, selected, prerequisites, beside }: Props = $props();
 
 	function description(row: LibrettoRow, status: RowStatus): string {
 		return row.state === 'passed' && row.date
@@ -44,8 +50,12 @@
 				description={description(row, status)}
 				icon={status.icon}
 				iconTone={status.tone}
-				href={courseHref(row, view)}
+				href={beside ? beside.href(row) : courseHref(row, view)}
 				selected={row.id === selected}
+				dense={beside !== undefined}
+				data-sveltekit-noscroll={beside ? '' : undefined}
+				data-sveltekit-replacestate={beside ? '' : undefined}
+				data-sveltekit-keepfocus={beside ? '' : undefined}
 			>
 				{#snippet trailing()}
 					<span class={['values', `view-${view}`]}>

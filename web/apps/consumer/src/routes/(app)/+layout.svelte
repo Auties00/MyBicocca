@@ -7,7 +7,12 @@
 	import { session } from '#lib/data/session.svelte.ts';
 	import ReauthPrompt from '#lib/features/auth/components/ReauthPrompt.svelte';
 	import ProfilePane from '#lib/features/profile/components/ProfilePane.svelte';
-	import { isProfileUrl, PROFILE_PARAM, profilePane } from '#lib/features/profile/pane.svelte.ts';
+	import {
+		isProfileUrl,
+		PROFILE_PARAM,
+		profileIsPage,
+		profilePane
+	} from '#lib/features/profile/pane.svelte.ts';
 	import { useSearch } from '#lib/features/search/search.svelte.ts';
 	import AppLockGate from '#lib/features/settings/components/security/AppLockGate.svelte';
 	import { careerTitle } from '#lib/format/names.ts';
@@ -63,11 +68,11 @@
 		}
 	});
 
-	// Links to the Profile open its pane over the page, or move inside the open pane.
+	// Beside the rail links to the Profile open its pane over the page, or move inside the open pane; elsewhere they open its page.
 	beforeNavigate((navigation) => {
 		const { to, type } = navigation;
 		if (navigation.shallow || !to || (type !== 'link' && type !== 'goto')) return;
-		if (!isProfileUrl(to.url)) return;
+		if (!isProfileUrl(to.url) || profileIsPage()) return;
 		navigation.cancel();
 		profilePane.show(to.url);
 	});

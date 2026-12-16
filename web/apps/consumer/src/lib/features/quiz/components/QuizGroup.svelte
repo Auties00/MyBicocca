@@ -1,7 +1,6 @@
 <script lang="ts">
 	import IconCaretDown from '~icons/ph/caret-down';
 	import IconExam from '~icons/ph/exam';
-	import { shapePath, type ShapeName } from '#lib/features/elearning/shapes.ts';
 	import { formatNumber } from '#lib/format/numbers.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { groupTitle } from '../format.ts';
@@ -30,9 +29,6 @@
 		now
 	}: Props = $props();
 
-	/* As on the Content tab: an open section's badge blooms into one of Android's shapes. */
-	const SHAPES: readonly ShapeName[] = ['sunny', 'cookie', 'cookie4', 'puffy', 'burst', 'cookie6'];
-
 	const title = $derived(groupTitle(group));
 	/* The section's number on the Content tab, so a filter never renumbers the badges. */
 	const number = $derived(sectionNumber(group));
@@ -49,7 +45,6 @@
 			.join(' · ')
 	);
 	const finished = $derived(completion.total > 0 && completion.done === completion.total);
-	const shape = $derived(shapePath(SHAPES[((group.ordinal ?? 1) - 1) % SHAPES.length]));
 	const id = $props.id();
 </script>
 
@@ -64,7 +59,6 @@
 			onclick={() => (open = !open)}
 		>
 			<span class="badge" aria-hidden="true">
-				<svg class="bloom" viewBox="0 0 100 100"><path d={shape} /></svg>
 				{#if number !== null}
 					<span class="digit">{formatNumber(number)}</span>
 				{:else}
@@ -96,10 +90,20 @@
 <style>
 	.group {
 		--row-fill: color-mix(in oklch, var(--bg) 75%, var(--surface));
-		border-radius: var(--r-lg);
+		border-radius: var(--r-2xs);
 		background: var(--surface);
-		box-shadow: var(--elev-1);
+		box-shadow: var(--inner-light);
 		scroll-margin-block-start: calc(var(--topbar-h) + var(--control-h-lg) + 16px);
+	}
+
+	:global(li:first-child) > .group {
+		border-start-start-radius: var(--r-lg);
+		border-start-end-radius: var(--r-lg);
+	}
+
+	:global(li:last-child) > .group {
+		border-end-start-radius: var(--r-lg);
+		border-end-end-radius: var(--r-lg);
 	}
 
 	.deferred {
@@ -114,13 +118,13 @@
 
 	.toggle {
 		display: grid;
-		grid-template-columns: 44px minmax(0, 1fr) auto;
+		grid-template-columns: 32px minmax(0, 1fr) auto;
 		align-items: center;
 		gap: 14px;
 		inline-size: 100%;
-		padding: 14px 18px 14px 14px;
+		padding: 14px 18px 14px 16px;
 		border: 0;
-		border-radius: var(--r-lg);
+		border-radius: inherit;
 		background: none;
 		color: inherit;
 		font: inherit;
@@ -146,30 +150,17 @@
 		position: relative;
 		display: grid;
 		place-items: center;
-		inline-size: 44px;
-		block-size: 44px;
-		border-radius: 14px;
+		inline-size: 32px;
+		block-size: 32px;
+		border-radius: var(--r-sm);
 		background: var(--course-container);
 		color: var(--course-ink);
 		transition: background-color var(--dur-base) var(--ease-out);
 	}
 
-	.bloom {
-		position: absolute;
-		inset: -2px;
-		inline-size: calc(100% + 4px);
-		block-size: calc(100% + 4px);
-		fill: var(--course-bar);
-		opacity: 0;
-		transform: scale(0.6) rotate(0deg);
-		transition:
-			opacity var(--dur-base) var(--ease-out),
-			transform var(--dur-spring) var(--spring-pop);
-	}
-
 	.digit {
 		position: relative;
-		font: var(--type-title-m);
+		font: var(--type-ui-strong);
 		font-variant-numeric: lining-nums tabular-nums;
 		transition: color var(--dur-base) var(--ease-out);
 	}
@@ -182,12 +173,7 @@
 	}
 
 	.open .badge {
-		background: transparent;
-	}
-
-	.open .bloom {
-		opacity: 1;
-		transform: scale(1) rotate(120deg);
+		background: var(--course-bar);
 	}
 
 	.open .digit,
@@ -264,7 +250,6 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.bloom,
 		.toggle :global(.chevron) {
 			transition: none;
 		}

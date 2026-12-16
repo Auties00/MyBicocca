@@ -562,9 +562,10 @@
 		display: none;
 	}
 
+	/* Down to the middle of the reply's avatar: its top padding and half its 36 px. */
 	.reply::after {
 		inset-block-start: -10px;
-		block-size: 42px;
+		block-size: 40px;
 		inline-size: calc(var(--indent) / 2 - 2px);
 		border-inline-start: 2px solid var(--hairline-strong);
 		border-block-end: 2px solid var(--hairline-strong);

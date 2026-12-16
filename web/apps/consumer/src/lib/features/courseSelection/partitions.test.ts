@@ -68,9 +68,8 @@ describe('parsePartitionCode', () => {
 describe('partitionLabel', () => {
 	it('labels a partition from its description', () => {
 		expect(partitionLabel(option('T1', 'T1 FRONTALE TURNO 1'))).toEqual({
-			type: 'turno',
-			number: '1',
-			group: null
+			type: 'stream',
+			code: 'T1'
 		});
 		expect(partitionLabel(option('A-L', 'Cognomi A-L', 'A1'))).toEqual({
 			type: 'surnames',
@@ -103,13 +102,12 @@ describe('partitionLabel', () => {
 		expect(partitionLabel(option('TU', 'TU FRONTALE TURNO UNICO'))).toEqual({ type: 'single' });
 	});
 
-	it('reads the alphabetical split and the turno from the code when Esse3 describes neither', () => {
+	it('reads the alphabetical split and the stream from the code when Esse3 describes neither', () => {
 		expect(partitionLabel(option('M-Z', 'M-Z', 'A1'))).toEqual({ type: 'surnames', range: 'M-Z' });
-		expect(partitionLabel(option('T2', 'T2'))).toEqual({ type: 'turno', number: '2', group: null });
+		expect(partitionLabel(option('T2', 'T2'))).toEqual({ type: 'stream', code: 'T2' });
 		expect(partitionLabel(option('T2A', 'T2A FRONTALE TURNO 2 GRUPPO A'))).toEqual({
-			type: 'turno',
-			number: '2',
-			group: 'A'
+			type: 'stream',
+			code: 'T2A'
 		});
 	});
 

@@ -542,8 +542,9 @@
 		grid-template-columns: minmax(0, 1fr);
 		gap: var(--sp-7);
 		inline-size: 100%;
-		max-inline-size: calc(1120px + 2 * var(--gutter));
-		margin-inline: auto;
+		/* The dashboard page's column at its left edge, so the attempt's title keeps every page's. */
+		max-inline-size: calc(var(--w-dashboard) + 2 * var(--gutter));
+		margin-inline: 0 auto;
 		padding: var(--sp-5) var(--gutter) var(--sp-8);
 	}
 

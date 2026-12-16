@@ -55,7 +55,10 @@
 				<h2 id={headingId} tabindex="-1">{m.calendar_detail_title_fallback()}</h2>
 			{/if}
 		</div>
-		<IconButton icon={IconX} label={m.calendar_detail_close()} onclick={onclose} data-close />
+		<!-- Docked beside the calendar, Back already leaves the event: no second way out. -->
+		{#if !onback}
+			<IconButton icon={IconX} label={m.calendar_detail_close()} onclick={onclose} data-close />
+		{/if}
 	</header>
 	<div class="body">
 		{#if event}

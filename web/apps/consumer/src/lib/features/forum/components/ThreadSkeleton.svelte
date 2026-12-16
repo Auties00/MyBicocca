@@ -40,23 +40,22 @@
 		gap: 12px;
 	}
 
+	/* Flat, as the posts are: the opening one ruled off from the replies. */
 	.card {
 		display: grid;
 		gap: 12px;
-		padding: 16px;
-		border-radius: var(--r-lg);
-		background: var(--surface);
+		padding-block: 12px 4px;
 	}
 
 	.opening {
-		min-block-size: 200px;
-		padding: 20px 22px;
-		border-radius: var(--r-xl);
+		min-block-size: 190px;
+		padding-block: 4px 16px;
+		border-block-end: 1px solid var(--hairline);
 	}
 
 	.reply {
 		margin-inline-start: 28px;
-		min-block-size: 110px;
+		min-block-size: 100px;
 	}
 
 	.head {

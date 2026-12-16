@@ -19,7 +19,7 @@ class CourseSplitsTest {
 
     @Test
     fun `labels are read from the partition description`() {
-        assertThat(partition("T1", "T1 FRONTALE TURNO 1").label()).isEqualTo(SplitLabel.Stream(1))
+        assertThat(partition("T1", "T1 FRONTALE TURNO 1").label()).isEqualTo(SplitLabel.Stream("T1"))
         assertThat(partition("A-L", "Cognomi A-L", factor = "A1").label()).isEqualTo(SplitLabel.Surnames("A-L"))
         assertThat(partition("BER_T5", "BERGAMO--T5").label()).isEqualTo(SplitLabel.Site("Bergamo"))
         assertThat(partition("CAR_T6", "CARATE BRIANZA--T6").label()).isEqualTo(SplitLabel.Site("Carate Brianza"))
@@ -33,7 +33,7 @@ class CourseSplitsTest {
 
     @Test
     fun `a label falls back to the code`() {
-        assertThat(partition("T2", "T2").label()).isEqualTo(SplitLabel.Stream(2))
+        assertThat(partition("T2", "T2").label()).isEqualTo(SplitLabel.Stream("T2"))
         assertThat(partition("A-L", "A-L").label()).isEqualTo(SplitLabel.Surnames("A-L"))
         assertThat(partition("TUDID1", "TUDID1 TURNO DIDATTICO GRUPPO 1").label()).isEqualTo(SplitLabel.Code("TUDID1"))
         assertThat(partition("T1A", null).label()).isEqualTo(SplitLabel.Code("T1A"))
@@ -109,7 +109,7 @@ class CourseSplitsTest {
         )
         assertThat(course.splitControl(2025, SplitChoice.None)).isEqualTo(SplitControl.Choose)
         assertThat(course.splitControl(2025, SplitChoice(stream = "T1", exerciseGroup = "T1GEB"))).isEqualTo(
-            SplitControl.Chosen(listOf(SplitLabel.Stream(1), SplitLabel.Group(PartitionGroupKind.Exercise, "B"))),
+            SplitControl.Chosen(listOf(SplitLabel.Stream("T1"), SplitLabel.Group(PartitionGroupKind.Exercise, "B"))),
         )
         // A code the edition does not offer counts as not chosen.
         assertThat(course.splitControl(2025, SplitChoice(stream = "A-L"))).isEqualTo(SplitControl.Choose)

@@ -1,6 +1,8 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { MediaQuery } from 'svelte/reactivity';
 	import IconArrowRight from '~icons/ph/arrow-right';
 	import IconCalculator from '~icons/ph/calculator';
 	import IconCalendarCheck from '~icons/ph/calendar-check';
@@ -34,6 +36,7 @@
 	import { getCourseFrame } from '../courseFrame.ts';
 	import { gradeText } from '../format.ts';
 	import { Libretto } from '../libretto.svelte.ts';
+	import { profileIsPage } from '../pane.svelte.ts';
 	import { rowPrerequisitesQuery, rowQuery, rowTestsQuery } from '../queries.ts';
 	import { courseKey } from '../transcript.ts';
 	import { yearTitle } from './labels.ts';
@@ -76,6 +79,18 @@
 	const back = $derived(
 		frame.back ?? { href: resolve(`profile/exams${view}`), label: m.profile_libretto_title() }
 	);
+	/*
+	 * Where the Profile's page is wide enough to hold the libretto and a course side by side (from
+	 * 1280 px, beside the sidebar), a course opens beside the list: the address of one on a page of
+	 * its own gives way to the list with it open.
+	 */
+	const roomBeside = new MediaQuery('(width >= 1280px)', false);
+	$effect(() => {
+		if (frame.docked || !valid || !roomBeside.current || !profileIsPage()) return;
+		const credits = page.url.searchParams.get('view') === 'credits' ? 'view=credits&' : '';
+		void goto(resolve(`profile/exams?${credits}course=${id}`), { replaceState: true });
+	});
+
 	function attemptTitle(attempt: Attempt): string {
 		if (attempt.callDate) return formatDate(attempt.callDate, 'long');
 		return attempt.session ?? m.profile_course_attempt();

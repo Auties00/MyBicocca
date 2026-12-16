@@ -53,24 +53,29 @@
 		retrying={forums.refreshing}
 	/>
 {:else if forums.data === undefined}
+	<!-- Two grouped lists, as the announcements and the other forums will be. -->
 	<div class="layout split" aria-busy="true" aria-label={m.forum_list_loading()}>
-		<div class="card-skeleton">
-			{#if gate.visible}<Skeleton height="100%" radius="var(--r-xl)" />{/if}
-		</div>
-		<div class="rows-skeleton">
-			{#if gate.visible}
-				<Skeleton variant="text" width="40%" height="1.2em" />
-				{#each { length: 3 }, index (index)}
+		{#each [3, 2] as rows, group (group)}
+			<div class="group-skeleton">
+				<div class="head-skeleton">
+					{#if gate.visible}
+						<Skeleton variant="text" width="40%" height="1.2em" />
+						<Skeleton variant="text" width="25%" height="0.8em" />
+					{/if}
+				</div>
+				{#each { length: rows }, index (index)}
 					<div class="row-skeleton">
-						<Skeleton width="40px" height="40px" radius="12px" />
-						<span class="lines">
-							<Skeleton variant="text" width="{70 - index * 12}%" />
-							<Skeleton variant="text" width="45%" height="0.8em" />
-						</span>
+						{#if gate.visible}
+							<Skeleton width="40px" height="40px" radius="var(--r-sm)" />
+							<span class="lines">
+								<Skeleton variant="text" width="{70 - index * 12}%" />
+								<Skeleton variant="text" width="45%" height="0.8em" />
+							</span>
+						{/if}
 					</div>
 				{/each}
-			{/if}
-		</div>
+			</div>
+		{/each}
 	</div>
 {:else if forums.data.length === 0}
 	<EmptyState
@@ -115,24 +120,37 @@
 		}
 	}
 
-	.card-skeleton {
-		block-size: 440px;
-		border-radius: var(--r-xl);
-		background: var(--course-container);
+	.group-skeleton {
+		display: grid;
+		gap: 2px;
 	}
 
-	.rows-skeleton {
+	.head-skeleton,
+	.row-skeleton {
+		border-radius: var(--r-2xs);
+		background: var(--surface);
+	}
+
+	.head-skeleton {
 		display: grid;
-		gap: 12px;
+		gap: 6px;
+		min-block-size: 74px;
+		padding: 18px 16px 14px;
+		border-start-start-radius: var(--r-lg);
+		border-start-end-radius: var(--r-lg);
 	}
 
 	.row-skeleton {
 		display: flex;
 		align-items: center;
 		gap: 12px;
-		padding: 14px 16px;
-		border-radius: var(--r-md);
-		background: var(--surface);
+		min-block-size: 68px;
+		padding: 12px 16px;
+	}
+
+	.row-skeleton:last-child {
+		border-end-start-radius: var(--r-lg);
+		border-end-end-radius: var(--r-lg);
 	}
 
 	.lines {

@@ -45,7 +45,7 @@
 	data-discussion={discussionId(discussion)}
 	onclick={onopen}
 >
-	<AuthorAvatar name={discussion.userFullName} size={40} />
+	<AuthorAvatar name={discussion.userFullName} size={36} />
 	<span class="main">
 		<span class="subject">
 			{#if discussion.pinned}
@@ -94,35 +94,28 @@
 </a>
 
 <style>
+	/* One row of a grouped list, as the app's lists draw them: the list rounds the outer corners. */
 	.row {
-		position: relative;
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr);
 		gap: 12px;
-		padding: 14px 14px 12px;
-		border-radius: var(--r-lg);
+		padding: 12px 16px;
+		border-radius: inherit;
 		background: var(--surface);
 		box-shadow: var(--inner-light);
 		color: var(--text);
 		text-decoration: none;
-		transition:
-			background-color var(--dur-fast) var(--ease-out),
-			box-shadow var(--dur-fast) var(--ease-out);
+		transition: background-color var(--dur-fast) var(--ease-out);
 	}
 
-	.pinned {
-		background: var(--course-container);
+	.row:focus-visible {
+		outline-offset: -2px;
 	}
 
 	@media (hover: hover) {
-		/* The list rows' state layers, over the row's own fill. */
 		.row:hover {
 			background-image: linear-gradient(var(--state-hover), var(--state-hover));
 			transition-duration: 0s;
-		}
-
-		.pinned:hover {
-			background: var(--course-container-hover);
 		}
 	}
 
@@ -130,17 +123,21 @@
 		background-image: linear-gradient(var(--state-press), var(--state-press));
 	}
 
+	/* The open discussion, as the current row of the app's other lists. */
 	.selected,
 	.selected:hover {
-		box-shadow:
-			inset 0 0 0 2px var(--course-bar),
-			var(--inner-light);
+		background: var(--container);
+		color: var(--on-container);
+	}
+
+	.selected :is(.preview, .who, .when, .facts) {
+		color: color-mix(in oklch, var(--on-container) 72%, transparent);
 	}
 
 	.main {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto;
-		gap: 3px 10px;
+		gap: 2px 10px;
 		min-inline-size: 0;
 	}
 
@@ -155,17 +152,13 @@
 		text-wrap: pretty;
 	}
 
-	.pinned .subject {
-		color: var(--course-ink);
-	}
-
 	.subject :global(.flag) {
 		display: inline-block;
 		inline-size: 14px;
 		block-size: 14px;
-		margin-inline-end: 3px;
+		margin-inline-end: 4px;
 		vertical-align: -1px;
-		color: var(--course-ink);
+		color: var(--accent-text);
 	}
 
 	.unread .subject {
@@ -173,11 +166,11 @@
 	}
 
 	.when {
-		padding-block-start: 1px;
+		padding-block-start: 2px;
 		color: var(--text-muted);
 		font: var(--type-meta);
-		font-size: 0.75rem;
 		white-space: nowrap;
+		font-variant-numeric: tabular-nums;
 	}
 
 	.unread .when {

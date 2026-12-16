@@ -5,17 +5,13 @@
 	import IconWarning from '~icons/ph/warning-bold';
 	import type { Icon } from '#lib/ui/types.ts';
 	import type { ActivityStatus } from '../model.ts';
-	import { clover, scallop } from '../shapes.ts';
 
-	/* A shape and a glyph per status, so the colour is never the only cue. */
-	const LOOKS: Record<ActivityStatus, { path: string; icon: Icon }> = {
-		todo: { path: scallop(6, 0.09), icon: IconNotePencil },
-		partial: { path: clover(), icon: IconHourglass },
-		done: { path: 'M20 0a20 20 0 1 1 0 40a20 20 0 1 1 0-40Z', icon: IconCheck },
-		misconfigured: {
-			path: 'M10 1h20a9 9 0 0 1 9 9v20a9 9 0 0 1-9 9H10a9 9 0 0 1-9-9V10a9 9 0 0 1 9-9Z',
-			icon: IconWarning
-		}
+	/* A glyph per status, so the colour is never the only cue. */
+	const ICONS: Record<ActivityStatus, Icon> = {
+		todo: IconNotePencil,
+		partial: IconHourglass,
+		done: IconCheck,
+		misconfigured: IconWarning
 	};
 </script>
 
@@ -27,12 +23,12 @@
 
 	let { status, size = 40 }: Props = $props();
 
-	const look = $derived(LOOKS[status]);
+	const Glyph = $derived(ICONS[status]);
 </script>
 
+<!-- A tonal chip, as the app's icon chips are. -->
 <span class={['glyph', status]} style:--size="{size}px" aria-hidden="true">
-	<svg class="shape" viewBox="0 0 40 40"><path d={look.path} /></svg>
-	<look.icon class="icon" />
+	<Glyph class="icon" />
 </span>
 
 <style>
@@ -43,15 +39,9 @@
 		place-items: center;
 		inline-size: var(--size);
 		block-size: var(--size);
+		border-radius: calc(var(--size) * 0.3);
+		background: var(--glyph-bg);
 		color: var(--glyph-fg);
-	}
-
-	.shape {
-		position: absolute;
-		inset: 0;
-		inline-size: 100%;
-		block-size: 100%;
-		fill: var(--glyph-bg);
 	}
 
 	.glyph :global(.icon) {

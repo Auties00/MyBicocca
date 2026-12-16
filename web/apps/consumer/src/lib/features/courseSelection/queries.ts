@@ -682,6 +682,28 @@ export function courseCatalogQuery(scope: CareerScope): QueryOptions<CourseCatal
 	return {
 		key: careerKey(scope, 'courses', 'catalog'),
 		load: async () => {
+			const { currentYear, courses } = await fetchQuery(courseOutlineQuery(scope));
+			return { currentYear, courses: await catalogCourses(scope, courses, currentYear) };
+		},
+		policy: policies.memory(10)
+	};
+}
+
+/** The plan of a career before any of its courses' lessons are read, and the year running now. */
+export interface CourseOutline {
+	currentYear: number;
+	courses: PlanCourse[];
+}
+
+/**
+ * The career's courses as the plan lists them, the quick part of the catalog: enough to know
+ * every year of the degree at once, while each year's lessons and splits load
+ * ({@link courseYearQuery}). What every year will need starts loading meanwhile.
+ */
+export function courseOutlineQuery(scope: CareerScope): QueryOptions<CourseOutline> {
+	return {
+		key: careerKey(scope, 'courses', 'outline'),
+		load: async () => {
 			const currentYear = academicYear();
 			const programme = scope.career.easyStaffProgramCode;
 			if (programme !== null) {
@@ -691,30 +713,63 @@ export function courseCatalogQuery(scope: CareerScope): QueryOptions<CourseCatal
 				}
 				void prefetch(lessonCodesQuery(scope, currentYear, programme));
 			}
-			const [courses, own] = await Promise.all([
-				fetchQuery(planCoursesQuery(scope)),
-				fetchQuery(ownPartitionsQuery(scope))
-			]);
-			const programmes = programmesOfPlan(scope, courses);
-			const catalog = new Array<CatalogCourse>(courses.length);
-			/* The courses still to pass are the ones the student is here for: theirs go out first. */
-			const passedLast = [...courses.keys()].sort(
-				(a, b) =>
-					Number(courses[a].status === 'passed') - Number(courses[b].status === 'passed') || a - b
-			);
-			await Promise.all(
-				passedLast.map(async (index) => {
-					const course = await catalogCourse(scope, courses[index], currentYear, own, programmes);
-					catalog[index] = course;
-					if (course.unfiltered && course.status !== 'passed') {
-						void prefetch(offeredSplitQuery(scope, course));
-					}
-				})
-			);
-			return { currentYear, courses: catalog };
+			void prefetch(ownPartitionsQuery(scope));
+			return { currentYear, courses: await fetchQuery(planCoursesQuery(scope)) };
 		},
 		policy: policies.memory(10)
 	};
+}
+
+/** The courses of one year of the degree (`courseYear`, 0 for those tied to none) as the Courses step lists them. */
+export function courseYearQuery(
+	scope: CareerScope,
+	courseYear: number
+): QueryOptions<CatalogCourse[]> {
+	return {
+		key: careerKey(scope, 'courses', 'catalog', 'year', courseYear),
+		load: async () => {
+			const { currentYear, courses } = await fetchQuery(courseOutlineQuery(scope));
+			return catalogCourses(
+				scope,
+				courses.filter((course) => course.courseYear === courseYear),
+				currentYear,
+				courses
+			);
+		},
+		policy: policies.memory(10)
+	};
+}
+
+/**
+ * `courses` as the Courses step lists them, in their order. A failure of any course fails the
+ * whole, since a course shown without its lessons would be shown wrong.
+ *
+ * @param plan The whole plan, whose programmes the courses' lessons are looked up in.
+ */
+async function catalogCourses(
+	scope: CareerScope,
+	courses: readonly PlanCourse[],
+	currentYear: number,
+	plan: readonly PlanCourse[] = courses
+): Promise<CatalogCourse[]> {
+	const own = await fetchQuery(ownPartitionsQuery(scope));
+	const programmes = programmesOfPlan(scope, plan);
+	const catalog = new Array<CatalogCourse>(courses.length);
+	/* The courses still to pass are the ones the student is here for: theirs go out first. */
+	const passedLast = [...courses.keys()].sort(
+		(a, b) =>
+			Number(courses[a].status === 'passed') - Number(courses[b].status === 'passed') || a - b
+	);
+	await Promise.all(
+		passedLast.map(async (index) => {
+			const course = await catalogCourse(scope, courses[index], currentYear, own, programmes);
+			catalog[index] = course;
+			if (course.unfiltered && course.status !== 'passed') {
+				void prefetch(offeredSplitQuery(scope, course));
+			}
+		})
+	);
+	return catalog;
 }
 
 /**

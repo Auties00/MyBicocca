@@ -15,7 +15,6 @@
     <string name="course_selection_split_single">Single</string>
     <string name="course_selection_split_choose">Choose</string>
     <string name="course_selection_split_change">Change the split of %1$s</string>
-    <string name="course_selection_stream_n">Stream %1$d</string>
     <string name="course_selection_stream_single">Single stream</string>
     <string name="course_selection_stream_none">Not split</string>
     <string name="course_selection_surnames">Surnames %1$s</string>

@@ -7,7 +7,7 @@
 	import type { PlaylistItem } from '../../content.ts';
 	import { coursePath } from '../../links.ts';
 	import { isInProgress, progressRatio, type ProgressMap } from '../../video/progress.ts';
-	import WavyProgress from '../WavyProgress.svelte';
+	import WatchProgress from '../WatchProgress.svelte';
 
 	interface Props {
 		items: readonly PlaylistItem[];
@@ -66,9 +66,9 @@
 						</span>
 						{#if isInProgress(saved) && !watched}
 							<span class="bar">
-								<WavyProgress
+								<WatchProgress
 									value={progressRatio(saved)}
-									wavy={lastSeen === item.cmId}
+									current={lastSeen === item.cmId}
 									label={m.course_module_watched_percent({
 										percent: formatPercent(progressRatio(saved))
 									})}

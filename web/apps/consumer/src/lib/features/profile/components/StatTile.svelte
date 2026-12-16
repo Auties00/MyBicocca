@@ -1,6 +1,5 @@
 <script lang="ts">
 	import type { ResolvedPathname } from '$app/types';
-	import { formatPercent } from '#lib/format/numbers.ts';
 	import Card from '#lib/ui/Card.svelte';
 	import Meter from '#lib/ui/Meter.svelte';
 	import Stat from '#lib/ui/Stat.svelte';
@@ -33,8 +32,6 @@
 		icon: Glyph,
 		countUp
 	}: Props = $props();
-
-	const progress = $derived('ratio' in line ? line : undefined);
 </script>
 
 <Card {href} padding="none">
@@ -58,11 +55,6 @@
 			{/snippet}
 		</Stat>
 		<span class="sr-only">{action}</span>
-		{#if progress}
-			<span class="clip" aria-hidden="true">
-				<span class="watermark" data-text={formatPercent(progress.ratio)}></span>
-			</span>
-		{/if}
 		{#if Glyph && value !== null}
 			<span class="icon" aria-hidden="true"><Glyph /></span>
 		{/if}
@@ -112,52 +104,9 @@
 		block-size: 22px;
 	}
 
-	/* The card doesn't clip: this does, for the watermark that bleeds off its edge. */
-	.clip {
-		position: absolute;
-		inset: 0;
-		z-index: -1;
-		overflow: hidden;
-		border-radius: var(--r-lg);
-		pointer-events: none;
-	}
-
-	@supports (corner-shape: squircle) {
-		.clip {
-			corner-shape: squircle;
-			border-radius: calc(var(--r-lg) * 1.5);
-		}
-	}
-
-	/* A narrow tile has no room for it beside the figure: tiles can then sit side by side. */
-	@container tile (width < 260px) {
-		.clip {
-			display: none;
-		}
-	}
-
-	/*
-	 * Android's huge faded percentage bleeding off the trailing edge, in the figures' UI face.
-	 * Generated content: it is decoration, not text to read or to contrast-check.
-	 */
-	.watermark::before {
-		content: attr(data-text);
-	}
-
-	.watermark {
-		position: absolute;
-		inset-block-start: 22px;
-		inset-inline-end: -0.12em;
-		color: var(--text);
-		font: 600 5.5rem / 1 var(--font-ui);
-		letter-spacing: -0.04em;
-		opacity: 0.055;
-		transform: rotate(-12deg);
-	}
-
 	@media (hover: hover) {
 		.tile:hover .icon {
-			transform: scale(1.08) rotate(-6deg);
+			transform: scale(1.06);
 		}
 	}
 

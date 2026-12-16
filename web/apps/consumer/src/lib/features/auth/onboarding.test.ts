@@ -62,7 +62,7 @@ describe('OnboardingController', () => {
 		expect(flow.canGoBack).toBe(false);
 
 		flow.next();
-		expect(flow.step).toBe('theme');
+		expect(flow.step).toBe('language');
 		expect(flow.trackedIndex).toBe(0);
 		expect(flow.canGoBack).toBe(true);
 		expect(flow.segmentFill(0)).toBe(1);
@@ -79,6 +79,7 @@ describe('OnboardingController', () => {
 			'courses',
 			'elearning',
 			'elearning_courses',
+			'friends',
 			'optional_services'
 		]);
 		expect(flow.trackedIndex).toBe(0);
@@ -87,6 +88,7 @@ describe('OnboardingController', () => {
 	it('puts the career and the courses after Esse3, the e-learning courses after e-learning', () => {
 		expect(FIRST_LAUNCH_STEPS).toEqual([
 			'welcome',
+			'language',
 			'theme',
 			'esse3',
 			'career',
@@ -96,6 +98,7 @@ describe('OnboardingController', () => {
 			'friends',
 			'mensa',
 			'affluences',
+			'coffeecapp',
 			'protection',
 			'complete'
 		]);
@@ -177,7 +180,7 @@ describe('OnboardingController', () => {
 		const flow = new OnboardingController('first_launch');
 		flow.jumpTo('elearning');
 		flow.next();
-		expect(flow.step).toBe('mensa');
+		expect(flow.step).toBe('friends');
 		flow.back();
 		expect(flow.step).toBe('elearning');
 	});
@@ -188,9 +191,36 @@ describe('OnboardingController', () => {
 		flow.jumpTo('elearning');
 		expect(flow.courses.selection).toEqual([]);
 		flow.next();
-		expect(flow.step).toBe('optional_services');
+		expect(flow.step).toBe('friends');
 		flow.back();
 		expect(flow.step).toBe('elearning');
+	});
+
+	it('picks the palette, then the brightness, as two pages of the theme step', () => {
+		const flow = new OnboardingController('first_launch');
+		flow.jumpTo('theme');
+		const themeIdx = flow.trackedIndex;
+		expect(flow.themeStage).toBe('palette');
+		expect(flow.segmentFill(themeIdx)).toBe(0.5);
+
+		flow.continueTheme();
+		expect(flow.step).toBe('theme');
+		expect(flow.themeStage).toBe('brightness');
+		expect(flow.segmentFill(themeIdx)).toBe(1);
+
+		// Back on the brightness page returns to the palette instead of leaving the step.
+		flow.back();
+		expect(flow.step).toBe('theme');
+		expect(flow.themeStage).toBe('palette');
+
+		flow.continueTheme();
+		flow.continueTheme();
+		expect(flow.step).toBe('esse3');
+
+		// Coming back into the step lands on its last page.
+		flow.back();
+		expect(flow.step).toBe('theme');
+		expect(flow.themeStage).toBe('brightness');
 	});
 
 	it('handles sub-stage navigation and fractional progress inside AccountProtection', () => {

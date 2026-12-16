@@ -20,7 +20,6 @@ import IconPalette from '~icons/ph/palette';
 import IconTranslate from '~icons/ph/translate';
 import IconLock from '~icons/ph/lock-simple';
 import IconFolder from '~icons/ph/folder-simple';
-import IconSlidersHorizontal from '~icons/ph/sliders-horizontal';
 import IconInfo from '~icons/ph/info';
 import IconShieldCheck from '~icons/ph/shield-check';
 import IconCertificate from '~icons/ph/certificate';
@@ -264,14 +263,6 @@ const subPages: readonly PageEntry[] = [
 		label: m.shell_settings_files,
 		parent: m.shell_settings,
 		keywords: m.shell_kw_files
-	},
-	{
-		id: 'settings-calendars',
-		path: 'settings/calendars',
-		icon: IconSlidersHorizontal,
-		label: m.calendars_title,
-		parent: m.shell_settings,
-		keywords: m.calendars_keywords
 	},
 	{
 		id: 'settings-about',

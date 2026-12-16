@@ -1,8 +1,31 @@
 /** The steps whose preview floats Android's onboarding artwork around it. */
 export type OrbitScene =
-	'welcome' | 'complete' | 'mensa' | 'affluences' | 'esse3' | 'elearning' | 'protection';
+	| 'welcome'
+	| 'language'
+	| 'friends'
+	| 'complete'
+	| 'mensa'
+	| 'affluences'
+	| 'coffeecapp'
+	| 'esse3'
+	| 'elearning'
+	| 'protection';
 
-export type OrbitIcon = 'calendar' | 'bell' | 'lock' | 'play' | 'book' | 'graduation';
+export type OrbitIcon =
+	| 'calendar'
+	| 'bell'
+	| 'lock'
+	| 'play'
+	| 'book'
+	| 'graduation'
+	| 'globe'
+	| 'translate'
+	| 'coffee'
+	| 'drop'
+	| 'nfc'
+	| 'card'
+	| 'users'
+	| 'qr';
 
 /**
  * One piece of the floating set. [x] and [y] place its centre, in percent of the preview's stage;
@@ -109,6 +132,22 @@ export const ORBIT_BADGES: Record<OrbitScene, readonly OrbitBadge[]> = {
 			delay: -3,
 			duration: 8.5
 		}
+	],
+	language: [
+		{ icon: 'translate', x: 10, y: 16, size: 12, delay: 0, duration: 7 },
+		{ icon: 'globe', x: 88, y: 18, size: 11, delay: -2, duration: 8 },
+		{ icon: 'calendar', x: 90, y: 72, size: 10, delay: -4, duration: 6.5 }
+	],
+	friends: [
+		{ icon: 'users', x: 10, y: 16, size: 12, delay: 0, duration: 7 },
+		{ icon: 'qr', x: 88, y: 20, size: 12, delay: -2, duration: 8 },
+		{ icon: 'calendar', x: 90, y: 72, size: 10, delay: -4, duration: 6.5 }
+	],
+	coffeecapp: [
+		{ icon: 'coffee', x: 10, y: 14, size: 12, delay: 0, duration: 7 },
+		{ icon: 'nfc', x: 88, y: 18, size: 11, delay: -2, duration: 8 },
+		{ icon: 'drop', x: 90, y: 70, size: 10, delay: -4, duration: 6.5 },
+		{ icon: 'card', x: 6, y: 74, size: 10, delay: -1, duration: 7.5 }
 	],
 	esse3: [
 		{ grade: '30L', x: 4, y: 8, size: 11, delay: 0, duration: 7 },

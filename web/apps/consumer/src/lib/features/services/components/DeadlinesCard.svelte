@@ -205,48 +205,84 @@
 		}
 	}
 
+	/*
+	 * In the services pane the deadlines are a row like the services under them: a small chip
+	 * (the accent while something is urgent), the name, the summary on one quiet line.
+	 */
 	.nav {
 		gap: 12px;
-		padding: 12px;
-		border-radius: var(--r-lg);
+		/* The height of the sidebar's MyBicocca row, so the pane's first row shares its centre. */
+		min-block-size: 44px;
+		padding: 2px 10px 2px 6px;
+		border-radius: var(--r-md);
+		background: none;
+		color: var(--text);
+		box-shadow: none;
+	}
+
+	@media (hover: hover) {
+		.nav:not(.current):hover {
+			background: var(--state-hover);
+			transition-duration: 0s;
+		}
+	}
+
+	.nav:active {
+		transform: none;
 	}
 
 	.nav .tile {
-		inline-size: 40px;
-		block-size: 40px;
-		border-radius: 13px;
+		inline-size: 32px;
+		block-size: 32px;
+		border-radius: var(--r-sm);
+		background: var(--container);
+		color: var(--accent-text);
 	}
 
 	.nav .tile :global(svg) {
-		inline-size: 22px;
-		block-size: 22px;
+		inline-size: 18px;
+		block-size: 18px;
+	}
+
+	.nav.urgent .tile {
+		background: var(--accent);
+		color: var(--on-accent);
 	}
 
 	.nav .title {
-		font-size: 1rem;
+		font: var(--type-ui);
+		letter-spacing: normal;
 	}
 
 	.nav .caveat {
 		padding-inline: 4px;
 	}
 
-	/*
-	 * Narrow beside the list, each figure takes a line of its own ("2 urgenti", then "Prossima il
-	 * 29 ott"), and the card always keeps two, so the list below doesn't move when "Loading…"
-	 * turns into the summary.
-	 */
+	/* Two lines at most, kept from the start, so the list below doesn't move as the summary loads. */
 	.nav .line {
-		min-block-size: 2lh;
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		overflow: hidden;
+		color: var(--text-muted);
 		font: var(--type-meta);
+		opacity: 1;
 	}
 
-	.nav .part {
-		display: block;
-		text-wrap: balance;
+	.nav.current {
+		background: var(--container);
+		color: var(--on-container);
+		box-shadow: none;
 	}
 
-	.nav .separator {
-		display: none;
+	.nav.current .title {
+		font-weight: 600;
+	}
+
+	.nav.current .line {
+		color: inherit;
+		opacity: 0.8;
 	}
 
 	.current {

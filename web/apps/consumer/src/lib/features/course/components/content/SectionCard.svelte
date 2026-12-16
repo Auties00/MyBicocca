@@ -108,11 +108,21 @@
 	.section {
 		--row-bg: color-mix(in oklch, var(--bg) 75%, var(--surface));
 		--row-hover: var(--surface-hover);
-		border-radius: var(--r-lg);
+		border-radius: var(--r-2xs);
 		background: var(--surface);
-		box-shadow: var(--elev-1);
+		box-shadow: var(--inner-light);
 		/* The root already keeps clear of the top bar; this clears the sticky tabs. */
 		scroll-margin-block-start: calc(var(--control-h-lg) + 8px);
+	}
+
+	:global(li:first-child) > .section {
+		border-start-start-radius: var(--r-lg);
+		border-start-end-radius: var(--r-lg);
+	}
+
+	:global(li:last-child) > .section {
+		border-end-start-radius: var(--r-lg);
+		border-end-end-radius: var(--r-lg);
 	}
 
 	.deferred {
@@ -127,13 +137,13 @@
 
 	.toggle {
 		display: grid;
-		grid-template-columns: 44px minmax(0, 1fr) auto;
+		grid-template-columns: 32px minmax(0, 1fr) auto;
 		align-items: center;
 		gap: 14px;
 		inline-size: 100%;
-		padding: 14px 18px 14px 14px;
+		padding: 14px 18px 14px 16px;
 		border: 0;
-		border-radius: var(--r-lg);
+		border-radius: inherit;
 		background: none;
 		color: inherit;
 		font: inherit;
@@ -155,15 +165,16 @@
 		outline-offset: -2px;
 	}
 
+	/* The section's number in a small tonal chip, as the app's icon chips are. */
 	.badge {
 		display: grid;
 		place-items: center;
-		inline-size: 44px;
-		block-size: 44px;
-		border-radius: 14px;
+		inline-size: 32px;
+		block-size: 32px;
+		border-radius: var(--r-sm);
 		background: var(--course-container);
 		color: var(--course-ink);
-		font: var(--type-title-m);
+		font: var(--type-ui-strong);
 		font-variant-numeric: tabular-nums;
 		transition:
 			background-color var(--dur-base) var(--ease-out),

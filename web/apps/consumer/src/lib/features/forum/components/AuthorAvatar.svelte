@@ -1,20 +1,16 @@
 <script lang="ts">
-	import { shapePath, type ShapeName } from '#lib/features/elearning/shapes.ts';
 	import { courseSlot } from '#lib/ui/courseSlot.ts';
 
 	interface Props {
-		/** The author's full name; the same name always gets the same shape and colour. */
+		/** The author's full name; the same name always gets the same colour. */
 		name: string;
 		size?: number;
 	}
 
 	let { name, size = 40 }: Props = $props();
 
-	/* Moodle pictures are almost always the placeholder: initials on a shape tell people apart. */
-	const SHAPES: readonly ShapeName[] = ['cookie6', 'puffy', 'burst', 'sunny', 'cookie'];
-
+	/* Moodle pictures are almost always the placeholder: tinted initials tell people apart. */
 	const slot = $derived(courseSlot(name));
-	const shape = $derived(SHAPES[courseSlot(`${name}·shape`) % SHAPES.length]);
 	const initials = $derived(
 		name
 			.trim()
@@ -27,33 +23,21 @@
 </script>
 
 <span class="avatar" data-course={slot} style:--size="{size}px" aria-hidden="true">
-	<svg viewBox="0 0 100 100" focusable="false"><path d={shapePath(shape)} /></svg>
-	<span class="initials">{initials}</span>
+	{initials}
 </span>
 
 <style>
 	.avatar {
-		position: relative;
 		display: inline-grid;
 		place-items: center;
 		flex-shrink: 0;
 		inline-size: var(--size);
 		block-size: var(--size);
+		border-radius: 50%;
+		background: light-dark(oklch(90% 0.05 var(--course-h)), oklch(34% 0.06 var(--course-h)));
+		color: light-dark(oklch(36% 0.1 var(--course-h)), oklch(92% 0.04 var(--course-h)));
+		font: 600 calc(var(--size) * 0.38) / 1 var(--font-ui);
+		letter-spacing: 0.01em;
 		user-select: none;
-	}
-
-	svg {
-		position: absolute;
-		inset: 0;
-		inline-size: 100%;
-		block-size: 100%;
-		fill: light-dark(oklch(87% 0.075 var(--course-h)), oklch(38% 0.085 var(--course-h)));
-	}
-
-	.initials {
-		position: relative;
-		color: light-dark(oklch(36% 0.11 var(--course-h)), oklch(93% 0.045 var(--course-h)));
-		font: 650 calc(var(--size) * 0.36) / 1 var(--font-ui);
-		letter-spacing: 0.02em;
 	}
 </style>

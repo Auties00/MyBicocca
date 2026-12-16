@@ -1,8 +1,9 @@
 <script lang="ts">
+	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import IconChecks from '~icons/ph/checks';
 	import { today } from '#lib/data/clock.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import SectionHeader from '#lib/ui/SectionHeader.svelte';
+	import Sections from '#lib/ui/Sections.svelte';
 	import type { Fees } from '../stores.svelte.ts';
 	import InvoiceHistory from './InvoiceHistory.svelte';
 	import InvoiceTicket from './InvoiceTicket.svelte';
@@ -17,63 +18,62 @@
 	let { fees, beside, selected }: Props = $props();
 
 	const toPay = $derived(fees.split.toPay);
-	const toPayId = $props.id();
-	const historyId = `${toPayId}-history`;
+	const settled = $derived(fees.years.reduce((sum, year) => sum + year.invoices.length, 0));
 </script>
 
-<div class="fees">
-	<section class="section" aria-labelledby={toPayId}>
-		<SectionHeader
-			id={toPayId}
-			title={m.payments_to_pay_heading()}
-			description={toPay.length > 0 && !beside ? m.payments_to_pay_description() : undefined}
-		/>
-		{#if toPay.length > 0}
-			<ul class={['tickets', { beside }]} role="list">
-				{#each toPay as invoice (invoice.id)}
-					<li>
-						<InvoiceTicket
-							{invoice}
-							today={today.current}
-							selected={String(invoice.id) === selected}
-						/>
-					</li>
-				{/each}
-			</ul>
-		{:else}
-			<p class="settled">
-				<IconChecks aria-hidden="true" />
-				<span>
-					<span class="settled-title">{m.payments_nothing_due_title()}</span>
-					<span class="settled-body">{m.payments_nothing_due_body()}</span>
-				</span>
-			</p>
-		{/if}
-	</section>
+<Sections
+	label={m.shell_service_fees()}
+	sections={[
+		{
+			id: 'to-pay',
+			title: m.payments_to_pay_heading(),
+			caption: toPay.length > 0 && !beside ? m.payments_to_pay_description() : undefined,
+			count: toPay.length,
+			content: due
+		},
+		...(fees.years.length > 0
+			? [
+					{
+						id: 'history',
+						title: m.payments_history_heading(),
+						caption: beside ? undefined : m.payments_history_description(),
+						count: settled,
+						content: history
+					}
+				]
+			: [])
+	]}
+/>
 
-	{#if fees.years.length > 0}
-		<section class="section" aria-labelledby={historyId}>
-			<SectionHeader
-				id={historyId}
-				title={m.payments_history_heading()}
-				description={beside ? undefined : m.payments_history_description()}
-			/>
-			<InvoiceHistory years={fees.years} {selected} labelledby={historyId} />
-		</section>
+{#snippet due()}
+	{#if toPay.length > 0}
+		<ul class={['tickets', { beside }]} role="list">
+			{#each toPay as invoice (invoice.id)}
+				<li>
+					<InvoiceTicket
+						{invoice}
+						today={today.current}
+						selected={String(invoice.id) === selected}
+					/>
+				</li>
+			{/each}
+		</ul>
+	{:else}
+		<!-- The same empty state as every list's, in the tone of a good outcome. -->
+		<EmptyState
+			icon={IconChecks}
+			tone="success"
+			title={m.payments_nothing_due_title()}
+			body={m.payments_nothing_due_body()}
+		/>
 	{/if}
-</div>
+{/snippet}
+
+{#snippet history()}
+	<InvoiceHistory years={fees.years} {selected} label={m.payments_history_heading()} />
+{/snippet}
 
 <style>
-	.fees {
-		display: grid;
-		gap: var(--sp-7);
-	}
-
-	.section {
-		display: grid;
-		gap: var(--sp-4);
-	}
-
 	.tickets {
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
@@ -86,40 +86,5 @@
 	.tickets.beside {
 		grid-template-columns: minmax(0, 1fr);
 		gap: var(--sp-3);
-	}
-
-	.settled {
-		display: flex;
-		align-items: flex-start;
-		gap: var(--sp-3);
-		padding: var(--sp-4);
-		border-radius: var(--r-lg);
-		background: var(--surface);
-		box-shadow: var(--elev-1), var(--inner-light);
-	}
-
-	.settled :global(svg) {
-		flex: none;
-		inline-size: 22px;
-		block-size: 22px;
-		margin-block-start: 1px;
-		color: var(--success);
-	}
-
-	.settled > span {
-		display: grid;
-		gap: 2px;
-	}
-
-	.settled-title {
-		font-family: var(--font-display);
-		font-size: 1.1875rem;
-		line-height: 1.25;
-	}
-
-	.settled-body {
-		color: var(--text-muted);
-		font: var(--type-meta);
-		text-wrap: pretty;
 	}
 </style>

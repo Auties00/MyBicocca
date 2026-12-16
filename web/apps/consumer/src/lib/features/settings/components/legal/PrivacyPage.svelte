@@ -61,9 +61,11 @@
 	];
 </script>
 
-<SectionPage title={m.settings_privacy_title()} subtitle={m.settings_privacy_page_subtitle()}>
-	<p class="lead">{m.settings_privacy_lead()}</p>
-
+<SectionPage
+	title={m.settings_privacy_title()}
+	subtitle={m.settings_privacy_page_subtitle()}
+	width="dashboard"
+>
 	<div class="topics">
 		{#each topics as topic (topic.id)}
 			<section class="topic" aria-labelledby="privacy-{topic.id}">
@@ -88,36 +90,36 @@
 </SectionPage>
 
 <style>
-	.lead {
-		max-inline-size: 48ch;
-		font: var(--type-body);
-		font-size: 1.125rem;
-		text-wrap: pretty;
-	}
-
+	/*
+	 * A card per topic: paragraphs read better apart than as rows of one list. Two columns where
+	 * there is room.
+	 */
 	.topics {
+		container: topics / inline-size;
 		display: grid;
-		gap: 2px;
+		gap: var(--sp-3);
 	}
 
 	.topic {
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr);
+		align-content: start;
 		gap: 16px;
 		padding: 18px 20px;
-		border-radius: var(--r-2xs);
+		border-radius: var(--r-lg);
 		background: var(--surface);
 		box-shadow: var(--inner-light);
 	}
 
-	.topic:first-child {
-		border-start-start-radius: var(--r-lg);
-		border-start-end-radius: var(--r-lg);
-	}
+	@container topics (width >= 760px) {
+		.topics {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
 
-	.topic:last-child {
-		border-end-start-radius: var(--r-lg);
-		border-end-end-radius: var(--r-lg);
+		/* An odd one out at the end takes the whole row. */
+		.topic:last-child:nth-child(odd) {
+			grid-column: 1 / -1;
+		}
 	}
 
 	.text {

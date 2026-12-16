@@ -204,7 +204,7 @@
 				{#if course.staff.length > 0}
 					<section class="section" aria-labelledby="overview-staff">
 						<h2 class="heading" id="overview-staff">{m.course_staff()}</h2>
-						<StaffList staff={course.staff} courseTitle={course.title} courseId={course.id} />
+						<StaffList staff={course.staff} courseTitle={course.title} />
 					</section>
 				{/if}
 				{#if links.length > 0}
@@ -250,8 +250,9 @@
 		min-inline-size: 0;
 	}
 
-	/* The page's width decides, not the window's: beside the sidebar a 1024 px window is narrow. */
-	@container page (width >= 880px) {
+	/* The panel's width decides, not the window's: beside the sidebar and the sections' column a
+	   wide window can still leave it narrow. */
+	@container panel (width >= 820px) {
 		.overview {
 			grid-template-columns: minmax(0, 36rem) minmax(320px, 36%);
 			grid-template-rows: auto 1fr;
@@ -294,7 +295,7 @@
 		padding: 20px;
 		border-radius: var(--r-lg);
 		background: var(--surface);
-		box-shadow: var(--elev-1);
+		box-shadow: var(--inner-light);
 	}
 
 	.pair {

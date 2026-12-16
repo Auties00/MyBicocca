@@ -15,7 +15,6 @@
     <string name="course_selection_split_single">Unico</string>
     <string name="course_selection_split_choose">Scegli</string>
     <string name="course_selection_split_change">Cambia turno di %1$s</string>
-    <string name="course_selection_stream_n">Turno %1$d</string>
     <string name="course_selection_stream_single">Turno unico</string>
     <string name="course_selection_stream_none">Nessun partizionamento</string>
     <string name="course_selection_surnames">Cognomi %1$s</string>

@@ -263,9 +263,9 @@
 		display: grid;
 		gap: var(--sp-5);
 		padding: var(--sp-5);
-		border-radius: var(--r-xl);
+		border-radius: var(--r-lg);
 		background: var(--surface);
-		box-shadow: var(--elev-1), var(--inner-light);
+		box-shadow: var(--inner-light);
 	}
 
 	.caption,

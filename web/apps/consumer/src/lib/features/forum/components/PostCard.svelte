@@ -179,37 +179,60 @@
 </article>
 
 <style>
+	/*
+	 * Flat on the page, as a conversation reads on the web: the author's line, then the message
+	 * under the name, at a reading width. The opening post is set apart from the replies by a rule.
+	 */
 	.post {
+		--lead: 48px;
 		position: relative;
 		isolation: isolate;
 		display: grid;
-		gap: 10px;
-		padding: 14px 16px 10px;
-		border-radius: var(--r-lg);
-		background: var(--surface);
-		box-shadow: var(--inner-light);
+		gap: 8px;
+		padding-block: 12px 4px;
+		border-radius: var(--r-md);
 		scroll-margin-block: calc(var(--shell-inset-top) + 16px) 24px;
 	}
 
 	.post:focus-visible {
 		outline: 2px solid var(--focus);
-		outline-offset: 2px;
+		outline-offset: 4px;
 	}
 
 	.opening {
-		gap: 14px;
-		padding: 20px 22px 14px;
-		border-radius: var(--r-xl);
+		--lead: 56px;
+		gap: 12px;
+		padding-block: 4px 16px;
+		border-end-start-radius: 0;
+		border-end-end-radius: 0;
+		border-block-end: 1px solid var(--hairline);
 	}
 
-	/* Under the content, over the card: only its opacity animates. */
+	.body,
+	.deleted,
+	.files,
+	.actions {
+		margin-inline-start: var(--lead);
+	}
+
+	/* A narrow thread gives the message the whole width under the author's line. */
+	@container thread (width < 520px) {
+		.body,
+		.deleted,
+		.files,
+		.actions {
+			margin-inline-start: 0;
+		}
+	}
+
+	/* Under the content: only its opacity animates. */
 	.highlighted::after {
 		content: '';
 		position: absolute;
 		z-index: -1;
-		inset: 0;
+		inset: 0 -10px;
 		border-radius: inherit;
-		background: var(--course-container, var(--container));
+		background: var(--container);
 		opacity: 0;
 		animation: arrive 2.4s var(--ease-out);
 		pointer-events: none;
@@ -274,6 +297,7 @@
 
 	.body {
 		min-inline-size: 0;
+		max-inline-size: 68ch;
 	}
 
 	.opening .body :global(.prose) {
@@ -340,7 +364,7 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 2px;
-		margin-inline: -8px -6px;
+		translate: -8px 0;
 	}
 
 	.toggle {

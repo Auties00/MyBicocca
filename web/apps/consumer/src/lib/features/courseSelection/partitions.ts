@@ -42,7 +42,8 @@ export function isWholeCourse(code: string): boolean {
  * "T1 FRONTALE TURNO 1" is turno 1, "BERGAMO--T5" the Bergamo site, `T1GEA` exercise group A.
  */
 export type PartitionLabel =
-	| { type: 'turno'; number: string; group: string | null }
+	/** A lecture stream, by the name Esse3 gives it: its code, `T1`, `T2`. */
+	| { type: 'stream'; code: string }
 	| { type: 'single' }
 	| { type: 'none' }
 	| { type: 'surnames'; range: string }
@@ -82,10 +83,10 @@ export function partitionLabel(
 	}
 	const site = /^(.+?)--/.exec(description);
 	if (site) return { type: 'site', name: titled(site[1].trim()) };
-	const turno = /\bTURNO (\d+)(?: GRUPPO ([A-Z0-9]+))?/.exec(description.toUpperCase());
-	if (turno) return { type: 'turno', number: turno[1], group: turno[2] ?? null };
-	const plain = /^T(\d+)$/.exec(code);
-	if (plain) return { type: 'turno', number: plain[1], group: null };
+	/* "T1 FRONTALE TURNO 1": the stream is named as Esse3 names it, by its code. */
+	if (/\bTURNO \d+/.test(description.toUpperCase()) || /^T\d+$/.test(code)) {
+		return { type: 'stream', code };
+	}
 	/* Any other wording, without the code it opens with: "TUDID1 TURNO DIDATTICO GRUPPO 1". */
 	const rest = description.startsWith(code) ? description.slice(code.length).trim() : description;
 	if (rest !== '' && rest !== code) {

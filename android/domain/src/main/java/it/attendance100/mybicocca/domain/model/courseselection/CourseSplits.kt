@@ -2,8 +2,8 @@ package it.attendance100.mybicocca.domain.model.courseselection
 
 /** What a partition is called in the split picker, before it is put into words. */
 sealed interface SplitLabel {
-    /** "Turno 1". */
-    data class Stream(val number: Int) : SplitLabel
+    /** A lecture stream, by the name Esse3 gives it: [code] is `T1`, `T2`. */
+    data class Stream(val code: String) : SplitLabel
 
     /** "Turno unico". */
     data object SingleStream : SplitLabel
@@ -33,7 +33,7 @@ private const val SITE_SEPARATOR = "--"
 
 /**
  * Names a partition from its description (`domPartDes`), falling back to its code: "T1 FRONTALE
- * TURNO 1" is stream 1, "Cognomi A-L" a surname range, "BERGAMO--T5" the Bergamo site, "T1GEA ESER
+ * TURNO 1" is stream T1, named by its code as Esse3 names it, "Cognomi A-L" a surname range, "BERGAMO--T5" the Bergamo site, "T1GEA ESER
  * TURNO 1 GRUPPO A" exercise group A.
  */
 fun CoursePartition.label(): SplitLabel {
@@ -43,14 +43,13 @@ fun CoursePartition.label(): SplitLabel {
     return when {
         code == PartitionCode.UNSPLIT -> SplitLabel.NoSplit
         code == PartitionCode.SINGLE_STREAM -> SplitLabel.SingleStream
-        StreamNumberCode.matches(code) ->
-            SplitLabel.Stream(StreamNumberCode.matchEntire(code)!!.groupValues[1].toInt())
+        StreamNumberCode.matches(code) -> SplitLabel.Stream(code)
         description.startsWith(SURNAMES_PREFIX, ignoreCase = true) ->
             SplitLabel.Surnames(description.substring(SURNAMES_PREFIX.length).trim().ifEmpty { code })
         factorCode == SURNAMES_FACTOR || SurnameRangeCode.matches(code) -> SplitLabel.Surnames(code)
         SITE_SEPARATOR in description -> SplitLabel.Site(description.substringBefore(SITE_SEPARATOR).toTitleCase())
         !description.contains("GRUPPO", ignoreCase = true) && StreamNumberDescription.containsMatchIn(description) ->
-            SplitLabel.Stream(StreamNumberDescription.find(description)!!.groupValues[1].toInt())
+            SplitLabel.Stream(code)
         else -> SplitLabel.Code(code)
     }
 }

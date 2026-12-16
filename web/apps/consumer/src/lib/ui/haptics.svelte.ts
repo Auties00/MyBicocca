@@ -2,12 +2,16 @@ const STORAGE_KEY = 'mybicocca:haptics';
 
 /*
  * The Vibration API exists on desktop Chrome too, where it does nothing, so a touch screen is
- * required as well; Safari has no such API.
+ * required as well, and a phone's: a tablet or a touch laptop is held or set down, not felt under
+ * the thumb. The device's screen decides, not the window, so a phone turned sideways keeps them.
+ * Safari has no such API.
  */
+const PHONE_SCREEN = 600;
 const supported =
 	typeof navigator !== 'undefined' &&
 	typeof navigator.vibrate === 'function' &&
-	matchMedia('(pointer: coarse)').matches;
+	matchMedia('(pointer: coarse)').matches &&
+	Math.min(screen.width, screen.height) < PHONE_SCREEN;
 
 function readEnabled(): boolean {
 	try {

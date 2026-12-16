@@ -40,9 +40,7 @@
 		{
 			value: 'system',
 			label: m.settings_language_system(),
-			description: m.settings_language_system_description({
-				language: languageName(systemLocale())
-			})
+			description: languageName(systemLocale())
 		},
 		{ value: 'it', label: 'Italiano', description: sample('it'), lang: 'it' },
 		{ value: 'en', label: 'English', description: sample('en'), lang: 'en' }

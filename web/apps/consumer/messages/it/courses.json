@@ -29,8 +29,6 @@
 	"courses_split_all": "Tutti i turni",
 	"courses_split_all_groups": "Tutti i gruppi",
 	"courses_split_done": "Fatto",
-	"courses_partition_turno": "Turno {number}",
-	"courses_partition_turno_group": "Turno {number} · gruppo {group}",
 	"courses_partition_single": "Turno unico",
 	"courses_partition_none": "Unico",
 	"courses_partition_surnames": "Cognomi {range}",

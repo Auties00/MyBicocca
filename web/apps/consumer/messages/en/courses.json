@@ -29,8 +29,6 @@
 	"courses_split_all": "All streams",
 	"courses_split_all_groups": "All groups",
 	"courses_split_done": "Done",
-	"courses_partition_turno": "Stream {number}",
-	"courses_partition_turno_group": "Stream {number} · group {group}",
 	"courses_partition_single": "Single stream",
 	"courses_partition_none": "Single",
 	"courses_partition_surnames": "Surnames {range}",

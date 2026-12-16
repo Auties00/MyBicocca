@@ -83,13 +83,13 @@ internal fun SelectableCourse.supportingLabel(currentYear: Int, detailed: Boolea
 }
 
 /**
- * A partition in words: "Turno 1", "Cognomi A-L", "Bergamo", "Esercitazioni · gruppo A". [short]
+ * A partition in words: "T1", "Cognomi A-L", "Bergamo", "Esercitazioni · gruppo A". [short]
  * is for the trailing control of a course row, where a group reads "Es. A" or "Lab B".
  */
 @Composable
 @ReadOnlyComposable
 internal fun SplitLabel.text(short: Boolean = false): String = when (this) {
-    is SplitLabel.Stream -> stringResource(R.string.course_selection_stream_n, number)
+    is SplitLabel.Stream -> code
     SplitLabel.SingleStream -> stringResource(R.string.course_selection_stream_single)
     SplitLabel.NoSplit -> stringResource(R.string.course_selection_stream_none)
     is SplitLabel.Surnames -> stringResource(R.string.course_selection_surnames, range)

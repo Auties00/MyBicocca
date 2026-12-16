@@ -19,9 +19,14 @@
 		points: readonly TrendPoint[] | undefined;
 		/** Esse3's arithmetic average, drawn as a reference line. */
 		average: number | null;
+		/**
+		 * Stretched beside a column it lines up with: its own height is only the least it reads at,
+		 * and the column sets how tall it grows.
+		 */
+		stretched?: boolean;
 	}
 
-	let { points, average }: Props = $props();
+	let { points, average, stretched = false }: Props = $props();
 
 	const PAD = { top: 18, right: 14, bottom: 30, left: 36 };
 	/** How far from a point a tap still picks it. */
@@ -51,7 +56,7 @@
 	 * The plot's own height, which its skeleton and the "too few" line share; it grows past it when
 	 * the card is stretched beside a taller column.
 	 */
-	const natural = $derived(width >= 560 ? 248 : 208);
+	const natural = $derived(stretched ? 176 : width >= 560 ? 248 : 208);
 	const height = $derived(Math.max(natural, boxHeight));
 	const plotWidth = $derived(Math.max(0, width - PAD.left - PAD.right));
 	const plotHeight = $derived(height - PAD.top - PAD.bottom);

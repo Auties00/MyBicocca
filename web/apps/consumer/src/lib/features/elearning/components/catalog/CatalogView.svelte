@@ -13,12 +13,12 @@
 	import { publicKey } from '#lib/data/keys.ts';
 	import { query, type QueryPolicy } from '#lib/data/query.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
-	import { formatDate } from '#lib/format/dates.ts';
 	import { formatNumber } from '#lib/format/numbers.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
+	import ListDetail from '#lib/ui/ListDetail.svelte';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
 	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
@@ -36,6 +36,7 @@
 	import { enrolledCoursesQuery } from '../../queries.ts';
 	import { revealLater } from '../../reveal.ts';
 	import AreaTile from './AreaTile.svelte';
+	import CatalogPane from './CatalogPane.svelte';
 	import EnrolButton from './EnrolButton.svelte';
 	import EnrolDialog from './EnrolDialog.svelte';
 	import SearchResults from './SearchResults.svelte';
@@ -137,11 +138,11 @@
 	const looksLikeCode = $derived(/\d/.test(trimmed) && !/\s/.test(trimmed));
 
 	/*
-	 * Wide screens browse in two panes: a level's siblings beside its contents, and at the root the
-	 * areas holding hits beside the results. The search field heads what it searches: the contents'
-	 * column on a level, the whole width at the root.
+	 * Where the area has the room a level opens beside the catalog's pane, as a service does beside
+	 * Services': the way down to it and its siblings. At the root a search's hits sit beside the
+	 * areas holding them, a filter of the results rather than a way around the catalog.
 	 */
-	const split = $derived(expanded.current && current !== undefined && current.siblings.length > 1);
+	let twoPanes = $state<boolean>();
 	const rootSplit = $derived(
 		expanded.current && !searchFailed && shown !== undefined && shown.branches.length > 0
 	);
@@ -321,207 +322,211 @@
 	style:--area-c={tint?.chroma ?? 0.12}
 	style:--search-h="{bandHeight}px"
 >
-	<!-- Opening a level replaces the page's content: the reader starts again from its title. -->
-	<Page width="dashboard" focusOnQuery>
-		<PageHeader
-			{title}
-			eyebrow={current && current.ancestors.length > 0 ? current.area.name : undefined}
-			subtitle={node === null ? m.elearning_select_area() : levelCourses}
-			loading={node !== null && current === undefined && level.status === 'pending'
-				? { eyebrow: false }
-				: false}
-			{back}
-			meta={current && current.ancestors.length > 0 ? crumbs : undefined}
-		/>
-
-		{#if root.status === 'error' || (node !== null && level.status === 'error')}
-			<ErrorState
-				title={m.elearning_catalog_load_failed()}
-				size="page"
-				message={m.elearning_catalog_load_error()}
-				onretry={() => {
-					void root.refresh();
-					void level.refresh();
-				}}
-				retrying={root.refreshing || level.refreshing}
+	{#snippet body()}
+		<!-- Opening a level replaces the page's content: the reader starts again from its title. -->
+		<Page width="dashboard" focusOnQuery>
+			<PageHeader
+				{title}
+				eyebrow={current && current.ancestors.length > 0 ? current.area.name : undefined}
+				subtitle={node === null ? m.elearning_select_area() : levelCourses}
+				loading={node !== null && current === undefined && level.status === 'pending'
+					? { eyebrow: false }
+					: false}
+				{back}
+				meta={current && current.ancestors.length > 0 && !twoPanes ? crumbs : undefined}
 			/>
-		{:else if node !== null && level.data === null}
-			<EmptyState
-				size="page"
-				icon={IconMapTrifold}
-				title={m.elearning_catalog_not_found()}
-				body={m.elearning_catalog_not_found_hint()}
-			>
-				{#snippet action()}
-					<Button href={catalogHref()}>{m.elearning_catalog_back_root()}</Button>
-				{/snippet}
-			</EmptyState>
-		{:else if node === null}
-			{@render searchBand()}
-			{#if searching}
-				<div class={['panes', { split: rootSplit }]}>
-					{#if rootSplit && shown}
-						<nav class="side" aria-label={m.elearning_results_by_area()}>
-							<ListGroup label={m.elearning_results_by_area()}>
-								<ListRow
-									title={m.elearning_results_everywhere()}
-									meta={formatNumber(shown.total)}
-									metaEnd
-									selected
-								>
-									{#snippet leading()}
-										<span class="swatch all" aria-hidden="true"></span>
-									{/snippet}
-								</ListRow>
-								{#each shown.branches as branch (branch.key)}
-									{@const accent = tintOf(branch.key)}
+
+			{#if root.status === 'error' || (node !== null && level.status === 'error')}
+				<ErrorState
+					title={m.elearning_catalog_load_failed()}
+					size="page"
+					message={m.elearning_catalog_load_error()}
+					onretry={() => {
+						void root.refresh();
+						void level.refresh();
+					}}
+					retrying={root.refreshing || level.refreshing}
+				/>
+			{:else if node !== null && level.data === null}
+				<EmptyState
+					size="page"
+					icon={IconMapTrifold}
+					title={m.elearning_catalog_not_found()}
+					body={m.elearning_catalog_not_found_hint()}
+				>
+					{#snippet action()}
+						<Button href={catalogHref()}>{m.elearning_catalog_back_root()}</Button>
+					{/snippet}
+				</EmptyState>
+			{:else if node === null}
+				{@render searchBand()}
+				{#if searching}
+					<div class={['panes', { split: rootSplit }]}>
+						{#if rootSplit && shown}
+							<nav class="side" aria-label={m.elearning_results_by_area()}>
+								<ListGroup label={m.elearning_results_by_area()}>
 									<ListRow
-										title={branch.name}
-										href={catalogHref(branch.key, trimmed)}
-										meta={formatNumber(branch.count)}
+										title={m.elearning_results_everywhere()}
+										meta={formatNumber(shown.total)}
 										metaEnd
+										selected
 									>
 										{#snippet leading()}
-											<span
-												class="swatch"
-												style:--area-h={accent.hue}
-												style:--area-c={accent.chroma}
-												aria-hidden="true"
-											></span>
+											<span class="swatch all" aria-hidden="true"></span>
 										{/snippet}
 									</ListRow>
-								{/each}
-							</ListGroup>
-						</nav>
-					{/if}
-					{@render results()}
-				</div>
-			{:else if root.data}
-				{#each root.data.sections as section, index (section.name)}
-					<section class="section below" aria-labelledby="catalog-section-{index}">
-						<h2 class="section-title" id="catalog-section-{index}">{section.name}</h2>
-						<ul class="tiles" role="list">
-							{#each section.areas as area (area.key)}
-								<li><AreaTile {area} href={catalogHref(area.key)} /></li>
-							{/each}
-						</ul>
-					</section>
-				{/each}
-				<p class="as-of">
-					{m.elearning_catalog_as_of({ date: formatDate(new Date(root.data.fetchedAt), 'long') })}
-				</p>
-			{:else}
-				<div class="tiles-skeleton" role="status">
-					<span class="sr-only">{m.elearning_catalog_loading()}</span>
-					{#if rootGate.visible}
-						<Skeleton width="140px" height="16px" />
-						<ul class="tiles" role="list" aria-hidden="true">
-							{#each [0, 1, 2, 3, 4, 5, 6] as tile (tile)}
-								<li><span class="tile-skeleton"></span></li>
-							{/each}
-						</ul>
-					{/if}
-				</div>
-			{/if}
-		{:else if current}
-			<div class={['panes', { split }]}>
-				{#if split}
-					<nav class="side" aria-label={back.label}>
-						<ListGroup label={back.label}>
-							{#each current.siblings as sibling (sibling.key)}
-								<!-- While searching, a sibling is another place to search. -->
-								<ListRow
-									title={sibling.name}
-									href={catalogHref(sibling.key, searching ? trimmed : undefined)}
-									selected={sibling.key === current.key}
-									lines={2}
-								/>
-							{/each}
-						</ListGroup>
-					</nav>
-				{/if}
-				<div class="main">
-					{@render searchBand()}
-					{#if searching}
-						{@render results()}
-					{:else}
-						<div class="contents below">
-							{#if current.categories.length > 0}
-								<ListGroup
-									title={current.courses.length > 0 ? m.elearning_categories() : undefined}
-									label={m.elearning_categories()}
-									level={2}
-								>
-									{#each current.categories as category (category.key + category.name)}
+									{#each shown.branches as branch (branch.key)}
+										{@const accent = tintOf(branch.key)}
 										<ListRow
-											title={category.name}
-											description={category.courses > 0
-												? m.elearning_category_courses({
-														count: category.courses,
-														shown: formatNumber(category.courses)
-													})
-												: m.elearning_category_empty()}
-											href={catalogHref(category.key)}
-											leading={categoryLeading}
-											lines={1}
-										/>
-									{/each}
-								</ListGroup>
-							{/if}
-							{#if current.courses.length > 0}
-								<ListGroup
-									title={current.categories.length > 0 ? m.elearning_courses() : undefined}
-									label={m.elearning_courses()}
-									level={2}
-									lazy={current.courses.length >= 50}
-								>
-									{#each current.courses as course (course.id)}
-										<ListRow
-											title={course.name}
-											description={bareCode(course.code)}
-											leading={courseLeading}
+											title={branch.name}
+											href={catalogHref(branch.key, trimmed)}
+											meta={formatNumber(branch.count)}
+											metaEnd
 										>
-											{#snippet trailing()}
-												<EnrolButton
-													{course}
-													enrolled={enrolled.has(course.id)}
-													{offline}
-													onenrol={askEnrol}
-												/>
+											{#snippet leading()}
+												<span
+													class="swatch"
+													style:--area-h={accent.hue}
+													style:--area-c={accent.chroma}
+													aria-hidden="true"
+												></span>
 											{/snippet}
 										</ListRow>
 									{/each}
 								</ListGroup>
-							{/if}
-							{#if current.categories.length === 0 && current.courses.length === 0}
-								<EmptyState
-									size="page"
-									icon={IconFolderDashed}
-									title={m.elearning_category_empty()}
-									body={m.elearning_category_empty_hint()}
-								>
-									{#snippet action()}
-										<Button href={back.href}>{back.label}</Button>
-									{/snippet}
-								</EmptyState>
-							{/if}
-						</div>
-					{/if}
-				</div>
-			</div>
-		{:else if levelGate.visible}
-			<!-- Most levels have siblings: the skeleton keeps their column, so the field doesn't jump. -->
-			<div class={['panes', { split: expanded.current }]}>
-				{#if expanded.current}
-					<div class="side">{@render levelSkeleton()}</div>
+							</nav>
+						{/if}
+						{@render results()}
+					</div>
+				{:else if root.data}
+					{#each root.data.sections as section, index (section.name)}
+						<section class="section below" aria-labelledby="catalog-section-{index}">
+							<h2 class="section-title" id="catalog-section-{index}">{section.name}</h2>
+							<ul class="tiles" role="list">
+								{#each section.areas as area (area.key)}
+									<li><AreaTile {area} href={catalogHref(area.key)} /></li>
+								{/each}
+							</ul>
+						</section>
+					{/each}
+				{:else}
+					<div class="tiles-skeleton" role="status">
+						<span class="sr-only">{m.elearning_catalog_loading()}</span>
+						{#if rootGate.visible}
+							<Skeleton width="140px" height="16px" />
+							<ul class="tiles" role="list" aria-hidden="true">
+								{#each [0, 1, 2, 3, 4, 5, 6] as tile (tile)}
+									<li><span class="tile-skeleton"></span></li>
+								{/each}
+							</ul>
+						{/if}
+					</div>
 				{/if}
-				<div class="main">
-					{@render searchBand()}
-					{@render levelSkeleton()}
+			{:else if current}
+				<div class="panes">
+					<div class="main">
+						{@render searchBand()}
+						{#if searching}
+							{@render results()}
+						{:else}
+							<div class="contents below">
+								{#if current.categories.length > 0}
+									<ListGroup
+										title={current.courses.length > 0 ? m.elearning_categories() : undefined}
+										label={m.elearning_categories()}
+										level={2}
+										columns
+									>
+										{#each current.categories as category (category.key + category.name)}
+											<ListRow
+												title={category.name}
+												description={category.courses > 0
+													? m.elearning_category_courses({
+															count: category.courses,
+															shown: formatNumber(category.courses)
+														})
+													: m.elearning_category_empty()}
+												href={catalogHref(category.key)}
+												leading={categoryLeading}
+												lines={1}
+											/>
+										{/each}
+									</ListGroup>
+								{/if}
+								{#if current.courses.length > 0}
+									<ListGroup
+										title={current.categories.length > 0 ? m.elearning_courses() : undefined}
+										label={m.elearning_courses()}
+										level={2}
+										lazy={current.courses.length >= 50}
+										columns
+									>
+										{#each current.courses as course (course.id)}
+											<ListRow
+												title={course.name}
+												description={bareCode(course.code)}
+												leading={courseLeading}
+											>
+												{#snippet trailing()}
+													<EnrolButton
+														{course}
+														enrolled={enrolled.has(course.id)}
+														{offline}
+														onenrol={askEnrol}
+													/>
+												{/snippet}
+											</ListRow>
+										{/each}
+									</ListGroup>
+								{/if}
+								{#if current.categories.length === 0 && current.courses.length === 0}
+									<EmptyState
+										size="page"
+										icon={IconFolderDashed}
+										title={m.elearning_category_empty()}
+										body={m.elearning_category_empty_hint()}
+									>
+										{#snippet action()}
+											<Button href={back.href}>{back.label}</Button>
+										{/snippet}
+									</EmptyState>
+								{/if}
+							</div>
+						{/if}
+					</div>
 				</div>
-			</div>
-		{/if}
-	</Page>
+			{:else if levelGate.visible}
+				<div class="panes">
+					<div class="main">
+						{@render searchBand()}
+						{@render levelSkeleton()}
+					</div>
+				</div>
+			{/if}
+		</Page>
+	{/snippet}
+
+	{#if node === null}
+		{@render body()}
+	{:else}
+		<div class="level">
+			<ListDetail
+				navigation
+				listWidth={288}
+				detailMin={640}
+				listLabel={m.elearning_catalog_path()}
+				bind:twoPanes
+				detail={body}
+			>
+				{#snippet list()}
+					<!-- Mounted only beside the level, so a phone never draws what the pane shows. -->
+					{#if twoPanes}
+						<CatalogPane {current} query={searching ? trimmed : undefined} />
+					{/if}
+				{/snippet}
+			</ListDetail>
+		</div>
+	{/if}
 
 	{#if session.current}
 		<EnrolDialog bind:this={dialog} scope={session.current} {offline} onenrolled={enrolledIn} />
@@ -530,8 +535,15 @@
 
 <style>
 	.catalog {
-		--column: 760px;
 		display: contents;
+	}
+
+	/* Stands in for the shell's main column, which pages lay themselves out in. */
+	.level {
+		display: flex;
+		flex-direction: column;
+		flex: 1;
+		min-inline-size: 0;
 	}
 
 	/* Sized by the header, never by the trail: on phones the trail scrolls instead of widening it. */
@@ -625,11 +637,6 @@
 		background: var(--bg);
 	}
 
-	.split > .main > .search {
-		margin-inline-start: -2px;
-		padding-inline-start: 2px;
-	}
-
 	/* Focus moved under the sticky field (Shift+Tab, the link after enrolling) stops below it. */
 	.below :global(:is(a, button, input, [tabindex])) {
 		scroll-margin-block-start: calc(var(--search-h) + 4px);
@@ -708,12 +715,6 @@
 		}
 	}
 
-	.as-of {
-		color: var(--text-muted);
-		font: var(--type-meta);
-		text-wrap: pretty;
-	}
-
 	.panes {
 		display: grid;
 		gap: var(--sp-6);
@@ -734,11 +735,6 @@
 		inline-size: 1px;
 		background: var(--navigation-pane-divider);
 		pointer-events: none;
-	}
-
-	/* One column: a level's list reads at a list's width, its search field over it. */
-	.panes:not(.split) > .main {
-		max-inline-size: var(--column);
 	}
 
 	.main {
