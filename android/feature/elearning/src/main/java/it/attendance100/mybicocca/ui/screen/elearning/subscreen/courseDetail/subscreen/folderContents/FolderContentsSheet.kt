@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.domain.model.elearning.course.ModuleContent
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
+import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetPage
 import java.util.Locale
@@ -55,7 +56,7 @@ fun FolderContentsSheet(
     onOpenContent: (content: ModuleContent, forceChooser: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    PredictiveModalBottomSheet(onDismiss = onDismiss, heightFraction = null) {
+    PredictiveModalBottomSheet(onDismiss = onDismiss, height = SheetHeight.WrapContent) {
         SheetPage(
             header = SheetHeaderSpec(
                 title = title,

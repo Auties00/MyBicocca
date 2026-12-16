@@ -6,6 +6,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.navigation3.runtime.NavEntry
 import it.attendance100.mybicocca.ui.component.modal.SheetContainerStyle
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
+import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import it.attendance100.mybicocca.ui.component.modal.SheetPageSlide
 import it.attendance100.mybicocca.ui.component.modal.SheetPager
 import it.attendance100.mybicocca.ui.navigation.route.Route
@@ -56,19 +57,12 @@ fun sheetStyle(style: SheetContainerStyle): Map<String, Any> = mapOf(SheetStyleM
 
 /**
  * Metadata giving a sheet group (declared on its root page, or on a standalone-capable
- * [SheetRoute.InSheetPage]) an explicit fixed-height fraction override. Most fixed-height sheets
- * omit this and inherit the ergonomic one-handed [SheetHeight.FIXED] default.
+ * [SheetRoute.InSheetPage]) an explicit [SheetHeight] behaviour. Sheets that omit this inherit
+ * [SheetHeight.Fixed]. When placed on a standalone-capable [SheetRoute.InSheetPage], it applies
+ * only when opened as its own sheet; when pushed inside a parent sheet, the parent's height wins.
  */
-fun sheetHeight(fraction: Float): Map<String, Any> =
-    sheetStyle(SheetContainerStyle(heightFraction = fraction))
-
-/**
- * Metadata opting a single-page sheet out of fixed height so it wraps its content naturally.
- * When placed on a standalone-capable [SheetRoute.InSheetPage], it applies only when opened as
- * its own sheet; when pushed inside a fixed-height parent sheet, the parent's height wins.
- */
-fun sheetWrapContent(): Map<String, Any> =
-    sheetStyle(SheetContainerStyle(heightFraction = null))
+fun sheetHeight(height: SheetHeight): Map<String, Any> =
+    sheetStyle(SheetContainerStyle(height = height))
 
 /** Metadata choosing a custom in-sheet page transition (e.g. [SheetPageSlide.HeroExpand]). */
 fun sheetSlide(slide: SheetPageSlide): Map<String, Any> = mapOf(SheetSlideMetadataKey to slide)

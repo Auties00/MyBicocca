@@ -15,7 +15,8 @@ import it.attendance100.mybicocca.ui.navigation.route.AppRoute
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.navigation.sheetHeader
 import it.attendance100.mybicocca.ui.navigation.sheetHeaderInPage
-import it.attendance100.mybicocca.ui.navigation.sheetWrapContent
+import it.attendance100.mybicocca.ui.component.modal.SheetHeight
+import it.attendance100.mybicocca.ui.navigation.sheetHeight
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.addCourse.AddCoursePage
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.addCourse.AddCourseViewModel
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.assignmentDetail.AssignmentDetailPage
@@ -81,7 +82,7 @@ fun EntryProviderScope<NavKey>.elearningSheetEntries(
         )
     }
     entry<SheetRoute.FileOpenChooser>(
-        metadata = sheetHeader<SheetRoute.FileOpenChooser> { route -> fileOpenChooserHeader(route.file) } + sheetWrapContent(),
+        metadata = sheetHeader<SheetRoute.FileOpenChooser> { route -> fileOpenChooserHeader(route.file) } + sheetHeight(SheetHeight.WrapContent),
     ) { route ->
         val navigator = requireAppNavigator()
         val closeChooser = rememberPopSelf()
@@ -101,7 +102,7 @@ fun EntryProviderScope<NavKey>.elearningSheetEntries(
         )
     }
     entry<SheetRoute.OfficeOpen>(
-        metadata = sheetHeader<SheetRoute.OfficeOpen> { route -> officeOpenHeader(app = route.app, file = route.file) } + sheetWrapContent(),
+        metadata = sheetHeader<SheetRoute.OfficeOpen> { route -> officeOpenHeader(app = route.app, file = route.file) } + sheetHeight(SheetHeight.WrapContent),
     ) { route ->
         OfficeOpenPage(app = route.app, route = route.file)
     }

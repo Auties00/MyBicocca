@@ -49,8 +49,8 @@ import it.attendance100.mybicocca.ui.navigation.route.AppRoute
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.navigation.sheetHeader
 import it.attendance100.mybicocca.ui.navigation.sheetHeaderInPage
+import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import it.attendance100.mybicocca.ui.navigation.sheetHeight
-import it.attendance100.mybicocca.ui.navigation.sheetWrapContent
 import it.attendance100.mybicocca.ui.screen.calendar.ext.weekStartFor
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarExport.CalendarExportActions
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarExport.CalendarExportPage
@@ -137,7 +137,7 @@ fun EntryProviderScope<NavKey>.calendarSheetEntries(
     entry<SheetRoute.CalendarEvent>(
         metadata = sheetHeader<SheetRoute.CalendarEvent> { route ->
             eventDetailHeader(rememberLastNonNull(liveEvent(calendarViewModel, route.eventId)))
-        } + sheetWrapContent(),
+        } + sheetHeight(SheetHeight.WrapContent),
     ) { route ->
         val navigator = requireAppNavigator()
         val monthEvents by calendarViewModel.allEvents.collectAsStateWithLifecycle()
@@ -172,7 +172,7 @@ fun EntryProviderScope<NavKey>.calendarSheetEntries(
         metadata = sheetHeader<SheetRoute.CourseSpacePicker> { route ->
             val courseSpaces by calendarViewModel.courseSpaces.collectAsStateWithLifecycle()
             courseSpacePickerHeader(count = courseSpaces.spacesFor(route).size)
-        } + sheetWrapContent(),
+        } + sheetHeight(SheetHeight.WrapContent),
     ) { route ->
         val navigator = requireAppNavigator()
         val self = checkNotNull(LocalDestination.current)
@@ -187,7 +187,7 @@ fun EntryProviderScope<NavKey>.calendarSheetEntries(
             },
         )
     }
-    entry<SheetRoute.ManageCourses>(metadata = sheetHeaderInPage() + sheetHeight(1f)) { route ->
+    entry<SheetRoute.ManageCourses>(metadata = sheetHeaderInPage() + sheetHeight(SheetHeight.FullScreen)) { route ->
         val viewModel = models.manageCourses
         val state by viewModel.uiState.collectAsStateWithLifecycle()
         val close = rememberPopSelf()
@@ -263,7 +263,7 @@ private fun EntryProviderScope<NavKey>.calendarsSheetEntries(models: CalendarShe
                 onExport = { navigator.navigate(SheetRoute.CalendarExport()) },
                 onImport = { navigator.navigate(SheetRoute.CalendarImportLink) },
             )
-        } + sheetWrapContent(),
+        } + sheetHeight(SheetHeight.WrapContent),
     ) {
         val navigator = requireAppNavigator()
         val tree by viewModel.tree.collectAsStateWithLifecycle()
@@ -477,7 +477,7 @@ private fun EntryProviderScope<NavKey>.externalCalendarSheetEntries(models: Cale
         metadata = sheetHeader<SheetRoute.CalendarImport> {
             val state by models.import.state.collectAsStateWithLifecycle()
             calendarImportHeader(rememberLastNonNull(state))
-        } + sheetWrapContent(),
+        } + sheetHeight(SheetHeight.WrapContent),
     ) { route ->
         val navigator = requireAppNavigator()
         val self = checkNotNull(LocalDestination.current)

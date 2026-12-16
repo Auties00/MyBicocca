@@ -8,10 +8,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.FileOpen
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PrivacyTip
@@ -86,7 +86,7 @@ fun SettingsScreen() {
                         "app_lock",
                         stringResource(R.string.settings_security_title),
                         stringResource(R.string.settings_security_subtitle),
-                        Icons.Outlined.Lock,
+                        Icons.Outlined.AdminPanelSettings,
                         onClick = { navigator?.navigate(SheetRoute.SettingsSecurity) }),
                     SettingsEntry(
                         "file_open",

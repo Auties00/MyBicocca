@@ -12,7 +12,6 @@ import it.attendance100.mybicocca.ui.navigation.sheetHeader
 import it.attendance100.mybicocca.ui.navigation.sheetHeaderInPage
 import it.attendance100.mybicocca.ui.navigation.sheetHeight
 import it.attendance100.mybicocca.ui.navigation.sheetSlide
-import it.attendance100.mybicocca.ui.navigation.sheetWrapContent
 import it.attendance100.mybicocca.ui.screen.profile.subscreen.examsByYear.ExamsByYearPage
 import it.attendance100.mybicocca.ui.screen.profile.subscreen.hypotheticalGrade.HypotheticalGradePage
 import it.attendance100.mybicocca.ui.screen.profile.subscreen.hypotheticalGrade.hypotheticalGradeHeader
@@ -29,7 +28,7 @@ fun EntryProviderScope<NavKey>.profileSheetEntries(
     onOpenAppelli: (courseKey: String) -> Unit,
 ) {
     entry<SheetRoute.Profile>(
-        metadata = sheetHeaderInPage() + sheetHeight(SheetHeight.FULL) + sheetSlide(SheetPageSlide.HeroExpand),
+        metadata = sheetHeaderInPage() + sheetHeight(SheetHeight.Full) + sheetSlide(SheetPageSlide.HeroExpand),
     ) {
         ProfileScreen(viewModel = profileViewModel)
     }
@@ -37,7 +36,7 @@ fun EntryProviderScope<NavKey>.profileSheetEntries(
         metadata = sheetHeader<SheetRoute.HypotheticalGrade> { key ->
             val rollup by profileViewModel.gradeRollup.collectAsStateWithLifecycle()
             hypotheticalGradeHeader(rollup = rollup.valueOrNull(), isWeighted = key.weighted)
-        } + sheetWrapContent(),
+        } + sheetHeight(SheetHeight.WrapContent),
     ) { key ->
         val rollup by profileViewModel.gradeRollup.collectAsStateWithLifecycle()
         val stats by profileViewModel.stats.collectAsStateWithLifecycle()

@@ -33,7 +33,7 @@ import it.attendance100.mybicocca.ui.navigation.transitions.LocalAnimatedContent
  * swiped through or picked in the career switch at its foot, behind a pull-to-refresh that
  * re-syncs the transcript of the career in view while cached content stays on screen.
  *
- * When expanded in-sheet from the wrap-content account switcher, reserves [SheetHeight.FULL] from
+ * When expanded in-sheet from the wrap-content account switcher, reserves [SheetHeight.FULL_FRACTION] from
  * frame 0 so the sheet height morphs smoothly in lockstep with the shared-element badge hero.
  */
 @SuppressLint("ConfigurationScreenWidthHeight")
@@ -53,7 +53,7 @@ fun ProfileScreen(
     val sizeModifier = if (fixedHeight) {
         Modifier.fillMaxSize()
     } else {
-        val desired = LocalConfiguration.current.screenHeightDp.dp * SheetHeight.FULL
+        val desired = LocalConfiguration.current.screenHeightDp.dp * SheetHeight.FULL_FRACTION
         val targetHeight = maxPageHeight?.let { minOf(desired, it) } ?: desired
         Modifier
             .fillMaxWidth()

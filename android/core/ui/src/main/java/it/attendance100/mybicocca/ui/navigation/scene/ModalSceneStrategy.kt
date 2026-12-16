@@ -18,12 +18,12 @@ import androidx.navigation3.scene.OverlayScene
 import androidx.navigation3.scene.Scene
 import androidx.navigation3.scene.SceneStrategy
 import androidx.navigation3.scene.SceneStrategyScope
-import it.attendance100.mybicocca.ui.component.modal.DefaultSheetHeightFraction
 import it.attendance100.mybicocca.ui.component.modal.LocalSheetDismissControl
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
 import it.attendance100.mybicocca.ui.component.modal.SheetDismissControl
 import it.attendance100.mybicocca.ui.component.modal.SheetDragHandle
+import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import it.attendance100.mybicocca.ui.component.modal.SheetPageSlide
 import it.attendance100.mybicocca.ui.component.modal.SheetPager
 import it.attendance100.mybicocca.ui.component.modal.SheetPagerImpl
@@ -166,7 +166,7 @@ private fun ModalSheetHost(
         gesturesEnabled = gesturesEnabled,
         dragToDismiss = (style?.dragToDismiss ?: true) && !heroCollapseActive,
         firmDrag = style?.firmDrag ?: false,
-        heightFraction = if (style != null) style.heightFraction else DefaultSheetHeightFraction,
+        height = style?.height ?: SheetHeight.Fixed,
         confirmDismiss = { latestTopControl.confirmDismiss() },
         controller = controller,
         shape = style?.shape ?: BottomSheetDefaults.ExpandedShape,

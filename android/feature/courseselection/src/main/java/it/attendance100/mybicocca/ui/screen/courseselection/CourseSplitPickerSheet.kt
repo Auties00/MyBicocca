@@ -32,6 +32,7 @@ import it.attendance100.mybicocca.ui.component.button.MorphKnob
 import it.attendance100.mybicocca.ui.component.button.PrimaryActionButton
 import it.attendance100.mybicocca.ui.component.directory.SegmentedTile
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
+import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.ext.italianTitleCase
@@ -51,7 +52,7 @@ fun CourseSplitPickerSheet(
     onDismiss: () -> Unit,
 ) {
     val options = remember(course, currentAcademicYear) { SplitOptions.of(course.shownEdition(currentAcademicYear)) }
-    PredictiveModalBottomSheet(onDismiss = onDismiss, heightFraction = null) {
+    PredictiveModalBottomSheet(onDismiss = onDismiss, height = SheetHeight.WrapContent) {
         SheetPage(
             header = SheetHeaderSpec(
                 title = italianTitleCase(course.course.name),

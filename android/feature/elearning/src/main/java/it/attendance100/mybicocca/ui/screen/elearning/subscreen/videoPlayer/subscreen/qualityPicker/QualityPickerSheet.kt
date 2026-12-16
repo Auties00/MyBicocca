@@ -25,6 +25,7 @@ import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.elearning.video.VideoVariant
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
+import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetPage
 
@@ -44,7 +45,7 @@ fun QualityPickerSheet(
 ) {
     val haptic = rememberHapticManager()
     val autoLabel = stringResource(R.string.elearning_video_quality_auto)
-    PredictiveModalBottomSheet(onDismiss = onDismiss, heightFraction = null) {
+    PredictiveModalBottomSheet(onDismiss = onDismiss, height = SheetHeight.WrapContent) {
         SheetPage(
             header = SheetHeaderSpec(
                 title = stringResource(R.string.elearning_video_quality),

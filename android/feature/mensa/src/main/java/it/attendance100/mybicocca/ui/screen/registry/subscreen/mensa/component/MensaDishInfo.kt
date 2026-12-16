@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import it.attendance100.mybicocca.domain.model.mensa.MensaDish
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
+import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.HorizontalDivider
@@ -121,7 +122,7 @@ internal fun MensaDishDetailsSheet(
     allergenPreferences: MensaAllergenPreferences,
     onDismiss: () -> Unit,
 ) {
-    PredictiveModalBottomSheet(onDismiss = onDismiss, heightFraction = null) {
+    PredictiveModalBottomSheet(onDismiss = onDismiss, height = SheetHeight.WrapContent) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

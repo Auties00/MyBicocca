@@ -39,6 +39,7 @@ import it.attendance100.mybicocca.ui.component.button.ConnectedButtonPairDefault
 import it.attendance100.mybicocca.ui.component.button.PairButtonLabel
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
+import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryPreview
@@ -67,7 +68,7 @@ internal fun AddressChooserSheet(
 
     PredictiveModalBottomSheet(
         onDismiss = onDismiss,
-        heightFraction = null,
+        height = SheetHeight.WrapContent,
         controller = controller,
     ) {
         SheetPage(

@@ -928,7 +928,7 @@
     <string name="settings_appearance_title">Aspetto</string>
     <string name="settings_appearance_subtitle">Tema e colori dell\'app</string>
     <string name="settings_language_title">Lingua</string>
-    <string name="settings_security_title">Sicurezza</string>
+    <string name="settings_security_title">Sicurezza e privacy</string>
     <string name="settings_security_subtitle">Blocco app e privacy</string>
     <string name="settings_file_opening_title">Apertura file</string>
     <string name="settings_file_opening_subtitle">App predefinite per tipo di file</string>
@@ -984,7 +984,7 @@
     <string name="settings_appearance_sheet_subtitle">Tema e colori dell\'app</string>
     <string name="settings_theme_mode_light">Chiaro</string>
     <string name="settings_theme_mode_dark">Scuro</string>
-    <string name="settings_security_sheet_title">Sicurezza</string>
+    <string name="settings_security_sheet_title">Sicurezza e privacy</string>
     <string name="settings_security_sheet_subtitle">Blocco app e privacy</string>
     <string name="settings_security_timeout_immediately">Immediatamente</string>
     <string name="settings_security_timeout_1hour">1 ora</string>
@@ -2063,7 +2063,7 @@
     <string name="search_dest_settings_appearance_alias_4">tema chiaro</string>
     <string name="search_dest_settings_appearance_alias_5">dark mode</string>
     <string name="search_dest_settings_appearance_alias_6">colore dinamico</string>
-    <string name="search_dest_settings_security_title">Sicurezza</string>
+    <string name="search_dest_settings_security_title">Sicurezza e privacy</string>
     <string name="search_dest_settings_security_subtitle">Impostazioni</string>
     <string name="search_dest_settings_security_alias_1">biometria</string>
     <string name="search_dest_settings_security_alias_2">impronta</string>
