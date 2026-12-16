@@ -130,6 +130,7 @@ fun rememberSegmentedThumbController(
     val currentSelectedIndex by rememberUpdatedState(clampedSelected)
     val currentOnSelectIndex by rememberUpdatedState(onSelectIndex)
     val currentExternalPosition by rememberUpdatedState(externalPosition)
+    val currentDragEnabled by rememberUpdatedState(dragEnabled)
     val currentCanInteract by rememberUpdatedState(canInteract)
 
     val offsetAnimatable = remember { Animatable(clampedSelected * segmentWidthPx) }
@@ -137,6 +138,15 @@ fun rememberSegmentedThumbController(
     var dragStartIndex by remember { mutableIntStateOf(clampedSelected) }
     var currentDragIndex by remember { mutableIntStateOf(clampedSelected) }
     var isDragging by remember { mutableStateOf(false) }
+
+    // If input gets disabled mid-drag (e.g. crossing a boundary triggered a cooldown),
+    // release the drag and let the thumb finish animating smoothly to the selected segment.
+    LaunchedEffect(dragEnabled) {
+        if (!dragEnabled && isDragging) {
+            isDragging = false
+            offsetAnimatable.animateTo(currentSelectedIndex * segmentWidthPx, tween(200))
+        }
+    }
 
     LaunchedEffect(clampedSelected, segmentWidthPx) {
         if (!isDragging) {
@@ -146,12 +156,12 @@ fun rememberSegmentedThumbController(
 
     val maxOffsetPx = segmentWidthPx * (count - 1).coerceAtLeast(0)
 
-    val dragModifier = Modifier.pointerInput(segmentWidthPx, count, dragEnabled) {
-        if (!dragEnabled || count <= 1 || segmentWidthPx <= 0f) return@pointerInput
+    val dragModifier = Modifier.pointerInput(segmentWidthPx, count) {
+        if (count <= 1 || segmentWidthPx <= 0f) return@pointerInput
         val velocityTracker = VelocityTracker()
         detectHorizontalDragGestures(
             onDragStart = {
-                if (!currentCanInteract()) return@detectHorizontalDragGestures
+                if (!currentDragEnabled || !currentCanInteract()) return@detectHorizontalDragGestures
                 velocityTracker.resetTracking()
                 isDragging = true
                 val external = currentExternalPosition
@@ -204,6 +214,14 @@ fun rememberSegmentedThumbController(
             },
         ) { change, dragAmount ->
             if (!isDragging) return@detectHorizontalDragGestures
+            if (!currentDragEnabled || !currentCanInteract()) {
+                isDragging = false
+                val target = currentDragIndex
+                coroutineScope.launch {
+                    offsetAnimatable.animateTo(target * segmentWidthPx, tween(200))
+                }
+                return@detectHorizontalDragGestures
+            }
             change.consume()
             velocityTracker.addPosition(change.uptimeMillis, change.position)
             rawDragX = (rawDragX + dragAmount).coerceIn(0f, maxOffsetPx)
@@ -215,6 +233,12 @@ fun rememberSegmentedThumbController(
                 haptic.tap()
                 if (newIndex != currentSelectedIndex) {
                     currentOnSelectIndex(newIndex)
+                }
+                if (!currentDragEnabled || !currentCanInteract()) {
+                    isDragging = false
+                    coroutineScope.launch {
+                        offsetAnimatable.animateTo(newIndex * segmentWidthPx, tween(200))
+                    }
                 }
             }
         }
@@ -361,7 +385,7 @@ fun <T> SegmentedSwitch(
             modifier = Modifier
                 .then(if (scrolls) Modifier.horizontalScroll(scroll) else Modifier.fillMaxSize())
                 .fillMaxHeight()
-                .then(controller.dragModifier),
+                .then(if (!scrolls) controller.dragModifier else Modifier),
         ) {
             Box(
                 modifier = Modifier
