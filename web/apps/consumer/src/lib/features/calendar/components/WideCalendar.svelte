@@ -46,28 +46,90 @@
 	);
 
 	/*
-	 * The wheel pages through the months, one at a time: a notch or a flick moves one, and what
-	 * follows (a trackpad's glide) waits out the move.
+	 * The wheel pages through the months, one at a time.
+	 * Mouse wheels keep the fixed cooldown (520 ms); trackpads absorb the entire continuous
+	 * inertial glide so medium/large swipes never trigger a second month jump.
 	 */
 	function pagesMonths(element: HTMLElement) {
+		const GESTURE_GAP = 160;
+		const MIN_COOLDOWN = 220;
+		let mode: 'wheel' | 'trackpad' | null = null;
 		let settledAt = 0;
+		let locked = false;
+		let lockDir = 0;
+		let lockedAt = 0;
+		let lastEventAt = 0;
+		let decayed = false;
 		let travelled = 0;
-		let lastAt = 0;
+
+		function isDiscreteWheel(event: WheelEvent): boolean {
+			if (event.deltaMode !== 0) return true;
+			const absY = Math.abs(event.deltaY);
+			return event.deltaX === 0 && (absY === 100 || (absY >= 120 && absY % 120 === 0));
+		}
+
 		return on(
 			element,
 			'wheel',
 			(event) => {
-				if (event.ctrlKey || event.metaKey || Math.abs(event.deltaY) < Math.abs(event.deltaX))
-					return;
+				if (event.ctrlKey || event.metaKey) return;
 				event.preventDefault();
+				if (event.deltaY === 0 || Math.abs(event.deltaY) < Math.abs(event.deltaX)) return;
+
 				const now = performance.now();
-				if (now < settledAt) return;
-				travelled = now - lastAt > 180 ? event.deltaY : travelled + event.deltaY;
-				lastAt = now;
+				const gap = now - lastEventAt;
+				lastEventAt = now;
+				const discrete = isDiscreteWheel(event);
+				const absY = Math.abs(event.deltaY);
+				const dir = event.deltaY > 0 ? 1 : -1;
+
+				if (mode === null || gap > GESTURE_GAP) {
+					mode = discrete ? 'wheel' : 'trackpad';
+				} else if (mode === 'wheel' && !discrete) {
+					/* First tick happened to match a mouse notch, but the follow-up is a trackpad stream. */
+					mode = 'trackpad';
+					if (now < settledAt) {
+						locked = true;
+						lockDir = dir;
+						lockedAt = settledAt - 520;
+						decayed = false;
+					}
+				}
+
+				if (mode === 'wheel') {
+					/* Original mouse-wheel behaviour: fixed cooldown per notch. */
+					if (now < settledAt) return;
+					travelled = gap > 180 ? event.deltaY : travelled + event.deltaY;
+					if (Math.abs(travelled) < 48) return;
+					ctl.step(travelled > 0 ? 1 : -1);
+					travelled = 0;
+					settledAt = now + 520;
+					return;
+				}
+
+				/* Trackpad: absorb continuous momentum until it stops, reverses, or clearly reflicks. */
+				if (locked) {
+					const sinceLock = now - lockedAt;
+					const streamEnded = gap > GESTURE_GAP && sinceLock >= MIN_COOLDOWN;
+					const reversed = dir !== lockDir && sinceLock >= MIN_COOLDOWN;
+					const newFlick = dir === lockDir && decayed && absY >= 24;
+					if (!streamEnded && !reversed && !newFlick) {
+						if (dir === lockDir && sinceLock >= MIN_COOLDOWN && absY <= 4) decayed = true;
+						return;
+					}
+					locked = false;
+					decayed = false;
+					travelled = 0;
+				}
+
+				travelled = gap > 180 ? event.deltaY : travelled + event.deltaY;
 				if (Math.abs(travelled) < 48) return;
 				ctl.step(travelled > 0 ? 1 : -1);
+				locked = true;
+				lockDir = travelled > 0 ? 1 : -1;
+				lockedAt = now;
+				decayed = false;
 				travelled = 0;
-				settledAt = now + 520;
 			},
 			{ passive: false }
 		);
@@ -249,7 +311,7 @@
 				{#if view === 'month'}
 					<div class={['month', { split: !docked }]}>
 						<div class="month-column">
-							<div class="month-grid" {@attach pagesMonths}>
+							<div class="month-grid" data-no-pull {@attach pagesMonths}>
 								<MonthGrid
 									month={monthOf(date)}
 									byDay={data.byDay}
@@ -502,6 +564,7 @@
 		display: grid;
 		min-block-size: 0;
 		padding: 0 var(--gutter) var(--sp-4);
+		overscroll-behavior: contain;
 	}
 
 	.month.split {
@@ -529,6 +592,7 @@
 
 	.month-grid {
 		min-block-size: 260px;
+		overscroll-behavior: none;
 	}
 
 	@container calendar (width >= 880px) {

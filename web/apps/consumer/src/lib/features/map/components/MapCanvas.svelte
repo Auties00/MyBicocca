@@ -145,22 +145,64 @@
 		codes: undefined as string | undefined,
 		/** The covered edges when it was last placed. */
 		space: '',
+		/** The city currently framed by the camera: same city flies, a different city jumps. */
+		city: undefined as string | undefined,
 		/** The camera shows the framed buildings, as last placed: a change of space re-frames them. */
 		onFramed: false,
 		/** The user panned or zoomed since the camera was last placed: a change of space leaves it. */
 		userMoved: false
 	};
 
+	function nearestCity(
+		center: { lng: number; lat: number },
+		list: readonly Building[]
+	): string | undefined {
+		let best: Building | undefined;
+		let bestDist = Infinity;
+		for (const entry of list) {
+			const dLat = entry.latitude - center.lat;
+			const dLng = entry.longitude - center.lng;
+			const dist = dLat * dLat + dLng * dLng;
+			if (dist < bestDist) {
+				bestDist = dist;
+				best = entry;
+			}
+		}
+		return best?.city;
+	}
+
+	const MIN_FLY_MS = 380;
+	const MAX_FLY_MS = 1200;
+
+	function flyDuration(
+		map: MapLibreMap,
+		to: { lng: number; lat: number },
+		toZoom: number
+	): number {
+		const from = map.getCenter();
+		const midLat = ((from.lat + to.lat) / 2) * (Math.PI / 180);
+		const dx = (to.lng - from.lng) * 111_320 * Math.cos(midLat);
+		const dy = (to.lat - from.lat) * 111_320;
+		const meters = Math.hypot(dx, dy);
+		const dz = Math.abs(toZoom - map.getZoom());
+		return Math.round(Math.min(MAX_FLY_MS, MIN_FLY_MS + Math.sqrt(meters) * 28 + dz * 180));
+	}
+
 	function frameSelected(map: MapLibreMap, building: Building, padding: Insets, animate: boolean) {
+		const zoom = Math.max(map.getZoom(), 17);
 		const target = {
 			center: [building.longitude, building.latitude] as [number, number],
-			zoom: Math.max(map.getZoom(), 17),
+			zoom,
 			padding,
 			/* Centres the pin's head, not its tip. */
 			offset: [0, 20] as [number, number]
 		};
-		if (animate) map.flyTo({ ...target, maxDuration: 1200, essential: true });
-		else map.jumpTo(target);
+		if (animate) {
+			const duration = flyDuration(map, { lng: building.longitude, lat: building.latitude }, zoom);
+			map.flyTo({ ...target, duration, essential: true });
+		} else {
+			map.jumpTo(target);
+		}
 	}
 
 	function frameAll(
@@ -191,8 +233,20 @@
 			{ padding: room, absolutePadding: true, maxZoom: 17 }
 		);
 		if (!camera) return;
-		if (animate) map.flyTo({ ...camera, maxDuration: 1200, essential: true });
-		else map.jumpTo(camera);
+		if (animate) {
+			const c = camera.center;
+			const to = Array.isArray(c)
+				? { lng: c[0], lat: c[1] }
+				: c && 'lng' in c
+					? { lng: c.lng, lat: c.lat }
+					: c && 'lon' in c
+						? { lng: c.lon, lat: c.lat }
+						: map.getCenter();
+			const duration = flyDuration(map, to, camera.zoom ?? map.getZoom());
+			map.flyTo({ ...camera, duration, essential: true });
+		} else {
+			map.jumpTo(camera);
+		}
 	}
 
 	$effect(() => {
@@ -204,17 +258,23 @@
 		const space = [padding.top, padding.right, padding.bottom, padding.left, size].join(',');
 		if (!map) return;
 		untrack(() => {
-			const animate = placed && ready && !reducedMotion.current;
+			const currentCity = framing.userMoved ? nearestCity(map.getCenter(), buildings) : framing.city;
+			const canAnimate = placed && !reducedMotion.current;
 			if (!placed && building) framing.codes = codes;
 			placed = true;
 			const moved = space !== framing.space;
 			framing.space = space;
 			if (building) {
-				frameSelected(map, building, padding, animate);
+				const sameCity = !currentCity || currentCity === building.city;
+				frameSelected(map, building, padding, canAnimate && sameCity);
+				framing.city = building.city;
 				framing.onFramed = false;
 			} else if (codes !== framing.codes || (moved && framing.onFramed && !framing.userMoved)) {
+				const targetCity = list[0]?.city;
+				const sameCity = !currentCity || !targetCity || currentCity === targetCity;
 				framing.codes = codes;
-				frameAll(map, list, padding, animate);
+				frameAll(map, list, padding, canAnimate && sameCity);
+				framing.city = targetCity;
 				framing.onFramed = true;
 			} else return;
 			framing.userMoved = false;
@@ -235,9 +295,13 @@
 	export function recenter() {
 		const map = basemap?.map;
 		if (!map) return;
-		const animate = !reducedMotion.current;
+		const currentCity = framing.userMoved ? nearestCity(map.getCenter(), buildings) : framing.city;
+		const targetCity = selected ? selected.city : framed[0]?.city;
+		const sameCity = !currentCity || !targetCity || currentCity === targetCity;
+		const animate = !reducedMotion.current && sameCity;
 		if (selected) frameSelected(map, selected, { ...insets }, animate);
 		else frameAll(map, framed, { ...insets }, animate);
+		framing.city = targetCity;
 		framing.onFramed = !selected;
 		framing.userMoved = false;
 	}
