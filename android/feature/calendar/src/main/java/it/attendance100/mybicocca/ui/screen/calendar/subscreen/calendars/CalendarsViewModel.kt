@@ -32,6 +32,15 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import it.attendance100.mybicocca.core.state.Loadable
+import it.attendance100.mybicocca.core.time.AppClock
+import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
+import it.attendance100.mybicocca.domain.model.calendar.calendarId
+import it.attendance100.mybicocca.domain.repository.CalendarRepository
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import java.time.LocalDate
 
 /**
  * Backs Calendari: the account's calendars with a group per career, then the external calendars
@@ -47,6 +56,7 @@ class CalendarsViewModel @Inject constructor(
     observeCourseSelection: ObserveCourseSelectionUseCase,
     private val updateSettings: UpdateCalendarSettingsUseCase,
     private val manageCalendars: ManageExternalCalendarsUseCase,
+    private val calendarRepository: CalendarRepository,
 ) : ViewModel() {
 
     private val accountId: Flow<AccountId?> = observeActiveAccount().map { it?.id }.distinctUntilChanged()
@@ -105,6 +115,51 @@ class CalendarsViewModel @Inject constructor(
         onDeleted()
     }
 
+    private val _draft = MutableStateFlow<CalendarEditDraft?>(null)
+
+    /** The edits of the calendar page in edit mode, null while it only shows the calendar. */
+    val draft: StateFlow<CalendarEditDraft?> = _draft.asStateFlow()
+
+    /** The next events of [ids], soonest first, at most [limit]. */
+    fun upcoming(ids: Set<CalendarId>, limit: Int = UPCOMING_LIMIT): Flow<List<CalendarEvent>> =
+        accountId.filterNotNull().flatMapLatest { account ->
+            calendarRepository.observeUpcoming(account, LocalDate.now(AppClock.clock), UPCOMING_WINDOW)
+        }.map { loadable ->
+            (loadable as? Loadable.Loaded)?.value.orEmpty().filter { it.calendarId in ids }.take(limit)
+        }
+
+    fun startEdit(unit: CalendarUnit) {
+        _draft.value = CalendarEditDraft(
+            key = unit.key,
+            name = (unit as? CalendarUnit.External)?.node?.calendar?.name.orEmpty(),
+            label = (unit as? CalendarUnit.External)?.node?.calendar?.label.orEmpty(),
+            colors = unit.layers.associate { it.id to it.colorKey },
+        )
+    }
+
+    fun editDraft(change: (CalendarEditDraft) -> CalendarEditDraft) {
+        _draft.update { it?.let(change) }
+    }
+
+    fun cancelEdit() {
+        _draft.value = null
+    }
+
+    /** Applies the draft's colours and, for an added calendar, its name and label. */
+    fun saveEdit(unit: CalendarUnit) {
+        val draft = _draft.value?.takeIf { it.key == unit.key } ?: return
+        unit.layers.forEach { layer ->
+            val color = draft.colors[layer.id]
+            if (color != layer.colorKey) setColor(layer.id, color)
+        }
+        if (unit is CalendarUnit.External) {
+            val calendar = unit.node.calendar
+            val label = draft.label.trim().takeIf { it.isNotEmpty() }
+            if (draft.name.trim() != calendar.name || label != calendar.label) renameCalendar(calendar.id, draft.name.trim(), label)
+        }
+        _draft.value = null
+    }
+
     private fun launch(what: String, block: suspend (AccountId) -> Unit) {
         viewModelScope.launch {
             val account = accountId.filterNotNull().first()
@@ -114,6 +169,8 @@ class CalendarsViewModel @Inject constructor(
 
     private companion object {
         const val STATE_KEEP_ALIVE_MS = 5_000L
+        const val UPCOMING_LIMIT = 5
+        const val UPCOMING_WINDOW = 400
         const val TAG = "Calendars"
     }
 }

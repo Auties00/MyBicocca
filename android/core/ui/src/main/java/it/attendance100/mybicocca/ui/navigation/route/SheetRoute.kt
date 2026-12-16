@@ -162,6 +162,18 @@ sealed interface SheetRoute : Route {
     @Serializable
     data object CalendarsAdd : InSheetPage
 
+    /**
+     * One calendar of [Calendars], full screen: its next events, sources, details and switch, with
+     * an edit mode in place. [key] is a [CalendarScope] key for a career or an added calendar, or
+     * `layer:` and a `CalendarId` for one of the account's own sources.
+     */
+    @Serializable
+    data class CalendarDetail(val key: String) : InSheetPage
+
+    /** Adding a shared calendar from its link: pasted, typed, or read from its QR code. A page inside [Calendars]. */
+    @Serializable
+    data object CalendarImportLink : InSheetPage
+
     /** The colour of one calendar source ([calendarId] is its `CalendarId` value), a page inside [Calendars]. */
     @Serializable
     data class CalendarLayer(val calendarId: String) : InSheetPage

@@ -71,6 +71,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
+import android.nfc.NfcAdapter
 
 /**
  * The single activity hosting the whole Compose app behind [AppRoot].
@@ -256,7 +257,7 @@ class MyBicoccaActivity : AppCompatActivity() {
      * is handed to the calendar, which previews the calendar before adding it.
      */
     private fun captureCalendarLink(intent: Intent) {
-        if (intent.action != Intent.ACTION_VIEW) return
+        if (intent.action != Intent.ACTION_VIEW && intent.action != NfcAdapter.ACTION_NDEF_DISCOVERED) return
         val link = intent.dataString ?: return
         if (ExternalCalendarLinkCodec.isCalendarLink(link)) deepLinks.submitCalendarLink(link)
     }

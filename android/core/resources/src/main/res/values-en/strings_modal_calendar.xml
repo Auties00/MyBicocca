@@ -10,9 +10,8 @@
     <string name="event_detail_show_calendar">Show</string>
     <!-- Calendari sheet -->
     <string name="calendars_title">Calendars</string>
-    <string name="calendars_edit">Edit events</string>
-    <string name="calendars_edit_title">Edit events</string>
-    <string name="calendars_long_press_hint">Hold for actions</string>
+    <string name="calendars_edit">View calendars</string>
+    <string name="calendars_edit_title">View calendars</string>
     <string name="calendars_group_visibility">Show the calendars in %1$s</string>
     <string name="calendars_group_expand">Expand %1$s</string>
     <string name="calendars_group_collapse">Collapse %1$s</string>
@@ -182,4 +181,37 @@
     </plurals>
     <string name="follow_programme_create">Add programme</string>
     <string name="follow_programme_created">Programme added</string>
+    <string name="calendars_subtitle">Manage your calendars</string>
+    <string name="calendar_detail_edit">Edit</string>
+    <string name="calendar_detail_cancel">Discard changes</string>
+    <string name="calendar_detail_upcoming">Coming up</string>
+    <string name="calendar_detail_upcoming_empty">Nothing coming up</string>
+    <string name="calendar_detail_sources">Sources</string>
+    <string name="calendar_detail_info">Info</string>
+    <string name="calendar_detail_kind">KIND</string>
+    <string name="calendar_detail_courses">COURSES</string>
+    <string name="calendar_detail_label">LABEL</string>
+    <string name="calendar_detail_programme">PROGRAMME</string>
+    <string name="calendar_detail_year">ACADEMIC YEAR</string>
+    <string name="calendar_detail_share_friends">Share with a friend</string>
+    <string name="calendar_detail_details">Details</string>
+    <string name="calendar_detail_color_of">Colour · %1$s</string>
+    <string name="calendar_detail_more">More</string>
+    <string name="calendar_kind_career">Career · %1$s</string>
+    <string name="calendar_kind_programme">Followed programme</string>
+    <string name="calendar_kind_imported">Shared calendar</string>
+    <string name="calendar_kind_imported_from">Shared · %1$s</string>
+    <string name="calendar_kind_account">Account-wide</string>
+    <string name="nfc_share_service_description">Calendar sharing over NFC</string>
+    <string name="calendar_share_nfc_hint">Or hold the backs of your phones together</string>
+    <string name="calendar_share_nfc_off">Turn on NFC to share by touching phones</string>
+    <string name="calendar_detail_color">COLOUR</string>
+    <string name="calendars_menu">More actions</string>
+    <string name="calendars_menu_import">Import</string>
+    <string name="calendar_import_link_title">Import a calendar</string>
+    <string name="calendar_import_link_subtitle">From a friend\'s link or QR code</string>
+    <string name="calendar_import_link_paste">Paste link</string>
+    <string name="calendar_import_link_scan">Scan QR</string>
+    <string name="calendar_import_link_field">Calendar link</string>
+    <string name="calendar_import_link_open">Open calendar</string>
 </resources>

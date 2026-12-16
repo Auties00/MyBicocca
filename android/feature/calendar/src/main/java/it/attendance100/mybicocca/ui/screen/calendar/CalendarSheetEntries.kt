@@ -59,7 +59,6 @@ import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarExport.Cr
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarExport.ExportNames
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarExport.calendarExportHeader
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarExport.saveCalendarFile
-import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarExport.shareCalendarFiles
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarImport.CalendarImportPage
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarImport.CalendarImportViewModel
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarImport.calendarImportHeader
@@ -91,6 +90,21 @@ import it.attendance100.mybicocca.ui.screen.calendar.theme.ProvideEventPalette
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarImport.CalendarQrScannerScreen
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import it.attendance100.mybicocca.domain.model.calendar.CalendarGroupVisibility
+import it.attendance100.mybicocca.ui.component.modal.LocalSheetDismissControl
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.CalendarDetailActions
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.CalendarDetailPage
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.CalendarUnit
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.calendarDetailHeader
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.exportIds
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.unit
+import androidx.activity.result.contract.ActivityResultContracts
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarExport.calendarShareIntent
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarImport.CalendarImportLinkPage
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarImport.calendarImportLinkHeader
 
 /** The view models behind the calendar's sheets, one per sheet family. */
 class CalendarSheetModels(
@@ -243,7 +257,12 @@ private fun EntryProviderScope<NavKey>.calendarsSheetEntries(models: CalendarShe
         metadata = sheetHeader<SheetRoute.Calendars> {
             val navigator = requireAppNavigator()
             val tree by viewModel.tree.collectAsStateWithLifecycle()
-            calendarsHeader(tree, onAdd = { navigator.navigate(SheetRoute.CalendarsAdd) })
+            calendarsHeader(
+                tree = tree,
+                onAdd = { navigator.navigate(SheetRoute.CalendarsAdd) },
+                onExport = { navigator.navigate(SheetRoute.CalendarExport()) },
+                onImport = { navigator.navigate(SheetRoute.CalendarImportLink) },
+            )
         } + sheetWrapContent(),
     ) {
         val navigator = requireAppNavigator()
@@ -255,16 +274,66 @@ private fun EntryProviderScope<NavKey>.calendarsSheetEntries(models: CalendarShe
                 lessonCounts = lessonCounts,
                 onAdd = { navigator.navigate(SheetRoute.CalendarsAdd) },
                 actions = CalendarsActions(
-                    onToggleAccount = viewModel::toggleAccount,
-                    onToggleGroup = viewModel::toggleGroup,
+                    onOpen = { navigator.navigate(SheetRoute.CalendarDetail(it.key)) },
+                    onToggle = { viewModel.setVisible(it.layers.map { layer -> layer.id }, it.visibility != CalendarGroupVisibility.ALL) },
+                ),
+            )
+        }
+    }
+    entry<SheetRoute.CalendarDetail>(
+        metadata = sheetHeader<SheetRoute.CalendarDetail> { route ->
+            val navigator = requireAppNavigator()
+            val tree by viewModel.tree.collectAsStateWithLifecycle()
+            val draft by viewModel.draft.collectAsStateWithLifecycle()
+            val unit = rememberLastNonNull(tree?.unit(route.key))
+            calendarDetailHeader(
+                unit = unit,
+                editing = draft?.key == route.key,
+                onEdit = { unit?.let(viewModel::startEdit) },
+                onCancel = viewModel::cancelEdit,
+            )
+        },
+    ) { route ->
+        val navigator = requireAppNavigator()
+        val tree by viewModel.tree.collectAsStateWithLifecycle()
+        val draft by viewModel.draft.collectAsStateWithLifecycle()
+        val lessonCounts by viewModel.lessonCounts.collectAsStateWithLifecycle()
+        PopWhenMissing(loaded = tree != null, missing = tree?.unit(route.key) == null, onlyAfterSeen = true)
+        val unit = rememberLastNonNull(tree?.unit(route.key)) ?: return@entry
+        val ids = remember(unit.key, unit.layers.map { it.id }) { unit.layers.mapTo(HashSet()) { it.id } }
+        val upcoming by remember(ids) { viewModel.upcoming(ids) }.collectAsStateWithLifecycle(initialValue = null)
+        val control = LocalSheetDismissControl.current
+        val editing = draft?.key == route.key
+        // Back while editing leaves edit mode instead of the page.
+        BackHandler(enabled = editing) { viewModel.cancelEdit() }
+        DisposableEffect(route.key) { onDispose { if (viewModel.draft.value?.key == route.key) viewModel.cancelEdit() } }
+        SideEffect { control?.gesturesEnabled = !editing }
+        ProvideEventPalette(tree = tree) {
+            CalendarDetailPage(
+                unit = unit,
+                upcoming = upcoming,
+                courseCount = (unit as? CalendarUnit.Career)?.let { lessonCounts[it.group.career.id] },
+                draft = draft?.takeIf { editing },
+                actions = CalendarDetailActions(
+                    onToggle = { viewModel.setVisible(unit.layers.map { it.id }, unit.visibility != CalendarGroupVisibility.ALL) },
                     onSetVisible = { layer, visible -> viewModel.setVisible(listOf(layer.id), visible) },
-                    onSetCollapsed = viewModel::setCollapsed,
-                    onOpenLayer = { navigator.navigate(SheetRoute.CalendarLayer(it.id.value)) },
-                    onManageCourses = { navigator.navigate(SheetRoute.ManageCourses(it.value)) },
-                    onShare = { navigator.navigate(SheetRoute.CalendarShare(it.key)) },
-                    onExport = { ids -> navigator.navigate(SheetRoute.CalendarExport(ids.map { it.value })) },
-                    onRename = { navigator.navigate(SheetRoute.CalendarRename(it)) },
-                    onDelete = { navigator.navigate(SheetRoute.CalendarDelete(it)) },
+                    onOpenEvent = { navigator.navigate(SheetRoute.CalendarEvent(it.id.value)) },
+                    onManageCourses = {
+                        (unit as? CalendarUnit.Career)?.let { navigator.navigate(SheetRoute.ManageCourses(it.group.career.id.value)) }
+                    },
+                    onShareWithFriends = {
+                        // A career is shared from the account's share page, which offers all its careers' courses.
+                        val scope = if (unit is CalendarUnit.External) unit.node.scope else CalendarScope.Account
+                        navigator.navigate(SheetRoute.CalendarShare(scope.key))
+                    },
+                    onRemove = {
+                        (unit as? CalendarUnit.External)?.let {
+                            viewModel.cancelEdit()
+                            navigator.navigate(SheetRoute.CalendarDelete(it.node.calendar.id))
+                        }
+                    },
+                    onDraftChange = viewModel::editDraft,
+                    onSave = { viewModel.saveEdit(unit) },
                 ),
             )
         }
@@ -278,6 +347,26 @@ private fun EntryProviderScope<NavKey>.calendarsSheetEntries(models: CalendarShe
         CalendarsAddPage(
             onFollowProgramme = { navigator.navigate(SheetRoute.FollowProgramme) },
             onImport = { scanning = true },
+        )
+        if (scanning) {
+            CalendarQrScannerScreen(
+                onResult = { raw ->
+                    scanning = false
+                    if (ExternalCalendarLinkCodec.isCalendarLink(raw)) navigator.navigate(SheetRoute.CalendarImport(raw.trim())) else onMessage(invalidLink)
+                },
+                onClose = { scanning = false },
+            )
+        }
+    }
+    entry<SheetRoute.CalendarImportLink>(
+        metadata = sheetHeader<SheetRoute.CalendarImportLink> { calendarImportLinkHeader() },
+    ) {
+        val navigator = requireAppNavigator()
+        var scanning by rememberSaveable { mutableStateOf(false) }
+        val invalidLink = stringResource(R.string.calendar_import_error_malformed)
+        CalendarImportLinkPage(
+            onOpen = { navigator.navigate(SheetRoute.CalendarImport(it)) },
+            onScan = { scanning = true },
         )
         if (scanning) {
             CalendarQrScannerScreen(
@@ -449,7 +538,7 @@ private fun EntryProviderScope<NavKey>.externalCalendarSheetEntries(models: Cale
 private fun AppNavigator.popPastCalendarsAdd(selfId: String) {
     val stack = entries
     val index = stack.indexOfFirst { it.id == selfId }
-    if (index > 0 && stack[index - 1].route == SheetRoute.CalendarsAdd) {
+    if (index > 0 && (stack[index - 1].route == SheetRoute.CalendarsAdd || stack[index - 1].route == SheetRoute.CalendarImportLink)) {
         pop(stack[index - 1].id)
     } else {
         pop(selfId)
@@ -478,6 +567,8 @@ private fun EntryProviderScope<NavKey>.exportSheetEntry(exportViewModel: Calenda
             sources = EventSource.entries.associateWith { stringResource(SystemCalendar.of(it).nameRes()) },
             examStart = stringResource(R.string.calendars_export_exam_start),
         )
+        // The sheet stays up behind the system share sheet and closes once that one is gone.
+        val sharer = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { close() }
         // Several files are saved one after the other, each where the student picks.
         var queue by remember { mutableStateOf(emptyList<ExportedFile>()) }
         var saved by remember { mutableIntStateOf(0) }
@@ -520,7 +611,10 @@ private fun EntryProviderScope<NavKey>.exportSheetEntry(exportViewModel: Calenda
                     onSave = { exportViewModel.export(names) { files -> saved = 0; queue = files } },
                     onShare = {
                         exportViewModel.export(names) { files ->
-                            scope.launch { if (shareCalendarFiles(context, files)) close() else exportViewModel.reportFailure() }
+                            scope.launch {
+                                val intent = calendarShareIntent(context, files)
+                                if (intent == null || runCatching { sharer.launch(intent) }.isFailure) exportViewModel.reportFailure()
+                            }
                         }
                     },
                 ),

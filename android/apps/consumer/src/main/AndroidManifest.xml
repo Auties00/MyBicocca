@@ -148,6 +148,12 @@
         <data android:scheme="https" android:host="web.mybicocca.it" android:path="/calendario" />
         <data android:scheme="https" android:host="web.mybicocca.it" android:path="/cartella" />
       </intent-filter>
+      <!-- The same link read over NFC from a phone sharing a calendar (NdefShareService). -->
+      <intent-filter>
+        <action android:name="android.nfc.action.NDEF_DISCOVERED" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:scheme="https" android:host="web.mybicocca.it" android:path="/calendario" />
+      </intent-filter>
     </activity>
 
     <!-- Crash screen host, launched by GlobalExceptionHandler on an uncaught exception. Its own
@@ -158,6 +164,20 @@
             android:exported="false"
             android:process=":crash"
             android:theme="@style/Theme.MyBicocca" />
+
+    <!-- Shares a calendar by touch: the phone acts as an NFC tag holding its link while the share
+         code is on screen, and answers nothing otherwise. -->
+    <service
+        android:name="it.attendance100.mybicocca.core.nfc.NdefShareService"
+        android:exported="true"
+        android:permission="android.permission.BIND_NFC_SERVICE">
+      <intent-filter>
+        <action android:name="android.nfc.cardemulation.action.HOST_APDU_SERVICE" />
+      </intent-filter>
+      <meta-data
+          android:name="android.nfc.cardemulation.host_apdu_service"
+          android:resource="@xml/ndef_share_apdu_service" />
+    </service>
 
     <service
         android:name=".ui.screen.elearning.subscreen.videoPlayer.player.VideoPlaybackService"

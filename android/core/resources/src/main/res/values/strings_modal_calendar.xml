@@ -10,9 +10,8 @@
     <string name="event_detail_show_calendar">Mostra</string>
     <!-- Calendari sheet -->
     <string name="calendars_title">Calendari</string>
-    <string name="calendars_edit">Modifica eventi</string>
-    <string name="calendars_edit_title">Modifica eventi</string>
-    <string name="calendars_long_press_hint">Tieni premuto per le azioni</string>
+    <string name="calendars_edit">Visualizza calendari</string>
+    <string name="calendars_edit_title">Visualizza calendari</string>
     <string name="calendars_group_visibility">Mostra i calendari di %1$s</string>
     <string name="calendars_group_expand">Espandi %1$s</string>
     <string name="calendars_group_collapse">Comprimi %1$s</string>
@@ -182,4 +181,37 @@
     </plurals>
     <string name="follow_programme_create">Aggiungi corso di studi</string>
     <string name="follow_programme_created">Corso di studi aggiunto</string>
+    <string name="calendars_subtitle">Gestisci i tuoi calendari</string>
+    <string name="calendar_detail_edit">Modifica</string>
+    <string name="calendar_detail_cancel">Annulla le modifiche</string>
+    <string name="calendar_detail_upcoming">In arrivo</string>
+    <string name="calendar_detail_upcoming_empty">Nessun evento in arrivo</string>
+    <string name="calendar_detail_sources">Fonti</string>
+    <string name="calendar_detail_info">Informazioni</string>
+    <string name="calendar_detail_kind">TIPO</string>
+    <string name="calendar_detail_courses">CORSI</string>
+    <string name="calendar_detail_label">ETICHETTA</string>
+    <string name="calendar_detail_programme">CORSO DI STUDI</string>
+    <string name="calendar_detail_year">ANNO ACCADEMICO</string>
+    <string name="calendar_detail_share_friends">Condividi con un amico</string>
+    <string name="calendar_detail_details">Dettagli</string>
+    <string name="calendar_detail_color_of">Colore · %1$s</string>
+    <string name="calendar_detail_more">Altro</string>
+    <string name="calendar_kind_career">Carriera · %1$s</string>
+    <string name="calendar_kind_programme">Corso di studi seguito</string>
+    <string name="calendar_kind_imported">Calendario condiviso</string>
+    <string name="calendar_kind_imported_from">Condiviso · %1$s</string>
+    <string name="calendar_kind_account">Dell\'account</string>
+    <string name="nfc_share_service_description">Condivisione calendari via NFC</string>
+    <string name="calendar_share_nfc_hint">Oppure avvicina il retro dei telefoni</string>
+    <string name="calendar_share_nfc_off">Attiva l\'NFC per condividere avvicinando i telefoni</string>
+    <string name="calendar_detail_color">COLORE</string>
+    <string name="calendars_menu">Altre azioni</string>
+    <string name="calendars_menu_import">Importa</string>
+    <string name="calendar_import_link_title">Importa un calendario</string>
+    <string name="calendar_import_link_subtitle">Dal link o dal QR di un amico</string>
+    <string name="calendar_import_link_paste">Incolla link</string>
+    <string name="calendar_import_link_scan">Scansiona QR</string>
+    <string name="calendar_import_link_field">Link del calendario</string>
+    <string name="calendar_import_link_open">Apri calendario</string>
 </resources>

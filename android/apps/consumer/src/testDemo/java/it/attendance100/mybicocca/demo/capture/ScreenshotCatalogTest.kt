@@ -142,6 +142,7 @@ class ScreenshotCatalogTest {
                         is SheetRoute.FileAssociationChooser -> route.preferenceKey.isNotBlank()
                         is SheetRoute.ManageCourses -> route.careerId == null || DemoStudent.account.academic.careers.any { it.id.value == route.careerId }
                         is SheetRoute.CalendarLayer -> route.calendarId in calendarIds
+                        is SheetRoute.CalendarDetail -> route.key in scopes || route.key.removePrefix("layer:") in calendarIds
                         is SheetRoute.CalendarShare -> route.scope in scopes
                         is SheetRoute.CalendarRename -> route.calendarId in externalIds
                         is SheetRoute.CalendarDelete -> route.calendarId in externalIds

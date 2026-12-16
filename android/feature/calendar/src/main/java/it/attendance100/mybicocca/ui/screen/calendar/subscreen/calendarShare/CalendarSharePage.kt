@@ -73,6 +73,15 @@ import it.attendance100.mybicocca.ui.component.image.QrCodeImage
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import kotlinx.coroutines.launch
+import android.nfc.NfcAdapter
+import androidx.activity.compose.LocalActivity
+import androidx.compose.material.icons.outlined.Nfc
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import it.attendance100.mybicocca.core.nfc.NdefShare
 
 object CalendarShareTestTags {
     const val ROOT = "calendar_share_root"
@@ -377,6 +386,48 @@ private fun GroupCourseRow(course: ExternalCalendarCourse, checked: Boolean, onT
     }
 }
 
+/**
+ * While the code shows, the phone also hands the link over NFC to a phone held against it, which
+ * opens the calendar's preview with nothing open beforehand. Says so, or that NFC is off.
+ */
+@Composable
+private fun NfcShareHint(link: String) {
+    val activity = LocalActivity.current ?: return
+    if (NfcAdapter.getDefaultAdapter(activity) == null) return
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var ready by remember { mutableStateOf(NdefShare.isReady(activity)) }
+    DisposableEffect(link, lifecycle) {
+        // The tag is offered only while this screen is in front: setPreferredService needs a resumed activity.
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    ready = NdefShare.isReady(activity)
+                    NdefShare.start(activity, link)
+                }
+                Lifecycle.Event.ON_PAUSE -> NdefShare.stop(activity)
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            NdefShare.stop(activity)
+        }
+    }
+    Row(
+        modifier = Modifier.padding(top = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(Icons.Outlined.Nfc, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+        Text(
+            text = stringResource(if (ready) R.string.calendar_share_nfc_hint else R.string.calendar_share_nfc_off),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
 @Composable
 private fun CodeStep(state: CalendarShareState, onCopied: () -> Unit) {
     val shared = state.shared ?: return
@@ -413,6 +464,7 @@ private fun CodeStep(state: CalendarShareState, onCopied: () -> Unit) {
                 .fillMaxWidth()
                 .testTag(CalendarShareTestTags.QR),
         )
+        NfcShareHint(link)
         Spacer(Modifier.height(16.dp))
         Surface(color = scheme.surfaceContainer, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
