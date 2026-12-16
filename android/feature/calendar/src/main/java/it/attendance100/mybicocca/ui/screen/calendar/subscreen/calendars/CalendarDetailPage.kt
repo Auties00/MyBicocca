@@ -80,10 +80,10 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import androidx.compose.material.icons.outlined.Person
 import it.attendance100.mybicocca.ui.screen.calendar.theme.LocalEventPalette
-import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.Visibility
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 
 /**
  * One calendar of the "Calendari" sheet, as the student sees it: a career (its lessons, exams and
@@ -206,7 +206,6 @@ class CalendarDetailActions(
     val onToggle: () -> Unit,
     val onSetVisible: (CalendarLayer, Boolean) -> Unit,
     val onOpenEvent: (CalendarEvent) -> Unit,
-    val onExport: () -> Unit,
     val onManageCourses: () -> Unit,
     val onShareWithFriends: () -> Unit,
     val onRemove: () -> Unit,
@@ -216,7 +215,7 @@ class CalendarDetailActions(
 
 /**
  * A calendar's page ([SheetRoute.CalendarDetail]), full screen: its sources and courses, what it
- * is with its colour, switch, sharing and export, then its next events. With [draft] set the
+ * is with its colour and sharing, then its next events. With [draft] set the
  * page turns into its editor in place: name and label for an added calendar, each source's colour,
  * the courses of a career, removal, and Save at the foot.
  */
@@ -228,16 +227,16 @@ fun CalendarDetailPage(
     draft: CalendarEditDraft?,
     actions: CalendarDetailActions,
 ) {
-    Column(modifier = Modifier.fillMaxSize().testTag(CalendarsTestTags.DETAIL)) {
+    Column(modifier = Modifier.fillSheetPage().testTag(CalendarsTestTags.DETAIL)) {
         AnimatedContent(
             targetState = draft != null,
             transitionSpec = { fadeIn() togetherWith fadeOut() },
             label = "calendarDetailMode",
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.sheetBodyWeight(this),
         ) { editing ->
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 16.dp),
@@ -285,30 +284,22 @@ private fun ColumnScope.ViewContent(unit: CalendarUnit, upcoming: List<CalendarE
     }
     Section(stringResource(R.string.calendar_detail_info)) {
         val rows = infoRows(unit, courseCount)
+        val shareable = unit !is CalendarUnit.AccountLayer
         rows.forEachIndexed { index, row ->
             InfoRow(row.icon, row.label, row.value, first = index == 0, last = false)
         }
-        ColorRow(unit)
-        ShowRow(unit, onToggle = actions.onToggle)
-        if (unit is CalendarUnit.Career || unit.isImported) {
+        ColorRow(unit, last = !shareable)
+        if (shareable) {
             InfoRow(
                 icon = Icons.Outlined.Share,
                 label = null,
                 value = stringResource(R.string.calendar_detail_share_friends),
                 first = false,
-                last = false,
+                last = true,
                 onClick = actions.onShareWithFriends,
+                modifier = Modifier.testTag(CalendarsTestTags.DETAIL_SHARE),
             )
         }
-        InfoRow(
-            icon = Icons.Outlined.Download,
-            label = null,
-            value = stringResource(R.string.calendar_detail_export),
-            first = false,
-            last = true,
-            onClick = actions.onExport,
-            modifier = Modifier.testTag(CalendarsTestTags.DETAIL_SHARE),
-        )
     }
     Section(stringResource(R.string.calendar_detail_upcoming)) {
         when {
@@ -326,9 +317,9 @@ private fun ColumnScope.ViewContent(unit: CalendarUnit, upcoming: List<CalendarE
 
 /** The calendar's colours: one line per source, its dot beside what its colour is called. */
 @Composable
-private fun ColorRow(unit: CalendarUnit) {
+private fun ColorRow(unit: CalendarUnit, last: Boolean) {
     val scheme = MaterialTheme.colorScheme
-    Surface(color = scheme.surfaceContainer, shape = segmentedShape(false, false), modifier = Modifier.fillMaxWidth()) {
+    Surface(color = scheme.surfaceContainer, shape = segmentedShape(false, last), modifier = Modifier.fillMaxWidth()) {
         Row(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Surface(shape = RoundedCornerShape(14.dp), color = scheme.surfaceContainerHigh, modifier = Modifier.size(40.dp)) {
                 Box(contentAlignment = Alignment.Center) {
@@ -355,30 +346,6 @@ private fun ColorRow(unit: CalendarUnit) {
                     }
                 }
             }
-        }
-    }
-}
-
-/** The calendar's switch, dashed when only some of its sources show. */
-@Composable
-private fun ShowRow(unit: CalendarUnit, onToggle: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    val title = stringResource(R.string.calendar_detail_show)
-    Surface(color = scheme.surfaceContainer, shape = segmentedShape(false, false), modifier = Modifier.fillMaxWidth()) {
-        Row(modifier = Modifier.padding(start = 14.dp, end = 12.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Surface(shape = RoundedCornerShape(14.dp), color = scheme.surfaceContainerHigh, modifier = Modifier.size(40.dp)) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.Visibility, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
-                }
-            }
-            Spacer(Modifier.width(14.dp))
-            Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            VisibilitySwitch(
-                visibility = unit.visibility,
-                description = title,
-                onToggle = onToggle,
-                modifier = Modifier.testTag(CalendarsTestTags.DETAIL_SWITCH),
-            )
         }
     }
 }

@@ -28,6 +28,8 @@ object CalendarsTestTags {
     fun tile(key: String) = "calendars_tile_$key"
     fun tileSwitch(key: String) = "calendars_tile_switch_$key"
     const val DETAIL = "calendars_detail"
+    const val MENU = "calendars_menu"
+    const val IMPORT = "calendars_import"
     const val DETAIL_EDIT = "calendars_detail_edit"
     const val DETAIL_SHARE = "calendars_detail_share"
     const val DETAIL_CANCEL = "calendars_detail_cancel"

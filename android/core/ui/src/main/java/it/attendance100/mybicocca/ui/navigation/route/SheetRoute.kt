@@ -170,6 +170,10 @@ sealed interface SheetRoute : Route {
     @Serializable
     data class CalendarDetail(val key: String) : InSheetPage
 
+    /** Adding a shared calendar from its link: pasted, typed, or read from its QR code. A page inside [Calendars]. */
+    @Serializable
+    data object CalendarImportLink : InSheetPage
+
     /** The colour of one calendar source ([calendarId] is its `CalendarId` value), a page inside [Calendars]. */
     @Serializable
     data class CalendarLayer(val calendarId: String) : InSheetPage
@@ -195,11 +199,11 @@ sealed interface SheetRoute : Route {
     data object FollowProgramme : InSheetPage
 
     /**
-     * The export of the calendar as `.ics` files, its own sheet over [Calendars]: of [calendarIds] when
+     * The export of the calendar as `.ics` files, a page inside [Calendars]: of [calendarIds] when
      * given, else of every calendar group's lessons and exams.
      */
     @Serializable
-    data class CalendarExport(val calendarIds: List<String> = emptyList()) : SheetRoute
+    data class CalendarExport(val calendarIds: List<String> = emptyList()) : InSheetPage
 
     /** Account switcher (avatar in the top bar): the stored accounts and the way to add one. */
     @Serializable

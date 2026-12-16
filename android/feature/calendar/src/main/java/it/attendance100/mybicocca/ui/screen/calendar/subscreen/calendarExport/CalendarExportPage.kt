@@ -55,6 +55,9 @@ import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.display
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
+import it.attendance100.mybicocca.ui.component.modal.fillSheetState
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 
 /** What the export page's controls do. */
 class CalendarExportActions(
@@ -79,18 +82,18 @@ fun CalendarExportPage(
     actions: CalendarExportActions,
 ) {
     if (state == null || tree == null) {
-        SheetLoadingIndicator(label = stringResource(R.string.common_loading), modifier = Modifier.fillMaxSize())
+        SheetLoadingIndicator(label = stringResource(R.string.common_loading), modifier = Modifier.fillSheetState())
         return
     }
     val enabled = !state.preparing
     val choices = CalendarExportViewModel.choices(tree)
     val chosen = CalendarExportViewModel.chosen(state, tree)
     val snapshot = chosen.isNotEmpty()
-    Column(modifier = Modifier.fillMaxSize().testTag(CalendarExportTestTags.PAGE)) {
+    Column(modifier = Modifier.fillSheetPage().testTag(CalendarExportTestTags.PAGE)) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
+                .sheetBodyWeight(this)
                 .verticalScroll(rememberScrollState()),
         ) {
             choices.groupBy { it.groupName }.forEach { (groupName, entries) ->

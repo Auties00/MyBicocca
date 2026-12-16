@@ -126,6 +126,10 @@ import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.ui.component.modal.fillSheetState
 import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.component.directory.segmentedShape
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material3.IconButton
 
 /** What the tiles of the calendars sheet do. */
 class CalendarsActions(
@@ -329,29 +333,49 @@ private fun CalendarTree.hasMultipleAccountTabs(): Boolean =
     externalCalendars.any { it.calendar.kind == ExternalCalendarKind.IMPORTED }
 
 /**
- * Header of the calendars sheet: "Visualizza calendari" over what it is for. When
- * multiple account sub-sections exist (and the bottom slot holds the account switch), shows the
- * circular "+" action in the header; with a single section, that action lives in the footer.
+ * Header of the calendars sheet: "Visualizza calendari" over what it is for, then the plain "+"
+ * when the account switch holds the foot (with a single account the "+" is the footer button), and
+ * a menu exporting calendars or importing a shared one from its link.
  */
 @Composable
-fun calendarsHeader(tree: CalendarTree?, onAdd: () -> Unit): SheetHeaderSpec = SheetHeaderSpec(
+fun calendarsHeader(tree: CalendarTree?, onAdd: () -> Unit, onExport: () -> Unit, onImport: () -> Unit): SheetHeaderSpec = SheetHeaderSpec(
     title = stringResource(R.string.calendars_edit_title),
     subtitle = stringResource(R.string.calendars_subtitle),
-    trailing = if (tree?.hasMultipleAccountTabs() == true) {
-        {
-            SheetHeaderActions {
-                SheetIconAction(
-                    icon = Icons.Outlined.Add,
-                    label = stringResource(R.string.calendars_add_action),
-                    onClick = onAdd,
-                    enabled = true,
-                    brand = true,
+    trailing = {
+        val haptic = rememberHapticManager()
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 4.dp)) {
+            if (tree?.hasMultipleAccountTabs() == true) {
+                IconButton(
+                    onClick = { haptic.tap(); onAdd() },
                     modifier = Modifier.testTag(CalendarsTestTags.ADD),
-                )
+                ) {
+                    Icon(Icons.Outlined.Add, contentDescription = stringResource(R.string.calendars_add_action))
+                }
+            }
+            var menu by remember { mutableStateOf(false) }
+            Box {
+                IconButton(
+                    onClick = { haptic.tap(); menu = true },
+                    modifier = Modifier.testTag(CalendarsTestTags.MENU),
+                ) {
+                    Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.calendars_menu))
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.calendars_export)) },
+                        leadingIcon = { Icon(Icons.Outlined.Download, contentDescription = null) },
+                        onClick = { haptic.tap(); menu = false; onExport() },
+                        modifier = Modifier.testTag(CalendarsTestTags.EXPORT),
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.calendars_menu_import)) },
+                        leadingIcon = { Icon(Icons.Outlined.Link, contentDescription = null) },
+                        onClick = { haptic.tap(); menu = false; onImport() },
+                        modifier = Modifier.testTag(CalendarsTestTags.IMPORT),
+                    )
+                }
             }
         }
-    } else {
-        null
     },
 )
 

@@ -56,6 +56,7 @@ private val SheetRoute.screenName: String
         SheetRoute.Calendars -> "calendars"
         SheetRoute.CalendarsAdd -> "calendars_add"
         is SheetRoute.CalendarDetail -> "calendar_detail"
+        SheetRoute.CalendarImportLink -> "calendar_import_link"
         is SheetRoute.CalendarLayer -> "calendar_layer"
         is SheetRoute.CalendarRename -> "calendar_rename"
         is SheetRoute.CalendarDelete -> "calendar_delete"

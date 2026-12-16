@@ -193,7 +193,6 @@
     <string name="calendar_detail_label">ETICHETTA</string>
     <string name="calendar_detail_programme">CORSO DI STUDI</string>
     <string name="calendar_detail_year">ANNO ACCADEMICO</string>
-    <string name="calendar_detail_show">Mostra nel calendario</string>
     <string name="calendar_detail_share_friends">Condividi con un amico</string>
     <string name="calendar_detail_details">Dettagli</string>
     <string name="calendar_detail_color_of">Colore · %1$s</string>
@@ -207,5 +206,12 @@
     <string name="calendar_share_nfc_hint">Oppure avvicina il retro dei telefoni</string>
     <string name="calendar_share_nfc_off">Attiva l\'NFC per condividere avvicinando i telefoni</string>
     <string name="calendar_detail_color">COLORE</string>
-    <string name="calendar_detail_export">Esporta</string>
+    <string name="calendars_menu">Altre azioni</string>
+    <string name="calendars_menu_import">Importa</string>
+    <string name="calendar_import_link_title">Importa un calendario</string>
+    <string name="calendar_import_link_subtitle">Dal link o dal QR di un amico</string>
+    <string name="calendar_import_link_paste">Incolla link</string>
+    <string name="calendar_import_link_scan">Scansiona QR</string>
+    <string name="calendar_import_link_field">Link del calendario</string>
+    <string name="calendar_import_link_open">Apri calendario</string>
 </resources>

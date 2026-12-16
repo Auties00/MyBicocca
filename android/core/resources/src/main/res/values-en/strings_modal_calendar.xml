@@ -193,7 +193,6 @@
     <string name="calendar_detail_label">LABEL</string>
     <string name="calendar_detail_programme">PROGRAMME</string>
     <string name="calendar_detail_year">ACADEMIC YEAR</string>
-    <string name="calendar_detail_show">Show in calendar</string>
     <string name="calendar_detail_share_friends">Share with a friend</string>
     <string name="calendar_detail_details">Details</string>
     <string name="calendar_detail_color_of">Colour · %1$s</string>
@@ -207,5 +206,12 @@
     <string name="calendar_share_nfc_hint">Or hold the backs of your phones together</string>
     <string name="calendar_share_nfc_off">Turn on NFC to share by touching phones</string>
     <string name="calendar_detail_color">COLOUR</string>
-    <string name="calendar_detail_export">Export</string>
+    <string name="calendars_menu">More actions</string>
+    <string name="calendars_menu_import">Import</string>
+    <string name="calendar_import_link_title">Import a calendar</string>
+    <string name="calendar_import_link_subtitle">From a friend\'s link or QR code</string>
+    <string name="calendar_import_link_paste">Paste link</string>
+    <string name="calendar_import_link_scan">Scan QR</string>
+    <string name="calendar_import_link_field">Calendar link</string>
+    <string name="calendar_import_link_open">Open calendar</string>
 </resources>

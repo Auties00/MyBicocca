@@ -103,6 +103,8 @@ import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.exportI
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.unit
 import androidx.activity.result.contract.ActivityResultContracts
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarExport.calendarShareIntent
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarImport.CalendarImportLinkPage
+import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarImport.calendarImportLinkHeader
 
 /** The view models behind the calendar's sheets, one per sheet family. */
 class CalendarSheetModels(
@@ -255,7 +257,12 @@ private fun EntryProviderScope<NavKey>.calendarsSheetEntries(models: CalendarShe
         metadata = sheetHeader<SheetRoute.Calendars> {
             val navigator = requireAppNavigator()
             val tree by viewModel.tree.collectAsStateWithLifecycle()
-            calendarsHeader(tree, onAdd = { navigator.navigate(SheetRoute.CalendarsAdd) })
+            calendarsHeader(
+                tree = tree,
+                onAdd = { navigator.navigate(SheetRoute.CalendarsAdd) },
+                onExport = { navigator.navigate(SheetRoute.CalendarExport()) },
+                onImport = { navigator.navigate(SheetRoute.CalendarImportLink) },
+            )
         } + sheetWrapContent(),
     ) {
         val navigator = requireAppNavigator()
@@ -314,8 +321,8 @@ private fun EntryProviderScope<NavKey>.calendarsSheetEntries(models: CalendarShe
                     onManageCourses = {
                         (unit as? CalendarUnit.Career)?.let { navigator.navigate(SheetRoute.ManageCourses(it.group.career.id.value)) }
                     },
-                    onExport = { navigator.navigate(SheetRoute.CalendarExport(unit.exportIds())) },
                     onShareWithFriends = {
+                        // A career is shared from the account's share page, which offers all its careers' courses.
                         val scope = if (unit is CalendarUnit.External) unit.node.scope else CalendarScope.Account
                         navigator.navigate(SheetRoute.CalendarShare(scope.key))
                     },
@@ -340,6 +347,26 @@ private fun EntryProviderScope<NavKey>.calendarsSheetEntries(models: CalendarShe
         CalendarsAddPage(
             onFollowProgramme = { navigator.navigate(SheetRoute.FollowProgramme) },
             onImport = { scanning = true },
+        )
+        if (scanning) {
+            CalendarQrScannerScreen(
+                onResult = { raw ->
+                    scanning = false
+                    if (ExternalCalendarLinkCodec.isCalendarLink(raw)) navigator.navigate(SheetRoute.CalendarImport(raw.trim())) else onMessage(invalidLink)
+                },
+                onClose = { scanning = false },
+            )
+        }
+    }
+    entry<SheetRoute.CalendarImportLink>(
+        metadata = sheetHeader<SheetRoute.CalendarImportLink> { calendarImportLinkHeader() },
+    ) {
+        val navigator = requireAppNavigator()
+        var scanning by rememberSaveable { mutableStateOf(false) }
+        val invalidLink = stringResource(R.string.calendar_import_error_malformed)
+        CalendarImportLinkPage(
+            onOpen = { navigator.navigate(SheetRoute.CalendarImport(it)) },
+            onScan = { scanning = true },
         )
         if (scanning) {
             CalendarQrScannerScreen(
@@ -511,7 +538,7 @@ private fun EntryProviderScope<NavKey>.externalCalendarSheetEntries(models: Cale
 private fun AppNavigator.popPastCalendarsAdd(selfId: String) {
     val stack = entries
     val index = stack.indexOfFirst { it.id == selfId }
-    if (index > 0 && stack[index - 1].route == SheetRoute.CalendarsAdd) {
+    if (index > 0 && (stack[index - 1].route == SheetRoute.CalendarsAdd || stack[index - 1].route == SheetRoute.CalendarImportLink)) {
         pop(stack[index - 1].id)
     } else {
         pop(selfId)

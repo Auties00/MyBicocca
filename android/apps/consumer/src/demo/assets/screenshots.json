@@ -88,6 +88,7 @@
     { "name": "Screenshot_CalendarsAdd", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.CalendarsAdd" }] },
     { "name": "Screenshot_CalendarDetail", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.CalendarDetail", "key": "career:700001" }] },
     { "name": "Screenshot_CalendarDetailFriend", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.CalendarDetail", "key": "folder:demo-friend" }] },
+    { "name": "Screenshot_CalendarImportLink", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.CalendarImportLink" }] },
     { "name": "Screenshot_CalendarLayer", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.CalendarLayer", "calendarId": "career:700001/lesson" }] },
     { "name": "Screenshot_CalendarShare", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.CalendarShare", "scope": "account" }] },
     { "name": "Screenshot_CalendarShareCode", "tab": "Calendar", "routes": [{ "type": "SheetRoute.Calendars" }, { "type": "SheetRoute.CalendarShare", "scope": "folder:demo-friend" }], "tap": ["calendar_share_next"] },
