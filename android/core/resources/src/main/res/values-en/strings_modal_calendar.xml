@@ -183,7 +183,6 @@
     <string name="follow_programme_created">Programme added</string>
     <string name="calendars_subtitle">Manage your calendars</string>
     <string name="calendar_detail_edit">Edit</string>
-    <string name="calendar_detail_share">Export</string>
     <string name="calendar_detail_cancel">Discard changes</string>
     <string name="calendar_detail_upcoming">Coming up</string>
     <string name="calendar_detail_upcoming_empty">Nothing coming up</string>
@@ -207,4 +206,6 @@
     <string name="nfc_share_service_description">Calendar sharing over NFC</string>
     <string name="calendar_share_nfc_hint">Or hold the backs of your phones together</string>
     <string name="calendar_share_nfc_off">Turn on NFC to share by touching phones</string>
+    <string name="calendar_detail_color">COLOUR</string>
+    <string name="calendar_detail_export">Export</string>
 </resources>

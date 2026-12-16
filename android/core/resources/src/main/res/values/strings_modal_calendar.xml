@@ -183,7 +183,6 @@
     <string name="follow_programme_created">Corso di studi aggiunto</string>
     <string name="calendars_subtitle">Gestisci i tuoi calendari</string>
     <string name="calendar_detail_edit">Modifica</string>
-    <string name="calendar_detail_share">Esporta</string>
     <string name="calendar_detail_cancel">Annulla le modifiche</string>
     <string name="calendar_detail_upcoming">In arrivo</string>
     <string name="calendar_detail_upcoming_empty">Nessun evento in arrivo</string>
@@ -207,4 +206,6 @@
     <string name="nfc_share_service_description">Condivisione calendari via NFC</string>
     <string name="calendar_share_nfc_hint">Oppure avvicina il retro dei telefoni</string>
     <string name="calendar_share_nfc_off">Attiva l\'NFC per condividere avvicinando i telefoni</string>
+    <string name="calendar_detail_color">COLORE</string>
+    <string name="calendar_detail_export">Esporta</string>
 </resources>

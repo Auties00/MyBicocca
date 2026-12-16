@@ -93,18 +93,13 @@ import java.time.LocalDate
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.graphics.Color
 import it.attendance100.mybicocca.domain.model.calendar.CalendarGroupVisibility
 import it.attendance100.mybicocca.ui.component.modal.LocalSheetDismissControl
-import it.attendance100.mybicocca.ui.component.modal.SheetContainerStyle
-import it.attendance100.mybicocca.ui.navigation.sheetStyle
-import it.attendance100.mybicocca.ui.navigation.sheetTint
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.CalendarDetailActions
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.CalendarDetailPage
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.CalendarUnit
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.calendarDetailHeader
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.exportIds
-import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.tint
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.unit
 import androidx.activity.result.contract.ActivityResultContracts
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarExport.calendarShareIntent
@@ -261,7 +256,7 @@ private fun EntryProviderScope<NavKey>.calendarsSheetEntries(models: CalendarShe
             val navigator = requireAppNavigator()
             val tree by viewModel.tree.collectAsStateWithLifecycle()
             calendarsHeader(tree, onAdd = { navigator.navigate(SheetRoute.CalendarsAdd) })
-        } + sheetStyle(SheetContainerStyle(heightFraction = null, inlineDragHandle = true)),
+        } + sheetWrapContent(),
     ) {
         val navigator = requireAppNavigator()
         val tree by viewModel.tree.collectAsStateWithLifecycle()
@@ -288,15 +283,8 @@ private fun EntryProviderScope<NavKey>.calendarsSheetEntries(models: CalendarShe
                 unit = unit,
                 editing = draft?.key == route.key,
                 onEdit = { unit?.let(viewModel::startEdit) },
-                onShare = { unit?.let { navigator.navigate(SheetRoute.CalendarExport(it.exportIds())) } },
                 onCancel = viewModel::cancelEdit,
             )
-        } + sheetTint<SheetRoute.CalendarDetail> { route ->
-            val tree by viewModel.tree.collectAsStateWithLifecycle()
-            val unit = rememberLastNonNull(tree?.unit(route.key))
-            var tint: Color? = null
-            ProvideEventPalette(tree = tree) { tint = unit?.tint() }
-            tint
         },
     ) { route ->
         val navigator = requireAppNavigator()
@@ -326,6 +314,7 @@ private fun EntryProviderScope<NavKey>.calendarsSheetEntries(models: CalendarShe
                     onManageCourses = {
                         (unit as? CalendarUnit.Career)?.let { navigator.navigate(SheetRoute.ManageCourses(it.group.career.id.value)) }
                     },
+                    onExport = { navigator.navigate(SheetRoute.CalendarExport(unit.exportIds())) },
                     onShareWithFriends = {
                         val scope = if (unit is CalendarUnit.External) unit.node.scope else CalendarScope.Account
                         navigator.navigate(SheetRoute.CalendarShare(scope.key))

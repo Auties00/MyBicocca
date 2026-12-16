@@ -28,7 +28,6 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EditCalendar
 import androidx.compose.material.icons.outlined.IosShare
-import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.Button
@@ -81,6 +80,10 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import androidx.compose.material.icons.outlined.Person
 import it.attendance100.mybicocca.ui.screen.calendar.theme.LocalEventPalette
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Visibility
 
 /**
  * One calendar of the "Calendari" sheet, as the student sees it: a career (its lessons, exams and
@@ -162,19 +165,9 @@ fun CalendarUnit.kindLabel(): String = when (this) {
 /** The layer standing for the whole calendar in its chip and its page's tint: lessons for a career. */
 val CalendarUnit.leadLayer: CalendarLayer? get() = layers.firstOrNull()
 
-/** The colour the calendar's page washes its sheet with: its lead source's, or the brand's where lessons take the courses' colours. */
+/** Header of a calendar's page: its name over its kind, with Edit while it only shows and Close while it is edited. */
 @Composable
-fun CalendarUnit.tint(): Color {
-    val swatch = leadLayer?.let { LocalEventPalette.current.swatchOf(it) }
-    return (swatch?.accent ?: MaterialTheme.colorScheme.primary).copy(alpha = if (LocalDarkTheme.current) 0.30f else 0.22f)
-}
-
-/**
- * Header of a calendar's page: its name over its kind, with Edit and Share while it only shows,
- * and a close action while it is being edited.
- */
-@Composable
-fun calendarDetailHeader(unit: CalendarUnit?, editing: Boolean, onEdit: () -> Unit, onShare: () -> Unit, onCancel: () -> Unit): SheetHeaderSpec =
+fun calendarDetailHeader(unit: CalendarUnit?, editing: Boolean, onEdit: () -> Unit, onCancel: () -> Unit): SheetHeaderSpec =
     SheetHeaderSpec(
         title = unit?.title() ?: stringResource(R.string.calendars_title),
         subtitle = unit?.kindLabel(),
@@ -195,12 +188,6 @@ fun calendarDetailHeader(unit: CalendarUnit?, editing: Boolean, onEdit: () -> Un
                             onClick = onEdit,
                             modifier = Modifier.testTag(CalendarsTestTags.DETAIL_EDIT),
                         )
-                        SheetIconAction(
-                            icon = Icons.Outlined.IosShare,
-                            label = stringResource(R.string.calendar_detail_share),
-                            onClick = onShare,
-                            modifier = Modifier.testTag(CalendarsTestTags.DETAIL_SHARE),
-                        )
                     }
                 }
             }
@@ -219,6 +206,7 @@ class CalendarDetailActions(
     val onToggle: () -> Unit,
     val onSetVisible: (CalendarLayer, Boolean) -> Unit,
     val onOpenEvent: (CalendarEvent) -> Unit,
+    val onExport: () -> Unit,
     val onManageCourses: () -> Unit,
     val onShareWithFriends: () -> Unit,
     val onRemove: () -> Unit,
@@ -227,8 +215,8 @@ class CalendarDetailActions(
 )
 
 /**
- * A calendar's page ([SheetRoute.CalendarDetail]), full screen over a wash of its colour: its next
- * events, its sources and courses, what it is, and its switch at the foot. With [draft] set the
+ * A calendar's page ([SheetRoute.CalendarDetail]), full screen: its sources and courses, what it
+ * is with its colour, switch, sharing and export, then its next events. With [draft] set the
  * page turns into its editor in place: name and label for an added calendar, each source's colour,
  * the courses of a career, removal, and Save at the foot.
  */
@@ -262,28 +250,12 @@ fun CalendarDetailPage(
                 }
             }
         }
-        if (draft != null) {
-            SaveFooter(draft = draft, onSave = actions.onSave)
-        } else {
-            VisibilityFooter(unit = unit, onToggle = actions.onToggle)
-        }
+        if (draft != null) SaveFooter(draft = draft, onSave = actions.onSave)
     }
 }
 
 @Composable
 private fun ColumnScope.ViewContent(unit: CalendarUnit, upcoming: List<CalendarEvent>?, courseCount: Int?, actions: CalendarDetailActions) {
-    Section(stringResource(R.string.calendar_detail_upcoming)) {
-        when {
-            upcoming == null -> Unit
-            upcoming.isEmpty() -> Text(
-                text = stringResource(R.string.calendar_detail_upcoming_empty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 8.dp),
-            )
-            else -> UpcomingList(upcoming, actions.onOpenEvent)
-        }
-    }
     if (unit !is CalendarUnit.AccountLayer) {
         Section(stringResource(R.string.calendar_detail_sources)) {
             unit.layers.forEachIndexed { index, layer ->
@@ -314,16 +286,98 @@ private fun ColumnScope.ViewContent(unit: CalendarUnit, upcoming: List<CalendarE
     Section(stringResource(R.string.calendar_detail_info)) {
         val rows = infoRows(unit, courseCount)
         rows.forEachIndexed { index, row ->
-            InfoRow(row.icon, row.label, row.value, first = index == 0, last = index == rows.lastIndex && unit !is CalendarUnit.Career && !unit.isImported, onClick = row.onClick)
+            InfoRow(row.icon, row.label, row.value, first = index == 0, last = false)
         }
+        ColorRow(unit)
+        ShowRow(unit, onToggle = actions.onToggle)
         if (unit is CalendarUnit.Career || unit.isImported) {
             InfoRow(
-                icon = Icons.Outlined.QrCode2,
+                icon = Icons.Outlined.Share,
                 label = null,
                 value = stringResource(R.string.calendar_detail_share_friends),
-                first = rows.isEmpty(),
-                last = true,
+                first = false,
+                last = false,
                 onClick = actions.onShareWithFriends,
+            )
+        }
+        InfoRow(
+            icon = Icons.Outlined.Download,
+            label = null,
+            value = stringResource(R.string.calendar_detail_export),
+            first = false,
+            last = true,
+            onClick = actions.onExport,
+            modifier = Modifier.testTag(CalendarsTestTags.DETAIL_SHARE),
+        )
+    }
+    Section(stringResource(R.string.calendar_detail_upcoming)) {
+        when {
+            upcoming == null -> Unit
+            upcoming.isEmpty() -> Text(
+                text = stringResource(R.string.calendar_detail_upcoming_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 8.dp),
+            )
+            else -> UpcomingList(upcoming, actions.onOpenEvent)
+        }
+    }
+}
+
+/** The calendar's colours: one line per source, its dot beside what its colour is called. */
+@Composable
+private fun ColorRow(unit: CalendarUnit) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(color = scheme.surfaceContainer, shape = segmentedShape(false, false), modifier = Modifier.fillMaxWidth()) {
+        Row(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Surface(shape = RoundedCornerShape(14.dp), color = scheme.surfaceContainerHigh, modifier = Modifier.size(40.dp)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.Palette, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+                }
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(stringResource(R.string.calendar_detail_color), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = scheme.onSurfaceVariant)
+                unit.layers.forEach { layer ->
+                    val key = layer.colorKey
+                    val name = when {
+                        key != null -> stringResource(key.labelRes())
+                        SystemCalendar.of(layer.source).hashesCourses -> stringResource(R.string.calendars_course_colors)
+                        else -> stringResource(R.string.calendars_color_default)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CalendarDot(layer = layer, size = 12.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = if (unit.layers.size > 1) "${layer.sourceTitle(unit)} · $name" else name,
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The calendar's switch, dashed when only some of its sources show. */
+@Composable
+private fun ShowRow(unit: CalendarUnit, onToggle: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val title = stringResource(R.string.calendar_detail_show)
+    Surface(color = scheme.surfaceContainer, shape = segmentedShape(false, false), modifier = Modifier.fillMaxWidth()) {
+        Row(modifier = Modifier.padding(start = 14.dp, end = 12.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Surface(shape = RoundedCornerShape(14.dp), color = scheme.surfaceContainerHigh, modifier = Modifier.size(40.dp)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.Visibility, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+                }
+            }
+            Spacer(Modifier.width(14.dp))
+            Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            VisibilitySwitch(
+                visibility = unit.visibility,
+                description = title,
+                onToggle = onToggle,
+                modifier = Modifier.testTag(CalendarsTestTags.DETAIL_SWITCH),
             )
         }
     }
@@ -547,29 +601,6 @@ private fun InfoRow(
         )
     } else {
         Surface(color = scheme.surfaceContainer, shape = segmentedShape(first, last), modifier = modifier.fillMaxWidth(), content = content)
-    }
-}
-
-/** The calendar's switch at the foot of its page, dashed when only some of its sources show. */
-@Composable
-private fun VisibilityFooter(unit: CalendarUnit, onToggle: () -> Unit) {
-    val title = stringResource(R.string.calendar_detail_show)
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(28.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
-    ) {
-        Row(modifier = Modifier.padding(start = 20.dp, end = 14.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            VisibilitySwitch(
-                visibility = unit.visibility,
-                description = title,
-                onToggle = onToggle,
-                modifier = Modifier.testTag(CalendarsTestTags.DETAIL_SWITCH),
-            )
-        }
     }
 }
 
