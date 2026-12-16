@@ -119,6 +119,7 @@ fun rememberSegmentedThumbController(
     externalPosition: (() -> Float)? = null,
     animationSpec: AnimationSpec<Float> = tween(300),
     dragEnabled: Boolean = true,
+    canInteract: () -> Boolean = { true },
 ): SegmentedThumbController {
     val coroutineScope = rememberCoroutineScope()
     val haptic = rememberHapticManager()
@@ -129,6 +130,7 @@ fun rememberSegmentedThumbController(
     val currentSelectedIndex by rememberUpdatedState(clampedSelected)
     val currentOnSelectIndex by rememberUpdatedState(onSelectIndex)
     val currentExternalPosition by rememberUpdatedState(externalPosition)
+    val currentCanInteract by rememberUpdatedState(canInteract)
 
     val offsetAnimatable = remember { Animatable(clampedSelected * segmentWidthPx) }
     var rawDragX by remember { mutableFloatStateOf(clampedSelected * segmentWidthPx) }
@@ -149,6 +151,7 @@ fun rememberSegmentedThumbController(
         val velocityTracker = VelocityTracker()
         detectHorizontalDragGestures(
             onDragStart = {
+                if (!currentCanInteract()) return@detectHorizontalDragGestures
                 velocityTracker.resetTracking()
                 isDragging = true
                 val external = currentExternalPosition
@@ -164,6 +167,7 @@ fun rememberSegmentedThumbController(
                 currentDragIndex = startIdx
             },
             onDragEnd = {
+                if (!isDragging) return@detectHorizontalDragGestures
                 val velocityX = velocityTracker.calculateVelocity().x
                 val target = if (currentDragIndex == dragStartIndex && abs(velocityX) >= flingThresholdPx) {
                     val direction = if (velocityX > 0f) 1 else -1
@@ -192,12 +196,14 @@ fun rememberSegmentedThumbController(
                 }
             },
             onDragCancel = {
+                if (!isDragging) return@detectHorizontalDragGestures
                 isDragging = false
                 coroutineScope.launch {
                     offsetAnimatable.animateTo(currentSelectedIndex * segmentWidthPx, tween(200))
                 }
             },
         ) { change, dragAmount ->
+            if (!isDragging) return@detectHorizontalDragGestures
             change.consume()
             velocityTracker.addPosition(change.uptimeMillis, change.position)
             rawDragX = (rawDragX + dragAmount).coerceIn(0f, maxOffsetPx)
@@ -242,6 +248,8 @@ fun <T> SegmentedSwitch(
     modifier: Modifier = Modifier,
     borderColor: Color = Color.Unspecified,
     rippleEnabled: Boolean = true,
+    enabled: Boolean = true,
+    canInteract: () -> Boolean = { true },
     containerColor: Color = Color.Transparent,
     height: Dp = 56.dp,
     position: (() -> Float)? = null,
@@ -255,6 +263,8 @@ fun <T> SegmentedSwitch(
         containerColor = containerColor,
         height = height,
         rippleEnabled = rippleEnabled,
+        enabled = enabled,
+        canInteract = canInteract,
         position = position,
     ) { option, isSelected ->
         Text(
@@ -286,6 +296,8 @@ fun <T> SegmentedSwitch(
     containerColor: Color = Color.Transparent,
     height: Dp = 56.dp,
     rippleEnabled: Boolean = true,
+    enabled: Boolean = true,
+    canInteract: () -> Boolean = { true },
     maxSharedSegments: Int = Int.MAX_VALUE,
     scrollingSegmentWidth: Dp = DefaultScrollingSegmentWidth,
     position: (() -> Float)? = null,
@@ -300,6 +312,7 @@ fun <T> SegmentedSwitch(
     val haptic = rememberHapticManager()
     val currentSelected by rememberUpdatedState(selected)
     val currentOnSelected by rememberUpdatedState(onSelected)
+    val currentCanInteract by rememberUpdatedState(canInteract)
     val resolvedBorder = if (borderColor == Color.Unspecified) {
         MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
     } else {
@@ -340,7 +353,8 @@ fun <T> SegmentedSwitch(
                 if (option != currentSelected) currentOnSelected(option)
             },
             externalPosition = position,
-            dragEnabled = !scrolls,
+            dragEnabled = !scrolls && enabled,
+            canInteract = canInteract,
         )
 
         Box(
@@ -373,10 +387,12 @@ fun <T> SegmentedSwitch(
                             .fillMaxHeight()
                             .clip(shape)
                             .clickable(
+                                enabled = enabled,
                                 interactionSource = interactionSource,
-                                indication = if (rippleEnabled) ripple() else null,
+                                indication = if (rippleEnabled && enabled) ripple() else null,
                                 role = segmentRole,
                                 onClick = {
+                                    if (!currentCanInteract()) return@clickable
                                     currentOnSelected(option)
                                     haptic.tap()
                                 },
