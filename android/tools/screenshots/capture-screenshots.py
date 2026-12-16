@@ -26,6 +26,7 @@ import re
 import subprocess
 import sys
 import time
+from xml.etree import ElementTree
 from pathlib import Path
 
 ANDROID = Path(__file__).resolve().parents[2]
@@ -37,11 +38,13 @@ SCREEN_DIR = "android/feature/"
 PACKAGE = "it.attendance100.mybicocca"
 RECEIVER = f"{PACKAGE}/.demo.capture.DemoCaptureReceiver"
 STATUS_BAR_TIME = "1030"
+GRANTED_PERMISSIONS = ("POST_NOTIFICATIONS", "CAMERA")
 # Titles of the windows Android shows for an unresponsive or crashed app.
 ERROR_DIALOG = "Application Not Responding|Application Error"
 NODE = re.compile(r'text="([^"]*)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"')
 # Icon-only controls show no text, so they are found by their content description instead.
 DESCRIBED_NODE = re.compile(r'content-desc="([^"]*)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"')
+NODE_BOUNDS = re.compile(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]")
 STRING = re.compile(r'<string name="([^"]+)"[^>]*>(.*?)</string>', re.S)
 PLURALS = re.compile(r'<plurals name="([^"]+)"[^>]*>(.*?)</plurals>', re.S)
 PLURAL_ITEM = re.compile(r'<item quantity="([^"]+)"[^>]*>(.*?)</item>', re.S)
@@ -79,8 +82,11 @@ class Device:
     def send(self, key, value):
         self.shell(f"am broadcast -n {RECEIVER} --es {key} {value}")
 
-    def tap_label(self, label, attempts=3, gap=1.5):
-        """Taps the node showing [label]; retries because a slow emulator can show it late."""
+    def tap_label(self, label, attempts=3, gap=1.5, scroll_rows=False):
+        """Taps the node showing [label]; retries because a slow emulator can show it late.
+
+        With [scroll_rows], a miss also swipes the rows that scroll sideways before the next try.
+        """
         for attempt in range(attempts):
             if attempt:
                 time.sleep(gap)
@@ -88,12 +94,22 @@ class Device:
             xml = self.shell("cat /sdcard/window.xml")
             # The app may restyle a label (the calendar switcher upper-cases its own), so compare without
             # case, and without the spaces a label with an inline icon starts with ("  Choose pickup").
-            for text, *bounds in NODE.findall(xml) + DESCRIBED_NODE.findall(xml):
-                if html.unescape(text).strip().casefold() == label.strip().casefold():
-                    left, top, right, bottom = map(int, bounds)
-                    self.shell(f"input tap {(left + right) // 2} {(top + bottom) // 2}")
-                    return True
+            matches = [bounds for text, *bounds in NODE.findall(xml) + DESCRIBED_NODE.findall(xml) if same_label(text, label)]
+            if matches or (matches := joined_label_bounds(xml, label)):
+                left, top, right, bottom = map(int, matches[0])
+                self.shell(f"input tap {(left + right) // 2} {(top + bottom) // 2}")
+                return True
+            if scroll_rows:
+                self.scroll_rows(xml)
         return False
+
+    def scroll_rows(self, xml):
+        """Swipes every horizontally scrolling row one step on, to bring a label past the screen's
+        edge into view."""
+        for left, top, right, bottom in map(lambda b: map(int, b), horizontal_scroll_bounds(xml)):
+            y = (top + bottom) // 2
+            width = right - left
+            self.shell(f"input swipe {left + width * 4 // 5} {y} {left + width // 5} {y} 400")
 
     def blocked(self):
         """Whether a system 'isn't responding' or 'has stopped' dialog is covering the app."""
@@ -126,6 +142,41 @@ class Device:
         return self.adb("exec-out", "screencap", "-p", binary=True)
 
 
+def same_label(text, label):
+    return html.unescape(text).strip().casefold() == label.strip().casefold()
+
+
+def joined_label_bounds(xml, label):
+    """Bounds of a node whose texts, read in order and joined with " · ", make [label]: a control
+    that shows its label on two lines, such as an e-learning year segment ("2° anno" over
+    "Informatica L"), exposes each line as its own node."""
+    try:
+        root = ElementTree.fromstring(xml)
+    except ElementTree.ParseError:
+        return []
+    for node in root.iter("node"):
+        texts = [child.get("text", "").strip() for child in node.iter("node") if child.get("text", "").strip()]
+        if len(texts) > 1 and same_label(" · ".join(texts), label):
+            return [NODE_BOUNDS.match(node.get("bounds", "")).groups()]
+    return []
+
+
+def horizontal_scroll_bounds(xml):
+    """Bounds of the scrollable nodes shaped like a row (much wider than tall)."""
+    try:
+        root = ElementTree.fromstring(xml)
+    except ElementTree.ParseError:
+        return []
+    rows = []
+    for node in root.iter("node"):
+        if node.get("scrollable") != "true":
+            continue
+        left, top, right, bottom = map(int, NODE_BOUNDS.match(node.get("bounds", "")).groups())
+        if right - left > 3 * (bottom - top):
+            rows.append((left, top, right, bottom))
+    return rows
+
+
 def pick_emulator(requested):
     lines = subprocess.run(["adb", "devices"], capture_output=True, text=True).stdout.splitlines()[1:]
     online = [line.split()[0] for line in lines if line.strip().endswith("device")]
@@ -153,7 +204,13 @@ def install(device):
         sys.exit(f"No demo APK for {abi} in {APK_DIR}. Run without --skip-build.")
     print(f"Installing {candidates[-1].name}...")
     device.adb("install", "-r", str(candidates[-1]))
-    device.shell(f"pm grant {PACKAGE} android.permission.POST_NOTIFICATIONS", check=False)
+
+
+def grant_permissions(device):
+    """Grants up front what a shot would otherwise ask for: a system permission dialog stays on top
+    of every later shot, as the camera one did after the CoffeecApp QR scanner."""
+    for permission in GRANTED_PERMISSIONS:
+        device.shell(f"pm grant {PACKAGE} android.permission.{permission}", check=False)
 
 
 def app_languages():
@@ -192,6 +249,29 @@ def plural_label(plurals, key):
         return None
     text = forms.get("one" if int(count) == 1 else "other") or forms.get("other")
     return text.replace("%1$d", count) if text else None
+
+
+def tap_label_text(key, strings, plurals):
+    """The text a tap key stands for in this language, or None if a resource it names is missing.
+
+    "text:..." is text the app shows that is not a string resource, such as a demo dish name.
+    "plural:<name>:<count>" is a plural resource as shown for that count.
+    "string:<name>:<arg>" is a string resource with its one placeholder filled in.
+    "join:<key>|<key>..." is a label shown on several lines, such as an e-learning year segment;
+    each part is a tap key of its own. Such a tap may scroll its row sideways to find the label.
+    """
+    if key.startswith("text:"):
+        return key[len("text:"):]
+    if key.startswith("plural:"):
+        return plural_label(plurals, key)
+    if key.startswith("string:"):
+        _, name, arg = key.split(":", 2)
+        text = strings.get(name)
+        return re.sub(r"%1\$[ds]", arg, text) if text is not None else None
+    if key.startswith("join:"):
+        parts = [tap_label_text(part, strings, plurals) for part in key[len("join:"):].split("|")]
+        return None if None in parts else " · ".join(parts)
+    return strings.get(key)
 
 
 def shot_folder(out, language, palette, mode):
@@ -334,17 +414,10 @@ def capture(device, shot, folder, where, strings, plurals, args, problems):
         print(f"  {shot['name']} (system dialog)")
         return
     for key in shot.get("tap", []):
-        # "text:..." taps text the app shows that is not a string resource, such as a demo dish name.
-        # "plural:<name>:<count>" taps a plural resource as shown for that count.
-        if key.startswith("text:"):
-            label = key[len("text:"):]
-        elif key.startswith("plural:"):
-            label = plural_label(plurals, key)
-        else:
-            label = strings.get(key)
+        label = tap_label_text(key, strings, plurals)
         if label is None:
             problems.append(f"{where}: no string resource named {key}")
-        elif not device.tap_label(label):
+        elif not device.tap_label(label, scroll_rows=key.startswith("join:")):
             problems.append(f'{where}: no "{label}" on screen to tap')
         time.sleep(args.settle)
     if device.crashed():
@@ -412,6 +485,7 @@ def main():
         if not args.skip_build:
             build()
         install(device)
+    grant_permissions(device)
 
     was_night = "yes" in device.shell("cmd uimode night")
     # Keeps "isn't responding" and crash dialogs from being shown at all; the old value is put back after.

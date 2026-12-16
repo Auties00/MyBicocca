@@ -77,11 +77,16 @@ class ScreenshotCatalogTest {
             .flatMap { PLURALS_NAME.findAll(it.readText()).map { match -> match.groupValues[1] } }
             .toSet()
         // "text:..." taps text the app shows that is not a string resource, such as a demo dish name;
-        // "plural:<name>:<count>" taps a plural resource as shown for that count.
-        val unknown = catalog.shots.flatMap { it.tap }.filterNot {
-            it.startsWith("text:") || it in strings ||
-                (it.startsWith("plural:") && it.split(":").let { parts -> parts.size == 3 && parts[1] in plurals && parts[2].toIntOrNull() != null })
+        // "plural:<name>:<count>" taps a plural resource as shown for that count; "string:<name>:<arg>"
+        // a string resource with its placeholder filled in; "join:<key>|<key>..." a label on several lines.
+        fun known(key: String): Boolean = when {
+            key.startsWith("text:") -> true
+            key.startsWith("plural:") -> key.split(":").let { parts -> parts.size == 3 && parts[1] in plurals && parts[2].toIntOrNull() != null }
+            key.startsWith("string:") -> key.split(":", limit = 3).let { parts -> parts.size == 3 && parts[1] in strings }
+            key.startsWith("join:") -> key.removePrefix("join:").split("|").let { parts -> parts.size > 1 && parts.all(::known) }
+            else -> key in strings
         }
+        val unknown = catalog.shots.flatMap { it.tap }.filterNot(::known)
         assertWithMessage("Tap steps that are not string resource names").that(unknown).isEmpty()
     }
 
