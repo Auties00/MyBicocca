@@ -34,6 +34,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -70,7 +71,6 @@ import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarKind
 import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarNode
 import it.attendance100.mybicocca.domain.model.calendar.SystemCalendar
 import it.attendance100.mybicocca.ui.component.button.SheetHeaderActions
-import it.attendance100.mybicocca.ui.component.button.SheetIconAction
 import it.attendance100.mybicocca.ui.component.directory.segmentedShape
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.screen.calendar.component.EventCard
@@ -173,21 +173,22 @@ fun calendarDetailHeader(unit: CalendarUnit?, editing: Boolean, onEdit: () -> Un
         subtitle = unit?.kindLabel(),
         trailing = unit?.let {
             {
+                val haptic = rememberHapticManager()
                 SheetHeaderActions {
                     if (editing) {
-                        SheetIconAction(
-                            icon = Icons.Outlined.Close,
-                            label = stringResource(R.string.calendar_detail_cancel),
-                            onClick = onCancel,
+                        IconButton(
+                            onClick = { haptic.tap(); onCancel() },
                             modifier = Modifier.testTag(CalendarsTestTags.DETAIL_CANCEL),
-                        )
+                        ) {
+                            Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.calendar_detail_cancel))
+                        }
                     } else {
-                        SheetIconAction(
-                            icon = Icons.Outlined.Edit,
-                            label = stringResource(R.string.calendar_detail_edit),
-                            onClick = onEdit,
+                        IconButton(
+                            onClick = { haptic.tap(); onEdit() },
                             modifier = Modifier.testTag(CalendarsTestTags.DETAIL_EDIT),
-                        )
+                        ) {
+                            Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.calendar_detail_edit))
+                        }
                     }
                 }
             }
