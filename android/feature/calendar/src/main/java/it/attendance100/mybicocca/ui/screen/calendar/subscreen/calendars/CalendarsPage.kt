@@ -103,6 +103,7 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
+import it.attendance100.mybicocca.ui.component.input.SegmentedSwitch
 import it.attendance100.mybicocca.domain.model.calendar.AccountCalendarGroup
 import it.attendance100.mybicocca.domain.model.calendar.CalendarGroupNode
 import it.attendance100.mybicocca.domain.model.calendar.CalendarGroupVisibility
@@ -476,122 +477,52 @@ private fun AddChooserOption(
 }
 
 /**
- * Pill-shaped segmented switch at the foot of [CalendarsPage]: one segment per account, matching
- * the look and sliding thumb physics of `CareerSwitch`. Up to three accounts share the width
+ * Pill-shaped segmented switch at the foot of [CalendarsPage], backed by [SegmentedSwitch]
+ * (tap, slide, fling, and continuous pager tracking). Up to three accounts share the width
  * equally; from four the strip scrolls horizontally with a trailing fade.
  */
 @Composable
 private fun CalendarAccountSwitch(
     tabs: List<AccountTab>,
     pagerState: PagerState,
-    actions: CalendarsActions,
+    @Suppress("UNUSED_PARAMETER") actions: CalendarsActions,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (tabs.isEmpty()) return
-    val haptic = rememberHapticManager()
     val scheme = MaterialTheme.colorScheme
     val selectedIndex = pagerState.targetPage.coerceIn(0, tabs.lastIndex)
-    val shape = RoundedCornerShape(100.dp)
 
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag(CalendarsTestTags.ACCOUNT_SWITCH_BAR),
-    ) {
-        val scrolls = tabs.size > MAX_SHARED_SEGMENTS
-        val innerWidth = maxWidth - 10.dp
-        val segmentWidth = if (scrolls) ScrollingSegmentWidth else innerWidth / tabs.size
-        val density = LocalDensity.current
-        val segmentPx = with(density) { segmentWidth.toPx() }
-        val scroll = rememberScrollState()
-        if (scrolls) {
-            LaunchedEffect(selectedIndex, segmentPx) {
-                scroll.keepInView(selectedIndex, segmentPx, with(density) { innerWidth.toPx() })
-            }
+    SegmentedSwitch(
+        options = tabs,
+        selected = tabs[selectedIndex],
+        onSelected = { tab ->
+            val idx = tabs.indexOf(tab)
+            if (idx >= 0 && idx != selectedIndex) onSelect(idx)
+        },
+        modifier = modifier.testTag(CalendarsTestTags.ACCOUNT_SWITCH_BAR),
+        containerColor = scheme.surfaceContainerHigh,
+        maxSharedSegments = MAX_SHARED_SEGMENTS,
+        position = {
+            val maxPos = tabs.lastIndex.coerceAtLeast(0).toFloat()
+            (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, maxPos)
+        },
+        segmentRole = Role.Tab,
+        segmentModifier = { tab, _ ->
+            Modifier
+                .semantics { contentDescription = tab.title }
+                .testTag(CalendarsTestTags.accountTab(tab.scope))
+        },
+    ) { tab, isSelected ->
+        val color = when {
+            isSelected -> scheme.onPrimaryContainer
+            tab.active -> scheme.onSurface
+            else -> scheme.onSurfaceVariant
         }
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(SwitchHeight)
-                .clip(shape)
-                .background(scheme.surfaceContainerHigh)
-                .border(1.dp, scheme.outline.copy(alpha = 0.5f), shape)
-                .padding(5.dp)
-                .then(if (scrolls) Modifier.fadingEnd(scroll) else Modifier),
-        ) {
-            Box(
-                modifier = Modifier
-                    .then(if (scrolls) Modifier.horizontalScroll(scroll) else Modifier)
-                    .fillMaxHeight(),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .offset {
-                            val maxPos = tabs.lastIndex.coerceAtLeast(0).toFloat()
-                            val pos = (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, maxPos)
-                            IntOffset((pos * segmentPx).roundToInt(), 0)
-                        }
-                        .width(segmentWidth)
-                        .fillMaxHeight()
-                        .clip(shape)
-                        .background(scheme.primaryContainer),
-                )
-                Row(Modifier.fillMaxHeight().selectableGroup()) {
-                    tabs.forEachIndexed { index, tab ->
-                        val current = index == selectedIndex
-                        AccountSegment(
-                            tab = tab,
-                            selected = current,
-                            actions = actions,
-                            onClick = {
-                                if (!current) {
-                                    haptic.tap()
-                                    onSelect(index)
-                                }
-                            },
-                            modifier = Modifier.width(segmentWidth),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun AccountSegment(
-    tab: AccountTab,
-    selected: Boolean,
-    actions: CalendarsActions,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val haptic = rememberHapticManager()
-    val scheme = MaterialTheme.colorScheme
-    val color = when {
-        selected -> scheme.onPrimaryContainer
-        tab.active -> scheme.onSurface
-        else -> scheme.onSurfaceVariant
-    }
-    Box(
-        modifier = modifier
-            .fillMaxHeight()
-            .clip(RoundedCornerShape(100.dp))
-            .clickable(role = Role.Tab, onClick = onClick)
-            .semantics {
-                this.selected = selected
-                contentDescription = tab.title
-            }
-            .testTag(CalendarsTestTags.accountTab(tab.scope)),
-        contentAlignment = Alignment.Center,
-    ) {
         Text(
             text = tab.title,
             style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (tab.active || selected) FontWeight.SemiBold else FontWeight.Medium,
+            fontWeight = if (tab.active || isSelected) FontWeight.SemiBold else FontWeight.Medium,
             color = color,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -754,36 +685,6 @@ private fun accountLayerSubtitle(source: EventSource): String = stringResource(
     },
 )
 
-/** Scrolls the least needed to show the segment at [index] whole, with a segment's margin. */
-private suspend fun ScrollState.keepInView(index: Int, segmentPx: Float, viewportPx: Float) {
-    val start = index * segmentPx
-    val end = start + segmentPx
-    val target = when {
-        start < value -> (start - segmentPx / 2).coerceAtLeast(0f)
-        end > value + viewportPx -> end - viewportPx + segmentPx / 2
-        else -> return
-    }
-    animateScrollTo(target.roundToInt().coerceIn(0, maxValue))
-}
-
-/** Fades the row out at the end edge while there is more to scroll to. */
-private fun Modifier.fadingEnd(scroll: ScrollState): Modifier = this
-    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-    .drawWithContent {
-        drawContent()
-        if (scroll.value < scroll.maxValue) {
-            val fade = 28.dp.toPx()
-            drawRect(
-                brush = Brush.horizontalGradient(
-                    colors = listOf(Color.Black, Color.Transparent),
-                    startX = size.width - fade,
-                    endX = size.width,
-                ),
-                blendMode = BlendMode.DstIn,
-            )
-        }
-    }
-
 /** Keeps a horizontal scroll inside a page from turning into a swipe to the next account tab. */
 private object KeepHorizontalScroll : NestedScrollConnection {
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
@@ -794,6 +695,4 @@ private object KeepHorizontalScroll : NestedScrollConnection {
 }
 
 private const val MAX_SHARED_SEGMENTS = 3
-private val ScrollingSegmentWidth = 132.dp
-private val SwitchHeight = 56.dp
 private val AccountSnap = tween<Float>(durationMillis = 350, easing = FastOutSlowInEasing)

@@ -1,7 +1,6 @@
 package it.attendance100.mybicocca.ui.screen.calendar.component
 
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -17,7 +16,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.resources.R
+import it.attendance100.mybicocca.ui.component.input.rememberSegmentedThumbController
 import it.attendance100.mybicocca.ui.screen.calendar.CalendarTestTags
 import it.attendance100.mybicocca.ui.screen.calendar.state.CalendarViewMode
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
@@ -89,11 +88,6 @@ fun CalendarSegmentedControl(
         )
     }
     val selectedIndex = segments.indexOfFirst { it.mode == viewMode }.coerceAtLeast(0)
-    val indicatorFraction by animateFloatAsState(
-        targetValue = selectedIndex.toFloat(),
-        animationSpec = tween(durationMillis = IndicatorDurationMs, easing = IndicatorEasing),
-        label = "segmented_indicator_fraction",
-    )
 
     BoxWithConstraints(
         modifier = modifier
@@ -107,15 +101,23 @@ fun CalendarSegmentedControl(
         val density = LocalDensity.current
         val slotWidthPx = with(density) { maxWidth.toPx() } / segments.size
         val indicatorRadiusPx = with(density) { 18.dp.toPx() }
+        val thumbController = rememberSegmentedThumbController(
+            selectedIndex = selectedIndex,
+            count = segments.size,
+            segmentWidthPx = slotWidthPx,
+            onSelectIndex = { idx -> onSelect(segments[idx].mode) },
+            animationSpec = tween(durationMillis = IndicatorDurationMs, easing = IndicatorEasing),
+        )
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight()
+                .then(thumbController.dragModifier)
                 .drawBehind {
                     drawRoundRect(
                         color = indicatorColor,
-                        topLeft = Offset(indicatorFraction * slotWidthPx, 0f),
+                        topLeft = Offset(thumbController.thumbOffsetPx(), 0f),
                         size = Size(slotWidthPx, size.height),
                         cornerRadius = CornerRadius(indicatorRadiusPx, indicatorRadiusPx),
                     )

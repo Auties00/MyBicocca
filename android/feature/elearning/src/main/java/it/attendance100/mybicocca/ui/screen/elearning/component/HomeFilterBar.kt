@@ -1,8 +1,9 @@
 package it.attendance100.mybicocca.ui.screen.elearning.component
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,49 +15,64 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonColors
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.resources.R
+import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseFilter
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseFilterOptions
 import it.attendance100.mybicocca.ui.screen.elearning.ElearningTestTags
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 
 private val ButtonHeight = 44.dp
-private val TwoLineButtonHeight = 56.dp
 private val SegmentSpacing = 2.dp
+private val CareerPickerGap = 8.dp
 private val OuterCornerRadius = 24.dp
 private val InnerCornerRadius = 6.dp
 
 /**
- * Course-home filter bar: a horizontally scrollable connected toggle group with "Tutti",
- * "Preferiti", one segment per year of course of each career with courses (two lines: "2° anno"
- * over "Informatica L", the career left out when only one career has courses), one per external
- * calendar with courses, and "Altri corsi" for the courses no career or external calendar claims.
- * Segments share an outer pill silhouette (large corners on the group's ends, tight corners
- * between neighbours) and exactly one is always checked; the checked segment fills with the brand
- * colour (its container in dark mode) and gains a leading check glyph.
+ * Course-home filter bar: a slim single-line horizontally scrollable M3 Expressive connected
+ * toggle group with "Tutti", "Preferiti", one segment per year of course, one per external
+ * calendar with courses, and "Altri corsi".
+ *
+ * When courses span multiple careers, a leading M3 Expressive career picker pill scopes which
+ * career's year segments are shown in the connected group, keeping the whole bar single-line
+ * (`44.dp`) and preventing horizontal sprawl.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -69,14 +85,47 @@ fun HomeFilterBar(
     val all = stringResource(R.string.elearning_filter_all)
     val favourites = stringResource(R.string.elearning_filter_favourites)
     val others = stringResource(R.string.elearning_filter_others)
-    val yearLabels = options.years.map { stringResource(R.string.elearning_filter_year, it.year) }
-    val namesCareer = options.years.map { it.careerName }.distinct().size > 1
-    val chips = remember(options, all, favourites, others, yearLabels, namesCareer) {
+
+    val careers = remember(options.years) {
+        val seen = LinkedHashMap<CareerId, String>()
+        for (chip in options.years) {
+            if (chip.careerId !in seen && chip.careerName.isNotBlank()) {
+                seen[chip.careerId] = chip.careerName
+            }
+        }
+        seen.entries.map { it.key to it.value }
+    }
+    val hasMultipleCareers = careers.size > 1
+
+    var activeCareerId by remember(careers) {
+        mutableStateOf(
+            (selected as? CourseFilter.ByYear)?.careerId?.takeIf { id -> careers.any { it.first == id } }
+                ?: options.newestOpenCareer?.takeIf { id -> careers.any { it.first == id } }
+                ?: careers.firstOrNull()?.first,
+        )
+    }
+    LaunchedEffect(selected, careers) {
+        val selectedCareer = (selected as? CourseFilter.ByYear)?.careerId
+        if (selectedCareer != null && careers.any { it.first == selectedCareer }) {
+            activeCareerId = selectedCareer
+        }
+    }
+
+    val visibleYears = remember(options.years, hasMultipleCareers, activeCareerId) {
+        if (hasMultipleCareers && activeCareerId != null) {
+            options.years.filter { it.careerId == activeCareerId }
+        } else {
+            options.years
+        }
+    }
+    val yearLabels = visibleYears.map { stringResource(R.string.elearning_filter_year, it.year) }
+
+    val chips = remember(options, visibleYears, all, favourites, others, yearLabels) {
         buildList {
             add(FilterOption(CourseFilter.All, all))
             add(FilterOption(CourseFilter.Favourites, favourites))
-            options.years.zip(yearLabels).forEach { (chip, label) ->
-                add(FilterOption(chip.filter, label, chip.careerName.takeIf { namesCareer && it.isNotBlank() }))
+            visibleYears.zip(yearLabels).forEach { (chip, label) ->
+                add(FilterOption(chip.filter, label))
             }
             options.externalCalendars.forEach { add(FilterOption(it.filter, it.name)) }
             if (options.others) add(FilterOption(CourseFilter.Others, others))
@@ -101,21 +150,123 @@ fun HomeFilterBar(
             .padding(top = 12.dp, bottom = 10.dp)
             .horizontalScroll(scrollState)
             .padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(SegmentSpacing),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        chips.forEachIndexed { index, opt ->
-            FilterToggle(
-                option = opt,
-                active = opt.value == selected,
-                shapes = shapesForIndex(index, chips.size),
-                colors = colors,
-                height = if (chips.any { it.secondary != null }) TwoLineButtonHeight else ButtonHeight,
-                onCheck = {
-                    haptic.tap()
-                    onSelect(opt.value)
+        if (hasMultipleCareers && activeCareerId != null) {
+            val activeName = careers.firstOrNull { it.first == activeCareerId }?.second ?: careers.first().second
+            CareerPickerPill(
+                careers = careers,
+                selectedCareerId = activeCareerId!!,
+                selectedCareerName = activeName,
+                yearFilterActive = selected is CourseFilter.ByYear,
+                onSelectCareer = { chosenId ->
+                    activeCareerId = chosenId
+                    if (selected is CourseFilter.ByYear) {
+                        val careerYears = options.years.filter { it.careerId == chosenId }
+                        val target = careerYears.firstOrNull { it.year == selected.year }
+                            ?: careerYears.firstOrNull()
+                        if (target != null) onSelect(target.filter)
+                    }
                 },
-                modifier = Modifier.testTag(ElearningTestTags.filterOption(opt.value.tagKey())),
             )
+            Spacer(Modifier.width(CareerPickerGap))
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(SegmentSpacing)) {
+            chips.forEachIndexed { index, opt ->
+                FilterToggle(
+                    option = opt,
+                    active = opt.value == selected,
+                    shapes = shapesForIndex(index, chips.size),
+                    colors = colors,
+                    onCheck = {
+                        haptic.tap()
+                        onSelect(opt.value)
+                    },
+                    modifier = Modifier.testTag(ElearningTestTags.filterOption(opt.value.tagKey())),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Leading M3 Expressive dropdown pill shown when courses span 2+ careers, scoping which career's
+ * year chips appear in the connected filter group.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun CareerPickerPill(
+    careers: List<Pair<CareerId, String>>,
+    selectedCareerId: CareerId,
+    selectedCareerName: String,
+    yearFilterActive: Boolean,
+    onSelectCareer: (CareerId) -> Unit,
+) {
+    val haptic = rememberHapticManager()
+    val scheme = MaterialTheme.colorScheme
+    var expanded by remember { mutableStateOf(false) }
+    val arrowRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "career_picker_arrow",
+    )
+
+    Box {
+        FilledTonalButton(
+            onClick = {
+                haptic.tap()
+                expanded = true
+            },
+            shapes = ButtonDefaults.shapes(),
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = if (yearFilterActive) scheme.secondaryContainer else scheme.surfaceContainerHighest,
+                contentColor = if (yearFilterActive) scheme.onSecondaryContainer else scheme.onSurface,
+            ),
+            contentPadding = PaddingValues(start = 16.dp, end = 12.dp),
+            modifier = Modifier
+                .height(ButtonHeight)
+                .semantics { role = Role.DropdownList },
+        ) {
+            Text(
+                text = selectedCareerName,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.1.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                imageVector = Icons.Outlined.KeyboardArrowDown,
+                contentDescription = null,
+                modifier = Modifier
+                    .size(18.dp)
+                    .rotate(arrowRotation),
+            )
+        }
+
+        DropdownMenuPopup(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
+                careers.forEachIndexed { index, (careerId, careerName) ->
+                    val isSelected = careerId == selectedCareerId
+                    DropdownMenuItem(
+                        selected = isSelected,
+                        onClick = {
+                            haptic.tap()
+                            expanded = false
+                            if (!isSelected) onSelectCareer(careerId)
+                        },
+                        text = { Text(careerName) },
+                        shapes = MenuDefaults.itemShape(index, careers.size),
+                        leadingIcon = if (isSelected) {
+                            { Icon(Icons.Outlined.Check, contentDescription = null) }
+                        } else {
+                            null
+                        },
+                    )
+                }
+            }
         }
     }
 }
@@ -129,7 +280,7 @@ fun CourseFilter.tagKey(): String = when (this) {
     is CourseFilter.ByExternalCalendar -> "calendar:$calendarId"
 }
 
-private data class FilterOption(val value: CourseFilter, val label: String, val secondary: String? = null)
+private data class FilterOption(val value: CourseFilter, val label: String)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun shapesForIndex(index: Int, count: Int): ToggleButtonShapes {
@@ -151,14 +302,13 @@ private fun FilterToggle(
     active: Boolean,
     shapes: ToggleButtonShapes,
     colors: ToggleButtonColors,
-    height: Dp,
     onCheck: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     ToggleButton(
         checked = active,
         onCheckedChange = { if (it) onCheck() },
-        modifier = modifier.height(height),
+        modifier = modifier.height(ButtonHeight),
         shapes = shapes,
         colors = colors,
         contentPadding = PaddingValues(horizontal = 20.dp),
@@ -171,26 +321,13 @@ private fun FilterToggle(
             )
             Spacer(Modifier.width(6.dp))
         }
-        Column(horizontalAlignment = Alignment.Start) {
-            Text(
-                text = option.label,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.1.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (option.secondary != null) {
-                Text(
-                    text = option.secondary,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 0.1.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.alpha(0.8f),
-                )
-            }
-        }
+        Text(
+            text = option.label,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.1.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
