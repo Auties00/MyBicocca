@@ -111,6 +111,7 @@
 		flex-direction: column;
 		min-block-size: 480px;
 		container: calendar / inline-size;
+		overscroll-behavior-y: contain;
 	}
 
 	.compact {
