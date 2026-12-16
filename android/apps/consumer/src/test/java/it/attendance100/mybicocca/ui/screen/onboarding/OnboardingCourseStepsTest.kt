@@ -324,7 +324,7 @@ class OnboardingCourseStepsTest {
 
         assertThat(vm.uiState.value.selections).containsExactly(
             master.id, CourseSelection(listOf(SelectedCourse("SPLIT"))),
-            olderActive.id, CourseSelection(listOf(SelectedCourse("CURRENT"), SelectedCourse("PASSED"), SelectedCourse("SPLIT"))),
+            olderActive.id, CourseSelection(listOf(SelectedCourse("CURRENT"), SelectedCourse("SPLIT"), SelectedCourse("PASSED"))),
         )
     }
 
@@ -356,7 +356,7 @@ class OnboardingCourseStepsTest {
         vm.setCourseSplit("SPLIT", SplitChoice(stream = "T2"))
 
         assertThat(vm.uiState.value.coursesInView.selection).isEqualTo(
-            CourseSelection(listOf(SelectedCourse("PASSED"), SelectedCourse("SPLIT", SplitChoice(stream = "T2")))),
+            CourseSelection(listOf(SelectedCourse("SPLIT", SplitChoice(stream = "T2")), SelectedCourse("PASSED"))),
         )
     }
 
@@ -453,7 +453,7 @@ class OnboardingCourseStepsTest {
         advanceUntilIdle()
 
         assertThat(vm.uiState.value.coursesInView.error).isNull()
-        assertThat(vm.uiState.value.coursesInView.catalog).isEqualTo(catalog(master.id))
+        assertThat(vm.uiState.value.coursesInView.catalog).isEqualTo(catalog(master.id).withoutPassed())
     }
 
     @Test
