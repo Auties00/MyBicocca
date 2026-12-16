@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -136,7 +137,7 @@ class TaxesPageTest {
         compose.waitUntil(timeoutMillis = 5000) {
             compose.onAllNodesWithTag(TaxesTestTags.DETAIL_PAY_BUTTON).fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithTag(TaxesTestTags.DETAIL_PAY_BUTTON).performClick()
+        compose.onNodeWithTag(TaxesTestTags.DETAIL_PAY_BUTTON).performScrollTo().performClick()
         compose.waitForIdle()
 
         coVerify { startPagoPaPayment(careerId, invoiceId, any()) }

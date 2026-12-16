@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import it.attendance100.mybicocca.testing.setBicoccaContent
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryTestTags
@@ -71,7 +72,7 @@ class OnboardingAffluencesTest {
         compose.onNodeWithTag(OnboardingTestTags.AFFLUENCES_NO_BOOKINGS_OTHER_EMAIL).performClick()
         compose.waitForIdle()
 
-        compose.onNodeWithTag(LibraryTestTags.LOGIN_EMAIL_FIELD).assertIsDisplayed()
+        compose.onNodeWithTag(LibraryTestTags.LOGIN_EMAIL_FIELD).performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -105,6 +106,6 @@ class OnboardingAffluencesTest {
 
         compose.onNodeWithTag(OnboardingTestTags.AFFLUENCES_STEP_OTHER_EMAIL).performClick()
         compose.waitForIdle()
-        compose.onNodeWithTag(LibraryTestTags.LOGIN_EMAIL_FIELD).assertIsDisplayed()
+        compose.onNodeWithTag(LibraryTestTags.LOGIN_EMAIL_FIELD).performScrollTo().assertIsDisplayed()
     }
 }

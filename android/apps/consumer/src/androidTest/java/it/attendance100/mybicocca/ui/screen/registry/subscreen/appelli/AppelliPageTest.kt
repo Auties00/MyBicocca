@@ -7,7 +7,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -147,7 +146,7 @@ class AppelliPageTest {
             compose.onAllNodesWithTag(AppelliTestTags.DETAIL_CANCEL_BUTTON)
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithTag(AppelliTestTags.DETAIL_CANCEL_BUTTON).performScrollTo().performClick()
+        compose.onNodeWithTag(AppelliTestTags.DETAIL_CANCEL_BUTTON).performClick()
         compose.waitForIdle()
         compose.waitUntil(timeoutMillis = 5000) {
             compose.onAllNodesWithTag(AppelliTestTags.CANCEL_CONFIRM)
