@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { tick, type Snippet } from 'svelte';
+	import { on } from 'svelte/events';
 	import {
 		firstOfMonth,
 		monthGridCells,
@@ -38,6 +39,8 @@
 		heads?: Snippet;
 		onselect: (date: IsoDate) => void;
 		onopen?: (event: CalendarEvent, chip: HTMLElement) => void;
+		/** Pages to the next (+1) or previous (-1) month on horizontal touch swipe. */
+		onstep?: (delta: 1 | -1) => void;
 	}
 
 	let {
@@ -50,7 +53,8 @@
 		colors,
 		heads,
 		onselect,
-		onopen
+		onopen,
+		onstep
 	}: Props = $props();
 
 	const wide = $derived(variant === 'wide');
@@ -110,11 +114,13 @@
 
 	/*
 	 * Changing month scrolls: the grid that was there is copied just before the new one replaces it,
-	 * and both move up (the next month) or down (the previous one), the copy out and the new in.
+	 * and both move up/down on wheel/keys (wide) or left/right on horizontal touch swipe (phones & tablets).
 	 */
 	let shown: YearMonth | undefined;
-	let leaving: { copy: HTMLElement; direction: 1 | -1 } | undefined;
+	let leaving: { copy: HTMLElement; direction: 1 | -1; axis: 'x' | 'y' } | undefined;
 	let scrolling: Animation[] = [];
+	let nextAxis: 'x' | 'y' = 'y';
+	let dragX = $state(0);
 
 	function finishScroll() {
 		scrolling.forEach((animation) => animation.cancel());
@@ -128,38 +134,48 @@
 		const current = month;
 		const previous = shown;
 		shown = current;
-		if (!wide || previous === undefined || previous === current || !grid || reducedMotion.current)
+		const axis = nextAxis;
+		nextAxis = 'y';
+		if (
+			(!wide && axis !== 'x') ||
+			previous === undefined ||
+			previous === current ||
+			!grid ||
+			reducedMotion.current
+		)
 			return;
 		finishScroll();
 		const copy = grid.cloneNode(true) as HTMLElement;
 		copy.setAttribute('inert', '');
 		copy.setAttribute('aria-hidden', 'true');
 		copy.classList.add('leaving');
-		leaving = { copy, direction: current > previous ? 1 : -1 };
+		leaving = { copy, direction: current > previous ? 1 : -1, axis };
 	});
 
 	$effect(() => {
 		void month;
 		if (!leaving || !grid || !stage) return;
-		const { copy, direction } = leaving;
+		const { copy, direction, axis } = leaving;
 		stage.classList.add('scrolling');
 		// The outgoing month is a copy outside Svelte's tree, removed when the scroll ends.
 		// eslint-disable-next-line svelte/no-dom-manipulating
 		stage.append(copy);
+		const duration = axis === 'x' ? 320 : 420;
 		const timing = {
-			duration: 420,
+			duration,
 			easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
 			fill: 'both'
 		} as const;
+		const move = axis === 'x' ? 'translateX' : 'translateY';
 		// The outline fades on a gentler curve than the scroll, so the fade can be seen.
-		const fade = { duration: 420, easing: 'ease-in-out', fill: 'both' } as const;
+		const fade = { duration, easing: 'ease-in-out', fill: 'both' } as const;
 		scrolling = [
 			grid.animate(
-				[{ transform: `translateY(${direction * 100}%)` }, { transform: 'translateY(0)' }],
+				[{ transform: `${move}(${direction * 100}%)` }, { transform: `${move}(0)` }],
 				timing
 			),
 			copy.animate(
-				[{ transform: 'translateY(0)' }, { transform: `translateY(${-direction * 100}%)` }],
+				[{ transform: `${move}(0)` }, { transform: `${move}(${-direction * 100}%)` }],
 				timing
 			),
 			grid.animate([{ '--edge': 0 }, { '--edge': 1 }], fade),
@@ -167,6 +183,54 @@
 		];
 		scrolling[0].finished.then(finishScroll, () => {});
 	});
+
+	/* Horizontal touch swipe on phones and tablets pages left/right between months. */
+	function swipeMonth(element: HTMLElement) {
+		let start: { x: number; y: number; t: number; id: number } | null = null;
+		let horizontal = false;
+		const down = (event: PointerEvent) => {
+			if (!onstep || event.pointerType === 'mouse' || !event.isPrimary) return;
+			start = { x: event.clientX, y: event.clientY, t: event.timeStamp, id: event.pointerId };
+			horizontal = false;
+		};
+		const move = (event: PointerEvent) => {
+			if (!start || event.pointerId !== start.id) return;
+			const dx = event.clientX - start.x;
+			const dy = event.clientY - start.y;
+			if (!horizontal) {
+				if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+					start = null;
+					return;
+				}
+				if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) {
+					horizontal = true;
+					element.setPointerCapture(event.pointerId);
+				} else return;
+			}
+			dragX = Math.max(-96, Math.min(96, dx * 0.4));
+		};
+		const up = (event: PointerEvent) => {
+			if (!start || event.pointerId !== start.id) return;
+			const dx = event.clientX - start.x;
+			const velocity = dx / Math.max(1, event.timeStamp - start.t);
+			start = null;
+			dragX = 0;
+			if (!horizontal) return;
+			horizontal = false;
+			const threshold = Math.min(72, element.clientWidth * 0.18);
+			if (event.type === 'pointerup' && (Math.abs(dx) > threshold || Math.abs(velocity) > 0.38)) {
+				nextAxis = 'x';
+				onstep?.(dx < 0 ? 1 : -1);
+			}
+		};
+		const offs = [
+			on(element, 'pointerdown', down),
+			on(element, 'pointermove', move),
+			on(element, 'pointerup', up),
+			on(element, 'pointercancel', up)
+		];
+		return () => offs.forEach((off) => off());
+	}
 
 	function measure(element: HTMLElement) {
 		const observer = new ResizeObserver(([entry]) => {
@@ -192,12 +256,13 @@
 			{/each}
 		</div>
 	{/if}
-	<div class="stage" bind:this={stage}>
+	<div class={['stage', { dragging: dragX !== 0 }]} bind:this={stage} {@attach swipeMonth}>
 		<div
 			class="grid"
 			role="grid"
 			aria-label={m.calendar_month_label({ month: monthYear(firstOfMonth(month)) })}
 			aria-busy={loading}
+			style:transform={dragX !== 0 ? `translateX(${dragX}px)` : undefined}
 			bind:this={grid}
 			style:--rows={weeks.length}
 		>
@@ -331,10 +396,12 @@
 	.stage {
 		position: relative;
 		min-block-size: 0;
+		touch-action: pan-y;
 	}
 
 	/* While two months pass each other, the stage shows only what is inside it. */
-	.stage:global(.scrolling) {
+	.stage:global(.scrolling),
+	.stage.dragging {
 		overflow: clip;
 	}
 
@@ -412,7 +479,7 @@
 		font: 500 0.8125rem / 1 var(--font-ui);
 		font-variant-numeric: tabular-nums;
 		cursor: pointer;
-		touch-action: manipulation;
+		touch-action: pan-y;
 	}
 
 	.today .day {

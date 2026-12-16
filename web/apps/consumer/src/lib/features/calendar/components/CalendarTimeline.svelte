@@ -33,10 +33,10 @@
 	<DayHeads days={page} today={ctl.today} onpick={(day) => ctl.goTo(day, 'day')} />
 {/snippet}
 
-{#snippet wideHeads()}
+{#snippet wideHeads(page: IsoDate[])}
 	<WeekHeads
 		mode={ctl.view === 'month' ? 'week' : ctl.view}
-		days={weekDays(ctl.date)}
+		days={ctl.view === 'week' ? page : weekDays(ctl.date)}
 		date={ctl.date}
 		today={ctl.today}
 		byDay={ctl.data.byDay}
@@ -60,7 +60,7 @@
 	window={ctl.span}
 	now={ctl.now}
 	bind:zoom={ctl.zoom}
-	swipe={compact}
+	swipe={compact || ctl.view === 'week'}
 	narrow={compact}
 	header={compact ? (ctl.view === 'week' ? weekHeads : undefined) : wideHeads}
 	loading={ctl.loading}

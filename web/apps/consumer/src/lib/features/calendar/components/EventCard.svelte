@@ -23,6 +23,9 @@
 		height: string;
 		left: string;
 		width: string;
+		/** Layered over another overlapping card in a narrow mobile week column. */
+		stacked?: boolean;
+		zIndex?: number;
 		onopen: (event: CalendarEvent, card: HTMLElement) => void;
 	}
 
@@ -38,6 +41,8 @@
 		height,
 		left,
 		width,
+		stacked = false,
+		zIndex,
 		onopen
 	}: Props = $props();
 
@@ -73,13 +78,19 @@
 
 <button
 	type="button"
-	class={['card', 'calendar-swatch', `d-${density}`, { cancelled: event.cancelled, selected }]}
+	class={[
+		'card',
+		'calendar-swatch',
+		`d-${density}`,
+		{ cancelled: event.cancelled, selected, stacked }
+	]}
 	style:--sw-h={swatch.hue}
 	style:--sw-c={swatch.chroma}
 	style:top
 	style:height
 	style:left
 	style:width
+	style:z-index={zIndex}
 	style:anchor-name={selected ? '--calendar-event' : undefined}
 	data-event={event.id}
 	onclick={(e) => onopen(event, e.currentTarget)}
@@ -136,7 +147,7 @@
 		text-align: start;
 		box-shadow: inset 3px 0 0 var(--sw-accent);
 		cursor: pointer;
-		touch-action: manipulation;
+		touch-action: pan-y;
 		transition:
 			background-color var(--dur-fast) var(--ease-out),
 			box-shadow var(--dur-fast) var(--ease-out),
@@ -164,13 +175,20 @@
 	.card:focus-visible {
 		outline: 2px solid var(--focus);
 		outline-offset: 1px;
-		z-index: 3;
+		z-index: 30;
 	}
 
 	/* No ring: it would be clipped by the card's rounded corner. The fill changes instead. */
 	.card.selected {
-		z-index: 2;
+		z-index: 25;
 		background: var(--sw-container-selected);
+	}
+
+	.card.stacked {
+		box-shadow:
+			inset 3px 0 0 var(--sw-accent),
+			-1px -1px 0 var(--calendar-bg, var(--bg)),
+			0 2px 8px oklch(0 0 0 / 0.35);
 	}
 
 	/*
