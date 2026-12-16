@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import IconCalendarDots from '~icons/ph/calendar-dots';
-	import IconPencilSimple from '~icons/ph/pencil-simple';
 	import { monthOf } from '#lib/format/days.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -137,6 +136,7 @@
 							loading={ctl.loading}
 							colors={data.colors}
 							onselect={(day) => ctl.goTo(day)}
+							onstep={ctl.step}
 						/>
 						<div {@attach measureRoom}><BusyLegend /></div>
 					</div>
@@ -161,18 +161,8 @@
 	</PullToRefresh>
 {/if}
 
-{#if !ctl.todayOnScreen && !data.failed}
-	<Fab
-		secondary
-		icon={IconCalendarDots}
-		label={m.calendar_go_to_today()}
-		fade={fabFade}
-		spacer={false}
-		onclick={() => ctl.goTo(ctl.today)}
-	/>
-{/if}
 <Fab
-	icon={IconPencilSimple}
+	icon={IconCalendarDots}
 	label={m.calendars_edit()}
 	shortcut="C"
 	flagged={ctl.anyHidden}
