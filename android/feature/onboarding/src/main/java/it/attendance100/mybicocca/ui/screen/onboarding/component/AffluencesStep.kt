@@ -63,6 +63,9 @@ import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
+import it.attendance100.mybicocca.ui.component.modal.SheetHeight
+import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
+import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.screen.onboarding.AffluencesBookings
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingError
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
@@ -347,6 +350,7 @@ internal fun AffluencesLoginModalSheet(
 
     PredictiveModalBottomSheet(
         onDismiss = onDismiss,
+        height = SheetHeight.WrapContent,
         controller = controller,
         gesturesEnabled = !locked,
         confirmDismiss = { !locked },
@@ -359,13 +363,13 @@ internal fun AffluencesLoginModalSheet(
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillSheetPage()
                     .navigationBarsPadding()
                     .imePadding(),
             ) {
                 AnimatedContent(
                     targetState = noBookingsEmail,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillSheetPage(),
                     contentKey = { it != null },
                     transitionSpec = { fadeIn(tween(220, delayMillis = 60)) togetherWith fadeOut(tween(140)) },
                     label = "affluences_sheet_state",
@@ -375,7 +379,7 @@ internal fun AffluencesLoginModalSheet(
                             email = emptyEmail,
                             onContinue = onSkip,
                             onUseAnotherEmail = onUseAnotherEmail,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillSheetPage(),
                         )
                     } else {
                         LibraryLoginPage(
@@ -389,7 +393,7 @@ internal fun AffluencesLoginModalSheet(
                             onVerify = onVerifyLink,
                             onFeedbackDismiss = onDismissFeedback,
                             onResume = onResume,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillSheetPage(),
                         )
                     }
                 }
@@ -418,12 +422,12 @@ internal fun AffluencesNoBookingsPage(
 
     Column(
         modifier = modifier
-            .fillMaxSize()
+            .fillSheetPage()
             .testTag(OnboardingTestTags.AFFLUENCES_NO_BOOKINGS_PAGE),
     ) {
         Box(
             modifier = Modifier
-                .weight(1f)
+                .sheetBodyWeight(this)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
             contentAlignment = Alignment.Center,
