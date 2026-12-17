@@ -58,6 +58,8 @@ class ScreenNamesTest {
         SheetRoute.CalendarImport(link = "mybicocca://calendar"),
         SheetRoute.FollowProgramme,
         SheetRoute.CalendarExport(calendarIds = listOf("cal-1")),
+        SheetRoute.CalendarDetail(key = "layer:cal-1"),
+        SheetRoute.CalendarImportLink,
         SheetRoute.AccountSwitcher,
         SheetRoute.Profile,
         SheetRoute.OfficeOpen(OfficeApp.Word, file),

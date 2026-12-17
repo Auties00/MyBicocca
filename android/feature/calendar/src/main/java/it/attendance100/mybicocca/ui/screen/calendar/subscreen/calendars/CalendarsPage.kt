@@ -117,7 +117,6 @@ import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarKind
 import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarNode
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.ui.component.button.SheetHeaderActions
-import it.attendance100.mybicocca.ui.component.button.SheetIconAction
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme

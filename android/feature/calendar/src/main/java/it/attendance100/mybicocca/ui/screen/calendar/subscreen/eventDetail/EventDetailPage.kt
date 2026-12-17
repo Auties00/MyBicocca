@@ -45,9 +45,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -396,19 +395,15 @@ private data class MenuAction(
     val destructive: Boolean = false,
 )
 
-/** The menu beside the action buttons, as a tonal round button of their height. */
+/** The menu beside the action buttons, as a plain icon button of their height. */
 @Composable
 private fun MoreActions(actions: List<MenuAction>) {
     val haptic = rememberHapticManager()
     val scheme = MaterialTheme.colorScheme
     var expanded by remember { mutableStateOf(false) }
     Box {
-        FilledTonalIconButton(
+        IconButton(
             onClick = { haptic.tap(); expanded = true },
-            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = scheme.surfaceContainerHighest,
-                contentColor = scheme.onSurface,
-            ),
             modifier = Modifier
                 .size(56.dp)
                 .testTag(CalendarTestTags.EVENT_MORE_ACTIONS),
