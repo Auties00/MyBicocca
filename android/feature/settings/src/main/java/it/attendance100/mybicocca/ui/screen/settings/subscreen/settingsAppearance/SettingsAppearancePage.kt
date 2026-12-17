@@ -179,6 +179,7 @@ fun SettingsAppearancePage(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 8.dp)
                 .onGloballyPositioned { switchCenter = it.boundsInWindow().center }
                 .prepareThemeReveal(reveal, sheetView)
                 .background(
@@ -203,7 +204,8 @@ fun SettingsAppearancePage(
                     }
                 },
                 label = themeModeLabel,
-                rippleEnabled = reveal?.throttled != true,
+                enabled = reveal?.throttled != true,
+                canInteract = { reveal?.isThrottledNow() != true },
             )
         }
 //            }
