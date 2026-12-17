@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.ui.screen.onboarding.component
 
+import android.graphics.Matrix
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -42,6 +43,7 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -221,6 +223,9 @@ private fun WelcomeStepBody(
     )
 }
 
+/** On-screen size of one doodles tile before the backdrop's tilt and zoom, on every screen density. */
+private val DoodlesTileSize = 180.dp
+
 /**
  * Low-saturation tiled Bicocca doodles pattern behind all onboarding screens, fading softly into
  * the surface at the bottom so the headline and primary CTA remain crisp and uncluttered.
@@ -250,8 +255,16 @@ internal fun OnboardingDoodlesBackdrop(
         lerp(scheme.onSurface, scheme.primary, if (dark) 0.65f else 0.750f)
             .copy(alpha = if (dark) 0.35f else 0.25f)
     }
-    val tileBrush = remember(tile) {
-        ShaderBrush(ImageShader(tile, TileMode.Repeated, TileMode.Repeated))
+    // The tile is a nodpi bitmap, so it is scaled to a fixed dp size: at its raw pixel size it
+    // would look several times larger on a low-density screen than on a sharp one.
+    val tilePx = with(LocalDensity.current) { DoodlesTileSize.toPx() }
+    val tileBrush = remember(tile, tilePx) {
+        val scale = tilePx / tile.width.coerceAtLeast(1)
+        ShaderBrush(
+            ImageShader(tile, TileMode.Repeated, TileMode.Repeated).apply {
+                setLocalMatrix(Matrix().apply { setScale(scale, scale) })
+            },
+        )
     }
 
     Box(
@@ -274,7 +287,7 @@ internal fun OnboardingDoodlesBackdrop(
                     cameraDistance = 10f * density
                 },
         ) {
-            val tileWidth = tile.width.toFloat().coerceAtLeast(1f)
+            val tileWidth = tilePx.coerceAtLeast(1f)
             // Small parallax stride (~64dp per step) gliding along the angled wall.
             val rawOffsetX = -animatedStep * 64.dp.toPx()
             val wrappedOffsetX = ((rawOffsetX % tileWidth) + tileWidth) % tileWidth - tileWidth
