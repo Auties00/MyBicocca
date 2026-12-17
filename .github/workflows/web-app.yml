@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'web/web-app/**'
+      - 'web/compatibility/**'
       - 'android/app/src/main/assets/map/**'
       - 'common/telemetry/**'
       - '.github/workflows/web-app.yml'
@@ -12,6 +13,7 @@ on:
   pull_request:
     paths:
       - 'web/web-app/**'
+      - 'web/compatibility/**'
       - 'android/app/src/main/assets/map/**'
       - 'common/telemetry/**'
       - '.github/workflows/web-app.yml'
@@ -27,6 +29,8 @@ concurrency:
 jobs:
   check:
     name: Check, test & build
+    outputs:
+      matrix: ${{ steps.coverage.outputs.matrix }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -39,6 +43,14 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: web/web-app/package-lock.json
+
+      - name: Verify the compatibility matrix
+        id: coverage
+        working-directory: web/compatibility
+        run: |
+          npm ci
+          npm test
+          node matrix.js
 
       - name: Install dependencies
         working-directory: web/web-app
@@ -65,7 +77,6 @@ jobs:
         run: npm run build
 
       - name: Build demo bundle
-        if: github.event_name == 'pull_request'
         working-directory: web/web-app
         run: npm run build:demo
 
@@ -74,7 +85,6 @@ jobs:
         run: npx wrangler versions upload --dry-run
 
       - name: Upload built app
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@v4
         with:
           name: web-app-build
@@ -83,7 +93,6 @@ jobs:
           retention-days: 1
 
       - name: Upload built demo app
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@v4
         with:
           name: web-app-demo-build
@@ -91,9 +100,76 @@ jobs:
           include-hidden-files: true
           retention-days: 1
 
+  compatibility:
+    name: Web / ${{ matrix.id }}
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.check.outputs.matrix) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+        working-directory: web/compatibility
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/compatibility/package-lock.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-app-build
+          path: web/web-app/build
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-app-demo-build
+          path: web/web-app/build-demo
+      - run: npm ci
+      - name: Run compatibility scenarios
+        env:
+          KIND: ${{ matrix.kind }}
+          BROWSER: ${{ matrix.browser }}
+          VERSION: ${{ matrix.version }}
+          DEVICES: ${{ toJSON(matrix.devices) }}
+          API: ${{ matrix.api }}
+          FAMILY: ${{ matrix.family }}
+          SHARD: ${{ matrix.shard }}
+          COUNT: ${{ matrix.count }}
+        run: bash run.sh
+      - name: Save diagnostic files
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: compatibility-${{ matrix.id }}-${{ github.run_attempt }}
+          path: |
+            web/compatibility/results/
+            web/compatibility/device-*/
+            web/compatibility/*.log
+          retention-days: 3
+      - name: Record result
+        if: always()
+        run: echo "### ${{ matrix.id }} · ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
+
+  verified:
+    name: Web compatibility gate
+    if: always()
+    needs: [check, compatibility]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require build and every matrix job
+        run: |
+          echo "Build **${{ needs.check.result }}** · Compatibility **${{ needs.compatibility.result }}**" >> "$GITHUB_STEP_SUMMARY"
+          test "${{ needs.check.result }}" = success
+          test "${{ needs.compatibility.result }}" = success
+
   preview:
     name: Upload & verify PR previews
-    needs: check
+    needs: verified
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -225,7 +301,7 @@ jobs:
 
   release:
     name: Upload, verify & promote to web.mybicocca.it
-    needs: check
+    needs: verified
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -324,5 +400,5 @@ jobs:
             echo "| **Commit** | \`${SHORT_SHA}\` |"
             echo "| **Version ID** | \`${VERSION_ID}\` |"
             echo "| **Immutable Version URL** | ${PREVIEW_URL} |"
-            echo "| **Rollback** | Run **Actions → Web App Rollback** or \`npx wrangler rollback\` |"
+            echo "| **Rollback** | Run **Actions â†’ Web App Rollback** or \`npx wrangler rollback\` |"
           } >> "$GITHUB_STEP_SUMMARY"

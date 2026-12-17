@@ -1,0 +1,15 @@
+{
+	"name": "mybicocca-compatibility",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"test": "node --test checks.test.js"
+	},
+	"dependencies": {
+		"axe-core": "4.14.1",
+		"playwright": "1.66.0",
+		"pngjs": "7.0.0",
+		"sirv": "3.0.2",
+		"webdriverio": "10.1.0"
+	}
+}
