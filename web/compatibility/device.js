@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { check, inspectPage } from './checks.js';
+import { RESULTS } from './report.js';
 
 // This process also serves the page, on Android through adb reverse. A synchronous command would
 // stop it from reading that tunnel, and adb, which shares one connection for both, could then
@@ -78,7 +79,7 @@ export async function screen(ios) {
 		return stdout;
 	}
 	// Some versions of simctl leave stdout empty when passed "-" as the filename.
-	const file = 'results/simulator.png';
+	const file = RESULTS + '/simulator.png';
 	await run('xcrun', ['simctl', 'io', process.env.UDID, 'screenshot', '--type=png', file], options);
 	return readFileSync(file);
 }
@@ -123,10 +124,10 @@ export async function nativeTap(session, ios, execute, selector, label) {
 	const rect = ios ? await session.getWindowRect() : null;
 	const capture = async () =>
 		ios ? orient(await screen(true), rect.width > rect.height) : screen(false);
-	writeFileSync('results/' + label + '.png', await capture());
+	writeFileSync(RESULTS + '/' + label + '.png', await capture());
 	const p = await markTarget(execute, selector, async () => {
 		const image = await capture();
-		writeFileSync('results/' + label + '-target.png', image);
+		writeFileSync(RESULTS + '/' + label + '-target.png', image);
 		return image;
 	});
 	if (!ios) {

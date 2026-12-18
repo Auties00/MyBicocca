@@ -78,6 +78,8 @@ export function tooltip(
 			if (node.matches(':focus-visible')) tooltipState.request(shown, true);
 		};
 		const leave = () => tooltipState.release(node);
+		/* A focused trigger taken off the page blurs inside the update that takes it: write after it. */
+		const blur = () => queueMicrotask(leave);
 		const key = (e: KeyboardEvent) => {
 			if (e.key === 'Escape') leave();
 		};
@@ -86,7 +88,7 @@ export function tooltip(
 		node.addEventListener('pointerleave', leave);
 		node.addEventListener('pointerdown', leave);
 		node.addEventListener('focus', focus);
-		node.addEventListener('blur', leave);
+		node.addEventListener('blur', blur);
 		node.addEventListener('keydown', key);
 		return () => {
 			/* Teardown can run inside an update that reads the tooltip state: write it after that. */
@@ -96,7 +98,7 @@ export function tooltip(
 			node.removeEventListener('pointerleave', leave);
 			node.removeEventListener('pointerdown', leave);
 			node.removeEventListener('focus', focus);
-			node.removeEventListener('blur', leave);
+			node.removeEventListener('blur', blur);
 			node.removeEventListener('keydown', key);
 		};
 	};

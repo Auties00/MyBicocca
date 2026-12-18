@@ -2,26 +2,43 @@ import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 export const targets = [];
+// Windows 11 is the consumer system. The other two are the servers built from Windows 10 and 11.
 for (const runner of [
 	'windows-2022',
 	'windows-2025',
+	'windows-11-arm',
 	'ubuntu-22.04',
 	'ubuntu-24.04',
 	'ubuntu-26.04',
 	'macos-15',
 	'macos-26'
 ]) {
-	const browsers = ['chrome', 'firefox'];
-	if (!runner.startsWith('ubuntu')) browsers.push('msedge');
+	const browsers = ['chrome', 'firefox', 'msedge'];
 	if (runner.startsWith('macos')) browsers.push('safari');
 	for (const browser of browsers)
 		targets.push({ kind: 'desktop', runner, browser, id: runner + '-' + browser });
 }
-for (const browser of ['chromium', 'firefox', 'webkit']) {
+// What Android 12 to 15 shipped with, and Firefox's long-term releases: students do not all update.
+for (const [browser, old] of [
+	['chrome', '91'],
+	['chrome', '100'],
+	['chrome', '120'],
+	['chrome', '124'],
+	['firefox', '115'],
+	['firefox', '128'],
+	['firefox', '140']
+])
+	targets.push({ kind: 'old', runner: 'ubuntu-24.04', browser, old, id: browser + '-' + old });
+// Every page at each width from 320 to 3840 pixels.
+for (const [browser, runner] of [
+	['chrome', 'ubuntu-24.04'],
+	['firefox', 'ubuntu-24.04'],
+	['safari', 'macos-26']
+]) {
 	for (let shard = 0; shard < 4; shard++)
 		targets.push({
 			kind: 'sweep',
-			runner: 'ubuntu-24.04',
+			runner,
 			browser,
 			shard,
 			count: 4,

@@ -52,11 +52,3 @@ export function check(state) {
 	if (state.violation) throw Error(JSON.stringify(state));
 	return state;
 }
-
-export function widths(index, count) {
-	if (!Number.isInteger(index) || !Number.isInteger(count) || index < 0 || index >= count)
-		throw Error('Invalid shard');
-	const start = 320 + Math.floor((index * 3521) / count);
-	const end = 320 + Math.floor(((index + 1) * 3521) / count);
-	return Array.from({ length: end - start }, (_, i) => start + i);
-}

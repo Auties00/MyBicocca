@@ -1,413 +1,426 @@
-import { markTarget, restored } from './device.js';
-import { chromium, firefox, webkit } from 'playwright';
-import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
-import { serve, url, routes, catalog } from './server.js';
+import { open } from './browser.js';
+import { cancel, check, inspectPage, invalid, openPin, pin, submit } from './checks.js';
+import { markTarget, restored } from './device.js';
 import {
-	inspectPage,
-	check,
-	widths,
-	openPin,
-	pin,
-	submit,
-	invalid,
-	cancel,
-	dialog
-} from './checks.js';
-const [name = 'chrome', shard, count] = process.argv.slice(2);
-const engine = { chrome: chromium, msedge: chromium, chromium, firefox, webkit }[name];
-const channel = ['chrome', 'msedge'].includes(name) ? name : undefined;
-const browser = await engine.launch({ channel });
-console.log(name, browser.version());
+	closeSheet,
+	depth,
+	forget,
+	hasCamera,
+	layer,
+	openSheet,
+	pending,
+	playsVideo
+} from './page.js';
+import { pages } from './pages.js';
+import { record } from './record.js';
+import { Report, RESULTS } from './report.js';
+import { DIALOG, flows, layers } from './scenarios.js';
+import { serve, url } from './server.js';
+import { audit, runSteps, until } from './steps.js';
+
+// Every page, layer and flow in one desktop browser. Usage: node desktop.js <browser>
+const [name = 'chrome'] = process.argv.slice(2);
+const only = process.env.ONLY && new RegExp(process.env.ONLY);
 const site = await serve();
-mkdirSync('results', { recursive: true });
-const errors = [];
-let page;
-async function start(language = 'it', mode = 'light', dpr = 1) {
-	if (page) await page.context().close();
-	const context = await browser.newContext({
-		locale: language,
-		timezoneId: 'Europe/Rome',
-		colorScheme: mode,
-		reducedMotion: mode === 'dark' ? 'reduce' : 'no-preference',
-		deviceScaleFactor: dpr,
-		viewport: { width: 1280, height: 800 }
-	});
-	await context.addInitScript(
-		({ language, demo }) => {
-			if (location.port !== String(demo)) return;
-			localStorage.setItem('mybicocca:language', language);
-			localStorage.setItem('PARAGLIDE_LOCALE', language);
-			const RealDate = Date,
-				offset = Date.parse('2026-10-27T10:15:00+01:00') - Date.now();
-			window.Date = class extends RealDate {
-				constructor(...args) {
-					super(...(args.length ? args : [RealDate.now() + offset]));
-				}
-				static now() {
-					return RealDate.now() + offset;
-				}
-			};
+// A protocol error with nobody waiting for it belongs to the scenario at hand, not to the process.
+process.on('unhandledRejection', (error) => site.errors.push('Driver: ' + error.message));
+// An older release, unpacked by run.sh with the driver of its time.
+const old = process.env.OLD_BROWSER && {
+	browser: process.env.OLD_BROWSER,
+	driver: process.env.OLD_DRIVER
+};
+const stopRecording = process.env.RECORD ? record('desktop') : undefined;
+// Before the browser, which may not start: the report then says so.
+const report = new Report(process.env.TARGET ?? name, { browser: name });
+let browser = await open(name, { old });
+report.data.version = browser.version;
+const chromium = name === 'chrome' || name === 'msedge';
+const safari = name === 'safari';
+const PHONE = [390, 844],
+	LANDSCAPE = [844, 390],
+	TABLET = [820, safari ? 900 : 1180],
+	DESKTOP = [1280, 800];
+// Safari only has windows, no narrower than a tablet. The width sweep and the iPhones cover the rest.
+const boxes = safari ? [TABLET, DESKTOP] : [PHONE, LANDSCAPE, TABLET, DESKTOP];
+const NARROW = 'Safari cannot make a window this narrow';
+
+async function evidence(label) {
+	const file = RESULTS + '/' + label.replace(/[^\w.-]+/g, '_');
+	const state = await browser
+		.evaluate(inspectPage)
+		.catch((error) => ({ error: 'No page: ' + error.message }));
+	writeFileSync(
+		file + '.json',
+		JSON.stringify(
+			{ ...state, errors: site.errors, requests: site.requests.slice(-60) },
+			null,
+			'\t'
+		)
+	);
+	await browser.screenshot(file + '.png');
+}
+async function scenario(label, run) {
+	if (only && !only.test(label)) return;
+	site.errors.length = 0;
+	site.network = 'ok';
+	await report.scenario(
+		label,
+		async () => {
+			const skipped = await run();
+			if (site.errors.length) throw Error('Exceptions: ' + site.errors.join(' | '));
+			return skipped;
 		},
-		{ language, demo: site.demo }
+		evidence
 	);
-	if (!shard) await context.tracing.start({ screenshots: true, snapshots: true });
-	await newPage(context);
 }
-async function newPage(context) {
-	page = await context.newPage();
-	const current = page;
-	// WebKit reports a deferred ResizeObserver delivery during a resize as
-	// an ErrorEvent. A repeating loop or any other exception must still fail.
-	let lastDeferred = -Infinity;
-	page.on('pageerror', (e) => {
-		if (e.message === 'ResizeObserver loop completed with undelivered notifications.') {
-			const now = performance.now();
-			const repeated = now - lastDeferred < 100;
-			lastDeferred = now;
-			if (!repeated) {
-				console.warn(current.url(), e.message);
-				return;
-			}
-		}
-		errors.push(current.url() + ' ' + e.message);
-	});
-	page.on('console', (m) => {
-		if (m.type() === 'error') console.error(m.text().slice(0, 350));
-	});
-	page.setDefaultTimeout(20000);
+async function size([width, height], scale) {
+	await browser.size(width, height, scale);
+	if (safari) return;
+	await until(async () => (await browser.evaluate(() => innerWidth)) === width, 'width ' + width);
 }
+async function visit(route, port = site.demo) {
+	await browser.goto(url(port, '__ci/blank'));
+	await browser.evaluate(forget);
+	await browser.goto(url(port, route));
+	await until(() => browser.evaluate(pending), route, 30000);
+	const wanted = new URL(url(port, route)).pathname;
+	const path = await browser.path();
+	if (path !== wanted && !(route === 'settings' && path === '/settings/appearance'))
+		throw Error('Redirect to ' + path);
+	await delay(200);
+}
+/** A layout answers a resize over a few frames: what is still wrong after a second is wrong. */
 async function inspect(selector) {
-	check(await page.evaluate(inspectPage, selector));
-	if (errors.length) throw Error(errors.join('\n'));
+	let state;
+	for (const end = Date.now() + 1000; Date.now() < end; await delay(80)) {
+		state = await browser.evaluate(inspectPage, selector);
+		if (!state.violation) return state;
+	}
+	return check(state);
 }
-async function visit(route) {
-	console.log(route);
-	// Keep the profile, but isolate each route's pending client-side navigation.
-	const previous = page;
-	await newPage(previous.context());
-	await page.setViewportSize(previous.viewportSize());
-	await previous.close();
-	await page.goto(url(site.demo, route), { waitUntil: 'load' });
-	await page.locator('main h1').first().waitFor();
-	await page.waitForFunction(() => !document.querySelector('.sk, .maplibregl-map:not(.ready)'));
-	if (
-		!(route === 'settings' && new URL(page.url()).pathname === '/settings/appearance') &&
-		new URL(page.url()).pathname !== new URL(url(site.demo, route)).pathname
-	)
-		throw Error('Redirect to ' + page.url());
-	await inspect();
-}
-async function settle() {
-	await page.evaluate(
-		() =>
-			new Promise((resolve) =>
-				requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))
-			)
-	);
-}
-async function modal() {
-	await page.locator(openPin).click();
-	await page.locator(pin).first().waitFor();
-	await page.waitForTimeout(350);
-	await inspect(submit);
-	await inspect(cancel);
-}
-async function verifyActions() {
-	// Validate the full-screen marker detector against real rendered buttons on each engine.
-	const hit = await markTarget(
-		(fn, arg) => page.evaluate(fn, arg),
-		submit,
-		() => page.screenshot({ scale: 'css' })
-	);
-	await page.mouse.click(hit.x, hit.y);
-	await page.locator(invalid).first().waitFor();
-	await inspect(cancel);
-	await page.locator(cancel).click();
-	await page.locator(dialog).waitFor({ state: 'hidden' });
-}
+const axeSource = readFileSync(
+	createRequire(import.meta.url).resolve('axe-core/axe.min.js'),
+	'utf8'
+);
+/** Fails on what stops someone: critical and serious problems. The rest is kept in the results. */
 async function axe(label) {
-	await page.addScriptTag({ path: createRequire(import.meta.url).resolve('axe-core/axe.min.js') });
-	const issues = await page.evaluate(async () =>
-		(
-			await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag21a'] } })
-		).violations.map((v) => ({ rule: v.id, impact: v.impact, nodes: v.nodes.map((n) => n.target) }))
+	await browser.evaluate((source) => void (window.axe ?? (0, eval)(source)), axeSource);
+	const issues = await browser.evaluate(async () => {
+		const { violations } = await window.axe.run(document, {
+			runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }
+		});
+		return violations.map((v) => ({
+			rule: v.id,
+			impact: v.impact,
+			nodes: v.nodes.slice(0, 5).map((n) => n.target.join(' '))
+		}));
+	});
+	writeFileSync(
+		RESULTS + '/axe-' + label.replace(/[^\w.-]+/g, '_') + '.json',
+		JSON.stringify(issues, null, '\t')
 	);
-	writeFileSync('results/' + label + '.json', JSON.stringify(issues, null, 2));
-	if (issues.some((i) => i.impact === 'critical')) throw Error(JSON.stringify(issues));
+	// Fainter ink for other months' days and dishes that cannot be ordered is a choice of the design:
+	// contrast is listed in the report for a person to judge.
+	// Before `inert` existed, what is hidden with it stays in the keyboard's way. Known, and minor.
+	const inert = await browser.evaluate(() => 'inert' in HTMLElement.prototype);
+	const faint = issues.filter((i) => i.rule === 'color-contrast');
+	if (faint.length) report.note(label + ': low contrast on ' + faint[0].nodes.join(', '));
+	const bad = issues.filter(
+		(i) =>
+			['critical', 'serious'].includes(i.impact) &&
+			i.rule !== 'color-contrast' &&
+			(inert || i.rule !== 'aria-hidden-focus')
+	);
+	if (bad.length)
+		throw Error(
+			'axe: ' + bad.map((i) => `${i.rule} (${i.impact}) ${i.nodes.join(', ')}`).join(' | ')
+		);
 }
-// Reproduce a keyboard shrinking and panning only the visual viewport.
-// Mobile jobs exercise the OS keyboard independently.
-async function keyboardViewport() {
-	await page.setViewportSize({ width: 360, height: 560 });
-	await settle();
-	try {
-		for (const [height, top] of [
-			[304, 0],
-			[304, 72],
-			[191, 0]
-		]) {
-			await page.evaluate(
-				([height, offset]) => {
-					Object.defineProperties(visualViewport, {
-						height: { configurable: true, value: height },
-						offsetTop: { configurable: true, value: offset }
-					});
-					visualViewport.dispatchEvent(new Event(offset ? 'scroll' : 'resize'));
-				},
-				[height, top]
-			);
-			await settle();
-			for (const target of [pin, cancel, submit]) await inspect(target);
-		}
-	} finally {
-		await page.evaluate(() => {
-			delete visualViewport.height;
-			delete visualViewport.offsetTop;
-			visualViewport.dispatchEvent(new Event('resize'));
-		});
-	}
+async function openLayer(spec) {
+	await visit(spec.route);
+	await runSteps(browser, spec.open);
+	await until(async () => !!(await browser.evaluate(layer)), 'a layer');
+	if (spec.fill) await runSteps(browser, [spec.fill]);
+	await delay(450);
 }
-// The viewer shows its own message when pdf.js cannot run. Require a page drawn from the file.
-async function pdf() {
-	await visit(routes.find((route) => route.includes('/file?')));
-	await page.waitForFunction(() => document.querySelector('.pages canvas')?.width > 0);
-}
-// Safari and Firefox fail the chunks still loading when their page is left. The app must not take
-// that for a new deploy and reload, which would cancel the student's navigation.
-async function leaving() {
-	const context = await browser.newContext({ serviceWorkers: 'block' });
-	try {
-		const tab = await context.newPage();
-		let stall = false;
-		await tab.route('**/_app/immutable/**', async (route) => {
-			if (stall) await delay(1500);
-			await route.continue().catch(() => {});
-		});
-		await tab.goto(url(site.demo, 'services'));
-		await tab.locator('main h1').first().waitFor();
-		stall = true;
-		await tab.locator('a[href*="/elearning"]').first().click();
-		await delay(200);
-		const target = url(site.prod, 'login');
-		await tab.evaluate((href) => {
-			setTimeout(() => location.assign(href), 0);
-		}, target);
-		// Long enough for the stalled chunks to fail and for a reload to show.
-		await delay(5000);
-		if (tab.url() !== target) throw Error('Leaving the page was undone: ' + tab.url());
-	} finally {
-		await context.close();
-	}
-}
-async function sweep() {
-	const sizes = widths(Number(shard), Number(count));
-	console.log('Widths', sizes[0], sizes.at(-1));
-	// Exercise each width with the dialog already open, including breakpoint transitions.
-	await visit('settings/security');
-	await modal();
-	if (Number(shard) === 0) await keyboardViewport();
-	for (const width of sizes) {
-		await page.setViewportSize({ width, height: 900 });
-		await settle();
-		await inspect(submit);
-		await inspect(cancel);
-	}
-	await verifyActions();
-	if (Number(shard) === 0) {
-		await leaving();
-		await pdf();
-	}
-	if (Number(shard) === 0 && name === 'chromium') {
-		// Isolate the APIs that prevented older mobile browsers from loading the demo.
-		await start();
-		await page.context().addInitScript(() => {
-			delete Array.prototype.toSorted;
-			delete Array.prototype.toReversed;
-			delete Array.prototype.at;
-			delete Map.groupBy;
-			delete Array.prototype.findLast;
-			delete Array.prototype.findLastIndex;
-			delete Intl.DurationFormat;
-			delete AbortSignal.any;
-			delete AbortSignal.timeout;
-			delete Crypto.prototype.randomUUID;
-			delete Response.json;
-			delete Promise.withResolvers;
-			delete Promise.try;
-			delete URL.parse;
-		});
-		await visit('settings/security');
-		await visit('elearning');
-		await visit('elearning/5101/content');
-		await pdf();
-	}
-}
-async function navigation() {
-	await page.setViewportSize({ width: 390, height: 844 });
-	await visit('services');
-	const tabs = '[data-shell-tabbar] a';
-	await page.locator(tabs).first().waitFor();
-	await page.mouse.move(160, 450);
-	for (const distance of [1200, -1200]) {
-		await page.mouse.wheel(0, distance);
-		await page.waitForTimeout(500);
-		await inspect(tabs);
-	}
-	await page.locator('.trail > button').first().click();
-	const field = 'dialog[open] [role=combobox]';
-	await page.locator(field).fill('Basi di Dati');
-	await page.waitForTimeout(450);
-	await inspect(field);
-	await page.keyboard.press('Escape');
-	if (await page.locator(field).isVisible()) await page.keyboard.press('Escape');
-	await page.locator(field).waitFor({ state: 'hidden' });
-	await inspect(tabs);
-	await page.setViewportSize({ width: 1280, height: 800 });
-}
-async function offline() {
-	// A cold offline reload should work after the production worker has taken control.
-	await page.waitForFunction(() => !!navigator.serviceWorker.controller, undefined, {
-		timeout: 45000
-	});
-	await page.context().setOffline(true);
-	try {
-		await page.reload({ waitUntil: 'domcontentloaded' });
-		await page.locator('input[name=username]').waitFor();
-		await page.locator('button[type=submit]:disabled').waitFor();
-		await inspect();
-	} finally {
-		await page.context().setOffline(false);
-	}
-	await page.waitForFunction(() => navigator.onLine);
-}
-// An isolated app window exercises Chromium's actual standalone display mode
-// without installing a persistent shortcut or changing the user's browser profile.
-async function standalone() {
-	const context = await chromium.launchPersistentContext('', {
-		channel,
-		args: ['--app=' + url(site.demo, 'settings/security')],
-		viewport: { width: 390, height: 844 }
-	});
-	try {
-		const app =
-			context.pages().find((tab) => tab.url().startsWith(url(site.demo, ''))) ?? context.pages()[0];
-		await app.waitForURL(url(site.demo, 'settings/security'));
-		if (!(await app.evaluate(() => matchMedia('(display-mode: standalone)').matches)))
-			throw Error('App window did not enter standalone mode');
-		await app.locator(openPin).click();
-		await app.locator(submit).waitFor();
-		await app.evaluate(() => document.fonts.ready.then(() => true));
-		const options = { animations: 'disabled', caret: 'hide', scale: 'css' };
-		await app.waitForTimeout(350);
-		const before = await app.locator(dialog).screenshot(options);
-		await app.setViewportSize({ width: 844, height: 390 });
-		await app.waitForTimeout(350);
-		check(await app.evaluate(inspectPage, submit));
-		await app.setViewportSize({ width: 390, height: 844 });
-		await app.waitForTimeout(350);
-		check(await app.evaluate(inspectPage, cancel));
-		const after = await app.locator(dialog).screenshot(options);
-		if (!restored(before, after)) {
-			writeFileSync('results/before.png', before);
-			writeFileSync('results/after.png', after);
-			throw Error('Dialog did not return to its portrait appearance');
-		}
-		await app.locator(cancel).click();
-		await app.locator(dialog).waitFor({ state: 'hidden' });
-	} finally {
-		await context.close();
-	}
-}
-async function run() {
-	await start();
-	if (shard !== undefined) return sweep();
-	await page.goto(url(site.prod, 'login'));
-	await page.locator('input[name=username]').fill('demo');
-	await page.keyboard.press('Enter');
-	await page.waitForFunction(() => document.activeElement?.getAttribute('name') === 'password');
-	await inspect('input[name=password]');
+
+await scenario('login', async () => {
+	await size(DESKTOP);
+	await browser.goto(url(site.prod, 'login'));
+	await until(() => browser.evaluate(pending), 'the login');
+	await browser.type('input[name=username]', 'demo');
+	await browser.key('Enter');
+	await until(
+		() => browser.evaluate(() => document.activeElement?.getAttribute('name') === 'password'),
+		'the password to take the focus'
+	);
 	await axe('login');
-	if (name === 'chrome' || name === 'msedge') {
-		await offline();
-		await standalone();
+	for (const box of boxes) {
+		await size(box);
+		await delay(150);
+		await audit(browser, box.join('x'));
 	}
-	for (const setup of catalog.setup) {
-		await visit(setup.route);
-		for (const step of setup.steps) await page.locator(step.click).first().click();
-	}
-	for (const route of routes) {
+});
+await scenario('login without a network', async () => {
+	await browser.goto(url(site.prod, 'login'));
+	await until(
+		() => browser.evaluate(() => !!navigator.serviceWorker?.controller),
+		'the service worker',
+		45000
+	);
+	site.network = 'offline';
+	await browser.goto(url(site.prod, 'login'));
+	await until(() => browser.evaluate(pending), 'the login from the cache');
+	await audit(browser, 'offline');
+});
+for (const route of pages)
+	await scenario('page ' + route, async () => {
+		await size(boxes[0]);
 		await visit(route);
-		for (const [width, height] of [
-			[390, 844],
-			[820, 1180],
-			[1280, 800]
-		]) {
-			await page.setViewportSize({ width, height });
-			await settle();
-			await inspect();
+		const problems = [];
+		for (const box of boxes) {
+			await size(box);
+			await delay(200);
+			await audit(browser, box.join('x')).catch((error) => problems.push(error.message));
+			if (!(await browser.evaluate(openSheet))) continue;
+			await delay(700);
+			await audit(browser, box.join('x') + ' sheet').catch((e) => problems.push(e.message));
+			await browser.evaluate(closeSheet);
+			await delay(400);
 		}
+		await axe(route).catch((error) => problems.push(error.message));
+		if (problems.length) throw Error(problems.join(' || '));
+	});
+for (const spec of layers)
+	for (const box of safari ? [TABLET, DESKTOP] : [PHONE, LANDSCAPE, DESKTOP]) {
+		if ((spec.wide && box !== DESKTOP) || (spec.phone && box !== PHONE)) continue;
+		await scenario('layer ' + spec.name + ' ' + box.join('x'), async () => {
+			await size(box);
+			if (spec.needs === 'video' && !(await browser.evaluate(playsVideo)))
+				return 'This browser cannot play the lessons';
+			if (spec.needs === 'camera' && !(await browser.evaluate(hasCamera))) return 'No camera here';
+			await openLayer(spec);
+			await audit(browser, 'open');
+			if (box !== LANDSCAPE) await axe('layer-' + spec.name + '-' + box[0]);
+			const open = await browser.evaluate(depth);
+			await browser.key('Escape');
+			// The first one empties a search box.
+			if (spec.fill) await browser.key('Escape');
+			await until(async () => (await browser.evaluate(depth)) < open, 'Escape to close it', 4000);
+		});
 	}
-	await navigation();
-	for (const [language, mode, dpr] of [
-		['it', 'light', 1],
-		['en', 'dark', 2]
+for (const flow of flows)
+	for (const box of safari ? [DESKTOP] : [PHONE, DESKTOP])
+		await scenario('flow ' + flow.name + ' ' + box[0], async () => {
+			await size(box);
+			await visit(flow.route, flow.prod ? site.prod : site.demo);
+			await runSteps(browser, flow.steps);
+		});
+await scenario('dialog at every usual size and zoom', async () => {
+	if (safari) return NARROW;
+	await size(DESKTOP);
+	await visit('settings/security');
+	await runSteps(browser, layers.find((l) => l.name === 'pin-create').open);
+	await until(() => browser.evaluate((s) => !!document.querySelector(s), pin), 'the dialog');
+	await delay(400);
+	const usual = [
+		[320, 568],
+		[360, 640],
+		[375, 667],
+		[375, 812],
+		[390, 844],
+		[393, 852],
+		[412, 915],
+		[430, 932],
+		[344, 882],
+		[768, 912],
+		[600, 960],
+		[744, 1133],
+		[768, 1024],
+		[820, 1180],
+		[1024, 1366]
+	].flatMap(([w, h]) => [
+		[w, h],
+		[h, w]
+	]);
+	usual.push(
+		[1280, 720],
+		[1366, 768],
+		[1440, 900],
+		[1920, 1080],
+		[2560, 1440],
+		[3440, 1440],
+		[3840, 2160]
+	);
+	// The browser's zoom gives the page a smaller or larger window to lay out in.
+	for (const zoom of [80, 100, 125, 150, 200])
+		usual.push([128000 / zoom, 80000 / zoom].map(Math.floor));
+	const problems = [];
+	for (const box of usual) {
+		await size(box);
+		for (const target of [submit, cancel])
+			await inspect(target).catch((e) => problems.push(box.join('x') + ' ' + e.message));
+	}
+	await size(PHONE);
+	const hit = await markTarget(browser.evaluate, submit, () => browser.screenshot());
+	if (!hit) throw Error('The button was not drawn');
+	await browser.tap(submit);
+	await until(() => browser.evaluate((s) => !!document.querySelector(s), invalid), 'validation');
+	if (problems.length) throw Error(problems.join(' | '));
+});
+await scenario('keyboard covering part of the page', async () => {
+	if (safari) return NARROW;
+	await size([360, 560]);
+	await visit('settings/security');
+	await runSteps(browser, layers.find((l) => l.name === 'pin-create').open);
+	await until(() => browser.evaluate((s) => !!document.querySelector(s), pin), 'the dialog');
+	// Page height, visible height and how far the visible part has moved, from real phones.
+	for (const [page, height, top] of [
+		[560, 304, 0],
+		[560, 304, 72],
+		[560, 191, 0],
+		[241, 193, 0]
 	]) {
-		await start(language, mode, dpr);
-		await visit('settings/security');
-		await modal();
-		await axe('dialog-' + language);
-		for (const [width, height] of [
-			[320, 568],
-			[360, 640],
-			[390, 844],
-			[430, 932],
-			[344, 882],
-			[768, 912],
-			[820, 1180],
-			[1024, 1366],
-			[1366, 768],
-			[1920, 1080],
-			[3440, 1440],
-			[3840, 2160]
-		]) {
-			for (const [w, h] of width < 1200
-				? [
-						[width, height],
-						[height, width]
-					]
-				: [[width, height]]) {
-				await page.setViewportSize({ width: w, height: h });
-				await settle();
-				await inspect(submit);
-				await inspect(cancel);
-			}
-		}
-		await page.setViewportSize({ width: 390, height: 844 });
-		for (const percent of [80, 100, 125, 150, 200, 100]) {
-			// Desktop zoom changes the effective CSS viewport. CSS zoom distorts fixed dialogs instead.
-			await page.setViewportSize({
-				width: Math.floor(128000 / percent),
-				height: Math.floor(80000 / percent)
-			});
-			await settle();
-			await inspect(submit);
-		}
-		await verifyActions();
+		await size([360, page]);
+		await browser.evaluate(
+			([height, offsetTop]) => {
+				for (const [key, value] of Object.entries({ height, offsetTop }))
+					Object.defineProperty(visualViewport, key, { configurable: true, value });
+				visualViewport.dispatchEvent(new Event('resize'));
+			},
+			[height, top]
+		);
+		await delay(250);
+		for (const target of [pin, cancel, submit]) await inspect(target);
 	}
-}
-try {
-	await run();
-} catch (error) {
-	await page?.screenshot({ path: 'results/failure.png', timeout: 5000 }).catch(() => {});
-	if (page && !shard)
-		await page
-			.context()
-			.tracing.stop({ path: 'results/trace.zip' })
-			.catch(() => {});
-	throw error;
-} finally {
-	site.close();
+	// A small phone on its side leaves this much. The field shows, the actions are a scroll away.
+	await size([603, 83]);
+	await browser.evaluate(() => {
+		delete visualViewport.height;
+		delete visualViewport.offsetTop;
+		visualViewport.dispatchEvent(new Event('resize'));
+	});
+	await delay(250);
+	await inspect(pin);
+	for (const target of [cancel, submit]) {
+		await browser.evaluate(
+			(s) => document.querySelector(s).scrollIntoView({ block: 'center' }),
+			target
+		);
+		await inspect(target);
+	}
+});
+await scenario('dialog after turning the screen twice', async () => {
+	if (safari) return NARROW;
+	await size(PHONE);
+	await visit('settings/security');
+	await runSteps(browser, layers.find((l) => l.name === 'pin-create').open);
+	await until(() => browser.evaluate((s) => !!document.querySelector(s), pin), 'the dialog');
+	await browser.evaluate(() => document.activeElement.blur());
+	await delay(500);
+	const before = await browser.screenshot();
+	await size(LANDSCAPE);
+	await delay(300);
+	await inspect(submit);
+	await size(PHONE);
+	await delay(500);
+	const after = await browser.screenshot();
+	if (!restored(before, after)) {
+		writeFileSync(RESULTS + '/before.png', before);
+		writeFileSync(RESULTS + '/after.png', after);
+		throw Error('The page did not return to its first appearance');
+	}
+});
+await scenario('turning a tablet on every page', async () => {
+	if (safari) return NARROW;
+	// Chrome 120 and 124 crashed on this jump: one resize crosses 1024 px and splits the page.
+	for (const route of ['services', 'services/fees', 'settings/security', 'elearning', 'map']) {
+		await size([800, 1120]);
+		await visit(route);
+		await size([1210, 640]);
+		await delay(250);
+		await audit(browser, route);
+	}
+});
+await scenario('slow network', async () => {
+	site.network = 'slow';
+	await visit('services/exams');
+	await audit(browser, 'slow');
+});
+await scenario('interrupted network', async () => {
+	await visit('services');
+	site.network = 'flaky';
+	await browser.evaluate(() => document.querySelector('a[href*="/elearning"]').click());
+	await delay(1500);
+	site.network = 'ok';
+	await visit('elearning');
+	await audit(browser, 'after the interruption');
+});
+await scenario('leaving a page while it loads', async () => {
+	// Safari and Firefox fail the code still loading. The app must not reload and undo the click.
+	await visit('services');
+	site.network = 'slow';
+	await browser.evaluate(() => document.querySelector('a[href*="/elearning"]').click());
+	const target = url(site.prod, 'login');
+	await browser.evaluate((href) => void setTimeout(() => location.assign(href), 0), target);
+	await delay(5000);
+	const at = await browser.session.getUrl();
+	if (at !== target) throw Error('Leaving the page was undone: ' + at);
+});
+await scenario('pdf', async () => {
+	await visit(pages.find((route) => route.includes('/file?')));
+	await until(
+		() => browser.evaluate(() => document.querySelector('.pages canvas')?.width > 0),
+		'a page drawn from the file'
+	);
+});
+await browser.close();
+
+// Chrome 91 has no way to start an app window under its driver.
+if (chromium && process.env.OLD_VERSION !== '91') {
+	browser = await open(name, { old, app: url(site.demo, 'settings/security') });
+	await scenario('installed app window', async () => {
+		// Under a driver the window opens blank, but it is the app's: without tabs or an address bar.
+		await browser.goto(url(site.demo, 'settings/security'));
+		await until(() => browser.evaluate(pending), 'the app');
+		if (!(await browser.evaluate(() => matchMedia('(display-mode: standalone)').matches)))
+			throw Error('The window is not standalone');
+		await runSteps(browser, layers.find((l) => l.name === 'pin-create').open);
+		await until(() => browser.evaluate((s) => !!document.querySelector(s), submit), 'the dialog');
+		await delay(400);
+		await audit(browser, 'standalone');
+	});
 	await browser.close();
 }
+// English, dark, without motion, on denser screens.
+browser = await open(name, { old, calm: true });
+site.language = 'en';
+for (const [i, route] of [
+	'calendar?view=week',
+	'services',
+	'elearning/5101',
+	'settings/security',
+	'map',
+	'services/mensa'
+].entries())
+	await scenario('english dark ' + route, async () => {
+		await size(i % 2 ? boxes[0] : DESKTOP, [1.5, 2, 3][i % 3]);
+		await browser.goto(url(site.demo, '__ci/blank'));
+		await browser.evaluate(() => localStorage.setItem('mybicocca:theme', '{"mode":"dark"}'));
+		await visit(route);
+		const state = await browser.evaluate(() => [
+			document.documentElement.lang,
+			document.documentElement.dataset.theme,
+			matchMedia('(prefers-reduced-motion: reduce)').matches
+		]);
+		if (!safari && state.join() !== 'en,dark,true') throw Error('Got ' + state.join());
+		await audit(browser, 'english dark');
+		await axe('dark-' + route);
+	});
+await browser.close();
+await stopRecording?.();
+report.finish();
+site.close();

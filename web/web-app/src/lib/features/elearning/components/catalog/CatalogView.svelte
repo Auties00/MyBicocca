@@ -809,6 +809,8 @@
 
 	.results {
 		display: grid;
+		/* Or it keeps the width of its longest row when the window changes. */
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--sp-3);
 		min-inline-size: 0;
 	}

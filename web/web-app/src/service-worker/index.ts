@@ -53,7 +53,11 @@ if (!dev) {
 				}
 				await prune(CODE, (path) => current.has(path));
 				await prune(MAP, isMap);
-				await self.registration.navigationPreload?.enable();
+				// Firefox shows its own error page when a preload fails, whatever is answered here: a
+				// student offline would never see the kept page. It remembers the setting, so turn it off.
+				const preload = self.registration.navigationPreload;
+				if (navigator.userAgent.includes('Firefox/')) await preload?.disable();
+				else await preload?.enable();
 				await self.clients.claim();
 			})()
 		);

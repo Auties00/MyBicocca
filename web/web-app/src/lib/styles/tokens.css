@@ -443,9 +443,12 @@
 	initial-value: 16px;
 }
 
-/* Preserve legibility on older Safari and Android releases. System colours
-   follow the selected colour scheme even before light-dark() was available. */
-@supports not (color: light-dark(black, white)) {
+/*
+ * Chrome before 111 has no oklch(), which the whole palette is written in. System colours stay
+ * legible there and follow the colour scheme. light-dark() needs nothing here: the build translates
+ * it, so Safari 15.5 to 17.4 keep the real colours.
+ */
+@supports not (color: oklch(50% 0.1 10)) {
 	:root,
 	[data-theme],
 	[data-palette] {
@@ -480,5 +483,17 @@
 		--on-danger-container: ButtonText;
 		--brand: #9c0c35;
 		--brand-text: LinkText;
+	}
+}
+
+/* Safari before 16.2 knows oklch() but can't mix colours: the lines and veils made of a mix. */
+@supports (color: oklch(50% 0.1 10)) and (not (color: color-mix(in oklch, red, red))) {
+	:root,
+	[data-theme],
+	[data-palette] {
+		--hairline: rgb(128 120 120 / 0.2);
+		--hairline-strong: rgb(128 120 120 / 0.34);
+		--veil: var(--bg);
+		--veil-raised: var(--surface-raised);
 	}
 }

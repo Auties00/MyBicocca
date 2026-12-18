@@ -45,6 +45,8 @@
 	const id = $props.id();
 	const anchor = `--popover-${id}`;
 	const anchored = typeof CSS !== 'undefined' && CSS.supports('anchor-name', '--a');
+	/* Without a top layer the polyfill leaves it in its place, under whatever is drawn after. */
+	const layered = typeof CSS !== 'undefined' && CSS.supports('selector(:popover-open)');
 
 	let surface = $state<HTMLElement>();
 	/* The content is built on first open and kept: a row's menu costs nothing until it opens. */
@@ -75,12 +77,14 @@
 
 	function showFrom(source: HTMLElement | null) {
 		if (!surface) return;
+		if (!layered) document.body.append(surface);
 		if (!anchored && source) place(source);
 		try {
 			surface.showPopover(source ? { source } : undefined);
 		} catch {
 			surface.showPopover();
 		}
+		if (!anchored) keepInside(surface);
 	}
 
 	/* Without CSS anchor positioning: place it once from the trigger's box. */
@@ -95,6 +99,26 @@
 		if (side === 'right') x = r.right + gap;
 		else x = align === 'start' ? r.left : r.right;
 	}
+
+	/* What anchor positioning does by itself: back from an edge of the window it would cross. */
+	function keepInside(box: HTMLElement) {
+		if (x === undefined || y === undefined) return;
+		const margin = 8;
+		const [side, align] = placement.split('-');
+		const { offsetWidth: w, offsetHeight: h } = box;
+		const left = side !== 'right' && align === 'end' ? x - w : x;
+		const top = side === 'top' || (side === 'right' && align === 'end') ? y - h : y;
+		x += Math.max(margin, Math.min(left, window.innerWidth - w - margin)) - left;
+		y += Math.max(margin, Math.min(top, window.innerHeight - h - margin)) - top;
+	}
+
+	/* Moved to the page's end to open, it is no longer where Svelte would find it to remove. */
+	$effect(() => {
+		const moved = surface;
+		return () => {
+			if (!layered) moved?.remove();
+		};
+	});
 
 	function ontoggle(event: ToggleEvent) {
 		open = event.newState === 'open';
@@ -123,23 +147,30 @@
 
 {@render trigger(triggerProps)}
 
-<div
-	bind:this={surface}
-	{id}
-	class={['popover', placement, { manual: !anchored }]}
-	popover="auto"
-	role={kind === 'menu' ? 'presentation' : 'dialog'}
-	aria-label={kind === 'menu' ? undefined : label}
-	style:position-anchor={anchor}
-	style:inline-size={width}
-	style:--x={x === undefined ? undefined : `${x}px`}
-	style:--y={y === undefined ? undefined : `${y}px`}
-	{ontoggle}
->
-	{#if built}{@render children()}{/if}
+<!-- The wrapper stays where Svelte put it when the surface moves. -->
+<div class="place">
+	<div
+		bind:this={surface}
+		{id}
+		class={['popover', placement, { manual: !anchored }]}
+		popover="auto"
+		role={kind === 'menu' ? 'presentation' : 'dialog'}
+		aria-label={kind === 'menu' ? undefined : label}
+		style:position-anchor={anchor}
+		style:inline-size={width}
+		style:--x={x === undefined ? undefined : `${x}px`}
+		style:--y={y === undefined ? undefined : `${y}px`}
+		{ontoggle}
+	>
+		{#if built}{@render children()}{/if}
+	</div>
 </div>
 
 <style>
+	.place {
+		display: contents;
+	}
+
 	.popover {
 		position: fixed;
 		inset: auto;

@@ -1,0 +1,58 @@
+import { setTimeout as delay } from 'node:timers/promises';
+import { auditPage } from './audit.js';
+import { seek } from './page.js';
+
+export const TARGET = '[data-ci-target]';
+
+export async function until(test, what, timeout = 20000) {
+	const end = Date.now() + timeout;
+	let last;
+	do {
+		last = await test();
+		if (last === true) return;
+		await delay(120);
+	} while (Date.now() < end);
+	throw Error('Timed out waiting for ' + what + (last ? ', ' + last : ''));
+}
+
+const describe = (step) =>
+	[step.do, step.css ?? step.path ?? step.key, step.text && '"' + step.text + '"', step.value]
+		.filter(Boolean)
+		.join(' ');
+
+export async function runSteps(driver, steps) {
+	for (const step of steps) {
+		const what = describe(step);
+		const find = (wanted) =>
+			until(
+				async () => {
+					const state = await driver.evaluate(seek, { css: step.css, text: step.text });
+					return state === wanted || state;
+				},
+				what,
+				step.timeout
+			);
+		try {
+			if (step.do === 'press') {
+				await find('found');
+				await driver.tap(TARGET, what);
+			} else if (step.do === 'fill') {
+				await find('found');
+				await driver.type(TARGET, step.value);
+			} else if (step.do === 'see') await find('found');
+			else if (step.do === 'gone') await find('missing');
+			else if (step.do === 'key') await driver.key(step.key);
+			else if (step.do === 'at')
+				await until(async () => new RegExp(step.path).test(await driver.path()), what);
+			else throw Error('Unknown step ' + step.do);
+		} catch (error) {
+			throw Error('Step "' + what + '": ' + error.message, { cause: error });
+		}
+	}
+}
+
+/** Fails with every problem the audit found, not only the first. */
+export async function audit(driver, where, scope) {
+	const problems = await driver.evaluate(auditPage, scope);
+	if (problems.length) throw Error(where + ': ' + problems.join(' | '));
+}

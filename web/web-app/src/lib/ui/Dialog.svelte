@@ -44,6 +44,9 @@
 
 	const id = $props.id();
 
+	/** Less than this above the keyboard has no room for a field and for actions that stay in place. */
+	const TINY = 140;
+
 	// The software keyboard can shrink and pan the visual viewport while dvh stays unchanged.
 	function fitViewport(dialog: HTMLDialogElement) {
 		const viewport = window.visualViewport;
@@ -56,7 +59,10 @@
 				!dialog.contains(field)
 			)
 				return;
-			const scroller = field.closest<HTMLElement>(viewport.height < 400 ? '.content' : '.body');
+			const scroller =
+				viewport.height < TINY
+					? dialog
+					: field.closest<HTMLElement>(viewport.height < 400 ? '.content' : '.body');
 			if (!scroller) return;
 			const bounds = scroller.getBoundingClientRect();
 			const rect = field.getBoundingClientRect();
@@ -69,6 +75,7 @@
 			dialog.style.removeProperty('--visible-top');
 			dialog.style.removeProperty('--visible-height');
 			dialog.removeAttribute('data-compact');
+			dialog.removeAttribute('data-tiny');
 		};
 		const update = () => {
 			// Firefox may zoom a focused field when the keyboard opens: follow that viewport. Any other
@@ -83,17 +90,22 @@
 			dialog.style.setProperty('--visible-top', viewport.offsetTop + 'px');
 			dialog.style.setProperty('--visible-height', viewport.height + 'px');
 			dialog.toggleAttribute('data-compact', viewport.height < 400);
+			dialog.toggleAttribute('data-tiny', viewport.height < TINY);
 			revealField();
 		};
 		update();
 		// Chrome 91 measures the old size in `update`: look again once the new one is laid out.
 		const resized = new ResizeObserver(revealField);
 		resized.observe(dialog);
+		// A scrollbar that comes or goes narrows the page without a resize of the viewport.
+		const page = new ResizeObserver(update);
+		page.observe(document.documentElement);
 		dialog.addEventListener('focusin', revealField);
 		viewport.addEventListener('resize', update);
 		viewport.addEventListener('scroll', update);
 		return () => {
 			resized.disconnect();
+			page.disconnect();
 			dialog.removeEventListener('focusin', revealField);
 			viewport.removeEventListener('resize', update);
 			viewport.removeEventListener('scroll', update);
@@ -287,6 +299,20 @@
 	.dialog:global([data-compact]) .body,
 	.dialog:global([data-compact]) .foot {
 		padding-block: 4px;
+	}
+
+	/*
+	 * A small phone on its side leaves under a hundred pixels above the keyboard: actions that stay in
+	 * place would fill them and hide what is typed. Everything scrolls, to the very edges.
+	 */
+	.dialog:global([data-tiny]) {
+		display: block;
+		max-block-size: calc(var(--visible-height, 100vh) - 8px);
+		overflow: auto;
+	}
+
+	.dialog:global([data-tiny]) .content {
+		overflow: visible;
 	}
 
 	@media (width < 600px) {

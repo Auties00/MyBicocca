@@ -1,17 +1,118 @@
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { once } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
 import sirv from 'sirv';
-export const catalog = JSON.parse(
-	readFileSync('../web-app/tools/screenshots/screenshots.json', 'utf8')
-);
-export const routes = [...new Set(catalog.shots.map((s) => s.route))];
+import { university } from './university.js';
+
+/** Tuesday, 27 October 2026 at 10:15 in Rome, as in the app's own screenshots. */
+export const NOW = Date.parse('2026-10-27T10:15:00+01:00');
+
+/* Runs before the app's own scripts, on every browser and phone alike. */
+function setup({ now, language }) {
+	if (now) {
+		const RealDate = Date;
+		const offset = now - RealDate.now();
+		window.Date = class extends RealDate {
+			constructor(...args) {
+				super(...(args.length ? args : [RealDate.now() + offset]));
+			}
+			static now() {
+				return RealDate.now() + offset;
+			}
+		};
+	}
+	if (language) {
+		// Only at first: a test may change it, as a student does.
+		for (const key of ['mybicocca:language', 'PARAGLIDE_LOCALE'])
+			if (localStorage.getItem(key) === null) localStorage.setItem(key, language);
+	}
+	// A draft asks before it lets its page go. Nobody is there to answer.
+	addEventListener('beforeunload', (event) => event.stopImmediatePropagation(), true);
+	const report = (message) =>
+		navigator.sendBeacon('/__ci/error', location.pathname + ' ' + String(message).slice(0, 2000));
+	let deferred = [];
+	addEventListener('error', (event) => {
+		if (!event.message) return;
+		// A ResizeObserver that answers a frame late is reported as an error, and older browsers do so
+		// a few times over one resize. Only a loop goes on.
+		if (event.message.startsWith('ResizeObserver loop')) {
+			deferred = [...deferred, performance.now()].filter((at) => performance.now() - at < 1000);
+			if (deferred.length < 20) return;
+		}
+		report(event.message + '\n' + (event.error?.stack ?? ''));
+	});
+	addEventListener('unhandledrejection', (event) => report('Unhandled ' + event.reason));
+}
+
+/**
+ * Serves both builds on the loopback interface. What a test changes lives here rather than in a
+ * browser's own tools, so it works the same everywhere:
+ * - `network`: ok, slow (each answer late), flaky (code fails the first time it is asked for) or
+ *   offline (connections are cut);
+ * - `requests`: the last answers given;
+ * - `language` of both builds. The demo's clock is always pinned;
+ * - `css`: styles added to the pages, to find which one a browser cannot bear;
+ * - `errors`: the exceptions the pages threw.
+ */
 export async function serve(probe) {
+	const site = { network: 'ok', language: 'it', css: '', errors: [], requests: [] };
 	const servers = [];
+	const asked = new Set();
 	async function host(folder) {
-		const assets = sirv('../web-app/' + folder, { single: true, dev: true, dotfiles: true });
-		const server = createServer((req, res) => {
-			if (probe?.serve(req, res, folder)) return;
+		const root = '../web-app/' + folder;
+		const assets = sirv(root, { single: true, dev: true, dotfiles: true });
+		const shell = readFileSync(root + '/index.html', 'utf8');
+		const html = () => {
+			const config = { now: folder === 'build-demo' && NOW, language: site.language };
+			const scripts =
+				`<script>(${setup})(${JSON.stringify(config)})</script>` +
+				(probe ? '<script type="module" src="/__ci/probe.js"></script>' : '');
+			const styles = site.css && `<style>${site.css}</style></head>`;
+			return shell
+				.replace('<head>', () => '<head>' + scripts)
+				.replace('</head>', (end) => styles || end);
+		};
+		const server = createServer(async (req, res) => {
+			const path = req.url.split('?')[0];
+			res.on('close', () => {
+				site.requests.push(`${folder} ${res.statusCode} ${req.method} ${req.url}`);
+				if (site.requests.length > 400) site.requests.shift();
+			});
+			if (path === '/__ci/error') {
+				let body = '';
+				for await (const part of req) body += part;
+				site.errors.push(body);
+				return res.writeHead(204).end();
+			}
+			if (probe?.serve(req, res)) return;
+			if (path === '/__ci/blank') {
+				res.setHeader('Content-Type', 'text/html');
+				return res.end('<!doctype html><meta name="viewport" content="width=device-width">');
+			}
+			if (path === '/__ci/wide') {
+				// Broken on purpose, for the test that the sweep sees what is broken.
+				res.setHeader('Content-Type', 'text/html');
+				return res.end('<!doctype html><body style="margin:0"><h1 style="width:500px">Wide</h1>');
+			}
+			if (site.network === 'offline') return req.socket.destroy();
+			if (site.network === 'slow') await delay(400);
+			if (site.network === 'flaky' && path.includes('/immutable/') && !asked.has(path)) {
+				asked.add(path);
+				return req.socket.destroy();
+			}
+			if (university(req, res)) return;
+			// A page is the app's shell whatever its address looks like, as on the host: a room named
+			// "U-BERGAMO-0.AU.10" is no file.
+			const page =
+				['document', 'iframe'].includes(req.headers['sec-fetch-dest']) ||
+				req.headers.accept?.includes('text/html') ||
+				path === '/';
+			if (page) {
+				res.setHeader('Content-Type', 'text/html');
+				res.setHeader('Cache-Control', 'no-store');
+				return res.end(html());
+			}
 			assets(req, res);
 		});
 		probe?.attach(server);
@@ -20,18 +121,15 @@ export async function serve(probe) {
 		servers.push(server);
 		return server.address().port;
 	}
-	const prod = await host('build'),
-		demo = await host('build-demo');
-	return {
-		prod,
-		demo,
-		close() {
-			probe?.close();
-			for (const s of servers) {
-				s.close();
-				s.closeAllConnections();
-			}
+	site.prod = await host('build');
+	site.demo = await host('build-demo');
+	site.close = () => {
+		probe?.close();
+		for (const s of servers) {
+			s.close();
+			s.closeAllConnections();
 		}
 	};
+	return site;
 }
 export const url = (port, route) => 'http://127.0.0.1:' + port + '/' + route;

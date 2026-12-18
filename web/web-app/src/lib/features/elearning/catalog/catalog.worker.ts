@@ -1,3 +1,4 @@
+import '#lib/polyfills.ts';
 import { buildCatalogIndex, catalogLevel, catalogRoot, type CatalogIndex } from './index.ts';
 import type { CatalogRequest, CatalogResponse } from './protocol.ts';
 import { searchCatalog } from './search.ts';

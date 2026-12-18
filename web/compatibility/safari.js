@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { writeFileSync } from 'node:fs';
 import { screen } from './device.js';
+import { RESULTS } from './report.js';
 
 // The Safari layout is a device preference. Use the actual Settings app on
 // disposable, English-language simulators. A missing control must fail the target.
@@ -54,10 +55,10 @@ export async function setPhoneToolbar(session, version, layout) {
 		await select(['Safari']);
 		const option = version >= 26 ? layout : layout === 'Top' ? 'Single Tab' : 'Tab Bar';
 		await select([option]);
-		writeFileSync('results/safari-' + layout + '.png', await screen(true));
+		writeFileSync(RESULTS + '/safari-' + layout + '.png', await screen(true));
 	} catch (error) {
-		writeFileSync('results/settings-failure.png', await screen(true));
-		writeFileSync('results/settings.xml', await session.getPageSource());
+		writeFileSync(RESULTS + '/settings-failure.png', await screen(true));
+		writeFileSync(RESULTS + '/settings.xml', await session.getPageSource());
 		throw error;
 	} finally {
 		await session.updateSettings({ defaultActiveApplication: 'auto' });

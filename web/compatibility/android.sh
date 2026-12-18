@@ -1,5 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# A frozen emulator never answers. Without a limit one command holds the job until GitHub ends it,
+# hours later, with nothing to show.
+adb() {
+ local limit=90
+ case "${1:-}" in install|wait-for-device|pull) limit=400;; esac
+ timeout --kill-after=10s "$limit" adb "$@"
+}
 export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
 # Newer command-line tools may default to ~/.config/.android, while the
 # emulator still searches ~/.android. Never rely on either default.
@@ -64,6 +71,14 @@ wait_android() {
 }
 wait_android
 adb shell df -h /data
+# The hosts' display cutouts: none, a notch, a hole in a corner.
+cutout() {
+ local overlay
+ for overlay in tall corner double hole waterfall; do
+  adb shell cmd overlay disable "com.android.internal.display.cutout.emulation.$overlay" >/dev/null 2>&1 || true
+ done
+ if [[ -n "$1" ]]; then adb shell cmd overlay enable "com.android.internal.display.cutout.emulation.$1"; fi
+}
 # Newer images can restart the framework during first boot. Retry only
 # idempotent provisioning and retain the crash buffer on failure.
 provision() {
@@ -108,6 +123,7 @@ for config in "${sizes[@]}"; do
   adb shell cmd overlay enable-exclusive --category "com.android.internal.systemui.navbar.$mode"
  fi
  adb shell cmd uimode night "$theme"
+ case "$i" in 0) cutout '';; 1) cutout tall;; *) cutout corner;; esac
  echo "::group::$BROWSER $size $density $mode"
  case "$i:$BROWSER" in
   0:chrome) scale=1;;
@@ -118,12 +134,13 @@ for config in "${sizes[@]}"; do
   *) scale=2;;
  esac
  adb shell settings put system font_scale "$scale"
+ export SCREEN="$size, ${density}dpi, $mode, text ×$scale" TURNED=$((i % 2))
  for attempt in 1 2; do
   # Allow Android to finish the configuration change before starting the browser.
   wait_android
   adb logcat -c || true
   result=0
-  timeout --kill-after=20s 20m node webdriver.js "$BROWSER" || result=$?
+  timeout --kill-after=60s 80m node mobile.js "$BROWSER" || result=$?
   if (( result )); then
    adb logcat -b crash -d -t 400 >results/crash.log || true
    adb logcat -b all -d 2>/dev/null | grep -aE 'am_(kill|proc_died|crash|anr)|Force stopping|lowmemorykiller|Killing [0-9]+|Fatal signal|updatedPkg' | tail -n 200 >results/processes.log || true
@@ -132,6 +149,14 @@ for config in "${sizes[@]}"; do
   echo "::warning title=Browser died::$BROWSER on Android $API at $size stopped. Running the device again."
   tail -n 20 results/processes.log || true
   mv results "device-$BROWSER-$size-died"
+  # Whatever killed the browser may have taken the system's graphics with it: start the device anew.
+  adb reboot || true
+  adb wait-for-device || true
+  for wait in {1..90}; do if adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi; sleep 2; done
+  wait_android
+  provision
+  adb shell wm size "$size"
+  adb shell wm density "$density"
   adb shell am force-stop "$([[ $BROWSER == chrome ]] && echo com.android.chrome || echo org.mozilla.firefox)"
  done
  if (( result )); then status=1; fi

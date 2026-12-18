@@ -1,0 +1,163 @@
+// Self-contained: runs in Playwright, WebDriver and, through the probe, on phones.
+// Scrolls to every control a student can use and checks that a finger would reach it there, that no
+// text is cut off without an ellipsis, and that the end of the page is not under a fixed bar.
+export function auditPage(scope) {
+	const problems = [];
+	const vv = window.visualViewport;
+	const view = () => ({
+		left: vv?.offsetLeft || 0,
+		top: vv?.offsetTop || 0,
+		width: vv?.width || innerWidth,
+		height: vv?.height || innerHeight
+	});
+	const name = (e) => {
+		const label =
+			e.getAttribute('aria-label') || e.labels?.[0]?.textContent || e.textContent || e.name || '';
+		const cls = (e.getAttribute('class') || '').replace(/\S*svelte-\S+/g, '').trim();
+		return (
+			e.tagName.toLowerCase() +
+			(cls ? '.' + cls.split(/\s+/).join('.') : '') +
+			' "' +
+			label.trim().replace(/\s+/g, ' ').slice(0, 50) +
+			'"'
+		);
+	};
+	// Older browsers know an open popover only through the polyfill's class.
+	const popped = (e) => {
+		try {
+			return e.matches(':popover-open');
+		} catch {
+			return e.matches('.\\:popover-open');
+		}
+	};
+	// A dialog opened from a menu stands above it, even where the menu is not closed for it.
+	const dialog = [...document.querySelectorAll('dialog[open]')].pop();
+	const root = scope
+		? document.querySelector(scope)
+		: [...document.querySelectorAll('[popover]:not([role="tooltip"],.toaster)')].find(
+				(e) => popped(e) && (!dialog || dialog.contains(e))
+			) ||
+			dialog ||
+			document.body;
+	if (!root) return ['Missing ' + scope];
+	const html = document.documentElement;
+	if (html.scrollWidth > html.clientWidth + 1) {
+		const wide = [...document.querySelectorAll('body *')].find(
+			(e) => e.getBoundingClientRect().right > html.clientWidth + 1
+		);
+		problems.push(
+			'Horizontal page overflow ' +
+				html.scrollWidth +
+				' > ' +
+				html.clientWidth +
+				(wide ? ' at ' + name(wide) : '')
+		);
+	}
+	const shown = (e) => {
+		if (e.closest('[inert],[aria-hidden="true"],[hidden]')) return false;
+		// The content of a closed section keeps its boxes while it is not rendered.
+		const closed = e.closest('details:not([open])');
+		if (closed && !e.closest('summary')) return false;
+		const style = getComputedStyle(e);
+		const r = e.getBoundingClientRect();
+		return (
+			style.visibility === 'visible' &&
+			style.display !== 'none' &&
+			// Faded out and let through on purpose.
+			style.pointerEvents !== 'none' &&
+			r.width > 1 &&
+			r.height > 1
+		);
+	};
+	const home = [scrollX, scrollY];
+	const handle = [...root.querySelectorAll('button.handle[aria-expanded]')].find(shown);
+	const sheet = handle?.closest('.sheet');
+	const controls =
+		'a[href],button,input,select,textarea,summary,[contenteditable="true"],[role="button"]';
+	const belongs = (hit, e) =>
+		!!hit &&
+		(e.contains(hit) ||
+			hit.contains(e) ||
+			// A card whose link is stretched over it, or a label that stands for its field.
+			hit.closest('label')?.control === e);
+	for (const e of root.querySelectorAll(controls)) {
+		if (e.disabled || e.type === 'hidden') continue;
+		const popover = e.closest('[popover]');
+		if (popover && !popped(popover)) continue;
+		// The map pans: its pins pass under the panels, which is how a map works.
+		if (e.closest('.maplibregl-map, .pin-layer')) continue;
+		// For the keyboard only: it waits above the page until it has the focus.
+		if (e.matches('.skip')) continue;
+		// What a half-open sheet holds is reached by opening it, what it hides by closing it.
+		if (
+			sheet &&
+			e !== handle &&
+			sheet.contains(e) !== (handle.getAttribute('aria-expanded') === 'true')
+		)
+			continue;
+		// The fields a design draws itself are invisible: their label is what is pressed.
+		let target = e;
+		const own = e.getBoundingClientRect();
+		const clipped = getComputedStyle(e).clipPath !== 'none' || getComputedStyle(e).opacity === '0';
+		if ((own.width < 4 || own.height < 4 || clipped) && e.labels?.[0]) target = e.labels[0];
+		if (!shown(target)) continue;
+		target.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+		const boxes = [...target.getClientRects()].filter((r) => r.width > 1 && r.height > 1);
+		if (!boxes.length) continue;
+		const v = view();
+		const r = boxes.sort((a, b) => b.width * b.height - a.width * a.height)[0];
+		const left = Math.max(r.left, v.left),
+			right = Math.min(r.right, v.left + v.width),
+			top = Math.max(r.top, v.top),
+			bottom = Math.min(r.bottom, v.top + v.height);
+		if (right - left < Math.min(r.width, 24) - 1 || bottom - top < Math.min(r.height, 24) - 1) {
+			problems.push('Cannot be scrolled into view: ' + name(e));
+			continue;
+		}
+		const x = (left + right) / 2,
+			y = (top + bottom) / 2;
+		const hit = document.elementFromPoint(x, y);
+		if (!belongs(hit, target) && !belongs(hit, e)) {
+			// A larger control may hold smaller ones of its own: look for any spot that still works.
+			const spots = [0.08, 0.25, 0.75, 0.92].flatMap((f) => [
+				[left + (right - left) * f, y],
+				[x, top + (bottom - top) * f]
+			]);
+			if (!spots.some(([a, b]) => belongs(document.elementFromPoint(a, b), target)))
+				problems.push('Covered: ' + name(e) + ' by ' + (hit ? name(hit) : 'nothing'));
+		}
+	}
+	for (const e of root.querySelectorAll('*')) {
+		if (![...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim())) continue;
+		const style = getComputedStyle(e);
+		if (!/hidden|clip/.test(style.overflow) || style.textOverflow === 'ellipsis') continue;
+		if (style.webkitLineClamp !== 'none' && style.webkitLineClamp) continue;
+		if (style.clipPath !== 'none' || !shown(e)) continue;
+		const r = e.getBoundingClientRect();
+		if (r.width < 4 || r.height < 4) continue;
+		if (e.scrollWidth > e.clientWidth + 2 || e.scrollHeight > e.clientHeight + 4)
+			problems.push('Cut off text: ' + name(e));
+	}
+	if (root === document.body) {
+		scrollTo({ top: html.scrollHeight, behavior: 'instant' });
+		const bar = [...document.querySelectorAll('[data-shell-tabbar]')].find(shown);
+		const main = document.querySelector('main');
+		const texts = main
+			? [...main.querySelectorAll('*')].filter(
+					(e) =>
+						shown(e) &&
+						!/fixed|sticky/.test(getComputedStyle(e).position) &&
+						[...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()) &&
+						!e.closest('dialog,[popover],.maplibregl-map')
+				)
+			: [];
+		const last = texts.pop();
+		if (bar && last && html.scrollHeight > innerHeight + 1) {
+			const limit = bar.getBoundingClientRect().top;
+			if (last.getBoundingClientRect().bottom > limit + 1)
+				problems.push('The end of the page stays under the tab bar: ' + name(last));
+		}
+	}
+	scrollTo({ left: home[0], top: home[1], behavior: 'instant' });
+	return [...new Set(problems)];
+}

@@ -56,7 +56,14 @@ fi
 export WDA_BUILD="$RUNNER_TEMP/wda"
 project="$HOME/.appium/node_modules/appium-xcuitest-driver/node_modules/appium-webdriveragent/WebDriverAgent.xcodeproj"
 xcodebuild build-for-testing -project "$project" -scheme WebDriverAgentRunner -derivedDataPath "$WDA_BUILD" -destination 'generic/platform=iOS Simulator' -quiet
+# What Safari leaves when a page kills it. Without this a crash is only a blank screen.
+crashes() {
+ mkdir -p "$1/crashes"
+ find "$HOME/Library/Logs/DiagnosticReports" -type f -newer "$RUNNER_TEMP/started" \( -iname '*webkit*' -o -iname '*safari*' \) -exec cp {} "$1/crashes/" \; 2>/dev/null || true
+ xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'process CONTAINS "WebKit" OR process == "MobileSafari"' 2>/dev/null | grep -iE 'crash|terminat|exceeded|jetsam|context lost|GPU process|fault' | tail -n 300 >"$1/crashes/webkit.log" || true
+}
 status=0
+turned=0
 while IFS= read -r DEVICE; do
  echo "::group::$DEVICE"
  export DEVICE
@@ -68,9 +75,16 @@ while IFS= read -r DEVICE; do
  # Wait until SpringBoard accepts app launches before starting XCTest.
  xcrun simctl launch "$UDID" com.apple.mobilesafari
  xcrun simctl ui "$UDID" appearance "$([[ "$DEVICE" == *Pro* ]] && echo dark || echo light)"
+ # A larger system text on every second device.
+ text=$([[ $turned == 1 ]] && echo accessibility-medium || echo large)
+ xcrun simctl ui "$UDID" content_size "$text" || true
+ export TURNED=$turned SCREEN="$([[ "$DEVICE" == *Pro* ]] && echo dark || echo light), text $text"
+ turned=$((1 - turned))
  for attempt in 1 2; do
   result=0
-  node webdriver.js ios || result=$?
+  touch "$RUNNER_TEMP/started"
+  node mobile.js ios || result=$?
+  if (( result )); then crashes results; fi
   if (( result != 75 || attempt == 2 )); then break; fi
   echo "::warning title=Browser died::Safari on $DEVICE, iOS $VERSION stopped. Running the device again."
   mv results "device-$UDID-died"

@@ -107,7 +107,7 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.check.outputs.matrix) }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 120
+    timeout-minutes: 330
     defaults:
       run:
         shell: bash
@@ -143,9 +143,25 @@ jobs:
           DEVICES: ${{ toJSON(matrix.devices) }}
           API: ${{ matrix.api }}
           FAMILY: ${{ matrix.family }}
+          TARGET: ${{ matrix.id }}
+          OLD: ${{ matrix.old }}
           SHARD: ${{ matrix.shard }}
           COUNT: ${{ matrix.count }}
         run: bash run.sh
+      # The comment's table and films. Kept apart from the diagnostic files, which only failures leave.
+      - name: Save the report and the film
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: report-${{ matrix.id }}
+          path: |
+            web/compatibility/results/report.json
+            web/compatibility/results/video.mp4
+            web/compatibility/device-*/report.json
+            web/compatibility/device-*/video.mp4
+          retention-days: 3
+          if-no-files-found: ignore
+          overwrite: true
       - name: Save diagnostic files
         if: failure()
         uses: actions/upload-artifact@v4
@@ -155,6 +171,8 @@ jobs:
             web/compatibility/results/
             web/compatibility/device-*/
             web/compatibility/*.log
+            !web/compatibility/**/video.mp4
+            !web/compatibility/results/wdio-cache/
           retention-days: 3
       - name: Record result
         if: always()
@@ -183,6 +201,59 @@ jobs:
           echo "Build **${{ needs.check.result }}** - Compatibility **${{ needs.compatibility.result }}**" >> "$GITHUB_STEP_SUMMARY"
           test "${{ needs.check.result }}" = success
           test "${{ needs.compatibility.result }}" = success
+
+  # Secrets stay out of the jobs that run the pull request's browsers: this one only reads their files.
+  report:
+    name: Post the compatibility report
+    if: always() && needs.check.result == 'success' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    needs: [check, compatibility]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: report-*
+          path: web/compatibility/reports
+      - name: Upload the films to R2 and write the tables
+        working-directory: web/compatibility
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_BUCKET: ${{ vars.ANDROID_PREVIEW_R2_BUCKET || 'mybicocca-android-previews' }}
+          R2_PUBLIC_URL: ${{ vars.ANDROID_PREVIEW_PUBLIC_URL }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
+            --jq '.jobs[] | {name, conclusion, html_url}' | jq -s . > jobs.json
+          node publish.js reports
+          cat comment.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Post or update the comment
+        working-directory: web/compatibility
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          MARKER='<!-- mybicocca-web-compatibility -->'
+          COMMENT_ID=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" --paginate --jq ".[] | select(.body | contains(\"$MARKER\")) | .id" | head -n 1 || true)
+          jq -n --rawfile body comment.md '{body: $body}' > comment.json
+          if [ -n "$COMMENT_ID" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$COMMENT_ID" --input comment.json >/dev/null
+          else
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" --input comment.json >/dev/null
+          fi
 
   preview:
     name: Upload & verify PR previews

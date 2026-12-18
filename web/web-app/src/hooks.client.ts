@@ -1,13 +1,6 @@
 // First: the language strategy must be defined before any message resolves a locale.
 import '#lib/features/settings/languageStrategy.ts';
-// Older mobile Safari and Android system images lack the collection helpers used at startup.
-import 'core-js/modules/es.array.to-sorted.js';
-import 'core-js/modules/es.array.to-reversed.js';
-import 'core-js/modules/es.map.group-by.js';
-import 'core-js/modules/es.array.at.js';
-import 'core-js/modules/es.string.at-alternative.js';
-import 'core-js/modules/es.array.find-last.js';
-import 'core-js/modules/es.array.find-last-index.js';
+import '#lib/polyfills.ts';
 import '@oddbird/popover-polyfill';
 import type { ClientInit, HandleClientError } from '@sveltejs/kit/hooks';
 import { updated } from '$app/state';

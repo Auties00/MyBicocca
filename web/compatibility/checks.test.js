@@ -7,18 +7,20 @@ import { WebSocket } from 'ws';
 import { PNG } from 'pngjs';
 import { bridge } from './bridge.js';
 import { targets } from './matrix.js';
-import { widths, check, inspectPage } from './checks.js';
+import { check, inspectPage } from './checks.js';
 import { locate, restored, orient } from './device.js';
 
-test('all widths run exactly once per engine', () => {
-	for (const browser of ['chromium', 'firefox', 'webkit']) {
-		const shards = targets.filter((t) => t.kind === 'sweep' && t.browser === browser);
-		assert.deepEqual(
-			shards.flatMap((s) => widths(s.shard, s.count)),
-			Array.from({ length: 3521 }, (_, i) => 320 + i)
-		);
+test('every page is swept exactly once per browser', async () => {
+	const { share } = await import('./sweep.js');
+	const { pages } = await import('./pages.js');
+	for (const browser of ['chrome', 'firefox', 'safari']) {
+		const parts = targets.filter((t) => t.kind === 'sweep' && t.browser === browser);
+		const swept = parts.flatMap((t) => share(t.shard, t.count).map((job) => job.route));
+		// The security page goes twice: once more with its dialog open.
+		assert.deepEqual(swept.sort(), [...pages, 'settings/security'].sort());
 	}
 });
+
 test('unique jobs cover every generation and device family', () => {
 	assert.equal(new Set(targets.map((t) => t.id)).size, targets.length);
 	assert.ok(targets.length < 256);
@@ -154,4 +156,95 @@ test('a question cut off by a navigation goes to the next document, a silent pag
 		server.close();
 		server.closeAllConnections();
 	}
+});
+
+const { readFileSync, readdirSync } = await import('node:fs');
+const files = (dir, test) =>
+	readdirSync(dir, { recursive: true })
+		.map((f) => String(f).replaceAll('\\', '/'))
+		.filter(test);
+
+test('every page of the app is opened', async () => {
+	const { pages } = await import('./pages.js');
+	const opened = pages.map((p) => p.split('?')[0]);
+	// Reached only through something a student starts: the flows open them.
+	const started = [
+		'elearning/[course]/quiz/[quiz]/attempt/[attempt]',
+		'elearning/[course]/assignment/[assign]/submit'
+	];
+	const missing = files('../web-app/src/routes/(app)', (f) => f.endsWith('+page.svelte'))
+		.map((f) => f.replace(/\/?\+page\.svelte$/, '').replace(/\/?\([^)]*\)/g, ''))
+		.filter((route) => {
+			const shape = new RegExp(
+				'^' + route.replace(/[.*+?^${}()|\\]/g, '\\$&').replace(/\[[^\]]*\]+/g, '[^/]+') + '$'
+			);
+			return !opened.some((p) => shape.test(p));
+		});
+	assert.deepEqual(
+		missing.filter((route) => !started.includes(route)),
+		[]
+	);
+});
+
+test('the comment keeps every job, never ticks a run that stopped, and fits', async () => {
+	const { comment, toRows } = await import('./publish.js');
+	const { targets } = await import('./matrix.js');
+	const report = (over) => ({
+		started: 0,
+		ended: 60000,
+		device: 'd',
+		screen: 's',
+		version: '1',
+		browser: 'b',
+		scenarios: [{ name: 'a', status: 'passed', at: 0 }],
+		...over
+	});
+	const one = targets[0];
+	const ok = (reports, conclusion) => toRows(one, reports, { conclusion }).map((r) => r.ok);
+	assert.deepEqual(ok([report()], 'success'), [true]);
+	assert.deepEqual(ok([report({ ended: undefined })], 'cancelled'), [false]);
+	assert.deepEqual(ok([], 'failure'), [false]);
+	assert.deepEqual(ok([report({ died: true, ended: 1 }), report()], 'success'), [true]);
+	assert.deepEqual(
+		ok([report({ scenarios: [{ name: 'a', status: 'failed', error: 'x', at: 0 }] })], 'failure'),
+		[false]
+	);
+	const broken = Array.from({ length: 60 }, (_, i) => ({
+		name: 'n' + i,
+		status: 'failed',
+		error: 'e|'.repeat(400),
+		at: i
+	}));
+	const rows = targets.flatMap((t) =>
+		[1, 2, 3].flatMap((n) =>
+			toRows(t, [report({ device: 'd' + n, scenarios: broken })], {
+				conclusion: 'failure',
+				html_url: 'https://github.com/' + 'x'.repeat(70)
+			})
+		)
+	);
+	const text = comment({ rows, sha: 'abcdef123', runUrl: 'u' });
+	assert.ok(text.length <= 64000, String(text.length));
+	assert.equal(text.match(/❌/g).length, rows.length);
+});
+
+test('the stand-in university accepts one password and keeps its answers to itself', async () => {
+	const { university, USERNAME, PASSWORD } = await import('./university.js');
+	const ask = (url, login) => {
+		let status, body;
+		const handled = university(
+			{
+				url,
+				headers: login ? { authorization: 'Basic ' + Buffer.from(login).toString('base64') } : {}
+			},
+			{ writeHead: (s) => (status = s), end: (b) => (body = JSON.parse(b)) }
+		);
+		return { handled, status, body };
+	};
+	const jwt = '/relay/s3w.si.unimib.it/e3rest/api/login/jwt/new';
+	assert.equal(ask('/login').handled, false);
+	assert.equal(ask(jwt, USERNAME + ':no').status, 401);
+	assert.equal(ask(jwt).status, 401);
+	assert.match(ask(jwt, USERNAME + ':' + PASSWORD).body.jwt, /\.ci$/);
+	assert.equal(ask('/relay/elearning.unimib.it/login/index.php').status, 503);
 });

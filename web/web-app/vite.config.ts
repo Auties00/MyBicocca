@@ -11,6 +11,7 @@ import Icons from 'unplugin-icons/vite';
 import type { Manifest, Plugin, Rolldown } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { type BasemapTiles, unpackBasemap } from './scripts/basemapTiles.ts';
+import { legacyStyles } from './src/lib/styles/legacyStyles.ts';
 
 /** The Android app's offline basemap: PMTiles archive, style, glyphs and sprite. */
 const MAP_ASSETS = fileURLToPath(new URL('../../android/app/src/main/assets/map', import.meta.url));
@@ -207,41 +208,11 @@ function chunkGroups(): Rolldown.CodeSplittingOptions {
 }
 
 export default defineConfig(({ mode }) => ({
-	// Chrome 91 ignores whole @layer blocks, including the reset and design tokens.
-	// Keep the cascade intact on engines that understand layers.
-	css: {
-		postcss: {
-			plugins: [
-				{
-					postcssPlugin: 'legacy-styles',
-					Once(root, { postcss }) {
-						root.walkAtRules('layer', (layer) => {
-							if (!layer.nodes || !['reset', 'base', 'tokens', 'utilities'].includes(layer.params))
-								return;
-							const fallback = postcss.atRule({
-								name: 'supports',
-								params: 'not (color: revert-layer)'
-							});
-							for (const node of layer.nodes) fallback.append(node.clone());
-							layer.after(fallback);
-						});
-						// Safari 15 has no `clip`: what a box cuts off would widen the page instead. A plain
-						// `hidden` ahead of it would be dropped by the minifier.
-						root.walkDecls('overflow', (declaration) => {
-							if (declaration.value !== 'clip') return;
-							const fallback = postcss.atRule({
-								name: 'supports',
-								params: 'not (overflow: clip)'
-							});
-							fallback.append(declaration.clone({ value: 'hidden' }));
-							declaration.after(fallback);
-						});
-					}
-				}
-			]
-		}
-	},
-	build: { cssTarget: ['chrome91', 'safari15.5'] },
+	css: { postcss: { plugins: [legacyStyles()] } },
+	// The oldest a student may have. Vite's own default is Safari 16.4: one newer piece of syntax and a
+	// browser refuses the whole file, as it did with the PDF viewer.
+	build: { target: ['chrome91', 'edge91', 'firefox115', 'safari15.5'] },
+	worker: { format: 'es' },
 	define: { __DEMO__: JSON.stringify(mode === 'demo') },
 	plugins: [
 		sveltekit({

@@ -166,6 +166,8 @@
 		--indent: 14px;
 		--rail: 7px;
 		display: grid;
+		/* Or a narrower window leaves the rows as wide as they were. */
+		grid-template-columns: minmax(0, 1fr);
 		margin: 0;
 		padding: 0;
 		list-style: none;

@@ -45,8 +45,11 @@
 	<div class="head" data-level-head {@attach measureHead}>
 		{@render head()}
 	</div>
+	<!-- A room has no link to land on: the keyboard scrolls the body itself. -->
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	<div
 		class={['body', { scrollable: view.scrollable }]}
+		tabindex={view.scrollable ? 0 : undefined}
 		data-level-body
 		data-tab-scroll="map-{key}"
 		{@attach keepScroll}

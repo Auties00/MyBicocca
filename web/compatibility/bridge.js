@@ -33,9 +33,9 @@ export function bridge() {
 			});
 		});
 	}
-	function serve(req, res, folder) {
+	function serve(req, res) {
 		const path = req.url.split('?')[0];
-		if (['/__ci/probe.js', '/__ci/checks.js', '/__ci/markers.js'].includes(path)) {
+		if (/^\/__ci\/(probe|checks|markers|audit|page)\.js$/.test(path)) {
 			res.setHeader('Content-Type', 'text/javascript');
 			res.end(readFileSync(new URL('./' + path.split('/').pop(), import.meta.url)));
 		} else if (path === '/__ci/reset') {
@@ -43,19 +43,6 @@ export function bridge() {
 			res.setHeader('Cache-Control', 'no-store');
 			res.end(
 				'<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><script type="module" src="/__ci/probe.js"></script>'
-			);
-		} else if (
-			req.headers['sec-fetch-dest'] === 'document' ||
-			req.headers.accept?.includes('text/html') ||
-			path === '/'
-		) {
-			res.setHeader('Content-Type', 'text/html');
-			res.setHeader('Cache-Control', 'no-store');
-			res.end(
-				readFileSync('../web-app/' + folder + '/index.html', 'utf8').replace(
-					'</head>',
-					'<script type="module" src="/__ci/probe.js"></script></head>'
-				)
 			);
 		} else return false;
 		return true;
@@ -113,7 +100,8 @@ export function bridge() {
 			45000
 		);
 	}
-	async function goto(url) {
+	/** `between` runs on the blank page, where nothing of the app holds its storage. */
+	async function goto(url, between) {
 		if (!url) return loadDocument();
 		// Unload active PDF and map views before the next scenario.
 		const blank = new URL('/__ci/reset', url).href;
@@ -125,6 +113,7 @@ export function bridge() {
 			);
 		await loadDocument(blank);
 		await reached((at) => at === blank);
+		await between?.();
 		await loadDocument(url);
 		const path = new URL(url).pathname;
 		await reached((at) => {

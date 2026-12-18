@@ -1,35 +1,63 @@
 # Web compatibility
 
-Every invocation of Web App builds both static bundles and runs the same matrix. The verification job blocks preview and release on a failed or missing check. To require this for merging, select **Web compatibility gate** in branch protection. The workflow retains its existing web path filters and cancellation of superseded PR runs.
+Opens the whole web app in real browsers: every page, every dialog, sheet and menu, and what a student does from one end to the other. Web App runs it on every pull request and push, always in full. A pull request from this repository gets a comment with a table per platform, what failed, and a film of each device.
 
-Run from web/compatibility with Node 24 after running npm ci, npm run build and npm run build:demo in web/web-app.
+One tool drives everything: [WebdriverIO](https://webdriver.io), through each browser's own driver on desktop and through Appium on phones.
+
+## Files
+
+| File                      | What it holds                                                                     |
+| ------------------------- | --------------------------------------------------------------------------------- |
+| `matrix.js`               | Every job: systems, browsers and devices                                          |
+| `pages.js`                | Every page, with the demo's ids                                                   |
+| `scenarios.js`            | Every layer (dialog, sheet, menu) and flow, as steps                              |
+| `audit.js`, `page.js`     | What is checked inside the page                                                   |
+| `desktop.js`              | One desktop browser, current or old                                               |
+| `mobile.js`               | One phone or tablet                                                               |
+| `sweep.js`                | Every page at each width from 320 to 3840 pixels                                  |
+| `server.js`               | Serves both builds with a fixed clock, and can slow, interrupt or cut the network |
+| `report.js`, `publish.js` | Collects the failures, writes the comment                                         |
+| `record.js`               | Films the screen                                                                  |
+
+Add a page to `pages.js` and a dialog or flow to `scenarios.js`. `npm test` fails when a page of the app is missing.
+
+## Run it
+
+Build both bundles in `web/web-app` first (`npm run build`, `npm run build:demo`), then, with Node 24:
 
 ```sh
 npm ci
 npm test
-npx playwright install chromium firefox webkit
-node desktop.js chromium
-node desktop.js webkit 0 4
+node desktop.js chrome             # or firefox, msedge, safari
+node sweep.js firefox 0 4          # the first of four parts
+ONLY='^page map' node desktop.js firefox
 ```
 
-The last two arguments select a zero-based shard and shard count. The four shards per engine cover all 3,521 integer widths from 320 to 3,840 CSS pixels with the PIN dialog open at 900px height. Each engine also tests a keyboard that shrinks and pans the visual viewport without resizing the page. Each engine leaves a page while its code is still loading and must not be brought back, and opens a PDF. Chromium repeats demo startup, e-learning navigation and the PDF with newer browser methods removed. Playwright checks the demo route catalogue in separate tabs at phone, tablet and desktop sizes and exercises search and bottom navigation. Chrome and Edge also reload the production login offline after service worker activation. In a separate temporary Chrome or Edge app window, the suite verifies standalone mode, rotates the PIN dialog and compares its appearance on return to portrait. The same-run comparison tolerates one pixel of rounding and minor antialiasing differences. The desktop suite also uses representative phone, tablet and desktop sizes and effective viewport sizes for desktop zoom. It runs axe on login and the PIN dialog, saves violations, and fails on critical issues. A missing heading, unexpected redirect, uncaught exception, horizontal page overflow or unreachable dialog action fails the scenario.
+`ONLY` is a regular expression on scenario names. `HEADLESS=0` shows the browser. `RESULTS` names the folder for reports and screenshots; runs side by side each need their own.
 
-## Mobile
+`run.sh` is what the runners use. It changes settings and installs tools, so run it only on a disposable machine. Phones need `KIND=ios` with `VERSION` and `DEVICES` (a JSON array of simulator names), or `KIND=android` with `API`, `FAMILY` and `BROWSER`.
 
-The matrix groups devices by runtime. On an isolated macOS runner use VERSION, DEVICES (a JSON array of simulator names) and KIND=ios. On an isolated Linux runner with KVM and the Android SDK use API, FAMILY, BROWSER (chrome or firefox) and KIND=android. Chrome runs on a Play Store image. Firefox runs on a separate Google APIs image and launches through an Android VIEW intent. Run bash run.sh. These scripts change emulator settings and install automation tools on the disposable runner.
+## What fails
 
-Safari uses XCUITest. Android uses UiAutomator2 to start Chrome and adb for Firefox and native input. On mobile the loopback server adds a test-only script to HTML responses in memory. It connects to the same origin over a WebSocket and accepts a fixed set of commands for navigation, layout, focus and markers. This keeps DOM checks independent of Safari Web Inspector and GeckoDriver session startup. No probe is added to the build artifacts or deployments. The app runs on the runner's loopback interface and Android uses adb reverse. The production login and demo pages use separate origins. No credentials or live student records are needed.
+- A page wider than its window, text cut off without an ellipsis, a control that something covers or that cannot be scrolled to, the end of a page left under the tab bar.
+- A missing heading, a redirect, an uncaught exception.
+- A critical or serious accessibility problem found by axe. Low contrast is listed in the report and does not fail: some of it is a choice of the design.
+- A layer that Escape does not close, a flow that does not reach its end.
 
-Native swipes exercise the browser toolbar. A fixed viewport is logged when collapse cannot be confirmed. On iPhones the suite tries a second run with a layout selected through Settings. The requested positions are spread across models. A missing Settings control fails the scenario.
+Every scenario runs, whatever failed before it.
 
-The PIN dialog test checks the visual viewport, samples hit targets, temporarily draws three markers inside the actual button and finds their locations in a full simulator or emulator screenshot. It removes the markers before tapping the physical screen coordinates. An empty submission must produce validation feedback and Cancel must close the dialog. Failure artifacts include the images and driver logs. If a browser bar covers the button, the markers disappear or the tap misses. Simulators do not reproduce all hardware behavior.
+## Phones
 
-### When a browser dies
+Presses are fingers, not scripted clicks. The suite paints three marks inside the real control, finds them in a screenshot of the whole device, browser bars and keyboard included, removes them and taps that spot. A bar over the control hides the marks. Dialogs are also tested with the keyboard open, while turning the device as someone types, and while the browser's bars fold behind them.
 
-The runner asks the page for a drawn frame after a failed scenario. If the page no longer answers, or the driver could not start a session, the device runs again once from the beginning. The run carries a "Browser died" warning, and the first attempt is kept in a `-died` folder. A failed check never repeats, so a layout bug always fails the job, and so does a page that crashes the browser twice. On Android `processes.log` records what was killed and why. The Play Store is disabled on the emulator because it updates Chrome a few minutes after the first boot, closing it mid-test.
+The test server adds a small script to the pages it serves, in memory, and talks to it over a local WebSocket with a fixed list of commands. Nothing of it reaches the builds or a deployment.
 
-## Coverage boundaries
+If the browser or its driver dies, the device starts again once, from the beginning. The comment says so. A failed check is never repeated. Crash logs are kept with the job's files.
 
-The authoritative targets are in matrix.js. Each mobile OS generation uses a representative patch. An unavailable runtime, browser or device fails its job. A foldable profile exercises narrow and wide display geometries. It does not emulate a hinge. Desktop systems are GitHub runner images, including Windows Server. Playwright Firefox and WebKit are engine builds. macOS Safari is driven separately by safaridriver.
+## Limits
 
-No physical-device lab is used. Third-party iOS browser binaries, Samsung Internet, installed PWA shells, iPad multitasking, hardware cutouts and every possible browser preference are outside the verified matrix. The browser zoom scenarios reproduce viewport sizes only. Historical simulator availability depends on the runner host, Xcode and Apple's runtime catalogue.
+- Systems are the ones GitHub offers: Windows 11 and the two Windows Servers, three Ubuntu releases, macOS 15 and 26. There is no runner for Windows 10 or macOS 12 to 14.
+- Phones and tablets are simulators and emulators. They do not show every behaviour of the hardware, and a foldable is a screen size, not a hinge.
+- The app offers no installation on phones, so only the desktop app window is tested.
+- Chrome and Firefox on iOS, Samsung Internet and iPad split view are not covered.
+- Desktop zoom is tested as the window size it gives the page.
