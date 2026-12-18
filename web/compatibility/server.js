@@ -10,7 +10,7 @@ import { university } from './university.js';
 export const NOW = Date.parse('2026-10-27T10:15:00+01:00');
 
 /* Runs before the app's own scripts, on every browser and phone alike. */
-function setup({ now, language, loseStorage }) {
+function setup({ now, language, loseStorage, noWebGL }) {
 	if (now) {
 		const RealDate = Date;
 		const offset = now - RealDate.now();
@@ -21,6 +21,14 @@ function setup({ now, language, loseStorage }) {
 			static now() {
 				return RealDate.now() + offset;
 			}
+		};
+	}
+	// The iOS simulator draws WebGL through a stand-in for Metal that aborts Safari's GPU process on
+	// the runners' virtual Macs. There the map shows what it shows any browser without WebGL.
+	if (noWebGL) {
+		const { getContext } = HTMLCanvasElement.prototype;
+		HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
+			return /webgl/i.test(kind) ? null : getContext.call(this, kind, ...rest);
 		};
 	}
 	if (language) {
@@ -147,12 +155,12 @@ function recordings(file) {
  *   offline (connections are cut);
  * - `requests`: the last answers given, and `answers` how many there were;
  * - `language` of both builds. The demo's clock is always pinned;
- * - `css`: styles added to the pages, to find which one a browser cannot bear;
  * - `loseStorage`: closes the app's storage just before its nth use;
+ * - `noWebGL`: canvases offer no WebGL;
  * - `errors`: the exceptions the pages threw.
  */
 export async function serve(probe) {
-	const site = { network: 'ok', language: 'it', css: '', errors: [], requests: [], answers: 0 };
+	const site = { network: 'ok', language: 'it', errors: [], requests: [], answers: 0 };
 	const servers = [];
 	const asked = new Set();
 	async function host(folder) {
@@ -163,15 +171,13 @@ export async function serve(probe) {
 			const config = {
 				now: folder === 'build-demo' && NOW,
 				language: site.language,
-				loseStorage: site.loseStorage
+				loseStorage: site.loseStorage,
+				noWebGL: site.noWebGL
 			};
 			const scripts =
 				`<script>(${setup})(${JSON.stringify(config)})</script>` +
 				(probe ? '<script type="module" src="/__ci/probe.js"></script>' : '');
-			const styles = site.css && `<style>${site.css}</style></head>`;
-			return shell
-				.replace('<head>', () => '<head>' + scripts)
-				.replace('</head>', (end) => styles || end);
+			return shell.replace('<head>', () => '<head>' + scripts);
 		};
 		const server = createServer(async (req, res) => {
 			const path = req.url.split('?')[0];
