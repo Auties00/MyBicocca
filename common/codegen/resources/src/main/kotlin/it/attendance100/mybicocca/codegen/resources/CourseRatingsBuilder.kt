@@ -9,8 +9,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -297,8 +295,8 @@ class CourseRatingsBuilder : ResourceBuilder {
             return buildJsonObject {
                 put("id", id)
                 put("url", row.url)
-                put("questionnaires", row.questionnaires.toJson())
-                put("ratings", weighted(fetchedTeachers))
+                row.questionnaires?.let { put("questionnaires", it) }
+                weighted(fetchedTeachers)?.let { put("ratings", it) }
                 put("teachers", JsonArray(fetchedTeachers))
                 unattributed?.let { put("unattributed_questionnaires", it) }
             }
@@ -316,16 +314,16 @@ class CourseRatingsBuilder : ResourceBuilder {
                 } catch (e: FetchException) {
                     // Its course is fetched again, teachers and all.
                     keep(Gap(Gap.COURSE, course.url, course.questionnaires), e.message)
-                    JsonNull
+                    null
                 }
             } else {
-                JsonNull
+                null
             }
             return buildJsonObject {
                 put("id", stub.id)
                 put("url", stub.url)
-                put("questionnaires", stub.questionnaires.toJson())
-                put("ratings", ratings)
+                stub.questionnaires?.let { put("questionnaires", it) }
+                ratings?.let { put("ratings", it) }
             }
         }
 
@@ -362,9 +360,9 @@ class CourseRatingsBuilder : ResourceBuilder {
          * The ratings of a chart's series, rescaled to 1-10; it must hold the three known ones
          * exactly. None when the site publishes them empty.
          */
-        private fun ratings(pairs: List<Pair<String, Double?>>, where: String): JsonElement {
+        private fun ratings(pairs: List<Pair<String, Double?>>, where: String): JsonObject? {
             require(pairs.isNotEmpty()) { "No ratings in the chart of $where" }
-            if (pairs.all { it.second == null }) return JsonNull
+            if (pairs.all { it.second == null }) return null
             val seen = linkedMapOf<String, Double>()
             for ((label, value) in pairs) {
                 val key = KPIS[label] ?: throw IllegalArgumentException("Unknown rating '$label' at $where; known: ${KPIS.keys}")
@@ -377,7 +375,7 @@ class CourseRatingsBuilder : ResourceBuilder {
         }
 
         /** The teachers' ratings, weighted by their questionnaires; none when no teacher with questionnaires has any. */
-        private fun weighted(teachers: List<JsonObject>): JsonElement {
+        private fun weighted(teachers: List<JsonObject>): JsonObject? {
             val totals = KPIS.values.associateWith { 0.0 }.toMutableMap()
             var weights = 0
             for (teacher in teachers) {
@@ -387,7 +385,7 @@ class CourseRatingsBuilder : ResourceBuilder {
                 weights += weight
                 for (key in KPIS.values) totals[key] = totals.getValue(key) + ratings.getValue(key).jsonPrimitive.doubleOrNull!! * weight
             }
-            if (weights == 0) return JsonNull
+            if (weights == 0) return null
             return JsonObject(totals.mapValues { (_, total) -> JsonPrimitive(BigDecimal(total / weights).setScale(6, RoundingMode.HALF_EVEN).toDouble()) })
         }
     }
@@ -411,7 +409,7 @@ class CourseRatingsBuilder : ResourceBuilder {
         fun toJson(): JsonObject = buildJsonObject {
             put("level", level)
             put("url", url)
-            put("questionnaires", questionnaires.toJson())
+            questionnaires?.let { put("questionnaires", it) }
         }
 
         companion object {
@@ -604,7 +602,5 @@ class CourseRatingsBuilder : ResourceBuilder {
                 }.toList()
             }
         }
-
-        fun Int?.toJson(): JsonElement = this?.let(::JsonPrimitive) ?: JsonNull
     }
 }

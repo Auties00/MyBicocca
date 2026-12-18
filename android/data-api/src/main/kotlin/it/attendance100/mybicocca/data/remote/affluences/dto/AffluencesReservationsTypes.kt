@@ -194,6 +194,25 @@ data class AffluencesAgreement(
 )
 
 @Serializable
+data class AffluencesEmailFilter(
+    @SerialName("id")
+    val id: Int? = null,
+
+    @SerialName("resource_id")
+    val resourceId: Int? = null,
+
+    @SerialName("domain")
+    val domain: String? = null,
+
+    @Serializable(with = AffluencesBooleanSerializer::class)
+    @SerialName("allowSubdomains")
+    val allowSubdomains: Boolean = false,
+
+    @SerialName("site_id")
+    val siteId: Int? = null
+)
+
+@Serializable
 data class AffluencesResourceEmailPolicy(
     @SerialName("filter_error_message")
     val filterErrorMessage: String? = null,
@@ -202,7 +221,7 @@ data class AffluencesResourceEmailPolicy(
     val filterErrorMessageHtml: String? = null,
 
     @SerialName("filters")
-    val filters: List<String> = emptyList()
+    val filters: List<AffluencesEmailFilter> = emptyList()
 )
 
 @Serializable
@@ -372,8 +391,20 @@ data class AffluencesReservationResult(
     @SerialName("successMessage")
     val successMessage: String? = null,
 
+    @SerialName("reservation_token")
+    val reservationToken: String? = null,
+
     @SerialName("cancellation_token")
     val cancellationToken: String? = null
+)
+
+@Serializable
+data class AffluencesReservationConfirmation(
+    @SerialName("reservationToken")
+    val reservationToken: String? = null,
+
+    @SerialName("email")
+    val email: String? = null
 )
 
 @Serializable
@@ -459,4 +490,19 @@ data class AffluencesTrustDeviceRequest(
 
     @SerialName("token")
     val token: String
+)
+
+@Serializable
+data class AffluencesTrustedDevice(
+    @SerialName("deviceToken")
+    val deviceToken: String? = null,
+
+    @SerialName("expirationDatetimeUtc")
+    val expirationDatetimeUtc: String? = null
+)
+
+@Serializable
+data class AffluencesTrustDeviceResult(
+    @SerialName("addUserDevice")
+    val addUserDevice: AffluencesTrustedDevice? = null
 )

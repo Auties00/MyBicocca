@@ -10,18 +10,20 @@ public struct EasyStaffScheduleApi: Sendable {
         self.client = client
     }
 
-    /// The week of lessons of some years of a study program.
+    /// The lessons of some years of a study program, for one week or the whole academic year.
     ///
     /// - Parameters:
     ///   - academicYear: The first calendar year of the academic year.
     ///   - program: The code of the study program.
     ///   - years: The codes of the years of the study program.
     ///   - week: A day of the week.
+    ///   - span: How much to answer with: the week of `date`, or every lesson of the academic year (several megabytes for a large program).
     public func getScheduleByProgram(
         academicYear: String,
         program: String,
         years: [String],
         week: LocalDate,
+        span: EasyStaffScheduleSpan = .academicYear,
         language: EasyStaffLanguage = .italian
     ) async throws -> [EasyStaffScheduleCell] {
         try await client.jsonList(
@@ -34,7 +36,46 @@ public struct EasyStaffScheduleApi: Sendable {
                     ("include", "corso"),
                     ("empty_box", "1"),
                     ("highlighted_date", "0"),
+                    ("ar_codes_", ""),
+                    ("ar_select_", ""),
+                    ("anno", academicYear),
+                    ("corso", program),
+                    ("date", week.format(pattern: TemporalPattern("dd-MM-yyyy"))),
+                    ("all_events", span),
+                    ("_lang", language)
+                ] + RestRequest.repeated("anno2[]", years),
+                server: EasyStaffServer.main.rawValue,
+                envelope: ["celle"]
+            )
+        )
+    }
+
+    /// The weekly slots of the lessons of some years of a study program over the academic year, as the timetable's list layout shows them: one cell per recurring slot, with no dates and no event ids. About a tenth of the size of the year's lessons.
+    ///
+    /// - Parameters:
+    ///   - academicYear: The first calendar year of the academic year.
+    ///   - program: The code of the study program.
+    ///   - years: The codes of the years of the study program.
+    ///   - week: Any day of the academic year.
+    public func getScheduleSlotsByProgram(
+        academicYear: String,
+        program: String,
+        years: [String],
+        week: LocalDate,
+        language: EasyStaffLanguage = .italian
+    ) async throws -> [EasyStaffScheduleSlot] {
+        try await client.jsonList(
+            RestRequest(
+                method: .post,
+                path: "/PortaleStudentiUnimib/grid_call.php",
+                form: [
+                    ("view", "easycourse"),
+                    ("form-type", "corso"),
+                    ("include", "corso"),
+                    ("empty_box", "1"),
+                    ("highlighted_date", "0"),
                     ("all_events", "1"),
+                    ("visualizzazione_orario", "list"),
                     ("ar_codes_", ""),
                     ("ar_select_", ""),
                     ("anno", academicYear),

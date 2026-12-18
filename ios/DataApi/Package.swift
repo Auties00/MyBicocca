@@ -10,7 +10,7 @@ let package = Package(
     name: "DataApi",
     platforms: [.iOS(.v15), .macOS(.v12)],
     products: [
-        .library(name: "DataApi", targets: ["Affluences", "Compass", "EasyStaff", "Elearning", "Esse3", "DataApiRuntime"]),
+        .library(name: "DataApi", targets: ["Affluences", "CoffeecApp", "Compass", "EasyStaff", "Elearning", "Esse3", "DataApiRuntime"]),
         .library(name: "Telemetry", targets: ["Telemetry"]),
     ],
     dependencies: [
@@ -19,6 +19,7 @@ let package = Package(
     targets: [
         .target(name: "DataApiRuntime", dependencies: ["SwiftSoup"]),
         .target(name: "Affluences", dependencies: ["DataApiRuntime"]),
+        .target(name: "CoffeecApp", dependencies: ["DataApiRuntime"]),
         .target(name: "Compass", dependencies: ["DataApiRuntime"]),
         .target(name: "EasyStaff", dependencies: ["DataApiRuntime"]),
         // Their Resources folders hold the data codegen generates from the APIs' resources.
@@ -27,6 +28,6 @@ let package = Package(
         .target(name: "Telemetry"),
         .testTarget(name: "DataApiRuntimeTests", dependencies: ["DataApiRuntime"]),
         // Generated from each API's tests.yaml: they call the real services, and skip unless LIVE_TESTS=1.
-        .testTarget(name: "LiveTests", dependencies: ["Affluences", "Compass", "EasyStaff", "Elearning", "Esse3", "DataApiRuntime"]),
+        .testTarget(name: "LiveTests", dependencies: ["Affluences", "CoffeecApp", "Compass", "EasyStaff", "Elearning", "Esse3", "DataApiRuntime"]),
     ]
 )

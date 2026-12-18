@@ -1,0 +1,1141 @@
+# OpenAPI 3.0.3 specification for CoffeecApp (BitX / Venpay), the vending-machine service.
+# Derived from CoffeecApp 11.7.6 (com.yourvoice.ccApp).
+#
+# The service has two hosts:
+# - OAuth (https://oauth.bitx.com/v1): API-driven PKCE OAuth 2.0 (method `plain`), user profile,
+#   wallet snapshot, saved cards list, credentials and contact verification.
+# - Api (https://api.bitx.com/v1): NFC tags, card registration/recharge, external payment systems,
+#   vending-machine sticker lookup, and online/offline dispense transactions.
+openapi: 3.0.3
+info:
+  title: CoffeecApp (BitX / Venpay)
+  version: "11.7.6"
+x-mb-id: coffeecapp
+x-mb-prefix: CoffeecApp
+x-mb-client:
+  timeoutSeconds: 30
+  sendsDefaults: true
+  sendsNulls: true
+  headers:
+    Accept: application/json
+    Cache-Control: no-cache
+  error:
+    code: [/subCode, /code, /type, /error]
+    message: [/data/message, /message, /error_description, /error]
+    codes:
+      Unauthorized:
+        value: Unauthorized
+        description: Access token is missing, expired, or revoked.
+      InvalidParams:
+        value: InvalidParams
+        description: One or more request parameters failed server validation.
+      InvalidSticker:
+        value: InvalidSticker
+        description: The sticker code does not belong to a known vending machine.
+      CashTopupDisabled:
+        value: CashTopupDisabled
+        description: Coin top-up is disabled on this vending machine.
+      CashInsertLimitReached:
+        value: CashInsertLimitReached
+        description: The vending machine has reached its cash-insert limit.
+      VmNotExists:
+        value: VMNotExists
+        description: The vending machine does not exist.
+      ExternalIdNotExists:
+        value: ExternalIdNotExists
+        description: The NFC tag is not registered in the BitX catalogue.
+      ExternalIdAlreadyAssigned:
+        value: ExternalIdAlreadyAssigned
+        description: The NFC tag is already linked to another CoffeecApp account.
+
+servers:
+  - url: https://oauth.bitx.com/v1
+    x-mb-name: Auth
+  - url: https://api.bitx.com/v1
+    x-mb-name: Api
+
+tags:
+  - name: Oauth
+    description: PKCE sign-in, account sign-up, token exchange/refresh/revocation, and password reset.
+  - name: Users
+    description: User snapshot (wallet, profile, saved cards), profile edits, credentials, verification, and deletion.
+  - name: Tags
+    description: NFC tags linked to the user account.
+  - name: Payments
+    description: Saved credit cards, 3DS card top-ups, and external payment systems.
+  - name: Dispensers
+    description: Vending machine sticker inspection and online/offline dispense transactions.
+
+components:
+  x-mb-auth-schemes:
+    Bearer:
+      description: OAuth 2.0 Bearer access token issued by POST /oauth/token.
+      parameters:
+        - name: token
+          description: OAuth access token.
+      headers:
+        Authorization: "Bearer {token}"
+
+  parameters:
+    uid:
+      name: uid
+      in: path
+      required: true
+      description: BitX user identifier returned by POST /oauth/token.
+      schema: { type: string }
+
+  schemas:
+    # --- Enums ---
+    CoffeecAppResetChannel:
+      type: string
+      description: Out-of-band channel used to deliver a password reset code or link.
+      enum: [sms, email]
+      x-mb-enum-names: [Sms, Email]
+
+    CoffeecAppPaymentOs:
+      type: string
+      description: Client platform passed when querying available external payment systems.
+      enum: [android, ios, web]
+      x-mb-enum-names: [Android, Ios, Web]
+
+    # --- OAuth ---
+    CoffeecAppOAuthCode:
+      type: object
+      description: Authorization code returned by sign-in or sign-up, exchanged via POST /oauth/token.
+      properties:
+        code:
+          type: string
+          x-mb-blank-as-null: true
+
+    CoffeecAppOAuthToken:
+      type: object
+      description: OAuth 2.0 token pair and BitX user identifier.
+      properties:
+        access_token:
+          type: string
+          x-mb-blank-as-null: true
+        refresh_token:
+          type: string
+          x-mb-blank-as-null: true
+        token_type:
+          type: string
+          x-mb-blank-as-null: true
+        uid:
+          type: string
+          x-mb-blank-as-null: true
+        expire:
+          type: string
+          x-mb-blank-as-null: true
+          description: Token expiration timestamp (ISO-8601 or epoch seconds/millis).
+        expires_in:
+          type: integer
+          format: int64
+          description: Lifetime in seconds when `expire` is absent.
+
+    CoffeecAppResetPasswordRequest:
+      type: object
+      description: Password reset request sent to POST /oauth/resetPassword.
+      required: [username, oobMedia, rcToken]
+      properties:
+        username:
+          type: string
+          description: Account phone number in E.164 format (e.g. `+393331234567`).
+        oobMedia:
+          $ref: "#/components/schemas/CoffeecAppResetChannel"
+        rcToken:
+          type: string
+          description: Google reCAPTCHA Enterprise token.
+        client_id:
+          type: string
+          default: IjM6dEnKgGzuLaHeb7h6.oauth.venpay.eu
+        redirect_uri:
+          type: string
+          default: eu.venpay.ui.app.coffecapp:/oauth2redirect
+        scope:
+          type: string
+          default: users.read users.write payments.read payments.exec favourites.read favourites.write issues.write notifications.read notifications.write merchants.read merchants.write
+
+    # --- Users ---
+    CoffeecAppSubWallet:
+      type: object
+      description: A wallet pocket belonging to the user's CoffeecApp account.
+      properties:
+        id:
+          type: string
+          x-mb-blank-as-null: true
+        type:
+          type: string
+          x-mb-blank-as-null: true
+        balance:
+          type: integer
+          format: int64
+          default: 0
+          description: Balance in milli-euros (1 EUR = 1000).
+        currency:
+          type: string
+          x-mb-blank-as-null: true
+        displayName:
+          type: string
+          x-mb-blank-as-null: true
+        isPrivate:
+          type: boolean
+          default: false
+        merchantUId:
+          type: string
+          x-mb-blank-as-null: true
+
+    CoffeecAppWallet:
+      type: object
+      description: Total wallet balance and sub-wallets returned inside GET /users/{uid}/info.
+      properties:
+        totalBalance:
+          type: integer
+          format: int64
+          default: 0
+          description: Total balance in milli-euros (1 EUR = 1000).
+        subWallets:
+          type: array
+          items: { $ref: "#/components/schemas/CoffeecAppSubWallet" }
+
+    CoffeecAppCreditCard:
+      type: object
+      description: Saved payment card entry returned in GET /users/{uid}/info.
+      properties:
+        id:
+          type: string
+          x-mb-blank-as-null: true
+        info:
+          type: string
+          x-mb-blank-as-null: true
+          description: Masked card number or last four digits.
+        pan:
+          type: string
+          x-mb-blank-as-null: true
+        last4:
+          type: string
+          x-mb-blank-as-null: true
+        brand:
+          type: string
+          x-mb-blank-as-null: true
+        circuit:
+          type: string
+          x-mb-blank-as-null: true
+        type:
+          type: string
+          x-mb-blank-as-null: true
+        expiration:
+          type: string
+          x-mb-blank-as-null: true
+        expDate:
+          type: string
+          x-mb-blank-as-null: true
+        expiry:
+          type: string
+          x-mb-blank-as-null: true
+
+    CoffeecAppUserInfo:
+      type: object
+      description: Full user snapshot including wallet balance, saved cards, and profile metadata.
+      properties:
+        wallet:
+          $ref: "#/components/schemas/CoffeecAppWallet"
+        ccards:
+          type: array
+          items: { $ref: "#/components/schemas/CoffeecAppCreditCard" }
+        username:
+          type: string
+          x-mb-blank-as-null: true
+        phone:
+          type: string
+          x-mb-blank-as-null: true
+        name:
+          type: string
+          x-mb-name: firstName
+          x-mb-blank-as-null: true
+        lastName:
+          type: string
+          x-mb-blank-as-null: true
+        displayName:
+          type: string
+          x-mb-blank-as-null: true
+        email:
+          type: string
+          x-mb-blank-as-null: true
+        emailVerified:
+          type: boolean
+        phoneVerified:
+          type: boolean
+        birthDate:
+          type: string
+          x-mb-blank-as-null: true
+          description: ISO date/datetime string (e.g. `2004-05-19T00:00:00`) or `dd/MM/yyyy`.
+        sex:
+          type: string
+          x-mb-blank-as-null: true
+          description: Gender code (`M`, `F`, `O`).
+
+    CoffeecAppUpdateProfileRequest:
+      type: object
+      description: Extended profile fields updated via PATCH /users/{uid}/extinfo. Nulls clear fields.
+      required: [name]
+      properties:
+        name:
+          type: string
+        birthDate:
+          type: string
+          nullable: true
+          description: ISO date (`YYYY-MM-DD`), or null to clear.
+        sex:
+          type: string
+          nullable: true
+          description: Gender code (`M`, `F`, `O`), or null to clear.
+        jobId:
+          type: string
+          nullable: true
+
+    CoffeecAppChangePasswordRequest:
+      type: object
+      required: [oldPassword, password]
+      properties:
+        oldPassword: { type: string }
+        password: { type: string }
+
+    CoffeecAppChangeEmailRequest:
+      type: object
+      required: [email, rcToken]
+      properties:
+        email: { type: string }
+        rcToken:
+          type: string
+          description: Google reCAPTCHA Enterprise token.
+        oobCheck:
+          type: boolean
+          default: true
+
+    CoffeecAppEmailStatus:
+      type: object
+      description: Current email address and verification state.
+      properties:
+        email:
+          type: string
+          x-mb-blank-as-null: true
+        verified:
+          type: boolean
+
+    CoffeecAppChangePhoneRequest:
+      type: object
+      required: [phone, rcToken]
+      properties:
+        phone:
+          type: string
+          description: New phone number in E.164 format (e.g. `+393331234567`).
+        rcToken:
+          type: string
+          description: Google reCAPTCHA Enterprise token.
+        oobCheck:
+          type: boolean
+          default: true
+
+    CoffeecAppVerifyPhoneCodeRequest:
+      type: object
+      required: [oobCode]
+      properties:
+        oobCode:
+          type: string
+          description: Verification code received via SMS.
+
+    # --- Tags ---
+    CoffeecAppTag:
+      type: object
+      description: NFC tag linked to a CoffeecApp account.
+      properties:
+        uid:
+          type: string
+          x-mb-blank-as-null: true
+          description: Full NDEF tag URL or hex UID.
+        sid:
+          type: string
+          x-mb-blank-as-null: true
+
+    CoffeecAppAddTagRequest:
+      type: object
+      required: [uid]
+      properties:
+        uid:
+          type: string
+          description: Full NDEF tag URL (`https://tags.n-and.tech/v1/tags/<HEX>`).
+
+    # --- Payments ---
+    CoffeecAppCardInitResponse:
+      type: object
+      description: Hosted PCI card-tokenization form URL returned by POST /payments/ccards/users/{uid}/init.
+      properties:
+        formUri:
+          type: string
+          x-mb-blank-as-null: true
+
+    CoffeecAppCardRechargeRequest:
+      type: object
+      description: Card wallet top-up request.
+      required: [amount, cardId, walletId]
+      properties:
+        amount:
+          type: integer
+          format: int64
+          description: Recharge amount in milli-euros (1 EUR = 1000).
+        cardId:
+          type: string
+        walletId:
+          type: string
+
+    CoffeecAppCardRechargeResponse:
+      type: object
+      description: Result of a card wallet recharge; when 3DS is needed, `status` is `not_verified` and `nextOperation` is `retry`.
+      properties:
+        status:
+          type: string
+          x-mb-blank-as-null: true
+        nextOperation:
+          type: string
+          x-mb-blank-as-null: true
+        transactionId:
+          type: string
+          x-mb-blank-as-null: true
+        url:
+          type: string
+          x-mb-blank-as-null: true
+          description: 3DS challenge URL to present to the user when verification is required.
+
+    CoffeecAppConfirmCardRechargeRequest:
+      type: object
+      description: Confirms a pending 3DS card recharge after the challenge completes.
+      required: [transactionId]
+      properties:
+        transactionId:
+          type: string
+
+    CoffeecAppPaymentSystem:
+      type: object
+      description: External top-up payment system (e.g. PayPal, Satispay, BancomatPay) with its checkout URI.
+      properties:
+        id:
+          type: string
+          x-mb-blank-as-null: true
+        displayName:
+          type: string
+          x-mb-blank-as-null: true
+        uri:
+          type: string
+          x-mb-blank-as-null: true
+
+    # --- Dispensers ---
+    CoffeecAppStickerInfoRequest:
+      type: object
+      required: [sticker]
+      properties:
+        sticker:
+          type: string
+        lat:
+          type: number
+          nullable: true
+        lng:
+          type: number
+          nullable: true
+        accuracy:
+          type: number
+          nullable: true
+
+    CoffeecAppStickerInfo:
+      type: object
+      description: Metadata of a vending machine sticker.
+      properties:
+        code:
+          type: string
+          x-mb-blank-as-null: true
+        exists:
+          type: boolean
+          default: false
+        disabled:
+          type: boolean
+          default: false
+        currency:
+          type: string
+          x-mb-blank-as-null: true
+
+    CoffeecAppOpenTransactionRequest:
+      type: object
+      required: [sticker]
+      properties:
+        sticker:
+          type: string
+        opType:
+          type: string
+          default: wallet
+        selectBy:
+          type: string
+          default: none
+        uiAction:
+          type: string
+          default: scan
+
+    CoffeecAppOpenTransaction:
+      type: object
+      description: Active vending-machine transaction returned by POST /payments/transactions/users/{uid}/open.
+      properties:
+        transactionId:
+          type: string
+          x-mb-blank-as-null: true
+        subWalletId:
+          type: string
+          x-mb-blank-as-null: true
+        maxCashInsertAmount:
+          type: integer
+          format: int64
+
+    CoffeecAppTransactionStatusResponse:
+      type: object
+      description: Polling status of an open vending-machine transaction.
+      properties:
+        status:
+          type: string
+          x-mb-blank-as-null: true
+
+    CoffeecAppCloseTransactionRequest:
+      type: object
+      properties:
+        opType:
+          type: string
+          default: wallet
+
+    CoffeecAppSelectionOption:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: string
+        value:
+          type: string
+          default: ""
+
+    CoffeecAppSelectionRequest:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+        options:
+          type: array
+          items: { $ref: "#/components/schemas/CoffeecAppSelectionOption" }
+
+    CoffeecAppVendRequest:
+      type: object
+      required: [amount, currency]
+      properties:
+        amount:
+          type: integer
+          format: int64
+          description: Vend amount in milli-euros (1 EUR = 1000).
+        currency:
+          type: string
+        selection:
+          type: string
+          default: ""
+
+    CoffeecAppOfflineTransactionRequest:
+      type: object
+      required: [sticker, vends]
+      properties:
+        sticker:
+          type: string
+        vends:
+          type: array
+          items: { $ref: "#/components/schemas/CoffeecAppVendRequest" }
+
+    CoffeecAppOfflineTransaction:
+      type: object
+      description: Receipt returned after recording an offline BLE dispense transaction.
+      properties:
+        transactionId:
+          type: string
+          x-mb-blank-as-null: true
+
+paths:
+  # --- Auth ---
+  /oauth/authorize/signin:
+    servers: [{ url: https://oauth.bitx.com/v1 }]
+    post:
+      tags: [Oauth]
+      operationId: signIn
+      x-mb-effect: benign
+      summary: Authenticates with phone number and password using PKCE plain, returning an authorization code.
+      x-mb-form:
+        client_id: IjM6dEnKgGzuLaHeb7h6.oauth.venpay.eu
+        redirect_uri: eu.venpay.ui.app.coffecapp:/oauth2redirect
+        response_type: code
+        code_challenge_method: plain
+        scope: users.read users.write payments.read payments.exec favourites.read favourites.write issues.write notifications.read notifications.write merchants.read merchants.write
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [username, password, code_challenge]
+              properties:
+                username:
+                  type: string
+                  description: Account phone number in E.164 format (e.g. `+393331234567`).
+                password:
+                  type: string
+                code_challenge:
+                  type: string
+                  description: 15-character alphanumeric PKCE plain verifier.
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/CoffeecAppOAuthCode" } } }
+
+  /oauth/authorize/signup:
+    servers: [{ url: https://oauth.bitx.com/v1 }]
+    post:
+      tags: [Oauth]
+      operationId: signUp
+      x-mb-effect: irreversible
+      summary: Registers a new CoffeecApp account and returns an authorization code to exchange for tokens.
+      x-mb-form:
+        client_id: IjM6dEnKgGzuLaHeb7h6.oauth.venpay.eu
+        redirect_uri: eu.venpay.ui.app.coffecapp:/oauth2redirect
+        response_type: code
+        code_challenge_method: plain
+        scope: users.read users.write payments.read payments.exec favourites.read favourites.write issues.write notifications.read notifications.write merchants.read merchants.write
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [username, password, phone, email, locale, code_challenge, rcToken]
+              properties:
+                username:
+                  type: string
+                  description: Phone number in E.164 format.
+                password:
+                  type: string
+                phone:
+                  type: string
+                  description: Phone number in E.164 format.
+                email:
+                  type: string
+                locale:
+                  type: string
+                  description: Locale tag (e.g. `it`, `en`).
+                code_challenge:
+                  type: string
+                  description: 15-character alphanumeric PKCE plain verifier.
+                rcToken:
+                  type: string
+                  description: Google reCAPTCHA Enterprise token.
+                currency:
+                  type: string
+                  default: EUR
+                term_cond:
+                  type: boolean
+                  x-mb-name: acceptTerms
+                  default: true
+                info_privacy:
+                  type: boolean
+                  x-mb-name: acceptPrivacy
+                  default: true
+                sixteen:
+                  type: boolean
+                  x-mb-name: confirmAge16
+                  default: true
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/CoffeecAppOAuthCode" } } }
+
+  /oauth/token#exchange:
+    servers: [{ url: https://oauth.bitx.com/v1 }]
+    post:
+      tags: [Oauth]
+      operationId: exchangeCode
+      x-mb-path: /oauth/token
+      x-mb-effect: benign
+      summary: Exchanges a PKCE authorization code for an OAuth access and refresh token pair.
+      x-mb-form:
+        client_id: IjM6dEnKgGzuLaHeb7h6.oauth.venpay.eu
+        redirect_uri: eu.venpay.ui.app.coffecapp:/oauth2redirect
+        grant_type: authorization_code
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [code_verifier, code]
+              properties:
+                code_verifier:
+                  type: string
+                code:
+                  type: string
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/CoffeecAppOAuthToken" } } }
+
+  /oauth/token#refresh:
+    servers: [{ url: https://oauth.bitx.com/v1 }]
+    post:
+      tags: [Oauth]
+      operationId: refreshToken
+      x-mb-path: /oauth/token
+      x-mb-effect: benign
+      summary: Rotates an expired access token using the stored refresh token.
+      x-mb-form:
+        client_id: IjM6dEnKgGzuLaHeb7h6.oauth.venpay.eu
+        redirect_uri: eu.venpay.ui.app.coffecapp:/oauth2redirect
+        grant_type: refresh_token
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token:
+                  type: string
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/CoffeecAppOAuthToken" } } }
+
+  /oauth/token/revoke/{uid}:
+    servers: [{ url: https://oauth.bitx.com/v1 }]
+    post:
+      tags: [Oauth]
+      operationId: revokeToken
+      x-mb-effect: benign
+      summary: Revokes the active OAuth token for the user.
+      parameters: [{ $ref: "#/components/parameters/uid" }]
+      x-mb-auth: { schemes: [Bearer], required: true }
+      responses:
+        "204": { description: No Content }
+
+  /oauth/resetPassword:
+    servers: [{ url: https://oauth.bitx.com/v1 }]
+    post:
+      tags: [Oauth]
+      operationId: resetPassword
+      x-mb-effect: irreversible
+      summary: Sends a password reset SMS or email after reCAPTCHA verification.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CoffeecAppResetPasswordRequest" } } }
+      responses:
+        "204": { description: No Content }
+
+  # --- Users ---
+  /users/{uid}/info:
+    servers: [{ url: https://oauth.bitx.com/v1 }]
+    get:
+      tags: [Users]
+      operationId: getUserInfo
+      summary: Fetches the user's profile, wallet balance, sub-wallets, and saved cards.
+      parameters: [{ $ref: "#/components/parameters/uid" }]
+      x-mb-auth: { schemes: [Bearer], required: true }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/CoffeecAppUserInfo" } } }
+
+  /users/{uid}/extinfo:
+    servers: [{ url: https://oauth.bitx.com/v1 }]
+    patch:
+      tags: [Users]
+      operationId: updateProfile
+      x-mb-effect: reversible
+      summary: Updates display name, birth date, gender, or job id. Nulls clear optional fields.
+      parameters: [{ $ref: "#/components/parameters/uid" }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CoffeecAppUpdateProfileRequest" } } }
+      x-mb-auth: { schemes: [Bearer], required: true }
+      responses:
+        "204": { description: No Content }
+
+  /users/{uid}/password:
+    servers: [{ url: https://oauth.bitx.com/v1 }]
+    patch:
+      tags: [Users]
+      operationId: changePassword
+      x-mb-effect: irreversible
+      summary: Changes the account password after verifying the current one.
+      parameters: [{ $ref: "#/components/parameters/uid" }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CoffeecAppChangePasswordRequest" } } }
+      x-mb-auth: { schemes: [Bearer], required: true }
+      responses:
+        "204": { description: No Content }
+
+  /users/{uid}/email:
+    servers: [{ url: https://oauth.bitx.com/v1 }]
+    patch:
+      tags: [Users]
+      operationId: changeEmail
+      x-mb-effect: irreversible
+      summary: Updates the account email address and triggers a verification email.
+      parameters: [{ $ref: "#/components/parameters/uid" }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CoffeecAppChangeEmailRequest" } } }
+      x-mb-auth: { schemes: [Bearer], required: true }
+      responses:
+        "204": { description: No Content }
+
+  /users/{uid}/email/status:
+    servers: [{ url: https://oauth.bitx.com/v1 }]
+    get:
+      tags: [Users]
+      operationId: getEmailStatus
+      summary: Checks the current email address and whether it has been verified.
+      parameters: [{ $ref: "#/components/parameters/uid" }]
+      x-mb-auth: { schemes: [Bearer], required: true }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/CoffeecAppEmailStatus" } } }
+
+  /users/{uid}/email/verification:
+    servers: [{ url: https://oauth.bitx.com/v1 }]
+    post:
+      tags: [Users]
+      operationId: resendEmailVerification
+      x-mb-effect: irreversible
+      summary: Re-sends the email verification link.
+      parameters: [{ $ref: "#/components/parameters/uid" }]
+      x-mb-empty-body: true
+      x-mb-auth: { schemes: [Bearer], required: true }
+      responses:
+        "204": { description: No Content }
+
+  /users/{uid}/phone:
+    servers: [{ url: https://oauth.bitx.com/v1 }]
+    patch:
+      tags: [Users]
+      operationId: changePhone
+      x-mb-effect: irreversible
+      summary: Updates the account phone number and triggers SMS OTP verification.
+      parameters: [{ $ref: "#/components/parameters/uid" }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CoffeecAppChangePhoneRequest" } } }
+      x-mb-auth: { schemes: [Bearer], required: true }
+      responses:
+        "204": { description: No Content }
+
+  /users/{uid}/phone/verification:
+    servers: [{ url: https://oauth.bitx.com/v1 }]
+    post:
+      tags: [Users]
+      operationId: resendPhoneVerification
+      x-mb-effect: irreversible
+      summary: Re-sends the SMS OTP verification code.
+      parameters: [{ $ref: "#/components/parameters/uid" }]
+      x-mb-empty-body: true
+      x-mb-auth: { schemes: [Bearer], required: true }
+      responses:
+        "204": { description: No Content }
+
+  /users/{uid}/phone/code/verify:
+    servers: [{ url: https://oauth.bitx.com/v1 }]
+    post:
+      tags: [Users]
+      operationId: verifyPhoneCode
+      x-mb-effect: irreversible
+      summary: Verifies the phone number with the SMS OTP code.
+      parameters: [{ $ref: "#/components/parameters/uid" }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CoffeecAppVerifyPhoneCodeRequest" } } }
+      x-mb-auth: { schemes: [Bearer], required: true }
+      responses:
+        "204": { description: No Content }
+
+  /users/{uid}:
+    servers: [{ url: https://oauth.bitx.com/v1 }]
+    delete:
+      tags: [Users]
+      operationId: deleteAccount
+      x-mb-effect: irreversible
+      summary: Permanently deletes the CoffeecApp account.
+      parameters: [{ $ref: "#/components/parameters/uid" }]
+      x-mb-auth: { schemes: [Bearer], required: true }
+      responses:
+        "204": { description: No Content }
+
+  # --- Tags ---
+  /tags/users/{uid}:
+    servers: [{ url: https://api.bitx.com/v1 }]
+    get:
+      tags: [Tags]
+      operationId: getTags
+      summary: Lists the NFC tags linked to the user's account.
+      parameters: [{ $ref: "#/components/parameters/uid" }]
+      x-mb-auth: { schemes: [Bearer], required: true }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/CoffeecAppTag" } } } }
+    post:
+      tags: [Tags]
+      operationId: addTag
+      x-mb-effect: reversible
+      summary: Links an NFC tag URL to the user's account.
+      parameters: [{ $ref: "#/components/parameters/uid" }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CoffeecAppAddTagRequest" } } }
+      x-mb-auth: { schemes: [Bearer], required: true }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/CoffeecAppTag" } } }
+
+  /tags/{tagUid}/users/{uid}:
+    servers: [{ url: https://api.bitx.com/v1 }]
+    delete:
+      tags: [Tags]
+      operationId: removeTag
+      x-mb-effect: reversible
+      summary: Unlinks an NFC tag from the user's account.
+      parameters:
+        - name: tagUid
+          in: path
+          required: true
+          description: Uppercase hexadecimal UID of the linked NFC tag.
+          schema: { type: string }
+        - $ref: "#/components/parameters/uid"
+      x-mb-auth: { schemes: [Bearer], required: true }
+      responses:
+        "204": { description: No Content }
+
+  # --- Payments ---
+  /payments/ccards/users/{uid}/init:
+    servers: [{ url: https://api.bitx.com/v1 }]
+    post:
+      tags: [Payments]
+      operationId: initAddCard
+      x-mb-effect: irreversible
+      summary: Starts a hosted PCI card registration session and returns its form URI.
+      parameters: [{ $ref: "#/components/parameters/uid" }]
+      x-mb-empty-body: true
+      x-mb-auth: { schemes: [Bearer], required: true }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/CoffeecAppCardInitResponse" } } }
+
+  /payments/ccards/{cardId}/users/{uid}:
+    servers: [{ url: https://api.bitx.com/v1 }]
+    delete:
+      tags: [Payments]
+      operationId: removeCard
+      x-mb-effect: irreversible
+      summary: Deletes a saved payment card.
+      parameters:
+        - name: cardId
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: "#/components/parameters/uid"
+      x-mb-auth: { schemes: [Bearer], required: true }
+      responses:
+        "204": { description: No Content }
+
+  /payments/ccards/users/{uid}/wallets/recharge#charge:
+    servers: [{ url: https://api.bitx.com/v1 }]
+    post:
+      tags: [Payments]
+      operationId: rechargeWithCard
+      x-mb-path: /payments/ccards/users/{uid}/wallets/recharge
+      x-mb-effect: irreversible
+      summary: Charges a saved payment card to top up a wallet; may require 3DS verification.
+      parameters: [{ $ref: "#/components/parameters/uid" }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CoffeecAppCardRechargeRequest" } } }
+      x-mb-auth: { schemes: [Bearer], required: true }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/CoffeecAppCardRechargeResponse" } } }
+
+  /payments/ccards/users/{uid}/wallets/recharge#confirm:
+    servers: [{ url: https://api.bitx.com/v1 }]
+    post:
+      tags: [Payments]
+      operationId: confirmCardRecharge
+      x-mb-path: /payments/ccards/users/{uid}/wallets/recharge
+      x-mb-effect: irreversible
+      summary: Confirms a pending card wallet top-up after the 3DS challenge finishes.
+      parameters: [{ $ref: "#/components/parameters/uid" }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CoffeecAppConfirmCardRechargeRequest" } } }
+      x-mb-auth: { schemes: [Bearer], required: true }
+      responses:
+        "204": { description: No Content }
+
+  /payments/paysystems/users/{uid}:
+    servers: [{ url: https://api.bitx.com/v1 }]
+    get:
+      tags: [Payments]
+      operationId: getPaymentSystems
+      summary: Lists external top-up payment systems (PayPal, Satispay, BancomatPay, etc.) and their checkout URIs.
+      parameters:
+        - $ref: "#/components/parameters/uid"
+        - name: locale
+          in: query
+          required: true
+          description: Two-letter language code (e.g. `it`, `en`).
+          schema: { type: string }
+        - name: os
+          in: query
+          required: true
+          description: Client operating system (`android`, `ios`, `web`).
+          schema:
+            $ref: "#/components/schemas/CoffeecAppPaymentOs"
+        - name: satispay
+          in: query
+          description: Whether Satispay is installed on the client device.
+          schema:
+            type: boolean
+            default: false
+        - name: amount
+          in: query
+          description: Optional pre-filled top-up amount in milli-euros.
+          schema:
+            type: integer
+            format: int64
+      x-mb-query:
+        walletTopup: "true"
+        excludecc: "true"
+        ctx: ccapp
+      x-mb-auth: { schemes: [Bearer], required: true }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/CoffeecAppPaymentSystem" } } } }
+
+  # --- Dispensers ---
+  /stickers/users/{uid}/info:
+    servers: [{ url: https://api.bitx.com/v1 }]
+    post:
+      tags: [Dispensers]
+      operationId: getStickerInfo
+      x-mb-effect: read
+      summary: Looks up a vending machine sticker and reports whether it exists and is enabled.
+      parameters: [{ $ref: "#/components/parameters/uid" }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CoffeecAppStickerInfoRequest" } } }
+      x-mb-auth: { schemes: [Bearer], required: true }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/CoffeecAppStickerInfo" } } }
+
+  /payments/transactions/users/{uid}/open:
+    servers: [{ url: https://api.bitx.com/v1 }]
+    post:
+      tags: [Dispensers]
+      operationId: openTransaction
+      x-mb-effect: reversible
+      summary: Opens a wallet or cash top-up session on a vending machine.
+      parameters: [{ $ref: "#/components/parameters/uid" }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CoffeecAppOpenTransactionRequest" } } }
+      x-mb-auth: { schemes: [Bearer], required: true }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/CoffeecAppOpenTransaction" } } }
+
+  /payments/transactions/{transactionId}/users/{uid}/status:
+    servers: [{ url: https://api.bitx.com/v1 }]
+    get:
+      tags: [Dispensers]
+      operationId: getTransactionStatus
+      summary: Polls the status of an open vending-machine transaction.
+      parameters:
+        - name: transactionId
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: "#/components/parameters/uid"
+      x-mb-auth: { schemes: [Bearer], required: true }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/CoffeecAppTransactionStatusResponse" } } }
+
+  /payments/transactions/{transactionId}/users/{uid}/close:
+    servers: [{ url: https://api.bitx.com/v1 }]
+    post:
+      tags: [Dispensers]
+      operationId: closeTransaction
+      x-mb-effect: reversible
+      summary: Closes an open vending-machine transaction.
+      parameters:
+        - name: transactionId
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: "#/components/parameters/uid"
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CoffeecAppCloseTransactionRequest" } } }
+      x-mb-auth: { schemes: [Bearer], required: true }
+      responses:
+        "204": { description: No Content }
+
+  /payments/transactions/{transactionId}/users/{uid}/selections:
+    servers: [{ url: https://api.bitx.com/v1 }]
+    post:
+      tags: [Dispensers]
+      operationId: selectProducts
+      x-mb-effect: irreversible
+      summary: Submits product selection codes for an open vending-machine transaction.
+      parameters:
+        - name: transactionId
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: "#/components/parameters/uid"
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/CoffeecAppSelectionRequest" } } } }
+      x-mb-auth: { schemes: [Bearer], required: true }
+      responses:
+        "204": { description: No Content }
+
+  /payments/transactions/users/{uid}/offline:
+    servers: [{ url: https://api.bitx.com/v1 }]
+    post:
+      tags: [Dispensers]
+      operationId: recordOfflineTransaction
+      x-mb-effect: irreversible
+      summary: Records an offline BLE vending-machine dispense transaction.
+      parameters: [{ $ref: "#/components/parameters/uid" }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/CoffeecAppOfflineTransactionRequest" } } }
+      x-mb-auth: { schemes: [Bearer], required: true }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/CoffeecAppOfflineTransaction" } } }

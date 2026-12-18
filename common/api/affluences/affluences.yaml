@@ -16,6 +16,14 @@ x-mb-client:
     # The app API runs device detection on the user agent and rejects unrecognised clients with
     # "Invalid device", so requests carry a browser's.
     User-Agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36"
+  settings:
+    - name: appVersion
+      in: header
+      wireName: x-app-version
+      default: "202605190"
+      description: >-
+        Build code sent in the x-app-version header; checked against Affluences' allowlist
+        during device check-in.
   error:
     # The app API sends `{"error": {"code", "message"}}`, the reservation API
     # `{"error": "<code>", "errorMessage" | "error_message": "…"}`.
@@ -31,6 +39,33 @@ x-mb-client:
       MissingAuthToken:
         value: missing_auth_token
         description: The operation needs the account's token.
+      InvalidToken:
+        value: invalid_token
+        description: The session auth token or validation token is invalid or revoked.
+      NotFound:
+        value: not_found
+        description: No reservations exist for this email address.
+      InvalidVersion:
+        value: error_invalid_version
+        description: The x-app-version build code is not on Affluences' allowlist.
+      PhoneRequired:
+        value: phone_required
+        description: The resource requires a phone number (e.g. carrels).
+      EmailRequirementsDoNotMatch:
+        value: email_requirements_do_not_match
+        description: The email address does not match the resource's allowed domains.
+      ReservationAlreadyConfirmed:
+        value: reservation_already_confirmed
+        description: The reservation was already confirmed.
+      ReservationCancelledCannotConfirm:
+        value: reservation_cancelled_cannot_confirm
+        description: A cancelled reservation cannot be confirmed.
+      ReservationConfirmationTimeout:
+        value: reservation_confirmation_timeout
+        description: The 2-hour email confirmation window has expired.
+      ReservationEmailTokenInvalid:
+        value: reservation_email_token_invalid
+        description: The email confirmation token is invalid.
 
 servers:
   - url: https://api.affluences.com/app/v4
@@ -65,7 +100,6 @@ components:
       parameters:
         - name: apiKey
       headers:
-        x-app-version: "202605190"
         x-device-type: android
         x-service-name: mobile_app
         user-identifier: "{apiKey}"
@@ -75,7 +109,6 @@ components:
         - name: apiKey
         - name: authToken
       headers:
-        x-app-version: "202605190"
         x-device-type: android
         x-service-name: mobile_app
         user-identifier: "{apiKey}"
@@ -516,12 +549,20 @@ components:
         name: { type: string }
         url: { type: string }
         mandatory_consent: { type: boolean, default: false }
+    AffluencesEmailFilter:
+      type: object
+      properties:
+        id: { type: integer }
+        resource_id: { type: integer }
+        domain: { type: string }
+        allowSubdomains: { type: boolean, default: false }
+        site_id: { type: integer }
     AffluencesResourceEmailPolicy:
       type: object
       properties:
         filter_error_message: { type: string }
         filter_error_message_html: { type: string }
-        filters: { type: array, items: { type: string } }
+        filters: { type: array, items: { $ref: "#/components/schemas/AffluencesEmailFilter" } }
     AffluencesResourceForms:
       type: object
       properties:
@@ -591,7 +632,13 @@ components:
         email: { type: string }
         success: { type: string }
         successMessage: { type: string }
+        reservation_token: { type: string }
         cancellation_token: { type: string }
+    AffluencesReservationConfirmation:
+      type: object
+      properties:
+        reservationToken: { type: string }
+        email: { type: string }
     AffluencesValidateReservationRequest:
       type: object
       required: [validationCode, email]
@@ -631,6 +678,15 @@ components:
       properties:
         email: { type: string }
         token: { type: string }
+    AffluencesTrustedDevice:
+      type: object
+      properties:
+        deviceToken: { type: string }
+        expirationDatetimeUtc: { type: string }
+    AffluencesTrustDeviceResult:
+      type: object
+      properties:
+        addUserDevice: { $ref: "#/components/schemas/AffluencesTrustedDevice" }
 
     # --- Account ---
     AffluencesCheckinRequest:
@@ -647,7 +703,9 @@ components:
       properties:
         apiKey: { type: string }
         latestVersion: { type: string }
+        latestBuild: { type: string }
         buildExpired: { type: boolean, default: false }
+        buildOutdated: { type: boolean, default: false }
     AffluencesEmailTokenRequest:
       type: object
       required: [email]
@@ -1005,8 +1063,8 @@ paths:
       operationId: createReservation
       x-mb-effect: reversible
       summary: >-
-        Books a resource. Anonymous and SSO bookings must then be validated with the code
-        emailed to the user; account bookings are confirmed immediately.
+        Books a resource. Anonymous bookings must then be confirmed via the emailed link within
+        2 hours; account and trusted-device bookings are confirmed immediately.
       parameters: [{ $ref: "#/components/parameters/resourceId" }]
       requestBody:
         required: true
@@ -1020,7 +1078,7 @@ paths:
       tags: [Reservations]
       operationId: validateReservation
       x-mb-effect: irreversible
-      summary: Validates a reservation with the code emailed to the user.
+      summary: Validates on-site physical presence with the library QR or desk validation code.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/AffluencesValidateReservationRequest" } } }
@@ -1032,7 +1090,7 @@ paths:
       tags: [Reservations]
       operationId: confirmReservation
       x-mb-effect: irreversible
-      summary: Confirms a reservation that requires confirmation.
+      summary: Confirms an anonymous reservation with the token from the confirmation email (2-hour window).
       parameters:
         - name: reservationToken
           in: path
@@ -1040,7 +1098,7 @@ paths:
           schema: { type: string }
       x-mb-empty-body: true
       responses:
-        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AffluencesReservationResult" } } } }
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AffluencesReservationConfirmation" } } } }
   /cancelReservation/{emailToken}:
     servers: [{ url: https://reservation.affluences.com/api }]
     get:
@@ -1093,7 +1151,7 @@ paths:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/AffluencesTrustDeviceRequest" } } }
       responses:
-        "200": { description: OK, content: { application/json: { schema: { type: object } } } }
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AffluencesTrustDeviceResult" } } } }
 
   # --- Account ---
   /apps/checkin:
@@ -1106,7 +1164,6 @@ paths:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/AffluencesCheckinRequest" } } }
       x-mb-headers:
-        x-app-version: "202605190"
         x-device-type: android
         x-service-name: mobile_app
       x-mb-envelope: [data]

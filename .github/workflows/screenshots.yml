@@ -6,32 +6,38 @@ on:
     # Only changes that can alter what a screen looks like. The screenshots themselves are not
     # listed, so merging the PR this workflow opens does not start another run.
     paths:
-      - 'android/app/src/main/java/**'
-      - 'android/app/src/main/res/**'
-      - 'android/app/src/demo/**'
+      - 'android/apps/consumer/src/main/**'
+      - 'android/apps/consumer/src/demo/**'
+      - 'android/core/resources/src/main/res/**'
+      - 'android/core/ui/src/main/java/**'
+      - 'android/feature/**'
       - 'android/tools/screenshots/capture-screenshots.py'
-      - 'web/web-app/src/**'
-      - 'web/web-app/messages/**'
-      - 'web/web-app/static/**'
-      - 'web/web-app/project.inlang/**'
-      - 'web/web-app/tools/screenshots/capture-screenshots.ts'
-      - 'web/web-app/tools/screenshots/screenshots.json'
+      - 'web/apps/consumer/src/**'
+      - 'web/apps/consumer/messages/**'
+      - 'web/apps/consumer/static/**'
+      - 'web/apps/consumer/project.inlang/**'
+      - 'web/apps/consumer/tools/screenshots/capture-screenshots.ts'
+      - 'web/apps/consumer/tools/screenshots/screenshots.json'
+      - 'web/packages/styles/**'
   # A pull request that touches the same paths gets the new, changed or missing images committed
   # to its own branch, so they are merged with the change that caused them. To retake every image
   # on a branch, run this workflow by hand on that branch.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - 'android/app/src/main/java/**'
-      - 'android/app/src/main/res/**'
-      - 'android/app/src/demo/**'
+      - 'android/apps/consumer/src/main/**'
+      - 'android/apps/consumer/src/demo/**'
+      - 'android/core/resources/src/main/res/**'
+      - 'android/core/ui/src/main/java/**'
+      - 'android/feature/**'
       - 'android/tools/screenshots/capture-screenshots.py'
-      - 'web/web-app/src/**'
-      - 'web/web-app/messages/**'
-      - 'web/web-app/static/**'
-      - 'web/web-app/project.inlang/**'
-      - 'web/web-app/tools/screenshots/capture-screenshots.ts'
-      - 'web/web-app/tools/screenshots/screenshots.json'
+      - 'web/apps/consumer/src/**'
+      - 'web/apps/consumer/messages/**'
+      - 'web/apps/consumer/static/**'
+      - 'web/apps/consumer/project.inlang/**'
+      - 'web/apps/consumer/tools/screenshots/capture-screenshots.ts'
+      - 'web/apps/consumer/tools/screenshots/screenshots.json'
+      - 'web/packages/styles/**'
   workflow_dispatch:
     inputs:
       platform:
@@ -105,10 +111,10 @@ jobs:
             else
               FILES=$(git diff-tree --no-commit-id --name-only -r "$SHA")
             fi
-            if printf '%s\n' "$FILES" | grep -qE '^(android/app/src/main/(java|res)/|android/app/src/demo/|android/tools/screenshots/capture-screenshots\.py$)'; then
+            if printf '%s\n' "$FILES" | grep -qE '^(android/(apps/consumer/src/(main|demo)|core/(resources|ui)|feature)/|android/tools/screenshots/capture-screenshots\.py$)'; then
               ANDROID=true
             fi
-            if printf '%s\n' "$FILES" | grep -qE '^(web/web-app/(src|messages|static|project\.inlang)/|web/web-app/tools/screenshots/(capture-screenshots\.ts|screenshots\.json)$)'; then
+            if printf '%s\n' "$FILES" | grep -qE '^(web/apps/consumer/(src|messages|static|project\.inlang)/|web/packages/styles/|web/apps/consumer/tools/screenshots/(capture-screenshots\.ts|screenshots\.json)$)'; then
               WEB=true
             fi
           elif [ "$EVENT" = "pull_request" ]; then
@@ -119,7 +125,7 @@ jobs:
               ANDROID=true
               ANDROID_FLAGS="--changed origin/$BASE"
             fi
-            WEB_CHANGED=$(node web/web-app/tools/screenshots/capture-screenshots.ts --list-changed "origin/$BASE")
+            WEB_CHANGED=$(node web/apps/consumer/tools/screenshots/capture-screenshots.ts --list-changed "origin/$BASE")
             if [ -n "$WEB_CHANGED" ]; then
               echo "Web target screenshots:"
               echo "$WEB_CHANGED"
@@ -190,7 +196,7 @@ jobs:
       # the emulator's time is spent on screenshots only. The script then runs with --skip-build.
       - name: Check and build the demo APK
         working-directory: android
-        run: ./gradlew :app:demoCheck --stacktrace
+        run: ./gradlew :apps:consumer:demoCheck --stacktrace
 
       - name: Enable KVM
         run: |
@@ -236,22 +242,22 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: web/web-app/package-lock.json
+          cache-dependency-path: web/package-lock.json
 
       - name: Verify Chrome
         run: google-chrome --version
 
       - name: Install dependencies
-        working-directory: web/web-app
+        working-directory: web
         run: npm ci
 
       # Build the demo before starting Chrome so a compile error fails fast; capture then skips it.
       - name: Build the demo
-        working-directory: web/web-app
-        run: npm run build:demo
+        working-directory: web
+        run: npm run build:consumer:demo
 
       - name: Capture screenshots in headless Chrome
-        working-directory: web/web-app
+        working-directory: web/apps/consumer
         run: npm run screens -- --skip-build ${{ needs.plan.outputs.web_flags }}
 
       - name: Upload the captured Web screenshots
@@ -259,7 +265,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: web-screenshots
-          path: web/web-app/tools/screenshots/
+          path: web/apps/consumer/tools/screenshots/
           retention-days: 14
           if-no-files-found: ignore
 
@@ -299,7 +305,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: web-screenshots
-          path: web/web-app/tools/screenshots
+          path: web/apps/consumer/tools/screenshots
 
       - name: Set up Node
         if: needs.plan.outputs.android == 'true' || needs.plan.outputs.web == 'true'
@@ -331,7 +337,7 @@ jobs:
           base: main
           add-paths: |
             android/tools/screenshots/
-            web/web-app/tools/screenshots/
+            web/apps/consumer/tools/screenshots/
             web/landing-page/src/assets/screens/
           commit-message: 'chore(screenshots): retake demo screenshots'
           title: 'chore(screenshots): retake demo screenshots'
@@ -354,7 +360,7 @@ jobs:
           BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
           PR: ${{ github.event.pull_request.number }}
         run: |
-          git add android/tools/screenshots/ web/web-app/tools/screenshots/ web/landing-page/src/assets/screens/
+          git add android/tools/screenshots/ web/apps/consumer/tools/screenshots/ web/landing-page/src/assets/screens/
           if git diff --cached --quiet; then
             echo "Retook the screenshots: nothing changed."
           else
@@ -375,7 +381,7 @@ jobs:
               gh api -X DELETE "repos/$REPO/issues/comments/$COMMENT_ID" || true
             fi
           fi
-          if node web/web-app/tools/screenshots/capture-screenshots.ts --check-missing >/dev/null 2>&1; then
+          if node web/apps/consumer/tools/screenshots/capture-screenshots.ts --check-missing >/dev/null 2>&1; then
             MARKER="<!-- missing-web-screenshots-reminder -->"
             COMMENT_ID=$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq ".[] | select(.body | contains(\"$MARKER\")) | .id" | head -n 1 || true)
             if [ -n "$COMMENT_ID" ]; then

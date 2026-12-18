@@ -3,6 +3,85 @@
 import DataApiRuntime
 import Foundation
 
+/// A recurring weekly slot of a subject in the timetable's list layout. Slots without a subject code are events such as open days.
+public struct EasyStaffScheduleSlot: Codable, Hashable, Sendable {
+    /// The EasyStaff code of the subject (`EC516916`, `EC509287-GR1`).
+    public var subjectCode: String?
+    public var subjectName: String?
+    public var dayOfWeek: EasyStaffDayOfWeek?
+    /// `HH:mm`.
+    public var startTime: String?
+    /// `HH:mm`.
+    public var endTime: String?
+    /// Comma-separated, surname first (`FERSINI ELISABETTA, ZOPPIS ITALO FRANCESCO`).
+    public var teachers: String?
+    public var room: String?
+
+    public init(
+        subjectCode: String? = nil,
+        subjectName: String? = nil,
+        dayOfWeek: EasyStaffDayOfWeek? = nil,
+        startTime: String? = nil,
+        endTime: String? = nil,
+        teachers: String? = nil,
+        room: String? = nil
+    ) {
+        self.subjectCode = subjectCode
+        self.subjectName = subjectName
+        self.dayOfWeek = dayOfWeek
+        self.startTime = startTime
+        self.endTime = endTime
+        self.teachers = teachers
+        self.room = room
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case subjectCode = "codice_insegnamento"
+        case subjectName = "nome_insegnamento"
+        case dayOfWeek = "giorno"
+        case startTime = "ora_inizio"
+        case endTime = "ora_fine"
+        case teachers = "docente"
+        case room = "aula"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.subjectCode = container.decodeBlankAsNull(forKey: .subjectCode)
+        self.subjectName = container.decodeBlankAsNull(forKey: .subjectName)
+        self.dayOfWeek = container.decodeLenient(EasyStaffDayOfWeek.self, forKey: .dayOfWeek)
+        self.startTime = container.decodeBlankAsNull(forKey: .startTime)
+        self.endTime = container.decodeBlankAsNull(forKey: .endTime)
+        self.teachers = container.decodeBlankAsNull(forKey: .teachers)
+        self.room = container.decodeBlankAsNull(forKey: .room)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        if subjectCode != nil {
+            try container.encode(subjectCode, forKey: .subjectCode)
+        }
+        if subjectName != nil {
+            try container.encode(subjectName, forKey: .subjectName)
+        }
+        if dayOfWeek != nil {
+            try container.encode(dayOfWeek, forKey: .dayOfWeek)
+        }
+        if startTime != nil {
+            try container.encode(startTime, forKey: .startTime)
+        }
+        if endTime != nil {
+            try container.encode(endTime, forKey: .endTime)
+        }
+        if teachers != nil {
+            try container.encode(teachers, forKey: .teachers)
+        }
+        if room != nil {
+            try container.encode(room, forKey: .room)
+        }
+    }
+}
+
 /// A cell of a weekly schedule: a lesson, a closure of the university, or a kind this SDK doesn't know, which has none of the values below.
 public struct EasyStaffScheduleCell: Codable, Hashable, Sendable {
     public var type: EasyStaffScheduleCellType
@@ -13,7 +92,8 @@ public struct EasyStaffScheduleCell: Codable, Hashable, Sendable {
     public var subjectCode: String?
     /// The Esse3 code of a lesson's activity (`E3101Q113`), the same for every section and part (lectures, labs) of the subject.
     public var generalCode: String?
-    public var combinedCode: EasyStaffCombinedCode?
+    /// Where the lesson sits in the study program, `^`-separated (`E3101Q-11^GGG^E3101Q113^T1^MILANO`). Not reliable: the campus is missing on older lessons and the section can disagree with Esse3's partition, so match lessons on `codice_insegnamento` and `CodiceGenerale` instead.
+    public var combinedCode: String?
     public var id: String?
     public var dateTime: LocalDateTime?
     public var date: LocalDate?
@@ -41,7 +121,7 @@ public struct EasyStaffScheduleCell: Codable, Hashable, Sendable {
         subjectName: String? = nil,
         subjectCode: String? = nil,
         generalCode: String? = nil,
-        combinedCode: EasyStaffCombinedCode? = nil,
+        combinedCode: String? = nil,
         id: String? = nil,
         dateTime: LocalDateTime? = nil,
         date: LocalDate? = nil,
@@ -124,7 +204,7 @@ public struct EasyStaffScheduleCell: Codable, Hashable, Sendable {
         self.subjectName = container.decodeLenient(String.self, forKey: .subjectName)
         self.subjectCode = container.decodeLenient(String.self, forKey: .subjectCode)
         self.generalCode = container.decodeBlankAsNull(forKey: .generalCode)
-        self.combinedCode = container.decodeLenient(EasyStaffCombinedCode.self, forKey: .combinedCode)
+        self.combinedCode = container.decodeBlankAsNull(forKey: .combinedCode)
         self.id = container.decodeLenient(String.self, forKey: .id)
         self.dateTime = container.decodeEpochSeconds(forKey: .dateTime)
         self.date = try container.decodeTemporal(LocalDate.self, forKey: .date, pattern: "dd-MM-yyyy", blankAsNull: false)
@@ -221,63 +301,5 @@ public struct EasyStaffScheduleCell: Codable, Hashable, Sendable {
         if isExternal != false {
             try container.encode(isExternal, forKey: .isExternal)
         }
-    }
-}
-
-/// Where a lesson sits in the study program, written as `E3101Q-11^GGG^E3101Q113^T1^MILANO`.
-public struct EasyStaffCombinedCode: Codable, Hashable, Sendable, WireMapKey {
-    /// The study program and its regulation (`E3101Q-11`).
-    public var program: String
-    /// The curriculum path (`GGG`).
-    public var curriculumPath: String
-    /// The Esse3 code of the activity (`E3101Q113`).
-    public var activityCode: String
-    /// The section of a subject taught in several (`T1`, `T2`, `T1GEA` for its exercises), `TU` for a single section, `N0` when the subject isn't split.
-    public var section: String
-    /// The campus (`MILANO`).
-    public var site: String
-
-    public init(
-        program: String,
-        curriculumPath: String,
-        activityCode: String,
-        section: String,
-        site: String
-    ) {
-        self.program = program
-        self.curriculumPath = curriculumPath
-        self.activityCode = activityCode
-        self.section = section
-        self.site = site
-    }
-
-    /// Reads the form `program^curriculumPath^activityCode^section^site`.
-    public init?(wireKey: String) {
-        let parts = wireKey.components(separatedBy: "^")
-        guard parts.count >= 5 else { return nil }
-        guard let program = Optional(parts[0].trimmingCharacters(in: .whitespaces)) else { return nil }
-        guard let curriculumPath = Optional(parts[1].trimmingCharacters(in: .whitespaces)) else { return nil }
-        guard let activityCode = Optional(parts[2].trimmingCharacters(in: .whitespaces)) else { return nil }
-        guard let section = Optional(parts[3].trimmingCharacters(in: .whitespaces)) else { return nil }
-        guard let site = Optional(parts[4...].joined(separator: "^").trimmingCharacters(in: .whitespaces)) else { return nil }
-        self.init(program: program, curriculumPath: curriculumPath, activityCode: activityCode, section: section, site: site)
-    }
-
-    public var wireKey: String {
-        [program, curriculumPath, activityCode, section, site].joined(separator: "^")
-    }
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        let text = try container.decode(String.self)
-        guard let value = EasyStaffCombinedCode(wireKey: text) else {
-            throw DecodingError.dataCorruptedError(in: container, debugDescription: "Invalid EasyStaffCombinedCode '\(text)'")
-        }
-        self = value
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(wireKey)
     }
 }

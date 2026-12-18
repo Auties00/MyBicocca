@@ -24,7 +24,7 @@ final class EasyStaffScheduleLiveTests: XCTestCase {
             let program = try live.choose("program", [try await EasyStaffLive.coreGetStudyPrograms(live)].flatMap { $0 }.compactMap { $0.code })
             let years = [try live.choose("years", [try await EasyStaffLive.coreGetStudyPrograms(live)].flatMap { $0 }.compactMap { $0.years }.flatMap { $0 }.compactMap { $0.code })]
             let week = try LiveText.date(LiveTemplates.resolve("{today}"))
-            let result = try await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleCell\"}}", envelope: ["celle"]) { try await live.api.schedule.getScheduleByProgram(academicYear: academicYear, program: program, years: years, week: week, language: EasyStaffLanguage.italian) }
+            let result = try await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleCell\"}}", envelope: ["celle"]) { try await live.api.schedule.getScheduleByProgram(academicYear: academicYear, program: program, years: years, week: week, language: EasyStaffLanguage.french) }
             live.fingerprint { f in f.list(result) { item0 in EasyStaffLive.writeEasyStaffScheduleCell(f, item0) } }
         }
     }
@@ -35,7 +35,7 @@ final class EasyStaffScheduleLiveTests: XCTestCase {
             let program = try live.choose("program", [try await EasyStaffLive.coreGetStudyPrograms(live)].flatMap { $0 }.compactMap { $0.code })
             let years = [try live.choose("years", [try await EasyStaffLive.coreGetStudyPrograms(live)].flatMap { $0 }.compactMap { $0.years }.flatMap { $0 }.compactMap { $0.code })]
             let week = try LiveText.date(LiveTemplates.resolve("{today}"))
-            let result = try await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleCell\"}}", envelope: ["celle"]) { try await live.api.schedule.getScheduleByProgram(academicYear: academicYear, program: program, years: years, week: week, language: EasyStaffLanguage.english) }
+            let result = try await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleCell\"}}", envelope: ["celle"]) { try await live.api.schedule.getScheduleByProgram(academicYear: academicYear, program: program, years: years, week: week, span: EasyStaffScheduleSpan.academicYear) }
             live.fingerprint { f in f.list(result) { item0 in EasyStaffLive.writeEasyStaffScheduleCell(f, item0) } }
         }
     }
@@ -46,7 +46,7 @@ final class EasyStaffScheduleLiveTests: XCTestCase {
             let program = try live.choose("program", [try await EasyStaffLive.coreGetStudyPrograms(live)].flatMap { $0 }.compactMap { $0.code })
             let years = [try live.choose("years", [try await EasyStaffLive.coreGetStudyPrograms(live)].flatMap { $0 }.compactMap { $0.years }.flatMap { $0 }.compactMap { $0.code })]
             let week = try LiveText.date(LiveTemplates.resolve("{today}"))
-            let result = try await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleCell\"}}", envelope: ["celle"]) { try await live.api.schedule.getScheduleByProgram(academicYear: academicYear, program: program, years: years, week: week, language: EasyStaffLanguage.spanish) }
+            let result = try await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleCell\"}}", envelope: ["celle"]) { try await live.api.schedule.getScheduleByProgram(academicYear: academicYear, program: program, years: years, week: week, span: EasyStaffScheduleSpan.week) }
             live.fingerprint { f in f.list(result) { item0 in EasyStaffLive.writeEasyStaffScheduleCell(f, item0) } }
         }
     }
@@ -57,7 +57,7 @@ final class EasyStaffScheduleLiveTests: XCTestCase {
             let program = try live.choose("program", [try await EasyStaffLive.coreGetStudyPrograms(live)].flatMap { $0 }.compactMap { $0.code })
             let years = [try live.choose("years", [try await EasyStaffLive.coreGetStudyPrograms(live)].flatMap { $0 }.compactMap { $0.years }.flatMap { $0 }.compactMap { $0.code })]
             let week = try LiveText.date(LiveTemplates.resolve("{today}"))
-            let result = try await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleCell\"}}", envelope: ["celle"]) { try await live.api.schedule.getScheduleByProgram(academicYear: academicYear, program: program, years: years, week: week, language: EasyStaffLanguage.german) }
+            let result = try await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleCell\"}}", envelope: ["celle"]) { try await live.api.schedule.getScheduleByProgram(academicYear: academicYear, program: program, years: years, week: week, span: EasyStaffScheduleSpan.academicYear, language: EasyStaffLanguage.german) }
             live.fingerprint { f in f.list(result) { item0 in EasyStaffLive.writeEasyStaffScheduleCell(f, item0) } }
         }
     }
@@ -68,8 +68,74 @@ final class EasyStaffScheduleLiveTests: XCTestCase {
             let program = try live.choose("program", [try await EasyStaffLive.coreGetStudyPrograms(live)].flatMap { $0 }.compactMap { $0.code })
             let years = [try live.choose("years", [try await EasyStaffLive.coreGetStudyPrograms(live)].flatMap { $0 }.compactMap { $0.years }.flatMap { $0 }.compactMap { $0.code })]
             let week = try LiveText.date(LiveTemplates.resolve("{today}"))
-            let result = try await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleCell\"}}", envelope: ["celle"]) { try await live.api.schedule.getScheduleByProgram(academicYear: academicYear, program: program, years: years, week: week, language: EasyStaffLanguage.french) }
+            let result = try await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleCell\"}}", envelope: ["celle"]) { try await live.api.schedule.getScheduleByProgram(academicYear: academicYear, program: program, years: years, week: week, language: EasyStaffLanguage.spanish) }
             live.fingerprint { f in f.list(result) { item0 in EasyStaffLive.writeEasyStaffScheduleCell(f, item0) } }
+        }
+    }
+
+    func test_getScheduleSlotsByProgram1() async throws {
+        try await liveCase(EasyStaffLive.api, "Schedule.getScheduleSlotsByProgram#1") { live in
+            let academicYear = try live.choose("academicYear", [try await EasyStaffLive.coreGetAcademicYears(live)].flatMap { Array($0.entries.values) }.compactMap { $0.startYear }.compactMap { String($0) })
+            let program = try live.choose("program", [try await EasyStaffLive.coreGetStudyPrograms(live)].flatMap { $0 }.compactMap { $0.code })
+            let years = [try live.choose("years", [try await EasyStaffLive.coreGetStudyPrograms(live)].flatMap { $0 }.compactMap { $0.years }.flatMap { $0 }.compactMap { $0.code })]
+            let week = try LiveText.date(LiveTemplates.resolve("{today}"))
+            let result = try await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleSlot\"}}", envelope: ["celle"]) { try await live.api.schedule.getScheduleSlotsByProgram(academicYear: academicYear, program: program, years: years, week: week) }
+            live.fingerprint { f in f.list(result) { item0 in EasyStaffLive.writeEasyStaffScheduleSlot(f, item0) } }
+        }
+    }
+
+    func test_getScheduleSlotsByProgram2() async throws {
+        try await liveCase(EasyStaffLive.api, "Schedule.getScheduleSlotsByProgram#2", index: 1) { live in
+            let academicYear = try live.choose("academicYear", [try await EasyStaffLive.coreGetAcademicYears(live)].flatMap { Array($0.entries.values) }.compactMap { $0.startYear }.compactMap { String($0) })
+            let program = try live.choose("program", [try await EasyStaffLive.coreGetStudyPrograms(live)].flatMap { $0 }.compactMap { $0.code })
+            let years = [try live.choose("years", [try await EasyStaffLive.coreGetStudyPrograms(live)].flatMap { $0 }.compactMap { $0.years }.flatMap { $0 }.compactMap { $0.code })]
+            let week = try LiveText.date(LiveTemplates.resolve("{today}"))
+            let result = try await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleSlot\"}}", envelope: ["celle"]) { try await live.api.schedule.getScheduleSlotsByProgram(academicYear: academicYear, program: program, years: years, week: week, language: EasyStaffLanguage.italian) }
+            live.fingerprint { f in f.list(result) { item0 in EasyStaffLive.writeEasyStaffScheduleSlot(f, item0) } }
+        }
+    }
+
+    func test_getScheduleSlotsByProgram3() async throws {
+        try await liveCase(EasyStaffLive.api, "Schedule.getScheduleSlotsByProgram#3", index: 2) { live in
+            let academicYear = try live.choose("academicYear", [try await EasyStaffLive.coreGetAcademicYears(live)].flatMap { Array($0.entries.values) }.compactMap { $0.startYear }.compactMap { String($0) })
+            let program = try live.choose("program", [try await EasyStaffLive.coreGetStudyPrograms(live)].flatMap { $0 }.compactMap { $0.code })
+            let years = [try live.choose("years", [try await EasyStaffLive.coreGetStudyPrograms(live)].flatMap { $0 }.compactMap { $0.years }.flatMap { $0 }.compactMap { $0.code })]
+            let week = try LiveText.date(LiveTemplates.resolve("{today}"))
+            let result = try await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleSlot\"}}", envelope: ["celle"]) { try await live.api.schedule.getScheduleSlotsByProgram(academicYear: academicYear, program: program, years: years, week: week, language: EasyStaffLanguage.english) }
+            live.fingerprint { f in f.list(result) { item0 in EasyStaffLive.writeEasyStaffScheduleSlot(f, item0) } }
+        }
+    }
+
+    func test_getScheduleSlotsByProgram4() async throws {
+        try await liveCase(EasyStaffLive.api, "Schedule.getScheduleSlotsByProgram#4", index: 3) { live in
+            let academicYear = try live.choose("academicYear", [try await EasyStaffLive.coreGetAcademicYears(live)].flatMap { Array($0.entries.values) }.compactMap { $0.startYear }.compactMap { String($0) })
+            let program = try live.choose("program", [try await EasyStaffLive.coreGetStudyPrograms(live)].flatMap { $0 }.compactMap { $0.code })
+            let years = [try live.choose("years", [try await EasyStaffLive.coreGetStudyPrograms(live)].flatMap { $0 }.compactMap { $0.years }.flatMap { $0 }.compactMap { $0.code })]
+            let week = try LiveText.date(LiveTemplates.resolve("{today}"))
+            let result = try await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleSlot\"}}", envelope: ["celle"]) { try await live.api.schedule.getScheduleSlotsByProgram(academicYear: academicYear, program: program, years: years, week: week, language: EasyStaffLanguage.spanish) }
+            live.fingerprint { f in f.list(result) { item0 in EasyStaffLive.writeEasyStaffScheduleSlot(f, item0) } }
+        }
+    }
+
+    func test_getScheduleSlotsByProgram5() async throws {
+        try await liveCase(EasyStaffLive.api, "Schedule.getScheduleSlotsByProgram#5", index: 4) { live in
+            let academicYear = try live.choose("academicYear", [try await EasyStaffLive.coreGetAcademicYears(live)].flatMap { Array($0.entries.values) }.compactMap { $0.startYear }.compactMap { String($0) })
+            let program = try live.choose("program", [try await EasyStaffLive.coreGetStudyPrograms(live)].flatMap { $0 }.compactMap { $0.code })
+            let years = [try live.choose("years", [try await EasyStaffLive.coreGetStudyPrograms(live)].flatMap { $0 }.compactMap { $0.years }.flatMap { $0 }.compactMap { $0.code })]
+            let week = try LiveText.date(LiveTemplates.resolve("{today}"))
+            let result = try await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleSlot\"}}", envelope: ["celle"]) { try await live.api.schedule.getScheduleSlotsByProgram(academicYear: academicYear, program: program, years: years, week: week, language: EasyStaffLanguage.german) }
+            live.fingerprint { f in f.list(result) { item0 in EasyStaffLive.writeEasyStaffScheduleSlot(f, item0) } }
+        }
+    }
+
+    func test_getScheduleSlotsByProgram6() async throws {
+        try await liveCase(EasyStaffLive.api, "Schedule.getScheduleSlotsByProgram#6", index: 5) { live in
+            let academicYear = try live.choose("academicYear", [try await EasyStaffLive.coreGetAcademicYears(live)].flatMap { Array($0.entries.values) }.compactMap { $0.startYear }.compactMap { String($0) })
+            let program = try live.choose("program", [try await EasyStaffLive.coreGetStudyPrograms(live)].flatMap { $0 }.compactMap { $0.code })
+            let years = [try live.choose("years", [try await EasyStaffLive.coreGetStudyPrograms(live)].flatMap { $0 }.compactMap { $0.years }.flatMap { $0 }.compactMap { $0.code })]
+            let week = try LiveText.date(LiveTemplates.resolve("{today}"))
+            let result = try await live.call("{\"k\":\"list\",\"e\":{\"k\":\"record\",\"n\":\"EasyStaffScheduleSlot\"}}", envelope: ["celle"]) { try await live.api.schedule.getScheduleSlotsByProgram(academicYear: academicYear, program: program, years: years, week: week, language: EasyStaffLanguage.french) }
+            live.fingerprint { f in f.list(result) { item0 in EasyStaffLive.writeEasyStaffScheduleSlot(f, item0) } }
         }
     }
 

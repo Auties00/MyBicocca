@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- AppCompat parent (not platform Material): MyBicoccaActivity is an AppCompatActivity
+         so AppCompatDelegate.setApplicationLocales can apply in-app locales pre-Android 13. -->
+    <style name="Theme.MyBicocca" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:windowBackground">@color/launcher_background</item>
+        <item name="android:statusBarColor">@color/launcher_background</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.MyBicocca.OssLicenses" parent="Theme.AppCompat.DayNight.DarkActionBar" />
+</resources>

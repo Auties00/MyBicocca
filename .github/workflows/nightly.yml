@@ -137,7 +137,7 @@ jobs:
 
       - name: Build nightly APK
         if: steps.version.outputs.skip != 'true'
-        run: ./gradlew assembleNightly
+        run: ./gradlew :apps:consumer:assembleNightly
 
       - name: Generate changelog
         if: steps.version.outputs.skip != 'true'
@@ -174,7 +174,7 @@ jobs:
           prerelease:       true
           make_latest:      false
           body_path:        ${{ runner.temp }}/nightly-notes.md
-          files:            android/app/build/outputs/apk/nightly/**/*.apk
+          files:            android/apps/consumer/build/outputs/apk/nightly/**/*.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
