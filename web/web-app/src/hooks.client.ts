@@ -7,6 +7,7 @@ import { updated } from '$app/state';
 import { installPreloadRecovery } from '#lib/data/preloadRecovery.ts';
 import { session } from '#lib/data/session.svelte.ts';
 import { installTelemetry, reportCaughtByKit } from '#lib/telemetry/install.ts';
+import { installPressWhileTyping } from '#lib/ui/pressWhileTyping.ts';
 
 /**
  * Starts reading the stored accounts (and loading the SDK for the active one) as the app boots. It
@@ -16,6 +17,7 @@ import { installTelemetry, reportCaughtByKit } from '#lib/telemetry/install.ts';
 export const init: ClientInit = () => {
 	installTelemetry();
 	installPreloadRecovery({ isStale: () => updated.check() });
+	installPressWhileTyping();
 	void session.load();
 };
 

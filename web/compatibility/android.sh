@@ -52,7 +52,7 @@ adb shell getprop sys.boot_completed | grep -q 1 || { cat emulator.log; exit 1; 
 # for a stable package manager, window manager and SystemUI. SystemUI can crash while it changes the
 # navigation bar, and a browser started meanwhile stays black.
 wait_android() {
- local consecutive=0 ui='' last=''
+ local consecutive=0 ui='' last='' attempt
  for attempt in {1..90}; do
   ui=$(adb shell pidof com.android.systemui 2>/dev/null | tr -d '\r' || true)
   if [[ "$ui" != "$last" ]]; then consecutive=0; last=$ui; fi
@@ -83,6 +83,7 @@ cutout() {
 # idempotent provisioning and retain the crash buffer on failure.
 # On a slow machine Android says that its own bars do not respond, over the page and every control in it.
 provision() {
+ local attempt
  for attempt in {1..4}; do
   if adb shell wm dismiss-keyguard &&
      adb shell settings put system screen_off_timeout 2147483647 &&
@@ -137,7 +138,8 @@ for config in "${sizes[@]}"; do
  esac
  adb shell settings put system font_scale "$scale"
  export SCREEN="$size, ${density}dpi, $mode, text ×$scale" TURNED=$((i % 2))
- for attempt in 1 2; do
+ # A name of its own: wait_android and provision count with "attempt".
+ for turn in 1 2; do
   # Allow Android to finish the configuration change before starting the browser.
   wait_android
   adb logcat -c || true
@@ -147,7 +149,7 @@ for config in "${sizes[@]}"; do
    adb logcat -b crash -d -t 400 >results/crash.log || true
    adb logcat -b all -d 2>/dev/null | grep -aE 'am_(kill|proc_died|crash|anr)|Force stopping|lowmemorykiller|Killing [0-9]+|Fatal signal|updatedPkg' | tail -n 200 >results/processes.log || true
   fi
-  if (( result == 0 || attempt == 2 || (result != 75 && result != 124) )); then break; fi
+  if (( result == 0 || turn == 2 || (result != 75 && result != 124) )); then break; fi
   echo "::warning title=Browser died::$BROWSER on Android $API at $size stopped. Running the device again."
   tail -n 20 results/processes.log || true
   mv results "device-$BROWSER-$size-died"

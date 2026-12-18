@@ -26,6 +26,7 @@ const commands = {
 	}),
 	exists: (selector) => !!query(selector),
 	destination: (selector) => query(selector)?.pathname,
+	trace: () => ({ trace: window.__ciTrace, inputs: window.__ciInputs }),
 	controlled: () => !!navigator.serviceWorker?.controller,
 	// The control nearest the bottom of the top layer: the one a browser bar would cover.
 	lowest: () => {

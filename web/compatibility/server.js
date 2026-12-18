@@ -33,6 +33,41 @@ function setup({ now, language, loseStorage }) {
 		trace.push(
 			`${Math.round(performance.now())} ms ${what}: ${error?.name ?? ''} ${error?.message ?? error}`
 		);
+	// The last presses and where the focus went, for a press that did nothing.
+	const inputs = (window.__ciInputs = []);
+	for (const type of [
+		'pointerdown',
+		'pointerup',
+		'pointercancel',
+		'mousedown',
+		'mouseup',
+		'click',
+		'focusin',
+		'focusout',
+		'cancel',
+		'close',
+		'scroll',
+		'resize'
+	])
+		addEventListener(
+			type,
+			(event) => {
+				const e = event.target;
+				const what =
+					e instanceof Element
+						? e.tagName +
+							' ' +
+							(e.getAttribute('aria-label') ?? e.textContent ?? '').trim().slice(0, 24)
+						: '';
+				const at =
+					'clientY' in event ? ` at ${Math.round(event.clientX)},${Math.round(event.clientY)}` : '';
+				inputs.push(
+					`${Math.round(performance.now())} ${type} ${what}${at} (${innerHeight} high, scrolled ${Math.round(scrollY)})`
+				);
+				if (inputs.length > 60) inputs.shift();
+			},
+			{ capture: true, passive: true }
+		);
 	addEventListener('vite:preloadError', (event) => note('code', event.payload));
 	const { error: log } = console;
 	console.error = (...args) => {

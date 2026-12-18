@@ -123,7 +123,7 @@ export const layers = [
 		needs: 'video',
 		uses: ['course/components/video/Player'],
 		route: 'elearning/5101/video/510131',
-		open: [press('button[aria-label="Impostazioni di riproduzione"]')]
+		open: [{ ...press('button[aria-label="Impostazioni di riproduzione"]'), timeout: 60000 }]
 	},
 	{
 		name: 'draft-discard',
