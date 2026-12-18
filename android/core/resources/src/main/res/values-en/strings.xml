@@ -152,6 +152,7 @@
     <string name="elearning_filter_favourites">Favourites</string>
     <string name="elearning_filter_year">Year %1$d</string>
     <string name="elearning_filter_others">Other courses</string>
+    <string name="elearning_filter_career_unnamed">Career %1$d</string>
     <string name="elearning_filter_no_courses">No courses for this filter</string>
     <string name="elearning_filter_change_hint">Change the filter to see other courses.</string>
     <string name="elearning_no_courses">No courses</string>

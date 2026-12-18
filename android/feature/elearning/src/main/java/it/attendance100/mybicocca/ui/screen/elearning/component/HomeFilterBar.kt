@@ -86,30 +86,22 @@ fun HomeFilterBar(
     val favourites = stringResource(R.string.elearning_filter_favourites)
     val others = stringResource(R.string.elearning_filter_others)
 
-    val careers = remember(options.years) {
-        val seen = LinkedHashMap<CareerId, String>()
-        for (chip in options.years) {
-            if (chip.careerId !in seen && chip.careerName.isNotBlank()) {
-                seen[chip.careerId] = chip.careerName
-            }
-        }
-        seen.entries.map { it.key to it.value }
+    val careerIds = remember(options.years) { options.years.map { it.careerId }.distinct() }
+    val careers = careerIds.mapIndexed { index, id ->
+        val name = options.years.first { it.careerId == id }.careerName
+        id to name.ifBlank { stringResource(R.string.elearning_filter_career_unnamed, index + 1) }
     }
     val hasMultipleCareers = careers.size > 1
 
-    var activeCareerId by remember(careers) {
-        mutableStateOf(
-            (selected as? CourseFilter.ByYear)?.careerId?.takeIf { id -> careers.any { it.first == id } }
-                ?: options.newestOpenCareer?.takeIf { id -> careers.any { it.first == id } }
-                ?: careers.firstOrNull()?.first,
-        )
+    // Not keyed on the chips, so hiding a course does not undo the student's pick.
+    var pickedCareerId by remember { mutableStateOf<CareerId?>(null) }
+    LaunchedEffect(selected) {
+        (selected as? CourseFilter.ByYear)?.careerId?.let { pickedCareerId = it }
     }
-    LaunchedEffect(selected, careers) {
-        val selectedCareer = (selected as? CourseFilter.ByYear)?.careerId
-        if (selectedCareer != null && careers.any { it.first == selectedCareer }) {
-            activeCareerId = selectedCareer
-        }
-    }
+    val activeCareerId = pickedCareerId?.takeIf { it in careerIds }
+        ?: (selected as? CourseFilter.ByYear)?.careerId?.takeIf { it in careerIds }
+        ?: options.newestOpenCareer?.takeIf { it in careerIds }
+        ?: careerIds.firstOrNull()
 
     val visibleYears = remember(options.years, hasMultipleCareers, activeCareerId) {
         if (hasMultipleCareers && activeCareerId != null) {
@@ -156,11 +148,11 @@ fun HomeFilterBar(
             val activeName = careers.firstOrNull { it.first == activeCareerId }?.second ?: careers.first().second
             CareerPickerPill(
                 careers = careers,
-                selectedCareerId = activeCareerId!!,
+                selectedCareerId = activeCareerId,
                 selectedCareerName = activeName,
                 yearFilterActive = selected is CourseFilter.ByYear,
                 onSelectCareer = { chosenId ->
-                    activeCareerId = chosenId
+                    pickedCareerId = chosenId
                     if (selected is CourseFilter.ByYear) {
                         val careerYears = options.years.filter { it.careerId == chosenId }
                         val target = careerYears.firstOrNull { it.year == selected.year }
