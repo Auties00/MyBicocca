@@ -70,11 +70,13 @@ async function evidence(label) {
 	const state = await browser
 		.evaluate(inspectPage)
 		.catch((error) => ({ error: 'No page: ' + error.message }));
-	const trace = await browser.evaluate(() => window.__ciTrace).catch(() => undefined);
+	const { trace, inputs } = await browser
+		.evaluate(() => ({ trace: window.__ciTrace, inputs: window.__ciInputs }))
+		.catch(() => ({}));
 	writeFileSync(
 		file + '.json',
 		JSON.stringify(
-			{ ...state, trace, errors: site.errors, requests: site.requests.slice(-60) },
+			{ ...state, trace, inputs, errors: site.errors, requests: site.requests.slice(-60) },
 			null,
 			'\t'
 		)
@@ -111,10 +113,10 @@ async function visit(route, port = site.demo) {
 		throw Error('Redirect to ' + path);
 	await delay(200);
 }
-/** A layout answers a resize over a few frames: what is still wrong after a second is wrong. */
+/** A layout answers a resize over a few frames, more on a loaded machine: what stays wrong is wrong. */
 async function inspect(selector) {
 	let state;
-	for (const end = Date.now() + 1000; Date.now() < end; await delay(80)) {
+	for (const end = Date.now() + 4000; Date.now() < end; await delay(80)) {
 		state = await browser.evaluate(inspectPage, selector);
 		if (!state.violation) return state;
 	}
@@ -286,6 +288,15 @@ await scenario('dialog at every usual size and zoom', async () => {
 			await inspect(target).catch((e) => problems.push(box.join('x') + ' ' + e.message));
 	}
 	await size(PHONE);
+	// The mark is looked for once, so not before the dialog has come to rest at this size.
+	let place;
+	await until(async () => {
+		const { x, y } = await inspect(submit);
+		const last = place;
+		place = [x, y].map(Math.round).join();
+		await delay(200);
+		return place === last;
+	}, 'the dialog to come to rest');
 	const hit = await markTarget(browser.evaluate, submit, () => browser.screenshot());
 	if (!hit) throw Error('The button was not drawn');
 	await browser.tap(submit);

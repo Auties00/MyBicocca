@@ -13,7 +13,8 @@ export function seek({ css, text }) {
 		if (wanted && !label.replace(/\s+/g, ' ').toLocaleLowerCase().includes(wanted)) continue;
 		// A field the design draws itself is pressed through its label.
 		const r = e.getBoundingClientRect();
-		const hidden = r.width < 4 || r.height < 4 || getComputedStyle(e).opacity === '0';
+		const look = getComputedStyle(e);
+		const hidden = r.width < 4 || r.height < 4 || look.opacity === '0' || look.clipPath !== 'none';
 		const target = hidden && e.labels?.[0] ? e.labels[0] : e;
 		const box = target.getBoundingClientRect();
 		if (e !== document.documentElement && (box.width < 1 || box.height < 1)) continue;

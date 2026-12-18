@@ -297,7 +297,9 @@ const driver = {
 		throw Error('A phone has no such key');
 	},
 	async tap(selector) {
-		if (!(await evaluate(reachable, selector))) await probe.ask('center', selector);
+		// All of it must show, not only its middle: a bar over one edge would take part of the presses.
+		const { violation } = await evaluate(inspectPage, selector);
+		if (violation) await probe.ask('center', selector);
 		// Under the keyboard, and the page has no further to scroll: put the keyboard away, as a
 		// person does.
 		if (!(await evaluate(reachable, selector)) && (await keyboard())) {
@@ -315,7 +317,13 @@ const driver = {
 		if (ios) {
 			const field = await session.findElement('-ios predicate string', 'hasKeyboardFocus == true');
 			await session.elementSendKeys(Object.values(field)[0], text);
-		} else await adb('shell', 'input', 'text', text.replaceAll(' ', '%s'));
+		} else {
+			// Typed at once, a slow device puts the letters in the wrong order. One by one it keeps up.
+			for (const letter of text) {
+				await adb('shell', 'input', 'text', letter === ' ' ? '%s' : letter);
+				await delay(60);
+			}
+		}
 		await delay(500);
 	}
 };
@@ -357,7 +365,10 @@ async function testDialog(label, withKeyboard) {
 	await hideKeyboard();
 	const after = await inspect();
 	// A keyboard that left its gap behind would show as a page shorter than before it opened.
-	if (withKeyboard && after.scale === before.scale && after.height < before.layoutHeight - 120)
+	// Firefox enlarges a small field and leaves the page so: the window then shows less of it, not
+	// because of the keyboard. Compare at the zoom the page is at.
+	const whole = after.layoutHeight * Math.min(1, after.width / after.layoutWidth);
+	if (withKeyboard && after.height < whole - 60)
 		throw Error('The page stayed ' + after.height + 'px high after the keyboard closed');
 	if (withKeyboard) {
 		await rotate(true);
@@ -582,13 +593,14 @@ try {
 				await hung(file, failed.match(/^(?:page|landscape) (.+)/)?.[1]).catch((e) =>
 					console.warn('No stack:', e.message)
 				);
+				const traces = await probe.ask('trace', undefined, 5000).catch(() => ({}));
 				const state = await probe
 					.ask('inspectPage', undefined, 5000)
 					.catch((e) => ({ error: e.message }));
 				writeFileSync(
 					file + '.json',
 					JSON.stringify(
-						{ ...state, errors: site.errors, requests: site.requests.slice(-60) },
+						{ ...state, ...traces, errors: site.errors, requests: site.requests.slice(-60) },
 						null,
 						'\t'
 					)

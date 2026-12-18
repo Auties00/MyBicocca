@@ -4,12 +4,11 @@
 export function auditPage(scope) {
 	const problems = [];
 	const vv = window.visualViewport;
-	const view = () => ({
-		left: vv?.offsetLeft || 0,
-		top: vv?.offsetTop || 0,
-		width: vv?.width || innerWidth,
-		height: vv?.height || innerHeight
-	});
+	// Zoomed in, the rest of the page is a pan away: what counts is the page's own window.
+	const view = () =>
+		vv && vv.width > innerWidth - 2
+			? { left: vv.offsetLeft, top: vv.offsetTop, width: vv.width, height: vv.height }
+			: { left: 0, top: 0, width: innerWidth, height: innerHeight };
 	const name = (e) => {
 		const label =
 			e.getAttribute('aria-label') || e.labels?.[0]?.textContent || e.textContent || e.name || '';
