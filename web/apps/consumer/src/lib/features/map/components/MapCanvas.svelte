@@ -174,11 +174,7 @@
 	const MIN_FLY_MS = 380;
 	const MAX_FLY_MS = 1200;
 
-	function flyDuration(
-		map: MapLibreMap,
-		to: { lng: number; lat: number },
-		toZoom: number
-	): number {
+	function flyDuration(map: MapLibreMap, to: { lng: number; lat: number }, toZoom: number): number {
 		const from = map.getCenter();
 		const midLat = ((from.lat + to.lat) / 2) * (Math.PI / 180);
 		const dx = (to.lng - from.lng) * 111_320 * Math.cos(midLat);
@@ -258,7 +254,9 @@
 		const space = [padding.top, padding.right, padding.bottom, padding.left, size].join(',');
 		if (!map) return;
 		untrack(() => {
-			const currentCity = framing.userMoved ? nearestCity(map.getCenter(), buildings) : framing.city;
+			const currentCity = framing.userMoved
+				? nearestCity(map.getCenter(), buildings)
+				: framing.city;
 			const canAnimate = placed && !reducedMotion.current;
 			if (!placed && building) framing.codes = codes;
 			placed = true;

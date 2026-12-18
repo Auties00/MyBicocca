@@ -3,7 +3,7 @@
 	import IconDotsSixVertical from '~icons/ph/dots-six-vertical';
 	import IconMagnifyingGlassMinus from '~icons/ph/magnifying-glass-minus';
 	import IconMagnifyingGlassPlus from '~icons/ph/magnifying-glass-plus';
-	import IconPencilSimple from '~icons/ph/pencil-simple';
+	import IconCalendarDots from '~icons/ph/calendar-dots';
 	import { monthOf, monthWeeks, weekDays } from '#lib/format/days.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { CalendarController } from '../controller.svelte.ts';
@@ -323,6 +323,7 @@
 									colors={data.colors}
 									onselect={(day) => ctl.goTo(day)}
 									onopen={ctl.openOnDay}
+									onstep={ctl.step}
 								/>
 							</div>
 							<div class="legends">
@@ -419,7 +420,7 @@
 {/if}
 
 <Fab
-	icon={IconPencilSimple}
+	icon={IconCalendarDots}
 	label={m.calendars_edit()}
 	shortcut="C"
 	flagged={ctl.anyHidden}

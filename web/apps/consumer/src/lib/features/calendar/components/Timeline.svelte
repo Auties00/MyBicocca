@@ -430,9 +430,41 @@
 		return () => offs.forEach((off) => off());
 	}
 
-	function frame(placed: Placement<CalendarEvent>, columnWidth: number) {
-		const top = (placed.start - span.start) * minutePx + 1;
-		const height = Math.max(8, (placed.end - placed.start) * minutePx - 2);
+	function frame(
+		placed: Placement<CalendarEvent>,
+		columnWidth: number,
+		dayItems: readonly Placement<CalendarEvent>[],
+		itemIndex: number
+	) {
+		const stepped =
+			step > 1 && placed.width < 1 && columnWidth > 0 && columnWidth * placed.width < 46;
+		let top = (placed.start - span.start) * minutePx + 1;
+		let height = Math.max(8, (placed.end - placed.start) * minutePx - 2);
+		if (stepped) {
+			/* If two overlapping cards start at nearly the same minute, nudge the upper one down slightly so both labels stay readable. */
+			let sameStartBefore = 0;
+			for (let i = 0; i < itemIndex; i++) {
+				const prev = dayItems[i];
+				if (prev.end > placed.start && placed.start - prev.start < 15) sameStartBefore++;
+			}
+			const nudge = Math.min(sameStartBefore * 20, Math.max(0, height - 24));
+			top += nudge;
+			height = Math.max(20, height - nudge);
+			const stepOffset = Math.min(placed.lane * 6, Math.max(0, columnWidth - 34));
+			const start = leadInset + stepOffset;
+			const width = Math.max(6, columnWidth - start - inset);
+			return {
+				top: `${top}px`,
+				height: `${height}px`,
+				left: `${start}px`,
+				width: `max(6px, calc(100% - ${start + inset}px))`,
+				widthPx: width,
+				heightPx: height,
+				stacked: placed.lane > 0 || itemIndex > 0,
+				zIndex: 1 + itemIndex,
+				density: cardDensity(width, height, cardText(placed.item))
+			};
+		}
 		const start = placed.x === 0 ? leadInset : inset;
 		const width = Math.max(6, columnWidth * placed.width - start - inset);
 		return {
@@ -442,6 +474,8 @@
 			width: `max(6px, calc(${placed.width * 100}% - ${start + inset}px))`,
 			widthPx: width,
 			heightPx: height,
+			stacked: false,
+			zIndex: undefined,
 			density: cardDensity(width, height, cardText(placed.item))
 		};
 	}
@@ -555,8 +589,14 @@
 													</span>
 												{/if}
 											{:else}
-												{#each layouts.get(day) ?? [] as placed (placed.item.id)}
-													{@const geometry = frame(placed, grid?.widths[index] ?? 0)}
+												{@const dayItems = layouts.get(day) ?? []}
+												{#each dayItems as placed, itemIndex (placed.item.id)}
+													{@const geometry = frame(
+														placed,
+														grid?.widths[index] ?? 0,
+														dayItems,
+														itemIndex
+													)}
 													<EventCard
 														event={placed.item}
 														density={geometry.density}
@@ -569,6 +609,8 @@
 														height={geometry.height}
 														left={geometry.left}
 														width={geometry.width}
+														stacked={geometry.stacked}
+														zIndex={geometry.zIndex}
 														{onopen}
 													/>
 												{/each}
@@ -703,6 +745,8 @@
 
 	.body {
 		position: relative;
+		z-index: 1;
+		isolation: isolate;
 		block-size: var(--body-h);
 	}
 

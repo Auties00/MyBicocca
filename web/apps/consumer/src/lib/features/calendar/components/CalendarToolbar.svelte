@@ -4,7 +4,7 @@
 	import IconCaretRight from '~icons/ph/caret-right';
 	import IconMagnifyingGlassMinus from '~icons/ph/magnifying-glass-minus';
 	import IconMagnifyingGlassPlus from '~icons/ph/magnifying-glass-plus';
-	import IconPencilSimple from '~icons/ph/pencil-simple';
+	import IconCalendarDots from '~icons/ph/calendar-dots';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
@@ -139,7 +139,7 @@
 	<!-- Below 1024 px the floating button opens the calendars instead. -->
 	{#if expanded.current}
 		<span class={['calendars', { flagged: hidden }]}>
-			<Button variant="solid" icon={IconPencilSimple} onclick={oncalendars} aria-keyshortcuts="C">
+			<Button variant="solid" icon={IconCalendarDots} onclick={oncalendars} aria-keyshortcuts="C">
 				{m.calendars_edit()}{#if hidden}<span class="sr-only">, {m.calendars_some_hidden()}</span
 					>{/if}
 			</Button>
