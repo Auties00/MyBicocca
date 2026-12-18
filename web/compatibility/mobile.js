@@ -9,13 +9,15 @@ import { adb, markTarget, nativeTap, orient, run, screen, swipe } from './device
 import {
 	closeSheet,
 	depth,
+	focused,
 	forget,
 	hasCamera,
 	layer,
 	openSheet,
 	pending,
 	playsVideo,
-	reachable
+	reachable,
+	written
 } from './page.js';
 import { pages } from './pages.js';
 import { record } from './record.js';
@@ -39,6 +41,9 @@ const report = new Report(process.env.TARGET ?? name, {
 	screen: process.env.SCREEN
 });
 process.on('unhandledRejection', (error) => site.errors.push('Driver: ' + error.message));
+// Most checks talk to the page alone. After this many seconds without a command Appium closes the
+// browser, which looked like a crash: longer than any run.
+const QUIET = 4 * 60 * 60;
 const capabilities = ios
 	? {
 			platformName: 'iOS',
@@ -57,7 +62,7 @@ const capabilities = ios
 			'appium:showXcodeLog': true,
 			'appium:usePrebuiltWDA': true,
 			'appium:derivedDataPath': process.env.WDA_BUILD,
-			'appium:newCommandTimeout': 900
+			'appium:newCommandTimeout': QUIET
 		}
 	: {
 			platformName: 'Android',
@@ -66,7 +71,7 @@ const capabilities = ios
 			'appium:deviceName': 'emulator',
 			// With more than one device attached, adb and Appium must mean the same one.
 			...(process.env.ANDROID_SERIAL && { 'appium:udid': process.env.ANDROID_SERIAL }),
-			'appium:newCommandTimeout': 900,
+			'appium:newCommandTimeout': QUIET,
 			'appium:chromeOptions': {
 				args: [
 					'--disable-features=Translate',
@@ -288,10 +293,30 @@ const capture = async () => {
 	const rect = ios && (await session.getWindowRect());
 	return ios ? orient(image, rect.width > rect.height) : image;
 };
+/** Enlarged by the browser, the window shows a part of the page: drags it over to the control. */
+async function pan(selector) {
+	for (let i = 0; i < 4; i++) {
+		const state = await evaluate(inspectPage, selector);
+		const zoomed = state.width < state.clientWidth - 2;
+		if (!zoomed || state.violation !== 'Control outside visible viewport') return;
+		const image = await screen(ios);
+		const k = image.readUInt32BE(16) / state.width;
+		const [w, h] = [image.readUInt32BE(16), image.readUInt32BE(20)];
+		const reach = (way, size) => Math.round(Math.max(-size, Math.min(size, way * k)));
+		const dx = reach(state.left + state.width / 2 - state.x, w * 0.35),
+			dy = reach(state.top + state.height / 2 - state.y, h * 0.2);
+		const from = [w / 2 - dx / 2, h * 0.45 - dy / 2].map(Math.round);
+		const to = [from[0] + dx, from[1] + dy];
+		await adb('shell', 'input', 'swipe', ...[...from, ...to].map(String), '700');
+		await settled();
+	}
+}
 let taps = 0;
 /** What the shared scenarios need of a device. Every press is a finger at the control's place. */
 const driver = {
 	evaluate,
+	// An emulator drawing in software can take this long to lay out a page it has just filled.
+	patience: 12000,
 	path: async () => new URL(await probe.ask('url')).pathname,
 	key: async () => {
 		throw Error('A phone has no such key');
@@ -306,6 +331,7 @@ const driver = {
 			await hideKeyboard();
 			if (!(await evaluate(reachable, selector))) await probe.ask('center', selector);
 		}
+		if (!ios) await pan(selector);
 		await settled();
 		await nativeTap(session, ios, execute, selector, 'tap-' + (taps++ % 6));
 	},
@@ -314,14 +340,45 @@ const driver = {
 		if (firefox) await dismissPasswordSuggestion();
 		await this.tap(selector);
 		await probe.waitFor(keyboard, 'software keyboard', 20000);
+		// It may still be up for the field before: the first letter would go there.
+		await probe.waitFor(() => evaluate(focused, selector), 'the focus in ' + selector, 10000);
 		if (ios) {
-			const field = await session.findElement('-ios predicate string', 'hasKeyboardFocus == true');
-			await session.elementSendKeys(Object.values(field)[0], text);
+			// Not found, the driver answers with an error instead of an element. Safari on iPadOS 27 marks no
+			// field as focused: then the letters go to whatever has the focus, as a keyboard's would.
+			const field = await session
+				.findElement('-ios predicate string', 'hasKeyboardFocus == true')
+				.catch(() => ({}));
+			const id = field.error ? undefined : Object.values(field)[0];
+			if (id) await session.elementSendKeys(id, text);
+			else {
+				const answer = await fetch(`http://127.0.0.1:4723/session/${session.sessionId}/keys`, {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ value: [...text] })
+				});
+				if (!answer.ok) throw Error('The keys did not reach the field: ' + (await answer.text()));
+			}
+			await delay(500);
+			const value = await evaluate(written, selector);
+			if (value !== undefined && value !== text)
+				throw Error(`Typed "${text}", the field holds "${value}"`);
 		} else {
 			// Typed at once, a slow device puts the letters in the wrong order. One by one it keeps up.
-			for (const letter of text) {
-				await adb('shell', 'input', 'text', letter === ' ' ? '%s' : letter);
-				await delay(60);
+			// Even so one gets lost now and then: look at the field, as a person does, and write it again.
+			for (let turn = 1; ; turn++) {
+				for (const letter of text) {
+					await adb('shell', 'input', 'text', letter === ' ' ? '%s' : letter).catch(() => {});
+					await delay(60 * turn);
+				}
+				await delay(500);
+				const value = await evaluate(written, selector);
+				if (value === undefined || value === text) break;
+				if (turn === 3) throw Error(`Typed "${text}", the field holds "${value}"`);
+				console.warn(`Typed "${text}", the field holds "${value}"`);
+				await adb('shell', 'input', 'keyevent', 'KEYCODE_MOVE_END');
+				for (let i = 0; i < value.length; i++)
+					await adb('shell', 'input', 'keyevent', 'KEYCODE_DEL');
+				await delay(300);
 			}
 		}
 		await delay(500);
@@ -383,6 +440,8 @@ async function testDialog(label, withKeyboard) {
 async function seesField() {
 	const { height } = await probe.ask('inspectPage');
 	if (height >= 60) return inspect(pin);
+	// Large text, a low phone and the keyboard: not even the field's own height is left.
+	if (height < 36) return;
 	if (!(await evaluate(reachable, pin)))
 		throw Error('The field is hidden in the ' + height + 'px left');
 }
@@ -435,6 +494,12 @@ async function testLayer(spec) {
 }
 async function testPage(route) {
 	await visit(route);
+	// The check-in gives its code field the focus, and Safari on iPadOS 27 raises the keyboard for it.
+	// The page's own layout is what is checked here: put it away, as the student would.
+	if (await keyboard()) {
+		console.log('The keyboard opened with ' + route);
+		await hideKeyboard();
+	}
 	const problems = [];
 	const look = (label) => audit(driver, label).catch((error) => problems.push(error.message));
 	await look('as it opens');
@@ -455,7 +520,17 @@ async function offline() {
 	await probe.waitFor(() => probe.ask('controlled'), 'the service worker', 90000);
 	// A slow device may still be loading the page: cutting it off there tests something else.
 	await probe.waitFor(async () => (await probe.ask('pending')) === true, 'the sign-in page', 45000);
-	await delay(1500);
+	let asked = site.answers,
+		since = Date.now();
+	await probe.waitFor(
+		async () => {
+			if (asked !== site.answers) since = Date.now();
+			asked = site.answers;
+			return Date.now() - since > 2500;
+		},
+		'the last of its code',
+		45000
+	);
 	site.network = 'offline';
 	await probe.ask('go', url(site.prod, 'login')).catch(() => {});
 	await delay(1500);
@@ -580,6 +655,15 @@ try {
 		if (only && !only.test(label)) return;
 		site.errors.length = 0;
 		site.network = 'ok';
+		// "Pixel Launcher keeps stopping", over whatever is being tested.
+		if (!ios)
+			await adb(
+				'shell',
+				'am',
+				'broadcast',
+				'-a',
+				'android.intent.action.CLOSE_SYSTEM_DIALOGS'
+			).catch(() => {});
 		const passed = await report.scenario(
 			label,
 			async () => {

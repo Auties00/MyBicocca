@@ -1,4 +1,4 @@
-// Self-contained: runs in Playwright, WebDriver and, through the probe, on phones.
+// Self-contained: runs inside the page, on computers and, through the probe, on phones.
 // Scrolls to every control a student can use and checks that a finger would reach it there, that no
 // text is cut off without an ellipsis, and that the end of the page is not under a fixed bar.
 export function auditPage(scope) {
@@ -125,6 +125,34 @@ export function auditPage(scope) {
 			if (!spots.some(([a, b]) => belongs(document.elementFromPoint(a, b), target)))
 				problems.push('Covered: ' + name(e) + ' by ' + (hit ? name(hit) : 'nothing'));
 		}
+	}
+	// A box narrower than one of its words splits it over lines, a letter a line at worst. Long
+	// tokens (addresses, file names) may break; ordinary words may not. The browser says which lines
+	// each word lies on.
+	const range = document.createRange();
+	const splits = (e) => {
+		const style = getComputedStyle(e);
+		if (/nowrap|pre/.test(style.whiteSpace) || style.hyphens === 'auto') return false;
+		if (style.clipPath !== 'none' || style.visibility !== 'visible') return false;
+		// Hidden for the eye by a box a pixel wide that cuts off what it holds.
+		for (let p = e.parentElement; p; p = p.parentElement)
+			if (getComputedStyle(p).overflow !== 'visible' && p.clientWidth < 4) return false;
+		for (const node of e.childNodes) {
+			if (node.nodeType !== 3) continue;
+			for (const word of node.data.matchAll(/[^\s\u00a0/-]{2,16}/g)) {
+				range.setStart(node, word.index);
+				range.setEnd(node, word.index + word[0].length);
+				const tops = new Set(
+					[...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))
+				);
+				if (tops.size > 1) return true;
+			}
+		}
+		return false;
+	};
+	for (const e of root.querySelectorAll('*')) {
+		if (!shown(e) || e.closest('svg, .maplibregl-map')) continue;
+		if (splits(e)) problems.push('A word split over lines: ' + name(e));
 	}
 	for (const e of root.querySelectorAll('*')) {
 		if (![...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim())) continue;

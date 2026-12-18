@@ -1,4 +1,4 @@
-// Self-contained functions below execute in both Playwright and WebDriver.
+// Self-contained: these run inside the page.
 export function inspectPage(selector) {
 	const vv = window.visualViewport;
 	const left = vv?.offsetLeft || 0,
@@ -24,17 +24,22 @@ export function inspectPage(selector) {
 	const x = r.left + r.width / 2,
 		y = r.top + r.height / 2;
 	const result = { ...state, selector, x, y, rect: [r.left, r.top, r.right, r.bottom] };
+	// Enlarged, the window may be narrower than the control: the middle is what is pressed.
+	const zoomed = width < document.documentElement.clientWidth - 2;
+	const [from, to] = zoomed ? [x - 14, x + 14] : [r.left, r.right];
 	if (
 		!r.width ||
 		!r.height ||
-		r.left < left - 1 ||
-		r.right > left + width + 1 ||
+		from < left - 1 ||
+		to > left + width + 1 ||
 		r.top < top - 1 ||
 		r.bottom > top + height + 1
 	)
 		return { ...result, violation: 'Control outside visible viewport' };
 	const edge = Math.min(2, r.height / 4);
-	for (const point of [r.top + edge, y, r.bottom - edge]) {
+	// A bar may cover what lies between the middle and an edge.
+	const quarter = r.height / 4;
+	for (const point of [r.top + edge, y - quarter, y, y + quarter, r.bottom - edge]) {
 		const hit = document.elementFromPoint(x, point);
 		if (!hit || !element.contains(hit))
 			return { ...result, violation: 'Control covered by ' + hit?.tagName + ' ' + hit?.className };

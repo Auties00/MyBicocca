@@ -1,8 +1,9 @@
 import { createServer } from 'node:http';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import sirv from 'sirv';
+import { stream, STREAM } from './stream.js';
 import { university } from './university.js';
 
 /** Tuesday, 27 October 2026 at 10:15 in Rome, as in the app's own screenshots. */
@@ -101,6 +102,16 @@ function setup({ now, language, loseStorage }) {
 			}
 		};
 	}
+	// Some browsers let a recording start by itself and some don't. Where it plays, its controls fade
+	// after three seconds, before a slow device has found them: here it waits for a press everywhere.
+	const { play } = HTMLMediaElement.prototype;
+	let pressed = false;
+	for (const type of ['pointerdown', 'keydown'])
+		addEventListener(type, () => (pressed = true), { capture: true, passive: true });
+	HTMLMediaElement.prototype.play = function () {
+		if (pressed) return play.call(this);
+		return Promise.reject(new DOMException('Not allowed before a press', 'NotAllowedError'));
+	};
 	// A draft asks before it lets its page go. Nobody is there to answer.
 	addEventListener('beforeunload', (event) => event.stopImmediatePropagation(), true);
 	const report = (message) =>
@@ -119,19 +130,29 @@ function setup({ now, language, loseStorage }) {
 	addEventListener('unhandledrejection', (event) => report('Unhandled ' + event.reason));
 }
 
+const sources = new Map();
+/** The script with the address of the demo's recordings, which are played from here instead. */
+function recordings(file) {
+	if (!sources.has(file)) {
+		const source = existsSync(file) ? readFileSync(file, 'utf8') : '';
+		sources.set(file, source.includes(STREAM) && source);
+	}
+	return sources.get(file);
+}
+
 /**
  * Serves both builds on the loopback interface. What a test changes lives here rather than in a
  * browser's own tools, so it works the same everywhere:
  * - `network`: ok, slow (each answer late), flaky (code fails the first time it is asked for) or
  *   offline (connections are cut);
- * - `requests`: the last answers given;
+ * - `requests`: the last answers given, and `answers` how many there were;
  * - `language` of both builds. The demo's clock is always pinned;
  * - `css`: styles added to the pages, to find which one a browser cannot bear;
  * - `loseStorage`: closes the app's storage just before its nth use;
  * - `errors`: the exceptions the pages threw.
  */
 export async function serve(probe) {
-	const site = { network: 'ok', language: 'it', css: '', errors: [], requests: [] };
+	const site = { network: 'ok', language: 'it', css: '', errors: [], requests: [], answers: 0 };
 	const servers = [];
 	const asked = new Set();
 	async function host(folder) {
@@ -155,6 +176,7 @@ export async function serve(probe) {
 		const server = createServer(async (req, res) => {
 			const path = req.url.split('?')[0];
 			res.on('close', () => {
+				site.answers++;
 				site.requests.push(`${folder} ${res.statusCode} ${req.method} ${req.url}`);
 				if (site.requests.length > 400) site.requests.shift();
 			});
@@ -180,7 +202,7 @@ export async function serve(probe) {
 				asked.add(path);
 				return req.socket.destroy();
 			}
-			if (university(req, res)) return;
+			if (stream(req, res) || university(req, res)) return;
 			// A page is the app's shell whatever its address looks like, as on the host: a room named
 			// "U-BERGAMO-0.AU.10" is no file.
 			const page =
@@ -191,6 +213,11 @@ export async function serve(probe) {
 				res.setHeader('Content-Type', 'text/html');
 				res.setHeader('Cache-Control', 'no-store');
 				return res.end(html());
+			}
+			const source = /\.js$/.test(path) && recordings(root + path);
+			if (source) {
+				res.setHeader('Content-Type', 'text/javascript');
+				return res.end(source.replaceAll(STREAM, `http://${req.headers.host}/__ci/stream`));
 			}
 			assets(req, res);
 		});

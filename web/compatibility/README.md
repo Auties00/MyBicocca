@@ -16,6 +16,7 @@ One tool drives everything: [WebdriverIO](https://webdriver.io), through each br
 | `mobile.js`               | One phone or tablet                                                               |
 | `sweep.js`                | Every page at each width from 320 to 3840 pixels                                  |
 | `server.js`               | Serves both builds with a fixed clock, and can slow, interrupt or cut the network |
+| `stream.js`               | A recording made on the spot, so the player needs no Internet                     |
 | `report.js`, `publish.js` | Collects the failures, writes the comment                                         |
 | `record.js`               | Films the screen                                                                  |
 | `visual.js`               | Compares a page's picture with the one from `main`                                |
@@ -63,4 +64,5 @@ If the browser or its driver dies, the device starts again once, from the beginn
 - Phones and tablets are simulators and emulators. They do not show every behaviour of the hardware, and a foldable is a screen size, not a hinge.
 - The app offers no installation on phones, so only the desktop app window is tested.
 - Chrome and Firefox on iOS, Samsung Internet and iPad split view are not covered.
+- The app draws no page narrower than 320 pixels. Where large system text leaves less, as in Firefox on Android, it shrinks the page to fit.
 - Desktop zoom is tested as the window size it gives the page.

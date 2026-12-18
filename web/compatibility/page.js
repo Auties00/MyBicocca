@@ -121,6 +121,11 @@ export const openSheet = () => {
 };
 
 export const closeSheet = () => document.querySelector('.sheet button.handle')?.click();
+/* In the page: what a field holds. */
+export const written = (selector) => document.querySelector(selector)?.value;
+export const focused = (selector) =>
+	!!document.activeElement?.closest(selector) ||
+	!!document.querySelector(selector)?.contains(document.activeElement);
 export const blur = () => document.activeElement?.blur();
 
 /** In the page: whether this browser can play the lessons. Chromium's own builds lack the codec. */

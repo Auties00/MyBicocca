@@ -166,11 +166,32 @@ export async function swipe(session, ios, direction) {
 	await delay(1100);
 }
 
+/**
+ * The picture in squares of `block` pixels, each the mean of its own. Text on half a pixel is drawn
+ * a little differently each time; averaged, only what really changed still shows.
+ */
+function average(image, block) {
+	if (block === 1) return image;
+	const width = Math.floor(image.width / block),
+		height = Math.floor(image.height / block);
+	const out = { width, height, data: Buffer.alloc(width * height * 4) };
+	for (let y = 0; y < height; y++)
+		for (let x = 0; x < width; x++)
+			for (let c = 0; c < 4; c++) {
+				let sum = 0;
+				for (let dy = 0; dy < block; dy++)
+					for (let dx = 0; dx < block; dx++)
+						sum += image.data[4 * ((y * block + dy) * image.width + x * block + dx) + c];
+				out.data[4 * (y * width + x) + c] = Math.round(sum / block / block);
+			}
+	return out;
+}
+
 // Allow a one-pixel rounding difference after rotation. Require matching
 // colours in both directions so an entirely missing label cannot pass.
-export function restored(before, after) {
-	const a = PNG.sync.read(before),
-		b = PNG.sync.read(after);
+export function restored(before, after, block = 1) {
+	const a = average(PNG.sync.read(before), block),
+		b = average(PNG.sync.read(after), block);
 	if (a.width !== b.width || a.height !== b.height) return false;
 	function differs(source, target) {
 		const { width, height } = source;

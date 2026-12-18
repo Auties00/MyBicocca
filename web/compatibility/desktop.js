@@ -362,14 +362,24 @@ await scenario('dialog after turning the screen twice', async () => {
 		}, 'a picture as wide as the page');
 		return image;
 	};
+	// Where the dialog's parts are, to the hundredth of a pixel.
+	const places = () =>
+		browser.evaluate(() =>
+			[...document.querySelectorAll('dialog[open], dialog[open] :is(h2, input, button)')]
+				.map((e) => [...Object.values(e.getBoundingClientRect().toJSON())].map((n) => n.toFixed(2)))
+				.join(' ')
+		);
 	const before = await picture();
+	const placed = await places();
 	await size(LANDSCAPE);
 	await delay(300);
 	await inspect(submit);
 	await size(PHONE);
 	await delay(500);
 	const after = await picture();
-	if (!restored(before, after)) {
+	const moved = await places();
+	if (moved !== placed) throw Error('The dialog moved: ' + placed + ' became ' + moved);
+	if (!restored(before, after, 4)) {
 		writeFileSync(RESULTS + '/before.png', before);
 		writeFileSync(RESULTS + '/after.png', after);
 		throw Error('The page did not return to its first appearance');
