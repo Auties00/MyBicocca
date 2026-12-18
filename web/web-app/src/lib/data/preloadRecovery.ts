@@ -2,6 +2,8 @@ const STORAGE_KEY = 'mybicocca:preload-reload-at';
 const DEFAULT_COOLDOWN_MS = 30_000;
 
 export interface PreloadRecoveryOptions {
+	/** Whether the server now serves another version than the one this tab runs. */
+	isStale: () => Promise<boolean>;
 	target?: Pick<Window, 'addEventListener' | 'removeEventListener'>;
 	storage?: Pick<Storage, 'getItem' | 'setItem'> | null;
 	isOnline?: () => boolean;
@@ -13,9 +15,13 @@ export interface PreloadRecoveryOptions {
 /**
  * Recovers open tabs from asset version skew after a deploy or rollback. When a lazy chunk's old
  * hash is no longer served, Vite dispatches `vite:preloadError`; reloading once fetches the fresh
- * shell and asset manifest, while a cooldown prevents loops during real outages.
+ * shell and asset manifest, while a cooldown prevents loops.
+ *
+ * Safari and Firefox dispatch it as well for the chunks still loading when the student leaves the
+ * page, and reloading then would cancel that navigation and bring the old page back. So the version
+ * is checked first: the error itself goes on to whoever asked for the chunk.
  */
-export function installPreloadRecovery(options: PreloadRecoveryOptions = {}): () => void {
+export function installPreloadRecovery(options: PreloadRecoveryOptions): () => void {
 	if (typeof window === 'undefined' && !options.target) return () => undefined;
 
 	const target = options.target ?? window;
@@ -25,15 +31,19 @@ export function installPreloadRecovery(options: PreloadRecoveryOptions = {}): ()
 	const now = options.now ?? Date.now;
 	const cooldownMs = options.cooldownMs ?? DEFAULT_COOLDOWN_MS;
 
-	const onPreloadError = (event: Event) => {
-		if (!isOnline()) return;
+	let checking = false;
+	const onPreloadError = async () => {
+		if (checking || !isOnline()) return;
 
-		const currentTime = now();
 		const lastReload = readTimestamp(storage);
-		if (lastReload !== null && currentTime - lastReload < cooldownMs) return;
+		if (lastReload !== null && now() - lastReload < cooldownMs) return;
 
-		writeTimestamp(storage, currentTime);
-		event.preventDefault();
+		checking = true;
+		const stale = await options.isStale().catch(() => false);
+		checking = false;
+		if (!stale) return;
+
+		writeTimestamp(storage, now());
 		reload();
 	};
 

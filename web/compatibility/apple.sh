@@ -9,8 +9,14 @@ if [[ "$VERSION" == 16.4 ]]; then
  xcode=/Applications/Xcode_16.2.app
  if [[ -d "$xcode" ]]; then
   sudo xcode-select --switch "$xcode/Contents/Developer"
-  # actool needs a simulator matching its own SDK to compile WDA's icons.
-  xcodebuild -downloadPlatform iOS -buildVersion 18.2
+  # actool needs a simulator matching its own SDK to compile WDA's icons. CoreSimulator restarts
+  # after the switch and refuses connections for a moment.
+  for attempt in {1..5}; do
+   xcrun simctl list runtimes >/dev/null || true
+   if xcodebuild -downloadPlatform iOS -buildVersion 18.2; then break; fi
+   if (( attempt == 5 )); then exit 1; fi
+   sleep 20
+  done
  fi
 fi
 xcodebuild -version
@@ -62,7 +68,19 @@ while IFS= read -r DEVICE; do
  # Wait until SpringBoard accepts app launches before starting XCTest.
  xcrun simctl launch "$UDID" com.apple.mobilesafari
  xcrun simctl ui "$UDID" appearance "$([[ "$DEVICE" == *Pro* ]] && echo dark || echo light)"
- if ! node webdriver.js ios; then status=1; fi
+ for attempt in 1 2; do
+  result=0
+  node webdriver.js ios || result=$?
+  if (( result != 75 || attempt == 2 )); then break; fi
+  echo "::warning title=Browser died::Safari on $DEVICE, iOS $VERSION stopped. Running the device again."
+  mv results "device-$UDID-died"
+  xcrun simctl terminate "$UDID" com.apple.mobilesafari || true
+  xcrun simctl shutdown "$UDID"
+  xcrun simctl boot "$UDID"
+  xcrun simctl bootstatus "$UDID" -b
+  xcrun simctl launch "$UDID" com.apple.mobilesafari
+ done
+ if (( result )); then status=1; fi
  mv results "device-$UDID"
  xcrun simctl shutdown "$UDID"
  xcrun simctl delete "$UDID"

@@ -21,12 +21,15 @@ export function bridge() {
 		sockets.on('connection', (socket) => {
 			current = socket;
 			clients.add(socket);
-			socket.on('close', () => clients.delete(socket));
+			socket.on('close', () => {
+				clients.delete(socket);
+				for (const request of [...pending.values()]) if (request.socket === socket) request.gone();
+			});
 			socket.on('error', (e) => console.error(e.message));
 			socket.on('message', (data) => {
 				if (current !== socket) return;
 				const message = JSON.parse(data);
-				pending.get(message.id)?.(message);
+				pending.get(message.id)?.settle(message);
 			});
 		});
 	}
@@ -57,33 +60,53 @@ export function bridge() {
 		} else return false;
 		return true;
 	}
+	// Polls may span a navigation. One cut off by its document unloading asks the next document.
 	async function waitFor(test, description, timeout = 30000) {
 		const end = Date.now() + timeout;
 		do {
-			if (await test()) return;
+			try {
+				if (await test()) return;
+			} catch (error) {
+				if (!error.unloaded) throw error;
+			}
 			await delay(200);
 		} while (Date.now() < end);
-		throw Error('Timed out waiting for ' + description);
+		throw Error(
+			'Timed out waiting for ' + (typeof description === 'function' ? description() : description)
+		);
 	}
-	async function ask(action, arg) {
-		const key = ++id;
+	function ask(action, arg, timeout = 30000) {
+		const key = ++id,
+			socket = current;
 		return new Promise((resolve, reject) => {
-			const timer = setTimeout(() => {
-				pending.delete(key);
-				reject(Error('No page response to ' + action));
-			}, 15000);
-			pending.set(key, ({ error, value }) => {
+			const finish = (done, value) => {
 				clearTimeout(timer);
 				pending.delete(key);
-				if (error) reject(Error(error));
-				else resolve(value);
+				done(value);
+			};
+			const gone = () =>
+				finish(reject, Object.assign(Error('Page unloaded during ' + action), { unloaded: true }));
+			const timer = setTimeout(
+				() =>
+					finish(reject, Object.assign(Error('No page response to ' + action), { silent: true })),
+				timeout
+			);
+			pending.set(key, {
+				socket,
+				gone,
+				settle: ({ error, value }) =>
+					error ? finish(reject, Error(error)) : finish(resolve, value)
 			});
-			current.send(JSON.stringify({ id: key, action, arg }));
+			if (socket?.readyState !== 1) return gone();
+			socket.send(JSON.stringify({ id: key, action, arg }));
 		});
 	}
 	async function loadDocument(url) {
 		const previous = url ? current : undefined;
-		if (url) await ask('go', url);
+		if (url)
+			await ask('go', url).catch((error) => {
+				if (!error.unloaded) throw error;
+			});
 		await waitFor(
 			() => current && current !== previous && current.readyState === 1,
 			'new document ' + (url || 'login'),
@@ -92,17 +115,22 @@ export function bridge() {
 	}
 	async function goto(url) {
 		if (!url) return loadDocument();
-		// Unload active SvelteKit navigation, PDF and map views before the next
-		// scenario. Safari can otherwise restore the previous route on pagehide.
+		// Unload active PDF and map views before the next scenario.
 		const blank = new URL('/__ci/reset', url).href;
+		let seen;
+		const reached = (expected) =>
+			waitFor(
+				async () => expected((seen = await ask('url'))),
+				() => 'navigation to ' + url + ', the page is at ' + seen
+			);
 		await loadDocument(blank);
-		await waitFor(async () => (await ask('url')) === blank, 'blank test document');
+		await reached((at) => at === blank);
 		await loadDocument(url);
 		const path = new URL(url).pathname;
-		await waitFor(async () => {
-			const actual = new URL(await ask('url')).pathname;
+		await reached((at) => {
+			const actual = new URL(at).pathname;
 			return actual === path || (path === '/settings' && actual === '/settings/appearance');
-		}, path);
+		});
 	}
 	return {
 		attach,

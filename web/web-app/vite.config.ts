@@ -213,7 +213,7 @@ export default defineConfig(({ mode }) => ({
 		postcss: {
 			plugins: [
 				{
-					postcssPlugin: 'legacy-global-styles',
+					postcssPlugin: 'legacy-styles',
 					Once(root, { postcss }) {
 						root.walkAtRules('layer', (layer) => {
 							if (!layer.nodes || !['reset', 'base', 'tokens', 'utilities'].includes(layer.params))
@@ -224,6 +224,17 @@ export default defineConfig(({ mode }) => ({
 							});
 							for (const node of layer.nodes) fallback.append(node.clone());
 							layer.after(fallback);
+						});
+						// Safari 15 has no `clip`: what a box cuts off would widen the page instead. A plain
+						// `hidden` ahead of it would be dropped by the minifier.
+						root.walkDecls('overflow', (declaration) => {
+							if (declaration.value !== 'clip') return;
+							const fallback = postcss.atRule({
+								name: 'supports',
+								params: 'not (overflow: clip)'
+							});
+							fallback.append(declaration.clone({ value: 'hidden' }));
+							declaration.after(fallback);
 						});
 					}
 				}

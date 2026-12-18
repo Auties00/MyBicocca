@@ -1,16 +1,25 @@
 import { paint, erase } from './markers.js';
 import { PNG } from 'pngjs';
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { check, inspectPage } from './checks.js';
 
-// A native gesture can trigger requests to this same Node process over adb
-// reverse. Keep the event loop free to serve them while Android handles input.
-const run = promisify(execFile);
-const input = (...args) =>
-	run('adb', ['shell', 'input', ...args], { timeout: 30000, killSignal: 'SIGKILL' });
+// This process also serves the page, on Android through adb reverse. A synchronous command would
+// stop it from reading that tunnel, and adb, which shares one connection for both, could then
+// never answer the command. So no device command may block the event loop.
+export const run = promisify(execFile);
+export async function adb(...args) {
+	const { stdout } = await run('adb', args, {
+		encoding: 'utf8',
+		timeout: 45000,
+		killSignal: 'SIGKILL',
+		maxBuffer: 8 * 1024 * 1024
+	});
+	return stdout.trim();
+}
+const input = (...args) => adb('shell', 'input', ...args);
 
 // A web screenshot cannot see the URL bar. Locate the control on the native screen,
 // including its top and bottom edges, without assuming a toolbar height or pixel ratio.
@@ -57,16 +66,20 @@ export function locate(png, waitForPaint = false) {
 	return { ...b, width, height };
 }
 
-export function screen(ios) {
-	const options = { timeout: 45000, maxBuffer: 32 * 1024 * 1024 };
-	if (!ios) return execFileSync('adb', ['exec-out', 'screencap', '-p'], options);
+export async function screen(ios) {
+	const options = { timeout: 60000, killSignal: 'SIGKILL', maxBuffer: 32 * 1024 * 1024 };
+	if (!ios) {
+		const file = '/data/local/tmp/mybicocca.png';
+		await run('adb', ['shell', 'screencap', '-p', file], options);
+		const { stdout } = await run('adb', ['exec-out', 'cat', file], {
+			...options,
+			encoding: 'buffer'
+		});
+		return stdout;
+	}
 	// Some versions of simctl leave stdout empty when passed "-" as the filename.
 	const file = 'results/simulator.png';
-	execFileSync(
-		'xcrun',
-		['simctl', 'io', process.env.UDID, 'screenshot', '--type=png', file],
-		options
-	);
+	await run('xcrun', ['simctl', 'io', process.env.UDID, 'screenshot', '--type=png', file], options);
 	return readFileSync(file);
 }
 
@@ -108,10 +121,11 @@ export function orient(image, landscape) {
 
 export async function nativeTap(session, ios, execute, selector, label) {
 	const rect = ios ? await session.getWindowRect() : null;
-	const capture = () => (ios ? orient(screen(true), rect.width > rect.height) : screen(false));
-	writeFileSync('results/' + label + '.png', capture());
-	const p = await markTarget(execute, selector, () => {
-		const image = capture();
+	const capture = async () =>
+		ios ? orient(await screen(true), rect.width > rect.height) : screen(false);
+	writeFileSync('results/' + label + '.png', await capture());
+	const p = await markTarget(execute, selector, async () => {
+		const image = await capture();
 		writeFileSync('results/' + label + '-target.png', image);
 		return image;
 	});
@@ -141,7 +155,7 @@ export async function swipe(session, ios, direction) {
 			toY: direction === 'up' ? top : bottom
 		});
 	} else {
-		const { width, height } = PNG.sync.read(screen(false));
+		const { width, height } = PNG.sync.read(await screen(false));
 		const x = Math.round(width / 2),
 			top = Math.round(height * 0.3),
 			bottom = Math.round(height * 0.68);

@@ -1,5 +1,7 @@
-import { getDocument, GlobalWorkerOptions, TextLayer } from 'pdfjs-dist';
-import worker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+// First: pdf.js's legacy build calls it outside its worker without supplying it.
+import 'core-js/modules/es.promise.with-resolvers.js';
+import { getDocument, GlobalWorkerOptions, TextLayer } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import worker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import type { PDFDocumentLoadingTask } from 'pdfjs-dist';
 
 /* pdf.js, loaded only by the PDF reader: its worker parses off the main thread. */

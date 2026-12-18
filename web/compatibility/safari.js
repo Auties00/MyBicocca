@@ -41,17 +41,22 @@ export async function setPhoneToolbar(session, version, layout) {
 			for (const field of fields) {
 				if (!(await field.isDisplayed())) continue;
 				await field.click();
-				await field.setValue('Safari');
-				await delay(1200);
+				// A loaded simulator can repeat a key: "SafariGgggg".
+				for (let tries = 0; tries < 4; tries++) {
+					await field.clearValue();
+					await field.setValue('Safari');
+					await delay(1200);
+					if ((await field.getAttribute('value')) === 'Safari') break;
+				}
 				break;
 			}
 		}
 		await select(['Safari']);
 		const option = version >= 26 ? layout : layout === 'Top' ? 'Single Tab' : 'Tab Bar';
 		await select([option]);
-		writeFileSync('results/safari-' + layout + '.png', screen(true));
+		writeFileSync('results/safari-' + layout + '.png', await screen(true));
 	} catch (error) {
-		writeFileSync('results/settings-failure.png', screen(true));
+		writeFileSync('results/settings-failure.png', await screen(true));
 		writeFileSync('results/settings.xml', await session.getPageSource());
 		throw error;
 	} finally {

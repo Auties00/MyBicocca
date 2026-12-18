@@ -1,7 +1,11 @@
 import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import { WebSocket } from 'ws';
 import { PNG } from 'pngjs';
+import { bridge } from './bridge.js';
 import { targets } from './matrix.js';
 import { widths, check, inspectPage } from './checks.js';
 import { locate, restored, orient } from './device.js';
@@ -119,4 +123,35 @@ test('simctl Landscape Left maps raw pixels to the coordinate space used by taps
 	assert.deepEqual([rotated.width, rotated.height], [4, 2]);
 	assert.equal(rotated.data[0], 255);
 	assert.equal(rotated.data[4], 0);
+});
+
+test('a question cut off by a navigation goes to the next document, a silent page fails', async () => {
+	const probe = bridge(),
+		server = createServer();
+	probe.attach(server);
+	server.listen(0, '127.0.0.1');
+	await once(server, 'listening');
+	const origin = 'http://127.0.0.1:' + server.address().port;
+	const open = async (answer) => {
+		const socket = new WebSocket(origin.replace('http', 'ws') + '/__ci', { origin });
+		socket.on('message', (data) => answer(socket, JSON.parse(data)));
+		await once(socket, 'open');
+		return socket;
+	};
+	try {
+		await open((socket) => {
+			socket.close();
+			void open((next, { id }) => next.send(JSON.stringify({ id, value: true })));
+		});
+		await probe.goto();
+		await assert.rejects(probe.ask('exists'), { unloaded: true });
+		await probe.waitFor(() => probe.ask('exists'), 'the next document', 5000);
+		await open(() => {});
+		await probe.waitFor(async () => true, 'connection');
+		await assert.rejects(probe.ask('frame', undefined, 100), { silent: true });
+	} finally {
+		probe.close();
+		server.close();
+		server.closeAllConnections();
+	}
 });

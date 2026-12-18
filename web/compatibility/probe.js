@@ -6,6 +6,10 @@ const socket = window === window.top && new WebSocket('ws://' + location.host + 
 const query = (selector) => document.querySelector(selector);
 const commands = {
 	url: () => location.href,
+	frame: () =>
+		new Promise((resolve) =>
+			requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))
+		),
 	inspectPage: (selector) => ({
 		...inspectPage(selector),
 		scroll: scrollY,

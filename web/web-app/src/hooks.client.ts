@@ -10,6 +10,7 @@ import 'core-js/modules/es.array.find-last.js';
 import 'core-js/modules/es.array.find-last-index.js';
 import '@oddbird/popover-polyfill';
 import type { ClientInit, HandleClientError } from '@sveltejs/kit/hooks';
+import { updated } from '$app/state';
 import { installPreloadRecovery } from '#lib/data/preloadRecovery.ts';
 import { session } from '#lib/data/session.svelte.ts';
 import { installTelemetry, reportCaughtByKit } from '#lib/telemetry/install.ts';
@@ -21,7 +22,7 @@ import { installTelemetry, reportCaughtByKit } from '#lib/telemetry/install.ts';
  */
 export const init: ClientInit = () => {
 	installTelemetry();
-	installPreloadRecovery();
+	installPreloadRecovery({ isStale: () => updated.check() });
 	void session.load();
 };
 

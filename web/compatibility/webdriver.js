@@ -1,23 +1,16 @@
 import { bridge } from './bridge.js';
 import { paint, erase } from './markers.js';
 import { remote } from 'webdriverio';
-import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { serve, url, routes } from './server.js';
 import { inspectPage, check, openPin, submit, cancel, pin, invalid, dialog } from './checks.js';
-import { nativeTap, screen, swipe } from './device.js';
+import { adb, nativeTap, run, screen, swipe } from './device.js';
 
 const name = process.argv[2];
 const ios = name === 'ios',
 	desktop = name === 'safari',
 	firefox = name === 'firefox';
-const adb = (...args) =>
-	execFileSync('adb', args, {
-		encoding: 'utf8',
-		timeout: 45000,
-		maxBuffer: 8 * 1024 * 1024
-	}).trim();
 const probe = desktop ? undefined : bridge();
 const site = await serve(probe);
 const capabilities = desktop
@@ -59,6 +52,20 @@ const capabilities = desktop
 			};
 mkdirSync('results', { recursive: true });
 let session;
+// EX_TEMPFAIL. The device scripts run a device again, once, when its browser or driver died. A
+// failed check exits with 1 and is never repeated, and a page that always kills the browser kills
+// the second run too.
+const BROWSER_DIED = 75;
+async function browserDied() {
+	if (desktop) return false;
+	try {
+		// A page on its way to another one is alive: the next document answers.
+		await probe.waitFor(() => probe.ask('frame', undefined, 20000), 'a frame', 20000);
+		return false;
+	} catch {
+		return true;
+	}
+}
 
 async function execute(fn, selector) {
 	if (desktop) return session.execute(fn, selector);
@@ -81,6 +88,28 @@ async function wait(selector, present = true) {
 async function inspect(selector) {
 	return check(await execute(inspectPage, selector));
 }
+// Rotation, the keyboard and the browser's bars resize the page over several frames, for longer on
+// a loaded simulator. Continue once the visible area has kept still rather than after a delay.
+async function settled() {
+	let last,
+		since = Date.now();
+	await probe.waitFor(
+		async () => {
+			const { left, top, width, height, scale } = await probe.ask('inspectPage');
+			const shape = [left, top, width, height, scale].map(Math.round).join();
+			if (shape !== last) since = Date.now();
+			last = shape;
+			return Date.now() - since >= 900;
+		},
+		() => 'a still viewport, last ' + last,
+		30000
+	);
+}
+async function hideKeyboard() {
+	await probe.ask('blur');
+	await probe.waitFor(async () => !(await keyboard()), 'hidden keyboard', 20000);
+	await settled();
+}
 async function rotate(landscape) {
 	if (ios) {
 		try {
@@ -92,14 +121,14 @@ async function rotate(landscape) {
 			console.warn('Verifying rotation after a delayed orientation change');
 		}
 	} else {
-		adb('shell', 'settings', 'put', 'system', 'accelerometer_rotation', '0');
-		adb('shell', 'settings', 'put', 'system', 'user_rotation', landscape ? '1' : '0');
+		await adb('shell', 'settings', 'put', 'system', 'accelerometer_rotation', '0');
+		await adb('shell', 'settings', 'put', 'system', 'user_rotation', landscape ? '1' : '0');
 	}
 	await delay(1200);
 	await probe.waitFor(
 		async () => {
 			// simctl writes the raw portrait pixel buffer even after rotating.
-			const png = ios ? null : screen(false);
+			const png = ios ? null : await screen(false);
 			const physical = ios
 				? await session.getWindowRect()
 				: { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
@@ -110,28 +139,29 @@ async function rotate(landscape) {
 			);
 		},
 		landscape ? 'landscape' : 'portrait',
-		15000
+		30000
 	);
+	await settled();
 }
 // The browser's generated password suggestion replaces the keyboard in Safari
 // and Firefox. Decline that suggestion before testing actual keyboard visibility.
 async function dismissPasswordSuggestion() {
 	if (firefox) {
 		const view = '/data/local/tmp/mybicocca-window.xml';
-		adb('shell', 'rm', '-f', view);
-		const result = adb('shell', 'uiautomator', 'dump', view);
+		await adb('shell', 'rm', '-f', view);
+		const result = await adb('shell', 'uiautomator', 'dump', view);
 		if (!result.includes(view)) {
 			console.warn('Android accessibility tree unavailable', result);
 			return;
 		}
-		const xml = adb('exec-out', 'cat', view);
+		const xml = await adb('exec-out', 'cat', view);
 		if (!/strong password|translate from|private translations/i.test(xml)) return;
 		const node = xml.match(/<node [^>]*(?:text|content-desc)="Not now"[^>]*>/i)?.[0];
 		const bounds = node?.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
 		if (!bounds) return;
 		console.log('Dismissing Firefox suggestion');
 		const [, left, top, right, bottom] = bounds.map(Number);
-		adb(
+		await adb(
 			'shell',
 			'input',
 			'tap',
@@ -142,28 +172,28 @@ async function dismissPasswordSuggestion() {
 		return;
 	}
 	if (!ios) return;
-	const suggestion = await session.findElements(
+	const ids = async (using, value) =>
+		(await session.findElements(using, value)).map((element) => Object.values(element)[0]);
+	const buttons = await ids(
 		'-ios predicate string',
-		'label CONTAINS[c] "strong password"'
+		'type == "XCUIElementTypeButton" AND label IN[c] {"Not Now", "Close", "Dismiss"}'
 	);
-	const predicate = suggestion.length
-		? 'label == "Not Now" OR (type == "XCUIElementTypeButton" AND (label == "Close" OR label == "Dismiss"))'
-		: 'label == "Not Now"';
-	const buttons = await session.$$('-ios predicate string:' + predicate);
-	// The system sheet is above Safari's web content. Prefer its final Close
-	// button to any earlier control in the page itself.
-	for (const button of [...buttons].reverse()) {
-		if (await button.isDisplayed()) {
-			console.log('Dismissing the iOS strong password suggestion');
-			await button.click();
-			await delay(800);
-			break;
-		}
-	}
+	if (!buttons.length) return;
+	const suggested = await ids('-ios predicate string', 'label CONTAINS[c] "strong password"');
+	if (!suggested.length) return;
+	// The app's dialog has a Close button too. Only the browser's own sheet may be dismissed.
+	const page = await ids('-ios class chain', '**/XCUIElementTypeWebView/**/XCUIElementTypeButton');
+	const sheet = buttons.find((id) => !page.includes(id));
+	if (!sheet) throw Error('The password suggestion has no button to dismiss it');
+	console.log('Dismissing the iOS strong password suggestion');
+	await session.elementClick(sheet);
+	await delay(800);
 }
 async function keyboard() {
 	if (ios) return session.isKeyboardShown();
-	return /mInputShown=true|isInputViewShown=true/.test(adb('shell', 'dumpsys', 'input_method'));
+	return /mInputShown=true|isInputViewShown=true/.test(
+		await adb('shell', 'dumpsys', 'input_method')
+	);
 }
 async function toolbar() {
 	await probe.goto(url(site.demo, 'services'));
@@ -198,7 +228,7 @@ async function toolbar() {
 			offset: state.top,
 			scroll: state.scroll
 		});
-		writeFileSync('results/toolbar-' + direction + '.png', screen(ios));
+		writeFileSync('results/toolbar-' + direction + '.png', await screen(ios));
 	}
 	console.log('Toolbar geometry', states);
 	if (states.every((s) => s.height === states[0].height))
@@ -209,7 +239,7 @@ async function toolbar() {
 		await probe.waitFor(
 			async () => new URL((await inspect()).url).pathname === destination,
 			destination,
-			15000
+			30000
 		);
 	}
 }
@@ -248,7 +278,7 @@ async function testDialog(label, withKeyboard) {
 		// actual radio label, which remains a complete visible action.
 		const caption = openPin + ' + .caption';
 		await probe.ask('center', caption);
-		await delay(750);
+		await settled();
 		await nativeTap(session, ios, execute, caption, label + '-open');
 	}
 	await wait(pin);
@@ -262,18 +292,14 @@ async function testDialog(label, withKeyboard) {
 				await dismissPasswordSuggestion();
 			}
 			try {
-				await probe.waitFor(keyboard, 'software keyboard', 10000);
+				await probe.waitFor(keyboard, 'software keyboard', 20000);
 			} catch (error) {
 				if (ios) writeFileSync('results/keyboard.xml', await session.getPageSource());
 				throw error;
 			}
-			await delay(500);
+			await settled();
 			await inspect(pin);
-		} else if (await keyboard()) {
-			await probe.ask('blur');
-			await probe.waitFor(async () => !(await keyboard()), 'hidden keyboard', 10000);
-		}
-		await delay(500);
+		} else await hideKeyboard();
 	}
 	await inspect(cancel);
 	await inspect(submit);
@@ -283,8 +309,7 @@ async function testDialog(label, withKeyboard) {
 	await wait(invalid);
 	if (!desktop) {
 		await dismissPasswordSuggestion();
-		await probe.ask('blur');
-		await delay(650);
+		await hideKeyboard();
 		if (withKeyboard) await rotate(true);
 		await nativeTap(session, ios, execute, cancel, label + '-cancel');
 	} else await session.$(cancel).click();
@@ -293,11 +318,11 @@ async function testDialog(label, withKeyboard) {
 }
 try {
 	if (!desktop && !ios)
-		for (const port of [site.prod, site.demo]) adb('reverse', 'tcp:' + port, 'tcp:' + port);
+		for (const port of [site.prod, site.demo]) await adb('reverse', 'tcp:' + port, 'tcp:' + port);
 	if (firefox) {
 		const pkg = 'org.mozilla.firefox';
-		adb('shell', 'am', 'force-stop', pkg);
-		adb(
+		await adb('shell', 'am', 'force-stop', pkg);
+		await adb(
 			'shell',
 			'am',
 			'start',
@@ -316,6 +341,7 @@ try {
 			pkg
 		);
 	} else {
+		// Nothing has been tested yet: a session that cannot start is the driver's failure.
 		session = await remote({
 			hostname: '127.0.0.1',
 			port: desktop ? 4444 : 4723,
@@ -325,13 +351,18 @@ try {
 			connectionRetryCount: 0,
 			connectionRetryTimeout: ios ? 1200000 : 240000,
 			logLevel: 'warn'
+		}).catch((error) => {
+			throw Object.assign(error, { died: !desktop });
 		});
 		console.log(session.capabilities);
-		if (ios)
-			execFileSync('xcrun', ['simctl', 'openurl', process.env.UDID, url(site.prod, 'login')]);
+		if (ios) await run('xcrun', ['simctl', 'openurl', process.env.UDID, url(site.prod, 'login')]);
 		else await session.url(url(site.prod, 'login'));
 	}
-	if (probe) await probe.goto();
+	if (probe) {
+		await probe.goto();
+		if (await browserDied())
+			throw Object.assign(Error('The browser opened the page but draws no frames'), { died: true });
+	}
 	await wait('input[name=username]');
 	// Keep collecting independent failures even when a native control intercepts a tap.
 	const failures = [];
@@ -344,7 +375,8 @@ try {
 			console.error(label, error);
 			const file = 'results/' + label + '-failure.png';
 			if (desktop) await session.saveScreenshot(file);
-			else writeFileSync(file, screen(ios));
+			else writeFileSync(file, await screen(ios));
+			if (await browserDied()) throw Object.assign(error, { died: true });
 		}
 	}
 	await scenario('login', async () => {
@@ -407,13 +439,16 @@ try {
 		throw new AggregateError(failures, 'Failed ' + failures.length + ' compatibility scenarios');
 } catch (error) {
 	try {
-		if (!desktop) writeFileSync('results/failure.png', screen(ios));
+		if (!desktop) writeFileSync('results/failure.png', await screen(ios));
 		else if (session) await session.saveScreenshot('results/failure.png');
 	} catch (e) {
 		console.error(e);
 	}
-	throw error;
+	if (!error.died) throw error;
+	console.error('The browser or its driver died.', error);
+	process.exitCode = BROWSER_DIED;
 } finally {
 	site.close();
-	await session?.deleteSession();
+	// A dead driver cannot end its session either.
+	await session?.deleteSession().catch((e) => console.error(e.message));
 }

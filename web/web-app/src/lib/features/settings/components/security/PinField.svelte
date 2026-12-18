@@ -24,7 +24,11 @@
 	}: Props = $props();
 </script>
 
-<!-- Digits only, hidden as typed, and kept out of the browser's password manager. -->
+<!--
+	Digits only, hidden as typed, and kept out of the browser's password manager. Browsers ignore
+	autocomplete="one-time-code" on passwords: Safari would cover the dialog offering a strong password for the
+	new PIN. A one-time code is never saved or suggested.
+-->
 <TextField
 	{label}
 	bind:value
@@ -36,7 +40,7 @@
 	inputmode="numeric"
 	pattern="[0-9]*"
 	maxlength={PIN_MAX}
-	autocomplete="off"
+	autocomplete="one-time-code"
 	data-1p-ignore
 	data-lpignore="true"
 	spellcheck={false}

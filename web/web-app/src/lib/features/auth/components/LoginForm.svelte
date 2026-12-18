@@ -209,7 +209,8 @@
 
 	.password {
 		display: grid;
-		gap: 10px;
+		/* Leave room for the recovery link's 12px touch padding. */
+		gap: 16px;
 	}
 
 	.submit {

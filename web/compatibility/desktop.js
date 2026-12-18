@@ -2,6 +2,7 @@ import { markTarget, restored } from './device.js';
 import { chromium, firefox, webkit } from 'playwright';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { setTimeout as delay } from 'node:timers/promises';
 import { serve, url, routes, catalog } from './server.js';
 import {
 	inspectPage,
@@ -168,6 +169,38 @@ async function keyboardViewport() {
 		});
 	}
 }
+// The viewer shows its own message when pdf.js cannot run. Require a page drawn from the file.
+async function pdf() {
+	await visit(routes.find((route) => route.includes('/file?')));
+	await page.waitForFunction(() => document.querySelector('.pages canvas')?.width > 0);
+}
+// Safari and Firefox fail the chunks still loading when their page is left. The app must not take
+// that for a new deploy and reload, which would cancel the student's navigation.
+async function leaving() {
+	const context = await browser.newContext({ serviceWorkers: 'block' });
+	try {
+		const tab = await context.newPage();
+		let stall = false;
+		await tab.route('**/_app/immutable/**', async (route) => {
+			if (stall) await delay(1500);
+			await route.continue().catch(() => {});
+		});
+		await tab.goto(url(site.demo, 'services'));
+		await tab.locator('main h1').first().waitFor();
+		stall = true;
+		await tab.locator('a[href*="/elearning"]').first().click();
+		await delay(200);
+		const target = url(site.prod, 'login');
+		await tab.evaluate((href) => {
+			setTimeout(() => location.assign(href), 0);
+		}, target);
+		// Long enough for the stalled chunks to fail and for a reload to show.
+		await delay(5000);
+		if (tab.url() !== target) throw Error('Leaving the page was undone: ' + tab.url());
+	} finally {
+		await context.close();
+	}
+}
 async function sweep() {
 	const sizes = widths(Number(shard), Number(count));
 	console.log('Widths', sizes[0], sizes.at(-1));
@@ -182,6 +215,10 @@ async function sweep() {
 		await inspect(cancel);
 	}
 	await verifyActions();
+	if (Number(shard) === 0) {
+		await leaving();
+		await pdf();
+	}
 	if (Number(shard) === 0 && name === 'chromium') {
 		// Isolate the APIs that prevented older mobile browsers from loading the demo.
 		await start();
@@ -197,10 +234,14 @@ async function sweep() {
 			delete AbortSignal.timeout;
 			delete Crypto.prototype.randomUUID;
 			delete Response.json;
+			delete Promise.withResolvers;
+			delete Promise.try;
+			delete URL.parse;
 		});
 		await visit('settings/security');
 		await visit('elearning');
 		await visit('elearning/5101/content');
+		await pdf();
 	}
 }
 async function navigation() {

@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
-export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
 # Newer command-line tools may default to ~/.config/.android, while the
 # emulator still searches ~/.android. Never rely on either default.
 export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
 mkdir -p "$ANDROID_AVD_HOME"
+# setup-android installs current tools on PATH. The runner's "latest" alias
+# can still point to 12.0, which writes target=android-0 for API 37.
+command -v avdmanager
+sdkmanager --version
 case "$BROWSER" in
  chrome) target=google_apis_playstore;;
  firefox) target=google_apis;;
@@ -20,6 +24,8 @@ case "$FAMILY" in
 esac
 avdmanager create avd --name ci --package "$image" --device pixel_5 --force <<< no
 emulator -list-avds | grep -Fx ci
+grep '^target=' "$ANDROID_AVD_HOME/ci.ini"
+if grep -qx 'target=android-0' "$ANDROID_AVD_HOME/ci.ini"; then exit 1; fi
 # Recent system images can leave too little writable space to stage an APK.
 config="$ANDROID_AVD_HOME/ci.avd/config.ini"
 sed -i '/^disk.dataPartition.size[[:space:]]*=/d' "$config"
@@ -36,11 +42,14 @@ for attempt in {1..150}; do
 done
 adb shell getprop sys.boot_completed | grep -q 1 || { cat emulator.log; exit 1; }
 # sys.boot_completed can remain set while system_server is restarting. Wait
-# for a stable package manager and window manager before installing or launching a browser.
+# for a stable package manager, window manager and SystemUI. SystemUI can crash while it changes the
+# navigation bar, and a browser started meanwhile stays black.
 wait_android() {
- local consecutive=0
+ local consecutive=0 ui='' last=''
  for attempt in {1..90}; do
-  if adb shell pm path android 2>/dev/null | grep -q package: &&
+  ui=$(adb shell pidof com.android.systemui 2>/dev/null | tr -d '\r' || true)
+  if [[ "$ui" != "$last" ]]; then consecutive=0; last=$ui; fi
+  if [[ -n "$ui" ]] && adb shell pm path android 2>/dev/null | grep -q package: &&
      adb shell wm size 2>/dev/null | grep -q 'Physical size:' &&
      adb shell settings get global device_provisioned 2>/dev/null | grep -q 1; then
    consecutive=$((consecutive+1))
@@ -69,6 +78,11 @@ provision() {
 }
 provision
 if [[ "$BROWSER" == chrome ]]; then
+ # The store updates Chrome a few minutes after the first boot, which closes it mid-test and
+ # replaces the version this Android release shipped with.
+ adb shell pm disable-user --user 0 com.android.vending
+fi
+if [[ "$BROWSER" == chrome ]]; then
  adb shell pm path com.android.chrome | grep package:
 else
  version=162.0.1
@@ -89,7 +103,10 @@ for config in "${sizes[@]}"; do
  adb shell wm size "$size"
  adb shell wm density "$density"
  if (( i % 2 == 0 )); then mode=gestural; theme=no; else mode=threebutton; theme=yes; fi
- adb shell cmd overlay enable-exclusive --category "com.android.internal.systemui.navbar.$mode"
+ overlays=$(adb shell cmd overlay list | tr -d '\r')
+ if ! grep -Fqx "[x] com.android.internal.systemui.navbar.$mode" <<< "$overlays"; then
+  adb shell cmd overlay enable-exclusive --category "com.android.internal.systemui.navbar.$mode"
+ fi
  adb shell cmd uimode night "$theme"
  echo "::group::$BROWSER $size $density $mode"
  case "$i:$BROWSER" in
@@ -101,12 +118,23 @@ for config in "${sizes[@]}"; do
   *) scale=2;;
  esac
  adb shell settings put system font_scale "$scale"
- # Allow Android to finish the configuration change before starting the browser.
- wait_android
- if ! timeout --kill-after=20s 20m node webdriver.js "$BROWSER"; then
-  status=1
-  adb logcat -b crash -d -t 100 >results/crash.log || true
- fi
+ for attempt in 1 2; do
+  # Allow Android to finish the configuration change before starting the browser.
+  wait_android
+  adb logcat -c || true
+  result=0
+  timeout --kill-after=20s 20m node webdriver.js "$BROWSER" || result=$?
+  if (( result )); then
+   adb logcat -b crash -d -t 400 >results/crash.log || true
+   adb logcat -b all -d 2>/dev/null | grep -aE 'am_(kill|proc_died|crash|anr)|Force stopping|lowmemorykiller|Killing [0-9]+|Fatal signal|updatedPkg' | tail -n 200 >results/processes.log || true
+  fi
+  if (( result == 0 || attempt == 2 || (result != 75 && result != 124) )); then break; fi
+  echo "::warning title=Browser died::$BROWSER on Android $API at $size stopped. Running the device again."
+  tail -n 20 results/processes.log || true
+  mv results "device-$BROWSER-$size-died"
+  adb shell am force-stop "$([[ $BROWSER == chrome ]] && echo com.android.chrome || echo org.mozilla.firefox)"
+ done
+ if (( result )); then status=1; fi
  mv results "device-$BROWSER-$size"
  echo "::endgroup::"
  i=$((i+1))
