@@ -44,6 +44,29 @@
 
 	const id = $props.id();
 
+	// The software keyboard can shrink and pan the visual viewport while dvh stays unchanged.
+	function fitViewport(dialog: HTMLDialogElement) {
+		const viewport = window.visualViewport;
+		if (!viewport) return;
+		const update = () => {
+			// Leave pinch zoom under the user's control.
+			if (viewport.scale !== 1) return;
+			dialog.style.setProperty('--visible-top', viewport.offsetTop + 'px');
+			dialog.style.setProperty('--visible-height', viewport.height + 'px');
+			dialog.toggleAttribute('data-compact', viewport.height < 400);
+		};
+		update();
+		viewport.addEventListener('resize', update);
+		viewport.addEventListener('scroll', update);
+		return () => {
+			viewport.removeEventListener('resize', update);
+			viewport.removeEventListener('scroll', update);
+			dialog.style.removeProperty('--visible-top');
+			dialog.style.removeProperty('--visible-height');
+			dialog.removeAttribute('data-compact');
+		};
+	}
+
 	function closed() {
 		onclosed?.();
 		if (!returnFocus) return;
@@ -62,6 +85,7 @@
 	{role}
 	aria-labelledby="{id}-title"
 	aria-describedby={description ? `${id}-description` : undefined}
+	{@attach open ? fitViewport : undefined}
 	{@attach modal({
 		open: () => open,
 		dismissible: () => dismissible,
@@ -98,10 +122,12 @@
 		--w: 520px;
 		position: fixed;
 		inset: 0;
+		top: var(--visible-top, 0px);
+		bottom: calc(100% - var(--visible-height, 100%) - var(--visible-top, 0px));
 		margin: auto;
 		inline-size: min(100% - 32px, var(--w));
 		block-size: fit-content;
-		max-block-size: min(100dvh - 32px, 760px);
+		max-block-size: min(var(--visible-height, 100vh) - 32px, 760px);
 		border-radius: var(--r-xl);
 		background: var(--surface-raised);
 		color: var(--text);
@@ -200,6 +226,12 @@
 
 	.head:has(+ .foot) {
 		padding-block-end: 20px;
+	}
+
+	.dialog:global([data-compact]) .head,
+	.dialog:global([data-compact]) .body,
+	.dialog:global([data-compact]) .foot {
+		padding-block: 4px;
 	}
 
 	@media (width < 600px) {

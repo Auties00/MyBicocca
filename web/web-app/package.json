@@ -30,6 +30,7 @@
 	"dependencies": {
 		"@mybicocca/data-api": "*",
 		"@mybicocca/relay": "*",
+		"core-js": "^3.51.0",
 		"hls.js": "^1.7.3",
 		"maplibre-gl": "^6.16.0",
 		"pdfjs-dist": "^6.4.299"
