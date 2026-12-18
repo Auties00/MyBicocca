@@ -62,7 +62,7 @@
 			const scroller =
 				viewport.height < TINY
 					? dialog
-					: field.closest<HTMLElement>(viewport.height < 400 ? '.content' : '.body');
+					: field.closest<HTMLElement>(dialog.hasAttribute('data-compact') ? '.content' : '.body');
 			if (!scroller) return;
 			const bounds = scroller.getBoundingClientRect();
 			const rect = field.getBoundingClientRect();
@@ -77,11 +77,15 @@
 			dialog.removeAttribute('data-compact');
 			dialog.removeAttribute('data-tiny');
 		};
+		let followed: number | undefined;
 		const update = () => {
-			// Firefox may zoom a focused field when the keyboard opens: follow that viewport. Any other
-			// zoom is the user's, who pans over the whole page: what was followed before no longer holds,
-			// least of all once the device has turned.
-			if (viewport.scale !== 1 && !dialog.contains(document.activeElement)) {
+			// Firefox enlarges a focused field as the keyboard opens and leaves the page so: follow it, also
+			// once the focus has gone. Any other zoom is the user's, who pans over the whole page: what was
+			// followed before no longer holds, least of all once the device has turned.
+			const zoomed =
+				viewport.scale !== 1 && viewport.width < document.documentElement.clientWidth - 1;
+			if (dialog.contains(document.activeElement)) followed = viewport.scale;
+			else if (zoomed && viewport.scale !== followed) {
 				release();
 				return;
 			}
@@ -89,7 +93,9 @@
 			dialog.style.setProperty('--visible-width', viewport.width + 'px');
 			dialog.style.setProperty('--visible-top', viewport.offsetTop + 'px');
 			dialog.style.setProperty('--visible-height', viewport.height + 'px');
-			dialog.toggleAttribute('data-compact', viewport.height < 400);
+			// Enlarged on a narrow phone, the title alone wraps over most of the height.
+			const narrow = viewport.width < 280 && viewport.height < 640;
+			dialog.toggleAttribute('data-compact', viewport.height < 400 || narrow);
 			dialog.toggleAttribute('data-tiny', viewport.height < TINY);
 			revealField();
 		};
@@ -209,7 +215,8 @@
 	}
 
 	.dialog::backdrop {
-		background: var(--scrim);
+		/* Before Chrome 122 and Safari 17.4 a backdrop inherits no variables. */
+		background: var(--scrim, rgb(0 0 0 / 0.4));
 		opacity: 0;
 		transition:
 			opacity var(--dur-base) var(--ease-out),

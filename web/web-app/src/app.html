@@ -41,6 +41,23 @@
 			}
 		</style>
 		<script>
+			/* Large system text leaves some browsers (Firefox on Android) a page of about 210 pixels. Below
+			   320, the narrowest the pages are drawn for, the browser shrinks one of 320 to the screen, and
+			   to the same size once the phone lies on its side. */
+			try {
+				var viewport = document.querySelector('meta[name="viewport"]');
+				var natural = viewport.content;
+				var fitScreen = function () {
+					var narrow = Math.min(screen.width, screen.height);
+					var content =
+						narrow < 320
+							? 'width=' + Math.round((screen.width * 320) / narrow) + ', viewport-fit=cover'
+							: natural;
+					if (viewport.content !== content) viewport.content = content;
+				};
+				fitScreen();
+				addEventListener('resize', fitScreen);
+			} catch (e) {}
 			/* Applies the saved theme before first paint. Keep the key in sync with theme.svelte.ts. */
 			try {
 				var saved = JSON.parse(localStorage.getItem('mybicocca:theme') || '{}');

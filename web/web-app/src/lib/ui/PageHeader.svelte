@@ -228,7 +228,8 @@
 	@media (width >= 1024px) {
 		.row {
 			display: grid;
-			grid-template-columns: minmax(0, 1fr) auto;
+			/* Wide actions wrap rather than squeeze the title to a letter a line. */
+			grid-template-columns: minmax(min(100%, 280px), 1fr) auto;
 			align-items: center;
 			gap: 6px 24px;
 		}
