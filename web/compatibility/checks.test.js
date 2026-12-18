@@ -248,3 +248,48 @@ test('the stand-in university accepts one password and keeps its answers to itse
 	assert.match(ask(jwt, USERNAME + ':' + PASSWORD).body.jwt, /\.ci$/);
 	assert.equal(ask('/relay/elearning.unimib.it/login/index.php').status, 503);
 });
+
+test('a page that changed is noticed, one drawn a pixel off is not', async () => {
+	const { difference, NOTICEABLE } = await import('./visual.js');
+	const page = (x, size = 100) => {
+		const png = new PNG({ width: size, height: 100 });
+		png.data.fill(255);
+		for (let y = 20; y < 40; y++)
+			for (let i = x; i < x + 30; i++) png.data.set([156, 13, 53, 255], 4 * (y * size + i));
+		return PNG.sync.write(png);
+	};
+	assert.equal(difference(page(10), page(10)).share, 0);
+	assert.ok(difference(page(10), page(11)).share < NOTICEABLE);
+	const moved = difference(page(10), page(50));
+	assert.ok(moved.share > 0.1);
+	assert.equal(PNG.sync.read(moved.picture).width, 100);
+	assert.equal(difference(page(10), page(10, 90)).share, 1);
+});
+
+test('the comment lists the pages that changed, and says when there is nothing to compare', async () => {
+	const { compare, looks } = await import('./publish.js');
+	const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');
+	const { tmpdir } = await import('node:os');
+	const { join } = await import('node:path');
+	const plain = (grey) => {
+		const png = new PNG({ width: 40, height: 40 });
+		for (let i = 0; i < png.data.length; i += 4) png.data.set([grey, grey, grey, 255], i);
+		return PNG.sync.write(png);
+	};
+	const folder = mkdtempSync(join(tmpdir(), 'looks-'));
+	const dir = join(folder, 'report-one', 'results', 'pages');
+	mkdirSync(dir, { recursive: true });
+	for (const name of ['same.png', 'other.png', 'new.png'])
+		writeFileSync(join(dir, name), plain(200));
+	const one = [{ id: 'one', browser: 'chrome', pictures: true }];
+	const stored = { 'one/same.png': plain(200), 'one/other.png': plain(20) };
+	const seen = await compare(folder, async (path) => stored[path], one);
+	assert.deepEqual([seen.known, seen.changed.map((c) => c.name)], [2, ['other.png']]);
+	const text = looks(seen, (kind, at) => kind + ':' + at);
+	assert.match(text, /1 of 2 pictures differ/);
+	assert.match(text, /\| other \| chrome \| 100% \| \[before\]\(before:one\/other\.png\)/);
+	assert.match(
+		looks(await compare(folder, async () => undefined, one)),
+		/no reference pictures yet/
+	);
+});

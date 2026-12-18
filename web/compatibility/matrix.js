@@ -16,7 +16,16 @@ for (const runner of [
 	const browsers = ['chrome', 'firefox', 'msedge'];
 	if (runner.startsWith('macos')) browsers.push('safari');
 	for (const browser of browsers)
-		targets.push({ kind: 'desktop', runner, browser, id: runner + '-' + browser });
+		targets.push({
+			kind: 'desktop',
+			runner,
+			browser,
+			id: runner + '-' + browser,
+			// One of each engine also pictures every page, to show a person what a change looks like.
+			pictures: ['ubuntu-24.04-chrome', 'ubuntu-24.04-firefox', 'macos-26-safari'].includes(
+				runner + '-' + browser
+			)
+		});
 }
 // What Android 12 to 15 shipped with, and Firefox's long-term releases: students do not all update.
 for (const [browser, old] of [

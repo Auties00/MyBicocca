@@ -1,6 +1,6 @@
 name: Web App Films
 
-# A pull request's films are only worth keeping while it is open. Its APKs, in the same folder of the
+# A pull request's films and pictures are only worth keeping while it is open. Its APKs, in the same folder of the
 # bucket, stay.
 on:
   pull_request:
@@ -30,7 +30,7 @@ jobs:
             if [ "${#KEYS[@]}" -eq 0 ]; then echo "Nothing left under $PREFIX"; exit 0; fi
             for KEY in "${KEYS[@]}"; do
               # Never anything outside this pull request's own folder.
-              case "$KEY" in "$PREFIX"*.mp4) ;; *) echo "Unexpected $KEY"; exit 1 ;; esac
+              case "$KEY" in "$PREFIX"*.mp4 | "$PREFIX"*.png) ;; *) echo "Unexpected $KEY"; exit 1 ;; esac
               curl -fsS --retry 3 -X DELETE -H "$AUTH" "$API/$(jq -rn --arg key "$KEY" '$key | @uri')" >/dev/null
               echo "Deleted $KEY"
             done

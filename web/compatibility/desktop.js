@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { open } from './browser.js';
 import { cancel, check, inspectPage, invalid, openPin, pin, submit } from './checks.js';
@@ -19,6 +19,7 @@ import { record } from './record.js';
 import { Report, RESULTS } from './report.js';
 import { DIALOG, flows, layers } from './scenarios.js';
 import { serve, url } from './server.js';
+import { pictureName } from './visual.js';
 import { audit, runSteps, until } from './steps.js';
 
 // Every page, layer and flow in one desktop browser. Usage: node desktop.js <browser>
@@ -35,6 +36,7 @@ const old = process.env.OLD_BROWSER && {
 const stopRecording = process.env.RECORD ? record('desktop') : undefined;
 // Before the browser, which may not start: the report then says so.
 const report = new Report(process.env.TARGET ?? name, { browser: name });
+if (process.env.PICTURES) mkdirSync(RESULTS + '/pages', { recursive: true });
 let browser = await open(name, { old });
 report.data.version = browser.version;
 const chromium = name === 'chrome' || name === 'msedge';
@@ -184,6 +186,8 @@ for (const route of pages)
 		for (const box of boxes) {
 			await size(box);
 			await delay(200);
+			if (process.env.PICTURES && (box === boxes[0] || box === DESKTOP))
+				await browser.screenshot(RESULTS + '/pages/' + pictureName(route, box));
 			await audit(browser, box.join('x')).catch((error) => problems.push(error.message));
 			if (!(await browser.evaluate(openSheet))) continue;
 			await delay(700);

@@ -18,6 +18,7 @@ One tool drives everything: [WebdriverIO](https://webdriver.io), through each br
 | `server.js`               | Serves both builds with a fixed clock, and can slow, interrupt or cut the network |
 | `report.js`, `publish.js` | Collects the failures, writes the comment                                         |
 | `record.js`               | Films the screen                                                                  |
+| `visual.js`               | Compares a page's picture with the one from `main`                                |
 
 Add a page to `pages.js` and a dialog or flow to `scenarios.js`. `npm test` fails when a page of the app is missing.
 
@@ -45,6 +46,8 @@ ONLY='^page map' node desktop.js firefox
 - A layer that Escape does not close, a flow that does not reach its end.
 
 Every scenario runs, whatever failed before it.
+
+A changed look fails nothing. Chrome, Firefox and Safari each picture every page at phone and desktop size, Safari at tablet and desktop size. Each run on `main` stores its pictures, and a pull request's comment lists the pages that differ from them.
 
 ## Phones
 

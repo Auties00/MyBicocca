@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { targets } from './matrix.js';
+import { difference, NOTICEABLE } from './visual.js';
 
 // Puts each run's film on R2 and writes the pull request's comment: a table per platform, with what
 // failed under it. Usage: node publish.js <folder of downloaded reports>. Without R2_BUCKET it
@@ -168,63 +169,144 @@ export function toRows(target, reports, job) {
 	});
 }
 
-async function upload(rows, { bucket, base, pr, sha }) {
-	const todo = rows.filter((row) => row.file);
-	const names = new Map();
-	for (const row of todo) {
-		const n = (names.get(row.target.id) ?? 0) + 1;
-		names.set(row.target.id, n);
-		row.key = `pr-${pr}/web/${row.target.id}-${n}.mp4`;
-	}
+/** Uploads `files` ({ key, file, type }), six at a time. Returns the keys that made it. */
+async function put(bucket, files) {
+	const todo = [...files];
+	const done = new Set();
 	await Promise.all(
 		Array.from({ length: 6 }, async () => {
-			for (let row = todo.shift(); row; row = todo.shift()) {
-				const args = [
-					'--yes',
-					'wrangler@4',
-					'r2',
-					'object',
-					'put',
-					`${bucket}/${row.key}`,
-					'--file',
-					row.file,
-					'--remote',
-					'--content-type',
-					'video/mp4',
-					'--cache-control',
-					'public, max-age=86400'
-				];
-				for (let attempt = 1; ; attempt++) {
+			for (let one = todo.shift(); one; one = todo.shift()) {
+				const args = ['--yes', 'wrangler@4', 'r2', 'object', 'put', `${bucket}/${one.key}`];
+				args.push('--file', one.file, '--remote', '--content-type', one.type);
+				args.push('--cache-control', 'public, max-age=86400');
+				for (let attempt = 1; attempt <= 3; attempt++) {
 					try {
 						await run('npx', args, { timeout: 300000 });
-						// The next push overwrites the file: the address changes so no cache answers for it.
-						row.video = `${base.replace(/\/$/, '')}/${row.key}?v=${sha.slice(0, 7)}`;
+						done.add(one.key);
 						break;
 					} catch (error) {
-						if (attempt < 3) continue;
-						console.warn(`::warning::${row.key} was not uploaded: ${error.message.split('\n')[0]}`);
-						break;
+						if (attempt === 3)
+							console.warn(
+								`::warning::${one.key} was not uploaded: ${error.message.split('\n')[0]}`
+							);
 					}
 				}
 			}
 		})
 	);
+	return done;
+}
+
+/** The pages one machine pictured, by file name. */
+function pictures(folder, target) {
+	const dir = join(folder, 'report-' + target.id, 'results', 'pages');
+	return existsSync(dir) ? readdirSync(dir).map((name) => ({ name, file: join(dir, name) })) : [];
+}
+
+/**
+ * The pages that no longer look like their reference, most changed first. `reference` gives the
+ * picture `main` last stored, or undefined when there is none.
+ */
+export async function compare(folder, reference, all = targets) {
+	const changed = [];
+	let known = 0;
+	for (const target of all.filter((t) => t.pictures))
+		for (const { name, file } of pictures(folder, target)) {
+			const before = await reference(target.id + '/' + name);
+			if (!before) continue;
+			known++;
+			const { share, picture } = difference(before, readFileSync(file));
+			if (share >= NOTICEABLE) changed.push({ target, name, file, share, picture });
+		}
+	return { known, changed: changed.sort((a, b) => b.share - a.share) };
+}
+
+export function looks({ known, changed }, link, most = 25) {
+	if (!known)
+		return '\n**Appearance:** no reference pictures yet. The first run on `main` stores them.\n';
+	if (!changed.length) return `\n**Appearance:** all ${known} pictures look as on \`main\`.\n`;
+	return [
+		'',
+		`<details><summary><b>Appearance</b>: ${changed.length} of ${known} pictures differ from <code>main</code>. This fails nothing.</summary>`,
+		'',
+		'| Page | Browser | Changed | Before | After | Where |',
+		'| --- | --- | --- | --- | --- | --- |',
+		...changed.slice(0, most).map((c) => {
+			const at = c.target.id + '/' + c.name;
+			const share = c.share < 0.01 ? '<1%' : Math.round(c.share * 100) + '%';
+			return `| ${cell(c.name.replace(/\.png$/, ''))} | ${c.target.browser} | ${share} | [before](${link('before', at)}) | [after](${link('after', at)}) | ${c.picture ? `[marked](${link('where', at)})` : 'other size'} |`;
+		}),
+		changed.length > most ? `\n${changed.length - most} more are not listed.` : '',
+		'</details>',
+		''
+	].join('\n');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-	const { R2_BUCKET, R2_PUBLIC_URL, PR_NUMBER, HEAD_SHA = '', RUN_URL = '' } = process.env;
-	const jobs = existsSync('jobs.json') ? JSON.parse(readFileSync('jobs.json', 'utf8')) : [];
-	const rows = targets.flatMap((target) =>
-		toRows(
-			target,
-			collect(process.argv[2], target),
-			jobs.find((j) => j.name === 'Web / ' + target.id)
-		)
-	);
-	if (R2_BUCKET) {
-		if (!R2_PUBLIC_URL)
-			throw Error('ANDROID_PREVIEW_PUBLIC_URL is not set: the films need a public address');
-		await upload(rows, { bucket: R2_BUCKET, base: R2_PUBLIC_URL, pr: PR_NUMBER, sha: HEAD_SHA });
+	const { R2_BUCKET, R2_PUBLIC_URL = '', PR_NUMBER, HEAD_SHA = '', RUN_URL = '' } = process.env;
+	const [folder, mode] = process.argv.slice(2);
+	const base = R2_PUBLIC_URL.replace(/\/$/, '');
+	if (R2_BUCKET && !base)
+		throw Error('ANDROID_PREVIEW_PUBLIC_URL is not set: films need an address');
+	if (mode === 'reference') {
+		// On main: what the pages look like now is what pull requests are compared with.
+		const files = targets
+			.filter((t) => t.pictures)
+			.flatMap((t) =>
+				pictures(folder, t).map((p) => ({
+					...p,
+					key: `web-reference/${t.id}/${p.name}`,
+					type: 'image/png'
+				}))
+			);
+		const done = await put(R2_BUCKET, files);
+		console.log(`Stored ${done.size} of ${files.length} reference pictures`);
+		if (done.size < files.length) process.exitCode = 1;
+	} else {
+		const jobs = existsSync('jobs.json') ? JSON.parse(readFileSync('jobs.json', 'utf8')) : [];
+		const rows = targets.flatMap((target) =>
+			toRows(
+				target,
+				collect(folder, target),
+				jobs.find((j) => j.name === 'Web / ' + target.id)
+			)
+		);
+		// The next push overwrites a file: the address changes, so that no cache answers for it.
+		const stamp = '?v=' + HEAD_SHA.slice(0, 7);
+		const seen = await compare(folder, async (path) => {
+			if (!base) return undefined;
+			const answer = await fetch(`${base}/web-reference/${path}${stamp}`);
+			return answer.ok ? Buffer.from(await answer.arrayBuffer()) : undefined;
+		});
+		if (R2_BUCKET) {
+			const home = `pr-${PR_NUMBER}/web`;
+			const count = new Map();
+			for (const row of rows.filter((r) => r.file)) {
+				const n = (count.get(row.target.id) ?? 0) + 1;
+				count.set(row.target.id, n);
+				row.key = `${home}/${row.target.id}-${n}.mp4`;
+			}
+			const files = rows
+				.filter((r) => r.key)
+				.map((r) => ({ key: r.key, file: r.file, type: 'video/mp4' }));
+			for (const c of seen.changed.slice(0, 25)) {
+				const at = c.target.id + '/' + c.name;
+				files.push({ key: `${home}/after/${at}`, file: c.file, type: 'image/png' });
+				if (!c.picture) continue;
+				writeFileSync(c.file + '.where.png', c.picture);
+				files.push({ key: `${home}/where/${at}`, file: c.file + '.where.png', type: 'image/png' });
+			}
+			const done = await put(R2_BUCKET, files);
+			for (const row of rows) if (done.has(row.key)) row.video = `${base}/${row.key}${stamp}`;
+		}
+		const link = (kind, at) =>
+			(kind === 'before'
+				? `${base}/web-reference/${at}`
+				: `${base}/pr-${PR_NUMBER}/web/${kind}/${at}`) + stamp;
+		const look = looks(seen, link);
+		writeFileSync(
+			'comment.md',
+			comment({ rows, sha: HEAD_SHA, runUrl: RUN_URL, limit: LIMIT - look.length }) + look
+		);
 	}
-	writeFileSync('comment.md', comment({ rows, sha: HEAD_SHA, runUrl: RUN_URL }));
 }
