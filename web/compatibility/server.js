@@ -9,9 +9,13 @@ export const routes = [...new Set(catalog.shots.map((s) => s.route))];
 export async function serve() {
 	const servers = [];
 	async function host(folder) {
-		const server = createServer(
-			sirv('../web-app/' + folder, { single: true, dev: true, dotfiles: true })
-		);
+		const assets = sirv('../web-app/' + folder, { single: true, dev: true, dotfiles: true });
+		const server = createServer((req, res) => {
+			if (req.url === '/__blank') {
+				res.setHeader('Content-Type', 'text/html');
+				res.end('<!doctype html><title>Reset</title>');
+			} else assets(req, res);
+		});
 		server.listen(0, '127.0.0.1');
 		await once(server, 'listening');
 		servers.push(server);

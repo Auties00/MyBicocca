@@ -51,7 +51,7 @@ test('a toolbar hiding even one edge fails before tapping', () => {
 	assert.equal(point.y, 50);
 	image.data.fill(0, 68 * 400);
 	assert.throws(() => locate(PNG.sync.write(image)), /missing/);
-	assert.throws(() => check({ error: 'Control covered' }), /covered/);
+	assert.throws(() => check({ violation: 'Control covered' }), /covered/);
 });
 
 test('dialog buttons must clear both viewport edges and hit the intended control', () => {

@@ -16,10 +16,10 @@ export function inspectPage(selector) {
 		clientWidth: document.documentElement.clientWidth
 	};
 	if (state.scrollWidth > state.clientWidth + 1)
-		return { ...state, error: 'Horizontal page overflow' };
+		return { ...state, violation: 'Horizontal page overflow' };
 	if (!selector) return state;
 	const element = document.querySelector(selector);
-	if (!element) return { ...state, error: 'Missing ' + selector };
+	if (!element) return { ...state, violation: 'Missing ' + selector };
 	const r = element.getBoundingClientRect();
 	const x = r.left + r.width / 2,
 		y = r.top + r.height / 2;
@@ -32,11 +32,11 @@ export function inspectPage(selector) {
 		r.top < top - 1 ||
 		r.bottom > top + height + 1
 	)
-		return { ...result, error: 'Control outside visible viewport' };
+		return { ...result, violation: 'Control outside visible viewport' };
 	for (const fraction of [0.2, 0.5, 0.8]) {
 		const hit = document.elementFromPoint(x, r.top + fraction * r.height);
 		if (!hit || !element.contains(hit))
-			return { ...result, error: 'Control covered by ' + hit?.tagName + ' ' + hit?.className };
+			return { ...result, violation: 'Control covered by ' + hit?.tagName + ' ' + hit?.className };
 	}
 	return result;
 }
@@ -44,11 +44,11 @@ export const openPin = '[name="app-lock"]:not(:checked) + .art';
 export const dialog = 'dialog[open]';
 export const submit = dialog + ' footer button[type="submit"]';
 export const cancel = dialog + ' footer button:first-child';
-export const pin = dialog + ' input[type="password"]';
+export const pin = dialog + ' input[type="password"][data-autofocus]';
 export const invalid = dialog + ' input[aria-invalid="true"]';
 
 export function check(state) {
-	if (state.error) throw Error(JSON.stringify(state));
+	if (state.violation) throw Error(JSON.stringify(state));
 	return state;
 }
 

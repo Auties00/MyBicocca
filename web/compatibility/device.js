@@ -1,6 +1,6 @@
 import { PNG } from 'pngjs';
 import { execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { check, inspectPage } from './checks.js';
 
@@ -49,13 +49,15 @@ export function locate(png) {
 
 export function screen(ios) {
 	const options = { maxBuffer: 32 * 1024 * 1024 };
-	return ios
-		? execFileSync(
-				'xcrun',
-				['simctl', 'io', process.env.UDID, 'screenshot', '--type=png', '-'],
-				options
-			)
-		: execFileSync('adb', ['exec-out', 'screencap', '-p'], options);
+	if (!ios) return execFileSync('adb', ['exec-out', 'screencap', '-p'], options);
+	// Some versions of simctl leave stdout empty when passed "-" as the filename.
+	const file = 'results/simulator.png';
+	execFileSync(
+		'xcrun',
+		['simctl', 'io', process.env.UDID, 'screenshot', '--type=png', file],
+		options
+	);
+	return readFileSync(file);
 }
 
 export async function markTarget(session, selector, capture) {
@@ -81,6 +83,13 @@ export async function markTarget(session, selector, capture) {
 			target.appendChild(dot);
 		}
 	}, selector);
+	// Allow the compositor to present the frame before taking a native screenshot.
+	await session.execute(
+		() =>
+			new Promise((resolve) =>
+				requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))
+			)
+	);
 	await delay(250);
 	const image = await capture();
 	await session.execute((s) => {

@@ -20,6 +20,11 @@ case "$FAMILY" in
 esac
 avdmanager create avd --name ci --package "$image" --device pixel_5 --force <<< no
 emulator -list-avds | grep -Fx ci
+# Recent system images can leave too little writable space to stage an APK.
+config="$ANDROID_AVD_HOME/ci.avd/config.ini"
+sed -i '/^disk.dataPartition.size[[:space:]]*=/d' "$config"
+echo "disk.dataPartition.size=4096M" >> "$config"
+df -h "$ANDROID_AVD_HOME"
 emulator -avd ci -cores 2 -memory 3072 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader -camera-back none >emulator.log 2>&1 &
 pid=$!
 for attempt in {1..150}; do
@@ -28,6 +33,7 @@ for attempt in {1..150}; do
  sleep 3
 done
 adb shell getprop sys.boot_completed | grep -q 1 || { cat emulator.log; exit 1; }
+adb shell df -h /data
 adb shell input keyevent 82
 adb shell settings put secure show_ime_with_hard_keyboard 1
 if [[ "$BROWSER" == chrome ]]; then

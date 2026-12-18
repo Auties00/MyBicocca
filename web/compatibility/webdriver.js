@@ -21,8 +21,12 @@ const capabilities = desktop
 				'appium:automationName': 'XCUITest',
 				'appium:udid': process.env.UDID,
 				'appium:deviceName': process.env.DEVICE,
-				'appium:language': 'en',
-				'appium:locale': 'en_US',
+				// simctl already booted a fresh device. Avoid a second UI launch and
+				// locale reset during the session's startup budget.
+				'appium:noReset': true,
+				'appium:isHeadless': true,
+				'appium:forceAppLaunch': true,
+				'appium:simulatorStartupTimeout': 420000,
 				'appium:forceSimulatorSoftwareKeyboardPresence': true,
 				'appium:connectHardwareKeyboard': false,
 				'appium:wdaLaunchTimeout': 300000,
@@ -40,6 +44,15 @@ const capabilities = desktop
 					browserName: 'firefox',
 					'moz:firefoxOptions': {
 						androidPackage: 'org.mozilla.firefox',
+						// Fenix's automation launch mode suppresses the first-run carousel.
+						androidIntentArguments: [
+							'--ez',
+							'automationtest',
+							'true',
+							'--ez',
+							'performancetest',
+							'true'
+						],
 						prefs: { 'browser.shell.checkDefaultBrowser': false }
 					}
 				}
@@ -50,7 +63,12 @@ const capabilities = desktop
 					'appium:deviceName': 'emulator',
 					'appium:newCommandTimeout': 180,
 					'appium:chromeOptions': {
-						args: ['--disable-fre', '--no-default-browser-check', '--no-first-run']
+						args: [
+							'--disable-features=Translate',
+							'--disable-fre',
+							'--no-default-browser-check',
+							'--no-first-run'
+						]
 					}
 				};
 mkdirSync('results', { recursive: true });
@@ -109,7 +127,15 @@ async function toolbar() {
 		});
 	}
 }
+// A same-origin HTML document keeps the Safari debugger connected across navigations.
+async function resetPage() {
+	await session.url(url(site.demo, '__blank'));
+	await session.waitUntil(() => session.execute(() => document.title === 'Reset'), {
+		timeout: 15000
+	});
+}
 async function testDialog(label, withKeyboard) {
+	await resetPage();
 	await session.url(url(site.demo, 'settings/security'));
 	await wait(openPin);
 	const card = await session.$(openPin);
@@ -124,6 +150,7 @@ async function testDialog(label, withKeyboard) {
 				timeout: 8000,
 				timeoutMsg: 'Software keyboard did not open'
 			});
+			await delay(500);
 			await inspect(pin);
 		} else if (await keyboard()) {
 			await session.execute(() => document.activeElement.blur());
@@ -156,13 +183,12 @@ try {
 		// Appium advertises BiDi before all navigation commands are available.
 		capabilities: { ...capabilities, 'wdio:enforceWebDriverClassic': true },
 		connectionRetryCount: 0,
-		connectionRetryTimeout: ios ? 900000 : 240000,
+		connectionRetryTimeout: ios ? 1200000 : 240000,
 		logLevel: 'warn'
 	});
 	console.log(session.capabilities);
 	await session.url(url(site.prod, 'login'));
 	await wait('input[name=username]');
-	await inspect();
 	// Keep collecting independent failures even when a native control intercepts a tap.
 	const failures = [];
 	async function scenario(label, run) {
@@ -177,6 +203,11 @@ try {
 			else writeFileSync(file, screen(ios));
 		}
 	}
+	await scenario('login', async () => {
+		await session.execute(() => document.fonts.ready.then(() => true));
+		await delay(500);
+		await inspect();
+	});
 	if (!desktop)
 		await scenario('toolbar', async () => {
 			await rotate(false);
@@ -197,10 +228,7 @@ try {
 			// Do not match the previous document's heading while Safari is navigating.
 			// Unload any active file viewer, timers and pending client-side redirects.
 			// Unlike a new tab this also works in a single mobile WebDriver context.
-			await session.url('about:blank');
-			await session.waitUntil(() => session.execute(() => location.href === 'about:blank'), {
-				timeout: 15000
-			});
+			await resetPage();
 			await session.url(url(site.demo, route));
 			await session.waitUntil(
 				async () => {

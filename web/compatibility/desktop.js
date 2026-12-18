@@ -134,12 +134,38 @@ async function axe(label) {
 	writeFileSync('results/' + label + '.json', JSON.stringify(issues, null, 2));
 	if (issues.some((i) => i.impact === 'critical')) throw Error(JSON.stringify(issues));
 }
+// Reproduce a keyboard shrinking and panning only the visual viewport.
+// Mobile jobs exercise the OS keyboard independently.
+async function keyboardViewport() {
+	await page.setViewportSize({ width: 360, height: 560 });
+	await settle();
+	try {
+		for (const top of [0, 72]) {
+			await page.evaluate((offset) => {
+				Object.defineProperties(visualViewport, {
+					height: { configurable: true, value: 304 },
+					offsetTop: { configurable: true, value: offset }
+				});
+				visualViewport.dispatchEvent(new Event(offset ? 'scroll' : 'resize'));
+			}, top);
+			await settle();
+			for (const target of [pin, cancel, submit]) await inspect(target);
+		}
+	} finally {
+		await page.evaluate(() => {
+			delete visualViewport.height;
+			delete visualViewport.offsetTop;
+			visualViewport.dispatchEvent(new Event('resize'));
+		});
+	}
+}
 async function sweep() {
 	const sizes = widths(Number(shard), Number(count));
 	console.log('Widths', sizes[0], sizes.at(-1));
 	// Exercise each width with the dialog already open, including breakpoint transitions.
 	await visit('settings/security');
 	await modal();
+	if (Number(shard) === 0) await keyboardViewport();
 	for (const width of sizes) {
 		await page.setViewportSize({ width, height: 900 });
 		await settle();
@@ -147,6 +173,18 @@ async function sweep() {
 		await inspect(cancel);
 	}
 	await verifyActions();
+	if (Number(shard) === 0 && name === 'chromium') {
+		// Isolate the APIs that prevented older mobile browsers from loading the demo.
+		await start();
+		await page.context().addInitScript(() => {
+			delete Array.prototype.toSorted;
+			delete Array.prototype.toReversed;
+			delete Array.prototype.at;
+			delete Map.groupBy;
+		});
+		await visit('settings/security');
+		await visit('elearning');
+	}
 }
 async function navigation() {
 	await page.setViewportSize({ width: 390, height: 844 });
