@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,12 +62,15 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private val FlingVelocityThreshold = 450.dp
 private val DefaultScrollingSegmentWidth = 132.dp
+private const val PagerCatchUpTimeoutMs = 600L
 
 /**
  * Shared tap / drag / fling thumb physics for segmented controls ([SegmentedSwitch] and custom
@@ -138,13 +142,15 @@ fun rememberSegmentedThumbController(
     var dragStartIndex by remember { mutableIntStateOf(clampedSelected) }
     var currentDragIndex by remember { mutableIntStateOf(clampedSelected) }
     var isDragging by remember { mutableStateOf(false) }
+    var dragGeneration by remember { mutableIntStateOf(0) }
 
-    // If input gets disabled mid-drag (e.g. crossing a boundary triggered a cooldown),
-    // release the drag and let the thumb finish animating smoothly to the selected segment.
+    // If input gets disabled mid-drag (e.g. crossing a boundary triggered a cooldown), release the
+    // drag on the segment just chosen: the host may apply it later, and the selection effect below
+    // follows once it does.
     LaunchedEffect(dragEnabled) {
         if (!dragEnabled && isDragging) {
             isDragging = false
-            offsetAnimatable.animateTo(currentSelectedIndex * segmentWidthPx, tween(200))
+            offsetAnimatable.animateTo(currentDragIndex * segmentWidthPx, tween(200))
         }
     }
 
@@ -164,6 +170,7 @@ fun rememberSegmentedThumbController(
                 if (!currentDragEnabled || !currentCanInteract()) return@detectHorizontalDragGestures
                 velocityTracker.resetTracking()
                 isDragging = true
+                dragGeneration++
                 val external = currentExternalPosition
                 val startPx = if (external != null) {
                     external().coerceIn(0f, (count - 1).toFloat()) * segmentWidthPx
@@ -191,8 +198,18 @@ fun rememberSegmentedThumbController(
                 if (target != currentSelectedIndex) {
                     currentOnSelectIndex(target)
                 }
+                val generation = dragGeneration
                 coroutineScope.launch {
                     offsetAnimatable.animateTo(target * segmentWidthPx, tween(200))
+                    // A linked pager may still be scrolling: hold the thumb on the target until the
+                    // pager catches up, so handing it back does not jump towards the old page.
+                    val external = currentExternalPosition
+                    if (external != null) {
+                        withTimeoutOrNull(PagerCatchUpTimeoutMs) {
+                            snapshotFlow { abs(external() - target) < 0.01f }.first { it }
+                        }
+                    }
+                    if (generation != dragGeneration) return@launch
                     isDragging = false
                     // The host may refuse the change (e.g. throttled); if the selection hasn't
                     // followed by now, glide back to what is actually selected.
